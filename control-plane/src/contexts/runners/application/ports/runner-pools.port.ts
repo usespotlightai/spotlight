@@ -33,19 +33,21 @@ interface QuietHostsAtWork {
   readonly since: Date | null;
 }
 
-// The images that the online hosts of a pull pool or a trust report but none of them can start. ByDefault is set when none of them can start its default image, and names it. LacksDefault is set when they report images they can start, but none as a default.
-interface UnstartableImagesAtWork {
-  readonly images: readonly RunnerImage[];
-  readonly byDefault: RunnerImage | null;
-  readonly lacksDefault: boolean;
-}
+// The default image of one online host, which work that names no image runs: ready to start; one the host can't start; missing, when it can start other images but has no default; or unknown, when it reports no default and no image it can start.
+type DefaultImageAtWork =
+  | { readonly state: 'ready' }
+  | { readonly state: 'unstartable'; readonly image: RunnerImage }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unknown' };
 
 // What the hosts of a pull pool or a trust can take. It names no pool, because Spotlight asks no host for a runner. A host injects secrets through its own egress.
 export interface HostOfferAtWork extends OfferAtWork {
   // Set while no host of the pool or trust reports in: its work waits for a person.
   readonly quiet: QuietHostsAtWork | null;
-  // What its online hosts report they can't start, so that work for such an image says why it waits (R11-P2-54).
-  readonly unstartable: UnstartableImagesAtWork;
+  // The images that its online hosts report but none of them can start, so that work for such an image says why it waits (R11-P2-54).
+  readonly unstartable: readonly RunnerImage[];
+  // The default image of each of its online hosts.
+  readonly defaultImages: readonly DefaultImageAtWork[];
 }
 
 export interface OffersAtWork {

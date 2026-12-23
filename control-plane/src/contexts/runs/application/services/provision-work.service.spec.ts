@@ -131,16 +131,19 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
-const NONE_UNSTARTABLE = {
-  images: [],
-  byDefault: null,
-  lacksDefault: false,
+type HostImages = Pick<HostOfferAtWork, 'unstartable' | 'defaultImages'>;
+
+const READY: HostImages = {
+  unstartable: [],
+  defaultImages: [{ state: 'ready' }],
 };
+
+const NONE_ONLINE: HostImages = { unstartable: [], defaultImages: [] };
 
 const hostsServing = (
   labels: string[] = [],
   quiet: HostOfferAtWork['quiet'] = null,
-  unstartable: HostOfferAtWork['unstartable'] = NONE_UNSTARTABLE,
+  images: HostImages = quiet ? NONE_ONLINE : READY,
 ): HostOfferAtWork => ({
   workspaceId: WorkspaceId.of('ws_1'),
   labels: RunnerOffer.of(labels),
@@ -149,7 +152,7 @@ const hostsServing = (
   allowsSecrets: true,
   allowsReviewWork: true,
   quiet,
-  unstartable,
+  ...images,
 });
 
 const awaitingOf = (run: Run): AwaitingRun => ({
@@ -1174,9 +1177,8 @@ describe('ProvisionWork', () => {
           ['on-premises'],
           { hosts: [], since: null },
           {
-            ...NONE_UNSTARTABLE,
-            images: [local],
-            byDefault: local,
+            unstartable: [local],
+            defaultImages: [{ state: 'unstartable', image: local }],
           },
         ),
       ],
@@ -1203,8 +1205,8 @@ describe('ProvisionWork', () => {
       [],
       [
         hostsServing(['on-premises'], null, {
-          ...NONE_UNSTARTABLE,
-          lacksDefault: true,
+          unstartable: [],
+          defaultImages: [{ state: 'missing' }],
         }),
       ],
     );
