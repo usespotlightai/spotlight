@@ -40,7 +40,7 @@ const TASKS = {
 const TASK_NAMES = ['task 1', 'task 2', 'task 3', 'task 4'] as const;
 
 // More runs of task 2 than one batch of the deletion holds.
-const MANY = 100;
+const MANY = 200;
 
 const SCOPES = {
   'task 1': DeletionScope.ofTask(
