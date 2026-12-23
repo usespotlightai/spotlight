@@ -3,12 +3,14 @@ package serve_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"usespotlight.ai/data-plane/host/internal/sandbox"
 	"usespotlight.ai/data-plane/host/internal/serve"
+	"usespotlight.ai/data-plane/protocol"
 )
 
 func live(t *testing.T, opts serve.Options, engine *fakeEngine, pool *pool) (*serve.Host, func() error) {
@@ -197,4 +199,66 @@ func TestARestartWaitsForTheRunningSandboxes(t *testing.T) {
 	if got := len(engine.workSandboxes()); got != 1 {
 		t.Errorf("claimed more work while it restarted: %d sandboxes", got)
 	}
+}
+
+func TestAReloadedDefaultAppliesToAnImageAlreadyServed(t *testing.T) {
+	for _, each := range []struct {
+		name          string
+		before, after []string
+		named         []string
+		serves        []string
+	}{
+		{"a named image becomes the default and the old one is dropped",
+			[]string{"runner:1", "runner:2"}, []string{"runner:2"}, []string{"runner:2"}, []string{"runner:2"}},
+		{"two served images swap",
+			[]string{"runner:1", "runner:2"}, []string{"runner:2", "runner:1"}, []string{"runner:1", "runner:2"}, []string{"runner:2", "runner:1"}},
+		{"the old default is still named and the new one is not served yet",
+			[]string{"runner:1"}, []string{"runner:2", "runner:1"}, []string{"runner:1"}, []string{"runner:2", "runner:1"}},
+	} {
+		t.Run(each.name, func(t *testing.T) {
+			engine, pool := harnessed(), newPool()
+			opts := options(t)
+			opts.Images = allowed(t, each.before...)
+			// Only the reload can refresh or report within the test.
+			opts.RefreshEvery, opts.HeartbeatEvery = time.Hour, time.Hour
+			pool.name(each.named...)
+			host, _ := live(t, opts, engine, pool)
+
+			eventually(t, "the images served before the reload", func() bool {
+				return slices.Equal(reportedImages(pool.lastHeartbeat()), each.before)
+			})
+
+			reloaded := settingsOf(opts)
+			reloaded.Images = allowed(t, each.after...)
+			host.Reload(reloaded)
+
+			eventually(t, "only the new default reported as the default", func() bool {
+				last := pool.lastHeartbeat()
+				return slices.Equal(reportedImages(last), each.serves) && slices.Equal(defaultsOf(last), each.after[:1])
+			})
+			for _, heartbeat := range pool.heartbeatsSent() {
+				if defaults := defaultsOf(heartbeat); len(defaults) > 1 {
+					t.Errorf("reported several defaults: %v", defaults)
+				}
+			}
+		})
+	}
+}
+
+func reportedImages(heartbeat protocol.HostHeartbeat) []string {
+	var reported []string
+	for _, each := range heartbeat.Images {
+		reported = append(reported, each.Image)
+	}
+	return reported
+}
+
+func defaultsOf(heartbeat protocol.HostHeartbeat) []string {
+	var defaults []string
+	for _, each := range heartbeat.Images {
+		if each.IsDefault {
+			defaults = append(defaults, each.Image)
+		}
+	}
+	return defaults
 }

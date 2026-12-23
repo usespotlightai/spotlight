@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type Workspace struct {
@@ -21,6 +22,20 @@ func Open(dir string) (*Workspace, error) {
 	}
 
 	return &Workspace{Dir: dir}, nil
+}
+
+// DiskFailed returns the error of a disk that failed under the workspace: one that turned read-only, or that the file system gave up.
+// It returns nil for each other error, such as a full disk, because a new sandbox would meet the same one.
+func (w *Workspace) DiskFailed() error {
+	info, err := os.Stat(w.Dir)
+	if err == nil {
+		// This write changes nothing, so the workspace keeps its fingerprint.
+		err = os.Chtimes(w.Dir, time.Time{}, info.ModTime())
+	}
+	if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.EIO) {
+		return err
+	}
+	return nil
 }
 
 const StatePath = ".spotlight/state"

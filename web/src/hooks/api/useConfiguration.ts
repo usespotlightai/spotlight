@@ -9,10 +9,12 @@ const configurationKeys = {
 
 export function useConfiguration(
   teamId: string | undefined,
+  { refetchOnMount = true }: { refetchOnMount?: boolean | 'always' } = {},
 ): UseQueryResult<ConfigurationResponseDto> {
   return useQuery({
     queryKey: configurationKeys.forTeam(teamId),
     enabled: Boolean(teamId),
+    refetchOnMount,
     queryFn: async () => {
       const { data } = await readConfiguration({
         path: { teamId: required(teamId) },
