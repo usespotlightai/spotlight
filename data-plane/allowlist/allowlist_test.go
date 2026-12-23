@@ -74,3 +74,43 @@ func TestNamesOnlyWhatIsListedEvenWhenAnyHostIsAllowed(t *testing.T) {
 		t.Error("a host every run connects to is named")
 	}
 }
+
+func TestIncludesPrivateHostsWithoutLimitingTheRest(t *testing.T) {
+	anywhere, err := Parse(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := anywhere.Including([]string{"grafana.acme.internal", "*.corp.acme.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for host, listed := range map[string]bool{
+		"grafana.acme.internal": true, "wiki.corp.acme.com": true, "api.example.com": false,
+	} {
+		if !list.Allows(host) || list.ExplicitlyListed(host) != listed {
+			t.Errorf("%s: allowed %v, listed %v", host, list.Allows(host), list.ExplicitlyListed(host))
+		}
+	}
+	if anywhere.ExplicitlyListed("grafana.acme.internal") {
+		t.Error("including hosts changed the list it widened")
+	}
+}
+
+func TestIncludesPrivateHostsNextToAnAllowList(t *testing.T) {
+	limited, err := Parse([]string{"api.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := limited.Including([]string{"grafana.acme.internal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !list.Allows("api.example.com") || !list.Allows("grafana.acme.internal") || list.Allows("other.example.com") {
+		t.Error("should allow both lists and nothing else")
+	}
+	if _, err := limited.Including([]string{"*"}); err == nil {
+		t.Error("took a list that allows everything")
+	}
+}

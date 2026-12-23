@@ -20953,6 +20953,13 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "placement": {
+          "name": "placement",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "secrets_token_hash": {
           "name": "secrets_token_hash",
           "type": "text",

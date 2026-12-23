@@ -15,6 +15,7 @@ import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo'
 import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import type { OutboundPolicy } from '@integrations/infrastructure/outbound/outbound-policy';
+import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
 import { CAUSE_HEADER } from '@platform/http/cause-header';
 import { causeOf, fieldOf } from '@platform/json/field-of';
 import { signatureOf } from '@platform/outbound/standard-webhooks';
@@ -33,7 +34,8 @@ const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 
 const MAX_STORED_BYTES = 16 * 1024;
 
-const NO_HOST_ANSWERED = 'no host of the workspace answered in time';
+const noHostAnswered = (request: HookRequest): string =>
+  `${sendingHosts(request.placement)} answered in time`;
 
 interface Answered {
   readonly reply: HookReply;
@@ -329,6 +331,7 @@ export class HookRequests implements HookRequestsPort {
         1_000,
       ),
       secrets: [],
+      runners: request.placement.requiredLabels,
     };
     const call = await this.network.queue(
       request.instance.task.workspaceId.value,
@@ -356,7 +359,7 @@ export class HookRequests implements HookRequestsPort {
       headers,
       state.kind === 'answered'
         ? fromResponse(state.response)
-        : UNANSWERED(NO_HOST_ANSWERED),
+        : UNANSWERED(noHostAnswered(request)),
       started,
       this.clock.now(),
     );
@@ -387,7 +390,13 @@ export class HookRequests implements HookRequestsPort {
   }
 
   unanswered(request: HookRequest, now: Date): StepResult {
-    return this.resultOf(request, {}, UNANSWERED(NO_HOST_ANSWERED), now, now);
+    return this.resultOf(
+      request,
+      {},
+      UNANSWERED(noHostAnswered(request)),
+      now,
+      now,
+    );
   }
 
   private resultOf(

@@ -30,7 +30,7 @@ func isolated(t *testing.T) string {
 		"SPOTLIGHT_SANDBOX_URL",
 		"SPOTLIGHT_SANDBOX_ENV", "SPOTLIGHT_SANDBOX_NETWORK", "SPOTLIGHT_SANDBOX_HOSTS", "SPOTLIGHT_STATE",
 		"SPOTLIGHT_HOST_NAME", "DOCKER_HOST", "SPOTLIGHT_SANDBOX_PASS",
-		"SPOTLIGHT_EGRESS_IMAGE", "SPOTLIGHT_EGRESS_ALLOW", "SPOTLIGHT_EGRESS_ENV", "SPOTLIGHT_EGRESS_PASS",
+		"SPOTLIGHT_EGRESS_IMAGE", "SPOTLIGHT_EGRESS_ALLOW", "SPOTLIGHT_EGRESS_ALLOW_PRIVATE", "SPOTLIGHT_EGRESS_ENV", "SPOTLIGHT_EGRESS_PASS",
 		"SPOTLIGHT_EGRESS_CA_BUNDLE", "SENTRY_DSN", "SENTRY_ENVIRONMENT",
 		"SPOTLIGHT_HEALTH_ADDR", "LOG_LEVEL", "SPOTLIGHT_WORKING_COPY_HOOK",
 	} {
@@ -279,6 +279,7 @@ func TestReadsWhatHostsSandboxesMayConnectToAndWhatEgressRunsWith(t *testing.T) 
 	t.Setenv("SPOTLIGHT_POOL_TOKEN", "pool-token")
 	t.Setenv("SPOTLIGHT_EGRESS_IMAGE", "spotlight-runner:dev")
 	t.Setenv("SPOTLIGHT_EGRESS_ALLOW", "api.anthropic.com, *.internal.acme.com")
+	t.Setenv("SPOTLIGHT_EGRESS_ALLOW_PRIVATE", "grafana.acme.internal")
 	t.Setenv("ACME_PROFILE", "egress")
 	t.Setenv("SPOTLIGHT_EGRESS_PASS", "ACME_PROFILE")
 	write(t, filepath.Join(dir, "egress.env"), "ACME_REGION=eu-west-1\n")
@@ -289,6 +290,7 @@ func TestReadsWhatHostsSandboxesMayConnectToAndWhatEgressRunsWith(t *testing.T) 
 	}
 	if cfg.Egress.Image != "spotlight-runner:dev" ||
 		!slices.Equal(cfg.Egress.Allow, []string{"api.anthropic.com", "*.internal.acme.com"}) ||
+		!slices.Equal(cfg.Egress.AllowPrivate, []string{"grafana.acme.internal"}) ||
 		!slices.Equal(cfg.Egress.Env, []string{"ACME_PROFILE=egress", "ACME_REGION=eu-west-1"}) {
 		t.Errorf("egress %+v", cfg.Egress)
 	}
@@ -308,6 +310,12 @@ func TestRejectsAnAllowListThatNamesNoHostAndAnEgressWithTheHostsCredential(t *t
 	}
 
 	t.Setenv("SPOTLIGHT_EGRESS_ALLOW", "")
+	t.Setenv("SPOTLIGHT_EGRESS_ALLOW_PRIVATE", "10.0.0.0/8")
+	if _, err := config.Load("dev"); err == nil || !strings.Contains(err.Error(), "SPOTLIGHT_EGRESS_ALLOW_PRIVATE") {
+		t.Errorf("accepted a private list of address ranges: %v", err)
+	}
+
+	t.Setenv("SPOTLIGHT_EGRESS_ALLOW_PRIVATE", "")
 	write(t, filepath.Join(dir, "egress.env"), "SPOTLIGHT_POOL_TOKEN=pool-token\n")
 	if _, err := config.Load("dev"); err == nil {
 		t.Error("sent egress the host's own credential")

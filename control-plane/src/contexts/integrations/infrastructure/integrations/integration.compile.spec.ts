@@ -11,6 +11,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { dottedOf } from '@shared-kernel/domain/value-objects/field-path.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
@@ -55,6 +56,33 @@ const complaining = (text: string, about: string) =>
   );
 
 describe('compiling an integration', () => {
+  it('takes a happening that continues a chat only with its message and author, and without opening a chat', () => {
+    const continuing = (fields: string) =>
+      WHOLE.replace(
+        '        label: Issue completed\n',
+        `        continuesChat: \${{ body.data.title != "" }}\n${fields}`,
+      );
+    const message = `        message: \${{ body.data.title }}\n`;
+    const author = `        author: { email: "\${{ body.actor.email }}" }\n`;
+    const about = (text: string) =>
+      problems(text).map((each) => dottedOf(each.field));
+
+    expect(about(continuing(message + author))).toEqual([]);
+    expect(about(continuing(author))).toEqual([
+      'webhook.events.0.raise.message',
+    ]);
+    expect(about(continuing(message))).toEqual([
+      'webhook.events.0.raise.author',
+    ]);
+    expect(
+      about(
+        continuing(
+          `${message + author}        opens: { chat: { by: { email: "\${{ body.actor.email }}" } } }\n`,
+        ),
+      ),
+    ).toEqual(['webhook.events.0.raise.continuesChat']);
+  });
+
   it('compiles one that is whole', () => {
     const read = compileIntegration(parseYaml(WHOLE), expressions);
 
@@ -2092,7 +2120,10 @@ actions:
   };
 
   it('waits 30 seconds for a host to send it, unless it says how long', () => {
-    expect(action(ACTION)?.fromNetwork).toEqual({ timeoutMs: 30_000 });
+    expect(action(ACTION)?.fromNetwork).toEqual({
+      timeoutMs: 30_000,
+      placement: RunnerPlacement.anywhere(),
+    });
     expect(
       action(
         ACTION.replace(
@@ -2100,7 +2131,7 @@ actions:
           'from: network\n    timeoutSeconds: 45',
         ),
       )?.fromNetwork,
-    ).toEqual({ timeoutMs: 45_000 });
+    ).toEqual({ timeoutMs: 45_000, placement: RunnerPlacement.anywhere() });
   });
 
   it('waits at most a minute', () => {
@@ -2191,7 +2222,7 @@ actions:
           'http://audit.internal',
         ).replace('      auth:\n        secrets: [secret.AUDIT_TOKEN]\n', ''),
       )?.fromNetwork,
-    ).toEqual({ timeoutMs: 30_000 });
+    ).toEqual({ timeoutMs: 30_000, placement: RunnerPlacement.anywhere() });
   });
 
   it('is an action alone: a poll sends its request from Spotlight', () => {
