@@ -274,6 +274,36 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	}
 }
 
+func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.T) {
+	for name, failure := range map[string]error{"failed": syscall.EROFS, "works": nil} {
+		t.Run(name, func(t *testing.T) {
+			plane := &sandboxPlane{}
+			plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+			t.Cleanup(plane.server.Close)
+			r := runner{
+				cfg:           config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+				log:           quiet,
+				sandbox:       session.NewSandbox(),
+				workspaceDisk: func() error { return failure },
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancel()
+
+			err := r.supervise(ctx, protocol.Assignment{
+				RunnerID: "runner_1", Token: "one-run", SandboxID: "sandbox_a", SandboxToken: "sandbox-token",
+				Work: protocol.ClaimResponse{Kind: "unknown"},
+			}, make(chan os.Signal))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if ended := ctx.Err() == nil; ended != (failure != nil) {
+				t.Errorf("ended by itself: %v, with the disk's error %v", ended, failure)
+			}
+		})
+	}
+}
+
 func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
 	vite := protocol.KeptServer{
 		SandboxPort: protocol.SandboxPort{Port: 5173, Address: "127.0.0.1", Process: "node", Command: []string{"node", "vite"}, Cwd: "/workspace"},

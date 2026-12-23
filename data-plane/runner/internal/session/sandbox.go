@@ -81,6 +81,14 @@ func (s *Sandbox) Open(ctx context.Context, opts SandboxOptions) error {
 	return nil
 }
 
+// DiskFailed returns the error of a disk that failed under the workspace, or nil. No later run can use that workspace.
+func (s *Sandbox) DiskFailed() error {
+	if s.space == nil {
+		return nil
+	}
+	return s.space.DiskFailed()
+}
+
 // Call Archive only between runs. During a run, the run archives the workspace with its own lease.
 func (s *Sandbox) Archive(ctx context.Context, opts SandboxOptions) {
 	if s.space == nil || s.kept == nil || !s.kept.archives {

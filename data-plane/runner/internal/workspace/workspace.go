@@ -23,6 +23,19 @@ func Open(dir string) (*Workspace, error) {
 	return &Workspace{Dir: dir}, nil
 }
 
+// DiskFailed returns the error of a disk that failed under the workspace: one that turned read-only or fails its writes.
+// It returns nil for each other error, such as a full disk, because a new sandbox would meet the same one.
+func (w *Workspace) DiskFailed() error {
+	probe, err := os.CreateTemp(w.Dir, ".spotlight-probe-*")
+	if err == nil {
+		err = errors.Join(probe.Sync(), probe.Close(), os.Remove(probe.Name()))
+	}
+	if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.EIO) {
+		return err
+	}
+	return nil
+}
+
 const StatePath = ".spotlight/state"
 
 func (w *Workspace) State() (string, error) {
