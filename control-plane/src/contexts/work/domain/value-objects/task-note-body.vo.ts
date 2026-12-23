@@ -4,6 +4,7 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
+import type { ApprovalDecision } from '@work/domain/value-objects/approval.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -152,6 +153,18 @@ export class TaskNoteBody {
     const moved = `Moved to ${to.value} when the run ended. An event arrived while the run was in progress.`;
 
     return TaskNoteBody.of(account ? `${moved}\n\n${account.value}` : moved);
+  }
+
+  /** What a person decided, before the words they gave with it: "Dismissed. It is still late." */
+  static decided(
+    decision: ApprovalDecision,
+    words: TaskNoteBody,
+  ): TaskNoteBody {
+    const said = decision === 'approved' ? 'Approved.' : 'Dismissed.';
+
+    return words.value.startsWith(said)
+      ? words
+      : TaskNoteBody.of(`${said}\n\n${words.value}`);
   }
 
   static fromInput(

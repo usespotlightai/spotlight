@@ -3086,7 +3086,7 @@ export class Task extends EventRecorder {
         .filter((note) => !hold || !this.heldAsideBy(hold, note))
         .map((note) => ({
           station: note.station?.value ?? null,
-          body: note.toldOn(line).value,
+          body: this.tells(note, line).value,
           attachments: note.attachments,
         })),
       openReviewComments: this.openReviewComments.map((each) => ({
@@ -3172,6 +3172,25 @@ export class Task extends EventRecorder {
 
   get unacknowledged(): readonly TaskNote[] {
     return this.trail.unacknowledged;
+  }
+
+  /** What an agent hears of a note. A note that decided a request keeps the person's own words, which may not say how. */
+  tells(note: TaskNote, line: LineMap | null): TaskNoteBody {
+    const told = note.toldOn(line);
+    const decision = note.form === 'decision' ? this.decidedAt(note) : null;
+
+    return decision ? TaskNoteBody.decided(decision, told) : told;
+  }
+
+  private decidedAt(note: TaskNote): ApprovalDecision | null {
+    const asked = [...this.notes]
+      .reverse()
+      .find(
+        (each) => each.approval && each.position.isAtOrBefore(note.position),
+      );
+    const status = asked?.approval?.status ?? 'pending';
+
+    return status === 'pending' ? null : status;
   }
 
   pendingFor(runId: RunId): readonly TaskNote[] {
