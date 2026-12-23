@@ -81,12 +81,13 @@ describe('configPullRequestStageOf', () => {
       kind: 'opened',
       ...ON_HOST,
     });
-    expect(
-      configPullRequestStageOf({ ...opened, stateAt: AT }),
-    ).toMatchObject({ kind: 'opened', stateAt: AT });
-    expect(() =>
-      configPullRequestStageOf({ ...opening, stateAt: AT }),
-    ).toThrow(InconsistentStateError);
+    expect(configPullRequestStageOf({ ...opened, stateAt: AT })).toMatchObject({
+      kind: 'opened',
+      stateAt: AT,
+    });
+    expect(() => configPullRequestStageOf({ ...opening, stateAt: AT })).toThrow(
+      InconsistentStateError,
+    );
     expect(
       configPullRequestStageOf({
         ...opened,

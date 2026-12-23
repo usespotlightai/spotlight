@@ -128,8 +128,7 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       proposing,
       checkedAt: row.checkedAt,
       // Nothing but its close changed one that closed before this was stored.
-      stateAt:
-        row.stateAt ?? (row.state === 'closed' ? row.updatedAt : null),
+      stateAt: row.stateAt ?? (row.state === 'closed' ? row.updatedAt : null),
       closedBecause: row.closedBecause,
       closeFailure,
       movedFields: row.movedFields,
