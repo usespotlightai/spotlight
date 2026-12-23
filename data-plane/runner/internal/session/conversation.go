@@ -111,12 +111,20 @@ func (c *conversation) request(ctx context.Context) string {
 	case received && resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + message
 	case received:
-		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + message
+		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + lostQuestionNote(c.run.Spec.Resume.Asked) + message
 	case resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + resumeAfterLostRunner
 	default:
 		return strings.TrimSuffix(briefing+"\n\n"+changedToolsNote(c.run.Spec.ChangedTools), "\n\n")
 	}
+}
+
+// lostQuestionNote gives an agent without the last conversation the question that the message after it answers.
+func lostQuestionNote(asked *protocol.Ask) string {
+	if asked == nil || strings.TrimSpace(asked.Note) == "" {
+		return ""
+	}
+	return "Your last conversation on this was lost. It ended with this question to a person:\n\n" + asked.Note + "\n\nThis came after it:\n\n"
 }
 
 func checkoutsNote(notes []string) string {
