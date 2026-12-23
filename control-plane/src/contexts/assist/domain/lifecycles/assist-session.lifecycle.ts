@@ -10,6 +10,12 @@ export const ASSIST_SESSION_STATUSES = [
 
 export type AssistProgressStatus = (typeof ASSIST_SESSION_STATUSES)[number];
 
+// A session settles when it submits its result or fails.
+export const UNSETTLED_SESSION_STATUSES = [
+  'ordered',
+  'running',
+] as const satisfies readonly AssistProgressStatus[];
+
 export const ASSIST_SESSION_LIFECYCLE = lifecycle(
   {
     name: 'assist session',

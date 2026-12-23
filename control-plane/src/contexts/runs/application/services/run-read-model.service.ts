@@ -3,7 +3,10 @@ import type {
   HarnessHoldContract,
   HeldHarnessesPort,
 } from '@runs/application/ports/held-harnesses.port';
-import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port';
+import type {
+  QueuedWaitFact,
+  QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import type { RunArchivesPort } from '@runs/application/ports/run-archives.port';
 import type {
   QueuedRun,
@@ -13,7 +16,6 @@ import type {
   RunFacts as RunFactsDto,
   RunFactsPort,
   RunTurnFact,
-  RunWaitFact,
 } from '@runs/application/ports/run-facts.port';
 import type {
   LeasedRunFacts,
@@ -45,6 +47,7 @@ import {
 import {
   currentWait,
   type RunWait,
+  waitsItsTurn,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -191,6 +194,14 @@ const queuedAmong = (runs: readonly Run[]): readonly QueuedRun[] =>
       reserved: run.reservation !== null,
     }));
 
+const queuedWaitOf = (wait: RunWait): QueuedWaitFact => {
+  const { reason } = wait;
+
+  return waitsItsTurn(reason)
+    ? { ...wait, reason, itsTurn: true }
+    : { ...wait, reason, itsTurn: false };
+};
+
 export class RunReadModel
   implements
     RunFactsPort,
@@ -223,10 +234,10 @@ export class RunReadModel
     );
   }
 
-  async waitsOf(runIds: readonly RunId[]): Promise<readonly RunWaitFact[]> {
+  async waitsOf(runIds: readonly RunId[]): Promise<readonly QueuedWaitFact[]> {
     const waits = await this.waitsOfQueued(await this.reader.queued(runIds));
 
-    return [...waits.values()];
+    return [...waits.values()].map(queuedWaitOf);
   }
 
   async heldFor(

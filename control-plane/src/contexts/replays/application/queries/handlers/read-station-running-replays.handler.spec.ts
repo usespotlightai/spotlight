@@ -1,6 +1,5 @@
 import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
 import { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
-import type { CalibrationWait } from '@replays/application/services/calibration-waits.service';
 import {
   accessFor,
   FakeSuppliers,
@@ -31,6 +30,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
+import type { CalibrationWait } from '@replays/domain/value-objects/calibration-wait';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -308,7 +308,8 @@ describe('ReadStationRunningReplaysHandler', () => {
     );
     wait = {
       work: 'judging',
-      wait: {
+      run: {
+        itsTurn: false,
         reason: 'hosts-offline',
         since: NOW,
         quiet: { hosts: ['dev-host'], since: NOW },

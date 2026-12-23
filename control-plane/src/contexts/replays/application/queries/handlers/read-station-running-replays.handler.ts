@@ -9,10 +9,7 @@ import type {
 import type { SearchAskTitlesPort } from '@replays/application/ports/search-ask-titles.port';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
-import type {
-  CalibrationWait,
-  CalibrationWaits,
-} from '@replays/application/services/calibration-waits.service';
+import type { CalibrationWaits } from '@replays/application/services/calibration-waits.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
@@ -41,6 +38,7 @@ import {
   endedCalibrationsShownSince,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
+import type { CalibrationWait } from '@replays/domain/value-objects/calibration-wait';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -60,18 +58,18 @@ const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
 
 const waitingView = ({
   work,
-  wait,
+  run,
 }: CalibrationWait): CalibrationWaitingDto => ({
   work,
-  reason: wait.reason,
-  since: wait.since.toISOString(),
-  quiet: wait.quiet && {
-    hosts: wait.quiet.hosts,
-    since: wait.quiet.since?.toISOString() ?? null,
+  reason: run.reason,
+  since: run.since.toISOString(),
+  quiet: run.quiet && {
+    hosts: run.quiet.hosts,
+    since: run.quiet.since?.toISOString() ?? null,
   },
-  image: wait.image?.value ?? null,
-  until: wait.until?.toISOString() ?? null,
-  harness: wait.harness?.value ?? null,
+  image: run.image?.value ?? null,
+  until: run.until?.toISOString() ?? null,
+  harness: run.harness?.value ?? null,
 });
 
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<

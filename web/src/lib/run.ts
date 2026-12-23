@@ -124,10 +124,10 @@ const WAIT_REASONS: Readonly<
     `Only the platform pool can take this ${what}, and the operator of this deployment does not let it take this kind of run.`,
   'no-pool-keeps-its-working-copies': (what) =>
     `No pool or trust keeps its working copies where this ${what} needs them. Give a pool or trust the store that the run’s working copy is in.`,
-  // A judging run names no label and no image, so only a missing pool or host, or one without an egress for its secrets, can keep it waiting.
+  // A judging run names no label and no image, so and Spotlight gives it no secret, so only a missing pool or host can keep it waiting.
   'no-pool-matches': (what) =>
     what === 'judging run'
-      ? 'No pool or host can take this judging run. Connect one. If the profile of the judge injects secrets, it needs an egress.'
+      ? 'No pool or host can take this judging run. Connect one.'
       : `No pool can take this ${what}. Add a pool that has the labels and the image that the run needs.`,
   'no-default-image': (what) =>
     `This ${what} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.`,

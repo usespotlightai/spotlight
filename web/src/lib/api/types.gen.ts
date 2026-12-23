@@ -11999,11 +11999,11 @@ export type CalibrationWaitingResponseDto = {
    */
   work: 'judging' | 'replay';
   /**
-   * Why no runner starts for them, as a run says why it waits. Never hosts-pull or no-pool-has-room, with which a run only waits its turn
+   * Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
-   * Since when the oldest of them waits for this
+   * Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held
    */
   since: string;
   /**
@@ -12040,7 +12040,7 @@ export type RunningCalibrationResponseDto = {
    */
   pausedAt: string | null;
   /**
-   * What keeps its queued runs from starting; null while its work goes on, waits its turn, or is paused at its ceiling
+   * What keeps its queued runs from starting; null while its work goes on or waits its turn, while it is paused at its ceiling, and while its team has no judge that can judge. Judging that goes on after its last replay ended is not said here, as the station then runs no calibration
    */
   waiting: CalibrationWaitingResponseDto | null;
 };

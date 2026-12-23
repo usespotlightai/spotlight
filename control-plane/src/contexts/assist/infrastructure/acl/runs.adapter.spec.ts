@@ -8,10 +8,8 @@ import type {
   Chosen,
   HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
-import type {
-  RunFacts,
-  RunWaitFact,
-} from '@runs/application/ports/run-facts.port';
+import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
+import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -79,7 +77,7 @@ const adapting = ({
   harnesses = ['claude-code'],
 }: {
   facts?: readonly RunFacts[];
-  waits?: readonly RunWaitFact[];
+  waits?: readonly QueuedWaitFact[];
   restorable?: string | null;
   choice?: RunHarnessChoice | null;
   harnesses?: readonly string[];
@@ -145,6 +143,7 @@ const adapting = ({
 describe('queuing the run of an assist session', () => {
   it('asks runs why the queued runs wait', async () => {
     const waiting = {
+      itsTurn: false,
       reason: 'no-pool-matches',
       since: new Date(0),
       quiet: null,

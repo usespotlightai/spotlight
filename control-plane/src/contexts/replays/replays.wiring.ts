@@ -1602,12 +1602,22 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ]),
   {
     provide: CalibrationWaits,
-    inject: [RUNS, JUDGING_WAITS, DrizzleOwnWorkJudgmentRepository],
+    inject: [
+      RUNS,
+      JUDGING_WAITS,
+      JUDGES,
+      DrizzleChangeJudgingRepository,
+      DrizzleOwnWorkJudgmentRepository,
+      CLOCK,
+    ],
     useFactory: (
       runs: RunsPort,
       judging: JudgingWaitsPort,
+      judges: JudgesPort,
+      judgings: DrizzleChangeJudgingRepository,
       ownWork: DrizzleOwnWorkJudgmentRepository,
-    ) => new CalibrationWaits(runs, judging, ownWork),
+      clock: ClockPort,
+    ) => new CalibrationWaits(runs, judging, judges, judgings, ownWork, clock),
   },
   ...bindQueryHandler(
     ReadStationRunningReplaysQuery,

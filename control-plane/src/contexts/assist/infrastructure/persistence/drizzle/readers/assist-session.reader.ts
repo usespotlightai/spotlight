@@ -2,7 +2,8 @@ import type {
   AssistSessionReaderPort,
   NamedSessionRow,
 } from '@assist/application/ports/assist-session-reader.port';
-import type { OpenAssistSessions } from '@assist/application/ports/assist-session-waits.port';
+import type { OrderedAssistSessions } from '@assist/application/ports/assist-session-waits.port';
+import { UNSETTLED_SESSION_STATUSES } from '@assist/domain/lifecycles/assist-session.lifecycle';
 import { assistSession } from '@assist/infrastructure/persistence/drizzle/schemas/assist-session.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -31,8 +32,10 @@ export class DrizzleAssistSessionReader implements AssistSessionReaderPort {
       .where(inArray(assistSession.id, [...ids]));
   }
 
-  async openRunsOf(sessions: OpenAssistSessions): Promise<readonly string[]> {
-    if (sessions.basedOnRuns.length === 0) {
+  async unsettledRunsOf(
+    sessions: OrderedAssistSessions,
+  ): Promise<readonly string[]> {
+    if (sessions.keys.length === 0) {
       return [];
     }
 
@@ -43,8 +46,8 @@ export class DrizzleAssistSessionReader implements AssistSessionReaderPort {
         and(
           eq(assistSession.workspaceId, sessions.workspaceId),
           eq(assistSession.purpose, sessions.purpose),
-          inArray(assistSession.status, ['ordered', 'running']),
-          inArray(assistSession.basedOnRunId, [...sessions.basedOnRuns]),
+          inArray(assistSession.key, [...sessions.keys]),
+          inArray(assistSession.status, [...UNSETTLED_SESSION_STATUSES]),
         ),
       );
 

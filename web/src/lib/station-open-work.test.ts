@@ -232,7 +232,9 @@ describe('a running calibration', () => {
         ...CALIBRATION,
         waiting: { ...WAITING, reason: 'rejected-credential' },
       }),
-    ).toBe('Paused: the model provider rejected the runner’s credential.');
+    ).toBe(
+      'Paused: the model provider rejected the runner’s credential. No judging run starts while it is paused.',
+    );
     expect(
       calibrationWaitOf({
         ...CALIBRATION,

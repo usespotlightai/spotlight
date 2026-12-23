@@ -8,11 +8,13 @@ import type {
   SearchAgentRun,
 } from '@replays/application/ports/runs.port';
 import type { RunState } from '@replays/domain/services/search-reconciliation';
+import type { QueuedRunStanding } from '@replays/domain/value-objects/calibration-wait';
 import {
   REPLAYS_OWNER,
   ReplaysRequester,
 } from '@replays/domain/value-objects/replays-requester.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { queuedRunStandingOf } from '@replays/infrastructure/acl/queued-run-standing';
 import { WorkTrialRun } from '@replays/infrastructure/acl/work-trial-run';
 import {
   type RunOrderContract,
@@ -28,7 +30,6 @@ import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port'
 import type {
   RunFactsPort,
   RunStateFact,
-  RunWaitFact,
 } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -216,8 +217,8 @@ export class Runs implements RunsPort {
     }));
   }
 
-  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]> {
-    return this.waits.waitsOf(runs);
+  async waitsOf(runs: readonly RunId[]): Promise<readonly QueuedRunStanding[]> {
+    return (await this.waits.waitsOf(runs)).map(queuedRunStandingOf);
   }
 
   async leasedBy(

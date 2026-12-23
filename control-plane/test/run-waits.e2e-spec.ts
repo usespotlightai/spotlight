@@ -294,7 +294,7 @@ describe('why a queued run waits', () => {
 
     expect(await waitingOf(reserved)).toBeNull();
     expect(await facts.waitsOf([waiting, reserved, claimed, quiet])).toEqual([
-      await waitingOf(waiting),
+      { ...(await waitingOf(waiting)), itsTurn: false },
     ]);
     expect(await facts.waitsOf([])).toEqual([]);
   });

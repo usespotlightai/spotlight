@@ -1,22 +1,28 @@
 import type { AssistSessionWaitsPort } from '@assist/application/ports/assist-session-waits.port';
-import type { JudgingWaitsPort } from '@replays/application/ports/judging-waits.port';
-import { CHANGE_JUDGE_PURPOSE } from '@replays/infrastructure/judging/assist-rounds';
-import type { RunWaitFact } from '@runs/application/ports/run-facts.port';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type {
+  JudgedRounds,
+  JudgingWaitsPort,
+} from '@replays/application/ports/judging-waits.port';
+import type { QueuedRunStanding } from '@replays/domain/value-objects/calibration-wait';
+import { queuedRunStandingOf } from '@replays/infrastructure/acl/queued-run-standing';
+import {
+  CHANGE_JUDGE_PURPOSE,
+  changeSessionOf,
+} from '@replays/infrastructure/judging/assist-rounds';
 
 export class AssistJudgingWaits implements JudgingWaitsPort {
   constructor(private readonly sessions: AssistSessionWaitsPort) {}
 
-  // A judging session is based on the run it judges.
-  of(
-    workspaceId: WorkspaceId,
-    judged: readonly RunId[],
-  ): Promise<readonly RunWaitFact[]> {
-    return this.sessions.waitsOf({
-      workspaceId: workspaceId.value,
+  // By the keys the judge's sessions were ordered under, so a session of another judge or of an earlier try is not read.
+  async of(asked: JudgedRounds): Promise<readonly QueuedRunStanding[]> {
+    const waits = await this.sessions.waitsOf({
+      workspaceId: asked.workspaceId.value,
       purpose: CHANGE_JUDGE_PURPOSE,
-      basedOnRuns: judged.map((each) => each.value),
+      keys: asked.rounds.map(
+        (round) => changeSessionOf(round, asked.judge, asked.judgeProfile).key,
+      ),
     });
+
+    return waits.map(queuedRunStandingOf);
   }
 }

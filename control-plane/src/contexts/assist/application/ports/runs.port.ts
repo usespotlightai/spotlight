@@ -2,7 +2,7 @@ import type { AssistRunsOn } from '@assist/application/ports/assist-sessions.por
 import type { AssistHarness } from '@assist/domain/aggregates/assist-session.aggregate';
 import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
-import type { RunWaitFact } from '@runs/application/ports/run-facts.port';
+import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -48,7 +48,7 @@ export interface RunsPort {
   workOf(runs: readonly RunId[]): Promise<readonly RunWork[]>;
 
   /** Why the queued ones of these runs wait. */
-  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]>;
+  waitsOf(runs: readonly RunId[]): Promise<readonly QueuedWaitFact[]>;
 
   cancel(run: RunId, reason: string): Promise<void>;
 }

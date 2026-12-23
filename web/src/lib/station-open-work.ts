@@ -200,7 +200,7 @@ export const calibrationWaitOf = ({
   const paused = pausedWordsOf(waiting);
 
   if (paused !== null) {
-    return paused;
+    return `${paused} No ${what} starts while it is paused.`;
   }
 
   const words = waitWordsOf(waiting, what);

@@ -68,6 +68,7 @@ const TRIAL = new WorkTrialRun(
 describe('Runs (Replays ACL)', () => {
   it('asks runs why the queued runs wait', async () => {
     const waiting = {
+      itsTurn: false,
       reason: 'hosts-offline',
       since: new Date(0),
       quiet: { hosts: ['dev-host'], since: null },

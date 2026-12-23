@@ -1,27 +1,27 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
-import {
-  CALIBRATION_WAIT_REASONS,
-  type CalibrationWaitingDto,
-  type EndedCalibrationDto,
-  type RunningCalibrationDto,
-  type RunningReplayCheckDto,
-  type RunningReplayCheckPlanDto,
-  type RunningSearchDto,
-  type RunningSearchPatternDto,
-  type RunningSearchPlanDto,
-  type StationRunningReplaysDto,
+import type {
+  CalibrationWaitingDto,
+  EndedCalibrationDto,
+  RunningCalibrationDto,
+  RunningReplayCheckDto,
+  RunningReplayCheckPlanDto,
+  RunningSearchDto,
+  RunningSearchPatternDto,
+  RunningSearchPlanDto,
+  StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
-import {
-  CALIBRATION_WORK,
-  type CalibrationWork,
-} from '@replays/application/services/calibration-waits.service';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import {
   type LadderRung,
   RUNG_STATES,
   type RungState,
 } from '@replays/domain/services/cost-ladder';
+import {
+  CALIBRATION_WAIT_REASONS,
+  CALIBRATION_WORK,
+  type CalibrationWork,
+} from '@replays/domain/value-objects/calibration-wait';
 import type { PatternReproduction } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
@@ -368,11 +368,14 @@ export class CalibrationWaitingResponseDto {
     enum: CALIBRATION_WAIT_REASONS,
     example: 'no-pool-matches',
     description:
-      'Why no runner starts for them, as a run says why it waits. Never hosts-pull or no-pool-has-room, with which a run only waits its turn',
+      'Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said',
   })
   readonly reason: CalibrationWaitingDto['reason'];
 
-  @ApiProperty({ description: 'Since when the oldest of them waits for this' })
+  @ApiProperty({
+    description:
+      'Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held',
+  })
   readonly since: string;
 
   @ApiProperty({
@@ -449,7 +452,7 @@ export class RunningCalibrationResponseDto {
     type: CalibrationWaitingResponseDto,
     nullable: true,
     description:
-      'What keeps its queued runs from starting; null while its work goes on, waits its turn, or is paused at its ceiling',
+      'What keeps its queued runs from starting; null while its work goes on or waits its turn, while it is paused at its ceiling, and while its team has no judge that can judge. Judging that goes on after its last replay ended is not said here, as the station then runs no calibration',
   })
   readonly waiting: CalibrationWaitingResponseDto | null;
 

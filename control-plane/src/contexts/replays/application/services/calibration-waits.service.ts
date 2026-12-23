@@ -1,67 +1,62 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { JudgingWaitsPort } from '@replays/application/ports/judging-waits.port';
 import type { RunsPort } from '@replays/application/ports/runs.port';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
-import type { ReplayEntry } from '@replays/domain/entities/replay-entry.entity';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
-import type { RunWaitFact } from '@runs/application/ports/run-facts.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { calibrationWaitOf } from '@replays/domain/services/calibration-wait';
+import type {
+  CalibrationWait,
+  QueuedRunStanding,
+} from '@replays/domain/value-objects/calibration-wait';
+import { judgingWith } from '@replays/domain/value-objects/team-judge.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 
-export const CALIBRATION_WORK = ['judging', 'replay'] as const;
-
-export type CalibrationWork = (typeof CALIBRATION_WORK)[number];
-
-// Why a calibration's queued runs cannot start, and which of its work they do.
-export interface CalibrationWait {
-  readonly work: CalibrationWork;
-  readonly wait: RunWaitFact;
-}
-
-// A run that waits for a host to pull it, or for room in a full pool, waits its turn and starts without anyone's help. Any other reason, a new one too, keeps it from starting.
-const TAKES_ITS_TURN: readonly RunWaitFact['reason'][] = [
-  'hosts-pull',
-  'no-pool-has-room',
-];
-
-const awaitsJudge = (entry: ReplayEntry): boolean =>
-  entry.judging?.pending === true ||
-  entry.secondJudging?.pending === true ||
-  entry.claimMarking;
-
+/** Reads how a calibration's queued runs stand, for the rule that says what keeps it from going on. */
 export class CalibrationWaits {
   constructor(
     private readonly runs: Pick<RunsPort, 'waitsOf'>,
     private readonly judging: JudgingWaitsPort,
+    private readonly judges: JudgesPort,
+    private readonly judgings: Pick<ChangeJudgingRepository, 'pendingOf'>,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
+    private readonly clock: ClockPort,
   ) {}
 
-  // The oldest wait that keeps a run of the calibration from starting; null while its work goes on, waits its turn, or is paused at its ceiling.
   async of(replay: Replay): Promise<CalibrationWait | null> {
-    if (replay.isPaused) {
-      return null;
-    }
-
-    const ownWork = await this.ownWork.ofReplays([replay.id]);
-    const judged = [
-      ...replay.entries.flatMap((each) =>
-        each.run && awaitsJudge(each) ? [each.run] : [],
-      ),
-      ...ownWork.flatMap((each) => (each.isPending ? [each.original] : [])),
-    ];
     const [judging, replaying] = await Promise.all([
-      this.judging.of(replay.workspaceId, judged),
+      this.judgingOf(replay),
       this.runs.waitsOf(replay.runsInFlight),
     ]);
-    const stuck: CalibrationWait[] = [
-      ...judging.map((wait) => ({ work: 'judging', wait }) as const),
-      ...replaying.map((wait) => ({ work: 'replay', wait }) as const),
-    ].filter(({ wait }) => !TAKES_ITS_TURN.includes(wait.reason));
 
-    return (
-      firstOf(
-        stuck.sort(
-          (one, other) => one.wait.since.getTime() - other.wait.since.getTime(),
-        ),
-      ) ?? null
-    );
+    return calibrationWaitOf(replay, { judging, replay: replaying });
+  }
+
+  // A judging is held, with no session to wait on, while the team has no judge that can judge.
+  private async judgingOf(
+    replay: Replay,
+  ): Promise<readonly QueuedRunStanding[]> {
+    const ownWork = await this.ownWork.ofReplays([replay.id]);
+    const pending = await this.judgings.pendingOf([
+      ...replay.awaitedJudgings,
+      ...ownWork.flatMap((each) => each.awaitedJudging ?? []),
+    ]);
+    const now = this.clock.now();
+    const rounds = pending.flatMap((each) => each.awaitedRound(now) ?? []);
+
+    if (rounds.length === 0) {
+      return [];
+    }
+
+    const usable = judgingWith(await this.judges.of(replay.teamId));
+
+    return usable
+      ? this.judging.of({
+          workspaceId: replay.workspaceId,
+          judge: usable.judge,
+          judgeProfile: usable.profile,
+          rounds,
+        })
+      : [];
   }
 }

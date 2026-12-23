@@ -1,7 +1,10 @@
 import type { MoneyDto } from '@replays/application/dto/replays.dto';
-import type { CalibrationWork } from '@replays/application/services/calibration-waits.service';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import type { LadderRung } from '@replays/domain/services/cost-ladder';
+import type {
+  CalibrationWaitReason,
+  CalibrationWork,
+} from '@replays/domain/value-objects/calibration-wait';
 import type {
   PatternFailureKind,
   PatternProof,
@@ -9,9 +12,6 @@ import type {
 } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
 import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger';
-import { RUN_WAIT_REASON_FACTS } from '@runs/application/ports/run-facts.port';
-
-export const CALIBRATION_WAIT_REASONS = RUN_WAIT_REASON_FACTS;
 
 export interface RunningSearchDto {
   readonly searchId: string;
@@ -67,7 +67,7 @@ export interface RunningReplayCheckDto {
 // Why the calibration's queued runs of that work cannot start, as Runs last saw it.
 export interface CalibrationWaitingDto {
   readonly work: CalibrationWork;
-  readonly reason: (typeof CALIBRATION_WAIT_REASONS)[number];
+  readonly reason: CalibrationWaitReason;
   readonly since: string;
   readonly quiet: {
     readonly hosts: readonly string[];

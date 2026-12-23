@@ -21,12 +21,14 @@ import type {
   HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
-import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port';
+import type {
+  QueuedWaitFact,
+  QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import type { RunArchivesPort } from '@runs/application/ports/run-archives.port';
 import type {
   RunFacts,
   RunFactsPort,
-  RunWaitFact,
 } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -177,7 +179,7 @@ export class Runs implements RunsPort {
     }));
   }
 
-  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]> {
+  waitsOf(runs: readonly RunId[]): Promise<readonly QueuedWaitFact[]> {
     return this.waits.waitsOf(runs);
   }
 

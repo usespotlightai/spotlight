@@ -1,9 +1,10 @@
-import type { OpenAssistSessions } from '@assist/application/ports/assist-session-waits.port';
+import type { OrderedAssistSessions } from '@assist/application/ports/assist-session-waits.port';
 import { AssistSessionWaits } from '@assist/application/services/assist-session-waits.service';
-import type { RunWaitFact } from '@runs/application/ports/run-facts.port';
+import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
 import { describe, expect, it } from 'vitest';
 
-const WAIT: RunWaitFact = {
+const WAIT: QueuedWaitFact = {
+  itsTurn: false,
   reason: 'no-pool-matches',
   since: new Date('2026-12-23T10:00:00.000Z'),
   quiet: null,
@@ -12,17 +13,17 @@ const WAIT: RunWaitFact = {
   harness: null,
 };
 
-const JUDGING: OpenAssistSessions = {
+const JUDGING: OrderedAssistSessions = {
   workspaceId: 'ws_1',
   purpose: 'replays.change-judge',
-  basedOnRuns: ['run_replayed'],
+  keys: ['judging_1'],
 };
 
 const reading = (open: readonly string[]) => {
   const asked: unknown[] = [];
   const waits = new AssistSessionWaits(
     {
-      openRunsOf: async (sessions) => {
+      unsettledRunsOf: async (sessions) => {
         asked.push(sessions);
         return open;
       },
@@ -46,17 +47,17 @@ describe('AssistSessionWaits', () => {
     expect(asked).toEqual([JUDGING, ['run_judge']]);
   });
 
-  it('reads no run when no session is open', async () => {
+  it('reads no run when every session has settled', async () => {
     const { waits, asked } = reading([]);
 
     expect(await waits.waitsOf(JUDGING)).toEqual([]);
     expect(asked).toEqual([JUDGING]);
   });
 
-  it('looks for no session without a run to base it on', async () => {
+  it('looks for no session without a key', async () => {
     const { waits, asked } = reading(['run_judge']);
 
-    expect(await waits.waitsOf({ ...JUDGING, basedOnRuns: [] })).toEqual([]);
+    expect(await waits.waitsOf({ ...JUDGING, keys: [] })).toEqual([]);
     expect(asked).toEqual([]);
   });
 });
