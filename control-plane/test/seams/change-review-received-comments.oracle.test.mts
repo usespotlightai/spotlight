@@ -31,6 +31,17 @@ const EVENTS = {
 
 type Heard = keyof typeof EVENTS;
 
+// What Spotlight keeps of where each is and who wrote it.
+const placeOf = (id: number) => ({
+  workspace: 'workspace_1',
+  task: 'task_1',
+  repository: 'web',
+  path: 'src/a.ts',
+  line: 12,
+  url: `https://github.com/acme/web/pull/7#discussion_r${id}`,
+  author: 'octocat',
+});
+
 const NAMES = [
   'written',
   'edited to B',
@@ -67,9 +78,9 @@ oracleProperty({
   id: 'change-review-received-comments',
   law: {
     statement:
-      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first. A reply is in the thread of the comment it answers.',
+      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited once an edit is heard. A reply is in the thread of the comment it answers.',
     authority:
-      "receive-review-comment.service.spec.ts: 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'.",
+      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'.",
     limits:
       'Events handled one at a time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order.',
   },
@@ -103,6 +114,9 @@ oracleProperty({
                 state: has('deleted') ? 'deleted' : 'posted',
                 says,
                 writtenAt: 1,
+                edited:
+                  !has('deleted') && (has('edited to B') || has('edited to C')),
+                ...placeOf(ROOT),
                 thread: ROOT,
               },
             ]
@@ -113,6 +127,8 @@ oracleProperty({
               state: 'posted',
               says: 'R',
               writtenAt: 4,
+              edited: false,
+              ...placeOf(REPLY),
               thread: ofRoot.length > 0 ? ROOT : REPLY,
             },
           ]
@@ -167,6 +183,15 @@ oracleProperty({
           state: kept.state,
           says: kept.state === 'deleted' ? null : kept.body,
           writtenAt: kept.createdAt.getUTCHours(),
+          // What a deleted one was no longer shows.
+          edited: kept.state !== 'deleted' && kept.editedAt !== null,
+          workspace: kept.workspaceId.value,
+          task: kept.taskId.value,
+          repository: kept.anchor.repository?.value,
+          path: kept.anchor.path.value,
+          line: kept.anchor.lines?.line,
+          url: kept.github?.url,
+          author: kept.author.login,
           thread: stored.get(kept.threadRoot.value)?.github?.id,
         }));
 
