@@ -16,6 +16,8 @@ export function useIntegrationConnections(
   return useQuery({
     queryKey: connectionKeys.forTeam(teamId),
     enabled: Boolean(teamId),
+    // Connecting leaves the app and comes back. A saved answer would say the account is still not connected.
+    meta: { persist: false },
     queryFn: async () => {
       const { data } = await listIntegrationConnections({
         path: { teamId: required(teamId) },
