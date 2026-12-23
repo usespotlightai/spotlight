@@ -115,9 +115,9 @@ oracleProperty({
   id: 'work-moves-on-close',
   law: {
     statement:
-      'A task leaves its station once all its pull requests are done with, each through its happening or its close, whichever comes first. Until then it holds the move of the latest happening. It moves where the happening that completes them leads, or else where the held one does. A happening of a pull request heard before moves it no further.',
+      'A task leaves its station once all its pull requests are done with, each through its happening or its close, whichever comes first. Until then it holds the move of the latest happening. It moves where the happening that completes them leads, or else where the held one does, and its note names that happening. A happening of a pull request heard before moves it no further.',
     authority:
-      "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'releases the held move with the last close event when a happening never arrives', 'moves once when a close event comes before both happenings', 'routes a repeated happening of a held close no further', and 'moves once with three pull requests when a close event releases the hold before a late happening'.",
+      "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'releases the held move with the last close event when a happening never arrives', 'moves once when a close event comes before both happenings', 'routes a repeated happening of a held close no further', and 'moves once with three pull requests when a close event releases the hold before a late happening'. For the note: 'keeps the happening of a move it holds until the last pull request closes and the line makes it for that happening'.",
     limits: 'No run works on the task, and nothing reopens.',
   },
   owns: [
@@ -135,7 +135,8 @@ oracleProperty({
     const been = ['implementation'];
     const done = new Set<Name>();
     const heard = new Set<Name>();
-    let held: string | null = null;
+    let held: Name | null = null;
+    const because: { why: string; happening: string }[] = [];
 
     for (const arrival of arrivals) {
       const { kind, name } = ARRIVALS[arrival];
@@ -145,12 +146,16 @@ oracleProperty({
           continue;
         }
         heard.add(name);
-        held = leadsTo(name);
+        held = name;
       }
       done.add(name);
       if (held !== null && done.size === NAMES.length) {
-        if (been[been.length - 1] !== held) {
-          been.push(held);
+        if (been[been.length - 1] !== leadsTo(held)) {
+          been.push(leadsTo(held));
+          because.push({
+            why: `${held} closed.`,
+            happening: (held === 'api' ? CLOSED : MERGED).value,
+          });
         }
         // Each pull request that closed is done with, so what comes late of it moves nothing.
         for (const each of NAMES) {
@@ -160,7 +165,7 @@ oracleProperty({
       }
     }
 
-    return { been, held };
+    return { been, held: held && leadsTo(held), because };
   },
   driver: noting((arrivals, observe) => {
     let ids = 0;
@@ -221,7 +226,15 @@ oracleProperty({
       }
     }
 
-    observe('moves', { been, held: task.moveHeldTo?.value ?? null });
+    observe('moves', {
+      been,
+      held: task.moveHeldTo?.value ?? null,
+      because: task.notes.flatMap(({ move }) =>
+        move
+          ? [{ why: move.why, happening: move.happening?.value ?? null }]
+          : [],
+      ),
+    });
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??

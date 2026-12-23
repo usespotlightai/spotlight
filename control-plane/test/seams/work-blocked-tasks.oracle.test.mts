@@ -12,6 +12,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -22,6 +23,7 @@ import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { noting, saying, seen, sequences } from './histories';
 
 const AT = new Date(Date.UTC(2026, 10, 27, 10));
+const LATER = new Date(Date.UTC(2026, 10, 27, 11));
 const WORKSPACE = WorkspaceId.of('ws_1');
 
 let ids = 0;
@@ -51,6 +53,10 @@ const opened = (title: string, blockedBy: readonly Task[] = []): Task =>
 const BLOCKERS = { a: opened('a'), b: opened('b') } as const;
 const STRANGER = opened('another task');
 
+const OTHERS_RANK = TaskRank.of('m');
+
+const nameOf = (id: TaskId): string => (id.equals(BLOCKERS.a.id) ? 'a' : 'b');
+
 const EVENTS = {
   'a completed': { blocker: 'a', how: 'completed' },
   'b completed': { blocker: 'b', how: 'completed' },
@@ -71,9 +77,9 @@ oracleProperty({
   id: 'work-blocked-tasks',
   law: {
     statement:
-      'A task starts once, with one run, when the last task it waits for is completed. When the last one is deleted instead, it stays in Backlog and asks a person. It keeps the link to a completed blocker until that one is deleted. Hearing the same again, or of a task it does not wait for, changes nothing.',
+      'A task starts once, with one run, when the last task it waits for is completed. When the last one is deleted instead, it stays in Backlog and asks a person. It keeps the link to a completed blocker until that one is deleted. Each time it says why it moved, or which wait ended, and announces what it still waits for. Hearing the same again, or of a task it does not wait for, changes nothing.',
     authority:
-      "task.blocking.spec.ts: 'moves to the first station of its line when the last task it waits for is completed', 'ignores a completed task it does not wait for', 'stops waiting for its last, deleted blocker, stays in Backlog, and asks its creator to start or complete it', and 'asks nobody while it still waits for other tasks'. release-blocked-tasks.handler.spec.ts: 'keeps the completed blocker of a task it starts, so the link stays', 'forgets a completed blocker that is deleted, and says nothing about it', and 'starts nothing twice when the same completion comes again'.",
+      "task.blocking.spec.ts: 'moves to the first station of its line when the last task it waits for is completed', 'ignores a completed task it does not wait for', 'stops waiting for its last, deleted blocker, stays in Backlog, and asks its creator to start or complete it', and 'asks nobody while it still waits for other tasks', which also state the notes. release-blocked-tasks.handler.spec.ts: 'keeps the completed blocker of a task it starts, so the link stays', 'forgets a completed blocker that is deleted, and says nothing about it', and 'starts nothing twice when the same completion comes again'.",
     limits:
       'What the last event it hears decides, it decides: no source says what a deletion heard before the completion of the same task should do. Two blockers.',
   },
@@ -92,6 +98,8 @@ oracleProperty({
     let done: string[] = [];
     let state = 'waits';
     let saves = 0;
+    const notes: string[] = [];
+    const announced: string[][] = [];
 
     for (const { blocker, how } of events.map((each) => EVENTS[each])) {
       if (blocker !== null && waits.includes(blocker)) {
@@ -100,6 +108,20 @@ oracleProperty({
         state =
           waits.length > 0 ? 'waits' : how === 'completed' ? 'started' : 'asks';
         saves += 1;
+        announced.push(waits);
+        if (state === 'started') {
+          notes.push(
+            `11: Moved to ${present(LINE.entry).name.value}. Every task it waited for is completed.`,
+          );
+        } else if (state === 'asks') {
+          notes.push(
+            `11: Its blocker “${blocker}” was deleted. Start it, or complete it.`,
+          );
+        } else if (how === 'deleted') {
+          notes.push(
+            '11: A task it waited for was deleted. It still waits for the others.',
+          );
+        }
       } else if (how === 'deleted' && done.includes(blocker)) {
         done = done.filter((each) => each !== blocker);
         saves += 1;
@@ -113,10 +135,17 @@ oracleProperty({
       runs: state === 'started' ? 1 : 0,
       asks: state === 'asks',
       saves,
+      notes,
+      announced,
+      behindOthers: state === 'started',
     };
   },
   driver: noting(async (events, observe) => {
     let task = opened('waiting', [BLOCKERS.a, BLOCKERS.b]);
+    const written = task.notes.length;
+    const announced: string[][] = [];
+
+    task.pullEvents();
     let runs = 0;
     let saves = 0;
     const handler = new ReleaseBlockedTasks(
@@ -126,10 +155,17 @@ oracleProperty({
         save: async (saved: Task) => {
           task = saved;
           saves += 1;
+          for (const each of saved.pullEvents()) {
+            if (each instanceof TaskBlockersChanged) {
+              announced.push(each.blockedBy.map(nameOf));
+            }
+          }
         },
       }),
       { findByStation: async () => LINE },
-      { placementsAt: async () => [] },
+      {
+        placementsAt: async () => [{ id: STRANGER.id, rank: OTHERS_RANK }],
+      },
       {
         runIdFor: async () => {
           runs += 1;
@@ -138,7 +174,7 @@ oracleProperty({
         },
       },
       { inTransaction: (work) => work() },
-      { now: () => AT, sleep: async () => undefined },
+      { now: () => LATER, sleep: async () => undefined },
     );
 
     for (const event of events) {
@@ -149,8 +185,6 @@ oracleProperty({
         ? handler.onCompleted(new TaskCompleted(id, WORKSPACE, stationId, AT))
         : handler.onDeleted(new TaskDeleted(id, WORKSPACE, title, stationId)));
     }
-
-    const nameOf = (id: TaskId) => (id.equals(BLOCKERS.a.id) ? 'a' : 'b');
 
     observe('task', {
       waits: task.blockedBy.map(nameOf),
@@ -163,6 +197,11 @@ oracleProperty({
       runs,
       asks: task.awaitingReview,
       saves,
+      notes: task.notes
+        .slice(written)
+        .map((each) => `${each.at.getUTCHours()}: ${each.body.value}`),
+      announced,
+      behindOthers: task.rank.value > OTHERS_RANK.value,
     });
   }),
   check: (_history, observations, expected): Verdict =>
