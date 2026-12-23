@@ -369,7 +369,7 @@ describe('ReactionFor.happened', () => {
     const held = reacted(before.reactTo(reaction(before, mergedOf(API)), ON));
     const reopened = held
       .pullRequestClosed(API, NOW, NOTHING_HELD)
-      .pullRequestReopened(API);
+      .pullRequestReopened(API, null);
 
     expect(reopened.moveHeldTo).toBeNull();
     expect(
@@ -762,7 +762,9 @@ describe('ReactionFor.happened with a close that releases a held move', () => {
       onLine,
     );
 
-    expect(released.pullRequestReopened(DOCS).routedCloseOf(DOCS)).toBe(false);
+    expect(released.pullRequestReopened(DOCS, null).routedCloseOf(DOCS)).toBe(
+      false,
+    );
   });
 });
 
@@ -807,7 +809,7 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
   const reopens =
     (url: PullRequestUrl): Arrival =>
     (task) =>
-      task.pullRequestReopened(url);
+      task.pullRequestReopened(url, null);
   const opens =
     (url: PullRequestUrl): Arrival =>
     (task) =>

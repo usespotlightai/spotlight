@@ -409,6 +409,7 @@ export const workSubscribers = (reactions: {
       reactions.taskPullRequests.reopened(
         WorkspaceId.of(event.workspaceId),
         PullRequestUrl.of(event.pullRequest),
+        nonEmpty(event.reopenedAt) ? new Date(event.reopenedAt) : null,
       ),
   ),
   subscribing<TaskDeleted>(

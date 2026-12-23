@@ -7,6 +7,7 @@ import { DrizzleTeamRepository } from '@identity/infrastructure/persistence/driz
 import { DrizzleWorkspaceRepository } from '@identity/infrastructure/persistence/drizzle/repositories/workspace.repository';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -200,6 +201,42 @@ describe('the pull requests of a task', () => {
       docs.value,
     ]);
     expect(listed?.pullRequests).toEqual([api.value, docs.value]);
+  });
+
+  it('stores when a pull request reopened, so a close heard of after it changes nothing', async () => {
+    const { owner, stationId, line } = await createTeam(
+      db,
+      tasks,
+      `reopened-${randomUUID()}`,
+    );
+    const api = PullRequestUrl.of('https://github.com/acme/api/pull/7');
+    const reopenedAt = new Date(NOW.getTime() + 60_000);
+    const work = Task.add({
+      line,
+      at: stationId,
+      title: TaskTitle.of('Retry uploads'),
+      rank: TaskRank.between(null, null),
+      createdBy: owner,
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+
+    await tasks.add(
+      Task.rehydrate({
+        ...work,
+        ownedPullRequests: [OwnedPullRequest.of(api, NOW)],
+      }),
+    );
+    const added = present(await tasks.find(work.id));
+    await tasks.save(added.pullRequestReopened(api, reopenedAt));
+
+    const stored = present(await tasks.find(work.id));
+
+    expect(stored.ownedPullRequests[0]?.reopenedAt).toEqual(reopenedAt);
+    expect(
+      stored.pullRequestClosed(api, NOW, { line: null, ranksAtHeldMove: [] })
+        .openPullRequests,
+    ).toEqual([api]);
   });
 });
 

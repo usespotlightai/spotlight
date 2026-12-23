@@ -85,10 +85,11 @@ export class TrackTaskPullRequests {
   async reopened(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
+    at: Date | null,
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const task = await this.tasks.owningPullRequest(workspaceId, pullRequest);
-      const changed = task && task.pullRequestReopened(pullRequest);
+      const changed = task && task.pullRequestReopened(pullRequest, at);
 
       if (changed && changed !== task) {
         await this.tasks.save(changed);

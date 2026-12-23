@@ -151,9 +151,24 @@ describe('TrackTaskPullRequests', () => {
     const owner = owning(API).pullRequestClosed(API, NOW, NOTHING_HELD);
     const { handler, saved } = tracking([owner]);
 
-    await handler.reopened(WORKSPACE, API);
+    await handler.reopened(WORKSPACE, API, NOW);
 
     expect(saved[0]?.openPullRequests).toEqual([API]);
+  });
+
+  it('keeps a pull request open when its close comes after the reopen that followed it', async () => {
+    const reopenedAt = new Date(NOW.getTime() + 60_000);
+    const { handler: first, saved } = tracking([owning(API)]);
+
+    await first.reopened(WORKSPACE, API, reopenedAt);
+
+    const reopened = present(saved[0]);
+    const { handler: second, saved: savedLater } = tracking([reopened]);
+
+    await second.closed(WORKSPACE, API, NOW, false);
+
+    expect(reopened.openPullRequests).toEqual([API]);
+    expect(savedLater).toEqual([]);
   });
 
   it('saves nothing for a pull request no task owns, or a close already recorded', async () => {

@@ -278,7 +278,7 @@ export class SpotlightInMemory {
 
     if (event instanceof PullRequestReopened) {
       this.told = 'open';
-      this.task = this.task.reopened();
+      this.task = this.task.reopened(event.reopenedAt);
     }
   }
 }
