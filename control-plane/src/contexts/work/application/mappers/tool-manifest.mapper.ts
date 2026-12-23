@@ -17,7 +17,7 @@ const INTENT = {
   name: APPROVAL_INTENT_INPUT,
   schema: { type: 'string' },
   description:
-    'What you want to do and why it needs a person, as one short phrase that completes “Spotlight would like to …”, in the words of the reason above, as in: post the drain summary on ENG-412, publicly under the team’s name',
+    'What you want to do and why it needs a person, as one short phrase of at most 500 characters that completes “Spotlight would like to …”, in the words of the reason above, as in: post the drain summary on ENG-412, publicly under the team’s name',
   required: false,
   defaulted: false,
   stdin: false,

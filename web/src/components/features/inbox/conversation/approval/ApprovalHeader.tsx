@@ -26,8 +26,9 @@ export function ApprovalHeader({
 }: ApprovalHeaderProps) {
   return (
     <DecisionHeader
+      className="items-start"
       title={
-        <DecisionTitle status={statusOf(approval, outdated)}>
+        <DecisionTitle wraps status={statusOf(approval, outdated)}>
           {titleOf(approval, outdated)}
         </DecisionTitle>
       }
