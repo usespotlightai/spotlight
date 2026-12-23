@@ -6,7 +6,7 @@ import type { TaskDeletionReactions } from '@change-review/application/events/ha
 import type { TeamDeletionReactions } from '@change-review/application/events/handlers/team-deletion-reactions.handler';
 import type { ReviewWorkRunnersPort } from '@change-review/application/ports/review-work-runners.port';
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
-import type { ApplyPullRequestClose } from '@change-review/application/services/apply-pull-request-close.service';
+import type { FollowPullRequests } from '@change-review/application/services/follow-pull-requests.service';
 import type { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import type { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import type { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
@@ -18,6 +18,7 @@ import type { ChangeStackRedrafted } from '@change-review/domain/events/change-s
 import type { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import type { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
 import type { DecisionsRecorded } from '@change-review/domain/events/decisions-recorded.event';
+import type { DecisionsRestored } from '@change-review/domain/events/decisions-restored.event';
 import type { IncludedCommentPosted } from '@change-review/domain/events/included-comment-posted.event';
 import type { IncludedCommentReturned } from '@change-review/domain/events/included-comment-returned.event';
 import type { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
@@ -51,6 +52,10 @@ import {
   PULL_REQUEST_PUSHED,
   type PullRequestPushedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-pushed.integration-event';
+import {
+  PULL_REQUEST_REOPENED,
+  type PullRequestReopenedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
 import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
@@ -96,7 +101,7 @@ export const changeReviewSubscribers = (
   receiving: ReceiveReviewComment,
   signalling: SignalReviewing,
   checks: StackCheckReactions,
-  pullRequestClose: ApplyPullRequestClose,
+  pullRequests: FollowPullRequests,
   decisions: DecisionReactions,
   runners: ReviewWorkRunnersPort,
   pushes: StackPushes,
@@ -214,12 +219,24 @@ export const changeReviewSubscribers = (
     'change-review.apply-pull-request-close',
     [PULL_REQUEST_CLOSED],
     (event) =>
-      pullRequestClose.closed({
+      pullRequests.closed({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: PullRequestUrl.of(event.pullRequest),
         repository: Repository.of(event.repository),
         merge: event.merged ? { commit: event.mergeCommit } : null,
         closedAt: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+      }),
+  ),
+  subscribing<PullRequestReopenedIntegrationEvent>(
+    'change-review.apply-pull-request-reopening',
+    [PULL_REQUEST_REOPENED],
+    (event) =>
+      pullRequests.reopened({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: PullRequestUrl.of(event.pullRequest),
+        reopenedAt: nonEmpty(event.reopenedAt)
+          ? new Date(event.reopenedAt)
+          : null,
       }),
   ),
   subscribing<ChangeStackCompleted>(
@@ -244,6 +261,12 @@ export const changeReviewSubscribers = (
     'change-review.post-decisions-comment',
     ['decision-set.recorded'],
     (event) => decisions.onRecorded(event),
+    { callsOut: true },
+  ),
+  subscribing<DecisionsRestored>(
+    'change-review.post-decisions-comment-on-restored',
+    ['decision-set.restored'],
+    (event) => decisions.onRestored(event),
     { callsOut: true },
   ),
   subscribing<DecisionDisputed>(

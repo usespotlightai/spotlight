@@ -9,6 +9,7 @@ import {
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
@@ -57,6 +58,21 @@ export const decisionSetMerge = pgTable(
   ],
 );
 
+// What the decisions of a task heard of its pull requests.
+export const decisionSetPullRequest = pgTable(
+  'decision_set_pull_request',
+  {
+    setId: text('set_id')
+      .notNull()
+      .references(() => decisionSet.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    closedAt: timestamptz('closed_at'),
+    reopenedAt: timestamptz('reopened_at'),
+    merged: boolean('merged').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.setId, table.url] })],
+);
+
 export const decision = pgTable(
   'decision',
   {
@@ -73,6 +89,12 @@ export const decision = pgTable(
     /** The run whose agent recorded the decision; its journal holds `journal_steps`. */
     runId: text('run_id').notNull(),
     journalSteps: jsonb('journal_steps').$type<number[]>().notNull(),
+    recordedAt: timestamptz('recorded_at'),
+    /** The pull requests its task had when it was withdrawn. None while it stands. */
+    withdrawnWith: jsonb('withdrawn_with')
+      .$type<string[]>()
+      .notNull()
+      .default([]),
   },
   (table) => [
     check('decision_position_not_negative', sql`${table.position} >= 0`),

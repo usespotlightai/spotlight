@@ -9,15 +9,18 @@ import { DecisionMerge } from '@change-review/domain/value-objects/decision-merg
 import { DecisionSetId } from '@change-review/domain/value-objects/decision-set-id.vo';
 import { DecisionStatus } from '@change-review/domain/value-objects/decision-status.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import type {
   DecisionSetRow,
   MergeRow,
+  PullRequestRow,
 } from '@change-review/infrastructure/persistence/drizzle/repositories/decision-set.rows';
 import {
   decision,
   decisionDispute,
   decisionSet,
   decisionSetMerge,
+  decisionSetPullRequest,
 } from '@change-review/infrastructure/persistence/drizzle/schemas/decision.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -30,6 +33,7 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -68,6 +72,8 @@ const toDecision = (
     paths: row.paths.map(FilePath.of),
     recordedIn: RunId.of(row.runId),
     journalSteps: row.journalSteps,
+    recordedAt: row.recordedAt,
+    withdrawnWith: row.withdrawnWith.map(PullRequestUrl.of),
     disputes: disputes
       .filter((each) => each.decisionId === row.id)
       .map((each) =>
@@ -86,15 +92,24 @@ const toDecisionSet = (
   decisions: readonly DecisionRow[],
   disputes: readonly DisputeRow[],
   merges: readonly MergeRow[],
+  pullRequests: readonly PullRequestRow[],
 ): DecisionSet =>
   DecisionSet.rehydrate({
     id: DecisionSetId.of(row.id),
     taskId: TaskId.of(row.taskId),
     workspaceId: WorkspaceId.of(row.workspaceId),
-    decisions: [...decisions]
+    recorded: [...decisions]
       .sort((a, b) => a.position - b.position)
       .map((each) => toDecision(each, disputes)),
     status: statusOf(row, merges),
+    pullRequests: pullRequests.map((each) =>
+      FollowedPullRequest.rehydrate({
+        url: PullRequestUrl.of(each.url),
+        closedAt: each.closedAt,
+        reopenedAt: each.reopenedAt,
+        merged: each.merged,
+      }),
+    ),
     version: row.version,
   });
 
@@ -108,8 +123,17 @@ const mergeRows = (set: DecisionSet) =>
     mergedAt: each.at,
   }));
 
+const pullRequestRows = (set: DecisionSet) =>
+  set.pullRequests.map((each) => ({
+    setId: set.id.value,
+    url: each.url.value,
+    closedAt: each.closedAt,
+    reopenedAt: each.reopenedAt,
+    merged: each.merged,
+  }));
+
 const decisionRows = (set: DecisionSet) =>
-  set.decisions.map((each, position) => ({
+  set.recorded.map((each, position) => ({
     id: each.id.value,
     setId: set.id.value,
     position,
@@ -120,6 +144,8 @@ const decisionRows = (set: DecisionSet) =>
     paths: each.paths.map((path) => path.value),
     runId: each.recordedIn.value,
     journalSteps: [...each.journalSteps],
+    recordedAt: each.recordedAt,
+    withdrawnWith: each.withdrawnWith.map((one) => one.value),
   }));
 
 @Injectable()
@@ -148,6 +174,7 @@ export class DrizzleDecisionSetRepository implements DecisionSetRepository {
       }
       await this.decisionsReplaced(added);
       await this.mergesReplaced(added);
+      await this.pullRequestsReplaced(added);
       await this.events.dispatch(added.pullEvents());
     });
   }
@@ -171,6 +198,7 @@ export class DrizzleDecisionSetRepository implements DecisionSetRepository {
 
       await this.decisionsReplaced(saved);
       await this.mergesReplaced(saved);
+      await this.pullRequestsReplaced(saved);
       await this.events.dispatch(saved.pullEvents());
     });
   }
@@ -207,6 +235,18 @@ export class DrizzleDecisionSetRepository implements DecisionSetRepository {
     }
   }
 
+  private async pullRequestsReplaced(set: DecisionSet): Promise<void> {
+    await this.context.db
+      .delete(decisionSetPullRequest)
+      .where(eq(decisionSetPullRequest.setId, set.id.value));
+
+    const rows = pullRequestRows(set);
+
+    if (rows.length > 0) {
+      await this.context.db.insert(decisionSetPullRequest).values(rows);
+    }
+  }
+
   private async decisionsReplaced(set: DecisionSet): Promise<void> {
     await this.context.db
       .delete(decision)
@@ -218,7 +258,7 @@ export class DrizzleDecisionSetRepository implements DecisionSetRepository {
       await this.context.db.insert(decision).values(rows);
     }
 
-    const disputes = set.decisions.flatMap((entity) =>
+    const disputes = set.recorded.flatMap((entity) =>
       entity.disputes.map((each) => ({ decisionId: entity.id.value, each })),
     );
 
@@ -272,6 +312,11 @@ export class DrizzleDecisionSetRepository implements DecisionSetRepository {
       .from(decisionSetMerge)
       .where(eq(decisionSetMerge.setId, row.id));
 
-    return toDecisionSet(row, decisions, disputes, merges);
+    const pullRequests = await this.context.db
+      .select()
+      .from(decisionSetPullRequest)
+      .where(eq(decisionSetPullRequest.setId, row.id));
+
+    return toDecisionSet(row, decisions, disputes, merges, pullRequests);
   }
 }

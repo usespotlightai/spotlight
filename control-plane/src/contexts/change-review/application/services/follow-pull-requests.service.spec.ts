@@ -3,9 +3,9 @@ import type {
   WorkPort,
 } from '@change-review/application/ports/work.port';
 import {
-  ApplyPullRequestClose,
+  FollowPullRequests,
   type ClosedPullRequest,
-} from '@change-review/application/services/apply-pull-request-close.service';
+} from '@change-review/application/services/follow-pull-requests.service';
 import { DecisionSet } from '@change-review/domain/aggregates/decision-set.aggregate';
 import { Decision } from '@change-review/domain/entities/decision.entity';
 import type { DecisionSetRepository } from '@change-review/domain/repositories/decision-set.repository';
@@ -44,13 +44,18 @@ const decided = (paths: readonly string[] = ['api/src/uploads.ts']) =>
   }).recordFromRun(
     RUN,
     paths.map((path, at) =>
-      Decision.of(DecisionId.of(`decision_${at + 1}`), RUN, {
-        kind: 'limitation',
-        title: `Retries only once in ${path}`,
-        why: 'Backoff is not in the client yet.',
-        alternatives: [],
-        paths: [path],
-      }),
+      Decision.of(
+        DecisionId.of(`decision_${at + 1}`),
+        RUN,
+        {
+          kind: 'limitation',
+          title: `Retries only once in ${path}`,
+          why: 'Backoff is not in the client yet.',
+          alternatives: [],
+          paths: [path],
+        },
+        new Date(Date.UTC(2026, 8, 1)),
+      ),
     ),
   );
 
@@ -90,7 +95,7 @@ const applying = (
     },
   });
 
-  const service = new ApplyPullRequestClose(
+  const service = new FollowPullRequests(
     work,
     sets,
     { inTransaction: <T>(work: () => Promise<T>) => work() },
@@ -113,12 +118,12 @@ describe('applying a pull request close to the decisions of its task', () => {
     expect(stored()?.decisions).toHaveLength(1);
   });
 
-  it('deletes them when it closes unmerged', async () => {
+  it('withdraws them when it closes unmerged', async () => {
     const { service, stored } = applying();
 
     await service.closed({ ...MERGED, merge: null });
 
-    expect(stored()).toBeNull();
+    expect(stored()?.decisions).toEqual([]);
   });
 
   it('keeps them when a pull request of another repository closes unmerged', async () => {
@@ -139,7 +144,7 @@ describe('applying a pull request close to the decisions of its task', () => {
     expect(stored()?.decisions).toHaveLength(1);
   });
 
-  it('drops only the decisions of the repository whose pull request closed unmerged first', async () => {
+  it('withdraws only the decisions of the repository whose pull request closed unmerged first', async () => {
     const { service, stored } = applying({
       stored: decided(['api/src/uploads.ts', 'docs/guide.md']),
       task: {
@@ -155,7 +160,7 @@ describe('applying a pull request close to the decisions of its task', () => {
     ).toEqual([['docs/guide.md']]);
   });
 
-  it('deletes them when the last open pull request of the task closes unmerged', async () => {
+  it('withdraws them when the last open pull request of the task closes unmerged', async () => {
     const { service, stored } = applying({
       stored: decided(['api/src/uploads.ts', 'docs/guide.md']),
       task: {
@@ -171,7 +176,7 @@ describe('applying a pull request close to the decisions of its task', () => {
       merge: null,
     });
 
-    expect(stored()).toBeNull();
+    expect(stored()?.decisions).toEqual([]);
   });
 
   it('keeps them when the close of a pull request comes after another was opened in its repository', async () => {
@@ -242,5 +247,20 @@ describe('applying a pull request close to the decisions of its task', () => {
     await service.closed(MERGED);
 
     expect(stored()?.status.isMerged).toBe(false);
+  });
+
+  it('shows them again when the pull request reopens', async () => {
+    const { service, stored } = applying();
+    const before = stored()?.decisions;
+
+    await service.closed({ ...MERGED, merge: null });
+    await service.reopened({
+      workspaceId: MERGED.workspaceId,
+      pullRequest: MERGED.pullRequest,
+      reopenedAt: null,
+    });
+
+    expect(stored()?.decisions).toEqual(before);
+    expect(before).toHaveLength(1);
   });
 });

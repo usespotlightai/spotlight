@@ -2,6 +2,7 @@ import { DecisionDispute } from '@change-review/domain/entities/decision-dispute
 import type { Decision } from '@change-review/domain/entities/decision.entity';
 import { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
 import { DecisionsRecorded } from '@change-review/domain/events/decisions-recorded.event';
+import { DecisionsRestored } from '@change-review/domain/events/decisions-restored.event';
 import { DecisionsRefusedError } from '@change-review/domain/exceptions/decisions-refused.error';
 import { InvalidDecisionError } from '@change-review/domain/exceptions/invalid-decision.error';
 import { UnknownDecisionError } from '@change-review/domain/exceptions/unknown-decision.error';
@@ -12,6 +13,7 @@ import type { DecisionMerge } from '@change-review/domain/value-objects/decision
 import type { DecisionSetId } from '@change-review/domain/value-objects/decision-set-id.vo';
 import { DecisionStatus } from '@change-review/domain/value-objects/decision-status.vo';
 import type { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -26,8 +28,10 @@ export class DecisionSet extends EventRecorder {
     readonly id: DecisionSetId,
     readonly taskId: TaskId,
     readonly workspaceId: WorkspaceId,
-    readonly decisions: readonly Decision[],
+    /** Every decision its runs recorded, also those withdrawn with a pull request that closed unmerged. */
+    readonly recorded: readonly Decision[],
     readonly status: DecisionStatus,
+    readonly pullRequests: readonly FollowedPullRequest[],
     readonly version: number,
   ) {
     super();
@@ -44,6 +48,7 @@ export class DecisionSet extends EventRecorder {
       input.workspaceId,
       [],
       DecisionStatus.proposed(),
+      [],
       0,
     );
   }
@@ -52,13 +57,14 @@ export class DecisionSet extends EventRecorder {
     id: DecisionSetId;
     taskId: TaskId;
     workspaceId: WorkspaceId;
-    decisions: readonly Decision[];
+    recorded: readonly Decision[];
     status: DecisionStatus;
+    pullRequests?: readonly FollowedPullRequest[];
     version: number;
   }): DecisionSet {
     if (
-      new Set(input.decisions.map((each) => each.id.value)).size !==
-      input.decisions.length
+      new Set(input.recorded.map((each) => each.id.value)).size !==
+      input.recorded.length
     ) {
       throw new InconsistentStateError(
         'decision set',
@@ -70,15 +76,20 @@ export class DecisionSet extends EventRecorder {
       input.id,
       input.taskId,
       input.workspaceId,
-      input.decisions,
+      input.recorded,
       input.status,
+      input.pullRequests ?? [],
       input.version,
     );
   }
 
+  get decisions(): readonly Decision[] {
+    return this.recorded.filter((each) => !each.withdrawn);
+  }
+
   /**
    * Records decisions the agent of a run made itself. They join the decisions of earlier runs of the task, each kept
-   * with the run that recorded it, and a decision the task holds already is kept once.
+   * with the run that recorded it, and a decision the task holds already is kept once. One that was withdrawn is back.
    */
   recordFromRun(runId: RunId, decisions: readonly Decision[]): DecisionSet {
     if (decisions.length === 0 || decisions.length > DECISION_LIMITS.atOnce) {
@@ -97,25 +108,30 @@ export class DecisionSet extends EventRecorder {
       throw new DecisionsRefusedError('task-merged');
     }
 
-    const recorded = decisions.filter(
+    const added = decisions.filter(
       (each, at, all) =>
-        !this.decisions.some((one) => one.sameAs(each)) &&
+        !this.recorded.some((one) => one.sameAs(each)) &&
         all.findIndex((one) => one.sameAs(each)) === at,
     );
+    const next = this.with({
+      recorded: [
+        ...this.recorded.map((each) =>
+          decisions.some((one) => one.sameAs(each)) ? each.restore() : each,
+        ),
+        ...added,
+      ],
+    });
+    const more = next.decisions.length - this.decisions.length;
 
-    if (recorded.length === 0) {
+    if (more === 0) {
       return this;
     }
 
-    if (this.decisions.length + recorded.length > DECISION_LIMITS.perTask) {
+    if (next.decisions.length > DECISION_LIMITS.perTask) {
       throw new DecisionsRefusedError('task-full');
     }
 
-    const next = this.with({ decisions: [...this.decisions, ...recorded] });
-
-    next.record(
-      new DecisionsRecorded(this.id, this.taskId, runId, recorded.length),
-    );
+    next.record(new DecisionsRecorded(this.id, this.taskId, runId, more));
 
     return next;
   }
@@ -146,7 +162,7 @@ export class DecisionSet extends EventRecorder {
       }),
     );
     const changed = this.with({
-      decisions: this.decisions.map((each) =>
+      recorded: this.recorded.map((each) =>
         each.equals(target) ? disputed : each,
       ),
     });
@@ -156,10 +172,13 @@ export class DecisionSet extends EventRecorder {
     return changed;
   }
 
-  merge(merge: DecisionMerge): DecisionSet {
+  merge(pullRequest: PullRequestUrl, merge: DecisionMerge): DecisionSet {
+    const known = this.followed(pullRequest);
     const status = this.status.merged(merge);
 
-    return status === this.status ? this : this.with({ status });
+    return known.merged && status === this.status
+      ? this
+      : this.restoredBy(known.mergedAt(merge.at)).with({ status });
   }
 
   mergedIn(repository: Repository): readonly Decision[] {
@@ -168,45 +187,154 @@ export class DecisionSet extends EventRecorder {
       : [];
   }
 
-  // The open pull requests may still name the one that closed, or another of the same repository, opened after it.
+  // The task can know of a close, a reopening or another pull request before these decisions hear of it, or after.
   closedUnmerged(
     closed: PullRequestUrl,
-    repository: Repository,
-    open: readonly PullRequestUrl[],
-  ): DecisionSet | null {
-    if (this.status.mergeIn(repository)) {
+    at: Date,
+    task: {
+      readonly pullRequests: readonly PullRequestUrl[];
+      readonly openPullRequests: readonly PullRequestUrl[];
+    },
+  ): DecisionSet {
+    const known = this.followed(closed);
+    const closing = known.closed(at);
+
+    if (closing === known) {
       return this;
     }
 
-    const stillOpen = open.filter((each) => !each.equals(closed));
+    const next = this.following(closing);
+    const standing = [
+      ...task.openPullRequests.filter((each) => !next.follows(each)),
+      ...next.standing,
+    ];
+    const had = [
+      closed,
+      ...task.pullRequests.filter((each) => !each.equals(closed)),
+    ];
 
-    if (!this.status.isMerged && stillOpen.length === 0) {
-      return null;
+    return next.with({
+      recorded: next.recorded.map((each) =>
+        each.withdrawn || !next.leaves(each, closed, standing)
+          ? each
+          : each.withdraw(
+              had.filter(
+                (one) => !each.isNewerThan(next.followed(one).closedAt),
+              ),
+            ),
+      ),
+    });
+  }
+
+  reopened(pullRequest: PullRequestUrl, at: Date | null): DecisionSet {
+    const known = this.followed(pullRequest);
+    const next = known.reopened(at);
+
+    return next === known ? this : this.restoredBy(next);
+  }
+
+  // A decision goes with the last pull request it is about, and every one goes with the last of the task. One recorded after that closed is for the next.
+  private leaves(
+    decision: Decision,
+    closed: PullRequestUrl,
+    standing: readonly PullRequestUrl[],
+  ): boolean {
+    const goesWith = (urls: readonly PullRequestUrl[]): boolean =>
+      urls.some((each) => !decision.isNewerThan(this.followed(each).closedAt));
+
+    if (
+      !this.status.isMerged &&
+      standing.length === 0 &&
+      goesWith(this.pullRequests.map((each) => each.url))
+    ) {
+      return true;
     }
 
-    const kept = this.decisions.filter(
-      (each) =>
-        !each.isWithin(repository) ||
-        stillOpen.some(
-          (one) => one.repository !== null && each.isWithin(one.repository),
+    return (
+      decision.isAbout(closed) &&
+      !standing.some((each) => decision.isAbout(each)) &&
+      goesWith(
+        this.pullRequests.flatMap((each) =>
+          decision.isAbout(each.url) ? [each.url] : [],
         ),
+      ) &&
+      !this.mergedWithout(decision)
     );
+  }
 
-    return kept.length === this.decisions.length
-      ? this
-      : this.with({ decisions: kept });
+  private mergedWithout(decision: Decision): boolean {
+    return this.status.merges.some((each) =>
+      decision.isWithin(each.repository),
+    );
+  }
+
+  // Only the pull requests that the task had when a decision was withdrawn bring it back, not one opened later. A repository has one merge, so a decision left out of it stays out.
+  private restoredBy(pullRequest: FollowedPullRequest): DecisionSet {
+    const next = this.following(pullRequest);
+    const recorded = next.recorded.map((each) => {
+      const about = each.withdrawnWith.filter((one) => each.isAbout(one));
+      const by = about.length > 0 ? about : each.withdrawnWith;
+
+      return by.some((one) => next.standing.some((it) => it.equals(one))) &&
+        !this.mergedWithout(each)
+        ? each.restore()
+        : each;
+    });
+    const restored = recorded.filter(
+      (each, at) => each !== next.recorded[at],
+    ).length;
+
+    if (restored === 0) {
+      return next;
+    }
+
+    const back = next.with({ recorded });
+
+    back.record(new DecisionsRestored(this.id, this.taskId, restored));
+
+    return back;
+  }
+
+  private get standing(): readonly PullRequestUrl[] {
+    return this.pullRequests.flatMap((each) =>
+      each.open || each.merged ? [each.url] : [],
+    );
+  }
+
+  private follows(url: PullRequestUrl): boolean {
+    return this.pullRequests.some((each) => each.url.equals(url));
+  }
+
+  private followed(url: PullRequestUrl): FollowedPullRequest {
+    return (
+      this.pullRequests.find((each) => each.url.equals(url)) ??
+      FollowedPullRequest.of(url)
+    );
+  }
+
+  private following(pullRequest: FollowedPullRequest): DecisionSet {
+    return this.with({
+      pullRequests: [
+        ...this.pullRequests.filter(
+          (each) => !each.url.equals(pullRequest.url),
+        ),
+        pullRequest,
+      ],
+    });
   }
 
   private with(change: {
-    decisions?: readonly Decision[];
+    recorded?: readonly Decision[];
     status?: DecisionStatus;
+    pullRequests?: readonly FollowedPullRequest[];
   }): DecisionSet {
     const next = new DecisionSet(
       this.id,
       this.taskId,
       this.workspaceId,
-      change.decisions ?? this.decisions,
+      change.recorded ?? this.recorded,
       change.status ?? this.status,
+      change.pullRequests ?? this.pullRequests,
       this.version,
     );
 
