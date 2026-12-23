@@ -140,8 +140,8 @@ export class Decision {
     recordedIn: RunId;
     journalSteps: readonly number[];
     disputes: readonly DecisionDispute[];
-    recordedAt?: Date | null;
-    withdrawnWith?: readonly PullRequestUrl[];
+    recordedAt: Date | null;
+    withdrawnWith: readonly PullRequestUrl[];
   }): Decision {
     const decision = new Decision(
       input.id,
@@ -153,8 +153,8 @@ export class Decision {
       input.recordedIn,
       input.journalSteps,
       input.disputes,
-      input.recordedAt ?? null,
-      input.withdrawnWith ?? [],
+      input.recordedAt,
+      input.withdrawnWith,
     );
 
     if (input.disputes.some((each) => !decision.covers(each.path))) {

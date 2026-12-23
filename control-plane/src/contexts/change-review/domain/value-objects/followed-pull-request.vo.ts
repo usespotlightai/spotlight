@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const latest = (...dates: readonly (Date | null)[]): number =>
@@ -22,6 +23,13 @@ export class FollowedPullRequest {
     readonly reopenedAt: Date | null;
     readonly merged: boolean;
   }): FollowedPullRequest {
+    if (input.merged && input.closedAt === null) {
+      throw new InconsistentStateError(
+        'followed pull request',
+        'is merged without the time it merged',
+      );
+    }
+
     return new FollowedPullRequest(
       input.url,
       input.closedAt,

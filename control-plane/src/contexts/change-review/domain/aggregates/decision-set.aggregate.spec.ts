@@ -13,6 +13,7 @@ import { DecisionMerge } from '@change-review/domain/value-objects/decision-merg
 import { DecisionSetId } from '@change-review/domain/value-objects/decision-set-id.vo';
 import { DecisionStatus } from '@change-review/domain/value-objects/decision-status.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -147,6 +148,8 @@ describe('a decision', () => {
       recordedIn: FIRST,
       journalSteps: [1],
       disputes: [],
+      recordedAt: null,
+      withdrawnWith: [],
     });
 
     expect(decision.title).toHaveLength(500);
@@ -173,6 +176,8 @@ describe('a decision', () => {
             at: NOW,
           }),
         ],
+        recordedAt: null,
+        withdrawnWith: [],
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -243,9 +248,12 @@ describe('a decision set, recorded by its run', () => {
           recordedIn: FIRST,
           journalSteps: [3],
           disputes: [],
+          recordedAt: null,
+          withdrawnWith: [],
         }),
       ],
       status: DecisionStatus.proposed(),
+      pullRequests: [],
       version: 1,
     });
 
@@ -309,6 +317,37 @@ describe('a decision set, recorded by its run', () => {
     ).toThrow(DecisionsRefusedError);
   });
 
+  it('never comes back following the same pull request twice', () => {
+    const followed = (url: string) =>
+      FollowedPullRequest.of(PullRequestUrl.of(url));
+
+    expect(() =>
+      DecisionSet.rehydrate({
+        id: DecisionSetId.of('set-1'),
+        taskId: TaskId.of('task-1'),
+        workspaceId: WorkspaceId.of('workspace-1'),
+        recorded: [],
+        status: DecisionStatus.proposed(),
+        pullRequests: [
+          followed('https://github.com/acme/api/pull/7'),
+          followed('https://github.com/Acme/API/pull/7'),
+        ],
+        version: 1,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('never comes back following a merged pull request without the time it merged', () => {
+    expect(() =>
+      FollowedPullRequest.rehydrate({
+        url: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+        closedAt: null,
+        reopenedAt: null,
+        merged: true,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('never comes back with the same decision twice', () => {
     const recorded = recording(opened(), FIRST, [proposed()]);
 
@@ -319,6 +358,7 @@ describe('a decision set, recorded by its run', () => {
         workspaceId: recorded.workspaceId,
         recorded: [...recorded.decisions, ...recorded.decisions],
         status: recorded.status,
+        pullRequests: [],
         version: 1,
       }),
     ).toThrow(InconsistentStateError);
@@ -553,6 +593,7 @@ describe('a decision set, closed without a merge', () => {
       workspaceId: WorkspaceId.of('workspace-1'),
       recorded: [decision],
       status: DecisionStatus.proposed(),
+      pullRequests: [],
       version: 1,
     }).dispute({
       id: DecisionDisputeId.of('dispute_1'),

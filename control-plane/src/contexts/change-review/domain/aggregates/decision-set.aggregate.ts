@@ -59,7 +59,7 @@ export class DecisionSet extends EventRecorder {
     workspaceId: WorkspaceId;
     recorded: readonly Decision[];
     status: DecisionStatus;
-    pullRequests?: readonly FollowedPullRequest[];
+    pullRequests: readonly FollowedPullRequest[];
     version: number;
   }): DecisionSet {
     if (
@@ -72,13 +72,26 @@ export class DecisionSet extends EventRecorder {
       );
     }
 
+    if (
+      input.pullRequests.some((each, index) =>
+        input.pullRequests
+          .slice(0, index)
+          .some((earlier) => earlier.url.equals(each.url)),
+      )
+    ) {
+      throw new InconsistentStateError(
+        'decision set',
+        'follows the same pull request twice',
+      );
+    }
+
     return new DecisionSet(
       input.id,
       input.taskId,
       input.workspaceId,
       input.recorded,
       input.status,
-      input.pullRequests ?? [],
+      input.pullRequests,
       input.version,
     );
   }
