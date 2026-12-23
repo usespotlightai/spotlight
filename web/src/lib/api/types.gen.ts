@@ -11982,6 +11982,48 @@ export type StationRunningSearchResponseDto = {
   ladder: Array<LadderRungResponseDto>;
 };
 
+export type CalibrationQuietHostsResponseDto = {
+  /**
+   * The hosts that could take the run, none of which reports in; empty when none is left
+   */
+  hosts: Array<string>;
+  /**
+   * When Spotlight last heard from one of them; null when none is left to hear from
+   */
+  since: string | null;
+};
+
+export type CalibrationWaitingResponseDto = {
+  /**
+   * What the runs that wait do: judge a run (judging), or replay a task (replay)
+   */
+  work: 'judging' | 'replay';
+  /**
+   * Why no runner starts for them, as a run says why it waits. Never hosts-pull or no-pool-has-room, with which a run only waits its turn
+   */
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  /**
+   * Since when the oldest of them waits for this
+   */
+  since: string;
+  /**
+   * The offline hosts they wait for; set for hosts-offline
+   */
+  quiet: CalibrationQuietHostsResponseDto | null;
+  /**
+   * The image that no online host can start; set for image-unavailable
+   */
+  image: string | null;
+  /**
+   * When they may start again; set for usage-limit and rejected-credential
+   */
+  until: string | null;
+  /**
+   * The held harness; set for usage-limit and rejected-credential
+   */
+  harness: string | null;
+};
+
 export type RunningCalibrationResponseDto = {
   replayId: string;
   startedAt: string;
@@ -11997,6 +12039,10 @@ export type RunningCalibrationResponseDto = {
    * Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays
    */
   pausedAt: string | null;
+  /**
+   * What keeps its queued runs from starting; null while its work goes on, waits its turn, or is paused at its ceiling
+   */
+  waiting: CalibrationWaitingResponseDto | null;
 };
 
 export type CalibrationRatesResponseDto = {

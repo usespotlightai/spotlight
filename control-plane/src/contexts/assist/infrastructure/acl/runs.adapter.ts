@@ -21,10 +21,12 @@ import type {
   HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
+import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port';
 import type { RunArchivesPort } from '@runs/application/ports/run-archives.port';
 import type {
   RunFacts,
   RunFactsPort,
+  RunWaitFact,
 } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -76,6 +78,7 @@ export class Runs implements RunsPort {
   constructor(
     private readonly runs: RunQueuePort,
     private readonly facts: RunFactsPort,
+    private readonly waits: QueuedWaitsPort,
     private readonly archives: RunArchivesPort,
     private readonly leases: RunLeasesPort,
     private readonly stations: StationRunsPort,
@@ -172,6 +175,10 @@ export class Runs implements RunsPort {
       task: each.task,
       station: each.station,
     }));
+  }
+
+  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]> {
+    return this.waits.waitsOf(runs);
   }
 
   async cancel(run: RunId, reason: string): Promise<void> {

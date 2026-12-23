@@ -24,9 +24,11 @@ import type {
   HarnessChoiceProblem,
   HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
+import type { QueuedWaitsPort } from '@runs/application/ports/queued-waits.port';
 import type {
   RunFactsPort,
   RunStateFact,
+  RunWaitFact,
 } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -119,6 +121,7 @@ export class Runs implements RunsPort {
   constructor(
     private readonly runs: RunQueuePort,
     private readonly facts: RunFactsPort,
+    private readonly waits: QueuedWaitsPort,
     private readonly leases: RunLeasesPort,
     private readonly commands: HarnessCommandsPort,
   ) {}
@@ -211,6 +214,10 @@ export class Runs implements RunsPort {
       queuedAt: each.queuedAt,
       endedAt: each.endedAt,
     }));
+  }
+
+  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]> {
+    return this.waits.waitsOf(runs);
   }
 
   async leasedBy(

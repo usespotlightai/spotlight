@@ -1,15 +1,21 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
-import type {
-  EndedCalibrationDto,
-  RunningCalibrationDto,
-  RunningReplayCheckDto,
-  RunningReplayCheckPlanDto,
-  RunningSearchDto,
-  RunningSearchPatternDto,
-  RunningSearchPlanDto,
-  StationRunningReplaysDto,
+import {
+  CALIBRATION_WAIT_REASONS,
+  type CalibrationWaitingDto,
+  type EndedCalibrationDto,
+  type RunningCalibrationDto,
+  type RunningReplayCheckDto,
+  type RunningReplayCheckPlanDto,
+  type RunningSearchDto,
+  type RunningSearchPatternDto,
+  type RunningSearchPlanDto,
+  type StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
+import {
+  CALIBRATION_WORK,
+  type CalibrationWork,
+} from '@replays/application/services/calibration-waits.service';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import {
   type LadderRung,
@@ -326,6 +332,92 @@ export class RunningReplayCheckResponseDto {
   }
 }
 
+export class CalibrationQuietHostsResponseDto {
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    example: ['dev-host'],
+    description:
+      'The hosts that could take the run, none of which reports in; empty when none is left',
+  })
+  readonly hosts: readonly string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'When Spotlight last heard from one of them; null when none is left to hear from',
+  })
+  readonly since: string | null;
+
+  constructor(quiet: NonNullable<CalibrationWaitingDto['quiet']>) {
+    this.hosts = quiet.hosts;
+    this.since = quiet.since;
+  }
+}
+
+export class CalibrationWaitingResponseDto {
+  @ApiProperty({
+    enum: CALIBRATION_WORK,
+    description:
+      'What the runs that wait do: judge a run (judging), or replay a task (replay)',
+  })
+  readonly work: CalibrationWork;
+
+  @ApiProperty({
+    enum: CALIBRATION_WAIT_REASONS,
+    example: 'no-pool-matches',
+    description:
+      'Why no runner starts for them, as a run says why it waits. Never hosts-pull or no-pool-has-room, with which a run only waits its turn',
+  })
+  readonly reason: CalibrationWaitingDto['reason'];
+
+  @ApiProperty({ description: 'Since when the oldest of them waits for this' })
+  readonly since: string;
+
+  @ApiProperty({
+    type: CalibrationQuietHostsResponseDto,
+    nullable: true,
+    description: 'The offline hosts they wait for; set for hosts-offline',
+  })
+  readonly quiet: CalibrationQuietHostsResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The image that no online host can start; set for image-unavailable',
+  })
+  readonly image: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'When they may start again; set for usage-limit and rejected-credential',
+  })
+  readonly until: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The held harness; set for usage-limit and rejected-credential',
+  })
+  readonly harness: string | null;
+
+  constructor(waiting: CalibrationWaitingDto) {
+    this.work = waiting.work;
+    this.reason = waiting.reason;
+    this.since = waiting.since;
+    this.quiet =
+      waiting.quiet && new CalibrationQuietHostsResponseDto(waiting.quiet);
+    this.image = waiting.image;
+    this.until = waiting.until;
+    this.harness = waiting.harness;
+  }
+}
+
 export class RunningCalibrationResponseDto {
   @ApiProperty()
   readonly replayId: string;
@@ -353,12 +445,23 @@ export class RunningCalibrationResponseDto {
   })
   readonly pausedAt: string | null;
 
+  @ApiProperty({
+    type: CalibrationWaitingResponseDto,
+    nullable: true,
+    description:
+      'What keeps its queued runs from starting; null while its work goes on, waits its turn, or is paused at its ceiling',
+  })
+  readonly waiting: CalibrationWaitingResponseDto | null;
+
   constructor(calibration: RunningCalibrationDto) {
     this.replayId = calibration.replayId;
     this.startedAt = calibration.startedAt;
     this.spent = new MoneyResponseDto(calibration.spent);
     this.ceiling = new MoneyResponseDto(calibration.ceiling);
     this.pausedAt = calibration.pausedAt;
+    this.waiting =
+      calibration.waiting &&
+      new CalibrationWaitingResponseDto(calibration.waiting);
   }
 }
 

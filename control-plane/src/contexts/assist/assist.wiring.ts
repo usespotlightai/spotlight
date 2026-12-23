@@ -6,6 +6,7 @@ import {
   ASSIST_SESSION_READER,
   type AssistSessionReaderPort,
 } from '@assist/application/ports/assist-session-reader.port';
+import { ASSIST_SESSION_WAITS } from '@assist/application/ports/assist-session-waits.port';
 import { ASSIST_SESSIONS } from '@assist/application/ports/assist-sessions.port';
 import {
   RESULT_CHECKS,
@@ -13,6 +14,7 @@ import {
 } from '@assist/application/ports/result-checks.port';
 import { RUNS, type RunsPort } from '@assist/application/ports/runs.port';
 import { AssistSessionLabels } from '@assist/application/services/assist-session-labels.service';
+import { AssistSessionWaits } from '@assist/application/services/assist-session-waits.service';
 import { AssistSessions } from '@assist/application/services/assist-sessions.service';
 import {
   ASSIST_SESSION_REPOSITORY,
@@ -38,6 +40,10 @@ import {
   HARNESS_LAUNCH,
   type HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
+import {
+  QUEUED_WAITS,
+  type QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import {
   RUN_ARCHIVES,
   type RunArchivesPort,
@@ -90,6 +96,7 @@ export const ASSIST_PROVIDERS: readonly Provider[] = [
     inject: [
       RUN_QUEUE,
       RUN_FACTS,
+      QUEUED_WAITS,
       RUN_ARCHIVES,
       RUN_LEASES,
       STATION_RUNS,
@@ -99,13 +106,23 @@ export const ASSIST_PROVIDERS: readonly Provider[] = [
     useFactory: (
       runs: RunQueuePort,
       facts: RunFactsPort,
+      waits: QueuedWaitsPort,
       archives: RunArchivesPort,
       leases: RunLeasesPort,
       stations: StationRunsPort,
       commands: HarnessCommandsPort,
       launch: HarnessLaunchPort,
     ): RunsPort =>
-      new Runs(runs, facts, archives, leases, stations, commands, launch),
+      new Runs(
+        runs,
+        facts,
+        waits,
+        archives,
+        leases,
+        stations,
+        commands,
+        launch,
+      ),
   },
 
   {
@@ -147,6 +164,13 @@ export const ASSIST_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: ASSIST_SESSION_LABELS, useExisting: AssistSessionLabels },
+
+  {
+    provide: ASSIST_SESSION_WAITS,
+    inject: [ASSIST_SESSION_READER, RUNS],
+    useFactory: (sessions: AssistSessionReaderPort, runs: RunsPort) =>
+      new AssistSessionWaits(sessions, runs),
+  },
 
   {
     provide: ASSIST_EVENTS,

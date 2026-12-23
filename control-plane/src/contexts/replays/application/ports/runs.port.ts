@@ -2,6 +2,7 @@ import type { OrderedTrial } from '@replays/application/ports/station-trials.por
 import type { SearchRunFact } from '@replays/domain/services/search-reconciliation';
 import type { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { RunWaitFact } from '@runs/application/ports/run-facts.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -52,6 +53,9 @@ export interface RunsPort {
   cancelIfQueued(run: RunId, reason: string): Promise<QueuedRunCancellation>;
 
   statuses(runs: readonly RunId[]): Promise<readonly RunStatus[]>;
+
+  /** Why the queued ones of these runs wait. */
+  waitsOf(runs: readonly RunId[]): Promise<readonly RunWaitFact[]>;
 
   leasedBy(run: RunId, runnerId: string): Promise<ReplaysRequester | null>;
 

@@ -4,6 +4,7 @@ import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   calibrationTitleOf,
+  calibrationWaitOf,
   capsOpenWork,
   endedCalibrationDetailOf,
   endedCalibrationTitleOf,
@@ -147,6 +148,17 @@ const CALIBRATION: RunningCalibration = {
   spent: { amount: 4.53, currency: 'USD' },
   ceiling: { amount: 6, currency: 'USD' },
   pausedAt: null,
+  waiting: null,
+};
+
+const WAITING: NonNullable<RunningCalibration['waiting']> = {
+  work: 'judging',
+  reason: 'no-pool-matches',
+  since: '2026-12-03T00:20:00.000Z',
+  quiet: null,
+  image: null,
+  until: null,
+  harness: null,
 };
 
 describe('a running calibration', () => {
@@ -164,6 +176,77 @@ describe('a running calibration', () => {
         pausedAt: '2026-12-03T00:30:00.000Z',
       }),
     ).toBe('Calibration paused at its ceiling');
+  });
+
+  it('says why its queued judging cannot start, and since when', () => {
+    expect(calibrationWaitOf({ ...CALIBRATION, waiting: WAITING })).toMatch(
+      /^Waiting since .+\. No pool or host can take this judging run\. Connect one\./,
+    );
+  });
+
+  it('names the replay runs when those cannot start', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          work: 'replay',
+          reason: 'image-unavailable',
+          image: 'spotlight-runner:local',
+        },
+      }),
+    ).toMatch(
+      /No online host can start this replay run's image spotlight-runner:local\./,
+    );
+  });
+
+  it('names the offline hosts its judging waits for', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'hosts-offline',
+          quiet: { hosts: ['dev-host'], since: null },
+        },
+      }),
+    ).toBe(
+      'Queued: dev-host, the only host that can take this judging run, has been offline.',
+    );
+  });
+
+  it('says that no online host has a default image ready for its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'no-default-image' },
+      }),
+    ).toMatch(
+      /^Waiting since .+\. This judging run uses the default image of a host/,
+    );
+  });
+
+  it('says that a usage limit or a rejected credential pauses its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'rejected-credential' },
+      }),
+    ).toBe('Paused: the model provider rejected the runner’s credential.');
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'usage-limit',
+          until: '2026-12-03T05:00:00.000Z',
+        },
+      }),
+    ).toMatch(/^Paused: usage limit until /);
+  });
+
+  it('says nothing while its work goes on', () => {
+    expect(calibrationWaitOf(CALIBRATION)).toBeNull();
   });
 });
 

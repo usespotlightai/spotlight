@@ -8,6 +8,13 @@ import type {
 import { formatDate } from '@/lib/date-format';
 import { spentIn } from '@/lib/inbox';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
+import { waitWordsOf } from '@/lib/run';
+import {
+  offlineWordsOf,
+  pausedWordsOf,
+  quietHostsOf,
+  type WaitingWork,
+} from '@/lib/run-waiting';
 
 export type StationRunningReplays = StationRunningReplaysResponseDto;
 
@@ -166,6 +173,42 @@ export const calibrationTitleOf = (calibration: RunningCalibration): string =>
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;
+
+const WAITING_WORK: Record<
+  NonNullable<RunningCalibration['waiting']>['work'],
+  WaitingWork
+> = {
+  judging: 'judging run',
+  replay: 'replay run',
+};
+
+// Why a calibration's queued runs cannot start; null while its work goes on or waits its turn.
+export const calibrationWaitOf = ({
+  waiting,
+}: RunningCalibration): string | null => {
+  if (!waiting) {
+    return null;
+  }
+
+  const what = WAITING_WORK[waiting.work];
+  const quiet = quietHostsOf(waiting);
+
+  if (quiet) {
+    return offlineWordsOf(quiet, what);
+  }
+
+  const paused = pausedWordsOf(waiting);
+
+  if (paused !== null) {
+    return paused;
+  }
+
+  const words = waitWordsOf(waiting, what);
+
+  return words === null
+    ? null
+    : `Waiting since ${startedOf(waiting.since)}. ${words}`;
+};
 
 const LAST_CALIBRATION_TITLE = 'Calibrated the station';
 

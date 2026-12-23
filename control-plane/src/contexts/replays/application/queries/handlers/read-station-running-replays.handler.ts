@@ -1,4 +1,5 @@
 import type {
+  CalibrationWaitingDto,
   EndedCalibrationDto,
   RunningCalibrationDto,
   RunningSearchDto,
@@ -8,6 +9,10 @@ import type {
 import type { SearchAskTitlesPort } from '@replays/application/ports/search-ask-titles.port';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
+import type {
+  CalibrationWait,
+  CalibrationWaits,
+} from '@replays/application/services/calibration-waits.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
@@ -53,6 +58,22 @@ const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
   judging: plan.judging && moneyView(plan.judging),
 });
 
+const waitingView = ({
+  work,
+  wait,
+}: CalibrationWait): CalibrationWaitingDto => ({
+  work,
+  reason: wait.reason,
+  since: wait.since.toISOString(),
+  quiet: wait.quiet && {
+    hosts: wait.quiet.hosts,
+    since: wait.quiet.since?.toISOString() ?? null,
+  },
+  image: wait.image?.value ?? null,
+  until: wait.until?.toISOString() ?? null,
+  harness: wait.harness?.value ?? null,
+});
+
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   ReadStationRunningReplaysQuery,
   StationRunningReplaysDto
@@ -67,6 +88,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly searchJudging: SearchJudgeSpendRepository,
     private readonly replayJudging: ReplayJudgeSpendRepository,
     private readonly titles: SearchAskTitlesPort,
+    private readonly waits: Pick<CalibrationWaits, 'of'>,
     private readonly clock: ClockPort,
   ) {}
 
@@ -180,7 +202,10 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
 
     const replay = calibrating[0];
 
-    const judged = await this.replayJudging.ofReplays([replay.id]);
+    const [judged, waiting] = await Promise.all([
+      this.replayJudging.ofReplays([replay.id]),
+      this.waits.of(replay),
+    ]);
 
     return {
       replayId: replay.id.value,
@@ -193,6 +218,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       ),
       ceiling: moneyView(replay.ceiling),
       pausedAt: replay.pausedAt?.toISOString() ?? null,
+      waiting: waiting && waitingView(waiting),
     };
   }
 
