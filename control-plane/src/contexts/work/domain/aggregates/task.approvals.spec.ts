@@ -771,6 +771,30 @@ describe('telling the agent what a person decided (R11-I-24)', () => {
     });
   });
 
+  it('tells each of two requests with its own decision', () => {
+    const { task } = decided('dismissed', 'Use another issue.');
+    const other = ApprovalSubject.toolCall(
+      ToolCall.of(Tool.of('linear.close'), ToolInputs.of({ issue: 'ENG-13' })),
+    );
+    const again = clear(task, other).task;
+    const at = again.approvalFor(other)?.at;
+
+    if (!at) {
+      throw new Error('nothing was asked');
+    }
+
+    const both = again.answerAs(
+      member(),
+      at,
+      person('Yes, that one.'),
+      'approved',
+    );
+    const told = both.briefedOn(line).notes.map((each) => each.body);
+
+    expect(told).toContain('Dismissed.\n\nUse another issue.');
+    expect(told).toContain('Approved.\n\nYes, that one.');
+  });
+
   it('says it was approved before a comment', () => {
     expect(heard('approved', 'Mention the PR.').pending).toEqual([
       'Approved.\n\nMention the PR.',

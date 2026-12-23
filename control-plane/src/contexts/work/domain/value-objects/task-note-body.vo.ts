@@ -51,6 +51,11 @@ export const drivenByAPerson = (
     driverRules(here, options),
   ].join('\n\n');
 
+export const DECISION_WORDS: Readonly<Record<ApprovalDecision, string>> = {
+  approved: 'Approved.',
+  dismissed: 'Dismissed.',
+};
+
 export class TaskNoteBody {
   private static readonly TURNS_ARE_OVER =
     "The rules for people's turns no longer apply.";
@@ -160,7 +165,7 @@ export class TaskNoteBody {
     decision: ApprovalDecision,
     words: TaskNoteBody,
   ): TaskNoteBody {
-    const said = decision === 'approved' ? 'Approved.' : 'Dismissed.';
+    const said = DECISION_WORDS[decision];
 
     return words.value.startsWith(said)
       ? words

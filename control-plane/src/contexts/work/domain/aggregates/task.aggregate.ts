@@ -3177,12 +3177,12 @@ export class Task extends EventRecorder {
   /** What an agent hears of a note. A note that decided a request keeps the person's own words, which may not say how. */
   tells(note: TaskNote, line: LineMap | null): TaskNoteBody {
     const told = note.toldOn(line);
-    const decision = note.form === 'decision' ? this.decidedAt(note) : null;
+    const decision = note.form === 'decision' ? this.decisionOf(note) : null;
 
     return decision ? TaskNoteBody.decided(decision, told) : told;
   }
 
-  private decidedAt(note: TaskNote): ApprovalDecision | null {
+  private decisionOf(note: TaskNote): ApprovalDecision | null {
     const asked = [...this.notes]
       .reverse()
       .find(
