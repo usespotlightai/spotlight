@@ -645,6 +645,34 @@ describe('ReactionFor.happened', () => {
     );
   });
 
+  describe('a message no rule names (R11-I-14)', () => {
+    const anchor = Anchor.of({ body: 'The alert is resolved.' });
+    const resolved = { ...commented, happening: UNRULED, answers: true };
+
+    it('reaches the agent while its run works', () => {
+      const task = handed('station_1');
+      const outcome = reaction(task, resolved, anchor);
+      const after = reacted(task.reactTo(outcome, ON));
+
+      expect(outcome.kind).toBe('stays');
+      expect(after.unacknowledged).toHaveLength(1);
+      expect(after.running).toBe(true);
+    });
+
+    it('is not kept without words, without a run or where it carries no message', () => {
+      expect(reaction(handed('station_1'), resolved, null).kind).toBe(
+        'nothing',
+      );
+      expect(reaction(landedAt('station_1'), resolved, anchor).kind).toBe(
+        'nothing',
+      );
+      expect(
+        reaction(handed('station_1'), { ...resolved, answers: false }, anchor)
+          .kind,
+      ).toBe('nothing');
+    });
+  });
+
   it('leaves a tool approval waiting when an answer reaches the task, and keeps the note', () => {
     const task = approving('station_1');
     const answered = reacted(

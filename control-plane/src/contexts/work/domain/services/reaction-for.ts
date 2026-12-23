@@ -213,9 +213,13 @@ export const ReactionFor = {
           };
     }
 
-    return rule && here && !(input.payload.answers && !input.anchor)
-      ? { kind: 'stays', ...note() }
-      : { kind: 'nothing' };
+    // A message to a run that works reaches its agent, also where no rule names it, as an alert that ends during triage.
+    const said = input.payload.answers && input.anchor !== null;
+    const stays = rule
+      ? said || !input.payload.answers
+      : said && input.task.running;
+
+    return here && stays ? { kind: 'stays', ...note() } : { kind: 'nothing' };
   },
 
   movingTo(
