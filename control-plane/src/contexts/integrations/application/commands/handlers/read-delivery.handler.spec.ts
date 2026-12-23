@@ -57,6 +57,7 @@ const reading = (
   const causation = causationInMemory();
   const chains: string[] = [];
   const firings = partial<HookFiringHistoryPort>({
+    firedAs: vi.fn(async () => null),
     chainOf: vi.fn(async (workspaceId: WorkspaceId, firingId: HookFiringId) =>
       workspaceId.value === 'ws_1' && firingId.value === 'firing_1'
         ? FIRED

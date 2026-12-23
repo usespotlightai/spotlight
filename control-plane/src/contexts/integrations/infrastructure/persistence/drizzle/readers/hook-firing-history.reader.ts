@@ -1,6 +1,10 @@
-import type { HookFiringHistoryPort } from '@integrations/application/ports/hook-firing-history.port';
+import type {
+  Fired,
+  HookFiringHistoryPort,
+} from '@integrations/application/ports/hook-firing-history.port';
 import type { HookFiringRepeats } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
+import { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
 import type { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { hookFiring } from '@integrations/infrastructure/persistence/drizzle/schemas/hook.schema';
 import { Injectable } from '@nestjs/common';
@@ -43,9 +47,20 @@ export class DrizzleHookFiringHistory implements HookFiringHistoryPort {
     workspaceId: WorkspaceId,
     firingId: HookFiringId,
   ): Promise<CausalChain | null> {
+    return (await this.firedAs(workspaceId, firingId))?.chain ?? null;
+  }
+
+  async firedAs(
+    workspaceId: WorkspaceId,
+    firingId: HookFiringId,
+  ): Promise<Fired | null> {
     const row = firstOf(
       await this.context.db
-        .select({ cause: hookFiring.cause, link: hookFiring.link })
+        .select({
+          on: hookFiring.on,
+          cause: hookFiring.cause,
+          link: hookFiring.link,
+        })
         .from(hookFiring)
         .where(
           and(
@@ -55,6 +70,11 @@ export class DrizzleHookFiringHistory implements HookFiringHistoryPort {
         ),
     );
 
-    return row ? CausalChain.read(row.cause).append(row.link) : null;
+    return row
+      ? {
+          on: HookEvent.of(row.on),
+          chain: CausalChain.read(row.cause).append(row.link),
+        }
+      : null;
   }
 }
