@@ -26,9 +26,13 @@ const OTHERS = {
   'at another station at 12': { ended: 12, stationId: 'station_2' },
   'of another task at 12': { ended: 12, taskId: 'task_2' },
   'in another workspace at 12': { ended: 12, workspace: 'ws_2' },
+  // The run itself is named "run": the greater id is the later run.
+  'a run at 10': { ended: 10 },
+  'then at 10': { ended: 10 },
 } as const;
 
-const CONFLICTS = [9.5, 10.5, 12, 14] as const;
+// One as the run ends, one as the next run queued, and one before that run started.
+const CONFLICTS = [10, 10.5, 11, 11.5] as const;
 // When a run elsewhere passed the task to a station.
 const PASSES = {
   'sent back at 10.75': { hour: 10.75, to: 'station_1' },
@@ -48,6 +52,7 @@ const OTHER_NAMES = [
   'of another task at 12',
   'in another workspace at 12',
 ] as const satisfies readonly Other[];
+const TIED = ['a run at 10', 'then at 10'] as const satisfies readonly Other[];
 const PASS_NAMES = [
   'sent back at 10.75',
   'passed on at 10.75',
@@ -92,30 +97,58 @@ const recordOf = (
 const hourOf = (when: Date | null): number | null =>
   when && when.getUTCHours() + when.getUTCMinutes() / 60;
 
+interface History {
+  readonly others: readonly Other[];
+  readonly conflicts: readonly (typeof CONFLICTS)[number][];
+  readonly passes: readonly Pass[];
+  // Whether the run itself has not ended yet.
+  readonly open: boolean;
+}
+
+const HISTORIES: readonly History[] = [
+  ...subsets([...TIED, 'completed at 13'] as const).flatMap((others) => [
+    { others, conflicts: [], passes: [], open: false },
+    { others, conflicts: [], passes: [], open: true },
+  ]),
+  ...subsets(OTHER_NAMES).flatMap((others) =>
+    subsets(CONFLICTS).flatMap((conflicts) =>
+      subsets(PASS_NAMES).map((passes) => ({
+        others,
+        conflicts,
+        passes,
+        open: false,
+      })),
+    ),
+  ),
+];
+
 oracleProperty({
   id: 'insights-followed-runs',
   law: {
     statement:
-      'The work of a run came back when the next completed run of its task at its station ended. It did not when, after the run ended and before that next one was queued, its base moved into a conflict, unless a run elsewhere sent it back after that conflict.',
+      'The work of a run came back when the next completed run of its task at its station ended. It did not when, after the run ended and before that next one was queued, its base moved into a conflict, unless a run elsewhere sent it back after that conflict. Of runs that ended at the same moment, the one with the greater id is the later. A run that has not ended is not followed.',
     authority:
-      "followed-run.spec.ts: 'reads when the station’s next completed run on the task ended', 'is not followed by the run its work came back for because its base moved after the push', 'is still followed when a run elsewhere sent the work back after the conflict, and not when it passed it on elsewhere', and 'is still followed when the base moved only before the run ended, or after its work came back'.",
-    limits:
-      'Not runs that end at the same moment, nor runs without a queue time.',
+      "followed-run.spec.ts: 'reads when the station’s next completed run on the task ended', 'is not followed by the run its work came back for because its base moved after the push', 'is still followed when a run elsewhere sent the work back after the conflict, and not when it passed it on elsewhere', 'is still followed when the base moved only before the run ended, or after its work came back', 'lets the run of the greater id follow a run that ended at the same moment', and 'is null for a run that has not ended'.",
+    limits: 'Not runs without a queue time.',
   },
   owns: ['src/contexts/insights/domain/services/followed-run.ts#followedAtOf'],
-  histories: subsets(OTHER_NAMES).flatMap((others) =>
-    subsets(CONFLICTS).flatMap((conflicts) =>
-      subsets(PASS_NAMES).map((passes) => ({ others, conflicts, passes })),
-    ),
-  ),
-  label: ({ others, conflicts, passes }) =>
+  histories: HISTORIES,
+  label: ({ others, conflicts, passes, open }) =>
     [
+      ...(open ? ['not ended'] : []),
       ...others,
       ...conflicts.map((each) => `conflict at ${each}`),
       ...passes,
     ].join(', ') || 'nothing',
   resolve: (history) => history,
-  model: ({ others, conflicts, passes }) => {
+  model: ({ others, conflicts, passes, open }) => {
+    if (open) {
+      return null;
+    }
+    if (others.includes('then at 10')) {
+      return 10;
+    }
+
     const next = others.includes('completed at 13')
       ? 13
       : others.includes('completed at 15')
@@ -135,10 +168,13 @@ oracleProperty({
 
     return forTheBase ? null : next;
   },
-  driver: noting(({ others, conflicts, passes }, observe) => {
-    const run = recordOf('run', { ended: 10 });
+  driver: noting(({ others, conflicts, passes, open }, observe) => {
+    const run = open
+      ? RunRecord.empty(RunId.of('run'), WORKSPACE)
+      : recordOf('run', { ended: 10 });
     const records = [
-      ...others.map((each) => recordOf(each, OTHERS[each])),
+      // The latest first, as they can be read in any order.
+      ...[...others].reverse().map((each) => recordOf(each, OTHERS[each])),
       run,
       ...passes.map((each) =>
         recordOf(each, { ended: 10.7, stationId: 'station_2' }).passTo(

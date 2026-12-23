@@ -1,6 +1,7 @@
 // Which days a period covers.
 //
 //   7d, read on 30 September  // → 24 to 30 September, against 17 to 23
+import { InvalidInsightsPeriodError } from '@insights/domain/exceptions/invalid-insights-period.error';
 import {
   INSIGHTS_PERIODS,
   InsightsPeriod,
@@ -9,6 +10,16 @@ import {
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
+
+const refusing = (read: () => unknown): string => {
+  try {
+    read();
+
+    return 'taken';
+  } catch (error) {
+    return error instanceof InvalidInsightsPeriodError ? 'refused' : 'broken';
+  }
+};
 
 const HOUR = 60 * 60 * 1000;
 const LENGTHS = { '7d': 7, '30d': 30, '90d': 90 } as const;
@@ -25,7 +36,7 @@ oracleProperty({
   id: 'insights-periods',
   law: {
     statement:
-      'A period is its number of whole UTC days up to and with today, and the period before is as many days up to it. Each moment is in at most one of the two, and in exactly one of the days listed when it is in this one.',
+      'A period is its number of whole UTC days up to and with today, and the period before is as many days up to it. Each moment is in at most one of the two, and in exactly one of the days listed when it is in this one. No other name is a period.',
     authority:
       "replay-insights.e2e-spec.ts: 'looks back over the same UTC days as the team’s insights'. insights-pull-request-counts.e2e-spec.ts: 'counts a pull request merged in the period before only in the change'. team-insights.e2e-spec.ts: 'lays the run and its merge out by day, against an empty period before'.",
     limits: 'Not the last week and month that adoption reads.',
@@ -45,10 +56,14 @@ oracleProperty({
   label: ({ name, now, ago, edge }) =>
     `${name} at ${now}: the ${edge} moment ${ago} days ago`,
   resolve: (history) => history,
-  model: ({ name, ago }) => {
+  model: ({ name, now, ago }) => {
     const length = LENGTHS[name];
 
     return {
+      named: 'refused',
+      from:
+        Date.parse(`${now.slice(0, 10)}T00:00:00.000Z`) -
+        (length - 1) * 24 * HOUR,
       days: length,
       now: ago < length,
       before: ago >= length && ago < length * 2,
@@ -63,6 +78,8 @@ oracleProperty({
     );
 
     observe('period', {
+      named: refusing(() => InsightsPeriod.of(`${name}s`, new Date(now))),
+      from: period.current.from.getTime(),
       days: period.days.length,
       now: within(period.current, moment),
       before: within(period.previous, moment),

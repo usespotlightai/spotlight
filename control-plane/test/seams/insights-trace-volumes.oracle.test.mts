@@ -1,3 +1,4 @@
+import { InvalidTraceRangeError } from '@insights/domain/exceptions/invalid-trace-range.error';
 // Traces laid out over a stretch of time.
 //
 //   30m: traces 29 and 1 minutes ago  // → one in the first bucket, one in the last
@@ -5,12 +6,36 @@ import { traceVolumeOf } from '@insights/domain/services/trace-volume';
 import {
   TRACE_RANGES,
   TraceRange,
+  type TraceRangeName,
 } from '@insights/domain/value-objects/trace-range.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
 
 const NOW = new Date(Date.UTC(2026, 8, 30, 12, 7));
+// Named periods start with a day, as the rest of Insights does, and the others go back from now.
+const FROM = {
+  '30m': '2026-09-30T11:37:00.000Z',
+  '1h': '2026-09-30T11:07:00.000Z',
+  '6h': '2026-09-30T06:07:00.000Z',
+  '1d': '2026-09-29T12:07:00.000Z',
+  '3d': '2026-09-27T12:07:00.000Z',
+  '7d': '2026-09-24T00:00:00.000Z',
+  '14d': '2026-09-16T12:07:00.000Z',
+  '30d': '2026-09-01T00:00:00.000Z',
+  '90d': '2026-07-03T00:00:00.000Z',
+} as const satisfies Record<TraceRangeName, string>;
+
+const refusing = (read: () => unknown): string => {
+  try {
+    read();
+
+    return 'taken';
+  } catch (error) {
+    return error instanceof InvalidTraceRangeError ? 'refused' : 'broken';
+  }
+};
+
 // Where each trace is, in shares of the stretch, some outside it.
 const PLACES = [-0.5, 0, 0.01, 0.5, 0.999, 1.5] as const;
 
@@ -32,7 +57,9 @@ oracleProperty({
   ),
   label: ({ name, places }) => `${name}: ${places.join(', ') || 'no traces'}`,
   resolve: (history) => history,
-  model: ({ places }) => ({
+  model: ({ name, places }) => ({
+    from: FROM[name],
+    named: 'refused',
     covers: true,
     misplaced: 0,
     traces: places.length,
@@ -50,6 +77,8 @@ oracleProperty({
     const starts = buckets.map((each) => each.from.getTime());
 
     observe('volume', {
+      from: range.from.toISOString(),
+      named: refusing(() => TraceRange.of(`${name}s`, NOW)),
       covers:
         starts[0] === from &&
         starts.slice(1).every((each, index) => each === ends[index]) &&

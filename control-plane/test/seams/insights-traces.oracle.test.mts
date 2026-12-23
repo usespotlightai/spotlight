@@ -15,7 +15,7 @@ const ENDED = {
     run: 'run 1',
     task: 'task 1',
     from: 9,
-    to: 10,
+    to: 13,
     cost: 1,
     currency: 'USD',
   },
@@ -23,7 +23,7 @@ const ENDED = {
     run: 'run 2',
     task: 'task 1',
     from: 11,
-    to: 13,
+    to: 12,
     cost: 2,
     currency: 'EUR',
   },
@@ -39,7 +39,7 @@ const ENDED = {
     run: 'run 4',
     task: 'task 2',
     from: 10,
-    to: 11,
+    to: 12,
     cost: null,
     currency: null,
   },
@@ -59,6 +59,25 @@ const READ = [
 ] as const;
 
 type Read = (typeof READ)[number];
+
+interface History {
+  readonly read: readonly Read[];
+  // Whether a filter may have left runs out, so the totals are read too.
+  readonly filtered: boolean;
+}
+
+const HISTORIES: readonly History[] = orders(READ)
+  .filter((read) => read.length <= 5)
+  .flatMap((read) => [
+    { read, filtered: true },
+    ...(read.length <= 2 ? [{ read, filtered: false }] : []),
+  ]);
+
+// How many runs each task has in all, when a filter left some out. Runs that ended since are not in it yet.
+const TOTALS = new Map([
+  ['task 1', 7],
+  ['task 2', 1],
+]);
 
 const isEnded = (read: Read): read is keyof typeof ENDED => read in ENDED;
 const isRunning = (read: Read): read is keyof typeof RUNNING => read in RUNNING;
@@ -105,10 +124,10 @@ oracleProperty({
   id: 'insights-traces',
   law: {
     statement:
-      'Each task is one trace of its runs, the unfinished first and then the latest to end. It spans from its first run to its last to end, or has no end while one is unfinished, adds up errors, and adds up cost only in one currency. Traces with an unfinished run come first, then the latest. A run read both ways is listed once, as ended.',
+      'Each task is one trace of its runs, the unfinished first and then the latest to end. It spans from its first run to its last to end, or has no end while one is unfinished, adds up errors, and adds up cost only in one currency. Traces with an unfinished run come first, then the latest. A run read both ways is listed once, as ended. Of runs that ended at the same moment the greater id comes first, and of such traces the lesser. The total counts runs a filter left out.',
     authority:
-      "traces.spec.ts: 'groups runs by task, the latest first, and adds up their errors and cost', 'puts a task with an unfinished run first, with no end', 'lists a run once when it ended between the two reads, as ended', and 'gives no cost where prices are in more than one currency'.",
-    limits: 'Not runs that end at the same moment, nor runs a filter left out.',
+      "traces.spec.ts: 'groups runs by task, the latest first, and adds up their errors and cost', 'puts a task with an unfinished run first, with no end', 'lists a run once when it ended between the two reads, as ended', 'gives no cost where prices are in more than one currency', and 'counts every run of the task when a filter left some out'. The order of what ended at the same moment is traces.ts's own.",
+    limits: 'Two tasks, with two ended runs each.',
   },
   owns: [
     'src/contexts/insights/domain/services/traces.ts#tracesOf',
@@ -116,10 +135,11 @@ oracleProperty({
     'src/contexts/insights/domain/services/traces.ts#newestFirst',
     'src/contexts/insights/domain/services/measures.ts#spendingOf',
   ],
-  histories: orders(READ).filter((read) => read.length <= 5),
-  label: (read) => read.join(', ') || 'no runs',
-  resolve: (read) => read,
-  model: (read) => {
+  histories: HISTORIES,
+  label: ({ read, filtered }) =>
+    [...(filtered ? [] : ['no filter']), ...read].join(', ') || 'no runs',
+  resolve: (history) => history,
+  model: ({ read, filtered }) => {
     const ended = READ.filter(isEnded).filter((each) => read.includes(each));
     const running = READ.filter(isRunning)
       .filter((each) => read.includes(each))
@@ -133,7 +153,10 @@ oracleProperty({
         const done = ended
           .map((each) => ENDED[each])
           .filter((each) => each.task === task)
-          .sort((one, other) => other.to - one.to);
+          .sort(
+            (one, other) =>
+              other.to - one.to || Number(other.run > one.run) * 2 - 1,
+          );
         const open = running
           .map((each) => RUNNING[each])
           .filter((each) => each.task === task);
@@ -148,7 +171,12 @@ oracleProperty({
         return [
           {
             task,
-            runs: [...open, ...done].map((each) => each.run),
+            runs: [
+              ...open.map((each) => `${each.run} running`),
+              ...done.map((each) => `${each.run} ended`),
+            ],
+            total:
+              filtered && task === 'task 1' ? 7 : open.length + done.length,
             from: Math.min(...[...open, ...done].map((each) => each.from)),
             to: open.length > 0 ? null : (done[0]?.to ?? null),
             latest: Math.max(
@@ -160,6 +188,7 @@ oracleProperty({
               currencies.size === 1
                 ? priced.reduce((sum, each) => sum + each.cost, 0)
                 : null,
+            priced: priced.length,
             unpriced: done.length - priced.length,
           },
         ];
@@ -169,22 +198,31 @@ oracleProperty({
           Number(other.to === null) - Number(one.to === null) ||
           other.latest - one.latest,
       )
-      .map(({ latest: _latest, ...trace }) => trace);
+      .map(({ latest: _latest, ...trace }) => ({
+        ...trace,
+        took: trace.to === null ? null : trace.to - trace.from,
+      }));
   },
-  driver: noting((read, observe) => {
+  driver: noting(({ read, filtered }, observe) => {
     observe(
       'traces',
       tracesOf(
         read.filter(isEnded).map(endedRunOf),
         read.filter(isRunning).map(unfinishedRunOf),
-        null,
+        filtered ? TOTALS : null,
       ).map((each) => ({
         task: each.taskId,
-        runs: each.runs.map((run) => run.runId),
+        runs: each.runs.map(
+          (run) =>
+            `${run.runId} ${run.kind === 'unfinished' ? 'running' : 'ended'}`,
+        ),
+        total: each.total,
+        took: each.ms === null ? null : each.ms / 3_600_000,
         from: each.startedAt.getUTCHours(),
         to: each.endedAt?.getUTCHours() ?? null,
         errors: each.errors,
         cost: each.spending.spend?.amount ?? null,
+        priced: each.spending.priced,
         unpriced: each.spending.unpriced,
       })),
     );

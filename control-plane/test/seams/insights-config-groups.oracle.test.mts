@@ -96,15 +96,17 @@ oracleProperty({
     const newest = ran.find((each) => each.config !== null);
     const others = ran.findIndex((each) => each.config !== newest?.config);
 
+    const held = (others < 0 ? ran : ran.slice(0, others)).flatMap(
+      (each) => each.runs,
+    );
+
     return {
-      groups,
+      groups: groups.map((each) => ({
+        ...each,
+        first: Math.min(...each.runs),
+      })),
       inForce: newest
-        ? {
-            config: newest.config,
-            runs: (others < 0 ? ran : ran.slice(0, others)).flatMap(
-              (each) => each.runs,
-            ),
-          }
+        ? { config: newest.config, runs: held, first: Math.min(...held) }
         : null,
     };
   },
@@ -134,9 +136,11 @@ oracleProperty({
         ran: each.ran,
         before: letter(each.previous),
         runs: each.records.map((record) => indexOf(record.runId.value)),
+        first: indexOf(each.firstRunId.value),
       })),
       inForce: inForce && {
         config: letter(inForce.fingerprint),
+        first: indexOf(inForce.firstRunId.value),
         runs: inForce.records.map((record) => indexOf(record.runId.value)),
       },
     });

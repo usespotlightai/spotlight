@@ -10,7 +10,10 @@ import {
   runFilterOf,
   type RunFilterInput,
 } from '@insights/domain/services/run-filter';
-import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
+import {
+  InsightsPeriod,
+  type Window,
+} from '@insights/domain/value-objects/insights-period.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -86,9 +89,18 @@ const NO_RUN_FILTER: RunFilterInput = {
   asked: false,
 };
 
-const startOr = (read: () => { readonly from: Date } | null): string => {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const startOr = (read: () => Window | null): unknown => {
   try {
-    return read()?.from.toISOString().slice(0, 10) ?? 'nothing';
+    const window = read();
+
+    return window === null
+      ? null
+      : {
+          from: window.from.toISOString().slice(0, 10),
+          days: (window.to.getTime() - window.from.getTime()) / DAY_MS,
+        };
   } catch (error) {
     return error instanceof Error ? error.constructor.name : 'thrown';
   }
@@ -109,18 +121,24 @@ oracleProperty({
     'src/contexts/insights/domain/services/run-filter.ts#dayOf',
     'src/contexts/insights/domain/value-objects/insights-period.vo.ts#dayStartOf',
   ],
-  histories: QUERIES,
-  label: (query) => query || 'an empty value',
+  histories: [null, ...QUERIES],
+  label: (query) => (query === null ? 'not asked' : query || 'an empty value'),
   resolve: (query) => query,
   model: (query) => {
+    if (query === null) {
+      return { pullRequests: null, runWeek: null, runDay: null };
+    }
+
     const day = realDayOf(query);
+    const taking = (days: number) => ({ from: query, days });
 
     return {
-      pullRequests: day ? query : 'InvalidPullRequestFilterError',
-      runWeek: day?.getUTCDay() === MONDAY ? query : 'InvalidRunFilterError',
+      pullRequests: day ? taking(7) : 'InvalidPullRequestFilterError',
+      runWeek:
+        day?.getUTCDay() === MONDAY ? taking(7) : 'InvalidRunFilterError',
       runDay:
         day && query >= '2026-09-01' && query <= '2026-09-30'
-          ? query
+          ? taking(1)
           : 'InvalidRunFilterError',
     };
   },

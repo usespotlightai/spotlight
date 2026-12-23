@@ -47,6 +47,24 @@ const countsOf = ({ runs, bad, cost, currency }: Side) => ({
   },
 });
 
+// To a millionth, so that a rate and its sum compare alike.
+const rounded = (value: number | null): number | null =>
+  value === null ? null : Number(value.toFixed(6));
+
+const changeOf = (
+  before: number | null,
+  after: number | null,
+  priced: boolean,
+): string | null => {
+  if (before === null || after === null) {
+    return null;
+  }
+
+  const by = priced ? (after - before) / before : after - before;
+
+  return `${rounded(by)} ${priced ? 'percent' : 'points'}, flat`;
+};
+
 const verdictOf = (
   before: number | null,
   after: number | null,
@@ -66,7 +84,7 @@ oracleProperty({
   id: 'insights-measure-verdicts',
   law: {
     statement:
-      'A measure is better, worse or unchanged only when each side has at least five measured runs. More accepted and merged is better, and less of everything else. Cost is compared only in one currency.',
+      'A measure is better, worse or unchanged only when each side has at least five measured runs. More accepted and merged is better, and less of everything else. Cost is compared only in one currency. Each shows both values and how it moved, which is neither good nor bad by itself.',
     authority:
       "change-verdict.spec.ts: 'calls a measure better or worse only from enough measured runs on each side', 'says too few runs are measured rather than guess', 'reads merging as a rate of tasks whose pull requests are no longer open', and 'weighs cost only between runs priced in one currency'.",
     limits: 'Not how the runs of each side are counted.',
@@ -89,15 +107,35 @@ oracleProperty({
       .join(', then '),
   resolve: (history) => history,
   model: ({ before, after }) => {
-    const bad = (side: Side) => (side.runs < 5 ? null : side.bad / side.runs);
+    const bad = (side: Side) => (side.runs === 0 ? null : side.bad / side.runs);
     const good = (side: Side) =>
-      side.runs < 5 ? null : 1 - side.bad / side.runs;
+      side.runs === 0 ? null : 1 - side.bad / side.runs;
     const price = (side: Side) =>
-      side.runs < 5 || side.cost === null || before.currency !== after.currency
-        ? null
-        : side.cost / side.runs;
-    const worseIfHigher = verdictOf(bad(before), bad(after), false);
-    const betterIfHigher = verdictOf(good(before), good(after), true);
+      side.cost === null ? null : side.cost / side.runs;
+    const alike = before.currency === after.currency;
+    const enough = before.runs >= 5 && after.runs >= 5;
+    const told = (
+      valueOf: (side: Side) => number | null,
+      higherIsBetter: boolean,
+      priced = false,
+    ) => {
+      const [was, now] = [valueOf(before), valueOf(after)];
+      const comparable = !priced || alike;
+
+      return {
+        before: rounded(was),
+        after: rounded(now),
+        runs: [before.runs, after.runs],
+        currency: priced ? (after.currency ?? before.currency) : null,
+        change: comparable ? changeOf(was, now, priced) : null,
+        verdict:
+          enough && comparable
+            ? verdictOf(was, now, higherIsBetter)
+            : 'insufficient',
+      };
+    };
+    const worseIfHigher = told(bad, false);
+    const betterIfHigher = told(good, true);
 
     return {
       sent_back_rate: worseIfHigher,
@@ -105,7 +143,7 @@ oracleProperty({
       checks_failed_rate: worseIfHigher,
       failed_rate: worseIfHigher,
       merged_rate: betterIfHigher,
-      cost_per_run: verdictOf(price(before), price(after), false),
+      cost_per_run: told(price, false, true),
     };
   },
   driver: noting(({ before, after }, observe) => {
@@ -114,7 +152,16 @@ oracleProperty({
       Object.fromEntries(
         verdictsFrom(countsOf(before), countsOf(after)).map((each) => [
           each.measure,
-          each.verdict,
+          {
+            before: rounded(each.before),
+            after: rounded(each.after),
+            runs: [each.measuredBefore, each.measuredAfter],
+            currency: each.currency,
+            change:
+              each.change &&
+              `${rounded(each.change.by)} ${each.change.unit}, ${each.change.tone}`,
+            verdict: each.verdict,
+          },
         ]),
       ),
     );

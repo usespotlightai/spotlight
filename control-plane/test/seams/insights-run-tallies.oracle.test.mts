@@ -5,7 +5,12 @@ import { runTally } from '@insights/domain/services/run-tally';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import { ownedRecordOf } from '@insights/insights.fake-spec';
-import { checkOf, costedRecord, factsWith } from '@insights/runs.fake-spec';
+import {
+  checkOf,
+  costedRecord,
+  endedRecord,
+  factsWith,
+} from '@insights/runs.fake-spec';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -18,29 +23,43 @@ const by = (kind: 'sent-back' | 'accepted') =>
 
 // Each kind of run, and all that it adds to.
 const RUNS = {
-  failed: { minutes: 1, usd: 1, adds: ['ran', 'failed', 'failed resolution'] },
+  failed: {
+    minutes: 1,
+    price: 1,
+    adds: ['ran', 'failed', 'failed resolution'],
+  },
   'timed out': {
     minutes: 2,
-    usd: 2,
+    price: 2,
     adds: ['ran', 'failed', 'timed out', 'other'],
   },
   'timed out, then cancelled': {
     minutes: 3,
-    usd: 4,
+    price: 4,
     adds: ['ran', 'failed', 'timed out', 'other'],
   },
-  cancelled: { minutes: 9, usd: 99, adds: ['cancelled'] },
-  'sent back': { minutes: 4, usd: 8, adds: ['ran', 'sent back', 'came back'] },
-  accepted: { minutes: 5, usd: null, adds: ['ran', 'accepted', 'succeeded'] },
+  cancelled: { minutes: 9, price: 99, adds: ['cancelled'] },
+  'sent back': {
+    minutes: 4,
+    price: 8,
+    adds: ['ran', 'sent back', 'came back'],
+  },
+  accepted: { minutes: 5, price: null, adds: ['ran', 'accepted', 'succeeded'] },
   merged: {
     minutes: 6,
-    usd: 16,
+    price: 16,
     adds: ['ran', 'accepted', 'succeeded', 'merged', 'checks passed'],
   },
   'passed on': {
     minutes: null,
-    usd: 32,
+    price: 32,
     adds: ['ran', 'moved on', 'succeeded', 'passed', 'checks failed'],
+  },
+  // Its usage has not been read.
+  'stopped, no usage': {
+    minutes: null,
+    price: null,
+    adds: ['ran', 'stopped', 'other'],
   },
 } as const;
 
@@ -55,10 +74,21 @@ const KINDS = [
   'accepted',
   'merged',
   'passed on',
+  'stopped, no usage',
 ] as const satisfies readonly Kind[];
 
+// Merged runs are paid in euros, all others in dollars.
+const currencyOf = (kind: Kind): string => (kind === 'merged' ? 'EUR' : 'USD');
+
 const recordOf = (kind: Kind, index: number) => {
-  const { minutes, usd } = RUNS[kind];
+  if (kind === 'stopped, no usage') {
+    return endedRecord(`run ${index}`, {
+      taskId: `task ${index}`,
+      ending: 'stopped',
+    });
+  }
+
+  const { minutes, price } = RUNS[kind];
   const run = costedRecord(`run ${index}`, {
     taskId: `task ${index}`,
     ending:
@@ -76,8 +106,8 @@ const recordOf = (kind: Kind, index: number) => {
           ? 'timed-out'
           : null,
     ms: minutes === null ? null : minutes * 60_000,
-    amount: usd,
-    currency: usd === null ? null : 'USD',
+    amount: price,
+    currency: price === null ? null : currencyOf(kind),
   });
 
   if (kind === 'sent back' || kind === 'accepted') {
@@ -98,11 +128,11 @@ oracleProperty({
   id: 'insights-run-tallies',
   law: {
     statement:
-      'Each run that ran counts once, in one resolution and one station outcome. Cancelled runs are counted apart and add to nothing else, unless they were cancelled waiting to retry after a time-out: those ran, and failed. Cost adds up the priced runs and says how many had no price, and the median and ninetieth percentile are of the times known.',
+      'Each run that ran counts once, in one resolution and one station outcome. Cancelled runs are counted apart and add to nothing else, unless they were cancelled waiting to retry after a time-out: those ran, and failed. Cost adds up the priced runs, only when all are in one currency, and says how many had no price, and the median and ninetieth percentile are of the times known.',
     authority:
       "run-tally.spec.ts: 'counts cancelled runs apart, and leaves them out of everything else', 'counts a run that timed out as failed, whether it failed or ran out of tries, and names it timed out', 'gives each run one resolution', 'counts station success by the one rule', and 'takes the middle of an even number of times as their mean'. run-end.vo.ts: a cancelled run ran only when Runs names the time-out it waited to retry.",
     limits:
-      'One currency, each run on a task of its own, and at most four runs.',
+      'Two currencies, each run on a task of its own, and at most four runs.',
   },
   owns: [
     'src/contexts/insights/domain/services/run-tally.ts#runTally',
@@ -120,7 +150,12 @@ oracleProperty({
         .length;
     const known = <T,>(values: readonly (T | null)[]): T[] =>
       values.flatMap((each) => (each === null ? [] : [each]));
-    const prices = known<number>(ran.map((each) => RUNS[each].usd));
+    const currencies = new Set(
+      ran.flatMap((each) =>
+        RUNS[each].price === null ? [] : [currencyOf(each)],
+      ),
+    );
+    const prices = known<number>(ran.map((each) => RUNS[each].price));
     const times = known<number>(ran.map((each) => RUNS[each].minutes)).sort(
       (one, other) => one - other,
     );
@@ -133,6 +168,7 @@ oracleProperty({
       cancelled: adding('cancelled'),
       failed: adding('failed'),
       timedOut: adding('timed out'),
+      stopped: adding('stopped'),
       checksPassed: adding('checks passed'),
       checksFailed: adding('checks failed'),
       resolutions: {
@@ -149,7 +185,11 @@ oracleProperty({
       },
       passed: adding('passed'),
       merged: adding('merged'),
-      usd: prices.length > 0 ? prices.reduce((sum, each) => sum + each) : null,
+      cost:
+        currencies.size === 1
+          ? `${prices.reduce((sum, each) => sum + each)} ${[...currencies].join('')}`
+          : null,
+      mixedCurrencies: currencies.size > 1,
       unpriced: ran.length - prices.length,
       median:
         middles.length > 0
@@ -182,13 +222,15 @@ oracleProperty({
       cancelled: tally.cancelled,
       failed: tally.failed,
       timedOut: tally.timedOut,
+      stopped: tally.stopped,
       checksPassed: tally.checksPassed,
       checksFailed: tally.checksFailed,
       resolutions: tally.resolutions,
       stationOutcomes: tally.stationOutcomes,
       passed: tally.passed,
       merged: tally.merged,
-      usd: tally.cost?.amount ?? null,
+      cost: tally.cost && `${tally.cost.amount} ${tally.cost.currency}`,
+      mixedCurrencies: tally.mixedCurrencies,
       unpriced: tally.unpriced,
       median: tally.medianMs === null ? null : tally.medianMs / 60_000,
       p90: tally.p90Ms === null ? null : tally.p90Ms / 60_000,

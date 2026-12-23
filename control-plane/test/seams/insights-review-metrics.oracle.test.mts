@@ -2,7 +2,9 @@
 //
 //   a request for changes, a comment, an approval  // → two rounds, first reviewed by the first
 import {
+  type ObservedBotComment,
   type ObservedReview,
+  type ObservedThread,
   reviewMetricsOf,
 } from '@insights/domain/services/pull-request-review-metrics';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -73,19 +75,52 @@ const reviewOf = (name: Name, id: number): ObservedReview => {
   return { id, ...review, at: new Date(Date.UTC(2026, 8, 30, hour)) };
 };
 
+// What bots said on it besides their reviews: a line comment that opens a thread, one that was deleted, and a remark
+// in the conversation. GitHub lists the thread too, resolved, and one whose first comment is gone.
+const BOT_COMMENTS = [
+  { id: 1, on: 'line', login: 'lint-bot', opensThread: true, deleted: false },
+  { id: 2, on: 'line', login: 'lint-bot', opensThread: true, deleted: true },
+  {
+    id: 3,
+    on: 'conversation',
+    login: 'docs-bot',
+    opensThread: false,
+    deleted: false,
+  },
+] as const satisfies readonly ObservedBotComment[];
+const THREADS = [
+  {
+    id: 'a',
+    firstCommentId: 1,
+    login: 'lint-bot',
+    byBot: true,
+    resolved: true,
+  },
+  {
+    id: 'b',
+    firstCommentId: null,
+    login: 'lint-bot',
+    byBot: true,
+    resolved: false,
+  },
+  { id: 'c', firstCommentId: 9, login: 'grace', byBot: false, resolved: true },
+] as const satisfies readonly ObservedThread[];
+
 oracleProperty({
   id: 'insights-review-metrics',
   law: {
     statement:
-      'Each approval or request for changes by a person is a round, and comments after the last are one round still open. Bots and dismissed reviews make no round and are no first review, but do unblock it, unlike its author. It was first approved at the earliest approval still valid.',
+      'Each approval or request for changes by a person is a round, and comments after the last are one round still open. Bots and dismissed reviews make no round and are no first review, but do unblock it, unlike its author. It was first approved at the earliest approval still valid. A thread of a bot counts once, whether its comment or GitHub names it, and a deleted comment not at all.',
     authority:
       "pull-request-review-metrics.spec.ts: 'counts each approval or request for changes by a person as a round', 'counts comments after the last verdict as a round still open', 'leaves out what bots said', 'leaves out a dismissed review, which still unblocks', 'is not unblocked by its author reviewing it', 'was first approved at the earliest approval that is still valid', and 'takes the earliest review by a person as the first, whatever order it came in'.",
-    limits: 'Not bot comments and threads.',
+    limits: 'One set of bot comments and threads.',
   },
   owns: [
     'src/contexts/insights/domain/services/pull-request-review-metrics.ts#reviewMetricsOf',
     'src/contexts/insights/domain/services/pull-request-review-metrics.ts#roundsOf',
     'src/contexts/insights/domain/services/pull-request-review-metrics.ts#earliestOf',
+    'src/contexts/insights/domain/services/pull-request-review-metrics.ts#botActivityOf',
+    'src/contexts/insights/domain/services/pull-request-review-metrics.ts#botLoginsOf',
   ],
   histories: orders(NAMES),
   label: (names) => names.join('; ') || 'no reviews',
@@ -113,6 +148,22 @@ oracleProperty({
       approved: known(first(['approved'])),
       reviews: people.filter(has).length,
       rounds: verdicts + Number(open),
+      bots: [
+        {
+          login: 'docs-bot',
+          reviews: 0,
+          comments: 1,
+          threads: 0,
+          resolvedThreads: 0,
+        },
+        {
+          login: 'lint-bot',
+          reviews: Number(has('a bot comments')),
+          comments: 1,
+          threads: 2,
+          resolvedThreads: 1,
+        },
+      ],
       reviewedAt: people.filter(has).map((each) => REVIEWS[each].hour),
     };
   },
@@ -120,8 +171,8 @@ oracleProperty({
     const metrics = reviewMetricsOf({
       author: AUTHOR,
       reviews: names.map(reviewOf),
-      botComments: [],
-      threads: [],
+      botComments: BOT_COMMENTS,
+      threads: THREADS,
     });
     const hourOf = (at: Date | null) => at?.getUTCHours() ?? null;
 
@@ -131,6 +182,7 @@ oracleProperty({
       approved: hourOf(metrics.firstApprovedAt),
       reviews: metrics.reviews,
       rounds: metrics.reviewRounds,
+      bots: metrics.botActivity,
       reviewedAt: metrics.humanReviewedAt.map((each) => each.getUTCHours()),
     });
   }),

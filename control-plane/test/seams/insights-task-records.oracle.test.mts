@@ -26,6 +26,8 @@ import { noting, saying, seen, sequences } from './histories';
 
 class AnnouncingTaskActions extends TaskActionsInMemory {
   readonly told: string[] = [];
+  // How often it was saved as it already was.
+  idle = 0;
 
   override async add(taskActions: TaskActions): Promise<void> {
     this.told.push(...taskActions.pullEvents().map((each) => each.kind));
@@ -33,6 +35,13 @@ class AnnouncingTaskActions extends TaskActionsInMemory {
   }
 
   override async save(taskActions: TaskActions): Promise<void> {
+    if (
+      !taskActions.isDeleted &&
+      JSON.stringify(taskActions) ===
+        JSON.stringify(await this.of(taskActions.taskId))
+    ) {
+      this.idle += 1;
+    }
     this.told.push(...taskActions.pullEvents().map((each) => each.kind));
     await super.save(taskActions);
   }
@@ -59,17 +68,27 @@ const EVENTS = [
   'failed at 13',
   'task deleted',
   'team deleted',
+  // Its records are not erased yet.
+  'team marked deleted',
 ] as const;
 
 type Event = (typeof EVENTS)[number];
 
 const deletes = (event: Event): boolean => event.endsWith('deleted');
 
+// Failures heard before the team was marked stay until it is erased or another arrives.
+const failuresLeft = (events: readonly Event[]): boolean =>
+  !events.includes('task deleted') &&
+  !events.includes('team deleted') &&
+  !events
+    .slice(events.indexOf('team marked deleted'))
+    .some((each) => each.startsWith('failed'));
+
 oracleProperty({
   id: 'insights-task-records',
   law: {
     statement:
-      'Insights keeps how a task opened, and each thing it asked, a person did or that failed, once and the oldest first, whatever order it hears of them in. Once it hears that the task or its team is deleted, it keeps nothing of the task, also when it hears more afterwards. How a task opened can be the last it hears. It announces once that it learned how the task opened, and marks the task itself deleted once it knows that its team is.',
+      'Insights keeps how a task opened, and each thing it asked, a person did or that failed, once and the oldest first, whatever order it hears of them in. Once it hears that the task or its team is deleted, it keeps nothing of the task, also when it hears more afterwards. How a task opened can be the last it hears. It announces once that it learned how the task opened, and marks the task itself deleted once it knows that its team is. Hearing something again saves nothing.',
     authority:
       "task-actions.aggregate.spec.ts: 'keeps asks and actions in time order, however they are received', and 'keeps each ask and action once, however often it is received'. task-failures.aggregate.spec.ts: 'keeps every raise and repeat, the oldest first', and 'keeps a failure received twice once'. record-run-memories.service.spec.ts: 'keeps nothing for a task that was deleted, and lets go of what it stored'.",
     limits:
@@ -91,7 +110,10 @@ oracleProperty({
       ? []
       : EVENTS.filter((each) => events.includes(each));
 
+    const failed = events.some(deletes) && !failuresLeft(events) ? [] : events;
+
     return {
+      idle: 0,
       opened: events.some(deletes) ? null : 9,
       markedDeleted: events.some(deletes),
       learnedOpening:
@@ -106,8 +128,8 @@ oracleProperty({
         ...(kept.includes('sent back at 12') ? [12] : []),
       ],
       failed: [
-        ...(kept.includes('failed at 10') ? [10] : []),
-        ...(kept.includes('failed at 13') ? [13] : []),
+        ...(failed.includes('failed at 10') ? [10] : []),
+        ...(failed.includes('failed at 13') ? [13] : []),
       ],
     };
   },
@@ -150,6 +172,8 @@ oracleProperty({
       'failed at 13': () => failed(13),
       'task deleted': () => deleted(DeletionScope.ofTask(WORKSPACE, TASK)),
       'team deleted': () => deleted(DeletionScope.ofTeam(WORKSPACE, TEAM)),
+      'team marked deleted': () =>
+        deletions.markDeleted(DeletionScope.ofTeam(WORKSPACE, TEAM)),
     };
 
     for (const event of events) {
@@ -163,6 +187,7 @@ oracleProperty({
       (kept ?? []).map((each) => each.at.getUTCHours());
 
     observe('kept', {
+      idle: taskActions.idle,
       opened: actions?.opening?.at.getUTCHours() ?? null,
       markedDeleted: deletions.deleted(DeletionScope.ofTask(WORKSPACE, TASK)),
       learnedOpening: taskActions.told.filter(

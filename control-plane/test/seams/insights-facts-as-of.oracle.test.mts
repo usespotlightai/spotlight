@@ -14,11 +14,13 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 
-const at = (hour: number): Date => new Date(Date.UTC(2026, 8, 30, hour));
+const at = (hour: number): Date =>
+  new Date(Date.UTC(2026, 8, 30) + hour * 3_600_000);
 const by = UserId.of('user_ada');
 
 // Everything that can happen to a run after it ended at 8, each at its hour.
 const EVENTS = {
+  opened: 8.5,
   checked: 9,
   'sent back': 10,
   answered: 11,
@@ -33,6 +35,7 @@ const EVENTS = {
 type Event = keyof typeof EVENTS;
 
 const NAMES = [
+  'opened',
   'checked',
   'sent back',
   'answered',
@@ -48,7 +51,7 @@ const NAMES = [
 const MOMENTS = [
   7,
   8,
-  ...NAMES.flatMap((each) => [EVENTS[each] - 0.5, EVENTS[each]]),
+  ...NAMES.flatMap((each) => [EVENTS[each] - 0.25, EVENTS[each]]),
 ];
 
 const subsets = <T,>(items: readonly T[]): (readonly T[])[] =>
@@ -56,6 +59,8 @@ const subsets = <T,>(items: readonly T[]): (readonly T[])[] =>
     (all, item) => [...all, ...all.map((each) => [...each, item])],
     [[]],
   );
+
+const PULL_REQUEST = PullRequestUrl.of('https://github.com/acme/api/pull/7');
 
 const factOf = (events: readonly Event[]) => {
   const has = (event: Event) => events.includes(event);
@@ -82,13 +87,15 @@ const factOf = (events: readonly Event[]) => {
     run = run.supersededByItsTask(at(15));
   }
 
-  // The task opened its pull request before the run ended.
-  const pullRequest: RunPullRequest = {
-    pullRequest: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
-    state: has('merged') ? 'merged' : 'open',
-    openedAt: at(6),
-    closedAt: has('merged') ? at(17) : null,
-  };
+  // Only an opened pull request merges.
+  const pullRequest: RunPullRequest | null = has('opened')
+    ? {
+        pullRequest: PULL_REQUEST,
+        state: has('merged') ? 'merged' : 'open',
+        openedAt: at(EVENTS.opened),
+        closedAt: has('merged') ? at(17) : null,
+      }
+    : null;
 
   return run.factWith(
     null,
@@ -104,7 +111,7 @@ oracleProperty({
   id: 'insights-facts-as-of',
   law: {
     statement:
-      'What a run was at a moment is what it would be if nothing had happened to it since: later checks, decisions, answers, passes, runs, corrections and merges are not known yet, and a run that had not ended is not known at all.',
+      'What a run was at a moment is what it would be if nothing had happened to it since: later pull requests, checks, decisions, answers, passes, runs, corrections and merges are not known yet, and a run that had not ended is not known at all.',
     authority:
       "work-run-outcomes.adapter.spec.ts: 'tells a replay only what was known when the run it replays started'.",
     limits:
@@ -137,14 +144,18 @@ oracleProperty({
           followed: known('followed'),
           ending: known('superseded') ? 'superseded' : 'completed',
           corrected: known('corrected'),
-          pullRequest: known('merged') ? 'merged' : 'open',
-          closed: known('merged'),
+          pullRequest: known('opened')
+            ? {
+                url: PULL_REQUEST.value,
+                state: known('merged') ? 'merged' : 'open',
+                openedAt: at(EVENTS.opened).toISOString(),
+                closed: known('merged'),
+              }
+            : null,
         };
   },
   driver: noting(({ events, moment }, observe) => {
-    const then = factOf(events)?.asOf(
-      new Date(Date.UTC(2026, 8, 30) + moment * 3_600_000),
-    );
+    const then = factOf(events)?.asOf(at(moment));
 
     observe(
       'fact',
@@ -158,8 +169,12 @@ oracleProperty({
             followed: then.followedAt !== null,
             ending: then.ending,
             corrected: then.correctedAt !== null,
-            pullRequest: then.pullRequest?.state,
-            closed: then.pullRequest?.closedAt !== null,
+            pullRequest: then.pullRequest && {
+              url: then.pullRequest.pullRequest.value,
+              state: then.pullRequest.state,
+              openedAt: then.pullRequest.openedAt.toISOString(),
+              closed: then.pullRequest.closedAt !== null,
+            },
           }
         : null,
     );

@@ -87,6 +87,7 @@ oracleProperty({
           .reverse()
           .find((each) => names.some((name) => name === each)) ?? none,
       web: names.includes('web at 8') ? 'web at 8' : none,
+      elsewhere: none,
       told: names.filter((name, index) => isNews(name, names.slice(0, index)))
         .length,
     };
@@ -106,6 +107,10 @@ oracleProperty({
     observe('typed', {
       api: typed('api'),
       web: typed('web'),
+      // A pull request whose address names no repository.
+      elsewhere:
+        shaped?.shapeOf(PullRequestUrl.of('https://example.com/7'))
+          ?.changeTitles[0] ?? null,
       told: shaped?.pullEvents().length ?? 0,
     });
   }),
