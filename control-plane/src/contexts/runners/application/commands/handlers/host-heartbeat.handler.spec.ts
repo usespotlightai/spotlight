@@ -34,6 +34,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -66,6 +67,7 @@ const authenticatedThrough = (
 ): AuthenticatedHost => ({
   source: CredentialSource.ofId(holder.id),
   workspaceId: holder.workspaceId,
+  offer: RunnerOffer.none(),
   workingCopies: null,
 });
 

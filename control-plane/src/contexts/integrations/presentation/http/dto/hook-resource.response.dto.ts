@@ -105,11 +105,21 @@ export class HookRequestDto {
   })
   readonly from: 'spotlight' | 'network';
 
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['vpc-internal'],
+    description:
+      'The labels of the pull pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace',
+  })
+  readonly runners?: string[];
+
   constructor(request: HookRequestView) {
     this.url = request.url;
     this.headers = { ...request.headers };
     this.body = request.body;
     this.from = request.from;
+    this.runners =
+      request.runners.length > 0 ? [...request.runners] : undefined;
   }
 }
 

@@ -20,6 +20,7 @@ import { HostRequirementsQuery } from '@runs/application/queries/host.queries';
 import { ListHarnessesQuery } from '@runs/application/queries/list-harnesses.query';
 import { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -98,12 +99,14 @@ describe('listing harnesses for a workspace', () => {
           ? {
               source: { kind: 'pool', id: 'pool_1' },
               workspaceId: WorkspaceId.of('ws_1'),
+              offer: RunnerOffer.none(),
               workingCopies: null,
             }
           : credential.bearer === 'store-pool-token'
             ? {
                 source: { kind: 'pool', id: 'pool_2' },
                 workspaceId: WorkspaceId.of('ws_1'),
+                offer: RunnerOffer.none(),
                 workingCopies: {
                   store: 's3://team-a',
                   base: 'base-v1',
