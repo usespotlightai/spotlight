@@ -15,6 +15,7 @@ import {
 import {
   PUSHES_ON_BASE,
   type PushesOnBasePort,
+  type RepositoryPushes,
 } from '@maintenance/application/ports/pushes-on-base.port';
 import {
   ROUTES,
@@ -77,6 +78,7 @@ import {
   MAX_JOB_ATTEMPTS,
   MAX_WAIT_MS,
 } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -321,15 +323,20 @@ let pushes: readonly PushOnBase[] | null = [];
 // While set, a read of commit order waits for it, as one GitHub has not answered yet.
 let pushesAnswered: Promise<void> | null = null;
 
+const pushesRead = async (): Promise<readonly RepositoryPushes[]> => {
+  await pushesAnswered;
+  const repository = Repository.of('acme/api');
+
+  return [
+    pushes === null
+      ? { kind: 'unknown', repository }
+      : { kind: 'read', repository, pushes },
+  ];
+};
+
 const pushesOnBase: PushesOnBasePort = {
-  of: async () => {
-    await pushesAnswered;
-    return pushes;
-  },
-  onBranch: async () => {
-    await pushesAnswered;
-    return pushes;
-  },
+  of: pushesRead,
+  onBranch: pushesRead,
 };
 
 let classifiedType: 'codebase' | 'station' = 'codebase';

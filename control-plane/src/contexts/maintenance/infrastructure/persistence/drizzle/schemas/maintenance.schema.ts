@@ -583,6 +583,21 @@ export const groupingSpend = pgTable(
   ],
 );
 
+export const repositoryRefusals = pgTable(
+  'repository_refusals',
+  {
+    teamId: text('team_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    repositories: text('repositories')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    since: timestamptz('since'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [index('repository_refusals_workspace_idx').on(table.workspaceId)],
+);
+
 export interface ToolFailureColumn {
   readonly tool: string;
   readonly command: string | null;

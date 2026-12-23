@@ -1,0 +1,71 @@
+import { RepositoryRefusals } from '@maintenance/domain/aggregates/repository-refusals.aggregate';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const FIRST = new Date('2026-12-23T10:00:00.000Z');
+const LATER = new Date('2026-12-23T11:00:00.000Z');
+const API = Repository.of('acme/api');
+const DOCS = Repository.of('acme/docs');
+
+const none = RepositoryRefusals.none({
+  teamId: TeamId.of('team_1'),
+  workspaceId: WorkspaceId.of('ws_1'),
+});
+
+describe('the repositories GitHub refuses a team', () => {
+  it('keeps when the first was refused while another joins it', () => {
+    const both = none
+      .answered({ read: [], refused: [API], at: FIRST })
+      .answered({ read: [], refused: [DOCS], at: LATER });
+
+    expect(both.repositories).toEqual([API, DOCS]);
+    expect(both.since).toEqual(FIRST);
+  });
+
+  it('refuses none once each was read, and starts anew at the next refusal', () => {
+    const one = none
+      .answered({ read: [], refused: [API, DOCS], at: FIRST })
+      .answered({ read: [API], refused: [], at: LATER });
+    const read = one.answered({ read: [DOCS], refused: [], at: LATER });
+
+    expect(one.since).toEqual(FIRST);
+    expect(read.since).toBeNull();
+    expect(
+      read.answered({ read: [], refused: [API], at: LATER }).since,
+    ).toEqual(LATER);
+  });
+
+  it('counts one that GitHub refused in the same reading as refused', () => {
+    expect(
+      none.answered({ read: [API], refused: [API], at: FIRST }).repositories,
+    ).toEqual([API]);
+  });
+
+  it('changes nothing when it learns nothing new, whatever the case of the name', () => {
+    const refused = none.answered({ read: [], refused: [API], at: FIRST });
+
+    expect(none.answered({ read: [API], refused: [], at: FIRST })).toBe(none);
+    expect(
+      refused.answered({
+        read: [DOCS],
+        refused: [Repository.of('Acme/API')],
+        at: LATER,
+      }),
+    ).toBe(refused);
+  });
+
+  it('never comes back with a time and no repository', () => {
+    expect(() =>
+      RepositoryRefusals.rehydrate({
+        teamId: none.teamId,
+        workspaceId: none.workspaceId,
+        repositories: [],
+        since: FIRST,
+        version: 1,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+});

@@ -1,15 +1,20 @@
-import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
+import type {
+  CorrectedAt,
+  RepositoryPushes,
+} from '@maintenance/application/ports/pushes-on-base.port';
 import type { TaskBranch } from '@maintenance/application/ports/work.port';
 import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
-import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const API = Repository.of('acme/api');
 
 const RUN = RunId.of('run_1');
 
@@ -122,7 +127,7 @@ describe('BaseMovedCauses', () => {
 
     const onBranch = (
       branch: TaskBranch | null,
-      pushes: readonly PushOnBase[] | null,
+      answer: RepositoryPushes = { kind: 'gone', repository: API },
     ) => {
       const asked: { branch: TaskBranch; heads: readonly string[] }[] = [];
       const causes = new BaseMovedCauses(
@@ -148,7 +153,7 @@ describe('BaseMovedCauses', () => {
           },
           onBranch: async (_workspace, asking, heads) => {
             asked.push({ branch: asking, heads });
-            return pushes;
+            return [answer];
           },
         },
       );
@@ -164,29 +169,52 @@ describe('BaseMovedCauses', () => {
       };
     };
 
-    it('reads an agent review’s send-back on the task’s branch, so a conflict with work the base took after the push is the base’s', async () => {
-      const reading = onBranch(BRANCH, [{ head: 'def5678', baseMoved: true }]);
+    const read = (baseMoved: boolean, repository = API): RepositoryPushes => ({
+      kind: 'read',
+      repository,
+      pushes: [{ head: 'def5678', baseMoved }],
+    });
 
-      expect(await reading.of()).toEqual({ kind: 'read', cause: 'base-moved' });
+    it('reads an agent review’s send-back on the task’s branch, so a conflict with work the base took after the push is the base’s', async () => {
+      const reading = onBranch(BRANCH, read(true));
+
+      expect(await reading.of()).toEqual({
+        kind: 'read',
+        cause: 'base-moved',
+        repositories: { read: [API], refused: [] },
+      });
       expect(reading.asked).toEqual([{ branch: BRANCH, heads: ['def5678'] }]);
     });
 
-    it('leaves the send-back the run’s when the base took no work under the head', async () => {
+    it('leaves the send-back the run’s when the base took no work under the head, or GitHub no longer has the branch', async () => {
+      expect(await onBranch(BRANCH, read(false)).of()).toMatchObject({
+        kind: 'read',
+        cause: null,
+      });
       expect(
-        await onBranch(BRANCH, [{ head: 'def5678', baseMoved: false }]).of(),
-      ).toEqual({ kind: 'read', cause: null });
+        await onBranch(BRANCH, { kind: 'gone', repository: API }).of(),
+      ).toEqual({
+        kind: 'read',
+        cause: null,
+        repositories: { read: [], refused: [] },
+      });
     });
 
     it('reads again later when GitHub’s activity does not reach the push', async () => {
-      expect(await onBranch(BRANCH, null).of()).toEqual({ kind: 'unknown' });
+      expect(
+        await onBranch(BRANCH, { kind: 'unknown', repository: API }).of(),
+      ).toEqual({
+        kind: 'unknown',
+        repositories: { read: [API], refused: [] },
+      });
     });
 
     it('leaves it the run’s when Spotlight never pushed the branch', async () => {
-      const reading = onBranch({ ...BRANCH, repositories: [] }, []);
+      const reading = onBranch({ ...BRANCH, repositories: [] });
 
-      expect(await reading.of()).toEqual({ kind: 'read', cause: null });
+      expect(await reading.of()).toMatchObject({ kind: 'read', cause: null });
       expect(reading.asked).toEqual([]);
-      expect(await onBranch(null, []).of()).toEqual({
+      expect(await onBranch(null).of()).toMatchObject({
         kind: 'read',
         cause: null,
       });

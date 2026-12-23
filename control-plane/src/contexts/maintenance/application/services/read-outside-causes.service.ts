@@ -1,8 +1,10 @@
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import type {
-  BaseMovedCauses,
-  CauseRead,
+import {
+  type BaseMovedCauses,
+  type CauseRead,
+  NONE_ANSWERED,
+  type RepositoriesAnswered,
 } from '@maintenance/application/services/base-moved-causes.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
@@ -13,6 +15,7 @@ import type {
   UnreadCause,
 } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import {
   type OutsideCause,
@@ -56,6 +59,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     private readonly groupings: TaskGroupingRepository,
     private readonly work: Pick<WorkPort, 'task' | 'stopAnswered'>,
     private readonly causes: BaseMovedCauses,
+    private readonly refusals: RepositoryRefusalsRepository,
     private readonly notices: Pick<
       GroupingNoticesPort,
       'causesUnreadable' | 'causesReadable' | 'causesStuck' | 'causesUnstuck'
@@ -85,10 +89,9 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
     const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now);
     const outcomes: Outcome[] = [];
-    const told = new Set<string>();
 
     for (const each of due) {
-      const outcome = await this.outcomeOf(each, now, told);
+      const outcome = await this.outcomeOf(each, now);
       const team = each.correction.teamId;
 
       this.#seen.set(team.value, team);
@@ -143,31 +146,25 @@ export class ReadOutsideCauses implements PendingJobsPort {
   private async outcomeOf(
     unread: UnreadCause,
     now: Date,
-    told: Set<string>,
   ): Promise<Outcome | Unanswered> {
     const { correction } = unread;
     const read: CauseRead | Unanswered =
       unread.found === null
         ? await this.read(correction)
-        : { kind: 'read', cause: unread.found };
+        : {
+            kind: 'read',
+            cause: unread.found,
+            repositories: NONE_ANSWERED,
+          };
 
     if (read.kind === 'unanswered') {
       return read;
     }
 
-    const team = correction.teamId.value;
+    await this.answered(correction, read.repositories);
 
     if (read.kind !== 'read') {
-      const unpermitted = read.kind === 'unpermitted';
-
-      if (unpermitted && !told.has(team)) {
-        told.add(team);
-        await this.notices.causesUnreadable({
-          workspaceId: correction.workspaceId,
-          teamId: correction.teamId,
-        });
-      }
-      if (unpermitted) {
+      if (read.kind === 'unpermitted') {
         await this.corrections.causeUnreadUntil(
           correction.id,
           new Date(now.getTime() + UNPERMITTED_AGAIN_MS),
@@ -190,16 +187,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
         new Date(now.getTime() + UNKNOWN_AGAIN_MS),
       );
       return 'put-off';
-    }
-
-    // Only GitHub answering says the team's repository is readable again.
-    if (
-      unread.found === null &&
-      correction.source !== 'message' &&
-      !told.has(team)
-    ) {
-      told.add(team);
-      await this.notices.causesReadable(correction.teamId);
     }
 
     const { cause } = read;
@@ -246,6 +233,41 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
   }
 
+  // Only reading a repository says that GitHub lets Spotlight read it again, so the notice stays until each refused one was read. The notice changes with what is remembered, so neither is left behind.
+  private async answered(
+    { workspaceId, teamId }: Correction,
+    { read, refused }: RepositoriesAnswered,
+  ): Promise<void> {
+    if (read.length === 0 && refused.length === 0) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const at = this.clock.now();
+      const known = await this.refusals.forTeamLocked({ workspaceId, teamId });
+      const next = known.answered({ read, refused, at });
+
+      if (next !== known) {
+        await this.refusals.save(next);
+      }
+
+      const change = next.changeFrom(known);
+
+      if (change.kind === 'none-left') {
+        await this.notices.causesReadable(
+          teamId,
+          known.since === null ? null : at,
+        );
+      } else if (change.kind === 'began') {
+        await this.notices.causesUnreadable({
+          workspaceId,
+          teamId,
+          since: change.since,
+        });
+      }
+    });
+  }
+
   private async unstuck(): Promise<void> {
     for (const [value, team] of this.#seen) {
       if (!this.#stuck.has(value)) {
@@ -268,13 +290,14 @@ export class ReadOutsideCauses implements PendingJobsPort {
             ? null
             : await this.work.stopAnswered(correction.taskId, position),
         ),
+        repositories: NONE_ANSWERED,
       };
     }
 
     const task = await this.work.task(correction.taskId);
 
     if (!task) {
-      return { kind: 'read', cause: null };
+      return { kind: 'read', cause: null, repositories: NONE_ANSWERED };
     }
 
     try {

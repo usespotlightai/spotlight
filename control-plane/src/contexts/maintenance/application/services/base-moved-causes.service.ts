@@ -12,15 +12,22 @@ import {
   outsideCauseOf,
 } from '@maintenance/domain/services/outside-cause';
 import { stampedByGitHub } from '@maintenance/domain/value-objects/correction-source';
-import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 
-// What commit order said of a send-back: its cause, or none, once read; unknown when GitHub's activity does not reach the run's pushes; unpermitted when GitHub refuses Spotlight the repository.
-export type CauseRead =
+// What commit order said of a send-back: its cause, or none, once read; unknown when GitHub's activity does not reach the run's pushes; unpermitted when GitHub refuses Spotlight a repository of it.
+export type CauseRead = (
   | { readonly kind: 'read'; readonly cause: OutsideCause | null }
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'unpermitted' };
+  | { readonly kind: 'unpermitted' }
+) & { readonly repositories: RepositoriesAnswered };
 
-const UNPERMITTED: ReadonlySet<number> = new Set([401, 403]);
+// The repositories GitHub let Spotlight read, also where its activity did not reach the pushes, and those it refused.
+export interface RepositoriesAnswered {
+  readonly read: readonly Repository[];
+  readonly refused: readonly Repository[];
+}
+
+export const NONE_ANSWERED: RepositoriesAnswered = { read: [], refused: [] };
 
 // Whether a send-back of the run's work comes of its base moving after the run pushed it, by commit order, whatever either clock says. Read on the task's pull requests, or on its branch before it has one. A failure GitHub may recover from is thrown, to be read again.
 export class BaseMovedCauses {
@@ -41,7 +48,7 @@ export class BaseMovedCauses {
       task.pullRequests.length === 0 &&
       (branch === null || branch.repositories.length === 0)
     ) {
-      return { kind: 'read', cause: null };
+      return { kind: 'read', cause: null, repositories: NONE_ANSWERED };
     }
 
     const run = (await this.work.producingRuns(task.id)).find((each) =>
@@ -53,40 +60,52 @@ export class BaseMovedCauses {
         .filter((each) => each.ended !== each.started)
         .map((each) => each.ended) ?? [];
 
-    try {
-      const correctedAt: CorrectedAt = stampedByGitHub(correction.source)
-        ? { onGitHub: correction.at }
-        : {
-            afterRunStartMs: run
-              ? correction.at.getTime() - run.orderedAt.getTime()
-              : null,
-          };
-      const pushes = branch
-        ? await this.pushes.onBranch(
-            task.workspaceId,
-            branch,
-            heads,
-            correctedAt,
-          )
-        : await this.pushes.of(
-            task.workspaceId,
-            task.pullRequests.map((each) => each.url),
-            heads,
-            correctedAt,
-          );
+    const correctedAt: CorrectedAt = stampedByGitHub(correction.source)
+      ? { onGitHub: correction.at }
+      : {
+          afterRunStartMs: run
+            ? correction.at.getTime() - run.orderedAt.getTime()
+            : null,
+        };
+    const answers = branch
+      ? await this.pushes.onBranch(task.workspaceId, branch, heads, correctedAt)
+      : await this.pushes.of(
+          task.workspaceId,
+          task.pullRequests.map((each) => each.url),
+          heads,
+          correctedAt,
+        );
+    const repositories = {
+      read: answers.flatMap((each) =>
+        each.kind === 'read' || each.kind === 'unknown'
+          ? [each.repository]
+          : [],
+      ),
+      refused: answers.flatMap((each) =>
+        each.kind === 'refused' ? [each.repository] : [],
+      ),
+    };
 
-      return pushes === null
-        ? { kind: 'unknown' }
-        : { kind: 'read', cause: outsideCauseOf(heads, pushes) };
-    } catch (error) {
-      if (!(error instanceof UpstreamError) || error.retryable) {
-        throw error;
-      }
-
-      // A pull request or commit GitHub no longer has leaves the send-back the run's.
-      return error.status !== null && UNPERMITTED.has(error.status)
-        ? { kind: 'unpermitted' }
-        : { kind: 'read', cause: null };
+    if (repositories.refused.length > 0) {
+      return { kind: 'unpermitted', repositories };
     }
+
+    // A pull request or commit GitHub no longer has leaves the send-back the run's.
+    if (answers.some((each) => each.kind === 'gone')) {
+      return { kind: 'read', cause: null, repositories };
+    }
+
+    if (answers.some((each) => each.kind === 'unknown')) {
+      return { kind: 'unknown', repositories };
+    }
+
+    return {
+      kind: 'read',
+      cause: outsideCauseOf(
+        heads,
+        answers.flatMap((each) => (each.kind === 'read' ? each.pushes : [])),
+      ),
+      repositories,
+    };
   }
 }

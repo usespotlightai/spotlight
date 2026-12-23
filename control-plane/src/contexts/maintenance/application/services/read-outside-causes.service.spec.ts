@@ -7,10 +7,12 @@ import { BaseMovedCauses } from '@maintenance/application/services/base-moved-ca
 import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { RepositoryRefusals } from '@maintenance/domain/aggregates/repository-refusals.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type {
   OutsideCause,
@@ -24,6 +26,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -136,7 +139,9 @@ const surfacedWith = (correction: Correction) =>
 
 const reading = (
   over: {
-    pushes?: () => Promise<readonly PushOnBase[] | null>;
+    pushes?: () => Promise<
+      readonly PushOnBase[] | 'unknown' | 'refused' | 'gone'
+    >;
     patterns?: readonly Pattern[];
     due?: readonly Correction[];
     stopAnswered?: 'infrastructure' | 'work' | null;
@@ -159,6 +164,10 @@ const reading = (
   const notices: string[] = [];
   const stuckNotices: string[] = [];
   let now = NOW;
+  let refusals = RepositoryRefusals.none({
+    teamId: TeamId.of('team_1'),
+    workspaceId: WORKSPACE,
+  });
   let conflicts = over.conflicts ?? 0;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -241,19 +250,32 @@ const reading = (
         of: async (_workspace, _pullRequests, _heads, at) => {
           asked.count += 1;
           asked.at.push(at);
-          return (over.pushes ?? (async () => MOVED))();
+          const said = await (over.pushes ?? (async () => MOVED))();
+          const repository = Repository.of('acme/api');
+
+          return [
+            typeof said === 'string'
+              ? { kind: said, repository }
+              : { kind: 'read', repository, pushes: said },
+          ];
         },
         onBranch: async () => {
           throw new Error('A task with a pull request is read on it');
         },
       },
     ),
+    partial<RepositoryRefusalsRepository>({
+      forTeamLocked: async () => refusals,
+      save: async (each) => {
+        refusals = each;
+      },
+    }),
     {
       causesUnreadable: async ({ teamId }) => {
         notices.push(`unreadable:${teamId.value}`);
       },
-      causesReadable: async (teamId) => {
-        notices.push(`readable:${teamId.value}`);
+      causesReadable: async (teamId, at) => {
+        notices.push(`readable:${teamId.value}:${at?.toISOString() ?? 'null'}`);
       },
       causesStuck: async ({ teamId }) => {
         stuckNotices.push(`stuck:${teamId.value}`);
@@ -278,6 +300,7 @@ const reading = (
     groupings,
     asked,
     later,
+    now: () => now,
     putOff,
     unknown,
     notices,
@@ -515,16 +538,14 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.get(conflict.id.value)).not.toBeNull();
   });
 
-  it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {
+  it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub no longer has it', async () => {
     const unanswered = reading({
       pushes: async () => {
         throw new UpstreamError('GitHub', 'busy', 502, true);
       },
     });
     const refused = reading({
-      pushes: async () => {
-        throw new UpstreamError('GitHub', 'not found', 404, false);
-      },
+      pushes: async () => 'gone',
     });
 
     await unanswered.job.processDue();
@@ -538,7 +559,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
   it('leaves it unread and reads it a day later when GitHub’s activity does not reach the run’s pushes, never guessing it the run’s', async () => {
     const { job, unread, saved, asked, later } = reading({
       due: [conflict, conflictOf('corr_9')],
-      pushes: async () => null,
+      pushes: async () => 'unknown',
     });
 
     await job.processDue();
@@ -560,7 +581,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
   it('stops asking after a week of days GitHub could not say, and shows the cause as unknown while it still counts against its run', async () => {
     const { job, unread, unknown, saved, asked, later } = reading({
-      pushes: async () => null,
+      pushes: async () => 'unknown',
     });
 
     for (let day = 0; day < 6; day += 1) {
@@ -586,11 +607,11 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
   it('stops asking when GitHub refuses Spotlight the repository, tells the team once, and resolves that once GitHub answers', async () => {
     let refusing = true;
-    const { job, unread, asked, later, notices } = reading({
+    const { job, unread, asked, later, now, notices } = reading({
       due: [conflict, conflictOf('corr_9')],
       pushes: async () => {
         if (refusing) {
-          throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
+          return 'refused';
         }
         return [{ ...MOVED[0], baseMoved: false }];
       },
@@ -609,7 +630,11 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     await job.processDue();
 
     expect(unread.size).toBe(0);
-    expect(notices).toEqual(['unreadable:team_1', 'readable:team_1']);
+    expect(notices).toEqual([
+      'unreadable:team_1',
+      `readable:team_1:${now().toISOString()}`,
+      'readable:team_1:null',
+    ]);
   });
 });
 
