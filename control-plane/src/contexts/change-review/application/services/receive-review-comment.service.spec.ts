@@ -293,4 +293,44 @@ describe('ReceiveReviewComment', () => {
       expect(comments.size).toBe(1);
     },
   );
+
+  describe('takes nobody’s comment for its own copy', () => {
+    const mine = (anchor: ReviewAnchor) =>
+      ReviewComment.draft({
+        id: ReviewCommentId.of('comment_mine'),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor,
+        body: 'Why not a constant?',
+        author: ReviewAuthor.person(
+          UserId.of('user_ada'),
+          AuthorName.of('Ada'),
+        ),
+        now: NOW,
+      });
+
+    it('where a draft that was never sent was deleted', async () => {
+      const deleted = mine(
+        ReviewAnchor.onLines({ path: 'src/a.ts', side: 'new', line: 12 }),
+      ).deleted(UserId.of('user_ada'));
+      const { service, comments } = receiving([deleted]);
+
+      await service.receive(noticed({ body: 'Reworded' }, 'edited'));
+
+      expect(comments.get('comment_new_1')?.body).toBe('Reworded');
+    });
+
+    it('where a review said something of the whole file, which GitHub keeps in the review', async () => {
+      const included = mine(ReviewAnchor.onFile('src/a.ts'))
+        .submittedIn(ReviewId.of('review_1'))
+        .postedAs(null);
+      const { service, comments } = receiving([included]);
+
+      await service.receive(
+        noticed({ subject: 'file', body: 'Reworded' }, 'edited'),
+      );
+
+      expect(comments.get('comment_new_1')?.body).toBe('Reworded');
+    });
+  });
 });

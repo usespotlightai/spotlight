@@ -45,6 +45,7 @@ const reacting = (stored: readonly ReviewComment[] = []) => {
       find: async (id: ReviewCommentId) => comments.get(id.value) ?? null,
       save: async (comment: ReviewComment) =>
         void comments.set(comment.id.value, comment),
+      ofTask: async () => [...comments.values()],
     }),
     partial<ReviewDeliveriesPort>({ enqueue }),
     { generate: () => 'sync_1' },

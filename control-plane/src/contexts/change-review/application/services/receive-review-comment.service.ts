@@ -2,6 +2,7 @@ import type { ReceivedReviewComment } from '@change-review/application/contracts
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
+import { earlyAnswersTo } from '@change-review/domain/services/early-answers';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -83,7 +84,7 @@ export class ReceiveReviewComment {
     const own = siblings.some((each) =>
       action === 'created'
         ? each.isOwnPostedCopy(anchor, comment.body)
-        : each.mayBeCopiedAt(anchor),
+        : each.mayBeCopiedAt(anchor, comment.inReplyToId !== null),
     );
 
     if (own) {
@@ -114,15 +115,8 @@ export class ReceiveReviewComment {
       action === 'deleted' ? stored.deletedOnGitHub() : stored,
     );
 
-    // Those that answered it before Spotlight heard of it, with the answers they got since.
-    const answers = siblings.filter(
-      (each) => each.answersOnGitHub === comment.id,
-    );
-
-    for (const each of siblings) {
-      if (answers.some((answer) => answer.threadRoot.equals(each.threadRoot))) {
-        await this.comments.save(each.threadedUnder(stored));
-      }
+    for (const answer of earlyAnswersTo(stored, siblings)) {
+      await this.comments.save(answer);
     }
   }
 }

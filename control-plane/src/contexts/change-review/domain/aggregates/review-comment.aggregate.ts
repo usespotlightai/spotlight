@@ -351,13 +351,20 @@ export class ReviewComment extends EventRecorder {
     );
   }
 
-  // Whether a comment on GitHub at this place may be the copy of this one: Spotlight posted or is posting it, and does not know its number there.
-  mayBeCopiedAt(anchor: ReviewAnchor): boolean {
+  // Whether a comment or an answer on GitHub at this place may be the copy of this one: Spotlight posted or is posting it, and does not know its number there.
+  mayBeCopiedAt(anchor: ReviewAnchor, answers: boolean): boolean {
+    // GitHub keeps what a posted review says of a whole file in the review itself.
+    const inReviewItself =
+      this.state === 'posted' &&
+      this.reviewId !== null &&
+      this.anchor.wholeFile;
+
     return (
       this.author.inSpotlight &&
-      this.state !== 'draft' &&
-      this.state !== 'failed' &&
+      (this.sending || this.state === 'posted') &&
+      !inReviewItself &&
       this.github === null &&
+      (this.replyTo !== null) === answers &&
       this.anchor.samePlaceAs(anchor)
     );
   }

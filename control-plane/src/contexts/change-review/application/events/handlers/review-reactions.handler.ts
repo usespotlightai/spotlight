@@ -9,6 +9,7 @@ import type { ReviewCommentEdited } from '@change-review/domain/events/review-co
 import type { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import type { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
+import { earlyAnswersTo } from '@change-review/domain/services/early-answers';
 import { ReviewDeliveryId } from '@change-review/domain/value-objects/review-delivery-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -31,7 +32,15 @@ export class ReviewReactions {
     const comment = await this.comments.find(event.commentId);
 
     if (comment?.belongsTo(event.reviewId)) {
-      await this.comments.save(comment.postedAs(event.github));
+      const posted = comment.postedAs(event.github);
+
+      await this.comments.save(posted);
+      for (const answer of earlyAnswersTo(
+        posted,
+        await this.comments.ofTask(posted.taskId),
+      )) {
+        await this.comments.save(answer);
+      }
     }
   }
 
