@@ -111,7 +111,7 @@ func (c *conversation) request(ctx context.Context) string {
 	case received && resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + message
 	case received:
-		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + lostQuestionNote(c.run.Spec.Resume.Asked) + message
+		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + lostHandoverNote(c.run.Spec.Resume.Asked) + message
 	case resumed:
 		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + resumeAfterLostRunner
 	default:
@@ -119,12 +119,12 @@ func (c *conversation) request(ctx context.Context) string {
 	}
 }
 
-// lostQuestionNote gives an agent without the last conversation the question that the message after it answers.
-func lostQuestionNote(asked *protocol.Ask) string {
+// lostHandoverNote gives an agent without the last conversation what it said last, which the message after it is about.
+func lostHandoverNote(asked *protocol.Ask) string {
 	if asked == nil || strings.TrimSpace(asked.Note) == "" {
 		return ""
 	}
-	return "Your last conversation on this was lost. It ended with this question to a person:\n\n" + asked.Note + "\n\nThis came after it:\n\n"
+	return "Your last conversation on this was lost. In it you handed over to `" + asked.Next + "` with this note:\n\n" + asked.Note + "\n\nNow you got this message:\n\n"
 }
 
 func checkoutsNote(notes []string) string {
