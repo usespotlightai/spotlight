@@ -659,6 +659,19 @@ describe('ReactionFor.happened', () => {
       expect(after.running).toBe(true);
     });
 
+    it('does not reach a reviewer, so that a stranger’s comment steers no review', () => {
+      const reviewing = taskAt('station_1')
+        .reviews(
+          PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
+          { outside: false },
+          LINE,
+          NOW,
+        )
+        .assignRun(RUN, LINE);
+
+      expect(reaction(reviewing, resolved, anchor).kind).toBe('nothing');
+    });
+
     it('is not kept without words, without a run or where it carries no message', () => {
       expect(reaction(handed('station_1'), resolved, null).kind).toBe(
         'nothing',

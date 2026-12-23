@@ -214,10 +214,11 @@ export const ReactionFor = {
     }
 
     // A message to a run that works reaches its agent, also where no rule names it, as an alert that ends during triage.
+    // A reviewer hears only what its line names: anyone can comment on the pull request it reviews.
     const said = input.payload.answers && input.anchor !== null;
     const stays = rule
       ? said || !input.payload.answers
-      : said && input.task.running;
+      : said && input.task.running && !input.task.reviewing;
 
     return here && stays ? { kind: 'stays', ...note() } : { kind: 'nothing' };
   },
