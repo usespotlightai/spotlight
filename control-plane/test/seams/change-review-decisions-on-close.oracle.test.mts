@@ -24,6 +24,7 @@ const at = (minute: number): Date =>
   new Date(Date.UTC(2026, 8, 21, 10, minute));
 const TASK = TaskId.of('task_1');
 const RUN = RunId.of('run_1');
+const LATER_RUN = RunId.of('run_2');
 const WORKSPACE = WorkspaceId.of('ws_1');
 
 const PULLS = ['api', 'docs'] as const;
@@ -43,6 +44,8 @@ const DECISIONS = {
   'on neither': ['tools'],
   // Recorded after everything happened, before any of it was heard.
   'later on api': ['api'],
+  // Recorded before anything happened, and again by a later run as the one above.
+  'again on api': ['api'],
 } as const satisfies Record<string, readonly string[]>;
 const DECISION_NAMES = [
   'on api',
@@ -50,6 +53,7 @@ const DECISION_NAMES = [
   'on both',
   'on neither',
   'later on api',
+  'again on api',
 ] as const;
 
 type State = 'open' | 'closed' | 'merged';
@@ -126,7 +130,7 @@ oracleProperty({
   id: 'change-review-decisions-on-close',
   law: {
     statement:
-      'Once every event is heard, in whatever order, the decisions of a task that show are those on a repository whose pull request is open or merged, and those on neither repository while any pull request of the task is open or one has merged. One withdrawn when its pull request closed is back when it reopens, or merges. One recorded after the pull requests closed shows. The decisions on a repository that merged are merged with its commit.',
+      'Once every event is heard, in whatever order, the decisions of a task that show are those on a repository whose pull request is open or merged, and those on neither repository while any pull request of the task is open or one has merged. One withdrawn when its pull request closed is back when it reopens, or merges. One recorded after the pull requests closed shows, also when an earlier run had recorded it before. The decisions on a repository that merged are merged with its commit.',
     authority:
       "Decided on 2026-12-23: closing unmerged hides that repository's decisions, reopening shows the same ones, disputes included, and a later merge marks them merged. follow-pull-requests.service.spec.ts: 'withdraws them when the last open pull request of the task closes unmerged' and 'withdraws only the decisions of the repository whose pull request closed unmerged first'. decision-set.aggregate.spec.ts: 'keeps a decision that is also on a repository still open'.",
     limits:
@@ -156,7 +160,7 @@ oracleProperty({
         DECISIONS[name].some((each) => each === pull),
       );
 
-      if (name === 'later on api') {
+      if (name === 'later on api' || name === 'again on api') {
         return true;
       }
 
@@ -177,28 +181,36 @@ oracleProperty({
     };
   },
   driver: noting(async ({ timeline, heard, workKnows }, observe) => {
+    const decision = (
+      name: (typeof DECISION_NAMES)[number],
+      run: RunId,
+      minute: number,
+    ): Decision =>
+      Decision.of(
+        DecisionId.of(`${name} ${run.value}`),
+        run,
+        {
+          kind: 'limitation',
+          title: name,
+          why: 'Backoff is not in the client yet.',
+          alternatives: [],
+          paths: DECISIONS[name].map((each) => `${each}/src/uploads.ts`),
+        },
+        at(minute),
+      );
     const stored = {
       set: DecisionSet.open({
         id: DecisionSetId.of('set_1'),
         taskId: TASK,
         workspaceId: WORKSPACE,
-      }).recordFromRun(
-        RUN,
-        DECISION_NAMES.map((name) =>
-          Decision.of(
-            DecisionId.of(name),
-            RUN,
-            {
-              kind: 'limitation',
-              title: name,
-              why: 'Backoff is not in the client yet.',
-              alternatives: [],
-              paths: DECISIONS[name].map((each) => `${each}/src/uploads.ts`),
-            },
-            name === 'later on api' ? at(50) : at(0),
+      })
+        .recordFromRun(
+          RUN,
+          DECISION_NAMES.map((name) =>
+            decision(name, RUN, name === 'later on api' ? 50 : 0),
           ),
-        ),
-      ),
+        )
+        .recordFromRun(LATER_RUN, [decision('again on api', LATER_RUN, 50)]),
     };
     const known = statesAfter(workKnows ? timeline : []);
     const service = new FollowPullRequests(

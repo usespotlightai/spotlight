@@ -13,6 +13,7 @@ import { DecisionMerge } from '@change-review/domain/value-objects/decision-merg
 import { DecisionSetId } from '@change-review/domain/value-objects/decision-set-id.vo';
 import { DecisionStatus } from '@change-review/domain/value-objects/decision-status.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -147,6 +148,8 @@ describe('a decision', () => {
       recordedIn: FIRST,
       journalSteps: [1],
       disputes: [],
+      recordedAt: null,
+      withdrawnWith: [],
     });
 
     expect(decision.title).toHaveLength(500);
@@ -173,8 +176,16 @@ describe('a decision', () => {
             at: NOW,
           }),
         ],
+        recordedAt: null,
+        withdrawnWith: [],
       }),
     ).toThrow(InconsistentStateError);
+  });
+
+  it('is only withdrawn with a pull request', () => {
+    const decision = Decision.of(ID, FIRST, proposed(), NOW);
+
+    expect(() => decision.withdraw([])).toThrow(InvalidDecisionError);
   });
 });
 
@@ -243,9 +254,12 @@ describe('a decision set, recorded by its run', () => {
           recordedIn: FIRST,
           journalSteps: [3],
           disputes: [],
+          recordedAt: null,
+          withdrawnWith: [],
         }),
       ],
       status: DecisionStatus.proposed(),
+      pullRequests: [],
       version: 1,
     });
 
@@ -273,6 +287,19 @@ describe('a decision set, recorded by its run', () => {
     expect(again.decisions.map((each) => each.recordedIn)).toEqual([FIRST]);
   });
 
+  it('keeps the time a decision was last recorded, and records nothing new', () => {
+    const once = recording(opened(), FIRST, [proposed()]);
+    once.pullEvents();
+
+    const again = recording(once, SECOND, [proposed()], LATER);
+
+    expect(
+      again.decisions.map((each) => [each.recordedIn, each.recordedAt]),
+    ).toEqual([[FIRST, LATER]]);
+    expect(kinds(again)).toEqual([]);
+    expect(recording(again, FIRST, [proposed()], NOW)).toBe(again);
+  });
+
   it('takes in only decisions of the run that records them', () => {
     expect(() =>
       opened().recordFromRun(FIRST, [
@@ -292,21 +319,68 @@ describe('a decision set, recorded by its run', () => {
     );
   });
 
-  it('keeps only so many decisions', () => {
+  const full = () => {
     const titled = (prefix: string, count: number) =>
       Array.from({ length: count }, (_, at) =>
         proposed({ title: `${prefix} ${at}` }),
       );
-    const full = [
-      titled('One', 20),
-      titled('Two', 20),
-      titled('Three', 10),
-    ].reduce((set, decisions) => recording(set, FIRST, decisions), opened());
 
-    expect(full.decisions).toHaveLength(50);
+    return [titled('One', 20), titled('Two', 20), titled('Three', 10)].reduce(
+      (set, decisions) => recording(set, FIRST, decisions),
+      opened(),
+    );
+  };
+
+  it('keeps only so many decisions', () => {
+    expect(full().decisions).toHaveLength(50);
     expect(() =>
-      recording(full, SECOND, [proposed({ title: 'One more' })]),
+      recording(full(), SECOND, [proposed({ title: 'One more' })]),
     ).toThrow(DecisionsRefusedError);
+  });
+
+  it('counts withdrawn decisions, so that a reopening never brings back too many', () => {
+    const pull = pullOf(Repository.of('acme/src'));
+    const closed = full().closedUnmerged(pull, NOW, knowing([pull], []));
+
+    expect(closed.decisions).toEqual([]);
+    expect(() =>
+      recording(closed, SECOND, [proposed({ title: 'One more' })]),
+    ).toThrow(DecisionsRefusedError);
+    expect(
+      recording(closed, SECOND, [proposed({ title: 'One 0' })]).decisions,
+    ).toHaveLength(1);
+    expect(closed.reopened(pull, LATER).decisions).toHaveLength(50);
+  });
+
+  it('never comes back following the same pull request twice', () => {
+    const followed = (url: string) =>
+      FollowedPullRequest.of(PullRequestUrl.of(url));
+
+    expect(() =>
+      DecisionSet.rehydrate({
+        id: DecisionSetId.of('set-1'),
+        taskId: TaskId.of('task-1'),
+        workspaceId: WorkspaceId.of('workspace-1'),
+        recorded: [],
+        status: DecisionStatus.proposed(),
+        pullRequests: [
+          followed('https://github.com/acme/api/pull/7'),
+          followed('https://github.com/Acme/API/pull/7'),
+        ],
+        version: 1,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('never comes back following a merged pull request without the time it merged', () => {
+    expect(() =>
+      FollowedPullRequest.rehydrate({
+        url: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
+        closedAt: null,
+        reopenedAt: null,
+        merged: true,
+      }),
+    ).toThrow(InconsistentStateError);
   });
 
   it('never comes back with the same decision twice', () => {
@@ -319,6 +393,7 @@ describe('a decision set, recorded by its run', () => {
         workspaceId: recorded.workspaceId,
         recorded: [...recorded.decisions, ...recorded.decisions],
         status: recorded.status,
+        pullRequests: [],
         version: 1,
       }),
     ).toThrow(InconsistentStateError);
@@ -553,6 +628,7 @@ describe('a decision set, closed without a merge', () => {
       workspaceId: WorkspaceId.of('workspace-1'),
       recorded: [decision],
       status: DecisionStatus.proposed(),
+      pullRequests: [],
       version: 1,
     }).dispute({
       id: DecisionDisputeId.of('dispute_1'),
@@ -616,6 +692,33 @@ describe('a decision set, closed without a merge', () => {
         .mergedIn(API)
         .map((each) => each.title),
     ).toEqual(['Queues uploads']);
+  });
+
+  it('keeps what a run recorded again after the close, however late the close is heard', () => {
+    const again = proposed({ paths: ['api/src/uploads.ts'] });
+    const late = recording(decided(), SECOND, [again], LATER).closedUnmerged(
+      pullOf(API),
+      NOW,
+      knowing([pullOf(API)], []),
+    );
+
+    expect(late.decisions.map((each) => each.recordedIn)).toEqual([FIRST]);
+  });
+
+  it('withdraws with a pull request it followed that the task no longer names', () => {
+    const LAST = new Date(LATER.getTime() + 60_000);
+    const both = [pullOf(API), pullOf(API, 8)];
+    const set = recording(
+      opened(),
+      FIRST,
+      [proposed({ paths: ['api/src/uploads.ts'] })],
+      LATER,
+    )
+      .closedUnmerged(pullOf(API, 8), LAST, knowing(both, [pullOf(API)]))
+      .closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)], []));
+
+    expect(set.decisions).toEqual([]);
+    expect(itemOf(set.recorded).withdrawnWith).toEqual([pullOf(API, 8)]);
   });
 
   it('brings back only what was recorded before the pull request that reopens had closed', () => {

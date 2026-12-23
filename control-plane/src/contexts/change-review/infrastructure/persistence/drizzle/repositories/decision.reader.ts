@@ -44,6 +44,7 @@ const escaped = (path: string): string => path.replace(/[\\%_]/g, '\\$&');
 const lies = (path: string, within: readonly WorkingCopyPath[]): boolean =>
   within.length === 0 || within.some((each) => each.covers(path));
 
+// The opposite of `Decision.withdrawn` in the domain, which owns the rule.
 const standing = sql`${decision.withdrawnWith} = '[]'::jsonb`;
 
 const shipped = (within: readonly WorkingCopyPath[]): SQL =>

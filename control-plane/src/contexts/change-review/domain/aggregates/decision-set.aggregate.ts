@@ -59,7 +59,7 @@ export class DecisionSet extends EventRecorder {
     workspaceId: WorkspaceId;
     recorded: readonly Decision[];
     status: DecisionStatus;
-    pullRequests?: readonly FollowedPullRequest[];
+    pullRequests: readonly FollowedPullRequest[];
     version: number;
   }): DecisionSet {
     if (
@@ -72,13 +72,26 @@ export class DecisionSet extends EventRecorder {
       );
     }
 
+    if (
+      input.pullRequests.some((each, index) =>
+        input.pullRequests
+          .slice(0, index)
+          .some((earlier) => earlier.url.equals(each.url)),
+      )
+    ) {
+      throw new InconsistentStateError(
+        'decision set',
+        'follows the same pull request twice',
+      );
+    }
+
     return new DecisionSet(
       input.id,
       input.taskId,
       input.workspaceId,
       input.recorded,
       input.status,
-      input.pullRequests ?? [],
+      input.pullRequests,
       input.version,
     );
   }
@@ -89,7 +102,8 @@ export class DecisionSet extends EventRecorder {
 
   /**
    * Records decisions the agent of a run made itself. They join the decisions of earlier runs of the task, each kept
-   * with the run that recorded it, and a decision the task holds already is kept once. One that was withdrawn is back.
+   * with the run that recorded it, and a decision the task holds already is kept once, as recorded now. One that was
+   * withdrawn is back. Withdrawn ones count for the limit: nothing merged yet, so each can still come back.
    */
   recordFromRun(runId: RunId, decisions: readonly Decision[]): DecisionSet {
     if (decisions.length === 0 || decisions.length > DECISION_LIMITS.atOnce) {
@@ -113,25 +127,32 @@ export class DecisionSet extends EventRecorder {
         !this.recorded.some((one) => one.sameAs(each)) &&
         all.findIndex((one) => one.sameAs(each)) === at,
     );
-    const next = this.with({
-      recorded: [
-        ...this.recorded.map((each) =>
-          decisions.some((one) => one.sameAs(each)) ? each.restore() : each,
-        ),
-        ...added,
-      ],
-    });
-    const more = next.decisions.length - this.decisions.length;
+    const known = this.recorded.map((each) => {
+      const again = decisions.find((one) => one.sameAs(each));
 
-    if (more === 0) {
+      return again ? each.recordedAgain(again) : each;
+    });
+
+    if (
+      added.length === 0 &&
+      known.every((each, at) => each === this.recorded[at])
+    ) {
       return this;
     }
 
-    if (next.decisions.length > DECISION_LIMITS.perTask) {
+    if (
+      added.length > 0 &&
+      known.length + added.length > DECISION_LIMITS.perTask
+    ) {
       throw new DecisionsRefusedError('task-full');
     }
 
-    next.record(new DecisionsRecorded(this.id, this.taskId, runId, more));
+    const next = this.with({ recorded: [...known, ...added] });
+    const more = next.decisions.length - this.decisions.length;
+
+    if (more > 0) {
+      next.record(new DecisionsRecorded(this.id, this.taskId, runId, more));
+    }
 
     return next;
   }
@@ -208,9 +229,10 @@ export class DecisionSet extends EventRecorder {
       ...task.openPullRequests.filter((each) => !next.follows(each)),
       ...next.standing,
     ];
+    const followed = next.pullRequests.map((each) => each.url);
     const had = [
-      closed,
-      ...task.pullRequests.filter((each) => !each.equals(closed)),
+      ...followed,
+      ...task.pullRequests.filter((each) => !next.follows(each)),
     ];
 
     return next.with({
@@ -258,11 +280,11 @@ export class DecisionSet extends EventRecorder {
           decision.isAbout(each.url) ? [each.url] : [],
         ),
       ) &&
-      !this.mergedWithout(decision)
+      !this.someRepositoryMerged(decision)
     );
   }
 
-  private mergedWithout(decision: Decision): boolean {
+  private someRepositoryMerged(decision: Decision): boolean {
     return this.status.merges.some((each) =>
       decision.isWithin(each.repository),
     );
@@ -276,7 +298,7 @@ export class DecisionSet extends EventRecorder {
       const by = about.length > 0 ? about : each.withdrawnWith;
 
       return by.some((one) => next.standing.some((it) => it.equals(one))) &&
-        !this.mergedWithout(each)
+        !this.someRepositoryMerged(each)
         ? each.restore()
         : each;
     });
