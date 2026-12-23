@@ -1,6 +1,10 @@
 import type { LocatedFailure } from '@insights/domain/services/failure-summaries';
 import { rateOf } from '@insights/domain/services/measures';
-import type { TallyCounts } from '@insights/domain/services/run-tally';
+import {
+  costPerRunOf,
+  pricedRunsOf,
+  type TallyCounts,
+} from '@insights/domain/services/run-tally';
 import type { TeamCounts } from '@insights/domain/services/station-reports';
 import {
   LEFT_OUT_CAUSES,
@@ -55,9 +59,6 @@ interface Rates {
   readonly cost: number | null;
 }
 
-const pricedRunsOf = (tally: TallyCounts): number =>
-  tally.runs - tally.unpriced;
-
 const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   'sent-back': rateOf(tally.resolutions.sentBack, tally.runs),
   'checks-failed': rateOf(
@@ -66,7 +67,7 @@ const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   ),
   'run-failures': rateOf(tally.failed, tally.runs),
   'task-failures': rateOf(taskFailures, tally.runs),
-  cost: tally.cost ? rateOf(tally.cost.amount, pricedRunsOf(tally)) : null,
+  cost: costPerRunOf(tally),
 });
 
 const worseLineOf = (signal: StationSignal, than: number): number =>
