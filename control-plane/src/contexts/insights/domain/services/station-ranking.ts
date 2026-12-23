@@ -55,6 +55,9 @@ interface Rates {
   readonly cost: number | null;
 }
 
+const pricedRunsOf = (tally: TallyCounts): number =>
+  tally.runs - tally.unpriced;
+
 const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   'sent-back': rateOf(tally.resolutions.sentBack, tally.runs),
   'checks-failed': rateOf(
@@ -63,7 +66,7 @@ const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   ),
   'run-failures': rateOf(tally.failed, tally.runs),
   'task-failures': rateOf(taskFailures, tally.runs),
-  cost: tally.cost ? rateOf(tally.cost.amount, tally.runs) : null,
+  cost: tally.cost ? rateOf(tally.cost.amount, pricedRunsOf(tally)) : null,
 });
 
 const worseLineOf = (signal: StationSignal, than: number): number =>
@@ -139,7 +142,10 @@ export const stationsWorthImprovingFrom = (
         failingBefore,
         station.stationId,
       );
-      const now = tallyNow.rates;
+      const enoughPriced = pricedRunsOf(station.current) >= MIN_RUNS;
+      const now = enoughPriced
+        ? tallyNow.rates
+        : { ...tallyNow.rates, cost: null };
       const before = comparable(tallyBefore, tallyNow.currency);
       const team = comparable(teamTally, tallyNow.currency);
       const signals = STATION_SIGNALS.flatMap((signal): SignalReading[] => {
