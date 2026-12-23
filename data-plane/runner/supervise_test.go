@@ -275,7 +275,10 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 }
 
 func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.T) {
-	for name, failure := range map[string]error{"failed": syscall.EROFS, "works": nil} {
+	for name, tc := range map[string]struct {
+		failure error
+		within  time.Duration
+	}{"failed": {syscall.EROFS, 10 * time.Second}, "works": {nil, 300 * time.Millisecond}} {
 		t.Run(name, func(t *testing.T) {
 			plane := &sandboxPlane{}
 			plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
@@ -289,10 +292,10 @@ func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.
 					if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {
 						t.Error(err)
 					}
-					return failure
+					return tc.failure
 				},
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), tc.within)
 			defer cancel()
 
 			err := r.supervise(ctx, protocol.Assignment{
@@ -303,8 +306,8 @@ func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.
 				t.Fatal(err)
 			}
 
-			if ended := ctx.Err() == nil; ended != (failure != nil) {
-				t.Errorf("ended by itself: %v, with the disk's error %v", ended, failure)
+			if ended := ctx.Err() == nil; ended != (tc.failure != nil) {
+				t.Errorf("ended by itself: %v, with the disk's error %v", ended, tc.failure)
 			}
 			if !slices.Contains(plane.called(), "PUT /objects/archive_1") {
 				t.Errorf("lost the edits made between runs: %v", plane.called())

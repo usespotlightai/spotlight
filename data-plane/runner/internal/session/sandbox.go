@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -95,10 +96,15 @@ func (s *Sandbox) Archive(ctx context.Context, opts SandboxOptions) {
 		return
 	}
 
-	ctx, cancel := settling(ctx, settlesFor(opts.WorkingCopy))
+	// The control plane can assign the next run while this archives, so it always has a time limit.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settlesFor(opts.WorkingCopy))
 	defer cancel()
 
 	now, err := archive.Fingerprint(s.space.Dir, s.kept.leftOut)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		opts.Log.Warn("could not read the workspace, so the last archive stays the newest", "error", err)
+		return
+	}
 	if err != nil {
 		opts.Log.Warn("could not take the workspace's fingerprint", "error", err)
 	}
