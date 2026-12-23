@@ -196,6 +196,9 @@ func TestASandboxArchivesEditsMadeBetweenRunsWithItsOwnToken(t *testing.T) {
 	})
 	afterRun := archives.count()
 
+	if err := sandbox.DiskFailed(); err != nil {
+		t.Fatal(err)
+	}
 	sandbox.Archive(context.Background(), sandboxOptions(root, own))
 	if own.grants != 0 {
 		t.Fatalf("archived %d times though nothing changed since the run archived", own.grants)
@@ -218,6 +221,32 @@ func TestASandboxArchivesEditsMadeBetweenRunsWithItsOwnToken(t *testing.T) {
 	}
 	if body, err := os.ReadFile(filepath.Join(fresh, "notes.md")); err != nil || string(body) != "edited in the editor" {
 		t.Errorf("the next sandbox restored %q, %v", body, err)
+	}
+}
+
+func TestASandboxStoresNoWorkspaceItCannotReadOverTheLastOne(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads each folder")
+	}
+	host := &hostSnapshots{}
+	root := t.TempDir()
+	own := &sandboxArchives{archives: snapshotted(t)}
+	options := sandboxOptions(root, own)
+	options.WorkingCopy = &session.HostWorkingCopy{Store: store, Host: host}
+	sandbox := session.NewSandbox()
+	if err := sandbox.Open(context.Background(), options); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := filepath.Join(root, "broken")
+	if err := os.Mkdir(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o700) })
+
+	sandbox.Archive(context.Background(), options)
+
+	if own.grants != 0 || len(host.made) != 0 {
+		t.Errorf("granted %d archives and made the snapshots %v", own.grants, host.made)
 	}
 }
 
@@ -279,7 +308,7 @@ func TestARunThatOnlyRestoresItsWorkspaceKeepsNoneForALaterRun(t *testing.T) {
 	}
 }
 
-func TestASandboxThatDrainsGivesASnapshotOfItsWorkingCopyMoreTimeThanATar(t *testing.T) {
+func TestASandboxThatEndsGivesASnapshotOfItsWorkingCopyMoreTimeThanATar(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		workingCopy *session.HostWorkingCopy
@@ -303,19 +332,22 @@ func TestASandboxThatDrainsGivesASnapshotOfItsWorkingCopyMoreTimeThanATar(t *tes
 			if err := sandbox.Open(context.Background(), opts); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("edited in the editor"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			drained, drain := context.WithCancel(context.Background())
+			drain()
+			for ends, ctx := range map[string]context.Context{"drained": drained, "by itself": context.Background()} {
+				if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("edited before it ended "+ends), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				own.grants, own.within = 0, 0
 
-			stopping, stop := context.WithCancel(context.Background())
-			stop()
-			sandbox.Archive(stopping, opts)
+				sandbox.Archive(ctx, opts)
 
-			if own.grants != 1 {
-				t.Fatalf("granted %d archives", own.grants)
-			}
-			if own.within < tc.atLeast || own.within > tc.atMost {
-				t.Errorf("the archive had %s left to settle", own.within)
+				if own.grants != 1 {
+					t.Fatalf("%s: granted %d archives", ends, own.grants)
+				}
+				if own.within < tc.atLeast || own.within > tc.atMost {
+					t.Errorf("%s: the archive had %s left to settle", ends, own.within)
+				}
 			}
 		})
 	}

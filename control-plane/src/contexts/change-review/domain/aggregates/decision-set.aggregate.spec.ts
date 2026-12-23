@@ -14,6 +14,7 @@ import { DecisionStatus } from '@change-review/domain/value-objects/decision-sta
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -337,6 +338,9 @@ describe('a decision set, merged', () => {
   });
 });
 
+const pullOf = (repository: Repository, number = 7): PullRequestUrl =>
+  PullRequestUrl.of(`https://github.com/${repository.value}/pull/${number}`);
+
 describe('a decision set, merged in more than one repository', () => {
   const API = Repository.of('acme/api');
   const WEB = Repository.of('acme/web');
@@ -393,11 +397,14 @@ describe('a decision set, merged in more than one repository', () => {
     expect(() =>
       recording(apiMerged, SECOND, [proposed({ title: 'Later' })]),
     ).toThrow(DecisionsRefusedError);
-    expect(apiMerged.closedUnmerged(WEB, [])).not.toBeNull();
+    expect(apiMerged.closedUnmerged(pullOf(WEB), WEB, [])).not.toBeNull();
   });
 
   it('drops only the decisions of a repository whose pull request closes unmerged', () => {
-    const kept = decided().closedUnmerged(API, [API, WEB]);
+    const kept = decided().closedUnmerged(pullOf(API), API, [
+      pullOf(API),
+      pullOf(WEB),
+    ]);
 
     expect(kept && titles(kept.decisions)).toEqual(['Polls every second']);
   });
@@ -410,14 +417,23 @@ describe('a decision set, merged in more than one repository', () => {
       }),
     ]);
 
-    expect(spanning.closedUnmerged(API, [API, WEB])).toBe(spanning);
+    expect(
+      spanning.closedUnmerged(pullOf(API), API, [pullOf(API), pullOf(WEB)]),
+    ).toBe(spanning);
   });
 
   it('is discarded once no repository still has an open pull request', () => {
-    const afterApi = decided().closedUnmerged(API, [API, WEB]);
+    const afterApi = decided().closedUnmerged(pullOf(API), API, [
+      pullOf(API),
+      pullOf(WEB),
+    ]);
 
     expect(
-      afterApi?.closedUnmerged(Repository.of('Acme/Web'), [WEB]),
+      afterApi?.closedUnmerged(
+        pullOf(Repository.of('Acme/Web')),
+        Repository.of('Acme/Web'),
+        [pullOf(WEB)],
+      ),
     ).toBeNull();
   });
 
@@ -445,7 +461,7 @@ describe('a decision set, merged in one repository', () => {
     expect(() =>
       recording(merged, SECOND, [proposed({ title: 'Later' })]),
     ).toThrow(DecisionsRefusedError);
-    expect(merged.closedUnmerged(API, [])).toBe(merged);
+    expect(merged.closedUnmerged(pullOf(API), API, [])).toBe(merged);
   });
 });
 
@@ -454,13 +470,26 @@ describe('a decision set, closed without a merge', () => {
     const API = Repository.of('acme/api');
 
     expect(
-      recording(opened(), FIRST, [proposed()]).closedUnmerged(API, [API]),
+      recording(opened(), FIRST, [proposed()]).closedUnmerged(
+        pullOf(API),
+        API,
+        [pullOf(API)],
+      ),
     ).toBeNull();
   });
 
+  it('keeps its decisions while a pull request opened after it in the same repository is open', () => {
+    const API = Repository.of('acme/api');
+    const set = recording(opened(), FIRST, [proposed()]);
+
+    expect(set.closedUnmerged(pullOf(API), API, [pullOf(API, 8)])).toBe(set);
+  });
+
   it('keeps what is already merged', () => {
+    const WEB = Repository.of('acme/web');
+
     expect(
-      opened().merge(MERGE).closedUnmerged(Repository.of('acme/web'), []),
+      opened().merge(MERGE).closedUnmerged(pullOf(WEB), WEB, []),
     ).not.toBeNull();
   });
 });
