@@ -135,6 +135,7 @@ interface CommentPayload {
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
   readonly commit_id?: unknown;
+  readonly updated_at?: unknown;
 }
 
 interface ReviewComment {
@@ -544,6 +545,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        updatedAt: writtenAt(comment.updated_at),
         commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),

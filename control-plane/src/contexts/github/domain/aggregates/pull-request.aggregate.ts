@@ -109,6 +109,7 @@ type LineCommentDetails = {
   readonly body: string;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  readonly updatedAt: Date | null;
   readonly commitId: string | null;
 } & CommentPlace;
 

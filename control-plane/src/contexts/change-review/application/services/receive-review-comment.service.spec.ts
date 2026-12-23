@@ -37,6 +37,7 @@ const noticed = (
     inReplyToId: null,
     login: 'octocat',
     writtenAt: new Date('2026-09-16T09:00:00Z'),
+    updatedAt: new Date('2026-09-16T09:00:00Z'),
     ...over,
   },
 });
@@ -215,4 +216,81 @@ describe('ReceiveReviewComment', () => {
 
     expect([...comments.values()]).toEqual([]);
   });
+
+  it('keeps a comment deleted when its creation arrives after', async () => {
+    const { service, comments } = receiving();
+
+    await service.receive(noticed({}, 'deleted'));
+    await service.receive(noticed());
+
+    expect([...comments.values()].map((each) => each.state)).toEqual([
+      'deleted',
+    ]);
+  });
+
+  it('keeps the latest edit, whatever order the edits arrive in', async () => {
+    const { service, comments } = receiving();
+    const edit = (body: string, minute: number) =>
+      noticed(
+        { body, updatedAt: new Date(Date.UTC(2026, 8, 16, 9, minute)) },
+        'edited',
+      );
+
+    await service.receive(edit('Second', 20));
+    await service.receive(edit('First', 10));
+    await service.receive(noticed());
+
+    expect([...comments.values()].map((each) => each.body)).toEqual(['Second']);
+  });
+
+  it('threads a reply, and what was answered to it, once it hears of the comment it answers', async () => {
+    const { service, comments } = receiving();
+    const ada = UserId.of('user_ada');
+
+    await service.receive(noticed({ id: 301, inReplyToId: 300 }));
+    const early = comments.get('comment_new_1');
+    const answer = early?.replied({
+      id: ReviewCommentId.of('comment_mine'),
+      body: 'Good point',
+      author: ReviewAuthor.person(ada, AuthorName.of('Ada')),
+      now: NOW,
+    });
+
+    if (!answer) {
+      throw new Error('the reply is stored');
+    }
+    comments.set('comment_mine', answer);
+
+    await service.receive(noticed());
+
+    expect(comments.get('comment_new_1')?.replyTo?.value).toBe('comment_new_2');
+    expect(comments.get('comment_mine')?.replyTo?.value).toBe('comment_new_2');
+  });
+
+  it.each(['edited', 'deleted'] as const)(
+    'stores no second copy when its own comment is %s on GitHub while Spotlight is posting it',
+    async (action) => {
+      const posting = ReviewComment.draft({
+        id: ReviewCommentId.of('comment_mine'),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor: ReviewAnchor.onLines({
+          path: 'src/a.ts',
+          side: 'new',
+          line: 12,
+        }),
+        body: 'Why not a constant?',
+        author: ReviewAuthor.person(
+          UserId.of('user_ada'),
+          AuthorName.of('Ada'),
+        ),
+        now: NOW,
+      }).submittedIn(ReviewId.of('review_1'));
+      const { service, comments } = receiving([posting]);
+
+      await service.receive(noticed({ body: 'Reworded on GitHub' }, action));
+
+      expect(comments.size).toBe(1);
+    },
+  );
 });

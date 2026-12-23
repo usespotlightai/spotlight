@@ -45,30 +45,26 @@ export class ReceiveReviewComment {
     await this.transaction.inTransaction(async () => {
       const known = await this.comments.onGitHub(workspaceId, comment.id);
 
-      if (received.action === 'edited') {
-        if (known) {
-          await this.comments.save(
-            known.editedOnGitHub(comment.body, this.clock.now()),
-          );
-        }
-        return;
-      }
-
-      if (received.action === 'deleted') {
-        if (known) {
-          await this.comments.save(known.deletedOnGitHub());
-        }
-        return;
-      }
-
       if (!known) {
         await this.received(received);
+      } else if (received.action === 'edited') {
+        await this.comments.save(
+          known.editedOnGitHub(
+            comment.body,
+            this.clock.now(),
+            comment.updatedAt,
+          ),
+        );
+      } else if (received.action === 'deleted') {
+        await this.comments.save(known.deletedOnGitHub());
       }
     });
   }
 
+  // Its creation may still be to come, so an edit or a deletion heard of first is stored too.
   private async received({
     workspaceId,
+    action,
     pullRequest,
     comment,
   }: ReceivedReviewComment): Promise<void> {
@@ -83,7 +79,14 @@ export class ReceiveReviewComment {
 
     const siblings = await this.comments.ofTask(task.id);
 
-    if (siblings.some((each) => each.isOwnPostedCopy(anchor, comment.body))) {
+    // An edited copy no longer says what Spotlight sent, so its place alone has to do.
+    const own = siblings.some((each) =>
+      action === 'created'
+        ? each.isOwnPostedCopy(anchor, comment.body)
+        : each.mayBeCopiedAt(anchor),
+    );
+
+    if (own) {
       return;
     }
 
@@ -92,18 +95,34 @@ export class ReceiveReviewComment {
         ? null
         : await this.comments.onGitHub(workspaceId, comment.inReplyToId);
 
+    const stored = ReviewComment.receive({
+      id: ReviewCommentId.of(this.ids.generate()),
+      workspaceId,
+      taskId: task.id,
+      anchor,
+      body: comment.body,
+      author: ReviewAuthor.onGitHub(comment.login),
+      inReplyTo: parent,
+      answersOnGitHub: comment.inReplyToId,
+      github: { id: comment.id, url: comment.url },
+      at: comment.writtenAt ?? this.clock.now(),
+      editedAt: action === 'edited' ? this.clock.now() : null,
+      changedOnGitHubAt: comment.updatedAt,
+    });
+
     await this.comments.add(
-      ReviewComment.receive({
-        id: ReviewCommentId.of(this.ids.generate()),
-        workspaceId,
-        taskId: task.id,
-        anchor,
-        body: comment.body,
-        author: ReviewAuthor.onGitHub(comment.login),
-        inReplyTo: parent,
-        github: { id: comment.id, url: comment.url },
-        at: comment.writtenAt ?? this.clock.now(),
-      }),
+      action === 'deleted' ? stored.deletedOnGitHub() : stored,
     );
+
+    // Those that answered it before Spotlight heard of it, with the answers they got since.
+    const answers = siblings.filter(
+      (each) => each.answersOnGitHub === comment.id,
+    );
+
+    for (const each of siblings) {
+      if (answers.some((answer) => answer.threadRoot.equals(each.threadRoot))) {
+        await this.comments.save(each.threadedUnder(stored));
+      }
+    }
   }
 }

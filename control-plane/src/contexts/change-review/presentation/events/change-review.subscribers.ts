@@ -378,6 +378,9 @@ export const changeReviewSubscribers = (
           writtenAt: nonEmpty(event.writtenAt)
             ? new Date(event.writtenAt)
             : null,
+          updatedAt: nonEmpty(event.updatedAt)
+            ? new Date(event.updatedAt)
+            : null,
         },
       }),
   ),

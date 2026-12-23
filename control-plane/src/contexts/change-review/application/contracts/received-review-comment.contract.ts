@@ -22,5 +22,6 @@ export interface ReceivedReviewComment {
     readonly inReplyToId: number | null;
     readonly login: string | null;
     readonly writtenAt: Date | null;
+    readonly updatedAt: Date | null;
   } & ReceivedPlace;
 }

@@ -92,6 +92,7 @@ export const GITHUB_EVENT_MAPPERS = [
       byBot: comment.byBot,
       outside: comment.outside,
       writtenAt: comment.writtenAt?.toISOString() ?? null,
+      updatedAt: comment.updatedAt?.toISOString() ?? null,
       commitId: comment.commitId,
     }),
   ),

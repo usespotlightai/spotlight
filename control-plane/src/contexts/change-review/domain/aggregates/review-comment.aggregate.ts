@@ -88,6 +88,10 @@ export class ReviewComment extends EventRecorder {
     readonly pendingOwnEdits: readonly string[],
     readonly createdAt: Date,
     readonly editedAt: Date | null,
+    // When GitHub last changed it, as far as Spotlight heard.
+    readonly changedOnGitHubAt: Date | null,
+    // The comment on GitHub it answers, while Spotlight has not heard of that one.
+    readonly answersOnGitHub: number | null,
     readonly version: number,
   ) {
     super();
@@ -120,6 +124,8 @@ export class ReviewComment extends EventRecorder {
       [],
       input.now,
       null,
+      null,
+      null,
       0,
     );
   }
@@ -132,8 +138,11 @@ export class ReviewComment extends EventRecorder {
     body: string;
     author: ReviewAuthor;
     inReplyTo: ReviewComment | null;
+    answersOnGitHub?: number | null;
     github: OnGitHub;
     at: Date;
+    editedAt?: Date | null;
+    changedOnGitHubAt?: Date | null;
   }): ReviewComment {
     if (input.author.inSpotlight) {
       throw new InvalidReviewError(
@@ -152,7 +161,9 @@ export class ReviewComment extends EventRecorder {
       { kind: 'posted', reviewId: null, github: copyOf(input.github) },
       [],
       input.at,
-      null,
+      input.editedAt ?? null,
+      input.changedOnGitHubAt ?? null,
+      input.inReplyTo ? null : (input.answersOnGitHub ?? null),
       0,
     );
   }
@@ -169,6 +180,8 @@ export class ReviewComment extends EventRecorder {
     pendingOwnEdits: readonly string[];
     createdAt: Date;
     editedAt: Date | null;
+    changedOnGitHubAt: Date | null;
+    answersOnGitHub: number | null;
     version: number;
   }): ReviewComment {
     return new ReviewComment(
@@ -183,6 +196,8 @@ export class ReviewComment extends EventRecorder {
       input.pendingOwnEdits,
       input.createdAt,
       input.editedAt,
+      input.changedOnGitHubAt,
+      input.answersOnGitHub,
       input.version,
     );
   }
@@ -209,6 +224,8 @@ export class ReviewComment extends EventRecorder {
       { kind: 'sending', sentBody: body, reviewId: null },
       [],
       input.now,
+      null,
+      null,
       null,
       0,
     );
@@ -332,6 +349,25 @@ export class ReviewComment extends EventRecorder {
       this.anchor.samePlaceAs(anchor) &&
       body.includes(this.sentBody)
     );
+  }
+
+  // Whether a comment on GitHub at this place may be the copy of this one: Spotlight posted or is posting it, and does not know its number there.
+  mayBeCopiedAt(anchor: ReviewAnchor): boolean {
+    return (
+      this.author.inSpotlight &&
+      this.state !== 'draft' &&
+      this.state !== 'failed' &&
+      this.github === null &&
+      this.anchor.samePlaceAs(anchor)
+    );
+  }
+
+  // Now that Spotlight has heard of the comment it answers.
+  threadedUnder(answered: ReviewComment): ReviewComment {
+    return this.with({
+      replyTo: answered.threadRoot,
+      answersOnGitHub: null,
+    });
   }
 
   belongsTo(reviewId: ReviewId): boolean {
@@ -520,21 +556,46 @@ export class ReviewComment extends EventRecorder {
       : this;
   }
 
-  editedOnGitHub(body: string, at: Date): ReviewComment {
+  // Spotlight can hear of edits in any order: one GitHub made before the last it heard of is over.
+  editedOnGitHub(
+    body: string,
+    at: Date,
+    changedOnGitHubAt: Date | null = null,
+  ): ReviewComment {
     const edited = body.trim();
 
     if (this.stage.kind === 'deleted') {
       return this;
     }
+
+    const stale =
+      changedOnGitHubAt !== null &&
+      this.changedOnGitHubAt !== null &&
+      changedOnGitHubAt.getTime() < this.changedOnGitHubAt.getTime();
+    const heard = stale
+      ? this.changedOnGitHubAt
+      : (changedOnGitHubAt ?? this.changedOnGitHubAt);
+
     if (this.pendingOwnEdits.includes(edited)) {
       return this.with({
         pendingOwnEdits: this.pendingOwnEdits.filter((each) => each !== edited),
+        changedOnGitHubAt: heard,
       });
     }
+    if (stale) {
+      return this;
+    }
+    if (this.editPending || edited === this.body) {
+      return heard?.getTime() === this.changedOnGitHubAt?.getTime()
+        ? this
+        : this.with({ changedOnGitHubAt: heard });
+    }
 
-    return this.editPending || edited === this.body
-      ? this
-      : this.with({ body: edited, editedAt: at });
+    return this.with({
+      body: edited,
+      editedAt: at,
+      changedOnGitHubAt: heard,
+    });
   }
 
   deletedOnGitHub(): ReviewComment {
@@ -598,6 +659,9 @@ export class ReviewComment extends EventRecorder {
     stage?: ReviewCommentStage;
     pendingOwnEdits?: readonly string[];
     editedAt?: Date;
+    replyTo?: ReviewCommentId;
+    changedOnGitHubAt?: Date | null;
+    answersOnGitHub?: null;
   }): ReviewComment {
     const next = new ReviewComment(
       this.id,
@@ -606,11 +670,15 @@ export class ReviewComment extends EventRecorder {
       this.anchor,
       change.body ?? this.body,
       this.author,
-      this.replyTo,
+      change.replyTo ?? this.replyTo,
       change.stage ?? this.stage,
       change.pendingOwnEdits ?? this.pendingOwnEdits,
       this.createdAt,
       change.editedAt ?? this.editedAt,
+      change.changedOnGitHubAt === undefined
+        ? this.changedOnGitHubAt
+        : change.changedOnGitHubAt,
+      change.answersOnGitHub === undefined ? this.answersOnGitHub : null,
       this.version,
     );
 
