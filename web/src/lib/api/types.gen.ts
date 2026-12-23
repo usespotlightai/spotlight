@@ -9474,6 +9474,59 @@ export type InsightsTracesResponseDto = {
   people: Array<PersonNameResponseDto>;
 };
 
+export type RepairSendBacksRequestDto = {
+  /**
+   * The `next` cursor of the call before. Without it, the call starts at the first task
+   */
+  after?: string;
+  /**
+   * At most this many tasks that were sent back in one call, 50 by default, up to 200
+   */
+  limit?: number;
+  /**
+   * Which corrections to save: `none` only tells them, `clear` saves those in `corrected`, and `all` saves those in `unclear` too. `none` by default
+   */
+  save?: 'none' | 'clear' | 'all';
+};
+
+export type RepairedSendBackResponseDto = {
+  /**
+   * The task that was sent back
+   */
+  taskId: string;
+  /**
+   * When the person sent it back
+   */
+  at: string;
+  /**
+   * The runs the send-back counted for; empty when it was lost
+   */
+  from: Array<string>;
+  /**
+   * The run it sent back
+   */
+  to: string;
+};
+
+export type RepairSendBacksResponseDto = {
+  /**
+   * How many tasks that were sent back this call read
+   */
+  read: number;
+  /**
+   * The send-backs that counted for the wrong run, or for none
+   */
+  corrected: Array<RepairedSendBackResponseDto>;
+  /**
+   * The send-backs that look wrong, but may count for another run because the person messaged that run by name
+   */
+  unclear: Array<RepairedSendBackResponseDto>;
+  /**
+   * Pass as `after` to read the next tasks; null after the last
+   */
+  next: string | null;
+};
+
 export type ChangeDifferenceResponseDto = {
   /**
    * The measure after the change less the measure before it
@@ -24412,6 +24465,34 @@ export type ListInsightsTracesResponses = {
 };
 
 export type ListInsightsTracesResponse = ListInsightsTracesResponses[keyof ListInsightsTracesResponses];
+
+export type RepairSendBacksData = {
+  body: RepairSendBacksRequestDto;
+  path?: never;
+  query?: never;
+  url: '/admin/send-backs/repair';
+};
+
+export type RepairSendBacksErrors = {
+  /**
+   * A body with an after, a limit or a save that is not valid
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+};
+
+export type RepairSendBacksResponses = {
+  200: RepairSendBacksResponseDto;
+};
+
+export type RepairSendBacksResponse = RepairSendBacksResponses[keyof RepairSendBacksResponses];
 
 export type ReadConfigChangeOutcomesData = {
   body?: never;

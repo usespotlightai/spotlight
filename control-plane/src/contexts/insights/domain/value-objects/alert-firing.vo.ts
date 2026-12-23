@@ -16,7 +16,8 @@ interface FiringState {
   readonly firedAt: Date;
   readonly resolvedAt: Date | null;
   readonly clearRuns: number;
-  readonly lastSeen: RunId | null;
+  // The runs read since it last crossed. Each counts once, also when it is the newest again after a later run no longer counts.
+  readonly seen: readonly RunId[];
 }
 
 export class AlertFiring {
@@ -29,12 +30,12 @@ export class AlertFiring {
     readonly firedAt: Date,
     readonly resolvedAt: Date | null,
     readonly clearRuns: number,
-    readonly lastSeen: RunId | null,
+    readonly seen: readonly RunId[],
   ) {}
 
   static of(
-    input: Omit<FiringState, 'clearRuns' | 'lastSeen'> &
-      Partial<Pick<FiringState, 'clearRuns' | 'lastSeen'>>,
+    input: Omit<FiringState, 'clearRuns' | 'seen'> &
+      Partial<Pick<FiringState, 'clearRuns' | 'seen'>>,
   ): AlertFiring {
     const clearRuns = input.clearRuns ?? 0;
 
@@ -62,7 +63,7 @@ export class AlertFiring {
       input.firedAt,
       input.resolvedAt,
       clearRuns,
-      input.lastSeen ?? null,
+      input.seen ?? [],
     );
   }
 
@@ -79,7 +80,10 @@ export class AlertFiring {
   }
 
   seenClear(through: RunId, at: Date): AlertFiring {
-    if (!(this.open || this.cooling) || this.lastSeen?.equals(through)) {
+    if (
+      !(this.open || this.cooling) ||
+      this.seen.some((each) => each.equals(through))
+    ) {
       return this;
     }
 
@@ -88,7 +92,7 @@ export class AlertFiring {
     return AlertFiring.of({
       ...this.state,
       clearRuns,
-      lastSeen: through,
+      seen: [...this.seen, through],
       resolvedAt:
         this.open && clearRuns >= this.rule.over ? at : this.resolvedAt,
     });
@@ -99,7 +103,7 @@ export class AlertFiring {
       return this;
     }
 
-    return AlertFiring.of({ ...this.state, clearRuns: 0, lastSeen: through });
+    return AlertFiring.of({ ...this.state, clearRuns: 0, seen: [through] });
   }
 
   reopened(
@@ -119,7 +123,7 @@ export class AlertFiring {
       reading,
       resolvedAt: null,
       clearRuns: 0,
-      lastSeen: through,
+      seen: [through],
     });
   }
 
@@ -143,7 +147,7 @@ export class AlertFiring {
       firedAt: this.firedAt,
       resolvedAt: this.resolvedAt,
       clearRuns: this.clearRuns,
-      lastSeen: this.lastSeen,
+      seen: this.seen,
     };
   }
 }

@@ -195,6 +195,7 @@ const sendMessage = (
       drafts,
       { of: async () => [] },
       { generate: () => 'hold_1' },
+      { endedAt: async () => [] },
     ),
   ).execute(
     new SendMessageCommand(

@@ -2027,11 +2027,13 @@ export class Task extends EventRecorder {
     return this.hold({ ...start, by: sender.person }).addMessage(newNote);
   }
 
+  // Sent back is the run whose work a message that names no run sends back. The task cannot tell, as a run may leave it without a note.
   receiveMessage(
     by: RunId | null,
     newNote: NewNote,
     at: StationId | null,
     sender: ConversationViewer,
+    sentBack: RunId | null = null,
   ): Task {
     this.assertSends(sender, newNote.voice);
 
@@ -2076,7 +2078,7 @@ export class Task extends EventRecorder {
           this.stationId,
           'sent-back',
           sender.person,
-          by,
+          by ?? sentBack,
           newNote.at,
           null,
           this.noteAddedBy(withMessage),

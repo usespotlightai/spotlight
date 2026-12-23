@@ -44,6 +44,8 @@ export interface StationWorthImproving extends StationLocation {
 const MIN_RUNS = 3;
 const WORSE_BY = 1.25;
 const RATE_MARGIN = 0.05;
+// So a share exactly at the line, such as 6% against 1%, is not lost to rounding.
+const LEEWAY = 1e-9;
 
 interface Rates {
   readonly 'sent-back': number | null;
@@ -74,7 +76,9 @@ const worse = (
   now: number,
   than: number | null,
 ): boolean =>
-  than !== null && now > than * WORSE_BY && now >= worseLineOf(signal, than);
+  than !== null &&
+  now > than * WORSE_BY + LEEWAY &&
+  now >= worseLineOf(signal, than) - LEEWAY;
 
 const MAX_WORSE = 10;
 

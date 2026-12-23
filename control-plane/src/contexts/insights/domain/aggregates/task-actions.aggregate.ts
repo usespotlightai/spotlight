@@ -56,6 +56,10 @@ export class TaskActions extends EventRecorder {
     return times.length > 0 ? new Date(Math.max(...times)) : null;
   }
 
+  get sendBacks(): readonly TaskAction[] {
+    return this.actions.filter((each) => each.kind === 'sent-back');
+  }
+
   recordOpen(opening: TaskOpening): TaskActions {
     if (this.opening) {
       return this;

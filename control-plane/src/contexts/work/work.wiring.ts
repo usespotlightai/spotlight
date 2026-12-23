@@ -452,6 +452,11 @@ import {
   SAVEPOINT,
   type SavepointPort,
 } from '@work/application/ports/savepoint.port';
+import {
+  SENT_BACK_NOTES,
+  type SentBackNotesPort,
+} from '@work/application/ports/sent-back-notes.port';
+import { SENT_BACK_RUNS } from '@work/application/ports/sent-back-runs.port';
 import { STATION_ASKS } from '@work/application/ports/station-asks.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
@@ -487,6 +492,10 @@ import {
   TASK_HISTORY,
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import {
+  TASK_LINE_RUNS,
+  type TaskLineRunsPort,
+} from '@work/application/ports/task-line-runs.port';
 import {
   TASK_LINKS,
   type TaskLinksPort,
@@ -719,6 +728,7 @@ import { RunRouting } from '@work/application/services/run-routing.service';
 import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
+import { SentBackRuns } from '@work/application/services/sent-back-runs.service';
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
@@ -802,10 +812,12 @@ import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleRunToolUseReader } from '@work/infrastructure/persistence/drizzle/readers/run-tool-use.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleRunnerTraceReader } from '@work/infrastructure/persistence/drizzle/readers/runner-trace.reader';
+import { DrizzleSentBackNotes } from '@work/infrastructure/persistence/drizzle/readers/sent-back-notes.reader';
 import { DrizzleStationAsks } from '@work/infrastructure/persistence/drizzle/readers/station-asks.reader';
 import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
 import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
+import { DrizzleTaskLineRuns } from '@work/infrastructure/persistence/drizzle/readers/task-line-runs.reader';
 import { DrizzleTaskLookupReader } from '@work/infrastructure/persistence/drizzle/readers/task-lookup.reader';
 import { DrizzleTaskMessages } from '@work/infrastructure/persistence/drizzle/readers/task-messages.reader';
 import { DrizzleTaskPlacements } from '@work/infrastructure/persistence/drizzle/readers/task-placements.reader';
@@ -1421,6 +1433,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   { provide: STATION_RUN_READER, useClass: DrizzleStationRunReader },
 
+  { provide: TASK_LINE_RUNS, useClass: DrizzleTaskLineRuns },
+
+  { provide: SENT_BACK_NOTES, useClass: DrizzleSentBackNotes },
+
+  {
+    provide: SENT_BACK_RUNS,
+    inject: [SENT_BACK_NOTES, TASK_LINE_RUNS],
+    useFactory: (notes: SentBackNotesPort, runs: TaskLineRunsPort) =>
+      new SentBackRuns(notes, runs),
+  },
+
   {
     provide: STATION_RUNS,
     inject: [STATION_RUN_READER, DISPATCH_REPOSITORY, CONTENT_HASH],
@@ -1682,6 +1705,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DraftSending,
       RUN_FACTS,
       ID_GENERATOR,
+      TASK_LINE_RUNS,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1693,6 +1717,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       drafts: DraftSending,
       facts: RunFactsPort,
       ids: IdGeneratorPort,
+      runs: TaskLineRunsPort,
     ) =>
       new MessageSending(
         tasks,
@@ -1704,6 +1729,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         drafts,
         facts,
         ids,
+        runs,
       ),
   },
 

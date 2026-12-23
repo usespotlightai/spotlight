@@ -98,6 +98,7 @@ export interface RunFacts {
   readonly started: boolean;
   readonly askedAPerson: boolean;
   readonly failed: boolean;
+  readonly failure: string | null;
   readonly exitCode: number | null;
   readonly image: string | null;
   readonly ranOn: RunnerSourceFact | null;

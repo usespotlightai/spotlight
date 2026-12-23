@@ -26,7 +26,9 @@ import { LineLoader } from '@work/application/services/line-loader.service';
 import { MessageSending } from '@work/application/services/message-sending.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { EndedLineRun } from '@work/domain/services/run-sent-back';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
@@ -105,6 +107,7 @@ const waiting = () =>
   }).notStartedOn(line);
 
 let starts: RunId | null;
+let endedRuns: readonly EndedLineRun[] = [];
 let saved: Task | undefined;
 
 const world = (task: Task, at: LineMap = line) => {
@@ -159,6 +162,7 @@ const world = (task: Task, at: LineMap = line) => {
           drafts,
           { of: async () => [] },
           { generate: () => 'hold_1' },
+          { endedAt: async () => endedRuns },
         ),
       ).execute(new SendTaskMessageCommand('team_1', 'task_1', sentBy, body)),
     start: (by = OWNER.value) =>
@@ -171,6 +175,7 @@ const world = (task: Task, at: LineMap = line) => {
 beforeEach(() => {
   starts = null;
   saved = undefined;
+  endedRuns = [];
 });
 
 describe('a task whose agent did not start', () => {
@@ -323,6 +328,22 @@ describe('a message to a task whose run waits on a person (R8-7)', () => {
       world(asked).send('The default one.', BOB.value),
     ).rejects.toThrow('Task task_1 is assigned to another person.');
     expect(saved).toBeUndefined();
+  });
+
+  it('names the last run that ended before when the message sends back a task its run left without a note', async () => {
+    endedRuns = [{ runId: RUN, endedAt: NOW, cancelled: false, failure: null }];
+
+    await world(running().leaveRun(RUN, NOW)).send('Look again.');
+
+    expect(
+      saved
+        ?.pullEvents()
+        .flatMap((each) =>
+          each instanceof TaskActedOn
+            ? [{ action: each.action, after: each.after }]
+            : [],
+        ),
+    ).toEqual([{ action: 'sent-back', after: RUN }]);
   });
 
   it('refuses, naming the run, where the run waits on an approval, and keeps nothing', async () => {

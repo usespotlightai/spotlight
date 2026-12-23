@@ -7,6 +7,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { TaskLineRunsPort } from '@work/application/ports/task-line-runs.port';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import type { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -15,6 +16,7 @@ import type { WorkAccess } from '@work/application/services/work-access.service'
 import type { HoldStart, Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { runSentBackAt } from '@work/domain/services/run-sent-back';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
@@ -49,6 +51,7 @@ export class MessageSending {
     private readonly drafts: DraftSending,
     private readonly facts: RunFactsPort,
     private readonly ids: IdGeneratorPort,
+    private readonly runs: TaskLineRunsPort,
   ) {}
 
   async send(
@@ -102,12 +105,28 @@ export class MessageSending {
           stationId,
           sender,
         )
-      : drafted.receiveMessage(target.runId, newNote, stationId, sender);
+      : drafted.receiveMessage(
+          target.runId,
+          newNote,
+          stationId,
+          sender,
+          target.runId ? null : await this.sentBackRun(drafted, at),
+        );
 
     await this.tasks.save(await handedToRun(this.dispatch, received, line));
     await this.files.takenIn(task.workspaceId, message.attachments);
 
     return sent && received.draftGeneration;
+  }
+
+  private async sentBackRun(task: Task, at: Date): Promise<RunId | null> {
+    if (task.running || task.onHold) {
+      return null;
+    }
+
+    const runs = await this.runs.endedAt(task.id, task.stationId);
+
+    return runSentBackAt(runs, at)?.runId ?? null;
   }
 
   private async holdStart(

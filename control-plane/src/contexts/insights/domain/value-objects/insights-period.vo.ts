@@ -33,6 +33,19 @@ const daysBefore = (at: Date, days: number): Date =>
 
 export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// When a day written as YYYY-MM-DD starts, or null where there is no such day, such as 30 February.
+export const dayStartOf = (written: string): Date | null => {
+  const start = DATE.test(written)
+    ? new Date(`${written}T00:00:00.000Z`)
+    : null;
+
+  return start && !Number.isNaN(start.getTime()) && dayOf(start) === written
+    ? start
+    : null;
+};
+
 export const within = (window: Window, at: Date | null): boolean =>
   at !== null &&
   at.getTime() >= window.from.getTime() &&
