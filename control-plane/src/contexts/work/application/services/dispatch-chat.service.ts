@@ -34,6 +34,7 @@ import {
   chatPlacement,
   chatSetupOf,
   chatWorksOnNoLine,
+  linesPlacingChat,
 } from '@work/domain/services/chat-placement';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
@@ -129,6 +130,8 @@ export class DispatchChat implements ChatDispatching {
       ? ChatBriefing.followUp(chat, handed)
       : null;
 
+    const placing = linesPlacingChat(chat.repositories, lines);
+
     const order = runOrderOf({
       id,
       workspaceId: chat.workspaceId,
@@ -146,7 +149,7 @@ export class DispatchChat implements ChatDispatching {
       refusals: [],
       spec: {
         checkouts: chat.repositories.map((repository) => {
-          const setup = chatSetupOf(repository, lines);
+          const setup = chatSetupOf(repository, placing);
 
           return RunSpecPartsMapper.proxiedCheckout({
             repository,

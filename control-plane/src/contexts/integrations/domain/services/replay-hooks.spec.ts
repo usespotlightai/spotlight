@@ -6,6 +6,7 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { describe, expect, it } from 'vitest';
 
 const call = (name: string, tool: string): HookStep => ({
@@ -20,6 +21,7 @@ const request: HookStep = {
   url: new URL('https://hooks.example.com'),
   headers: [],
   fromNetwork: false,
+  placement: RunnerPlacement.anywhere(),
 };
 
 const provided = (readOnly: boolean): ProvidedTool =>

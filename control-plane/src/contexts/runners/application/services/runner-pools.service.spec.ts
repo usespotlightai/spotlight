@@ -30,6 +30,7 @@ import { EgressReference } from '@runners/domain/value-objects/egress-reference.
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,7 @@ const pooling = (
 const THROUGH_POOL: AuthenticatedHost = {
   source: { kind: 'pool', id: POOL_ID.value },
   workspaceId: WORKSPACE,
+  offer: RunnerOffer.none(),
   workingCopies: null,
 };
 
@@ -138,6 +140,7 @@ describe('RunnerPools', () => {
       const { pools, find } = pooling({
         source: { kind: 'trust', id: 'trust_1' },
         workspaceId: WORKSPACE,
+        offer: RunnerOffer.none(),
         workingCopies: null,
       });
 

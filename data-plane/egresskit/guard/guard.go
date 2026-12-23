@@ -60,7 +60,7 @@ func blockUnreachable(ctx context.Context, _, address string, _ syscall.RawConn)
 	if !Named(ctx) && (ip.IsPrivate() || slices.ContainsFunc(inside, func(prefix netip.Prefix) bool {
 		return prefix.Contains(ip)
 	})) {
-		return &Blocked{fmt.Sprintf("Egress opens a connection to private address %s only if the allow-list names the host.", host)}
+		return &Blocked{fmt.Sprintf("Egress opens a connection to private address %s only if SPOTLIGHT_EGRESS_ALLOW_PRIVATE names the host.", host)}
 	}
 
 	return nil

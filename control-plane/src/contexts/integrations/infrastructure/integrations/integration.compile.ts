@@ -100,6 +100,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { BINDABLE_CHAT_EVENTS } from '@work/application/contracts/bindable-chat-events.contract';
 import { BINDABLE_INBOX_REQUEST_EVENTS } from '@work/application/contracts/bindable-inbox-request-events.contract';
@@ -158,7 +159,10 @@ export interface RequestIR {
     readonly status: readonly number[] | null;
   } | null;
   readonly capture: readonly { name: string; value: Expression }[];
-  readonly fromNetwork: { readonly timeoutMs: number } | null;
+  readonly fromNetwork: {
+    readonly timeoutMs: number;
+    readonly placement: RunnerPlacement;
+  } | null;
 }
 
 export interface UploadsIR {
@@ -189,6 +193,7 @@ interface ActionIR extends RequestIR {
 export interface RaiseIR {
   readonly happening: string;
   readonly answers: boolean;
+  readonly continuesChat: Expression | null;
   readonly message: Expression | null;
   readonly author: { readonly email: Expression } | null;
   readonly opens: {
@@ -369,6 +374,7 @@ const NETWORK_TIMEOUT_SECONDS = 30;
 const actionFieldsOf = (name: string, action: ActionFile): ActionFields => ({
   name,
   fromNetwork: action.from === 'network',
+  placement: RunnerPlacement.of(action.runners ?? []),
   waitsSeconds: action.timeoutSeconds ?? null,
   uploads: action.uploads
     ? { sendsBody: action.uploads.send.body !== undefined }
@@ -803,6 +809,7 @@ class Compiler {
           fromNetwork: {
             timeoutMs:
               (action.timeoutSeconds ?? NETWORK_TIMEOUT_SECONDS) * 1_000,
+            placement: RunnerPlacement.of(action.runners ?? []),
           },
         }
       : request;
@@ -909,6 +916,9 @@ class Compiler {
     return {
       happening: raise.happening,
       answers: raise.answers,
+      continuesChat: nonEmpty(raise.continuesChat)
+        ? this.expression(raise.continuesChat, place.to('continuesChat'))
+        : null,
       message: nonEmpty(raise.message)
         ? this.expression(raise.message, place.to('message'))
         : null,

@@ -1475,12 +1475,19 @@
     {
       "idx": 210,
       "version": "7",
+      "when": 1797979738080,
+      "tag": "20261222224858_network_call_placement",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
       "when": 1797980140121,
       "tag": "20261222225540_alert_seen_runs",
       "breakpoints": true
     },
     {
-      "idx": 211,
+      "idx": 212,
       "version": "7",
       "when": 1797984445074,
       "tag": "20261223000725_work_pull_request_reopened",

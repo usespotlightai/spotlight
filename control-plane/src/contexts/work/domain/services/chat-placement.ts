@@ -13,11 +13,9 @@ const workingLines = (
 ): readonly LineMap[] =>
   lines.filter((line) => repositories.some((each) => line.names(each)));
 
-export const chatPlacementConflict = (
-  repositories: readonly Repository[],
-  lines: readonly LineMap[],
+const conflictAmong = (
+  working: readonly LineMap[],
 ): ChatPlacementConflict | null => {
-  const working = workingLines(repositories, lines);
   const images = distinct(
     working.flatMap((line) => (line.image ? [line.image] : [])),
   );
@@ -33,6 +31,31 @@ export const chatPlacementConflict = (
     : 'working-copies';
 };
 
+// The lines that place a chat: all that work in its repositories. If their images or stores differ, only the oldest one
+// that works in every repository. If there is none, all of them, and they conflict.
+export const linesPlacingChat = (
+  repositories: readonly Repository[],
+  lines: readonly LineMap[],
+): readonly LineMap[] => {
+  const working = workingLines(repositories, lines);
+
+  if (conflictAmong(working) === null) {
+    return working;
+  }
+
+  const oldest = working.find((line) =>
+    repositories.every((each) => line.names(each)),
+  );
+
+  return oldest ? [oldest] : working;
+};
+
+export const chatPlacementConflict = (
+  repositories: readonly Repository[],
+  lines: readonly LineMap[],
+): ChatPlacementConflict | null =>
+  conflictAmong(linesPlacingChat(repositories, lines));
+
 export const chatWorksOnNoLine = (
   repositories: readonly Repository[],
   lines: readonly LineMap[],
@@ -43,13 +66,13 @@ export const chatPlacement = (
   lines: readonly LineMap[],
   onNoLine: WorkingCopyRequirement,
 ): RunnerPlacement | null => {
-  if (chatPlacementConflict(repositories, lines) !== null) {
+  const placing = linesPlacingChat(repositories, lines);
+
+  if (conflictAmong(placing) !== null) {
     return null;
   }
 
-  const placement = RunnerPlacement.every(
-    workingLines(repositories, lines).map((line) => line.runsIn),
-  );
+  const placement = RunnerPlacement.every(placing.map((line) => line.runsIn));
 
   return placement.workingCopies.isAny
     ? placement.keeping(onNoLine)
@@ -58,11 +81,11 @@ export const chatPlacement = (
 
 export const chatSetupOf = (
   repository: Repository,
-  lines: readonly LineMap[],
+  placing: readonly LineMap[],
 ): string | null => {
   const setups = [
     ...new Set(
-      lines.flatMap((line) => {
+      placing.flatMap((line) => {
         const setup = line.repositories.setupOf(repository);
         return nonEmpty(setup) ? [setup] : [];
       }),

@@ -46,6 +46,7 @@ import type { Scope } from '@platform/expressions/scope';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
 export type Returns = 'bool' | null;
 
@@ -82,6 +83,7 @@ export type HookStepIR =
       }[];
       readonly body: Structured | null;
       readonly fromNetwork: boolean;
+      readonly placement: RunnerPlacement;
     };
 
 type HookSigningIR =
@@ -312,6 +314,7 @@ class HookCompiler {
           ? null
           : this.structured(request.body, place.to('body'), scope),
       fromNetwork: request.from === 'network',
+      placement: RunnerPlacement.of(request.runners ?? []),
     };
   }
 
@@ -375,6 +378,7 @@ const domainStep = (step: HookStepFile): HookStep =>
         url: staticUrl(step.request?.url ?? ''),
         headers: Object.keys(step.request?.headers ?? {}),
         fromNetwork: (step.request?.from ?? Hook.DEFAULTS.from) === 'network',
+        placement: RunnerPlacement.of(step.request?.runners ?? []),
       };
 
 const signingKind = (file: HookFile): HookSigning | null =>

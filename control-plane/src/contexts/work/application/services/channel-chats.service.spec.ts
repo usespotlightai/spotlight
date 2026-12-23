@@ -30,6 +30,7 @@ import {
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
+import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
@@ -77,7 +78,24 @@ const mentioned = (
   ourOwn: false,
   opens: null,
   chat: { email, harness, marks: MARKS },
+  continuesChat: false,
   attachments: [],
+});
+
+const replied = (
+  said: string,
+  { email = 'ada@example.com' }: { readonly email?: string | null } = {},
+): ReceivedHappening => ({
+  ...mentioned(said),
+  payload: {
+    happening: Happening.of('slack.message.replied'),
+    summary: 'Replied in a Slack thread.',
+    answers: true,
+    state: 'raised',
+  },
+  authorEmail: email,
+  chat: null,
+  continuesChat: true,
 });
 
 const startedChat = () =>
@@ -118,10 +136,12 @@ const channels = ({
   existing = null as Chat | null,
   member = true,
   images = [null, null] as readonly (string | null)[],
+  repositories = ['acme/api', 'acme/api'] as readonly string[],
 }: {
   existing?: Chat | null;
   member?: boolean;
   images?: readonly (string | null)[];
+  repositories?: readonly string[];
 } = {}) => {
   const added: Chat[] = [];
   const saved: Chat[] = [];
@@ -139,16 +159,18 @@ const channels = ({
     }),
     partial<LineMapsPort>({
       ofTeam: vi.fn(async () =>
-        images.map((image) =>
-          partial<LineMap>({
+        images.map((image, at) => {
+          const repository = Repository.of(repositories[at] ?? 'acme/api');
+
+          return partial<LineMap>({
             repositories: partial<LineRepositories>({
-              all: [Repository.of('acme/api')],
+              all: [repository],
             }),
-            names: () => true,
+            names: (each) => each.equals(repository),
             image: nonEmpty(image) ? RunnerImage.of(image) : null,
             runsIn: RunnerPlacement.anywhere(),
-          }),
-        ),
+          });
+        }),
       ),
     }),
     {
@@ -259,8 +281,20 @@ describe('ChannelChats', () => {
     expect(added).toEqual([]);
   });
 
-  it('refuses a team whose lines run in different images', async () => {
+  it('starts a chat when the lines run in different images and one works in every repository', async () => {
     const { service, added } = channels({ images: ['node:22', 'python:3'] });
+
+    expect(
+      await service.reached(WORKSPACE, TEAM, mentioned('Why?'), []),
+    ).toBeNull();
+    expect(added).toHaveLength(1);
+  });
+
+  it('refuses a team whose lines run in different images and none works in every repository', async () => {
+    const { service, added } = channels({
+      images: ['node:22', 'python:3'],
+      repositories: ['acme/api', 'acme/web'],
+    });
 
     expect(
       refusalOf(await service.reached(WORKSPACE, TEAM, mentioned('Why?'), [])),
@@ -364,6 +398,113 @@ describe('ChannelChats', () => {
     ).toBe(ChannelReplies.noSuch(2));
   });
 
+  describe('a reply that starts no chat', () => {
+    it('continues the chat when the person who started it wrote it', async () => {
+      const { service, saved, added } = channels({ existing: startedChat() });
+
+      expect(
+        await service.replied(WORKSPACE, TEAM, replied('And the queue?'), []),
+      ).toEqual({ taken: true, answer: null });
+      expect(added).toEqual([]);
+      expect(saved[0]?.messages.map((each) => each.body.value)).toEqual([
+        'Why do retries fail?',
+        'And the queue?',
+      ]);
+    });
+
+    it('decides on a proposal, and says in the thread why it cannot', async () => {
+      const { service, saved } = channels({ existing: proposingChat() });
+
+      await service.replied(WORKSPACE, TEAM, replied('dismiss 1'), []);
+      expect(saved[0]?.pullEvents().map((each) => each.kind)).toContain(
+        'chat.proposal-dismissed',
+      );
+
+      expect(
+        await service.replied(WORKSPACE, TEAM, replied('accept 2'), []),
+      ).toMatchObject({
+        taken: true,
+        answer: {
+          body: ChannelReplies.noSuch(2),
+          event: 'chat.refused',
+          marks: MARKS,
+        },
+      });
+    });
+
+    it('leaves what anybody else writes, and an empty reply, without an answer', async () => {
+      const { service, saved } = channels({ existing: startedChat() });
+
+      for (const reply of [
+        replied('Me too', { email: 'grace@example.com' }),
+        replied('Me too', { email: 'stranger@example.com' }),
+        replied('Me too', { email: null }),
+        replied(''),
+      ]) {
+        expect(await service.replied(WORKSPACE, TEAM, reply, [])).toEqual({
+          taken: true,
+          answer: null,
+        });
+      }
+
+      expect(saved).toEqual([]);
+    });
+
+    it('continues the chat with only a file', async () => {
+      const { service, saved } = channels({ existing: startedChat() });
+      const file = Attachment.of({
+        id: 'file_1',
+        name: 'trace.png',
+        contentType: 'image/png',
+        size: 3,
+      });
+
+      await service.replied(WORKSPACE, TEAM, replied(''), [file]);
+
+      expect(saved[0]?.messages[1]?.attachments).toEqual([file]);
+    });
+
+    it('leaves the chat of another team to the integration of that team', async () => {
+      const { service, saved } = channels({ existing: startedChat() });
+
+      expect(
+        await service.replied(
+          WORKSPACE,
+          TeamId.of('team_2'),
+          replied('accept'),
+          [],
+        ),
+      ).toEqual({ taken: false });
+      expect(saved).toEqual([]);
+    });
+
+    it('starts no chat in a thread that has none', async () => {
+      const { service, added } = channels();
+
+      expect(
+        await service.replied(WORKSPACE, TEAM, replied('And the queue?'), []),
+      ).toEqual({ taken: false });
+      expect(added).toEqual([]);
+    });
+  });
+
+  it('answers a button, which knows only its thread, where the chat is', async () => {
+    const clicked = mentioned('accept 2');
+    const { service } = channels({ existing: proposingChat() });
+
+    expect(
+      await service.reached(
+        WORKSPACE,
+        TEAM,
+        {
+          ...clicked,
+          chat: { ...clicked.chat, marks: [ChatMark.finding(THREAD)] },
+        },
+        [],
+      ),
+    ).toMatchObject({ body: ChannelReplies.noSuch(2), marks: MARKS });
+  });
+
   it('logs a refusal it cannot post, and goes on', async () => {
     const { service, notify, warn } = channels();
     notify.mockRejectedValueOnce(new Error('no definitions'));
@@ -373,6 +514,7 @@ describe('ChannelChats', () => {
         workspaceId: WORKSPACE,
         teamId: TEAM,
         happened: mentioned('Why?'),
+        marks: MARKS,
         event: 'chat.refused',
         body: ChannelReplies.notInTeam,
       }),
@@ -387,6 +529,7 @@ describe('ChannelChats', () => {
       workspaceId: WORKSPACE,
       teamId: TEAM,
       happened: mentioned('Why?'),
+      marks: MARKS,
       event: 'chat.refused',
       body: ChannelReplies.notInTeam,
     });
@@ -415,6 +558,7 @@ describe('ChannelChats', () => {
       workspaceId: WORKSPACE,
       teamId: TEAM,
       happened: mentioned('Why?'),
+      marks: MARKS,
       event: 'chat.acknowledged',
       body: '',
     });

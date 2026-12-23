@@ -1,6 +1,6 @@
 {
   "id": "1ed6fe91-bea8-44ce-a882-106025e6d046",
-  "prevId": "a2134785-66f7-40b7-9d87-30489485db48",
+  "prevId": "f455697b-8c27-43b5-8928-18b1ab2fa8ad",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -20946,6 +20946,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::text[]"
+        },
+        "placement": {
+          "name": "placement",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "secrets_token_hash": {
           "name": "secrets_token_hash",
