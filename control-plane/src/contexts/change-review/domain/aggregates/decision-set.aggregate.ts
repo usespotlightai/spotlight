@@ -14,6 +14,7 @@ import { DecisionStatus } from '@change-review/domain/value-objects/decision-sta
 import type { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -167,15 +168,17 @@ export class DecisionSet extends EventRecorder {
       : [];
   }
 
+  // The open pull requests may still name the one that closed, or another of the same repository, opened after it.
   closedUnmerged(
+    closed: PullRequestUrl,
     repository: Repository,
-    openIn: readonly Repository[],
+    open: readonly PullRequestUrl[],
   ): DecisionSet | null {
     if (this.status.mergeIn(repository)) {
       return this;
     }
 
-    const stillOpen = openIn.filter((each) => !each.equals(repository));
+    const stillOpen = open.filter((each) => !each.equals(closed));
 
     if (!this.status.isMerged && stillOpen.length === 0) {
       return null;
@@ -184,7 +187,9 @@ export class DecisionSet extends EventRecorder {
     const kept = this.decisions.filter(
       (each) =>
         !each.isWithin(repository) ||
-        stillOpen.some((open) => each.isWithin(open)),
+        stillOpen.some(
+          (one) => one.repository !== null && each.isWithin(one.repository),
+        ),
     );
 
     return kept.length === this.decisions.length
