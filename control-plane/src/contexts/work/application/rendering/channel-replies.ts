@@ -27,10 +27,10 @@ export const ChannelReplies = {
     'This pull request is already merged, so Spotlight will not review it.',
 
   mixedImages:
-    'Sorry, the lines of this team run in different images, so one chat cannot read all their repositories. Ask a team admin to give the lines one image.',
+    'Sorry, no line of this team has all its repositories, and the lines run in different images. Ask a team admin to give the lines one image, or one line all the repositories.',
 
   mixedWorkingCopyStores:
-    'Sorry, the lines of this team keep their working copies in different stores, so one chat cannot read all their repositories. Ask a team admin to give the lines one store.',
+    'Sorry, no line of this team has all its repositories, and the lines keep their working copies in different stores. Ask a team admin to give the lines one store, or one line all the repositories.',
 
   noneOpen: 'This chat has no open proposal.',
 

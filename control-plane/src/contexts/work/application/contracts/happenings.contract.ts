@@ -80,6 +80,8 @@ export interface Happened {
   readonly happening: string;
   readonly summary: string;
   readonly answers: boolean;
+  // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
+  readonly continuesChat?: boolean;
   readonly state: HappeningState;
   readonly correlationKeys: CorrelationKeysPayload;
   readonly message: MessagePayload | null;

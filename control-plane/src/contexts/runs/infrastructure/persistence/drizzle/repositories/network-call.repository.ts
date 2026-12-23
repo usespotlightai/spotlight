@@ -11,6 +11,7 @@ import { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
+import { everyLabelGroupMatches } from '@runs/infrastructure/persistence/drizzle/placement-matches';
 import { networkCall } from '@runs/infrastructure/persistence/drizzle/schemas/network-call.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -19,6 +20,8 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -126,6 +129,7 @@ const toCall = (row: Row): NetworkCall =>
       timeoutMs: row.timeoutMs,
     }),
     secrets: row.secrets.map((each) => SecretName.of(each)),
+    placement: RunnerPlacement.ofLabelGroups(row.placement),
     secretsClaim: secretsClaimOf(row),
     queuedAt: row.queuedAt,
     expiresAt: row.expiresAt,
@@ -182,6 +186,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
         body: base64Of(added.request.body),
         timeoutMs: added.request.timeoutMs,
         secrets: added.secrets.map((each) => each.value),
+        placement: added.placement.labelGroups.map((group) => [...group]),
         ...secretsClaimColumns(added.secretsClaim),
         queuedAt: added.queuedAt,
         expiresAt: added.expiresAt,
@@ -275,6 +280,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
 
   async nextWaiting(
     workspaceId: WorkspaceId,
+    offer: RunnerOffer,
     now: Date,
   ): Promise<NetworkCall | null> {
     const row = firstOf(
@@ -286,6 +292,7 @@ export class DrizzleNetworkCallRepository implements NetworkCallRepository {
             eq(networkCall.workspaceId, workspaceId.value),
             eq(networkCall.state, 'waiting'),
             gt(networkCall.expiresAt, now),
+            everyLabelGroupMatches(networkCall.placement, offer.values),
           ),
         )
         .orderBy(asc(networkCall.queuedAt))

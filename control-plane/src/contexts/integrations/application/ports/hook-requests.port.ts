@@ -8,6 +8,7 @@ import type {
 import type { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
 export const HOOK_REQUESTS = Symbol('HOOK_REQUESTS');
 
@@ -19,6 +20,7 @@ export interface HookRequest {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
   readonly fromNetwork: boolean;
+  readonly placement: RunnerPlacement;
   readonly signing: HookRequestSigning | null;
   readonly deadline: Date;
   readonly waitMode: WaitMode;
