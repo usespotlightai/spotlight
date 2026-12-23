@@ -27,14 +27,14 @@ export class DeleteTaskHandler implements CommandHandlerPort<
           throw unknown();
         }
 
-        await this.lines.atStation(
+        const line = await this.lines.atStation(
           command.teamId,
           found.stationId,
           command.viewerId,
           unknown,
         );
 
-        await this.tasks.remove(found.deleted());
+        await this.tasks.remove(found.deleted(line));
       });
     } catch (error) {
       rethrowAsApplicationError(error);
