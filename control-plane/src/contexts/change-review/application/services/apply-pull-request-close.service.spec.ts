@@ -174,6 +174,20 @@ describe('applying a pull request close to the decisions of its task', () => {
     expect(stored()).toBeNull();
   });
 
+  it('keeps them when the close of a pull request comes after another was opened in its repository', async () => {
+    const next = PullRequestUrl.of('https://github.com/acme/api/pull/8');
+    const { service, stored } = applying({
+      task: {
+        pullRequests: [MERGED.pullRequest, next],
+        openPullRequests: [next],
+      },
+    });
+
+    await service.closed({ ...MERGED, merge: null });
+
+    expect(stored()?.decisions).toHaveLength(1);
+  });
+
   it('keeps them after they merge, whatever closes later', async () => {
     const { service, stored } = applying();
 
