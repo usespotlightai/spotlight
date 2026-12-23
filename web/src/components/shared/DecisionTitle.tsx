@@ -44,7 +44,7 @@ export function DecisionTitle({
       )}
       <span
         title={!wraps && typeof children === 'string' ? children : undefined}
-        className={wraps ? 'min-w-0 [overflow-wrap:anywhere]' : 'truncate'}
+        className={wraps ? 'min-w-0 wrap-anywhere' : 'truncate'}
       >
         {children}
       </span>

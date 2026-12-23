@@ -104,12 +104,15 @@ export const blanked = (
       (edits[each.name] ?? each.value).trim() === '',
   );
 
-const ENDED = /[.!?…]+$/;
+const ENDED = /[.!?]+$/;
 
 const questionOf = (intent: string): string => {
   const words = intent.replace(ENDED, '');
 
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}?`;
+  const asked = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+  // The … of a reason that Spotlight cut stays, so that nobody takes it for the whole.
+  return asked.endsWith('…') ? asked : `${asked}?`;
 };
 
 export const statusOf = (

@@ -19,6 +19,7 @@ const EVIDENCE =
   'resolve the issue in Sentry: fix bd714c6e98b3 went live at 22:16:50 UTC. Since then GET /services/1/stats ran 5 times without an error, the last one at 22:23:02. Sentry’s last event is from 22:16:40, before the deploy. The health checks of the api pass and no alert fires';
 
 const meta = {
+  title: 'Inbox/Approval/Card',
   component: ApprovalCard,
   args: { approval: RESOLVE, pending: false, onDecide: fn() },
   decorators: [
@@ -56,6 +57,27 @@ export const LongReason: Story = {
   },
 };
 
+export const LongWordInANarrowCard: Story = {
+  args: {
+    approval: {
+      ...RESOLVE,
+      intent: `open https://sentry.io/${'a'.repeat(300)}`,
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-80">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const reason = canvas.getByText(/^Open https/);
+
+    await expect(reason.scrollWidth).toBeLessThanOrEqual(reason.clientWidth);
+  },
+};
+
 export const NoReason: Story = {
   args: { approval: { ...RESOLVE, intent: null } },
   play: async ({ canvas }) => {
@@ -67,5 +89,10 @@ export const Approved: Story = {
   args: {
     approval: { ...RESOLVE, status: 'approved', intent: EVIDENCE },
     onDecide: undefined,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('heading', { name: 'Request approved' }),
+    ).toBeVisible();
   },
 };

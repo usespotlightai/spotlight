@@ -1,6 +1,7 @@
 import type { ToolManifestShape } from '@runs/application/contracts/run-spec.contract';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { APPROVAL_INTENT_INPUT } from '@shared-kernel/domain/value-objects/approval-intent-input';
+import { LONGEST_APPROVAL_INTENT } from '@work/domain/value-objects/approval-intent.vo';
 import { standsInForATrial } from '@work/domain/value-objects/built-in-tools';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 
@@ -16,8 +17,7 @@ const descriptionOf = (declared: DeclaredTool): string =>
 const INTENT = {
   name: APPROVAL_INTENT_INPUT,
   schema: { type: 'string' },
-  description:
-    'What you want to do and why it needs a person, as one short phrase of at most 500 characters that completes “Spotlight would like to …”, in the words of the reason above, as in: post the drain summary on ENG-412, publicly under the team’s name',
+  description: `What you want to do and why it needs a person, as one phrase of at most ${LONGEST_APPROVAL_INTENT} characters that completes “Spotlight would like to …”, in the words of the reason above, as in: post the drain summary on ENG-412, publicly under the team’s name`,
   required: false,
   defaulted: false,
   stdin: false,
