@@ -14,7 +14,7 @@ import type {
 import { nonEmpty } from '@/lib/non-empty';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { nextId } from '@/mocks/ids';
-import { pageOf } from '@/mocks/paging';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
 import { SAM } from '@/mocks/world/people';
@@ -234,18 +234,23 @@ const answered = (record: ChatRecord, sentAt: string, body: string): void => {
   record.chat.runId = null;
 };
 
+const chatsPage = (teamId: string, request: Request) =>
+  pageOf(
+    (teamChats()[teamId] ?? [])
+      .map((each) => summaryOfChat(each.chat))
+      .filter((chat) => searchHolds(request, chat.title))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    request,
+    (chat) => chat.id,
+  );
+
 const chatHandlers = [
   api.get('/teams/:teamId/chats', ({ params, request }) =>
-    json(
-      pageOf(
-        (teamChats()[String(params.teamId)] ?? [])
-          .map((each) => summaryOfChat(each.chat))
-          .filter((chat) => searchHolds(request, chat.title))
-          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
-        request,
-        (chat) => chat.id,
-      ),
-    ),
+    json(chatsPage(String(params.teamId), request)),
+  ),
+
+  api.get('/teams/:teamId/chats/changes', ({ params, request }) =>
+    json(wholeList(chatsPage(String(params.teamId), request))),
   ),
 
   api.post<StartChatRequestDto>(

@@ -40,6 +40,7 @@ import {
   StopChatCommand,
 } from '@work/application/commands/chat.commands';
 import type { ChatDto, ChatSummaryDto } from '@work/application/dto/chat.dto';
+import type { ListChangesDto } from '@work/application/dto/list-changes.dto';
 import type {
   JournalledRunDto,
   RunJournalDto,
@@ -50,11 +51,13 @@ import {
   ReadChatJournalQuery,
   ReadChatQuery,
 } from '@work/application/queries/chat.queries';
+import { ReadChatChangesQuery } from '@work/application/queries/read-chat-changes.query';
 import {
   SendChatMessageRequestDto,
   StartChatRequestDto,
 } from '@work/presentation/http/dto/chat.request.dto';
 import {
+  ChatChangesResponseDto,
   ChatResponseDto,
   ChatSummaryPageResponseDto,
   ChatSummaryResponseDto,
@@ -63,8 +66,13 @@ import {
   JournalledRunResponseDto,
   RunJournalResponseDto,
 } from '@work/presentation/http/dto/run-journal.response.dto';
+import {
+  listChangesOf,
+  SINCE_QUERY,
+} from '@work/presentation/http/list-changes';
 import { ChatHttpMapper } from '@work/presentation/http/mappers/chat.http.mapper';
 import { choiceInput } from '@work/presentation/http/mappers/choice-input';
+import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { RunJournalHttpMapper } from '@work/presentation/http/mappers/run-journal.http.mapper';
 import { ApiPageQuery, pageRequestOf } from '@work/presentation/http/paging';
@@ -170,6 +178,34 @@ export class ChatController {
     return this.read(teamId, chatId, user);
   }
 
+  @Get('changes')
+  @ApiOperation({
+    operationId: 'readChatChanges',
+    summary:
+      'The caller’s chats that changed since a position, or the first page of them',
+  })
+  @ApiQuery(SINCE_QUERY)
+  @ApiOkResponse({ type: ChatChangesResponseDto })
+  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  async chatChanges(
+    @Param('teamId') teamId: string,
+    @Query('since') since: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListChangesDto<ChatSummaryResponseDto>> {
+    const changes = await this.queryBus.execute<
+      ReadChatChangesQuery,
+      ListChangesDto<ChatSummaryDto> | null
+    >(new ReadChatChangesQuery(teamId, user.id, since ?? null));
+
+    if (!changes) {
+      throw new NotFoundException();
+    }
+
+    return listChangesOf(changes, (each) =>
+      ChatHttpMapper.summaryToResponse(each),
+    );
+  }
+
   @Get(':chatId')
   @ApiOperation({
     operationId: 'readChat',
@@ -273,6 +309,7 @@ export class ChatController {
         idsInput(body.traces),
         choiceInput(body.model, 'model'),
         choiceInput(body.effort, 'effort'),
+        clientIdInput(body.id),
       ),
     );
   }

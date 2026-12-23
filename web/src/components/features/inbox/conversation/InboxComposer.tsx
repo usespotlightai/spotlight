@@ -17,6 +17,7 @@ type InboxComposerProps = {
   teamId: string;
   runId: string | null;
   stoppable: boolean;
+  lastSeen?: number;
 };
 
 export function InboxComposer({
@@ -27,6 +28,7 @@ export function InboxComposer({
   teamId,
   runId,
   stoppable,
+  lastSeen,
 }: InboxComposerProps) {
   const answer = useAnswerInboxItem();
   const stop = useStopRun();
@@ -53,9 +55,21 @@ export function InboxComposer({
       onStop={
         nonEmpty(runId) ? () => stop.mutate({ teamId, runId }) : undefined
       }
-      onSend={({ body, attachments, coAuthors, draftGeneration }, restore) =>
+      onSend={(
+        { body, attachments, files, coAuthors, draftGeneration },
+        restore,
+      ) =>
         answer.mutate(
-          { slug, itemId, body, attachments, coAuthors, draftGeneration },
+          {
+            slug,
+            itemId,
+            body,
+            attachments,
+            files,
+            coAuthors,
+            draftGeneration,
+            after: lastSeen,
+          },
           { onError: restore },
         )
       }

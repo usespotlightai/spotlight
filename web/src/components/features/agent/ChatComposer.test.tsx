@@ -62,6 +62,7 @@ const chat = (id: string, overrides: Partial<Chat> = {}): Chat =>
     effort: null,
     repositories: [],
     progress: null,
+    messages: [],
     ...overrides,
   });
 

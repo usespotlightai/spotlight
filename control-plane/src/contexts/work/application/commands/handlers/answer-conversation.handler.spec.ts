@@ -19,6 +19,7 @@ import { AnswerConversationCommand } from '@work/application/commands/answer-con
 import { AnswerConversationHandler } from '@work/application/commands/handlers/answer-conversation.handler';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
@@ -281,6 +282,7 @@ const answer = (
     'Cap it at 500.',
   ),
   access = workAccessSeeing(() => true),
+  processed = processedEventsInMemory(),
 ) =>
   new AnswerConversationHandler(
     new ConversationLoader(tasks(found), lines(), access),
@@ -290,6 +292,7 @@ const answer = (
     clock,
     files,
     sending(access),
+    processed,
   ).execute(command);
 
 describe('AnswerConversation', () => {
@@ -304,6 +307,51 @@ describe('AnswerConversation', () => {
     expect(last?.body.value).toBe('Cap it at 500.');
     expect(last?.voice.author?.value).toBe('user_1');
     expect(last?.station?.value).toBe('Triage');
+  });
+
+  it('adds an answer with an id once, however often it arrives', async () => {
+    const processed = processedEventsInMemory();
+    const command = new AnswerConversationCommand(
+      'task_1:0',
+      'user_1',
+      'Cap it at 500.',
+      [],
+      null,
+      null,
+      [],
+      null,
+      null,
+      'message_1',
+    );
+
+    await answer(waiting(), command, undefined, processed);
+    expect(saved).toBeDefined();
+
+    saved = undefined;
+    await answer(waiting(), command, undefined, processed);
+    expect(saved).toBeUndefined();
+  });
+
+  it('refuses an answer when somebody else wrote after what the person saw', async () => {
+    await expect(
+      answer(
+        waiting(),
+        new AnswerConversationCommand(
+          'task_1:0',
+          'user_1',
+          'Cap it at 500.',
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null,
+          -1,
+        ),
+      ),
+    ).rejects.toMatchObject({ kind: 'conflict' });
+    expect(saved).toBeUndefined();
   });
 
   it('names the people who wrote the answer with the person it was put to', async () => {

@@ -3988,6 +3988,46 @@ export type InboxRunResponseDto = {
   stoppableByYou: boolean;
 };
 
+export type OpenInboxEntryResponseDto = {
+  /**
+   * What the entry is about. The inbox holds at most one open entry about each subject
+   */
+  subject: string;
+  /**
+   * The open entries are in this order, latest first
+   */
+  at: string;
+  entry: ({
+    kind: 'task';
+  } & InboxItemResponseDto) | ({
+    kind: 'notice';
+  } & InboxNoticeResponseDto) | ({
+    kind: 'run';
+  } & InboxRunResponseDto) | ({
+    kind: 'chat';
+  } & InboxChatResponseDto);
+};
+
+export type InboxChangesResponseDto = {
+  /**
+   * True when the list starts again. The caller then drops every item it holds
+   */
+  whole: boolean;
+  items: Array<OpenInboxEntryResponseDto>;
+  /**
+   * The changed items that are not on the list
+   */
+  removed: Array<string>;
+  /**
+   * When `whole` is true: pass as `before` to the list to read its next page; null on the last
+   */
+  next: string | null;
+  /**
+   * The value to give as `since` in the next request
+   */
+  position: string;
+};
+
 export type FoldedVisitResponseDto = {
   /**
    * The first note of one station visit that the page does not show
@@ -4144,6 +4184,14 @@ export type AnswerInboxItemInputRequestDto = {
 };
 
 export type AnswerInboxItemRequestDto = {
+  /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
+  /**
+   * The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it.
+   */
+  after?: number;
   /**
    * What the person writes back. It joins the task’s trail. May be empty where files are attached.
    */
@@ -4457,6 +4505,30 @@ export type TaskPageResponseDto = {
   next: string | null;
 };
 
+export type BoardTaskResponseDto = {
+  /**
+   * Where the task stands on the board, in text order
+   */
+  rank: string;
+  task: TaskResponseDto;
+};
+
+export type BoardChangesResponseDto = {
+  /**
+   * True when `tasks` is every task on the board. The caller then drops every task it holds
+   */
+  whole: boolean;
+  tasks: Array<BoardTaskResponseDto>;
+  /**
+   * The changed tasks that are not on the board
+   */
+  removed: Array<string>;
+  /**
+   * The value to give as `since` in the next request
+   */
+  position: string;
+};
+
 export type RunRanOnResponseDto = {
   /**
    * Whether its runner came in through a pool or a trust
@@ -4556,6 +4628,26 @@ export type TeamRunPageResponseDto = {
    * Pass as `before` to read the next page; null on the last
    */
   next: string | null;
+};
+
+export type RunChangesResponseDto = {
+  /**
+   * True when the list starts again. The caller then drops every item it holds
+   */
+  whole: boolean;
+  items: Array<TeamRunResponseDto>;
+  /**
+   * The changed items that are not on the list
+   */
+  removed: Array<string>;
+  /**
+   * When `whole` is true: pass as `before` to the list to read its next page; null on the last
+   */
+  next: string | null;
+  /**
+   * The value to give as `since` in the next request
+   */
+  position: string;
 };
 
 export type RunConfigChangeResponseDto = {
@@ -4691,6 +4783,14 @@ export type RunNotesResponseDto = {
 };
 
 export type SendMessageRequestDto = {
+  /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
+  /**
+   * The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it.
+   */
+  after?: number;
   /**
    * Goes to the agent when its current turn ends. May be empty where files are attached.
    */
@@ -4947,6 +5047,10 @@ export type TaskProposalResponseDto = {
 };
 
 export type AddTaskRequestDto = {
+  /**
+   * The id of the new task. With it, the same request sent again adds no second task: Spotlight answers 409. Left out, Spotlight makes one.
+   */
+  id?: string;
   title: string;
   /**
    * Markdown. Left out or blank for a task with no description.
@@ -4964,6 +5068,10 @@ export type AddTaskRequestDto = {
    * Tasks this one waits for, by id. A task that waits for open tasks opens in Backlog and moves to the first station of its line when they are completed.
    */
   blockedBy?: Array<string>;
+  /**
+   * True to refuse the request with 422 when it would start or stop an agent. Use it for a request that waited for a connection
+   */
+  onlyWithoutAgent?: boolean;
 };
 
 export type MoveTaskRequestDto = {
@@ -4983,6 +5091,10 @@ export type MoveTaskRequestDto = {
    * Why the person moves the task. It goes on the task, so the next run reads it.
    */
   reason?: string | null;
+  /**
+   * True to refuse the request with 422 when it would start or stop an agent. Use it for a request that waited for a connection
+   */
+  onlyWithoutAgent?: boolean;
 };
 
 export type AssignTaskRequestDto = {
@@ -4990,6 +5102,10 @@ export type AssignTaskRequestDto = {
    * The team member to assign it to, or null to leave it unclaimed
    */
   assigneeId: string | null;
+  /**
+   * The assignee the change was based on, or null for none. When someone else changed it since, Spotlight answers 409. Left out for no check.
+   */
+  expectedAssigneeId?: string | null;
 };
 
 export type BlockTaskRequestDto = {
@@ -4997,6 +5113,10 @@ export type BlockTaskRequestDto = {
    * The tasks this task waits for, all of them. An empty list clears them.
    */
   blockedBy: Array<string>;
+  /**
+   * The tasks it waited for when the change was made. When someone else changed them since, Spotlight answers 409. Left out for no check.
+   */
+  expectedBlockedBy?: Array<string>;
 };
 
 /**
@@ -5026,6 +5146,37 @@ export type ResumeLineRequestDto = {
    * What the station agent and the record should know
    */
   summary?: string;
+};
+
+export type SendTaskMessageRequestDto = {
+  /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
+  /**
+   * The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it.
+   */
+  after?: number;
+  /**
+   * Goes to the agent when its current turn ends. May be empty where files are attached.
+   */
+  body: string;
+  /**
+   * Uploads to attach, by the id each was granted
+   */
+  attachments?: Array<string>;
+  /**
+   * The other people who wrote the shared draft with the sender, by user id
+   */
+  coAuthors?: Array<string>;
+  /**
+   * The generation of the shared draft this sends. A second send of the same generation is refused, so the draft goes only once
+   */
+  draftGeneration?: number | null;
+  /**
+   * The id of the station where the sender saw the task. The message is refused when the task is at another station.
+   */
+  stationId?: string;
 };
 
 export type ChatTargetStationResponseDto = {
@@ -5196,7 +5347,31 @@ export type ChatResponseDto = {
   messages: Array<ChatMessageResponseDto>;
 };
 
+export type ChatChangesResponseDto = {
+  /**
+   * True when the list starts again. The caller then drops every item it holds
+   */
+  whole: boolean;
+  items: Array<ChatSummaryResponseDto>;
+  /**
+   * The changed items that are not on the list
+   */
+  removed: Array<string>;
+  /**
+   * When `whole` is true: pass as `before` to the list to read its next page; null on the last
+   */
+  next: string | null;
+  /**
+   * The value to give as `since` in the next request
+   */
+  position: string;
+};
+
 export type SendChatMessageRequestDto = {
+  /**
+   * An id that the sender makes for this message. A message with an id that was already taken is not added again.
+   */
+  id?: string;
   /**
    * May be empty where files are attached or traces shared.
    */
@@ -20212,6 +20387,37 @@ export type ListInboxResponses = {
 
 export type ListInboxResponse = ListInboxResponses[keyof ListInboxResponses];
 
+export type ReadInboxChangesData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: {
+    /**
+     * The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again
+     */
+    since?: string;
+  };
+  url: '/workspaces/{slug}/inbox/changes';
+};
+
+export type ReadInboxChangesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type ReadInboxChangesResponses = {
+  200: InboxChangesResponseDto;
+};
+
+export type ReadInboxChangesResponse = ReadInboxChangesResponses[keyof ReadInboxChangesResponses];
+
 export type ReadInboxItemData = {
   body?: never;
   path: {
@@ -20290,7 +20496,7 @@ export type AnswerInboxItemErrors = {
    */
   404: unknown;
   /**
-   * Another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with
+   * Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with
    */
   409: unknown;
 };
@@ -20840,13 +21046,49 @@ export type ListTasksResponses = {
 
 export type ListTasksResponse = ListTasksResponses[keyof ListTasksResponses];
 
+export type ReadBoardChangesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * The `position` of the last answer. Without it, or when the changes since then are not known, the answer is the whole board
+     */
+    since?: string;
+  };
+  url: '/teams/{teamId}/board-changes';
+};
+
+export type ReadBoardChangesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+};
+
+export type ReadBoardChangesResponses = {
+  200: BoardChangesResponseDto;
+};
+
+export type ReadBoardChangesResponse = ReadBoardChangesResponses[keyof ReadBoardChangesResponses];
+
 export type DeleteTaskData = {
   body?: never;
   path: {
     teamId: string;
     taskId: string;
   };
-  query?: never;
+  query?: {
+    /**
+     * True to refuse the request with 422 when it would stop an agent or start one. Use it for a request that waited for a connection
+     */
+    onlyWithoutAgent?: boolean;
+  };
   url: '/teams/{teamId}/tasks/{taskId}';
 };
 
@@ -20943,6 +21185,37 @@ export type ListTeamRunsResponses = {
 };
 
 export type ListTeamRunsResponse = ListTeamRunsResponses[keyof ListTeamRunsResponses];
+
+export type ReadRunChangesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again
+     */
+    since?: string;
+  };
+  url: '/teams/{teamId}/run-changes';
+};
+
+export type ReadRunChangesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+};
+
+export type ReadRunChangesResponses = {
+  200: RunChangesResponseDto;
+};
+
+export type ReadRunChangesResponse = ReadRunChangesResponses[keyof ReadRunChangesResponses];
 
 export type ReadTeamRunData = {
   body?: never;
@@ -21049,7 +21322,7 @@ export type SendMessageErrors = {
    */
   404: unknown;
   /**
-   * The task has moved on from that station, or the message answers a question that another person is the assignee of
+   * The task has moved on from that station, somebody wrote after the note that the sender saw last, a late message would stop the run, or the message answers a question that another person is the assignee of
    */
   409: unknown;
 };
@@ -21462,6 +21735,10 @@ export type AddTaskErrors = {
    */
   404: unknown;
   /**
+   * A task with this id was added already
+   */
+  409: unknown;
+  /**
    * Invalid title or description
    */
   422: unknown;
@@ -21532,6 +21809,10 @@ export type AssignTaskErrors = {
    * No such task for this caller
    */
   404: unknown;
+  /**
+   * The task has another assignee than the expected one
+   */
+  409: unknown;
 };
 
 export type AssignTaskResponses = {
@@ -21568,7 +21849,7 @@ export type BlockTaskErrors = {
    */
   404: unknown;
   /**
-   * The task has left Backlog, or a blocking task already waits for it
+   * The task has left Backlog, a blocking task already waits for it, or the blocking tasks are not the expected ones
    */
   409: unknown;
   /**
@@ -21619,7 +21900,7 @@ export type ResumeLineResponses = {
 export type ResumeLineResponse = ResumeLineResponses[keyof ResumeLineResponses];
 
 export type SendTaskMessageData = {
-  body: SendMessageRequestDto;
+  body: SendTaskMessageRequestDto;
   path: {
     teamId: string;
     taskId: string;
@@ -21642,7 +21923,7 @@ export type SendTaskMessageErrors = {
    */
   404: unknown;
   /**
-   * The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)
+   * Somebody wrote after the note that the sender saw last, the task is at another station than the sender saw, the message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)
    */
   409: unknown;
 };
@@ -21803,6 +22084,37 @@ export type StartChatResponses = {
 };
 
 export type StartChatResponse = StartChatResponses[keyof StartChatResponses];
+
+export type ReadChatChangesData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    /**
+     * The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again
+     */
+    since?: string;
+  };
+  url: '/teams/{teamId}/chats/changes';
+};
+
+export type ReadChatChangesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+};
+
+export type ReadChatChangesResponses = {
+  200: ChatChangesResponseDto;
+};
+
+export type ReadChatChangesResponse = ReadChatChangesResponses[keyof ReadChatChangesResponses];
 
 export type ReadChatData = {
   body?: never;
