@@ -127,7 +127,9 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       basedOn,
       proposing,
       checkedAt: row.checkedAt,
-      reopenedAt: row.reopenedAt,
+      // Nothing but its close changed one that closed before this was stored.
+      stateAt:
+        row.stateAt ?? (row.state === 'closed' ? row.updatedAt : null),
       closedBecause: row.closedBecause,
       closeFailure,
       movedFields: row.movedFields,
@@ -179,7 +181,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   basedOn: aggregate.basedOn?.value ?? null,
   proposing: aggregate.proposing?.value ?? null,
   checkedAt: aggregate.checkedAt,
-  reopenedAt: aggregate.reopenedAt,
+  stateAt: aggregate.stateAt,
   closedBecause: aggregate.closedBecause,
   movedFields: aggregate.movedFields,
   closeFailureCode: aggregate.closeFailure?.code ?? null,

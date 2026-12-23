@@ -87,6 +87,8 @@ export interface OpenedPullRequest {
 export interface HostClose {
   readonly merged: boolean;
   readonly at: Date;
+  // Its place among the pull request's closes, merges and reopens, as the GitHub context gives it. When Replays asked GitHub itself there is none, so its time stands in.
+  readonly stateAt?: Date;
 }
 
 // How a merged config pull request was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
@@ -114,8 +116,8 @@ export interface ConfigPullRequestSource {
 export interface PullRequestOnHost extends OpenedPullRequest {
   readonly path: ConfigPath;
   readonly checkedAt: Date;
-  // When it last reopened on the code host, to know a close that is heard of late by.
-  readonly reopenedAt: Date | null;
+  // When it last closed, merged or reopened, in the order the GitHub context gives them, to know one that is heard of late by.
+  readonly stateAt: Date | null;
 }
 
 // Why Spotlight closes it: the live config moved on, or its canary did worse than live. For a stale one, the fields it writes that the live config moved on from; null when Spotlight could not tell which fields it writes.
@@ -197,7 +199,7 @@ const onHostOf = (
   basedOn: stage.basedOn,
   proposing: stage.proposing,
   checkedAt: stage.checkedAt,
-  reopenedAt: stage.reopenedAt,
+  stateAt: stage.stateAt,
 });
 
 // A search's pick, or the claims a judge proposal would give the station's judge.
@@ -581,8 +583,8 @@ export class ConfigPullRequest extends EventRecorder {
     return this.onHost?.checkedAt ?? null;
   }
 
-  get reopenedAt(): Date | null {
-    return this.onHost?.reopenedAt ?? null;
+  get stateAt(): Date | null {
+    return this.onHost?.stateAt ?? null;
   }
 
   get closedBecause(): ConfigPullRequestCloseReason | null {
@@ -725,7 +727,7 @@ export class ConfigPullRequest extends EventRecorder {
         basedOn: opened.basedOn,
         proposing: opened.proposing,
         checkedAt: at,
-        reopenedAt: null,
+        stateAt: null,
       },
       canaryRoute,
       updatedAt: at,
@@ -849,49 +851,40 @@ export class ConfigPullRequest extends EventRecorder {
     return this.ended('close', at, null);
   }
 
-  // Closes and reopens can be heard of late, twice or in any order. A close that is not a merge is over once the pull request reopened since, also in the same second, as only a closed one reopens.
+  // Closes and reopens can be heard of late, twice or in any order. Only one later than the last it knows of says something new. A merge is always the last.
   recordHostClose(close: HostClose): ConfigPullRequest {
-    const { stage, updatedAt } = this.state;
-    const event = close.merged ? 'mergeOnHost' : 'closeOnHost';
+    const { stage } = this.state;
+    const { at, stateAt = at } = close;
 
-    if (
-      !close.merged &&
-      this.reopenedAt !== null &&
-      close.at.getTime() <= this.reopenedAt.getTime()
-    ) {
+    if (close.merged) {
+      return CONFIG_PULL_REQUEST_LIFECYCLE.can('mergeOnHost', stage.kind)
+        ? this.ended('mergeOnHost', at, null, stateAt)
+        : this;
+    }
+    if (!this.isNews(stateAt)) {
       return this;
     }
-    // A later close of one already closed only says when it last closed.
-    if (
-      !close.merged &&
-      stage.kind === 'closed' &&
-      close.at.getTime() > updatedAt.getTime()
-    ) {
-      return this.with({ updatedAt: close.at });
+    if (stage.kind === 'closed') {
+      return this.with({ stage: { ...stage, stateAt } });
     }
 
-    return CONFIG_PULL_REQUEST_LIFECYCLE.can(event, this.state.stage.kind)
-      ? this.ended(event, close.at, null)
+    return CONFIG_PULL_REQUEST_LIFECYCLE.can('closeOnHost', stage.kind)
+      ? this.ended('closeOnHost', at, null, stateAt)
       : this;
   }
 
-  reopened(at: Date): ConfigPullRequest {
-    const { stage, station, updatedAt } = this.state;
+  reopened(at: Date, stateAt: Date = at): ConfigPullRequest {
+    const { stage, station } = this.state;
 
-    if (this.reopenedAt !== null && at.getTime() <= this.reopenedAt.getTime()) {
+    if (!this.isNews(stateAt)) {
       return this;
     }
     // The close it followed is still to come.
     if (stage.kind === 'opened' || stage.kind === 'closing') {
-      return this.with({ stage: { ...stage, reopenedAt: at } });
+      return this.with({ stage: { ...stage, stateAt } });
     }
-    // Nothing changes a closed one but its close, so it closed when it last changed.
     if (
-      !isStageAt(
-        stage,
-        CONFIG_PULL_REQUEST_LIFECYCLE.transitions.reopen.from,
-      ) ||
-      at.getTime() < updatedAt.getTime()
+      !isStageAt(stage, CONFIG_PULL_REQUEST_LIFECYCLE.transitions.reopen.from)
     ) {
       return this;
     }
@@ -901,7 +894,7 @@ export class ConfigPullRequest extends EventRecorder {
         ...onHostOf(stage),
         kind: this.next('reopen'),
         checkedAt: at,
-        reopenedAt: at,
+        stateAt,
       },
       updatedAt: at,
     });
@@ -919,6 +912,10 @@ export class ConfigPullRequest extends EventRecorder {
     );
 
     return reopened;
+  }
+
+  private isNews(stateAt: Date): boolean {
+    return this.stateAt === null || stateAt.getTime() > this.stateAt.getTime();
   }
 
   // The live config of a merged pull request's station: the first time it has the proposed change, the change took effect; once it did, a live config back at what the change was proved on undoes it. Where Spotlight can tell which fields the change writes, only those fields count, so a team's edit to another field before the merge does not hide either (R11-P2-95).
@@ -981,12 +978,17 @@ export class ConfigPullRequest extends EventRecorder {
     event: ConfigPullRequestEndEvent,
     at: Date,
     closeFailure: ConfigPullRequestReason | null,
+    // Spotlight's own close has the time it was made.
+    stateAt: Date = at,
   ): ConfigPullRequest {
     const from = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions[event].from,
     );
     const { station } = this.state;
-    const onHost = onHostOf(from);
+    const onHost = {
+      ...onHostOf(from),
+      stateAt: this.isNews(stateAt) ? stateAt : this.stateAt,
+    };
 
     if (event === 'mergeOnHost') {
       const merged = this.with({

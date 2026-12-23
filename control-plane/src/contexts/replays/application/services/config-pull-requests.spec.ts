@@ -407,6 +407,7 @@ const onHost = (
     ),
     hostId: over.hostId === undefined ? 100 + number : over.hostId,
     at: later(100),
+    stateAt: later(100),
   };
 };
 
@@ -1204,7 +1205,10 @@ describe('following a config pull request after it opened', () => {
   it('reopens a pull request reopened on GitHub', async () => {
     await opened();
     await closedOnHost(false);
-    await following().reopenedOnHost(onHost());
+    await following().reopenedOnHost({
+      ...onHost(),
+      stateAt: later(101),
+    });
 
     expect(only()).toMatchObject({ current: 'opened', closedBecause: null });
   });

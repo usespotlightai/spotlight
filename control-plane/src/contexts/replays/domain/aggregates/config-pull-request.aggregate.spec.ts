@@ -501,7 +501,7 @@ describe('ConfigPullRequest', () => {
       expect(closedAgain).toMatchObject({
         current: 'closed',
         closedBecause: 'by-person',
-        updatedAt: later(10),
+        stateAt: later(10),
       });
       expect(closedAgain.pullEvents()).toEqual([]);
       expect(merged.closeIfStale(liveAt(ELSEWHERE), later(10))).toBe(merged);

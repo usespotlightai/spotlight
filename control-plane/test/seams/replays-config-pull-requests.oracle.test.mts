@@ -78,11 +78,11 @@ oracleProperty({
   id: 'replays-config-pull-requests',
   law: {
     statement:
-      'A pull request that proposes a config is as the last thing GitHub did to it left it, whatever order Replays hears of closes, merges and reopenings in, and however often. A reopening in the second of a close came after it. The same holds while Spotlight is closing it, which is still open.',
+      'A pull request that proposes a config is as the last close, merge or reopening left it, in the order the GitHub context gives them, whatever order Replays hears of them in, and however often. The same holds while Spotlight is closing it, which is still open.',
     authority:
-      "The state machine of the GitHub context, pull-request.aggregate.ts: 'A reopen of a merged pull request, or older than the close of a closed one, is over, so it changes nothing. One in the second of the close came after it, as only a closed pull request reopens.' config-pull-request.aggregate.spec.ts: 'records a merge on the code host while open, while closing, and after it closed for any reason', 'ignores a close on the code host once it merged or closed', and 'reopens once it closed'.",
+      "context-map.ts: the GitHub context owns a pull request's state, and no other context derives it again. pull-request-closed.integration-event.ts, at stateAt: 'each is later than the one before, however late it arrives'. config-pull-request.aggregate.spec.ts: 'records a merge on the code host while open, while closing, and after it closed for any reason', 'ignores a close on the code host once it merged or closed', and 'reopens once it closed'.",
     limits:
-      'Every event says when it happened. Spotlight begins no close between them.',
+      'Spotlight begins no close between them. How the GitHub context orders them: pull-request-order.oracle.test.mts.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.recordHostClose',
@@ -130,6 +130,8 @@ oracleProperty({
         pullRequest: URL_7,
         hostId: 707,
         at: at(hour),
+        // Its place in GitHub's order: the times of two of them can be the same, and their places never are.
+        stateAt: new Date(at(hour).getTime() + NAMES.indexOf(event)),
       };
 
       await (merged === null

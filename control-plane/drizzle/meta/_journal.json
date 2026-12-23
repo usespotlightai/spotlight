@@ -1492,13 +1492,6 @@
       "when": 1797984445074,
       "tag": "20261223000725_work_pull_request_reopened",
       "breakpoints": true
-    },
-    {
-      "idx": 213,
-      "version": "7",
-      "when": 1797984724027,
-      "tag": "20261223001204_replays_pull_request_reopened",
-      "breakpoints": true
     }
   ]
 }
