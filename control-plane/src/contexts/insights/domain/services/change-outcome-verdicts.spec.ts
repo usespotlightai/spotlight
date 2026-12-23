@@ -231,6 +231,16 @@ describe('measureOutcomesOf', () => {
     ).toBe('few-runs-after');
   });
 
+  it('shows what came before while no run came after', () => {
+    const before = runs(OUTCOME_WINDOW_RUNS, () => ({ followUps: 2 }));
+
+    expect(outcomeOf('follow-ups-per-run', before, [])).toMatchObject({
+      before: 2,
+      after: null,
+      uncompared: 'few-runs-after',
+    });
+  });
+
   it('prices only runs with a known cost, and compares no costs in two currencies, giving no verdict', () => {
     const before = runs(30, () => ({ amount: 1, currency: 'USD' }));
     const unpriced = runs(10, () => ({ amount: null }));
