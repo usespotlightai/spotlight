@@ -777,7 +777,7 @@ describe('telling the agent what a person decided (R11-I-24)', () => {
       ToolCall.of(Tool.of('linear.close'), ToolInputs.of({ issue: 'ENG-13' })),
     );
     const again = clear(task, other).task;
-    const at = again.approvalFor(other)?.at;
+    const at = again.pendingConversation?.from;
 
     if (!at) {
       throw new Error('nothing was asked');
