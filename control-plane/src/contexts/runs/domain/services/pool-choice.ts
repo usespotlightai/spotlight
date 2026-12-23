@@ -45,7 +45,7 @@ const namedImageWait = (
     ? WaitCauses.imageUnavailable(wanted)
     : null;
 
-// Why work that names no image waits for hosts that are up. It runs the default image of whichever host takes it, so the offers that the hosts belong to make no difference. Null while a host has its default image ready or may still get it.
+// Why work that names no image waits for hosts that are up. It runs the default image of whichever host takes it, so the offers that the hosts belong to make no difference. Null while a host has its default image ready, or while none is known not to start and one may still be on its way.
 const defaultImageWait = (offers: readonly HostOffer[]): WaitCause | null => {
   const defaults = offers.flatMap((offer) => offer.defaultImages);
 
