@@ -12,6 +12,9 @@ import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -36,8 +39,11 @@ const OK = NetworkResponse.of({
   ms: 84,
 });
 
-const queued = () =>
+const OFFER = RunnerOffer.of(['vpc-internal']);
+
+const queued = (placement = RunnerPlacement.anywhere()) =>
   NetworkCall.queue({
+    placement,
     id: NetworkCallId.of('call_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     request: REQUEST,
@@ -60,6 +66,7 @@ describe('NetworkCall', () => {
   it('must leave a host time to send it', () => {
     expect(() =>
       NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
         id: NetworkCallId.of('call_1'),
         workspaceId: WorkspaceId.of('ws_1'),
         request: REQUEST,
@@ -69,35 +76,50 @@ describe('NetworkCall', () => {
     ).toThrow(InvalidNetworkCallError);
   });
 
+  it('names its hosts by labels only', () => {
+    expect(() =>
+      queued(RunnerPlacement.anywhere().in(RunnerImage.of('runner:1'))),
+    ).toThrow('must name its hosts by labels only');
+  });
+
   it('expires once its time is up unanswered', () => {
     expect(queued().stateAt(later(15_000))).toBe('expired');
-    expect(queued().claimedBy(HOST, later(1_000)).stateAt(later(15_000))).toBe(
-      'expired',
-    );
+    expect(
+      queued().claimedBy(HOST, OFFER, later(1_000)).stateAt(later(15_000)),
+    ).toBe('expired');
   });
 
   it('is claimed by one host', () => {
-    const claimed = queued().claimedBy(HOST, later(1_000));
+    const claimed = queued().claimedBy(HOST, OFFER, later(1_000));
 
     expect(claimed.progress).toEqual({
       kind: 'claimed',
       by: HOST,
       at: later(1_000),
     });
-    expect(() => claimed.claimedBy(HOST, later(2_000))).toThrow(
+    expect(() => claimed.claimedBy(HOST, OFFER, later(2_000))).toThrow(
       InvalidNetworkCallTransitionError,
     );
   });
 
+  it('is claimed only by a host with a label it names', () => {
+    const placed = queued(RunnerPlacement.of(['eu', 'vpc-internal']));
+
+    expect(placed.claimedBy(HOST, OFFER, NOW).progress.kind).toBe('claimed');
+    expect(() => placed.claimedBy(HOST, RunnerOffer.none(), NOW)).toThrow(
+      'Network call call_1 is for hosts with the label eu or vpc-internal.',
+    );
+  });
+
   it('is never claimed once expired', () => {
-    expect(() => queued().claimedBy(HOST, later(15_000))).toThrow(
+    expect(() => queued().claimedBy(HOST, OFFER, later(15_000))).toThrow(
       'Network call call_1 is expired. It cannot be claimed.',
     );
   });
 
   it('keeps the response the host sent', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
 
     expect(answered.stateAt(later(60_000))).toBe('answered');
@@ -112,7 +134,7 @@ describe('NetworkCall', () => {
 
   it('gets a response once', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
 
     expect(() => answered.recordResponse(HOST, OK, later(3_000))).toThrow(
@@ -123,7 +145,7 @@ describe('NetworkCall', () => {
   it('takes no response once expired', () => {
     expect(() =>
       queued()
-        .claimedBy(HOST, later(1_000))
+        .claimedBy(HOST, OFFER, later(1_000))
         .recordResponse(HOST, OK, later(15_000)),
     ).toThrow('Network call call_1 expired before it was answered.');
   });
@@ -137,14 +159,14 @@ describe('NetworkCall', () => {
   it('takes a response only from the host that claimed it', () => {
     expect(() =>
       queued()
-        .claimedBy(HOST, later(1_000))
+        .claimedBy(HOST, OFFER, later(1_000))
         .recordResponse(CallingHost.of('host_2'), OK, later(2_000)),
     ).toThrow(NotThisHostsCallError);
   });
 
   it('discards what it sent once answered, keeping where it went', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
 
     expect(answered.request.headers).toEqual({});
@@ -164,14 +186,14 @@ describe('NetworkCall', () => {
     expect(expired.request.headers).toEqual({});
     expect(expired.request.body.byteLength).toBe(0);
     expect(expired.stateAt(later(15_000))).toBe('expired');
-    expect(() => expired.claimedBy(HOST, later(15_000))).toThrow(
+    expect(() => expired.claimedBy(HOST, OFFER, later(15_000))).toThrow(
       InvalidNetworkCallTransitionError,
     );
   });
 
   it('is cancelled by whoever waited for it, discarding what it would have sent', () => {
     const cancelled = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .cancel(later(5_000));
 
     expect(cancelled.progress).toEqual({
@@ -184,14 +206,16 @@ describe('NetworkCall', () => {
     expect(() => cancelled.recordResponse(HOST, OK, later(6_000))).toThrow(
       'Network call call_1 was cancelled. Its caller stopped waiting for it.',
     );
-    expect(() => queued().cancel(later(1)).claimedBy(HOST, later(2))).toThrow(
+    expect(() =>
+      queued().cancel(later(1)).claimedBy(HOST, OFFER, later(2)),
+    ).toThrow(
       'Network call call_1 was cancelled. Its caller stopped waiting for it.',
     );
   });
 
   it('is stored a week after it completes, then purged', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
     const week = 7 * 24 * 60 * 60_000;
 
@@ -209,7 +233,7 @@ describe('NetworkCall', () => {
 
   it('stays answered when cancelled after its response came', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
 
     expect(answered.cancel(later(3_000))).toBe(answered);
@@ -223,7 +247,7 @@ describe('NetworkCall', () => {
 
   it('stays answered once it gets a response, however late the expiry comes', () => {
     const answered = queued()
-      .claimedBy(HOST, later(1_000))
+      .claimedBy(HOST, OFFER, later(1_000))
       .recordResponse(HOST, OK, later(2_000));
 
     expect(answered.expire(later(60_000))).toBe(answered);
@@ -236,6 +260,7 @@ describe('NetworkCall', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         request: REQUEST,
         secrets: [],
+        placement: RunnerPlacement.anywhere(),
         secretsClaim: null,
         queuedAt: NOW,
         expiresAt: later(15_000),
@@ -257,6 +282,7 @@ describe('NetworkCall', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         request: REQUEST,
         secrets: [],
+        placement: RunnerPlacement.anywhere(),
         secretsClaim: null,
         queuedAt: NOW,
         expiresAt: later(-1),
@@ -305,6 +331,7 @@ const OTHER_HOST = CallingHost.of('01J8ZQ4Y7N3K5V2W9X6RTBHXXX');
 
 const naming = (...secrets: string[]) =>
   NetworkCall.queue({
+    placement: RunnerPlacement.anywhere(),
     id: NetworkCallId.of('call_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     request: REQUEST,
@@ -325,8 +352,8 @@ describe('NetworkCall secrets', () => {
   });
 
   it('keeps the hash of a token to redeem its secrets only when it names secrets', () => {
-    const named = naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW, TOKEN);
-    const unnamed = queued().claimedBy(HOST, NOW, TOKEN);
+    const named = naming('SLACK_BOT_TOKEN').claimedBy(HOST, OFFER, NOW, TOKEN);
+    const unnamed = queued().claimedBy(HOST, OFFER, NOW, TOKEN);
 
     expect(named.secretsClaim?.tokenHash).toEqual(TOKEN);
     expect(named.secretsClaim?.redeemedAt).toBeNull();
@@ -334,13 +361,18 @@ describe('NetworkCall secrets', () => {
   });
 
   it('is never claimed without a token when it names secrets', () => {
-    expect(() => naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW)).toThrow(
+    expect(() => naming('SLACK_BOT_TOKEN').claimedBy(HOST, OFFER, NOW)).toThrow(
       InvalidNetworkCallError,
     );
   });
 
   it('redeems its secrets once, for the host that claimed it, with its token', () => {
-    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW, TOKEN);
+    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(
+      HOST,
+      OFFER,
+      NOW,
+      TOKEN,
+    );
 
     const redeemed = claimed.redeemSecrets(HOST, TOKEN, later(1_000));
 
@@ -351,13 +383,20 @@ describe('NetworkCall secrets', () => {
   });
 
   it('redeems nothing with another token, or with no token issued', () => {
-    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW, TOKEN);
+    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(
+      HOST,
+      OFFER,
+      NOW,
+      TOKEN,
+    );
 
     expect(() => claimed.redeemSecrets(HOST, OTHER_TOKEN, NOW)).toThrow(
       WrongCallSecretsTokenError,
     );
     expect(() =>
-      queued().claimedBy(HOST, NOW, TOKEN).redeemSecrets(HOST, TOKEN, NOW),
+      queued()
+        .claimedBy(HOST, OFFER, NOW, TOKEN)
+        .redeemSecrets(HOST, TOKEN, NOW),
     ).toThrow(WrongCallSecretsTokenError);
     expect(() =>
       naming('SLACK_BOT_TOKEN').redeemSecrets(HOST, TOKEN, NOW),
@@ -365,7 +404,12 @@ describe('NetworkCall secrets', () => {
   });
 
   it('redeems nothing for a host that did not claim it', () => {
-    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW, TOKEN);
+    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(
+      HOST,
+      OFFER,
+      NOW,
+      TOKEN,
+    );
 
     expect(() => claimed.redeemSecrets(OTHER_HOST, TOKEN, NOW)).toThrow(
       NotThisHostsCallError,
@@ -373,7 +417,12 @@ describe('NetworkCall secrets', () => {
   });
 
   it('redeems nothing once it expired, was cancelled, or was answered', () => {
-    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(HOST, NOW, TOKEN);
+    const claimed = naming('SLACK_BOT_TOKEN').claimedBy(
+      HOST,
+      OFFER,
+      NOW,
+      TOKEN,
+    );
 
     expect(() => claimed.redeemSecrets(HOST, TOKEN, later(15_000))).toThrow(
       CallSecretsExpiredError,
@@ -395,6 +444,7 @@ describe('NetworkCall secrets', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         request: REQUEST,
         secrets: [SecretName.of('SLACK_BOT_TOKEN')],
+        placement: RunnerPlacement.anywhere(),
         secretsClaim: CallSecretsClaim.issued(TOKEN),
         queuedAt: NOW,
         expiresAt: later(15_000),

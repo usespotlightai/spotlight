@@ -51,6 +51,22 @@ func (l List) With(hosts ...string) List {
 	return List{any: l.any, exact: exact, suffixes: l.suffixes}
 }
 
+// Including lists more hosts. Any host stays allowed when the list was empty.
+func (l List) Including(entries []string) (List, error) {
+	more, err := Parse(entries)
+	if err != nil {
+		return List{}, err
+	}
+
+	widened := l.With()
+	for host := range more.exact {
+		widened.exact[host] = true
+	}
+	widened.suffixes = append(append([]string{}, l.suffixes...), more.suffixes...)
+
+	return widened, nil
+}
+
 func (l List) Allows(host string) bool {
 	return l.ExplicitlyListed(host) || (l.any && Normal(host) != "")
 }
