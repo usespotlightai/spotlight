@@ -809,13 +809,41 @@ describe('Runners', () => {
       expect(fullPools.holds(request.poolId, after(38_000))).toBe(false);
     });
 
-    it('stops leaving a pool alone once it accepts work', async () => {
-      const { service, fullPools } = running(aPushPool());
-      fullPools.noteFull(request.poolId, STARTED_AT, 60_000);
+    it('counts from the first 429 again once the pool accepts work', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const full = (ms: number) => ({
+        calledAt: after(ms),
+        answeredAt: after(ms),
+        retryAfterMs: null,
+      });
+      const { service, fullPools } = running(aPushPool(), {
+        answeredAt: after(5_000),
+      });
+      fullPools.noteFull(request.poolId, full(0));
 
-      await service.provision(request, STARTED_AT);
+      await service.provision(request, after(5_000));
+      fullPools.noteFull(request.poolId, full(6_000));
 
-      expect(fullPools.holds(request.poolId, STARTED_AT)).toBe(false);
+      expect(fullPools.holds(request.poolId, after(11_000))).toBe(false);
+    });
+
+    it('does not call a pool that answered another call 429 since it was chosen, and keeps its wait', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const { service, called, added, fullPools } = running(aPushPool(), {
+        answeredAt: after(5_000),
+      });
+      fullPools.noteFull(request.poolId, {
+        calledAt: STARTED_AT,
+        answeredAt: after(1_000),
+        retryAfterMs: 120_000,
+      });
+
+      await expect(service.provision(request, after(5_000))).resolves.toEqual({
+        outcome: 'full',
+      });
+      expect(called).toEqual([]);
+      expect(added).toEqual([]);
+      expect(fullPools.holds(request.poolId, after(120_999))).toBe(true);
     });
 
     it('still says why provision failed when releasing the runner fails, and logs it', async () => {

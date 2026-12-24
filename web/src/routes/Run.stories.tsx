@@ -185,7 +185,7 @@ export const Waiting: Story = {
 
 export const WaitingForTheHostsOfAPullPool: Story = {
   args: { run: 'run_retries_3', waiting: 'hosts-pull' },
-  play: waitsBecause(/Only the hosts of a pull pool or a trust/),
+  play: waitsBecause(/The hosts of a pull pool or a trust can take this run/),
 };
 
 export const WaitingForAHostWithADefaultImage: Story = {

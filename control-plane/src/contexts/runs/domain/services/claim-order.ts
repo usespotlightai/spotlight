@@ -212,14 +212,11 @@ export const ClaimOrder = {
     return reserved;
   },
 
-  provisionable(
-    queued: AwaitingRuns,
-    now: Date,
-    withEgress: boolean,
-  ): AwaitingRun[] {
+  // Also the runs that carry secrets: whether an egress serves them is for each pool and host to say.
+  provisionable(queued: AwaitingRuns, now: Date): AwaitingRun[] {
     return queued.waiting.filter(
       (each) =>
-        isProvisionableAt(each, now, withEgress) &&
+        isProvisionableAt(each, now, true) &&
         !waitsForItsRequester(each, queued.leasedRequesters),
     );
   },
