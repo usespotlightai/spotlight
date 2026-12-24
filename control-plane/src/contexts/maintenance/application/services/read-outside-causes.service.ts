@@ -241,8 +241,9 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     await this.transaction.inTransaction(async () => {
-      const at = this.clock.now();
       const known = await this.refusals.forTeamLocked({ workspaceId, teamId });
+      // Taken once locked, so it is later than what another reading recorded while this one waited.
+      const at = this.clock.now();
       const next = known.answered({ read, refused, at });
 
       if (next !== known) {
@@ -251,15 +252,15 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       const change = next.changeFrom(known);
 
-      if (change === 'none-left') {
-        await this.notices.causesReadable(teamId, at);
-      } else if (change === 'none-known') {
+      if (change.kind === 'none-left') {
+        await this.notices.causesReadable(teamId, change.at);
+      } else if (change.kind === 'none-known') {
         await this.notices.causesReadable(teamId, null);
-      } else if (change === 'newly-refused') {
+      } else if (change.kind === 'newly-refused') {
         await this.notices.causesUnreadable({
           workspaceId,
           teamId,
-          refusedAt: at,
+          refusedAt: change.at,
         });
       }
     });

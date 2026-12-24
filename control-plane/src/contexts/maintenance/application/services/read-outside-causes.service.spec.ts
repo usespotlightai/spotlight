@@ -148,6 +148,8 @@ const reading = (
     patternsUnreadable?: boolean;
     linePatterns?: () => Promise<readonly Pattern[]>;
     conflicts?: number;
+    // How long another reading holds the team's refusals.
+    lockedMs?: number;
   } = {},
 ) => {
   const unread = new Map<string, OutsideCause | null>(
@@ -163,6 +165,7 @@ const reading = (
   const unknown = new Set<string>();
   const notices: string[] = [];
   const stuckNotices: string[] = [];
+  const refusedTimes: Date[] = [];
   let now = NOW;
   let refusals = RepositoryRefusals.none({
     teamId: TeamId.of('team_1'),
@@ -265,14 +268,18 @@ const reading = (
       },
     ),
     partial<RepositoryRefusalsRepository>({
-      forTeamLocked: async () => refusals,
+      forTeamLocked: async () => {
+        now = new Date(now.getTime() + (over.lockedMs ?? 0));
+        return refusals;
+      },
       save: async (each) => {
         refusals = each;
       },
     }),
     {
-      causesUnreadable: async ({ teamId }) => {
+      causesUnreadable: async ({ teamId, refusedAt }) => {
         notices.push(`unreadable:${teamId.value}`);
+        refusedTimes.push(refusedAt);
       },
       causesReadable: async (teamId, at) => {
         notices.push(`readable:${teamId.value}:${at?.toISOString() ?? 'null'}`);
@@ -298,6 +305,7 @@ const reading = (
     saved,
     savedPatterns,
     groupings,
+    refusedTimes,
     asked,
     later,
     now: () => now,
@@ -603,6 +611,17 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     await job.processDue();
 
     expect(asked.count).toBe(7);
+  });
+
+  it('dates a refusal once no other reading holds the team’s refusals', async () => {
+    const { job, refusedTimes } = reading({
+      pushes: async () => 'refused',
+      lockedMs: 5_000,
+    });
+
+    await job.processDue();
+
+    expect(refusedTimes).toEqual([new Date(NOW.getTime() + 5_000)]);
   });
 
   it('stops asking when GitHub refuses Spotlight the repository, tells the team once, and resolves that once GitHub answers', async () => {

@@ -38,7 +38,7 @@ afterAll(async () => {
 });
 
 describe('storing the repositories GitHub refuses a team', () => {
-  it('keeps them and when the first was refused, until each was read', async () => {
+  it('keeps them until each was read, and when they last changed', async () => {
     const team = { teamId: TeamId.of('team_1'), workspaceId: WORKSPACE };
 
     await refusals.save(
@@ -51,7 +51,7 @@ describe('storing the repositories GitHub refuses a team', () => {
     const refused = await refusals.forTeamLocked(team);
 
     expect(refused.repositories).toEqual([API, DOCS]);
-    expect(refused.since).toEqual(NOW);
+    expect(refused.changedAt).toEqual(NOW);
 
     await refusals.save(
       refused.answered({ read: [API, DOCS], refused: [], at: NOW }),
@@ -59,7 +59,7 @@ describe('storing the repositories GitHub refuses a team', () => {
     const read = await refusals.forTeamLocked(team);
 
     expect(read.repositories).toEqual([]);
-    expect(read.since).toBeNull();
+    expect(read.changedAt).toEqual(new Date(NOW.getTime() + 1));
   });
 
   it('does not write over what changed since it was read, and goes with its workspace', async () => {

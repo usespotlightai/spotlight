@@ -28,7 +28,7 @@ export interface GroupingNoticesPort {
   held(notice: GroupingHeldNotice): Promise<void>;
   // One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.
   causesUnreadable(notice: CausesUnreadableNotice): Promise<void>;
-  // Null when nothing was refused: it settles a notice raised before refusals were remembered.
+  // Null when nothing was refused: it settles a notice raised before refusals were remembered, and leaves one that a person reopened after the last refusal had ended.
   causesReadable(teamId: TeamId, at: Date | null): Promise<void>;
   // One notice a team while send-backs stay unread because something stored for them cannot be read, resolved once they read.
   causesStuck(notice: CausesStuckNotice): Promise<void>;

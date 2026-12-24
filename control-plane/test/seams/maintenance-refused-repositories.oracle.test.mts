@@ -63,7 +63,12 @@ const READINGS = {
 
 type ReadingName = keyof typeof READINGS;
 
-type Step = ReadingName | 'dismissed';
+// A person resolves the notice, or reopens it. The clock is two hours behind for one reading, as another process's can be.
+type Step =
+  | ReadingName
+  | 'dismissed'
+  | 'reopened'
+  | 'api refused, clock behind';
 
 const READING_NAMES = [
   'api refused',
@@ -77,7 +82,16 @@ const READING_NAMES = [
   'task gone',
 ] as const satisfies readonly ReadingName[];
 
-const STEPS: readonly Step[] = [...READING_NAMES, 'dismissed'];
+const STEPS: readonly Step[] = [
+  ...READING_NAMES,
+  'dismissed',
+  'reopened',
+  'api refused, clock behind',
+];
+
+const readingOf = (
+  step: ReadingName | 'api refused, clock behind',
+): ReadingName => (step === 'api refused, clock behind' ? 'api refused' : step);
 
 const REPOS = ['api', 'docs'] as const;
 
@@ -107,7 +121,7 @@ oracleProperty({
   id: 'maintenance-refused-repositories',
   law: {
     statement:
-      'The team’s notice about repositories Spotlight can’t read is raised when GitHub refuses a repository it did not refuse before, unless it is open already. It stays open until each refused repository was read, or a person resolves it. A pull request or task that is gone changes nothing.',
+      'The team’s notice about repositories Spotlight can’t read is raised when GitHub refuses a repository it did not refuse before, unless it is open already. It stays open until the last refused repository was read, or a person resolves it. One that a person reopens after that stays open until the last of another refusal was read. A pull request or task that is gone changes nothing.',
     authority:
       "Decided on 2026-12-23: resolve the notice only when every refused repository has since been read; a refusal after that raises the same notice again, once. A person may dismiss it, and a new refusal brings it back. grouping-notices.port.ts: 'One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.'",
     limits:
@@ -132,8 +146,12 @@ oracleProperty({
         open = false;
         continue;
       }
+      if (name === 'reopened') {
+        open ||= raised > 0;
+        continue;
+      }
 
-      const answers = answersOf(name);
+      const answers = answersOf(readingOf(name));
       const next = REPOS.filter(
         (repo) =>
           answers[repo] === 'refused' ||
@@ -146,7 +164,7 @@ oracleProperty({
         raised += 1;
         open = true;
       }
-      open &&= next.length > 0;
+      open &&= next.length > 0 || refused.length === 0;
       refused = next;
     }
 
@@ -285,15 +303,24 @@ oracleProperty({
 
     for (const [index, name] of names.entries()) {
       now += HOUR_MS;
-      if (name === 'dismissed') {
+      if (name === 'dismissed' || name === 'reopened') {
         if (memory.notice) {
-          await keep(memory.notice.resolveByPerson(clock.now()));
+          await keep(
+            name === 'dismissed'
+              ? memory.notice.resolveByPerson(clock.now())
+              : memory.notice.reopen(clock.now()),
+          );
         }
         continue;
       }
-      answers = answersOf(name);
+      answers = answersOf(readingOf(name));
       due.push(correctionAt(index));
+
+      const behind = name === 'api refused, clock behind' ? 2 * HOUR_MS : 0;
+
+      now -= behind;
       await job.processDue();
+      now += behind;
     }
 
     observe('notice', {

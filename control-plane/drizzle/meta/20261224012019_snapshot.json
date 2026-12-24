@@ -1,5 +1,5 @@
 {
-  "id": "cdf60750-de04-4e72-8687-c43b8ac2b8d3",
+  "id": "2249c02e-8f18-4e61-a9e7-df6e4249a007",
   "prevId": "29b36b7b-4963-4010-b9e8-364af96a415b",
   "version": "7",
   "dialect": "postgresql",
@@ -12522,8 +12522,8 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
-        "since": {
-          "name": "since",
+        "changed_at": {
+          "name": "changed_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false

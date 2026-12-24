@@ -17,7 +17,7 @@ const refusalsOf = (row: Row): RepositoryRefusals =>
     teamId: TeamId.of(row.teamId),
     workspaceId: WorkspaceId.of(row.workspaceId),
     repositories: row.repositories.map(Repository.of),
-    since: row.since,
+    changedAt: row.changedAt,
     version: row.version,
   });
 
@@ -37,7 +37,7 @@ export class DrizzleRepositoryRefusalsRepository implements RepositoryRefusalsRe
         teamId: none.teamId.value,
         workspaceId: none.workspaceId.value,
         repositories: none.repositories.map((each) => each.value),
-        since: none.since,
+        changedAt: none.changedAt,
         version: none.version,
       })
       .onConflictDoNothing();
@@ -80,7 +80,7 @@ export class DrizzleRepositoryRefusalsRepository implements RepositoryRefusalsRe
       .update(repositoryRefusals)
       .set({
         repositories: saved.repositories.map((each) => each.value),
-        since: saved.since,
+        changedAt: saved.changedAt,
         version: saved.version + 1,
       })
       .where(

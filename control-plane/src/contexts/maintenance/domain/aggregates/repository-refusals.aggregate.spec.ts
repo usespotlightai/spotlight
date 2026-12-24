@@ -16,26 +16,36 @@ const none = RepositoryRefusals.none({
 });
 
 describe('the repositories GitHub refuses a team', () => {
-  it('keeps when the first was refused while another joins it', () => {
+  it('keeps each refused repository until it was read, and when that last changed', () => {
     const both = none
       .answered({ read: [], refused: [API], at: FIRST })
       .answered({ read: [], refused: [DOCS], at: LATER });
 
     expect(both.repositories).toEqual([API, DOCS]);
-    expect(both.since).toEqual(FIRST);
+    expect(both.changedAt).toEqual(LATER);
+
+    const last = new Date(LATER.getTime() + 60_000);
+    const read = both.answered({ read: [API, DOCS], refused: [], at: last });
+
+    expect(read.repositories).toEqual([]);
+    expect(read.changedAt).toEqual(last);
   });
 
-  it('refuses none once each was read, and starts anew at the next refusal', () => {
-    const one = none
-      .answered({ read: [], refused: [API, DOCS], at: FIRST })
+  it('puts each change after the last, also when the clock is behind it', () => {
+    const read = none
+      .answered({ read: [], refused: [API], at: FIRST })
       .answered({ read: [API], refused: [], at: LATER });
-    const read = one.answered({ read: [DOCS], refused: [], at: LATER });
+    const next = new Date(LATER.getTime() + 1);
 
-    expect(one.since).toEqual(FIRST);
-    expect(read.since).toBeNull();
-    expect(
-      read.answered({ read: [], refused: [API], at: LATER }).since,
-    ).toEqual(LATER);
+    for (const at of [FIRST, LATER]) {
+      const again = read.answered({ read: [], refused: [API], at });
+
+      expect(again.changedAt).toEqual(next);
+      expect(again.changeFrom(read)).toEqual({
+        kind: 'newly-refused',
+        at: next,
+      });
+    }
   });
 
   it('counts one that GitHub refused in the same reading as refused', () => {
@@ -62,18 +72,18 @@ describe('the repositories GitHub refuses a team', () => {
     const both = api.answered({ read: [], refused: [DOCS], at: LATER });
     const docs = both.answered({ read: [API], refused: [], at: LATER });
 
-    expect(api.changeFrom(none)).toBe('newly-refused');
-    expect(both.changeFrom(api)).toBe('newly-refused');
-    expect(docs.changeFrom(both)).toBe('nothing-new');
+    expect(api.changeFrom(none)).toEqual({ kind: 'newly-refused', at: FIRST });
+    expect(both.changeFrom(api)).toEqual({ kind: 'newly-refused', at: LATER });
+    expect(docs.changeFrom(both)).toEqual({ kind: 'nothing-new' });
     expect(
       docs.answered({ read: [DOCS], refused: [], at: LATER }).changeFrom(docs),
-    ).toBe('none-left');
+    ).toMatchObject({ kind: 'none-left' });
   });
 
   it('says that none was refused before or after a reading, which leaves none that was', () => {
     expect(
       none.answered({ read: [API], refused: [], at: FIRST }).changeFrom(none),
-    ).toBe('none-known');
+    ).toEqual({ kind: 'none-known' });
   });
 
   it('never comes back with the same repository twice, whatever the case of the name', () => {
@@ -82,19 +92,19 @@ describe('the repositories GitHub refuses a team', () => {
         teamId: none.teamId,
         workspaceId: none.workspaceId,
         repositories: [API, Repository.of('Acme/API')],
-        since: FIRST,
+        changedAt: FIRST,
         version: 1,
       }),
     ).toThrow(InconsistentStateError);
   });
 
-  it('never comes back with a time and no repository', () => {
+  it('never comes back with a repository and no time', () => {
     expect(() =>
       RepositoryRefusals.rehydrate({
         teamId: none.teamId,
         workspaceId: none.workspaceId,
-        repositories: [],
-        since: FIRST,
+        repositories: [API],
+        changedAt: null,
         version: 1,
       }),
     ).toThrow(InconsistentStateError);

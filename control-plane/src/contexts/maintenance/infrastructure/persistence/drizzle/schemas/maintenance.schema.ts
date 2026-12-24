@@ -592,7 +592,7 @@ export const repositoryRefusals = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
-    since: timestamptz('since'),
+    changedAt: timestamptz('changed_at'),
     version: integer('version').notNull().default(0),
   },
   (table) => [index('repository_refusals_workspace_idx').on(table.workspaceId)],

@@ -7,16 +7,14 @@ interface RefusalFields {
   readonly teamId: TeamId;
   readonly workspaceId: WorkspaceId;
   readonly repositories: readonly Repository[];
-  readonly since: Date | null;
+  readonly changedAt: Date | null;
   readonly version: number;
 }
 
 // What a reading changed for the team: GitHub refuses a repository it did not refuse before, none any more, none before or now, or the same or fewer.
 export type RefusalChange =
-  | 'newly-refused'
-  | 'none-left'
-  | 'none-known'
-  | 'nothing-new';
+  | { readonly kind: 'newly-refused' | 'none-left'; readonly at: Date }
+  | { readonly kind: 'none-known' | 'nothing-new' };
 
 // The repositories GitHub refuses Spotlight for a team, from the first refusal until each was read again.
 export class RepositoryRefusals {
@@ -29,16 +27,16 @@ export class RepositoryRefusals {
     return new RepositoryRefusals({
       ...input,
       repositories: [],
-      since: null,
+      changedAt: null,
       version: 0,
     });
   }
 
   static rehydrate(fields: RefusalFields): RepositoryRefusals {
-    if (fields.repositories.length > 0 !== (fields.since !== null)) {
+    if (fields.repositories.length > 0 && fields.changedAt === null) {
       throw new InconsistentStateError(
         'repository refusals',
-        'names repositories exactly while GitHub refuses some',
+        'names repositories without the time GitHub refused one',
       );
     }
 
@@ -70,9 +68,9 @@ export class RepositoryRefusals {
     return this.s.repositories;
   }
 
-  // When GitHub refused the first of them. Null while it refuses none.
-  get since(): Date | null {
-    return this.s.since;
+  // When the repositories last changed. Null while GitHub never refused one.
+  get changedAt(): Date | null {
+    return this.s.changedAt;
   }
 
   get version(): number {
@@ -80,15 +78,24 @@ export class RepositoryRefusals {
   }
 
   changeFrom(before: RepositoryRefusals): RefusalChange {
-    if (this.s.repositories.length === 0) {
-      return before.repositories.length === 0 ? 'none-known' : 'none-left';
+    const { repositories, changedAt } = this.s;
+
+    if (
+      changedAt === null ||
+      (repositories.length === 0 && before.repositories.length === 0)
+    ) {
+      return { kind: 'none-known' };
     }
 
-    return this.s.repositories.every((each) =>
+    if (repositories.length === 0) {
+      return { kind: 'none-left', at: changedAt };
+    }
+
+    return repositories.every((each) =>
       before.repositories.some((one) => one.equals(each)),
     )
-      ? 'nothing-new'
-      : 'newly-refused';
+      ? { kind: 'nothing-new' }
+      : { kind: 'newly-refused', at: changedAt };
   }
 
   // What GitHub answered in one reading. It says nothing of the other repositories.
@@ -118,7 +125,16 @@ export class RepositoryRefusals {
     return new RepositoryRefusals({
       ...this.s,
       repositories,
-      since: repositories.length === 0 ? null : (this.s.since ?? input.at),
+      changedAt: this.after(input.at),
     });
+  }
+
+  // Each change comes after the last, also when the clock of another process ran ahead: the notice of a refusal is raised again only by a later one than the end it was resolved with.
+  private after(at: Date): Date {
+    const { changedAt } = this.s;
+
+    return changedAt === null || at.getTime() > changedAt.getTime()
+      ? at
+      : new Date(changedAt.getTime() + 1);
   }
 }
