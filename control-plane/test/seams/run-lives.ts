@@ -68,7 +68,7 @@ const OTHERS = [
   'kept',
   'answered',
   'messaged',
-  'messaged, naming no turn',
+  'answered, naming no turn',
   'decided on another turn',
   'finished',
   'stopped',
@@ -336,15 +336,15 @@ const endedAs = (
   endedBy: EndedBy,
   how: {
     // The runner that ended it, or whose turn ends it.
-    readonly by?: string;
+    readonly toldBy?: string;
     readonly reported?: true;
     // The runner it still names.
-    readonly names?: string | null;
+    readonly keepsRunner?: string | null;
   } = {},
 ): Known =>
-  telling(ended(known, outcome, at, how.names ?? null), 'run.ended', {
+  telling(ended(known, outcome, at, how.keepsRunner ?? null), 'run.ended', {
     outcome,
-    claimedBy: how.by ?? null,
+    claimedBy: how.toldBy ?? null,
     handover: how.reported ? NOTE : null,
     session: how.reported ? SESSION : null,
     attempt: known.attempt,
@@ -362,9 +362,9 @@ const endedByTurn = (
   runner: string,
 ): Known =>
   endedAs({ ...known, heads: [HEAD] }, outcome, now, 'turn', {
-    by: runner,
+    toldBy: runner,
     reported: true,
-    names: runner,
+    keepsRunner: runner,
   });
 
 // The runner reserved for it is let go, unless it is the one that claims it.
@@ -405,7 +405,7 @@ const lost = (
 
   if (known.stopAskedAt !== null) {
     return endedAs(known, unrun('stopped'), now, 'stop', {
-      names: known.runner,
+      keepsRunner: known.runner,
     });
   }
 
@@ -547,8 +547,8 @@ const doneBy = (
       return known.stopAskedAt === null
         ? telling(backOnQueue(known), 'run.unclaimed', { runner })
         : endedAs(known, { ...COMPLETED, how: 'stopped' }, now, 'stop', {
-            by: runner,
-            names: runner,
+            toldBy: runner,
+            keepsRunner: runner,
           });
     case 'gets no answer from its hooks':
       return unanswered(known, now);
@@ -592,7 +592,12 @@ const doneBy = (
               outcome: COMPLETED,
               heads: [HEAD],
               goesOnWith: SAID,
-              turn: { decided: 'pending', at: now, by: runner, said: SAID },
+              turn: {
+                decided: 'pending',
+                at: now,
+                by: runner,
+                said: `${SAID} at ${HEAD}`,
+              },
             },
             'run.suspended',
             { runner, at: now, attempt: known.attempt },
@@ -633,11 +638,11 @@ const doneToPaused = (
             false,
           )
         : stopped;
-    case 'messaged, naming no turn':
+    case 'answered, naming no turn':
     case 'answered':
     case 'messaged': {
       // Its task still decides on the turn, and may keep it.
-      if (step === 'messaged, naming no turn' && turn.decided === 'pending') {
+      if (step === 'answered, naming no turn' && turn.decided === 'pending') {
         return known;
       }
       if (known.stopAskedAt !== null) {
@@ -646,7 +651,7 @@ const doneToPaused = (
 
       const resumed = telling(nextAttempt(known), 'run.resumed');
 
-      if (step !== 'answered') {
+      if (step === 'messaged') {
         return paused(resumed, now, true);
       }
 
@@ -661,7 +666,7 @@ const doneToPaused = (
         COMPLETED,
         turn.at,
         step === 'finished' ? 'turn' : 'cancellation',
-        { by: turn.by },
+        { toldBy: turn.by },
       );
     case 'stopped':
       return turn.decided === 'kept' ? stopped : stopAsked(known, now);
@@ -716,7 +721,7 @@ const done = (step: Other, known: Known, now: number): Known | null => {
     case 'kept':
     case 'answered':
     case 'messaged':
-    case 'messaged, naming no turn':
+    case 'answered, naming no turn':
     case 'decided on another turn':
     case 'finished':
       return known;
@@ -793,7 +798,7 @@ const secondsOf = (time: Date | null): number | null => time && secondsAt(time);
 
 const REPORT = HandoverReport.of({
   handover: Handover.of({ next: 'review', note: 'Which queue?' }),
-  session: HarnessSession.of('session_1'),
+  session: HarnessSession.of(SESSION),
   heads: [CheckoutHead.of({ path: 'widgets', commit: HEAD })],
 });
 const failing = (why: {
@@ -883,8 +888,8 @@ const HAPPENS: Readonly<
   kept: (run, now) => run.keep(run.attempt, now),
   answered: (run, now) => run.resumed(run.attempt, 'answered', [], now),
   messaged: (run, now) => run.resumed(run.attempt, 'messages', [], now),
-  'messaged, naming no turn': (run, now) =>
-    run.resumed(null, 'messages', [], now),
+  'answered, naming no turn': (run, now) =>
+    run.resumed(null, 'answered', [], now),
   'decided on another turn': (run, now) => {
     const another = RunAttempt.of(run.id, run.attempt.number === 1 ? 2 : 1);
 
@@ -972,7 +977,7 @@ const lifeOf = (
       decided: turn.state,
       at: secondsAt(turn.suspendedAt),
       by: turn.reportedBy.value,
-      said: `${turn.report.handover?.next}: ${turn.report.handover?.note} (${turn.report.session?.value})`,
+      said: `${turn.report.handover?.next}: ${turn.report.handover?.note} (${turn.report.session?.value}) at ${turn.report.heads.map((head) => head.commit).join()}`,
     },
     endedAt: secondsOf(run.endedAt),
     heads: run.endHeads.map((head) => head.commit),

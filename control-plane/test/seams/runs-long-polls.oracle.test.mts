@@ -57,18 +57,24 @@ const HISTORIES: readonly History[] = [
     stop: null,
     finds: null,
   })),
-  ...choices([1, 501, 5_000, 9_499, 9_500]).flatMap((signals) =>
-    [false, true].flatMap((whileReading) =>
-      STOPS.flatMap((stop) =>
-        [null, 1, 2, 3].map((finds): History => ({
-          signals,
-          whileReading,
-          stop,
-          finds,
-        })),
+  // All of these but the ones above.
+  ...choices([1, 501, 5_000, 9_499, 9_500])
+    .flatMap((signals) =>
+      [false, true].flatMap((whileReading) =>
+        STOPS.flatMap((stop) =>
+          [null, 1, 2, 3].map((finds): History => ({
+            signals,
+            whileReading,
+            stop,
+            finds,
+          })),
+        ),
       ),
+    )
+    .filter(
+      ({ whileReading, stop, finds }) =>
+        whileReading || stop !== null || finds !== null,
     ),
-  ),
 ];
 
 oracleProperty({

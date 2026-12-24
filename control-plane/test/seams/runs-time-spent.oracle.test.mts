@@ -89,9 +89,9 @@ oracleProperty({
   id: 'runs-time-spent',
   law: {
     statement:
-      'A run waited for as long as it was on the queue or claimed and not started, in all its attempts together, and worked for as long as it was started. The time a person takes to answer counts as neither. It first started when the first of its attempts did. One that ends while it is paused ended when it paused. Cancelled while a runner has it, it goes on until it leaves that runner or its task keeps it or goes on with it, and ended then.',
+      'A run waited for as long as it was on the queue or claimed and not started, in all its attempts together, and worked for as long as it was started. The time a person takes to answer counts as neither. It first started when the first of its attempts did. One that ends while it is paused ended when it paused. Cancelled while a runner has it, it ends once it leaves that runner, or, if it hands over, once its task decides.',
     authority:
-      "run.time-spent.spec.ts: 'counts the queue up to its start and its work up to its hand-over', 'leaves out the days a person takes to review a kept turn', 'adds every turn, and the queue of each, but not the wait between them', 'keeps the work of an attempt whose runner was lost, and queues it again', and 'counts only the queue of a run that never started'. run.aggregate.spec.ts: 'ends stopped, not queued, when a stop was requested while its hooks were called'. That a run asked to stop ends only then is the code's own.",
+      "run.time-spent.spec.ts: 'counts the queue up to its start and its work up to its hand-over', 'leaves out the days a person takes to review a kept turn', 'adds every turn, and the queue of each, but not the wait between them', 'keeps the work of an attempt whose runner was lost, and queues it again', and 'counts only the queue of a run that never started'. run.aggregate.spec.ts: 'ends stopped, not queued, when a stop was requested while its hooks were called' and 'ends as stopped instead of going back on the queue when its runner was lost after a stop request'. run.turn.spec.ts: 'ends stopped when a stop came in while its requester decided'.",
     limits:
       'One runner. Shows the time up to when it last left the queue or its work, not one still going on.',
   },

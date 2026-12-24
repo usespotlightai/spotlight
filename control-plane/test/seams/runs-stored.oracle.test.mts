@@ -207,7 +207,7 @@ oracleProperty({
     authority:
       "run-row.persistence.spec.ts: 'reads each stage with only its own data', and the test this one replaces, 'reads back from its row to the same stage'. The rules are those of runs-claims and runs-lives.",
     limits:
-      'The columns of its stage, not the database or its other columns. No report has heads, files or a suggestion.',
+      'The columns of its stage, not the database or its other columns. No report has files or a suggestion.',
   },
   owns: [
     'src/contexts/runs/infrastructure/persistence/drizzle/run-row.persistence.ts#stageRowOf',
