@@ -177,6 +177,12 @@ const COMMON = {
   sender: { login: 'ada', type: 'User' },
 };
 
+// The same activity, by a bot: Spotlight itself, or another one.
+export const byABot = ({ event, payload }: Webhook): Webhook => ({
+  event,
+  payload: { ...payload, sender: { login: 'spotlight[bot]', type: 'Bot' } },
+});
+
 export const pullRequestEvent = (
   action: string,
   over: object = {},
@@ -243,6 +249,11 @@ export const commentEvent = (action: string, body: string): Webhook => ({
   },
 });
 
+// The commit that the check suites ran on, and one that a push put in its place.
+const SUITE_HEAD = 'b'.repeat(40);
+
+const NEWER_HEAD = 'c'.repeat(40);
+
 export const suiteEvent = (
   id: number,
   completedAt: string,
@@ -256,7 +267,7 @@ export const suiteEvent = (
       id,
       conclusion,
       head_branch: PULL.head.ref,
-      head_sha: 'b'.repeat(40),
+      head_sha: SUITE_HEAD,
       updated_at: completedAt,
       app: { name: 'CI' },
       pull_requests: [
@@ -269,6 +280,9 @@ export const suiteEvent = (
     },
   },
 });
+
+// GitHub lists no check of this suite, whose workflow it could not start.
+export const NEVER_STARTED = 4;
 
 export interface Webhook {
   readonly event: string;
@@ -298,6 +312,8 @@ const LOG: Record<Exclude<GitHubSays, 'nothing'>, string> = {
   'base passes': '1 test failed\nCleaned up',
 };
 
+export type BranchHead = 'the commit' | 'a newer commit' | 'gone' | 'unread';
+
 const failedCheck = (log: string): SuiteFailedCheckDto => ({
   name: 'api / test',
   conclusion: 'failure',
@@ -322,6 +338,7 @@ const SAYS = {
   'changes requested': /Changes were requested on the pull request\./,
   'checks failed':
     /Failed: api \/ test\.|The checks failed on the pull request\./,
+  'workflow not started': /GitHub could not start the workflow\./,
   merged: /The pull request was merged\./,
   closed: /The pull request was closed without being merged\./,
   labelled: /Somebody labelled the pull request for Spotlight\./,
@@ -334,6 +351,7 @@ export type Told = keyof typeof SAYS | 'something else';
 
 const KINDS_TOLD: readonly (keyof typeof SAYS)[] = [
   'changes requested',
+  'workflow not started',
   'checks failed',
   'merged',
   'closed',
@@ -410,6 +428,9 @@ export class SpotlightHearing {
   deciding: readonly Listener[] = [];
 
   says: GitHubSays = 'base runs';
+
+  // The latest commit of the branch that the check suites ran on, as GitHub says.
+  head: BranchHead = 'the commit';
 
   readonly deliveries = new InboundDeliveriesInMemory();
 
@@ -500,6 +521,13 @@ export class SpotlightHearing {
     return { own: this.toldTo(OWN_ID), review: this.toldTo(REVIEW_ID) };
   }
 
+  get reviewCompleted(): boolean {
+    return (
+      this.#tasks.get(REVIEW_ID)?.stationId.equals(REVIEW_LINE.completed.id) ??
+      false
+    );
+  }
+
   get tasks(): number {
     return this.#tasks.size;
   }
@@ -538,10 +566,13 @@ export class SpotlightHearing {
       }),
       QUIET,
       partial<GitHub[5]>({
-        failedInSuite: () =>
+        branchHead: () => this.branchHead(),
+        failedInSuite: (_at, _repository, suite) =>
           this.says === 'nothing'
             ? Promise.reject(unanswered())
-            : Promise.resolve([failedCheck(LOG[this.says])]),
+            : Promise.resolve(
+                suite === NEVER_STARTED ? [] : [failedCheck(LOG[this.says])],
+              ),
         branchState: () =>
           answering({
             commit: 'def4567',
@@ -556,6 +587,19 @@ export class SpotlightHearing {
       partial<GitHub[7]>({}),
       partial<GitHub[8]>({ roleOf: () => answering('write' as const) }),
     );
+  }
+
+  private branchHead(): Promise<string | null> {
+    switch (this.head) {
+      case 'the commit':
+        return Promise.resolve(SUITE_HEAD);
+      case 'a newer commit':
+        return Promise.resolve(NEWER_HEAD);
+      case 'gone':
+        return Promise.resolve(null);
+      case 'unread':
+        return Promise.reject(unanswered());
+    }
   }
 
   private work(clock: Work[5]): ReactToHappenings {

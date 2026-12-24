@@ -7,6 +7,7 @@
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import {
+  byABot,
   closedEvent,
   commentEvent,
   type GitHubSays,
@@ -36,6 +37,7 @@ const ACTIVITIES = {
   ),
   merged: closedEvent(true),
   closed: closedEvent(false),
+  'closed by a bot': byABot(closedEvent(false)),
 } as const satisfies Record<string, Webhook>;
 
 type Activity = keyof typeof ACTIVITIES;
@@ -47,6 +49,7 @@ const NAMES: readonly Activity[] = [
   'changes requested',
   'merged',
   'closed',
+  'closed by a bot',
 ];
 
 // What each task is told. A reviewer hears only what its line names.
@@ -57,6 +60,7 @@ const TELLS: Record<Activity, Record<Listener, readonly Told[]>> = {
   'changes requested': { own: ['changes requested'], review: ['mentioned'] },
   merged: { own: ['merged'], review: ['merged'] },
   closed: { own: ['closed'], review: ['closed'] },
+  'closed by a bot': { own: ['closed'], review: ['closed'] },
 };
 
 // Words reach an agent, so those of somebody GitHub calls an outsider wait until GitHub says whether they belong.
@@ -94,7 +98,7 @@ oracleProperty({
     authority:
       "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'; github-webhooks.service.spec.ts, 'has the webhook retried when GitHub fails for a moment, so that no words of a member are lost' and 'hears a member whose membership the webhook does not show'.",
     limits:
-      'Up to three tries before one at which nobody decides. The activity is of a person who belongs to the repository, though the webhook does not say so. The repository is public, somebody else opened the pull request, and GitHub never refuses to say who belongs. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
+      'Up to three tries before one at which nobody decides. Of what a bot does, only a close without a merge; the rest is of a person who belongs to the repository, though the webhook does not say so. The repository is public, somebody else opened the pull request, and GitHub never refuses to say who belongs. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it. The commit whose checks fail stays the latest of its branch; github-deliveries-of-replaced-commits has the others.',
   },
   owns: [
     'src/contexts/github/application/services/author-belonging.service.ts#AuthorBelonging.outside',

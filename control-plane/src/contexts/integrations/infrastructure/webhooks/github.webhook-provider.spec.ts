@@ -107,6 +107,16 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
+  it('says that a bot closed a pull request, only of a close that a bot sent', async () => {
+    const closed = { ...MERGED, activity: 'closed-unmerged' } as const;
+
+    expect(await readOne({ ...closed, sentByBot: true })).toMatchObject({
+      closedUnmerged: true,
+      closedByBot: true,
+    });
+    expect(await readOne(closed)).not.toHaveProperty('closedByBot');
+  });
+
   it('names each kind of activity by its word', async () => {
     const words = await Promise.all(
       (
@@ -271,6 +281,7 @@ describe('GitHubWebhookProvider', () => {
         repository: 'acme/api',
         base: 'main',
         head: null,
+        conclusion: 'failure',
         completedAt: new Date(completedAt),
       },
       failedChecks: [
@@ -302,6 +313,25 @@ describe('GitHubWebhookProvider', () => {
     expect(
       await occurrencesOf(failing('2026-11-30T23:10:00Z', 'one')),
     ).not.toEqual(first);
+  });
+
+  it('says that GitHub could not start the workflow when it lists no check of the suite', async () => {
+    const happened = await readOne({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'startup_failure',
+        completedAt: null,
+      },
+    });
+
+    expect(happened.message?.body).toContain(
+      'GitHub could not start the workflow.',
+    );
   });
 
   it('raises a close without a merge whose webhook never came', () => {
@@ -369,6 +399,7 @@ describe('GitHubWebhookProvider', () => {
             repository: 'acme/api',
             base: 'main',
             head: null,
+            conclusion: 'failure',
             completedAt: null,
           },
           failedChecks: [
@@ -476,9 +507,9 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('marks what a bot did as Spotlight’s own', async () => {
-    expect(await readOne({ ...MERGED, ignoredAsBot: true })).toMatchObject({
-      ourOwn: true,
-    });
+    expect(
+      await readOne({ ...MERGED, activity: 'commented', ignoredAsBot: true }),
+    ).toMatchObject({ ourOwn: true });
   });
 
   it('fails on activity it should have understood and could not', async () => {

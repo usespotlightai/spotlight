@@ -298,6 +298,7 @@ describe('GitHubWebhooks', () => {
               repository: 'acme/api',
               base: null,
               head,
+              conclusion: 'failure',
               completedAt: null,
             },
           },
@@ -356,10 +357,126 @@ describe('GitHubWebhooks', () => {
           repository: 'acme/api',
           base: 'main',
           head: null,
+          conclusion: 'failure',
           completedAt: null,
         },
       },
     };
+
+    describe('when the branch may have a newer commit', () => {
+      const FAILING = 'a'.repeat(40);
+      const NEWER = 'b'.repeat(40);
+      const ranOn = (
+        head: string | null,
+        branch: string | null = 'feat/a',
+      ) => ({
+        installation: '158876513',
+        events: [
+          {
+            ...FAILED,
+            activity: {
+              ...FAILED.activity,
+              branch,
+              checkSuite: FAILED.activity.checkSuite && {
+                ...FAILED.activity.checkSuite,
+                head,
+              },
+            },
+          },
+        ],
+      });
+
+      it('passes over the checks of a commit that a push replaced, and neither reads their logs nor runs them again', async () => {
+        const { service, checkRuns, sync, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(checkRuns.branchHead).toHaveBeenCalledWith(
+          WORKSPACE,
+          expect.objectContaining({ value: 'acme/api' }),
+          'feat/a',
+        );
+        expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalled();
+      });
+
+      it('hears those of the latest commit, also one whose push Spotlight has not heard of', async () => {
+        const { service, sync } = hooks(ranOn(NEWER), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        expect(sync.pushed).not.toHaveBeenCalled();
+      });
+
+      it('hears a new run of them when a forced push brought the commit back', async () => {
+        let head = NEWER;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        head = FAILING;
+        expect(
+          await service.activityIn({
+            ...DELIVERY,
+            headers: { ...DELIVERY.headers, 'x-github-delivery': 'delivery_2' },
+          }),
+        ).toHaveLength(1);
+      });
+
+      it('passes over them at a later try, once a push came between', async () => {
+        let head = FAILING;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        head = NEWER;
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+      });
+
+      it('hears them when GitHub does not say what the latest commit is', async () => {
+        const { service, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => {
+            throw new UpstreamError(
+              'GitHub would not return the branch',
+              '502',
+            );
+          },
+        });
+
+        expect(
+          firstOf(await service.activityIn(DELIVERY))?.failedChecks,
+        ).toHaveLength(1);
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('hears them when the branch is gone', async () => {
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => null,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      });
+
+      it.each([
+        ['commit', ranOn(null)],
+        ['branch', ranOn(FAILING, null)],
+      ])(
+        'hears them, and asks nothing, when no %s is named',
+        async (_, read) => {
+          const { service, checkRuns } = hooks(read, {
+            branchHead: async () => NEWER,
+          });
+
+          expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+          expect(checkRuns.branchHead).not.toHaveBeenCalled();
+        },
+      );
+    });
 
     it('asks GitHub which checks of the suite failed, at which step, and how their logs end', async () => {
       const { service, checkRuns } = hooks({
@@ -442,6 +559,7 @@ describe('GitHubWebhooks', () => {
                 repository: 'acme/api',
                 base: null,
                 head: null,
+                conclusion: 'failure',
                 completedAt: null,
               },
             },
@@ -646,6 +764,44 @@ describe('GitHubWebhooks', () => {
 
         expect(read?.activity).toBe('checks-failed');
         expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['runs one that timed out before any step again', 0, false],
+        ['hands one that timed out in a step to the line', 3, true],
+      ])('%s', async (_what, steps, told) => {
+        const { service, sync } = hooks(
+          {
+            installation: '158876513',
+            events: [
+              {
+                ...FAILED,
+                activity: {
+                  ...FAILED.activity,
+                  checkSuite: FAILED.activity.checkSuite && {
+                    ...FAILED.activity.checkSuite,
+                    conclusion: 'timed_out',
+                  },
+                },
+              },
+              { ...COMPLETED, suite: { ...suite, conclusion: 'timed_out' } },
+            ],
+          },
+          {
+            failedInSuite: async () => [
+              {
+                ...NEVER_STARTED('check', 8),
+                conclusion: 'timed_out',
+                start: { kind: 'ran', steps },
+              },
+            ],
+          },
+        );
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(told ? 1 : 0);
+        expect(sync.rerunAfterInfrastructureFailure).toHaveBeenCalledTimes(
+          told ? 0 : 1,
+        );
       });
 
       it('hands the failure to the line when it could not read how a check began', async () => {
