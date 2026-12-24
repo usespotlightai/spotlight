@@ -24,6 +24,7 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -44,18 +45,23 @@ import { RunWorks } from '@work/application/services/run-works.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { trailsFor } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import type { TaskResponseDto } from '@work/presentation/http/dto/task.response.dto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
 import { mapOf, projectStations } from './support/stations';
@@ -162,6 +168,7 @@ const happens = async (
   summary: string,
   message: string | null = null,
   spotlightAuthored = false,
+  close: Pick<Happened, 'closedPullRequest' | 'closedUnmerged'> = {},
 ) => {
   const happened: Happened = {
     happening,
@@ -172,6 +179,7 @@ const happens = async (
     message: message === null ? null : { body: message, spotlightAuthored },
     ourOwn: false,
     opens: null,
+    ...close,
   };
 
   await app
@@ -624,6 +632,154 @@ describe('a deferred move and what ends the run (e2e)', () => {
     expect(moved.currentRunId).not.toBeNull();
     expect(moved.currentRunId).not.toEqual(runId);
     await eventually(async () => (await runOf(runId)).hasEnded);
+  });
+});
+
+describe('a pull request closed without a merge while a run works on the task (e2e)', () => {
+  const FIRST = PullRequestUrl.of('https://github.com/acme/widgets/pull/70');
+  const SECOND = PullRequestUrl.of('https://github.com/acme/widgets/pull/71');
+  const AT_BACKLOG = 'Backlog';
+
+  const saved = async (id: TaskId, change: (task: Task) => Task) =>
+    tasks.save(change(await found(id)));
+
+  const opened = (task: Task, runId: RunId, url: PullRequestUrl) =>
+    saved(task.id, (each) =>
+      each.recordPullRequest(runId, url, new Date(), line),
+    );
+
+  const closed = async (task: Task, url: PullRequestUrl) => {
+    await happens(
+      task,
+      'github.pull_request.closed-unmerged',
+      'The pull request was closed without being merged.',
+      null,
+      false,
+      { closedPullRequest: url.value, closedUnmerged: true },
+    );
+    await saved(task.id, (each) =>
+      each.pullRequestClosed(url, new Date(), { line, ranksAtHeldMove: [] }),
+    );
+  };
+
+  const closedInRun = async () => {
+    const { task, runId } = await workingAt('implementation');
+    await claimed(runId);
+    await opened(task, runId, FIRST);
+    await closed(task, FIRST);
+
+    return { task, runId };
+  };
+
+  // An agent that has not read of the close goes on with its run to read it first.
+  const read = async (task: Task, runId: RunId) => {
+    const { notes } = await found(task.id);
+
+    await app
+      .get(CommandBus)
+      .execute(
+        new AckMessagesCommand(
+          runId.value,
+          RUNNER.value,
+          present(notes[notes.length - 1]).position.value,
+        ),
+      );
+  };
+
+  const waitingIn = async (task: Task) =>
+    (await trailOf(task.id)).flatMap((each) => each.deferredTo ?? []);
+
+  it('moves the task to Backlog once the run puts it to a person, and says so before', async () => {
+    const { task, runId } = await closedInRun();
+    expect(await waitingIn(task)).toEqual([AT_BACKLOG]);
+
+    await endedPassingTo(runId, 'review');
+
+    await atStation(task, 'backlog');
+  });
+
+  it('keeps the task with its person once the run opened another pull request', async () => {
+    const { task, runId } = await closedInRun();
+    await opened(task, runId, SECOND);
+    expect(await waitingIn(task)).toEqual([]);
+    await read(task, runId);
+
+    await endedPassingTo(runId, 'review');
+
+    const asked = await eventually(async () => {
+      const each = await found(task.id);
+
+      return each.awaitingReview && each;
+    });
+    expect(asked.stationId).toEqual(stationKeyed('implementation').id);
+  });
+
+  it('keeps the task there when the same pull request is open again as a hook fails its run', async () => {
+    const { task } = await closedInRun();
+    await saved(task.id, (each) => each.pullRequestReopened(FIRST, new Date()));
+    expect(await waitingIn(task)).toEqual([]);
+
+    await app.get<TaskNotesFromHooksPort>(TASK_NOTES_FROM_HOOKS).failed({
+      taskId: task.id.value,
+      stationKey: 'implementation',
+      hook: 'core/notify',
+      code: 'rejected',
+      reason: 'The hook rejected the run.',
+      receivedAs: randomUUID(),
+    });
+
+    const failed = await found(task.id);
+    expect(failed.stationId).toEqual(stationKeyed('implementation').id);
+    expect(failed.awaitingReview).toBe(true);
+  });
+
+  it('says on the board where a held task goes only while no pull request is open', async () => {
+    const { task } = await closedInRun();
+    await saved(task.id, (each) =>
+      each.heldOnMessage(
+        null,
+        {
+          id: HoldId.of(randomUUID()),
+          members: TeamMembers.of([team.owner]),
+          line,
+          currentRunStarted: true,
+          at: new Date(),
+        },
+        {
+          line,
+          body: TaskNoteBody.of('Let me take this.'),
+          at: new Date(),
+          voice: Voice.person(team.owner),
+        },
+        each.stationId,
+        {
+          person: team.owner,
+          team: TeamStanding.of({
+            seesTeam: true,
+            actsOnTeam: true,
+            memberOfTeam: true,
+          }),
+        },
+      ),
+    );
+    const goesTo = async () => {
+      const listed = bodyOf<{ items: TaskResponseDto[] }>(
+        await served(app)
+          .get(`/api/teams/${team.teamId.value}/tasks`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+
+      return present(listed.items.find((each) => each.id === task.id.value))
+        .hold?.heldMoveTo;
+    };
+    expect(await goesTo()).toBe(stationKeyed('backlog').id.value);
+
+    await saved(task.id, (each) =>
+      each.pullRequestReopened(FIRST, new Date(Date.now() + 1_000)),
+    );
+
+    expect(await goesTo()).toBeNull();
   });
 });
 

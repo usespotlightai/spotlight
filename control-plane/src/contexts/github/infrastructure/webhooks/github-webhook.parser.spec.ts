@@ -789,6 +789,72 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ ignoredAsBot: true });
     });
 
+    it.each(['failure', 'timed_out', 'startup_failure'])(
+      'reads a check suite that ended in %s as failed, and says how it ended',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            repository: { full_name: 'acme/api' },
+            check_suite: {
+              id: 42,
+              conclusion,
+              head_branch: 'spotlight/task_1',
+            },
+          }),
+        ).toMatchObject({
+          activity: 'checks-failed',
+          checkSuite: { id: 42, conclusion },
+        });
+      },
+    );
+
+    it.each(['action_required', 'cancelled', 'stale', 'neutral', 'skipped'])(
+      'says nothing of a check suite that ended in %s, which no change to the code helps',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            check_suite: { conclusion, head_branch: 'spotlight/task_1' },
+          }),
+        ).toBeNull();
+      },
+    );
+
+    it.each([
+      ['merged', true],
+      ['closed-unmerged', false],
+    ])(
+      'hears a pull request that a bot %s, since a close happens once and answers nobody',
+      (kind, merged) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({ merged }),
+            sender: { type: 'Bot' },
+          }),
+        ).toMatchObject({
+          activity: kind,
+          ignoredAsBot: false,
+          sentByBot: true,
+        });
+      },
+    );
+
+    it('still ignores a review in which a bot requests changes', () => {
+      expect(
+        activity('pull_request_review', {
+          action: 'submitted',
+          pull_request: pull(),
+          review: {
+            state: 'changes_requested',
+            body: 'Handle the empty list.',
+            user: { type: 'Bot' },
+          },
+        }),
+      ).toMatchObject({ activity: 'changes-requested', ignoredAsBot: true });
+    });
+
     it('says nothing of an event it was not told to read', () => {
       expect(activity('push', { pull_request: pull() })).toBeNull();
       expect(parser.parse(delivered(undefined, {})).events).toEqual([]);
