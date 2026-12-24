@@ -295,6 +295,7 @@ describe('GitHubWebhooks', () => {
               repository: 'acme/api',
               base: null,
               head,
+              conclusion: 'failure',
               completedAt: null,
             },
           },
@@ -353,6 +354,7 @@ describe('GitHubWebhooks', () => {
           repository: 'acme/api',
           base: 'main',
           head: null,
+          conclusion: 'failure',
           completedAt: null,
         },
       },
@@ -439,6 +441,7 @@ describe('GitHubWebhooks', () => {
                 repository: 'acme/api',
                 base: null,
                 head: null,
+                conclusion: 'failure',
                 completedAt: null,
               },
             },
@@ -643,6 +646,44 @@ describe('GitHubWebhooks', () => {
 
         expect(read?.activity).toBe('checks-failed');
         expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['runs one that timed out before any step again', 0, false],
+        ['hands one that timed out in a step to the line', 3, true],
+      ])('%s', async (_what, steps, told) => {
+        const { service, sync } = hooks(
+          {
+            installation: '158876513',
+            events: [
+              {
+                ...FAILED,
+                activity: {
+                  ...FAILED.activity,
+                  checkSuite: FAILED.activity.checkSuite && {
+                    ...FAILED.activity.checkSuite,
+                    conclusion: 'timed_out',
+                  },
+                },
+              },
+              { ...COMPLETED, suite: { ...suite, conclusion: 'timed_out' } },
+            ],
+          },
+          {
+            failedInSuite: async () => [
+              {
+                ...NEVER_STARTED('check', 8),
+                conclusion: 'timed_out',
+                start: { kind: 'ran', steps },
+              },
+            ],
+          },
+        );
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(told ? 1 : 0);
+        expect(sync.rerunAfterInfrastructureFailure).toHaveBeenCalledTimes(
+          told ? 0 : 1,
+        );
       });
 
       it('hands the failure to the line when it could not read how a check began', async () => {

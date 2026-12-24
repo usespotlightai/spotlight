@@ -27,7 +27,13 @@ const message = (
   checks: readonly FailedCheck[],
   over: Partial<Omit<FailedChecks, 'checks'>> = {},
 ): string | null =>
-  failedChecksMessage({ checks, base: 'main', baseChecks: null, ...over });
+  failedChecksMessage({
+    checks,
+    startupFailed: false,
+    base: 'main',
+    baseChecks: null,
+    ...over,
+  });
 
 const details = (body: string | null): string =>
   (body ?? '').split('\n\n').slice(0, -1).join('\n\n');
@@ -43,6 +49,18 @@ const red = (over: Partial<BaseChecks> = {}): BaseChecks => ({
 describe('failedChecksMessage', () => {
   it('says nothing when no check is named', () => {
     expect(message([])).toBeNull();
+  });
+
+  it('sends the agent to the workflow file when GitHub could not start the workflow, whether it lists a check or not', () => {
+    const notStarted =
+      'GitHub could not start the workflow. Check whether this change broke its workflow file, and fix it if so. If it did not, say so and ask a person to look at the workflow run on GitHub.';
+
+    expect(message([], { startupFailed: true })).toBe(notStarted);
+    expect(
+      message([check({ cause: 'infrastructure' })], { startupFailed: true }),
+    ).toBe(
+      `Failed: web.\n\nGitHub stopped these checks before any step ran.\n\n${notStarted}\n\n${OUTSIDE_THE_CHANGE}`,
+    );
   });
 
   it('names only the checks when it knows nothing more', () => {

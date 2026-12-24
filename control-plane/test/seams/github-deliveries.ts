@@ -271,6 +271,9 @@ export const suiteEvent = (
   },
 });
 
+// GitHub lists no check of this suite, whose workflow it could not start.
+export const NEVER_STARTED = 4;
+
 export interface Webhook {
   readonly event: string;
   readonly payload: object;
@@ -323,6 +326,7 @@ const SAYS = {
   'changes requested': /Changes were requested on the pull request\./,
   'checks failed':
     /Failed: api \/ test\.|The checks failed on the pull request\./,
+  'workflow not started': /GitHub could not start the workflow\./,
   merged: /The pull request was merged\./,
   closed: /The pull request was closed without being merged\./,
   labelled: /Somebody labelled the pull request for Spotlight\./,
@@ -335,6 +339,7 @@ export type Told = keyof typeof SAYS | 'something else';
 
 const KINDS_TOLD: readonly (keyof typeof SAYS)[] = [
   'changes requested',
+  'workflow not started',
   'checks failed',
   'merged',
   'closed',
@@ -546,10 +551,12 @@ export class SpotlightHearing {
       }),
       QUIET,
       partial<GitHub[5]>({
-        failedInSuite: () =>
+        failedInSuite: (_at, _repository, suite) =>
           this.says === 'nothing'
             ? Promise.reject(new Error('GitHub did not answer.'))
-            : Promise.resolve([failedCheck(LOG[this.says])]),
+            : Promise.resolve(
+                suite === NEVER_STARTED ? [] : [failedCheck(LOG[this.says])],
+              ),
         branchState: () =>
           answering({
             commit: 'def4567',

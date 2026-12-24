@@ -1,4 +1,7 @@
-import type { PullRequestActivityKind } from '@github/domain/services/pull-request-activity-policy';
+import {
+  failedSuiteConclusionOf,
+  type PullRequestActivityKind,
+} from '@github/domain/services/pull-request-activity-policy';
 
 export interface ReportedGitHubActivity {
   readonly event: string | null;
@@ -50,7 +53,9 @@ export const pullRequestActivityOf = (
   }
 
   if (event === 'check_suite' && action === 'completed') {
-    return reported.checkConclusion === 'failure' ? 'checks-failed' : null;
+    return failedSuiteConclusionOf(reported.checkConclusion)
+      ? 'checks-failed'
+      : null;
   }
 
   return null;

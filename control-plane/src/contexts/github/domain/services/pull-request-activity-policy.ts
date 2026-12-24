@@ -21,6 +21,20 @@ export const ignoredAsBot = (
   sentByBot: boolean,
 ): boolean => sentByBot && !FROM_ANY_SENDER.includes(activity);
 
+// How a check suite ends when its checks failed. One that ends in action_required waits for a person, so no change to the code helps it.
+const FAILED_SUITE_CONCLUSIONS = [
+  'failure',
+  'timed_out',
+  'startup_failure',
+] as const;
+
+export type FailedSuiteConclusion = (typeof FAILED_SUITE_CONCLUSIONS)[number];
+
+export const failedSuiteConclusionOf = (
+  conclusion: string | null,
+): FailedSuiteConclusion | null =>
+  FAILED_SUITE_CONCLUSIONS.find((each) => each === conclusion) ?? null;
+
 const LABELLED_WITH_OPENING_MS = 60_000;
 
 // GitHub reports a label set as a pull request opens twice: in the opening, and as a labelling of its own just after it.

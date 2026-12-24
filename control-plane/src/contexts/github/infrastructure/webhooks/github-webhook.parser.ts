@@ -17,6 +17,7 @@ import type {
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import {
+  failedSuiteConclusionOf,
   ignoredAsBot,
   labelledWithOpening,
 } from '@github/domain/services/pull-request-activity-policy';
@@ -293,6 +294,9 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
         repository,
         base: nonEmpty(base) ? base : null,
         head: commit(payload.check_suite?.head_sha),
+        conclusion: failedSuiteConclusionOf(
+          text(payload.check_suite?.conclusion),
+        ),
         completedAt: suiteCompletedAt(payload),
       }
     : null;

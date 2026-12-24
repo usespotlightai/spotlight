@@ -24,6 +24,8 @@ const COMMIT_SHOWN = 7;
 
 export interface FailedChecks {
   readonly checks: readonly FailedCheck[];
+  // Whether GitHub could not start the workflow at all, so that it may list no check.
+  readonly startupFailed: boolean;
   // The branch the pull request merges into, when GitHub named it.
   readonly base: string | null;
   readonly baseChecks: BaseChecks | null;
@@ -161,6 +163,10 @@ const UNREAD = 'Spotlight could not read the logs of these checks.';
 
 const STOPPED = 'GitHub stopped these checks before any step ran.';
 
+// GitHub does not say why, and names causes outside the repository's files too.
+const NOT_STARTED =
+  'GitHub could not start the workflow. Check whether this change broke its workflow file, and fix it if so. If it did not, say so and ask a person to look at the workflow run on GitHub.';
+
 const OUTSIDE_THE_CHANGE =
   'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.';
 
@@ -182,11 +188,12 @@ const withinBudget = (details: readonly string[]): string[] => {
 
 export const failedChecksMessage = ({
   checks,
+  startupFailed,
   base,
   baseChecks,
 }: FailedChecks): string | null => {
   if (checks.length === 0) {
-    return null;
+    return startupFailed ? NOT_STARTED : null;
   }
 
   const ran = ranOn(checks);
@@ -202,6 +209,7 @@ export const failedChecksMessage = ({
       : details.length === 0
         ? UNREAD
         : null,
+    startupFailed ? NOT_STARTED : null,
     baseChecks ? baseStateOf(baseChecks) : null,
     ran === 'head' ? OUTSIDE_THE_CHANGE : mergeInstruction(base, ran),
   ]

@@ -269,6 +269,7 @@ describe('GitHubWebhookProvider', () => {
         repository: 'acme/api',
         base: 'main',
         head: null,
+        conclusion: 'failure',
         completedAt: new Date(completedAt),
       },
       failedChecks: [
@@ -300,6 +301,25 @@ describe('GitHubWebhookProvider', () => {
     expect(
       await occurrencesOf(failing('2026-11-30T23:10:00Z', 'one')),
     ).not.toEqual(first);
+  });
+
+  it('says that GitHub could not start the workflow when it lists no check of the suite', async () => {
+    const happened = await readOne({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'startup_failure',
+        completedAt: null,
+      },
+    });
+
+    expect(happened.message?.body).toContain(
+      'GitHub could not start the workflow.',
+    );
   });
 
   it('raises a close without a merge whose webhook never came', () => {
@@ -367,6 +387,7 @@ describe('GitHubWebhookProvider', () => {
             repository: 'acme/api',
             base: 'main',
             head: null,
+            conclusion: 'failure',
             completedAt: null,
           },
           failedChecks: [

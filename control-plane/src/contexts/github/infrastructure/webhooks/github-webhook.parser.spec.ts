@@ -756,6 +756,38 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ ignoredAsBot: true });
     });
 
+    it.each(['failure', 'timed_out', 'startup_failure'])(
+      'reads a check suite that ended in %s as failed, and says how it ended',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            repository: { full_name: 'acme/api' },
+            check_suite: {
+              id: 42,
+              conclusion,
+              head_branch: 'spotlight/task_1',
+            },
+          }),
+        ).toMatchObject({
+          activity: 'checks-failed',
+          checkSuite: { id: 42, conclusion },
+        });
+      },
+    );
+
+    it.each(['action_required', 'cancelled', 'stale', 'neutral', 'skipped'])(
+      'says nothing of a check suite that ended in %s, which no change to the code helps',
+      (conclusion) => {
+        expect(
+          activity('check_suite', {
+            action: 'completed',
+            check_suite: { conclusion, head_branch: 'spotlight/task_1' },
+          }),
+        ).toBeNull();
+      },
+    );
+
     it.each([
       ['merged', true],
       ['closed-unmerged', false],
