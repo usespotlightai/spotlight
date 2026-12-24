@@ -406,6 +406,7 @@ const services: Provider[] = [
     inject: [
       REVIEWS,
       MEMORY_PROPOSAL_SETS,
+      MEMORY_SETS,
       MEMORY_RETIREMENTS,
       TRANSACTION,
       CLOCK,
@@ -413,10 +414,19 @@ const services: Provider[] = [
     useFactory: (
       reviews: ReviewsPort,
       sets: MemoryProposalSetRepository,
+      memorySets: MemorySetRepository,
       retirements: MemoryRetirementRepository,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new MemoryReactions(reviews, sets, retirements, transaction, clock),
+    ) =>
+      new MemoryReactions(
+        reviews,
+        sets,
+        memorySets,
+        retirements,
+        transaction,
+        clock,
+      ),
   },
   {
     provide: RecordMemoryUses,

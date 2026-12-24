@@ -1,6 +1,6 @@
 {
-  "id": "b03ae9d1-015d-47b2-b6a4-2f833d198f7e",
-  "prevId": "b9379edb-ae96-4092-988a-add1e143b704",
+  "id": "3f8403e5-c172-47d5-96bb-b6313537bad2",
+  "prevId": "56f9bfed-17df-420a-b58a-d82ee4575fa4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12576,6 +12576,67 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.repository_refusals": {
+      "name": "repository_refusals",
+      "schema": "",
+      "columns": {
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repositories": {
+          "name": "repositories",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "repository_refusals_workspace_idx": {
+          "name": "repository_refusals_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.review_to_reread": {
       "name": "review_to_reread",
       "schema": "",
@@ -13210,6 +13271,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "written_folder": {
+          "name": "written_folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied": {
+          "name": "applied",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "settled_at": {
           "name": "settled_at",
           "type": "timestamp (3) with time zone",
@@ -13306,6 +13380,44 @@
           "method": "btree",
           "with": {}
         },
+        "memory_proposal_written_set_idx": {
+          "name": "memory_proposal_written_set_idx",
+          "columns": [
+            {
+              "expression": "written_set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_proposal\".\"state\" in ('opened', 'merged') and not \"memory_proposal\".\"applied\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_written_folder_idx": {
+          "name": "memory_proposal_written_folder_idx",
+          "columns": [
+            {
+              "expression": "lower(\"pull_request_repository\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "written_folder",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_proposal\".\"state\" in ('opened', 'merged') and not \"memory_proposal\".\"applied\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "memory_proposal_unwritable_idx": {
           "name": "memory_proposal_unwritable_idx",
           "columns": [
@@ -13353,6 +13465,10 @@
         "memory_proposal_written_whole": {
           "name": "memory_proposal_written_whole",
           "value": "(\"memory_proposal\".\"written_set_id\" is null) = (\"memory_proposal\".\"written_name\" is null) and (\"memory_proposal\".\"written_set_id\" is null) = (\"memory_proposal\".\"pull_request_url\" is null) and (\"memory_proposal\".\"pull_request_url\" is null) = (\"memory_proposal\".\"pull_request_repository\" is null)"
+        },
+        "memory_proposal_applied_only_merged": {
+          "name": "memory_proposal_applied_only_merged",
+          "value": "not \"memory_proposal\".\"applied\" or \"memory_proposal\".\"state\" = 'merged'"
         },
         "memory_proposal_opened_has_pull_request": {
           "name": "memory_proposal_opened_has_pull_request",
@@ -14164,7 +14280,35 @@
           "default": 1
         }
       },
-      "indexes": {},
+      "indexes": {
+        "memory_set_source_idx": {
+          "name": "memory_set_source_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"source_repository\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "source_path",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {

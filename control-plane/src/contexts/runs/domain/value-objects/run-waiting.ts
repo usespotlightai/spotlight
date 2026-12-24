@@ -40,7 +40,7 @@ export const isProvisionableAt = (
   (withEgress || !run.injectsSecrets) &&
   run.provisioning.isDue(now);
 
-// Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
+// Why Spotlight provisions no runner for a queued run: the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
 export const WAIT_REASONS = [
   'hosts-pull',
   'hosts-offline',
@@ -156,11 +156,13 @@ interface WaitFacts {
   readonly state: RunState;
   readonly queuedAt: Date;
   readonly reserved: boolean;
+  readonly provisioning: Provisioning;
 }
 
-// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it, and a wait from an earlier queueing of the run no longer holds.
+// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it. A wait from an earlier queueing of the run no longer holds. Neither does one while a failed provision backs off: Spotlight reserved a runner for it since, and Spotlight notes no wait until it tries again.
 export const currentWait = (
   run: WaitFacts,
+  now: Date,
   wait: QueuedRunWait | null,
   held: HarnessHoldWait | null = null,
 ): RunWait | null => {
@@ -181,6 +183,7 @@ export const currentWait = (
 
   return wait &&
     !run.reserved &&
+    run.provisioning.isDue(now) &&
     wait.queuedAt.getTime() === run.queuedAt.getTime()
     ? {
         reason: wait.reason,

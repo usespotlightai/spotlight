@@ -9,8 +9,10 @@ import { newestOfEachTask } from '@replays/domain/services/balancing-picks';
 import { originalOutcomeOf } from '@replays/domain/services/composition';
 import {
   type Originals,
+  type RefreshChanges,
   oldestOfCommonest,
   refreshOf,
+  type StationRuns,
 } from '@replays/domain/services/replay-set-refresh';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -59,8 +61,8 @@ const givable = <T extends { readonly addedAt: Date; readonly endedAt: Date }>(
 interface PatternRefresh {
   readonly set: ReplaySet;
   // The plain refresh's changes, and the runs it picked from.
-  readonly changes: ReplaySetChanges;
-  readonly recent: readonly Replayable[];
+  readonly changes: RefreshChanges;
+  readonly runs: StationRuns;
   readonly newestFirst: readonly Replayable[];
   readonly tasks: readonly TaskId[];
   readonly taskCaused: ReadonlySet<string>;
@@ -113,8 +115,9 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     const next = set.refresh(taking, input.at, SetUsers.none());
     const again = refreshOf(
       next,
-      input.recent,
-      originals,
+      input.runs,
+      // Every pin was made readable by this refresh.
+      { ...originals, unresolved: new Set() },
       input.at,
       input.taskCaused,
     );
@@ -158,7 +161,10 @@ const withPicks = (
   while (room < picks.length) {
     const unwanted = lastIndexOf(
       add,
-      (each) => each.taskId === null || !wanted.has(each.taskId.value),
+      // One the refresh only pins again is a run the set holds.
+      (each) =>
+        !changes.repinned.some((run) => run.equals(each.runId)) &&
+        (each.taskId === null || !wanted.has(each.taskId.value)),
     );
 
     if (unwanted >= 0) {

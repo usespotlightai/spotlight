@@ -131,14 +131,22 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
-type HostImages = Pick<HostOfferAtWork, 'unstartable' | 'defaultImages'>;
+type HostImages = Pick<
+  HostOfferAtWork,
+  'unstartable' | 'startable' | 'defaultImages'
+>;
 
 const READY: HostImages = {
   unstartable: [],
+  startable: [],
   defaultImages: [{ state: 'ready' }],
 };
 
-const NONE_ONLINE: HostImages = { unstartable: [], defaultImages: [] };
+const NONE_ONLINE: HostImages = {
+  unstartable: [],
+  startable: [],
+  defaultImages: [],
+};
 
 const hostsServing = (
   labels: string[] = [],
@@ -201,7 +209,6 @@ const provisioning = (
       page: {
         readonly after: ClaimCursor | null;
         readonly max: number;
-        readonly withSecrets: boolean;
         readonly avoiding: readonly WorkingCopyKey[];
       },
     ) => {
@@ -214,7 +221,7 @@ const provisioning = (
             (each) =>
               order.indexOf(each.id.value) >= from &&
               each.workspaceId.equals(workspaceId) &&
-              each.provisionableAt(at, page.withSecrets),
+              each.provisionableAt(at, true),
           )
           .slice(0, page.max)
           .map(awaitingOf),
@@ -954,18 +961,13 @@ describe('ProvisionWork', () => {
   });
 
   it('hands a run with injected secrets only to a pool that names an egress', async () => {
-    const { provisioner, provision, run, awaitingProvision } = provisioning(
+    const { provisioner, provision, run } = provisioning(
       [waiting('run_1', [], 'ws_1', null, ['LINEAR_API_KEY'])],
       [aPool('burst'), aPool('shared', [], true)],
     );
 
     await provisioner.due();
 
-    expect(awaitingProvision).toHaveBeenCalledWith(
-      WorkspaceId.of('ws_1'),
-      NOON,
-      expect.objectContaining({ withSecrets: true }),
-    );
     expect(provision).toHaveBeenCalledTimes(1);
     expect(provision).toHaveBeenCalledWith(
       expect.objectContaining({ poolId: 'pool_shared' }),
@@ -974,20 +976,20 @@ describe('ProvisionWork', () => {
     expect(run('run_1').reservation?.pool.value).toBe('pool_shared');
   });
 
-  it('leaves alone a run with injected secrets where no pool names an egress', async () => {
-    const { provisioner, provision, awaitingProvision } = provisioning(
+  it('leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches', async () => {
+    const { provisioner, provision, waits } = provisioning(
       [waiting('run_1', [], 'ws_1', null, ['LINEAR_API_KEY'])],
       [aPool('burst')],
     );
 
     await provisioner.due();
 
-    expect(awaitingProvision).toHaveBeenCalledWith(
-      WorkspaceId.of('ws_1'),
-      NOON,
-      expect.objectContaining({ withSecrets: false }),
-    );
     expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      ),
+    ).toEqual(['no-pool-matches']);
   });
 
   it('leaves alone a run no pool that provisions could take', async () => {
@@ -1178,6 +1180,7 @@ describe('ProvisionWork', () => {
           { hosts: [], since: null },
           {
             unstartable: [local],
+            startable: [],
             defaultImages: [{ state: 'unstartable', image: local }],
           },
         ),
@@ -1206,6 +1209,7 @@ describe('ProvisionWork', () => {
       [
         hostsServing(['on-premises'], null, {
           unstartable: [],
+          startable: [],
           defaultImages: [{ state: 'missing' }],
         }),
       ],

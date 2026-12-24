@@ -6,6 +6,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { LessonRepository } from '@maintenance/domain/repositories/lesson.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -58,6 +59,7 @@ describe('erasing the maintenance of a deleted line', () => {
       }),
       partial<TaskGroupingRepository>({ ofLine: async () => [] }),
       partial<GroupingSpendRepository>({}),
+      partial<RepositoryRefusalsRepository>({}),
       partial<RunDigestRepository>({}),
       partial<LessonRepository>({}),
       { now: () => NOW, sleep: async () => {} },
@@ -92,6 +94,7 @@ describe('erasing the maintenance of a deleted task', () => {
       }),
       partial<TaskGroupingRepository>({ ofTask: async () => null }),
       partial<GroupingSpendRepository>({}),
+      partial<RepositoryRefusalsRepository>({}),
       partial<RunDigestRepository>({ ofTask: async () => [] }),
       partial<LessonRepository>({}),
       { now: () => NOW, sleep: async () => {} },

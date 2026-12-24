@@ -527,6 +527,7 @@ const notice = (over: Partial<InboxNotice> = {}): InboxNotice => ({
   resolved: false,
   section: 'open',
   resolvable: true,
+  ongoing: false,
   reopenable: false,
   ...over,
 });
