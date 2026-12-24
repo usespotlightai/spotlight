@@ -3684,7 +3684,7 @@ export type NoteResponseDto = {
   /**
    * What it shows, which is not what it did
    */
-  form: 'words' | 'setup' | 'resolved' | 'approval' | 'decision' | 'failure' | 'connection' | 'held' | 'resumed';
+  form: 'words' | 'setup' | 'resolved' | 'approval' | 'decision' | 'failure' | 'connection' | 'held' | 'resumed' | 'reported';
   /**
    * Who wrote it: the station, a person, or the world outside it
    */
