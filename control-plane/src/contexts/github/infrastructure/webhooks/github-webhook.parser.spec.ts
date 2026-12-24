@@ -124,6 +124,28 @@ describe('GitHubWebhookParser', () => {
       });
     });
 
+    it.each([
+      ['the repository', { id: 1 }, 'spotlight/task_1'],
+      ['a fork', { id: 2 }, null],
+      ['a fork that is gone', null, null],
+    ])(
+      'reads the branch of a pull request from %s, so a fork is not taken for the task that owns the name',
+      (_from, repo, branch) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({
+              head: { ref: 'spotlight/task_1', repo },
+              base: { ref: 'main', repo: { id: 1, full_name: 'acme/api' } },
+            }),
+          }),
+        ).toMatchObject({
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          branch,
+        });
+      },
+    );
+
     it('carries no label on activity other than labelling', () => {
       expect(
         activity('pull_request', {

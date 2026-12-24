@@ -20,6 +20,7 @@ import {
   ignoredAsBot,
   labelledWithOpening,
 } from '@github/domain/services/pull-request-activity-policy';
+import { repositoryBranchOf } from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
@@ -112,11 +113,15 @@ interface Pull extends DetailsPayload {
   readonly additions?: unknown;
   readonly deletions?: unknown;
   readonly changed_files?: unknown;
-  readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
+  readonly head?: {
+    readonly ref?: unknown;
+    readonly sha?: unknown;
+    readonly repo?: { readonly id?: unknown } | null;
+  };
   readonly base?: {
     readonly ref?: unknown;
     readonly sha?: unknown;
-    readonly repo?: { readonly full_name?: unknown };
+    readonly repo?: { readonly id?: unknown; readonly full_name?: unknown };
   };
   readonly labels?: readonly { readonly name?: unknown }[];
 }
@@ -212,6 +217,15 @@ const reviewCommentOf = (
         id: text(comment.node_id),
       }
     : null;
+
+const branchOf = (pull: Pull | undefined): string | null =>
+  repositoryBranchOf(
+    {
+      ref: text(pull?.head?.ref),
+      repository: pull?.head?.repo && at(pull.head.repo.id),
+    },
+    at(pull?.base?.repo?.id),
+  );
 
 const mergedIn = (payload: Payload): boolean =>
   payload.pull_request?.merged === true ||
@@ -343,8 +357,7 @@ const pullRequestActivity = (
   const read: PullRequestActivity = {
     activity,
     branch:
-      text(payload.pull_request?.head?.ref) ??
-      text(payload.check_suite?.head_branch),
+      branchOf(payload.pull_request) ?? text(payload.check_suite?.head_branch),
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
@@ -451,7 +464,7 @@ const snapshotIn = (
       body: text(pull.body),
       author: text(pull.user?.login),
       authorIsBot: pull.user?.type === 'Bot',
-      branch: text(pull.head?.ref),
+      branch: branchOf(pull),
       base: text(pull.base?.ref),
       size: sizeOf(pull),
       openedAt,
