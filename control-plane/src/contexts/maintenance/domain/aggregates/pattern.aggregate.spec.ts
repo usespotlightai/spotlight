@@ -871,6 +871,38 @@ describe('a pattern from corrections', () => {
     expect(filed.followed([closed, closed], NOW).state).toBe('dismissed');
   });
 
+  it('counts its fix from the last merge of its task, however late Spotlight follows it', () => {
+    const followed = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed(
+        [
+          { merged: true, closed: true, mergedAt: at(3) },
+          { merged: true, closed: true, mergedAt: at(2) },
+          { merged: false, closed: true, mergedAt: null },
+        ],
+        at(20),
+        ['delivery.tf'],
+      );
+
+    expect(followed.fixingSince).toEqual(at(3));
+    expect(followed.configFix?.mergedAt).toEqual(at(3));
+  });
+
+  it('opens again on a correction made after its fix merged, though Spotlight followed the merge only later', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const followed = (corrected: Date) =>
+      filed
+        .joined(member('task_9', corrected), true)
+        .followed([{ merged: true, closed: true, mergedAt: at(3) }], at(20));
+    const again = followed(at(5));
+
+    expect([again.state, again.surfacedAt]).toEqual(['surfaced', at(5)]);
+    expect(again.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened' }),
+    );
+    expect(followed(at(3)).state).toBe('fixing');
+  });
+
   it('watches a fix made without a pull request once its task completed, and frees its slot', () => {
     const filed = surfaced().filed(TASK_ROUTE, NOW);
     const fixing = filed.taskCompleted([], at(1), null);
@@ -1728,6 +1760,32 @@ describe('a pattern from usage', () => {
       resolved.measured(findingOf({ from: at(1), to: at(2) }), at(2), true)
         .state,
     ).toBe('surfaced');
+  });
+
+  it('never opens again once resolved on runs from between the merge of its search’s change and the station taking it', () => {
+    const resolved = searched()
+      .configChangeMerged({
+        pullRequest: CONFIG_CHANGE,
+        files: null,
+        mergedAt: NOW,
+        basedOn: 'config_found',
+        fingerprint: 'config_new',
+        liveSince: at(3),
+      })
+      .changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 30, runs: 40 },
+        after: { count: 2, runs: 40 },
+        pValue: null,
+        at: at(5),
+      })
+      .settledBy({ kind: 'under' }, at(5));
+    const beforeLive = findingOf({ from: at(2), to: at(5) });
+    const sinceLive = findingOf({ from: at(4), to: at(5) });
+
+    expect(resolved.measured(beforeLive, at(6), true)).toBe(resolved);
+    expect(resolved.measured(sinceLive, at(6), true).state).toBe('surfaced');
   });
 
   it('comes back from a dismissal at twice its threshold on runs after it, or once the dismissal ends', () => {
@@ -3506,6 +3564,23 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ).toBe('surfaced');
   });
 
+  it('resolves only after 30 days without a correction, counting one its verdict left it fixing on', () => {
+    const helped = merged()
+      .stationConfigRead({ before: null, since: [] }, at(4))
+      .joined(member('task_3', at(20)), true)
+      .changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 30, runs: 40 },
+        after: { count: 1, runs: 40 },
+        pValue: null,
+        at: at(31),
+      });
+
+    expect(helped.quiet(at(49)).state).toBe('fixing');
+    expect(helped.quiet(at(50)).state).toBe('resolved');
+  });
+
   it('reopens on a worse verdict with the verdict’s own events, marked so lessons learn from the verdict alone (DOP-25)', () => {
     const recurred = merged().joined(member('task_3', at(4)), true);
     recurred.pullEvents();
@@ -4136,6 +4211,7 @@ describe('a station pattern whose run config changed from outside its searches (
 
     expect(watched.state).toBe('fixing');
     expect(watched.waitsOnOutsideChange).toBe(true);
+    expect(watched.keepsNoticeOpen).toBe(true);
     expect(watched.outsideFix).toEqual({ ...SCHEDULED, until: UNTIL });
     expect(watched.searchRefusal).toBeNull();
     expect(watched.searchesAutomatically(at(3))).toBe(false);

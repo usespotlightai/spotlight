@@ -20,6 +20,7 @@ import { DecisionId } from '@change-review/domain/value-objects/decision-id.vo';
 import { DecisionSetId } from '@change-review/domain/value-objects/decision-set-id.vo';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -75,6 +76,7 @@ export class RecordRunDecisionsHandler implements CommandHandlerPort<
     private readonly sets: DecisionSetRepository,
     private readonly transaction: TransactionPort,
     private readonly ids: IdGeneratorPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async execute(
@@ -120,7 +122,12 @@ export class RecordRunDecisionsHandler implements CommandHandlerPort<
   }
 
   private decisionOf(runId: RunId, input: DecisionInput): Decision {
-    return Decision.of(DecisionId.of(this.ids.generate()), runId, input);
+    return Decision.of(
+      DecisionId.of(this.ids.generate()),
+      runId,
+      input,
+      this.clock.now(),
+    );
   }
 
   private async deciding(

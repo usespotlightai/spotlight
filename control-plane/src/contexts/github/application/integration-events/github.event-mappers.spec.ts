@@ -41,6 +41,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           byBot: false,
           outside: false,
           writtenAt: new Date('2026-09-16T09:00:00Z'),
+          updatedAt: new Date('2026-09-16T09:30:00Z'),
           commitId: 'abc1234',
         }),
       ),
@@ -63,6 +64,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         byBot: false,
         outside: false,
         writtenAt: '2026-09-16T09:00:00.000Z',
+        updatedAt: '2026-09-16T09:30:00.000Z',
         commitId: 'abc1234',
       },
     ]);

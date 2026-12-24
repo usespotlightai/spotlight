@@ -1,4 +1,7 @@
-import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
+import {
+  type GitHubAction,
+  ReviewComment,
+} from '@change-review/domain/aggregates/review-comment.aggregate';
 import { InvalidFilePathError } from '@change-review/domain/exceptions/invalid-file-path.error';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
 import { NotYourReviewCommentError } from '@change-review/domain/exceptions/not-your-review-comment.error';
@@ -9,6 +12,7 @@ import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -173,6 +177,7 @@ describe('ReviewComment', () => {
     expect(posted.github?.id).toBe(42);
     expect(posted.body).toBe('Should this expire after a week?');
     expect(posted.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'review-comment.known-on-github' }),
       expect.objectContaining({
         kind: 'review-comment.edited',
         onGitHub: true,
@@ -195,6 +200,7 @@ describe('ReviewComment', () => {
     expect(posted.state).toBe('deleted');
     expect(posted.github?.id).toBe(42);
     expect(posted.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'review-comment.known-on-github' }),
       expect.objectContaining({
         kind: 'review-comment.deleted',
         onGitHub: true,
@@ -223,16 +229,19 @@ describe('ReviewComment', () => {
     );
   });
 
+  const told = (
+    body: string,
+    action: GitHubAction = 'created',
+    answers = false,
+  ) => ({ action, anchor: ANCHOR, body, answers });
+
   it('recognises its own posted copy even where it was edited on its way', () => {
     const edited = drafted()
       .submittedIn(ReviewId.of('review_1'))
       .edited('Something else entirely', ADA, NOW);
 
     expect(
-      edited.isOwnPostedCopy(
-        ANCHOR,
-        '**Ada** via Spotlight:\n\nShould this expire?',
-      ),
+      edited.isCopiedBy(told('**Ada** via Spotlight:\n\nShould this expire?')),
     ).toBe(true);
   });
 
@@ -240,14 +249,22 @@ describe('ReviewComment', () => {
     const submitted = drafted().submittedIn(ReviewId.of('review_1'));
 
     expect(
-      submitted.isOwnPostedCopy(
-        ANCHOR,
-        `**Ada** via Spotlight:\n\n${submitted.body}`,
-      ),
+      submitted.isCopiedBy(told(`**Ada** via Spotlight:\n\n${submitted.body}`)),
     ).toBe(true);
-    expect(submitted.isOwnPostedCopy(ANCHOR, 'Something else')).toBe(false);
-    expect(drafted().isOwnPostedCopy(ANCHOR, drafted().body)).toBe(false);
+    expect(submitted.isCopiedBy(told('Something else'))).toBe(false);
+    expect(drafted().isCopiedBy(told(drafted().body))).toBe(false);
   });
+
+  it.each(['edited', 'deleted'] as const)(
+    'recognises its own copy %s on GitHub by its place, whatever it says',
+    (action) => {
+      const submitted = drafted().submittedIn(ReviewId.of('review_1'));
+
+      expect(submitted.isCopiedBy(told('Reworded', action))).toBe(true);
+      expect(submitted.isCopiedBy(told('Reworded', action, true))).toBe(false);
+      expect(drafted().isCopiedBy(told('Reworded', action))).toBe(false);
+    },
+  );
 
   it('rejects a reply to a draft', () => {
     expect(() =>
@@ -538,5 +555,105 @@ describe('ReviewAnchor across lines', () => {
         startLine: 9,
       }),
     ).toThrow(InvalidReviewError);
+  });
+});
+
+describe('ReviewComment that GitHub tells of', () => {
+  const received = (
+    id: number,
+    over: {
+      answersOnGitHub?: number;
+      action?: GitHubAction;
+      task?: string;
+    } = {},
+  ) =>
+    ReviewComment.receive({
+      id: ReviewCommentId.of(`comment_${id}`),
+      workspaceId: WorkspaceId.of('workspace_1'),
+      taskId: TaskId.of(over.task ?? 'task_1'),
+      anchor: ANCHOR,
+      body: 'From GitHub',
+      author: ReviewAuthor.onGitHub('octocat'),
+      inReplyTo: null,
+      answersOnGitHub: over.answersOnGitHub ?? null,
+      github: { id, url: `https://github.com/c/${id}` },
+      at: new Date('2026-09-16T09:00:00Z'),
+      heardBy: { action: over.action ?? 'created', at: NOW },
+    });
+
+  it('starts as what it was first heard by', () => {
+    expect(received(7).editedAt).toBeNull();
+    expect(received(7, { action: 'edited' }).editedAt).toEqual(NOW);
+    expect(received(7, { action: 'deleted' }).state).toBe('deleted');
+  });
+
+  it('tells that it is known there, however it was first heard of', () => {
+    for (const action of ['created', 'edited', 'deleted'] as const) {
+      expect(received(7, { action }).pullEvents()).toEqual([
+        expect.objectContaining({ kind: 'review-comment.known-on-github' }),
+      ]);
+    }
+  });
+
+  it('joins the thread of the comment it answers, and no other', () => {
+    const answer = received(8, { answersOnGitHub: 7 });
+    const threaded = answer.threadedUnder(received(7));
+
+    expect(threaded.replyTo?.value).toBe('comment_7');
+    expect(threaded.answersOnGitHub).toBeNull();
+
+    for (const other of [
+      received(9),
+      received(7, { task: 'task_2' }),
+      threaded,
+    ]) {
+      expect(() => answer.threadedUnder(other)).toThrow(InvalidReviewError);
+    }
+    expect(() => received(7).threadedUnder(received(9))).toThrow(
+      InvalidReviewError,
+    );
+
+    const ofItself = received(7, { answersOnGitHub: 7 });
+
+    expect(() => ofItself.threadedUnder(ofItself)).toThrow(InvalidReviewError);
+  });
+
+  it('moves with the comment it answers, and with no other', () => {
+    const early = received(8, { answersOnGitHub: 7 });
+    const reply = early.replied({
+      id: ReviewCommentId.of('comment_2'),
+      body: 'Yes',
+      author: ReviewAuthor.person(BOB, AuthorName.of('Bob')),
+      now: NOW,
+    });
+
+    expect(
+      reply.movedWith(early.threadedUnder(received(7))).replyTo?.value,
+    ).toBe('comment_7');
+    expect(() => reply.movedWith(received(9))).toThrow(InvalidReviewError);
+  });
+
+  it('is refused from storage in a thread while it still waits for the comment it answers', () => {
+    const { github, ...rest } = received(8);
+    const stored = {
+      ...rest,
+      stage: {
+        kind: 'posted' as const,
+        reviewId: null,
+        github: github && { at: github, editPending: false },
+      },
+    };
+    const rehydrated = (
+      replyTo: ReviewCommentId | null,
+      answersOnGitHub: number | null,
+    ) => ReviewComment.rehydrate({ ...stored, replyTo, answersOnGitHub });
+
+    expect(rehydrated(null, 7).answersOnGitHub).toBe(7);
+    expect(rehydrated(ReviewCommentId.of('comment_7'), null).state).toBe(
+      'posted',
+    );
+    expect(() => rehydrated(ReviewCommentId.of('comment_7'), 7)).toThrow(
+      InconsistentStateError,
+    );
   });
 });

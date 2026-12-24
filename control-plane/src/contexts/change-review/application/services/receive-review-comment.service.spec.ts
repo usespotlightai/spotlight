@@ -37,6 +37,7 @@ const noticed = (
     inReplyToId: null,
     login: 'octocat',
     writtenAt: new Date('2026-09-16T09:00:00Z'),
+    updatedAt: new Date('2026-09-16T09:00:00Z'),
     ...over,
   },
 });
@@ -214,5 +215,107 @@ describe('ReceiveReviewComment', () => {
     await service.receive(noticed({ line: null, startLine: null }));
 
     expect([...comments.values()]).toEqual([]);
+  });
+
+  it('keeps a comment deleted when its creation arrives after', async () => {
+    const { service, comments } = receiving();
+
+    await service.receive(noticed({}, 'deleted'));
+    await service.receive(noticed());
+
+    expect([...comments.values()].map((each) => each.state)).toEqual([
+      'deleted',
+    ]);
+  });
+
+  it('keeps the latest edit, whatever order the edits arrive in', async () => {
+    const { service, comments } = receiving();
+    const edit = (body: string, minute: number) =>
+      noticed(
+        { body, updatedAt: new Date(Date.UTC(2026, 8, 16, 9, minute)) },
+        'edited',
+      );
+
+    await service.receive(edit('Second', 20));
+    await service.receive(edit('First', 10));
+    await service.receive(noticed());
+
+    expect([...comments.values()].map((each) => each.body)).toEqual(['Second']);
+  });
+
+  it('has a reply wait for the comment it answers while that one is unknown', async () => {
+    const { service, comments } = receiving();
+
+    await service.receive(noticed({ id: 301, inReplyToId: 300 }));
+
+    expect(comments.get('comment_new_1')?.replyTo).toBeNull();
+    expect(comments.get('comment_new_1')?.answersOnGitHub).toBe(300);
+  });
+
+  it.each(['edited', 'deleted'] as const)(
+    'stores no second copy when its own comment is %s on GitHub while Spotlight is posting it',
+    async (action) => {
+      const posting = ReviewComment.draft({
+        id: ReviewCommentId.of('comment_mine'),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor: ReviewAnchor.onLines({
+          path: 'src/a.ts',
+          side: 'new',
+          line: 12,
+        }),
+        body: 'Why not a constant?',
+        author: ReviewAuthor.person(
+          UserId.of('user_ada'),
+          AuthorName.of('Ada'),
+        ),
+        now: NOW,
+      }).submittedIn(ReviewId.of('review_1'));
+      const { service, comments } = receiving([posting]);
+
+      await service.receive(noticed({ body: 'Reworded on GitHub' }, action));
+
+      expect(comments.size).toBe(1);
+    },
+  );
+
+  describe('takes nobody’s comment for its own copy', () => {
+    const mine = (anchor: ReviewAnchor) =>
+      ReviewComment.draft({
+        id: ReviewCommentId.of('comment_mine'),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor,
+        body: 'Why not a constant?',
+        author: ReviewAuthor.person(
+          UserId.of('user_ada'),
+          AuthorName.of('Ada'),
+        ),
+        now: NOW,
+      });
+
+    it('where a draft that was never sent was deleted', async () => {
+      const deleted = mine(
+        ReviewAnchor.onLines({ path: 'src/a.ts', side: 'new', line: 12 }),
+      ).deleted(UserId.of('user_ada'));
+      const { service, comments } = receiving([deleted]);
+
+      await service.receive(noticed({ body: 'Reworded' }, 'edited'));
+
+      expect(comments.get('comment_new_1')?.body).toBe('Reworded');
+    });
+
+    it('where a review said something of the whole file, which GitHub keeps in the review', async () => {
+      const included = mine(ReviewAnchor.onFile('src/a.ts'))
+        .submittedIn(ReviewId.of('review_1'))
+        .postedAs(null);
+      const { service, comments } = receiving([included]);
+
+      await service.receive(
+        noticed({ subject: 'file', body: 'Reworded' }, 'edited'),
+      );
+
+      expect(comments.get('comment_new_1')?.body).toBe('Reworded');
+    });
   });
 });
