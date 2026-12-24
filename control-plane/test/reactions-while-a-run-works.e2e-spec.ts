@@ -265,7 +265,6 @@ const awaitingProvision = async () =>
       avoiding: [],
     }),
     new Date(),
-    false,
   ).map((each) => each.id.value);
 
 const atStation = (task: Task, station: string) =>

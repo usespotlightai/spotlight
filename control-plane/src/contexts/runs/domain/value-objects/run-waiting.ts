@@ -159,7 +159,7 @@ interface WaitFacts {
   readonly provisioning: Provisioning;
 }
 
-// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it. A wait from an earlier queueing of the run no longer holds. Neither does one while a failed provision backs off: a pool took the run since, and Spotlight notes no wait until it tries again.
+// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it. A wait from an earlier queueing of the run no longer holds. Neither does one while a failed provision backs off: Spotlight reserved a runner for it since, and Spotlight notes no wait until it tries again.
 export const currentWait = (
   run: WaitFacts,
   now: Date,
