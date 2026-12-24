@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class BlockTaskRequestDto {
   @ApiProperty({
@@ -9,4 +9,12 @@ export class BlockTaskRequestDto {
       'The tasks this task waits for, all of them. An empty list clears them.',
   })
   readonly blockedBy!: string[];
+
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    description:
+      'The tasks it waited for when the change was made. When someone else changed them since, Spotlight answers 409. Left out for no check.',
+  })
+  readonly expectedBlockedBy?: string[];
 }

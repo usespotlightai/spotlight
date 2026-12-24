@@ -144,6 +144,13 @@ export interface RunReaderPort {
     search: SearchWords | null,
   ): Promise<Page<TeamRunSummary>>;
 
+  // Null when the tasks have more runs than that.
+  listForTeamTasks(
+    teamId: TeamId,
+    taskIds: readonly TaskId[],
+    atMost: number,
+  ): Promise<TeamRunSummary[] | null>;
+
   findForTeam(teamId: TeamId, runId: RunId): Promise<TeamRunSummary | null>;
 
   notesFor(runId: RunId): Promise<RunsInWorkspace<RunNotesSummary> | null>;

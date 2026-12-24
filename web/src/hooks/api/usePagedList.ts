@@ -1,11 +1,4 @@
-import {
-  type InfiniteData,
-  type QueryKey,
-  type UseInfiniteQueryResult,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { type QueryKey, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 export type Page<T> = {
@@ -18,8 +11,6 @@ type PagedListOptions<T> = {
   readonly enabled: boolean;
   readonly fetchPage: (before: string | undefined) => Promise<Page<T>>;
   readonly keyOf: (item: NoInfer<T>) => string;
-  readonly pollMs?: number;
-  readonly staleTime?: () => number;
 };
 
 export type PagedList<T> = {
@@ -27,7 +18,7 @@ export type PagedList<T> = {
   readonly isPending: boolean;
   readonly isFetching: boolean;
   readonly errorUpdateCount: number;
-  readonly refetch: UseInfiniteQueryResult<InfiniteData<Page<T>>>['refetch'];
+  readonly refetch: () => Promise<unknown>;
   readonly more: {
     readonly available: boolean;
     readonly loading: boolean;
@@ -56,36 +47,18 @@ export function usePagedList<T>({
   enabled,
   fetchPage,
   keyOf,
-  pollMs,
-  staleTime,
 }: PagedListOptions<T>): PagedList<T> {
-  const queryClient = useQueryClient();
   const list = useInfiniteQuery({
     queryKey,
     enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     getNextPageParam: (last) => last.next ?? undefined,
-    ...(staleTime === undefined ? {} : { staleTime }),
-  });
-  const head = useQuery({
-    queryKey: [...queryKey, 'head'],
-    enabled: enabled && pollMs !== undefined && list.isSuccess,
-    queryFn: () => fetchPage(undefined),
-    refetchInterval: pollMs,
-    staleTime: staleTime ?? pollMs,
-    initialData: () =>
-      queryClient.getQueryData<InfiniteData<Page<T>>>(queryKey)?.pages[0],
-    initialDataUpdatedAt: () =>
-      queryClient.getQueryState(queryKey)?.dataUpdatedAt,
   });
 
   const data = list.data
     ? distinct(
-        [
-          ...(head.data?.items ?? []),
-          ...list.data.pages.flatMap((page) => page.items),
-        ],
+        list.data.pages.flatMap((page) => page.items),
         keyOf,
       )
     : undefined;
