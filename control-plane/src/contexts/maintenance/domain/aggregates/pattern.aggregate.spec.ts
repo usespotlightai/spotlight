@@ -692,6 +692,59 @@ describe('a pattern from corrections', () => {
     expect(abandoned.dismissal?.by).toBeNull();
   });
 
+  it('is fixed after all when a pull request of its task merges once all had closed', () => {
+    const closed = { merged: false, closed: true };
+    const open = { merged: false, closed: false };
+    const merged = { merged: true, closed: true, mergedAt: at(4) };
+    const dismissed = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed([closed], at(1));
+
+    expect(dismissed.closedTask).toEqual(TaskId.of('task_fix'));
+    expect([dismissed.fixedIn, dismissed.route]).toEqual([null, null]);
+    expect(dismissed.holdsSlot).toBe(false);
+    expect(dismissed.followed([open], at(3))).toBe(dismissed);
+
+    const fixing = dismissed.followed([closed, merged], at(5));
+
+    expect(fixing.state).toBe('fixing');
+    expect(fixing.fixedIn).toEqual(TaskId.of('task_fix'));
+    expect(fixing.fixingSince).toEqual(at(4));
+    expect(fixing.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+    expect(Pattern.rehydrate(fieldsOf(dismissed)).closedTask).toEqual(
+      dismissed.closedTask,
+    );
+  });
+
+  it('stays dismissed at a late merge when a person dismissed it, its task was dismissed or left, or the merge was reverted first', () => {
+    const merged = [{ merged: true, closed: true }];
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const closed = filed.followed([{ merged: false, closed: true }], at(1));
+
+    for (const each of [
+      filed.dismissed(UserId.of('user_1'), at(1)),
+      filed.abandoned(at(1)),
+      closed.abandoned(at(2)),
+      closed.closedTaskLeft(),
+      closed.fixReverted(REVERT, at(2)),
+    ]) {
+      expect(each.followed(merged, at(3))).toBe(each);
+      expect(each.state).toBe('dismissed');
+    }
+  });
+
+  it('ignores a late merge once it came back from its dismissal', () => {
+    const back = [2, 3, 4, 5, 6, 7].reduce(
+      (pattern, day) => pattern.joined(member(`task_${day}`, at(day)), true),
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .followed([{ merged: false, closed: true }], at(1)),
+    );
+
+    expect(back.state).toBe('surfaced');
+    expect(back.followed([{ merged: true, closed: true }], at(8))).toBe(back);
+  });
+
   it('stays dismissed until twice the evidence or the window passed', () => {
     const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
 
@@ -3278,6 +3331,23 @@ describe('a usage pattern whose evidence names the station config', () => {
     );
   });
 
+  it('takes the type of its evidence once it comes back from the dismissal its closed pull requests brought', () => {
+    const closed = typedAsCode(toolPattern())
+      .filed(TASK_ROUTE, NOW)
+      .followed([{ merged: false, closed: true }], at(1));
+    const over = at(1 + DISMISSED_FOR_MS / DAY_MS);
+    const back = closed.measured(toolFinding(MISSING, over), over, true);
+
+    expect(closed.measured(toolFinding(MISSING, at(2)), at(2), true).type).toBe(
+      'codebase',
+    );
+    expect([back.state, back.type, back.filesTo]).toEqual([
+      'surfaced',
+      'station',
+      'search',
+    ]);
+  });
+
   it('keeps why the station refused a search Spotlight asked for while it waits, and is asked again when the station said it may take it (R11-P3-27)', () => {
     const retryAt = new Date(NOW.getTime() + 60 * 60 * 1000);
     const refused = toolPattern()
@@ -3509,6 +3579,32 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
     expect(fixing.fixingSince).toEqual(NOW);
     expect(settlingIn(fixing)).toEqual(settlingIn(searched()));
+  });
+
+  it('keeps a correction from between the merge and the station taking the change as evidence, and opens again on one from after', () => {
+    const inconclusive = searching()
+      .configChangeMerged({
+        ...MERGE,
+        basedOn: 'config_live',
+        fingerprint: 'config_fix',
+        liveSince: at(6),
+      })
+      .joined(member('task_3', at(5)), true)
+      .changeJudged({
+        kind: 'inconclusive',
+        confidence: 'medium',
+        before: { count: 3, runs: 40 },
+        after: { count: 1, runs: 40 },
+        pValue: null,
+        at: at(20),
+      });
+
+    expect(inconclusive.state).toBe('fixing');
+    const kept = inconclusive.joined(member('task_4', at(6)), true);
+
+    expect(kept.state).toBe('fixing');
+    expect(kept.members).toHaveLength(inconclusive.members.length + 1);
+    expect(kept.joined(member('task_5', at(7)), true).state).toBe('surfaced');
   });
 
   it('takes corrections before the merge as evidence and after it as a recurrence', () => {
