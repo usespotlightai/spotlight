@@ -105,7 +105,7 @@ const RAISED: Readonly<Record<ReportedActivity, HappeningDeclaration>> = {
 const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
   const body = failedChecksMessage({
     checks: event.failedChecks,
-    startupFailed: event.checkSuite?.conclusion === 'startup_failure',
+    conclusion: event.checkSuite?.conclusion ?? null,
     base: event.checkSuite?.base ?? null,
     baseChecks: event.baseChecks,
   });
@@ -360,7 +360,7 @@ export class GitHubWebhookProvider
         tested: null,
         cause: 'infrastructure',
       })),
-      startupFailed: false,
+      conclusion: null,
       base: null,
       baseChecks: null,
     });

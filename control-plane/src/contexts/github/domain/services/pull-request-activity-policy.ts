@@ -7,7 +7,7 @@ export type PullRequestActivityKind =
   | 'changes-requested'
   | 'checks-failed';
 
-// A bot, Spotlight too, that only comments or asks for changes is not answered, so that no two answer each other without end. What happens once starts no such loop.
+// A bot, Spotlight too, that only comments or asks for changes is not answered, so that no two answer each other without end. A merge or a close happens once, and an opening, a label or failed checks answer nobody's words, so those count from a bot too.
 const FROM_ANY_SENDER: readonly PullRequestActivityKind[] = [
   'opened',
   'labelled',
@@ -21,7 +21,7 @@ export const ignoredAsBot = (
   sentByBot: boolean,
 ): boolean => sentByBot && !FROM_ANY_SENDER.includes(activity);
 
-// How a check suite ends when its checks failed. One that ends in action_required waits for a person, so no change to the code helps it.
+// How a check suite ends when its checks failed. The card counts action_required as failing too, but such a suite waits for a person and no change to the code helps it, so the task is not told.
 const FAILED_SUITE_CONCLUSIONS = [
   'failure',
   'timed_out',

@@ -53,6 +53,8 @@ const WEBHOOKS = {
   'labelled at the opening': pullRequestEvent('labeled', {}, { label: LABEL }),
   closed: closedEvent(false),
   'closed by a bot': byABot(closedEvent(false)),
+  merged: closedEvent(true),
+  'merged by a bot': byABot(closedEvent(true)),
   'comment of a bot': byABot(commentEvent('created', 'Reads well.')),
   'review of a bot': byABot(
     reviewEvent('submitted', 'changes_requested', 'Handle the empty case.'),
@@ -116,6 +118,16 @@ const TELLS: Partial<Record<Arrival, Tells>> = {
     to: ['own', 'review'],
     told: 'closed',
   },
+  merged: {
+    happened: 'the merge',
+    to: ['own', 'review'],
+    told: 'merged',
+  },
+  'merged by a bot': {
+    happened: 'the merge',
+    to: ['own', 'review'],
+    told: 'merged',
+  },
   'close is found': {
     happened: 'the close',
     to: ['own', 'review'],
@@ -147,10 +159,13 @@ const CLOSES: readonly Arrival[] = [
   'close is found',
 ];
 
+const MERGES: readonly Arrival[] = ['merged', 'merged by a bot'];
+
 const HISTORIES: readonly (readonly Arrival[])[] = [
   ...sequences(WHILE_OPEN, 3),
   ...orders(WHILE_OPEN.slice(0, 9)).filter((each) => each.length === 4),
   ...sequences(CLOSES, 4),
+  ...sequences(MERGES, 4),
 ];
 
 // The task that opened the pull request and its review.
@@ -160,11 +175,11 @@ oracleProperty({
   id: 'github-deliveries-in-any-order',
   law: {
     statement:
-      'Whatever order GitHub’s deliveries about a pull request arrive in, and however often each does, its task and its review are told each thing that happened once. A review is told when it is submitted and a comment when it is made; an edit or a dismissal tells nothing. Each run of the checks that fails is told, a run again too, also when it times out or GitHub cannot start the workflow; checks that wait for a person are not told. A label the pull request opened with, and a close found by asking GitHub, count as one with their other delivery. A close is told whoever closed the pull request, a bot too, and completes the review. A comment or a review of a bot is not told. No other task opens.',
+      'Whatever order GitHub’s deliveries about a pull request arrive in, and however often each does, its task and its review are told each thing that happened once. A review is told when it is submitted and a comment when it is made; an edit or a dismissal tells nothing. Each run of the checks that fails is told, a run again too, also when it times out or GitHub cannot start the workflow; checks that wait for a person are not told. A label the pull request opened with, and a close found by asking GitHub, count as one with their other delivery. A close or a merge is told whoever made it, a bot too, and completes the review. A comment or a review of a bot is not told. No other task opens.',
     authority:
       "github-webhook.parser.spec.ts, 'says nothing of a review requesting changes that is %s'; github.webhook-provider.spec.ts, 'names one close the same, whether its webhook or Spotlight reports it, so work reacts to it once' and 'names one failure of a check suite the same whatever GitHub answers about it, and its next failure apart'; github-webhook.parser.spec.ts, 'hears a pull request that a bot %s, since a close happens once and answers nobody' and 'still ignores a review in which a bot requests changes'; 'reads a check suite that ended in %s as failed, and says how it ended' and 'says nothing of a check suite that ended in %s, which no change to the code helps' (github-webhook.parser.spec.ts); pull-request-happenings.ts: 'so that it asks for one review'.",
     limits:
-      'Up to three deliveries, or four different ones without the labelling of a label the pull request opened with, each read before the next arrives. Nothing else arrives with a close. A run that times out, one that GitHub cannot start, one that waits for a person and the activity of a bot are only in histories of up to three deliveries, or with a close. No task decides on a turn.',
+      'Up to three deliveries, or four different ones without the labelling of a label the pull request opened with, each read before the next arrives. Nothing else arrives with a close or a merge. A run that times out, one that GitHub cannot start, one that waits for a person and the activity of a bot are only in histories of up to three deliveries, or with a close or a merge. No task decides on a turn. The commit whose checks fail stays the latest of its branch; github-deliveries-of-replaced-commits has the others.',
   },
   owns: [
     'src/contexts/github/infrastructure/webhooks/pull-request-activity.translation.ts#pullRequestActivityOf',
@@ -196,7 +211,10 @@ oracleProperty({
       }
     }
 
-    return { told, reviewCompleted: heard.has('the close') };
+    return {
+      told,
+      reviewCompleted: heard.has('the close') || heard.has('the merge'),
+    };
   },
   driver: noting(async (arrivals, observe) => {
     const spotlight = new SpotlightHearing();

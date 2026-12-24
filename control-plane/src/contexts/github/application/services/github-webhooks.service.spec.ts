@@ -408,7 +408,7 @@ describe('GitHubWebhooks', () => {
         expect(sync.pushed).not.toHaveBeenCalled();
       });
 
-      it('hears them once more when a forced push brings the commit back', async () => {
+      it('hears a new run of them when a forced push brought the commit back', async () => {
         let head = NEWER;
         const { service } = hooks(ranOn(FAILING), {
           branchHead: async () => head,
@@ -416,7 +416,12 @@ describe('GitHubWebhooks', () => {
 
         expect(await service.activityIn(DELIVERY)).toEqual([]);
         head = FAILING;
-        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        expect(
+          await service.activityIn({
+            ...DELIVERY,
+            headers: { ...DELIVERY.headers, 'x-github-delivery': 'delivery_2' },
+          }),
+        ).toHaveLength(1);
       });
 
       it('passes over them at a later try, once a push came between', async () => {

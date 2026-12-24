@@ -1,5 +1,6 @@
 import type {
   BaseChecks,
+  CheckSuite,
   FailedCheck,
 } from '@github/application/dto/pull-request-activity.dto';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -24,8 +25,8 @@ const COMMIT_SHOWN = 7;
 
 export interface FailedChecks {
   readonly checks: readonly FailedCheck[];
-  // Whether GitHub could not start the workflow at all, so that it may list no check.
-  readonly startupFailed: boolean;
+  // How the suite ended. GitHub may list no check of one whose workflow it could not start.
+  readonly conclusion: CheckSuite['conclusion'];
   // The branch the pull request merges into, when GitHub named it.
   readonly base: string | null;
   readonly baseChecks: BaseChecks | null;
@@ -161,6 +162,8 @@ const mergeInstruction = (base: string | null, ran: Ran): string => {
 
 const UNREAD = 'Spotlight could not read the logs of these checks.';
 
+const TIMED_OUT = 'These checks ran out of time.';
+
 const STOPPED = 'GitHub stopped these checks before any step ran.';
 
 // GitHub does not say why, and names causes outside the repository's files too.
@@ -188,30 +191,34 @@ const withinBudget = (details: readonly string[]): string[] => {
 
 export const failedChecksMessage = ({
   checks,
-  startupFailed,
+  conclusion,
   base,
   baseChecks,
 }: FailedChecks): string | null => {
+  const startupFailed = conclusion === 'startup_failure';
+
   if (checks.length === 0) {
     return startupFailed ? NOT_STARTED : null;
   }
 
   const ran = ranOn(checks);
+  const stopped = checks.every((each) => each.cause === 'infrastructure');
   const details = checks
     .map((each) => detailOf(each, base))
     .filter((each) => each !== null);
 
   return [
     `Failed: ${checks.map((check) => check.name).join(', ')}.`,
+    conclusion === 'timed_out' ? TIMED_OUT : null,
     ...withinBudget(details.slice(0, CHECKS_DETAILED)),
-    checks.every((each) => each.cause === 'infrastructure')
-      ? STOPPED
-      : details.length === 0
-        ? UNREAD
-        : null,
+    stopped ? STOPPED : details.length === 0 ? UNREAD : null,
     startupFailed ? NOT_STARTED : null,
     baseChecks ? baseStateOf(baseChecks) : null,
-    ran === 'head' ? OUTSIDE_THE_CHANGE : mergeInstruction(base, ran),
+    startupFailed && stopped
+      ? null
+      : ran === 'head'
+        ? OUTSIDE_THE_CHANGE
+        : mergeInstruction(base, ran),
   ]
     .filter(Boolean)
     .join('\n\n');

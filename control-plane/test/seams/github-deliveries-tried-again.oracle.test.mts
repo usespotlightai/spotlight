@@ -90,7 +90,7 @@ oracleProperty({
     authority:
       "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'.",
     limits:
-      'Up to three tries before one at which nobody decides. Of what a bot does, only a close without a merge. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
+      'Up to three tries before one at which nobody decides. Of what a bot does, only a close without a merge. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it. The commit whose checks fail stays the latest of its branch; github-deliveries-of-replaced-commits has the others.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/webhooks/github.webhook-provider.ts#GitHubWebhookProvider.read',

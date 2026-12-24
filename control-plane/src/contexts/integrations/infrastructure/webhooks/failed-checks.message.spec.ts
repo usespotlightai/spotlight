@@ -29,7 +29,7 @@ const message = (
 ): string | null =>
   failedChecksMessage({
     checks,
-    startupFailed: false,
+    conclusion: 'failure',
     base: 'main',
     baseChecks: null,
     ...over,
@@ -55,12 +55,27 @@ describe('failedChecksMessage', () => {
     const notStarted =
       'GitHub could not start the workflow. Check whether this change broke its workflow file, and fix it if so. If it did not, say so and ask a person to look at the workflow run on GitHub.';
 
-    expect(message([], { startupFailed: true })).toBe(notStarted);
+    expect(message([], { conclusion: 'startup_failure' })).toBe(notStarted);
     expect(
-      message([check({ cause: 'infrastructure' })], { startupFailed: true }),
+      message([check({ cause: 'infrastructure' })], {
+        conclusion: 'startup_failure',
+      }),
     ).toBe(
-      `Failed: web.\n\nGitHub stopped these checks before any step ran.\n\n${notStarted}\n\n${OUTSIDE_THE_CHANGE}`,
+      `Failed: web.\n\nGitHub stopped these checks before any step ran.\n\n${notStarted}`,
     );
+  });
+
+  it('still says how to reproduce a failure when a check ran although GitHub could not start the workflow', () => {
+    expect(
+      message([check({ log: 'FAIL' })], { conclusion: 'startup_failure' }),
+    ).toContain(OUTSIDE_THE_CHANGE);
+  });
+
+  it('says that the checks ran out of time', () => {
+    expect(message([check()], { conclusion: 'timed_out' })).toBe(
+      `Failed: web.\n\nThese checks ran out of time.\n\nSpotlight could not read the logs of these checks.\n\n${OUTSIDE_THE_CHANGE}`,
+    );
+    expect(message([check()])).not.toContain('ran out of time');
   });
 
   it('names only the checks when it knows nothing more', () => {

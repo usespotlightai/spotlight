@@ -1,4 +1,5 @@
 import {
+  isLatest,
   replacedBy,
   repositoryBranchOf,
 } from '@github/domain/services/pull-request-branch';
@@ -14,6 +15,16 @@ describe('repositoryBranchOf', () => {
     expect(repositoryBranchOf({ ref: 'fix/retry', repository }, 7)).toBe(
       branch,
     );
+  });
+});
+
+describe('isLatest', () => {
+  it.each([
+    ['another commit is', 'def4567', false],
+    ['it is itself', 'abc1234', true],
+    ['the repository has no such branch', null, false],
+  ])('says whether a commit is the latest when %s', (_when, latest, is) => {
+    expect(isLatest(latest, 'abc1234')).toBe(is);
   });
 });
 

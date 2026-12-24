@@ -27,7 +27,10 @@ import {
   failedOnInfrastructure,
 } from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
-import { replacedBy } from '@github/domain/services/pull-request-branch';
+import {
+  isLatest,
+  replacedBy,
+} from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -132,12 +135,14 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     return (
       !nonEmpty(checkSuite?.head) ||
-      checkSuite.head !==
-        (await this.checkRuns.branchHead(
+      !isLatest(
+        await this.checkRuns.branchHead(
           workspaceId,
           Repository.of(checkSuite.repository),
           branch,
-        ))
+        ),
+        checkSuite.head,
+      )
     );
   }
 
