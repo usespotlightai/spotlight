@@ -98,7 +98,7 @@ oracleProperty({
     statement:
       'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited since the time that Spotlight first heard the edit that it shows. A reply is in the thread of the comment it answers, also when Spotlight hears of both at the same time.',
     authority:
-      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'. review-reactions.handler.spec.ts: 'threads an early answer and the replies to it, told of its answer'.",
+      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'. review-reactions.handler.spec.ts: 'threads an early answer and the replies to it, told of its answer'. review-comment.aggregate.spec.ts: 'starts as what it was first heard by' and 'follows edits and deletions made on GitHub', for the time it shows as edited since.",
     limits:
       'At most two events at the same time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order, nor an edit back to earlier words: review-comment.aggregate.spec.ts has both.',
   },

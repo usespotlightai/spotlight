@@ -190,6 +190,7 @@ const REFUSALS = ['InvalidStackCheckError', 'StackCheckNotLeasedError'];
 
 const viewed = (check: StackCheck, now: Date) => ({
   status: check.status,
+  shows: check.statusAt(now),
   ended: check.outcome && {
     as: check.outcome.status,
     skippedFor: check.outcome.skip === null ? null : check.outcome.skip.code,
@@ -453,6 +454,12 @@ const owed = ({ start, trial, steps }: History) => {
     told,
     view: {
       status,
+      shows:
+        status === 'redrafting'
+          ? 'waiting'
+          : waiting && waitedOutAt(work, now)
+            ? 'skipped'
+            : status,
       ended,
       whole,
       failedLayers,
@@ -484,18 +491,20 @@ oracleProperty({
   id: 'change-review-stack-checks',
   law: {
     statement:
-      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Outside a trial, it is redrafted at most once, when only a layer fails. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped.',
+      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
     authority:
-      "stack-check.aggregate.spec.ts; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
+      "stack-check.aggregate.spec.ts: 'records what each layer’s check found', 'judges no layer where the finished change itself fails', 'takes the redrafted layers and waits to be checked afresh', 'starts provisioning afresh once its layers are redrafted', 'waits for a runner once the stack completes, and gives up after a while', 'redrafts at most once' and 'only drops the reservation when the pool fails it past the hour'; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
     limits:
-      'Two or three steps from each start, with two layers and runners that fit. What a check may report is in stack-check.aggregate.spec.ts.',
+      'Two or three steps from each start, with two layers and runners that fit. Which reports are refused, and what is kept of the output and time of a step, are in stack-check.aggregate.spec.ts.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.claimedFor',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.renewedFor',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.unclaimedBy',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.recordResult',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.checked',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.skip',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.skipped',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.redrafted',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.retainCheckedLayers',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.rechecking',
@@ -509,8 +518,12 @@ oracleProperty({
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.provisionableAt',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.waitExpiredAt',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.recheckable',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.hasWholeResult',
+    'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.statusAt',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.failedLayers',
     'src/contexts/change-review/domain/aggregates/stack-check.aggregate.ts#StackCheck.rehydrate',
+    'src/contexts/change-review/domain/value-objects/stack-check.vo.ts#checkStatusAt',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.restarted',
   ],
   histories: [
     ...(['waiting', 'redrafting', 'claimed'] as const).flatMap((start) =>

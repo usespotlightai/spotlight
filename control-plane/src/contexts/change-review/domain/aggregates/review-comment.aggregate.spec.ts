@@ -303,6 +303,8 @@ describe('ReviewComment', () => {
 
     expect(commentVisibleTo(posted, ADA)).toBe(true);
     expect(posted.editedOnGitHub('Changed', NOW).body).toBe('Changed');
+    expect(posted.editedAt).toBeNull();
+    expect(posted.editedOnGitHub('Changed', NOW).editedAt).toEqual(NOW);
     expect(commentVisibleTo(posted.deletedOnGitHub(), ADA)).toBe(false);
   });
 
@@ -626,7 +628,7 @@ describe('ReviewComment that GitHub tells of', () => {
         github: github ?? { id: 7, url: 'https://github.com/c/7' },
         at: NOW,
       }),
-    ).toThrow(InvalidReviewError);
+    ).toThrow('comment from GitHub must have a GitHub author');
   });
 
   it('says what the latest edit said, also one of the same second or back to earlier words', () => {

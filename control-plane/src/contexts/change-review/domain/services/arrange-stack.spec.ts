@@ -283,6 +283,27 @@ describe('arranged', () => {
     ]);
   });
 
+  it('keeps a dependency on a layer that is no whole number as it was proposed, for the checks to refuse', () => {
+    const [cohort] = optionalItems(
+      arranged(DIFF, FACTS, [
+        {
+          kind: 'change',
+          title: 'Invitations',
+          intent: 'Invite people',
+          layers: [
+            layer('Lockfile', ['h2']),
+            layer('Model', ['h1'], [{ layer: 1.5, because: ['Invite'] }]),
+          ],
+        },
+      ]),
+    );
+
+    expect(cohort?.layers.map((each) => each.title)).toEqual(['Model']);
+    expect(cohort?.layers[0]?.dependsOn).toEqual([
+      { layer: 1.5, because: ['Invite'] },
+    ]);
+  });
+
   it('leaves a proposal alone where nothing is incidental', () => {
     const plain = Diff.of([file('h1', 'src/a.ts', 'const a = 1;')]);
     const proposed: ProposedCohort[] = [

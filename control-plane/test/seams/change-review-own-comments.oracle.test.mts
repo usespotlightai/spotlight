@@ -74,11 +74,11 @@ oracleProperty({
   id: 'change-review-own-comments',
   law: {
     statement:
-      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. One that someone else writes on its line is kept too. An answer to it is in its thread once Spotlight knows that number, also when it learns of both at the same time.',
+      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. One that someone else writes on its line is kept too, when Spotlight hears that it was written and it does not repeat those words. An answer to it is in its thread once Spotlight knows that number, also when it learns of both at the same time.',
     authority:
       "receive-review-comment.service.spec.ts: 'ignores its own copy of a comment that Spotlight is posting', 'stores no second copy when its own comment is edited on GitHub while Spotlight is posting it', 'threads a reply under the comment it answers' and 'where someone else writes on the line of a comment that Spotlight is posting'. review-reactions.handler.spec.ts: 'stores where GitHub put each comment its review contains' and 'threads an early answer and the replies to it, told of its answer'.",
     limits:
-      'At most two events at the same time. Not what the comments say, nor their deletion.',
+      "At most two events at the same time. Not what the comments say, nor their deletion. Two cases where someone's comment is missed are not in the histories. A comment on that line that Spotlight first hears of by its edit, while it does not know the number of its own there, is taken for its own copy. So is a new one on that line that contains the words Spotlight sent.",
   },
   owns: [
     'src/contexts/change-review/application/services/receive-review-comment.service.ts#ReceiveReviewComment.received',

@@ -379,6 +379,9 @@ describe('StackCheck', () => {
     expect(() =>
       checked.recordResult(RUNNER, planned(), [step(WHOLE_STEP, true)], LATER),
     ).toThrow(InvalidStackCheckError);
+    expect(() =>
+      checked.skip(RUNNER, skipOf('working-copy-failed', null), LATER),
+    ).toThrow(InvalidStackCheckError);
   });
 
   it('names each step it was told of that the stack does not have', () => {
@@ -477,12 +480,15 @@ describe('StackCheck', () => {
     );
     redrafting.pullEvents();
     const entries = [{ hunk: HunkId.at(1), layer: LayerId.of('c1.l1') }];
-    const again = redrafting.redrafted(entries, LATER);
+    const redraftedAt = new Date(LATER.getTime() + 60_000);
+    const again = redrafting.redrafted(entries, redraftedAt);
 
     expect(again.entries).toEqual(entries);
     expect(again.status).toBe('waiting');
     expect(again.redraftCount).toBe(1);
     expect(again.outcome).toBeNull();
+    expect(again.waitingSince).toEqual(redraftedAt);
+    expect(again.claim.attempts).toBe(0);
     expect(kinds(again)).toEqual(['stack-check.redrafted']);
   });
 
@@ -565,12 +571,13 @@ describe('StackCheck', () => {
     });
 
     it('is stored state nobody can load when it belongs to both a task and a team, or to neither', () => {
+      const refused =
+        'must belong to either a task or, without a task, to a team';
+
       expect(() => rehydrated({ taskId: TaskId.of('task_1') })).toThrow(
-        InconsistentStateError,
+        refused,
       );
-      expect(() => rehydrated({ teamId: null })).toThrow(
-        InconsistentStateError,
-      );
+      expect(() => rehydrated({ teamId: null })).toThrow(refused);
     });
 
     it('is stored state nobody can load when it belongs to no task', () => {

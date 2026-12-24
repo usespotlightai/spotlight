@@ -310,15 +310,18 @@ oracleProperty({
   id: 'change-review-moved-hunks',
   law: {
     statement:
-      'Hunks taken out leave the rest in their layers and in their order. A layer left without hunks goes, and so do the dependencies on it and the citations of the hunks that left. Hunks moved into another layer take along what their emptied layer depends on, the dependencies on that layer, and the questions about them, to the first layer that shows all they cite. A move is refused when a layer would come before one it may depend on.',
+      'Hunks taken out leave the rest in their layers and in their order. A layer left without hunks goes, and so do the dependencies on it and the citations of the hunks that left. Hunks moved into another layer take along what their emptied layer depends on, the dependencies on that layer, and the questions about them, to the first layer that shows all they cite and has room, else to the layer the hunks went to. A move is refused when a layer would come before one it may depend on.',
     authority:
       "cohort-hunks.spec.ts, from 'takes hunks out with their notes and the citations of them' to 'shows no question that was hidden before the move'. The unit tests it replaces: 'withoutHunks under any cohort and any hunks taken out' and 'withHunksMovedInto under any cohort, hunks and target layer'.",
     limits:
-      'Four hunks of one file, in up to three layers. Where moved hunks stand in their new layer is not said. Notes, summaries and moves that know which symbols the code defines are in cohort-hunks.spec.ts.',
+      'Four hunks of one file, in up to three layers. Where moved hunks stand in their new layer is not said. The layer they go to is always full of questions of its own. Notes, summaries and moves that know which symbols the code defines are in cohort-hunks.spec.ts.',
   },
   owns: [
     'src/contexts/change-review/domain/services/cohort-hunks.ts#withoutHunks',
     'src/contexts/change-review/domain/services/cohort-hunks.ts#withHunksMovedInto',
+    'src/contexts/change-review/domain/services/cohort-hunks.ts#layerWithout',
+    'src/contexts/change-review/domain/services/cohort-hunks.ts#renumbered',
+    'src/contexts/change-review/domain/services/cohort-hunks.ts#renumberedDependencies',
   ],
   histories: placements(HUNKS.length).flatMap((placed) => {
     const layers = LAYERS.filter((layer) => placed.includes(layer));
