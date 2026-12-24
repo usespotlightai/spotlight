@@ -112,9 +112,12 @@ export const stillToResolve = (
     return requestIds;
   }
 
-  const open = entry.parts.filter((each) => each.open).map((each) => each.id);
+  const seenOpen = new Set(openIds);
+  const open = new Set(
+    entry.parts.filter((each) => each.open).map((each) => each.id),
+  );
 
-  return open.every((id) => openIds.includes(id))
-    ? requestIds.filter((id) => open.includes(id))
+  return [...open].every((id) => seenOpen.has(id))
+    ? requestIds.filter((id) => open.has(id))
     : null;
 };
