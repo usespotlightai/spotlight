@@ -182,6 +182,15 @@ describe('HarnessHold (R11-P3-4)', () => {
     expect(probing.unprobedBy(PROBE, later(MINUTE, RESET)).probe).toBeNull();
   });
 
+  it('stays lifted when it hears that the run which got past it left', () => {
+    const lifted = letThrough(placed(), PROBE, RESET).passedBy(
+      PROBE,
+      later(MINUTE, RESET),
+    );
+
+    expect(lifted.unprobedBy(PROBE)).toBe(lifted);
+  });
+
   it('admits a claim as the probe once the hold expired, keeps the others waiting, and admits all once the probe passed', () => {
     const hold = placed();
 

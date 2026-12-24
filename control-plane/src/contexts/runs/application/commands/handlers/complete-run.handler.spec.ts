@@ -108,6 +108,7 @@ const completing = (
         isRetryProbe: async () => false,
         struck: async () => {},
         ranPast: async () => {},
+        unprobedBy: async () => {},
       }),
     partial<HeldHarnessKeys>({
       of: async () =>
@@ -431,6 +432,33 @@ describe('CompleteRunHandler', () => {
 
     expect(ranPast).toEqual(['run_1']);
   });
+
+  it.each(['The requested URL returned error: 403', 'no checkout'])(
+    'lets the next run through a hold when the one let through never reached its agent: %s (R11-P3-4)',
+    async (message) => {
+      const ranPast: string[] = [];
+      const unprobed: string[] = [];
+
+      await completing(async () => {}, {
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          unprobedBy: async (run) => void unprobed.push(run.id.value),
+          ranPast: async (run) => void ranPast.push(run.id.value),
+        }),
+      }).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          -1,
+          'setup-failed',
+          message,
+        ),
+      );
+
+      expect(ranPast).toEqual([]);
+      expect(unprobed).toEqual(['run_1']);
+    },
+  );
 
   it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {
     const setupFailedWith = async (message: string) => {

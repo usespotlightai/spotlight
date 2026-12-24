@@ -201,9 +201,9 @@ describe('runsSubscribers', () => {
       anOutboxRecord('event_2', recordedAt),
     );
 
+    // A suspended run reported its turn, so it got past the limit.
     expect(freeing?.kinds).toEqual([
       'run.lease-expired',
-      'run.suspended',
       'run.unfetched',
       'run.unclaimed',
     ]);

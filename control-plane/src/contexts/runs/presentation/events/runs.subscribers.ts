@@ -59,19 +59,14 @@ type Left =
   | RunUsageLimited
   | RunCredentialRejected;
 
-// An attempt that left its runner, or was never taken, without meeting the hold's cause; one that met it changes the hold as it completes.
+// An attempt that left its runner, or was never taken, before it showed whether the hold's cause is gone; one that reported its turn changes the hold as it completes, also when its run is suspended then.
 const LEFT_SHORT_OF_THE_LIMIT = [
   'run.lease-expired',
-  'run.suspended',
   'run.unfetched',
   'run.unclaimed',
 ];
 
-type LeftShortOfTheLimit =
-  | RunLeaseExpired
-  | RunSuspended
-  | RunUnfetched
-  | RunUnclaimed;
+type LeftShortOfTheLimit = RunLeaseExpired | RunUnfetched | RunUnclaimed;
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;

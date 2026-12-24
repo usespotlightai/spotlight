@@ -308,11 +308,12 @@ export class HarnessHold {
       : this;
   }
 
-  /** The run let through was never claimed after all, or left its attempt at that time, so the next run may be let through, for the retry it was let through for too. Its next attempt may be the one let through since: word of an attempt that left before then changes nothing. */
+  /** The run let through was never claimed after all, or left its attempt at that time, so the next run may be let through, for the retry it was let through for too. Its next attempt may be the one let through since: word of an attempt that left before then changes nothing. Nor does word of a run that got past the hold. */
   unprobedBy(runId: RunId, leftAt: Date | null = null): HarnessHold {
     if (
       !this.probe ||
       !this.probedBy(runId) ||
+      this.probe.passedAt !== null ||
       (leftAt !== null && this.probe.at.getTime() > leftAt.getTime())
     ) {
       return this;
