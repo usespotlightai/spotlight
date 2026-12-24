@@ -2139,13 +2139,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CancelSearch,
-    inject: [DrizzleReplayRepository, SearchRunDispatch, CLOCK, TRANSACTION],
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleReplayRepository,
+      SearchRunDispatch,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
+      searches: DrizzleSearchRepository,
       replays: DrizzleReplayRepository,
       searchRuns: SearchRunDispatch,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new CancelSearch(replays, searchRuns, clock, transaction),
+    ) => new CancelSearch(searches, replays, searchRuns, clock, transaction),
   },
   {
     provide: DeleteSearches,

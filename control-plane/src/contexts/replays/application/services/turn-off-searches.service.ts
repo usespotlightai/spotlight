@@ -13,14 +13,7 @@ export class TurnOffSearches {
   ) {}
 
   async lineChanged(lineId: LineId): Promise<void> {
-    const waiting = (await this.searches.waiting()).filter((each) =>
-      each.station.lineId.equals(lineId),
-    );
-
-    for (const each of [
-      ...(await this.searches.activeOfLine(lineId)),
-      ...waiting,
-    ]) {
+    for (const each of await this.searches.runningReplays({ lineId })) {
       const live = await this.configs.live(lineId, each.station.stationId);
 
       if (!live || live.search?.enabled) {
@@ -30,7 +23,7 @@ export class TurnOffSearches {
       await this.transaction.inTransaction(async () => {
         const locked = await this.searches.locked(each.id);
 
-        if (locked?.isActive) {
+        if (locked?.runsReplays) {
           await this.searches.save(locked.turnOff(this.clock.now()));
         }
       });

@@ -4314,6 +4314,102 @@ describe('a pattern search that gates on new tasks', () => {
     ).toThrow(InvalidSearchError);
   });
 
+  describe('once its gate reopened after it finished', () => {
+    const reopened = (): Search =>
+      waiting()
+        .gateTasksFound([gateTask(1)])
+        .gateTimedOut(later(30 * DAY))
+        .gateReopened(
+          { needed: 3, waitDays: 21 },
+          [CandidateId.of('candidate_one')],
+          later(31 * DAY),
+        );
+    const replayingAgain = (): Search => {
+      const ids = ['again_seed', 'again_one'];
+      const fresh = [4, 5, 6].map(gateTask);
+
+      return reopened()
+        .gateTasksFound(fresh)
+        .gatedOn(
+          fresh,
+          () => ReplayId.of(ids.shift() ?? 'none'),
+          later(32 * DAY),
+        );
+    };
+    const at = later(33 * DAY);
+    const stops = [
+      ['requested', (search: Search) => search.stop(at, BY)],
+      [
+        'requested',
+        (search: Search) => search.withdrawn(['pattern-a'], at, BY),
+      ],
+      ['turned-off', (search: Search) => search.turnOff(at)],
+      ['judge-changed', (search: Search) => search.judgeChanged(at)],
+      ['station-gone', (search: Search) => search.stationLeft(at)],
+    ] as const;
+
+    it.each(stops)(
+      'stays finished when it is stopped as %s, and declines without a result, saying why its gate closed',
+      (why, stop) => {
+        for (const search of [reopened(), replayingAgain()]) {
+          search.pullEvents();
+          const stopped = stop(search);
+
+          expect(stopped.current).toBe('finished');
+          expect(stopped.stopReason).toBe(search.stopReason);
+          expect(stopped.endedAt).toEqual(search.endedAt);
+          expect(stopped.gateStoppedFor).toBe(why);
+          expect(stopped.pick).toEqual({
+            outcome: 'declined',
+            reason: 'inconclusive',
+            decidedAt: at,
+          });
+          expect(stopped.gateShort).toBe(false);
+          expect(stopped.awaitsPick).toBe(false);
+          expect(stopped.runsReplays).toBe(false);
+          expect(stopped.waitsForGateTasks).toBe(false);
+          expect(
+            stopped
+              .pullEvents()
+              .map((each) => each.kind)
+              .filter((kind) => kind !== 'search.stop-requested'),
+          ).toEqual(['search.pick-declined', 'search.gate-settled']);
+        }
+      },
+    );
+
+    it('is stopped once, and picks nothing when a replay it cancelled ends after all', () => {
+      const stopped = replayingAgain().turnOff(at);
+
+      expect(stopped.judgeChanged(at)).toBe(stopped);
+      expect(() => stopped.stop(at, BY)).toThrow(SearchEndedError);
+
+      stopped.pullEvents();
+      const late = ['again_seed', 'again_one'].reduce(
+        (built, id) =>
+          built.recordReplayEndState(
+            ReplayId.of(id),
+            'finished',
+            charged(1),
+            later(34 * DAY),
+            searchRunIds(),
+            true,
+          ),
+        stopped,
+      );
+
+      expect(late.pick).toBe(stopped.pick);
+      expect(late.spent.amount - stopped.spent.amount).toBe(2);
+      expect(late.pullEvents()).toEqual([]);
+    });
+
+    it('goes on when only another ask is withdrawn', () => {
+      const search = reopened();
+
+      expect(search.withdrawn(['another'], at, BY)).toBe(search);
+    });
+  });
+
   it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {
     const declined = waiting()
       .gateTasksFound([1].map(gateTask))

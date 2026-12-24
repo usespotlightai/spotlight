@@ -942,6 +942,12 @@ export const replaysSubscribers = (
     (event) => reactions.cancellingSearches.ended(event),
     { callsOut: true },
   ),
+  subscribing<SearchGateSettled>(
+    'replays.cancel-replays-of-stopped-gate',
+    ['search.gate-settled'],
+    (event) => reactions.cancellingSearches.gateSettled(event),
+    { callsOut: true },
+  ),
   subscribing<TeamDeletedIntegrationEvent>(
     'replays.delete-searches-of-deleted-team',
     [TEAM_DELETED],
