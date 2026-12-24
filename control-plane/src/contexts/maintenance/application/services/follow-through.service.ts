@@ -272,6 +272,13 @@ export class FollowThrough implements PendingJobsPort {
 
         if (next !== pattern) {
           await this.savedUnlessChanged(next);
+          continue;
+        }
+
+        const followed = await this.endedFixFollowed(pattern, now);
+
+        if (followed !== pattern) {
+          await this.savedUnlessChanged(followed);
         } else if (pattern.fixedIn) {
           await this.turnAwaited(pattern.fixedIn);
         }
@@ -282,6 +289,29 @@ export class FollowThrough implements PendingJobsPort {
         );
       }
     }
+  }
+
+  // Every pull request of its task ended, but the pattern still counts as filed: each end was heard while the task did not have that pull request yet, or still had another one open.
+  private async endedFixFollowed(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Pattern> {
+    const task = pattern.fixedIn && (await this.work.task(pattern.fixedIn));
+    const pullRequests = task?.pullRequests ?? [];
+
+    if (pattern.followed(pullRequests, now) === pattern) {
+      return pattern;
+    }
+
+    return pattern.followed(
+      pullRequests,
+      now,
+      await this.configs.configFilesOf(
+        pattern,
+        pullRequests.filter((each) => each.merged).map((each) => each.url),
+        false,
+      ),
+    );
   }
 
   private followedSince(): Date {

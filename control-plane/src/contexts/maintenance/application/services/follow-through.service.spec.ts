@@ -988,7 +988,7 @@ describe('following maintenance through', () => {
         }),
       }),
       partial<RoutesPort>({}),
-      partial<StationConfigChecks>({}),
+      partial<StationConfigChecks>({ configFilesOf: async () => [] }),
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
@@ -1206,6 +1206,31 @@ describe('following maintenance through', () => {
       saved.map((each) => [each.id.value, each.state, each.holdsSlot]),
     ).toEqual([['pattern_stuck', 'fixing', false]]);
     expect(saved[0]?.configFix).toBeNull();
+  });
+
+  it('follows on its sweep a fix whose every pull request ended while each end was heard too early', async () => {
+    const ended = async (
+      ...pullRequests: readonly { merged: boolean; closed: boolean }[]
+    ) => {
+      const saved: Pattern[] = [];
+
+      await followingHandBacks(
+        aFiledPattern('pattern_missed', FIXED_AT),
+        pullRequests.map((each, at) => ({
+          url: `https://github.com/acme/api/pull/${at + 1}`,
+          ...each,
+        })),
+        saved,
+      ).processDue();
+
+      return saved.map((each) => [each.state, each.holdsSlot]);
+    };
+    const merged = { merged: true, closed: true };
+    const closed = { merged: false, closed: true };
+
+    expect(await ended(merged, closed)).toEqual([['fixing', false]]);
+    expect(await ended(closed)).toEqual([['dismissed', false]]);
+    expect(await ended(merged, { merged: false, closed: false })).toEqual([]);
   });
 
   it('keeps sweeping fixing patterns and other filed ones when reading one completed task fails', async () => {
