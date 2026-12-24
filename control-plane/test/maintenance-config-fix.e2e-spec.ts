@@ -381,7 +381,7 @@ const mergedFix = async (
     pullRequest,
     merged: true,
     closedAt: null,
-    recordedAt: new Date(),
+    recordedAt: clock.now(),
   });
 
   return { patternId: pattern.id.value, stationId };
