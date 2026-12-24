@@ -83,6 +83,13 @@ export interface CheckRunsPort {
     branch: string,
   ): Promise<HeadStateDto>;
 
+  /** The latest commit of a branch, or null when the repository has no such branch. */
+  branchHead(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<string | null>;
+
   failedInSuite(
     workspaceId: WorkspaceId,
     repository: Repository,

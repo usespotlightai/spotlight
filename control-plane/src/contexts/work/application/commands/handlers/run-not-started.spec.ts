@@ -19,6 +19,7 @@ import { StartTaskRunHandler } from '@work/application/commands/handlers/start-t
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { processedEventsInMemory } from '@work/application/ports/processed-events.fake-spec';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
@@ -145,7 +146,11 @@ const world = (task: Task, at: LineMap = line) => {
   const loader = new LineLoader(access, lines);
 
   return {
-    send: (body: string, sentBy = OWNER.value) =>
+    send: (
+      body: string,
+      sentBy = OWNER.value,
+      seen: { after: number; at: string } | null = null,
+    ) =>
       new SendTaskMessageHandler(
         tasks,
         loader,
@@ -163,8 +168,22 @@ const world = (task: Task, at: LineMap = line) => {
           { of: async () => [] },
           { generate: () => 'hold_1' },
           { endedAt: async () => endedRuns },
+          processedEventsInMemory(),
         ),
-      ).execute(new SendTaskMessageCommand('team_1', 'task_1', sentBy, body)),
+      ).execute(
+        new SendTaskMessageCommand(
+          'team_1',
+          'task_1',
+          sentBy,
+          body,
+          [],
+          [],
+          null,
+          null,
+          seen?.after ?? null,
+          seen?.at ?? null,
+        ),
+      ),
     start: (by = OWNER.value) =>
       new StartTaskRunHandler(tasks, loader, dispatch, transaction).execute(
         new StartTaskRunCommand('team_1', 'task_1', by),
@@ -206,6 +225,23 @@ describe('a task whose agent did not start', () => {
       expect(saved?.openHold).toBeNull();
       expect(saved?.assignee).toEqual(OWNER);
     }
+  });
+
+  it('takes a late message only at the station where its sender saw the task', async () => {
+    const seen = { after: -1, at: 'station_backlog' };
+
+    await expect(
+      world(waiting()).send('Use the old key.', OWNER.value, seen),
+    ).rejects.toThrow(/Something new came in/);
+    expect(saved).toBeUndefined();
+
+    await world(waiting()).send('Use the old key.', OWNER.value, {
+      ...seen,
+      at: REVIEW.value,
+    });
+    expect(saved?.notes.map((note) => note.body.value)).toContain(
+      'Use the old key.',
+    );
   });
 
   it('keeps the message and says why again when the agent still does not start', async () => {
@@ -331,7 +367,7 @@ describe('a message to a task whose run waits on a person (R8-7)', () => {
   });
 
   it('names the last run that ended before when the message sends back a task its run left without a note', async () => {
-    endedRuns = [{ runId: RUN, endedAt: NOW, cancelled: false, failure: null }];
+    endedRuns = [{ runId: RUN, endedAt: NOW, onlyCancelled: false }];
 
     await world(running().leaveRun(RUN, NOW)).send('Look again.');
 

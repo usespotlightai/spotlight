@@ -174,7 +174,12 @@ class FakeConfigs implements ConfigRepositoryPort {
     }
 
     this.closings.push(at.number);
+
+    return this.closedAt;
   }
+
+  // When GitHub says it closed what Spotlight closes.
+  closedAt: Date | null = null;
 
   readonly mergings: number[] = [];
 
@@ -409,6 +414,7 @@ const onHost = (
     ),
     hostId: over.hostId === undefined ? 100 + number : over.hostId,
     at: later(100),
+    stateAt: later(100),
   };
 };
 
@@ -956,12 +962,15 @@ describe('following a config pull request after it opened', () => {
 
     configs.closeFailing = null;
     now = new Date(now.getTime() + 60 * 60_000);
+    configs.closedAt = new Date(now.getTime() - 3000);
     await closing().processDue();
 
     expect(only()).toMatchObject({
       current: 'closed',
       closedBecause: 'stale',
       closeFailure: null,
+      // GitHub's time, not Spotlight's.
+      stateAt: configs.closedAt,
     });
     expect(configs.closings).toEqual([1]);
     expect(configs.comments).toEqual([
@@ -1206,7 +1215,10 @@ describe('following a config pull request after it opened', () => {
   it('reopens a pull request reopened on GitHub', async () => {
     await opened();
     await closedOnHost(false);
-    await following().reopenedOnHost(onHost());
+    await following().reopenedOnHost({
+      ...onHost(),
+      stateAt: later(101),
+    });
 
     expect(only()).toMatchObject({ current: 'opened', closedBecause: null });
   });

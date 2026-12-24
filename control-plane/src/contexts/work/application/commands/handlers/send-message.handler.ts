@@ -44,9 +44,11 @@ export class SendMessageHandler implements CommandHandlerPort<
             body: command.body,
             coAuthors: command.coAuthors,
             draftGeneration: command.draftGeneration,
+            messageId: command.messageId,
+            after: command.after,
             attachments,
           },
-          { taskId, runId, stationId, named: command.runId },
+          { taskId, runId, stationId, seenAt: null, named: command.runId },
         ),
       );
       await this.drafts.announce(taskId, next, command.body);

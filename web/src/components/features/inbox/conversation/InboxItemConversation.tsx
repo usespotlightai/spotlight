@@ -22,6 +22,8 @@ import { useAnswerInboxItem } from '@/hooks/api/useAnswerInboxItem';
 import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
 import { useTaskServers } from '@/hooks/api/useTaskServers';
 import { useClosableTask } from '@/hooks/useClosableTask';
+import { useInboxWrites } from '@/hooks/useInboxWrites';
+import { useMe } from '@/hooks/useMe';
 import { useRunProgress } from '@/hooks/useRunProgress';
 import {
   conversationClosed,
@@ -40,6 +42,7 @@ import {
 } from '@/lib/inbox-item';
 import { nonEmpty } from '@/lib/non-empty';
 import { shownProgress } from '@/lib/run';
+import { lastSeenIn, withAnswersInFlight } from '@/lib/run-notes';
 
 const CLOSE_TASK = 'close-task';
 
@@ -65,6 +68,12 @@ export function InboxItemConversation({
   const [params] = useSearchParams();
   const resolved = item.resolved || conversationClosed(item, conversationId);
   const conversation = { ...item, resolved };
+  const answers = useInboxWrites().flatMap((each) =>
+    each.kind === 'answer' && each.itemId === conversationId
+      ? [{ ...each, answers: true }]
+      : [],
+  );
+  const { notes } = withAnswersInFlight(item, answers, useMe());
   const answer = useAnswerInboxItem();
   const ownsItsBriefing = carriesItsOwn(item);
   const reported = useRunProgress(item.runId, item.progress);
@@ -129,7 +138,7 @@ export function InboxItemConversation({
             progress,
             waiting: item.waiting,
             resolved,
-            notes: item.notes,
+            notes,
             folded: item.folded,
           }}
           worked={worked}
@@ -195,6 +204,7 @@ export function InboxItemConversation({
               <InboxItemFooter
                 slug={slug}
                 item={conversation}
+                lastSeen={lastSeenIn(item)}
                 conversationId={conversationId}
                 progress={reported}
               />

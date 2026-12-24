@@ -80,6 +80,7 @@ export const rehydratedAt = (
     draftPeriods: saved.draftPeriods,
     stage: saved.stage,
     updatedAt: saved.updatedAt,
+    stateAt: saved.stateAt,
     reverts: saved.reverts,
     revertReason: saved.revertReason,
     reviews: saved.reviews,

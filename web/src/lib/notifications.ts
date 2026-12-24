@@ -52,7 +52,8 @@ export const currentPushSubscription =
 export const subscribedPush = async (
   publicKey: string,
 ): Promise<PushSubscription> => {
-  const registration = await registeredWorker();
+  await registeredWorker();
+  const registration = await navigator.serviceWorker.ready;
   const existing = await registration.pushManager.getSubscription();
 
   return (
