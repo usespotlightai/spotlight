@@ -644,12 +644,12 @@ describe('a canary', () => {
       'stopped',
       'canary-off',
     ]);
-    // The next canary at the station starts once this one's variant is closed.
-    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
     await owner()
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
     await canaryOn({ share: 0.3 });
+    // The next canary at the station starts once this one's variant is closed. While the canary is off, no variant shows, closed or not.
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
   });
 
   it('stops at once when the station’s live config changes in what its pull request writes, says that Spotlight closes it, and refuses to start on the new live config (R11-P2-95)', async () => {
