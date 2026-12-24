@@ -74,7 +74,7 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -184,6 +184,7 @@ const tests = () => {
       clock,
       TRANSACTION,
       judgesReading(),
+      memory.replayRepository,
     ),
     memory.months(),
     snapshotsFor(memory, suppliers),
@@ -386,6 +387,25 @@ describe('StationChangeTests', () => {
     expect(search.requests.map((each) => each.requestedBy.value)).toEqual([
       'user_asking',
     ]);
+  });
+
+  it('refuses a test, as the station is calibrating, when a growth of the set started since it checked the station', async () => {
+    vi.spyOn(memory.replayRepository, 'dispatchingAtStation').mockResolvedValue(
+      [
+        aReplay({
+          id: 'replay_growth',
+          candidate: candidateOf('live'),
+          repeats: 2,
+          runSubset: [RunId.of('original_0')],
+          grows: 'replay_calibration',
+        }),
+      ],
+    );
+
+    expect(await asked()).toMatchObject({
+      outcome: 'refused',
+      code: 'calibrating',
+    });
   });
 
   it('tests a person’s own fix on its pattern’s tasks, gated on the evidence tasks it holds out, with no wait for new ones and no agent (R7-5)', async () => {

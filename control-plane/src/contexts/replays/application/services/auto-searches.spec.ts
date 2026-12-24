@@ -72,7 +72,7 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -231,6 +231,7 @@ const auto = () =>
       clock,
       TRANSACTION,
       judgesReading(),
+      memory.replayRepository,
     ),
     suppliers.configs,
     clock,
@@ -1340,6 +1341,26 @@ describe('AutoSearches', () => {
     expect(schedule().lastSkip).toBe(null);
     expect(searches()).toHaveLength(1);
     expect(schedule().lastStartedAt).toEqual(now);
+  });
+
+  it('starts no search when a growth of the set started since it checked the station, and leaves the station due for its next look', async () => {
+    vi.spyOn(memory.replayRepository, 'dispatchingAtStation').mockResolvedValue(
+      [
+        aReplay({
+          id: 'replay_growth',
+          candidate: candidateOf('live'),
+          repeats: 2,
+          runSubset: [RunId.of('original_0')],
+          grows: 'replay_calibration',
+        }),
+      ],
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toEqual([]);
+    expect(schedule().lastStartedAt).toBeNull();
+    expect(schedule().checkAfter).toEqual(now);
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {

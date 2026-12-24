@@ -41,6 +41,7 @@ import type {
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { CalibrationInProgressError } from '@replays/domain/exceptions/calibration-in-progress.error';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
@@ -525,6 +526,9 @@ export class StationChangeTests {
     }
     if (error instanceof UnsearchableRequestError) {
       return invalid(error.problems);
+    }
+    if (error instanceof CalibrationInProgressError) {
+      return this.refused('calibrating');
     }
     if (!(error instanceof SearchInProgressError)) {
       throw error;

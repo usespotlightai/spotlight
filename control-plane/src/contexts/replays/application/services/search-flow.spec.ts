@@ -158,6 +158,7 @@ const starting = (reading?: () => JudgeReading) =>
     CLOCK,
     TRANSACTION,
     judgesReading(reading),
+    memory.replayRepository,
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;

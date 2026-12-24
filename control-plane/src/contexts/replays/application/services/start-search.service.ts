@@ -7,12 +7,14 @@ import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { CalibrationInProgressError } from '@replays/domain/exceptions/calibration-in-progress.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay-set.error';
 import { UnknownSearchScheduleError } from '@replays/domain/exceptions/unknown-search-schedule.error';
 import { UnsearchableRequestError } from '@replays/domain/exceptions/unsearchable-request.error';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
@@ -79,6 +81,7 @@ export class StartSearch {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly judges: JudgesPort,
+    private readonly replays: Pick<ReplayRepository, 'dispatchingAtStation'>,
   ) {}
 
   async begin(beginning: SearchBeginning): Promise<HeldOutSplit> {
@@ -240,6 +243,14 @@ export class StartSearch {
       }
       if (await this.searches.activeAtStation(set.station.stationId)) {
         throw new SearchInProgressError(set.station.stationId);
+      }
+      // A growth that started or resumed since readiness was checked would change the reading midway through the search.
+      if (
+        (await this.replays.dispatchingAtStation(set.station.stationId)).some(
+          (each) => each.grows !== null && each.setId.equals(set.id),
+        )
+      ) {
+        throw new CalibrationInProgressError(set.station.stationId);
       }
 
       await this.searches.add(
