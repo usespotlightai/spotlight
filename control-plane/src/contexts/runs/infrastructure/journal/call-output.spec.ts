@@ -30,6 +30,16 @@ describe('the output of a call, as a trail keeps it', () => {
     ).toBe(true);
   });
 
+  it.each([0, 1])(
+    'keeps no half of an emoji at either cut, %i in',
+    (before) => {
+      const cut = trailOutputOf('x'.repeat(before) + '🚀'.repeat(5_000));
+
+      expect(`${cut.head}${cut.tail}`).not.toMatch(/\p{Surrogate}/u);
+      expect(cut.tail).toMatch(/^(?:🚀)+$/u);
+    },
+  );
+
   it('cuts a single line longer than the budget and still puts the mark on its own line', () => {
     for (const text of [
       'y'.repeat(5_000),

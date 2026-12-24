@@ -32,6 +32,7 @@ import {
   TELEMETRY,
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
+import { startOf } from '@shared-kernel/domain/cut';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -687,7 +688,7 @@ export class EventDelivery {
       .update(eventDelivery)
       .set({
         attempts,
-        lastError: because(error).slice(0, 2000),
+        lastError: startOf(because(error), 2000),
         dueAt: next ?? now,
         deadLetteredAt: next ? null : now,
       })

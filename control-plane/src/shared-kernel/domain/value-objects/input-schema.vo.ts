@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import {
   isJsonArray,
   isJsonObject,
@@ -275,7 +276,7 @@ const shown = (value: JsonValue): string => {
   const written = JSON.stringify(value);
 
   return written.length > MAX_SHOWN
-    ? `${written.slice(0, MAX_SHOWN - 1)}…`
+    ? `${startOf(written, MAX_SHOWN - 1)}…`
     : written;
 };
 

@@ -16,6 +16,7 @@ import {
   call,
   sending,
 } from '@github/infrastructure/github/github.rest';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
@@ -198,7 +199,7 @@ const plainLinesOf = (log: string): string[] =>
     .map((line) => withoutEscapeCodes(line.replace(TIMESTAMP, '')));
 
 const tailOf = (lines: readonly string[]): string =>
-  throughLastError(lines).slice(-LOG_LINES).join('\n').slice(-LOG_CHARACTERS);
+  endOf(throughLastError(lines).slice(-LOG_LINES).join('\n'), LOG_CHARACTERS);
 
 // The failed tests are read from the whole kept log, since the tail ends after the last workspace's run.
 const readOf = (log: string): LogRead => {

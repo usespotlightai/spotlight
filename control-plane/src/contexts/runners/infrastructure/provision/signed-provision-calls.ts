@@ -10,6 +10,7 @@ import type {
   ProvisionCall,
   ProvisionCallsPort,
 } from '@runners/application/ports/provision-calls.port';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -43,7 +44,7 @@ const declinedReason = (text: string): string | null => {
     return null;
   }
 
-  return reason.trim().slice(0, MAX_DETAIL) || null;
+  return startOf(reason.trim(), MAX_DETAIL) || null;
 };
 
 const HTTP_DATE =
@@ -171,7 +172,7 @@ export class SignedProvisionCalls implements ProvisionCallsPort {
     }
 
     const text = await answered.text().catch(() => '');
-    const response = text.slice(0, MAX_DETAIL);
+    const response = startOf(text, MAX_DETAIL);
 
     if (answered.status >= 200 && answered.status < 300) {
       return { outcome: 'accepted' };

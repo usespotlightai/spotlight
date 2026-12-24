@@ -13,6 +13,7 @@ import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -49,7 +50,7 @@ const normalized = (text: string): string =>
 
 const shown = (command: string): string =>
   command.length > MAX_COMMAND_SHOWN
-    ? `${command.slice(0, MAX_COMMAND_SHOWN)}…`
+    ? `${startOf(command, MAX_COMMAND_SHOWN)}…`
     : command;
 
 const evidenceOf = (pattern: Pattern): LinkEvidence => {

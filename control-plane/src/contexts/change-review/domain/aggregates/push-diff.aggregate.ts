@@ -20,6 +20,7 @@ import {
   waitExpiredSince,
 } from '@change-review/domain/value-objects/runner-assignment.vo';
 import type { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -37,7 +38,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const MAX_FAILURE = 2_000;
 
 const failureOf = (reason: string): string =>
-  reason.trim().slice(0, MAX_FAILURE) || 'The runner gave no reason.';
+  startOf(reason.trim(), MAX_FAILURE) || 'The runner gave no reason.';
 
 export type PushSettlement =
   | 'stacked'
