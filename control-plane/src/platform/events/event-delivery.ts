@@ -99,11 +99,17 @@ export const lockDeliveries = async (
     .for('update');
 };
 
+const textOf = (error: unknown): string => {
+  try {
+    return String(error instanceof Error ? error.message : error);
+  } catch {
+    return 'The subscriber failed without a readable reason';
+  }
+};
+
+// It never throws, whatever a subscriber threw: a failure that cannot be recorded would leave its delivery first in the lane for ever, and nothing behind it would run.
 const because = (error: unknown): string =>
-  (error instanceof Error ? error.message : String(error)).replaceAll(
-    '\u0000',
-    '',
-  );
+  textOf(error).replaceAll('\u0000', '');
 
 type Outcome = 'delivered' | 'retried' | 'dead_lettered' | 'lost';
 
@@ -711,6 +717,13 @@ export class EventDelivery {
 
     const deadLettering = this.retryOf(due).exhaustedAfter(attempts);
 
+    if (deadLettering) {
+      this.reports.report(error, {
+        source: due.subscriber,
+        ...idsOf(due.payload),
+      });
+    }
+
     this.logger.error(
       {
         err: error,
@@ -724,13 +737,6 @@ export class EventDelivery {
         ? 'Dead-lettering a domain event delivery'
         : 'Delivering a domain event',
     );
-
-    if (deadLettering) {
-      this.reports.report(error, {
-        source: due.subscriber,
-        ...idsOf(due.payload),
-      });
-    }
   }
 
   private counted(
