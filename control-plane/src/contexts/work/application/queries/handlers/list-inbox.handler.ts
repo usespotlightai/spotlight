@@ -4,57 +4,18 @@ import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-ha
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
   InboxEntryDto,
-  InboxItemDto,
   InboxItemViewDto,
   InboxNoticeDto,
 } from '@work/application/dto/inbox.dto';
+import { InboxEntryMapper } from '@work/application/mappers/inbox-entry.mapper';
 import { NoteMapper } from '@work/application/mappers/note.mapper';
-import type {
-  InboxEntrySummary,
-  InboxItemSummary,
-  InboxNoticeSummary,
-  InboxReaderPort,
-} from '@work/application/ports/inbox-reader.port';
+import type { InboxReaderPort } from '@work/application/ports/inbox-reader.port';
 import type {
   ListInboxQuery,
   ReadInboxItemQuery,
   ReadInboxNoticeQuery,
 } from '@work/application/queries/list-inbox.query';
 import type { WorkAccess } from '@work/application/services/work-access.service';
-
-const itemDtoOf = (item: InboxItemSummary): InboxItemDto => ({
-  ...item,
-  createdAt: item.createdAt.toISOString(),
-  askedAt: item.askedAt.toISOString(),
-  lastNote: item.lastNote && NoteMapper.toDto(item.lastNote),
-  parts: item.parts.map((part) => ({
-    id: part.id,
-    kind: part.kind,
-    form: part.form,
-    about: part.about,
-    asks: part.asks,
-    at: part.arrivedAt.toISOString(),
-    open: part.open,
-    unread: part.unread,
-    resolvable: part.resolvable,
-    reopenable: part.reopenable,
-  })),
-});
-
-const noticeDtoOf = (notice: InboxNoticeSummary): InboxNoticeDto => ({
-  ...notice,
-  askedAt: notice.askedAt.toISOString(),
-});
-
-const entryDtoOf = (entry: InboxEntrySummary): InboxEntryDto => {
-  if (entry.kind === 'task') {
-    return itemDtoOf(entry);
-  }
-
-  return entry.kind === 'notice'
-    ? noticeDtoOf(entry)
-    : { ...entry, askedAt: entry.askedAt.toISOString() };
-};
 
 export class ListInboxHandler implements QueryHandlerPort<
   ListInboxQuery,
@@ -79,13 +40,13 @@ export class ListInboxHandler implements QueryHandlerPort<
       if (query.state === 'resolved') {
         return mapPage(
           await this.inbox.resolved(scope, query.page),
-          entryDtoOf,
+          InboxEntryMapper.toDto,
         );
       }
 
       const open = await this.inbox.open(scope);
 
-      return { items: open.map(entryDtoOf), next: null };
+      return { items: open.map(InboxEntryMapper.toDto), next: null };
     } catch (error) {
       rethrowAsApplicationError(error);
     }
@@ -111,7 +72,7 @@ export class ReadInboxItemHandler implements QueryHandlerPort<
 
       return (
         found && {
-          ...itemDtoOf(found),
+          ...InboxEntryMapper.itemToDto(found),
           briefing: found.briefing,
           notes: found.notes.map(NoteMapper.toDto),
           folded: found.folded.map(NoteMapper.foldedToDto),
@@ -140,7 +101,7 @@ export class ReadInboxNoticeHandler implements QueryHandlerPort<
       );
       const found = scope && (await this.inbox.notice(scope, query.noticeId));
 
-      return found && noticeDtoOf(found);
+      return found && InboxEntryMapper.noticeToDto(found);
     } catch (error) {
       rethrowAsApplicationError(error);
     }

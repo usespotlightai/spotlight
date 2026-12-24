@@ -27,6 +27,7 @@ import { StationNotKnownYetError } from '@work/application/errors/station-not-kn
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
+import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -490,6 +491,10 @@ export class DrizzleTaskRepository implements TaskRepository {
     } catch (error) {
       if (violates(error, FOREIGN_KEY_VIOLATION, 'task_station_fk')) {
         throw new StationNotKnownYetError(written.stationId.value);
+      }
+
+      if (violates(error, UNIQUE_VIOLATION, 'task_pkey')) {
+        throw new TaskAlreadyAddedError(written.id);
       }
 
       if (violates(error, UNIQUE_VIOLATION, 'task_workspace_branch_uidx')) {

@@ -104,6 +104,15 @@ describe('forgetQueryCache', () => {
   });
 });
 
+describe('queryCacheOwner', () => {
+  it('stays the person of this tab when another tab logs in as somebody else', () => {
+    ownQueryCache('user_1');
+    localStorage.setItem('spotlight:query-cache-owner', 'user_2');
+
+    expect(queryCacheOwner()).toBe('user_1');
+  });
+});
+
 describe('withJournals', () => {
   const journal = () => {
     const stored = new QueryClient();

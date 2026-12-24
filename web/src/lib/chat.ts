@@ -377,10 +377,47 @@ export const sentTo = (chat: Chat, sent: SentMessage, at: string): Chat => ({
   ],
 });
 
-export const withoutMessage = (chat: Chat, position: number): Chat => ({
-  ...chat,
-  messages: chat.messages.filter((message) => message.position !== position),
-});
+type MessageOnItsWay = {
+  readonly shown: SentMessage;
+  readonly after: number;
+  readonly sentAt: number;
+};
+
+export const withMessagesOnTheirWay = (
+  chat: Chat,
+  onTheirWay: readonly MessageOnItsWay[],
+): Chat => {
+  const matched = new Set<number>();
+  const arrived = ({ shown, after }: MessageOnItsWay) => {
+    const body = shown.body.trim();
+    const files = new Set(shown.attachments.map((each) => each.id));
+    const found = chat.messages.find(
+      (each) =>
+        each.kind === 'message' &&
+        each.position > after &&
+        !matched.has(each.position) &&
+        each.author?.id === shown.author?.id &&
+        // The server writes a body for a message that has only files.
+        (body === '' || each.body === body) &&
+        each.attachments.length === files.size &&
+        each.attachments.every(({ id }) => files.has(id)),
+    );
+
+    if (found) {
+      matched.add(found.position);
+    }
+
+    return found !== undefined;
+  };
+
+  return onTheirWay
+    .filter((each) => !arrived(each))
+    .reduce(
+      (shownChat, { shown, sentAt }) =>
+        sentTo(shownChat, shown, new Date(sentAt).toISOString()),
+      chat,
+    );
+};
 
 export const decidedIn = (
   chat: Chat,
