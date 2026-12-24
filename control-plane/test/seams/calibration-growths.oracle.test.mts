@@ -1,9 +1,10 @@
-import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 // How a reading near its bar grows on the tasks of its set that it has not read, as searches ask for it.
 //
 //   a search asks; the growth pauses; a search asks   // → one growth, not two of the same tasks
 //   a search asks; one task fails; a search asks      // → the search goes, with a caveat
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { aSet, BY, NOW } from '@replays/domain/replays.fake-spec';
+import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
@@ -18,6 +19,7 @@ const STEPS = [
   'a search asks',
   'the growth succeeds',
   'one task of it fails',
+  'two tasks of it fail',
   'the growth pauses',
   'its ceiling is raised',
   'a person stops it',
@@ -54,11 +56,14 @@ const START: Reading = {
   held: false,
 };
 
-// By hand from the bar and its sampling error: of these readings, only 15 of 28 misses the bar by more than one standard error.
+// By hand from the bar and its sampling error, one standard error by Wilson's interval on the tasks: of the readings
+// that a history leaves, these miss the bar clearly.
+const OFF_LIVE = ['13 of 24', '15 of 28'];
+
 const standingOf = ({ tasks, succeeded }: Reading) =>
   succeeded / (2 * tasks) >= 0.7
     ? 'tracks live'
-    : succeeded === 15 && tasks === 14
+    : OFF_LIVE.includes(`${succeeded} of ${2 * tasks}`)
       ? 'off live'
       : 'near its bar';
 
@@ -77,6 +82,10 @@ const applies = (reading: Reading, step: Step): boolean => {
     case 'the growth succeeds':
     case 'one task of it fails':
       return open !== null && open.state !== 'paused';
+    case 'two tasks of it fail':
+      return (
+        open !== null && open.state !== 'paused' && open.tasks - open.read > 1
+      );
     case 'the growth pauses':
       return open?.state === 'running' && open.tasks > 1;
     case 'its ceiling is raised':
@@ -112,6 +121,8 @@ const after = (reading: Reading, step: Step): Reading => {
       return open ? grownBy(reading, open.tasks, 0) : reading;
     case 'one task of it fails':
       return open ? grownBy(reading, open.tasks, 1) : reading;
+    case 'two tasks of it fail':
+      return open ? grownBy(reading, open.tasks, 2) : reading;
     case 'the growth pauses':
       return open
         ? { ...reading, open: { ...open, read: 1, state: 'paused' } }
@@ -141,6 +152,7 @@ const historiesFrom = (reading: Reading, most: number): readonly History[] =>
 interface Said {
   readonly runs: number;
   readonly succeeded: number;
+  readonly standing: 'tracks live' | 'near its bar' | 'off live';
   // How many tasks the growth that an ask started replays, none when it started none.
   readonly starts: number | null;
   // Whether the search that asked waits or goes. Not said while a growth is paused.
@@ -155,6 +167,7 @@ const saidOf = (before: Reading, step: Step): Said => {
   return {
     runs: 2 * reading.tasks,
     succeeded: reading.succeeded,
+    standing,
     starts: asks && !before.open && reading.open ? reading.open.tasks : null,
     search:
       !asks || before.open?.state === 'paused'
@@ -185,6 +198,13 @@ const joined = (set: ReplaySet): ReplaySet =>
     NOW,
     SetUsers.none(),
   );
+
+const STANDINGS: Partial<Record<CalibrationStatus['kind'], Said['standing']>> =
+  {
+    'tracks-live': 'tracks live',
+    borderline: 'near its bar',
+    'off-live': 'off live',
+  };
 
 const GATES = {
   calibrating: 'waits',
@@ -240,7 +260,12 @@ class Growing extends CalibratedStation {
 
   private async goesOn(open: ReplayId, step: Step): Promise<void> {
     const growth = await this.replay(open);
-    const last = growth.originals[growth.originals.length - 1]?.value ?? '';
+    const failing =
+      step === 'two tasks of it fail'
+        ? 2
+        : step === 'one task of it fails'
+          ? 1
+          : 0;
 
     if (step === 'the growth pauses') {
       // Both runs of its first task cost all of the ceiling.
@@ -260,7 +285,9 @@ class Growing extends CalibratedStation {
       } else {
         await this.runs(open, {
           cost: 0.01,
-          failing: step === 'one task of it fails' ? [last] : [],
+          failing: growth.originals
+            .slice(growth.originals.length - failing)
+            .map((each) => each.value),
         });
       }
       this.open = null;
@@ -274,7 +301,7 @@ oracleProperty({
     statement:
       'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. What a growth read counts with the reading, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live.',
     authority:
-      "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.' calibration-status.ts: 'A borderline reading waits while a replay of more of the set's tasks can grow it, then lets the search go with its caveat.' replay-calibrations.service.ts: 'A paused calibration of the station waits for its budget; a start takes it up rather than starting afresh.' The specs 'replays the set’s tasks it did not read, each twice by the live config, and waits for them' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
+      "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.' calibration-status.ts: 'A borderline reading waits while a replay of more of the set's tasks can grow it, then lets the search go with its caveat.' replay-calibration.ts: 'A growth paused at its ceiling waits for its budget and then goes on, so no other replays the same tasks beside it.' The specs 'replays the set’s tasks it did not read, each twice by the live config, and waits for them' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
     limits:
       'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one config and a ceiling that the line writes. Whether a search waits while a growth is paused at its ceiling is an open product question, so this is not said. Which readings are near their bar is written by hand for these counts; the bar itself is in plain tests.',
   },
@@ -284,6 +311,7 @@ oracleProperty({
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.replayEnded',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthRunsOf',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthHeld',
+    'src/contexts/replays/domain/services/replay-calibration.ts#growthPaused',
   ],
   histories: historiesFrom(START, 6),
   label: (history) => history.join('; '),
@@ -313,6 +341,7 @@ oracleProperty({
       said.push({
         runs: figures?.runs,
         succeeded: figures?.succeeded,
+        standing: status && STANDINGS[status.kind],
         ...told,
       });
     }

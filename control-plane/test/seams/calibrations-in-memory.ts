@@ -12,6 +12,7 @@ import {
   InMemoryReplays,
   snapshotsFor,
 } from '@replays/application/services/replays.fake-spec';
+import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -40,6 +41,10 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export const SET = aSet(12);
+
+export const TRANSACTION = {
+  inTransaction: <T>(work: () => Promise<T>): Promise<T> => work(),
+};
 
 const ANOTHER_JUDGE = TeamJudge.of({
   harness: 'claude-code',
@@ -215,6 +220,21 @@ export class CalibratedStation {
     await this.told(stopped);
 
     return stopped;
+  }
+
+  // The station's replays hear that the team has another judge.
+  async hearsJudgeChange(): Promise<void> {
+    await new StopReplaysOfChangedJudge(
+      this.memory.replayRepository,
+      {
+        activeOfTeam: async () => [],
+        locked: async () => null,
+        save: async () => {},
+      },
+      this.judges,
+      TRANSACTION,
+      { now: () => this.nextMinute(), sleep: async () => {} },
+    ).judgeChanged(STATION.teamId);
   }
 
   async replay(id: ReplayId): Promise<Replay> {

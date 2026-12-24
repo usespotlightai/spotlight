@@ -176,6 +176,7 @@ oracleProperty({
   },
   owns: [
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.statusOf',
+    'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.keyStatusOf',
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.replayEnded',
     'src/contexts/replays/domain/services/calibration-status.ts#calibrationFrom',
   ],

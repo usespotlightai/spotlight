@@ -3,16 +3,15 @@
 //   the judge is removed; Spotlight looks; the ceiling is raised; the judge is back; Spotlight looks  // → resumed
 //   the config changes; the config is back; a person starts one                                      // → still paused
 import { ResumePausedCalibrations } from '@replays/application/services/resume-paused-calibrations.service';
-import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import { JudgingHeldError } from '@replays/domain/exceptions/judging-held.error';
-import { aSearch, BY, STATION } from '@replays/domain/replays.fake-spec';
+import { aSearch, BY } from '@replays/domain/replays.fake-spec';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
-import { CalibratedStation, SET } from './calibrations-in-memory';
+import { CalibratedStation, SET, TRANSACTION } from './calibrations-in-memory';
 import { noting, saying, seen } from './histories';
 
 const STEPS = [
@@ -165,10 +164,6 @@ const historiesFrom = (around: Around, most: number): readonly History[] =>
         ];
       });
 
-const TRANSACTION = {
-  inTransaction: <T,>(work: () => Promise<T>): Promise<T> => work(),
-};
-
 class Paused extends CalibratedStation {
   // Started under a ceiling of 5 USD at 0.10 USD a run, its runs cost 0.50 USD: it pauses with 10 of its 24 runs judged.
   async pause(): Promise<ReplayId> {
@@ -214,17 +209,7 @@ class Paused extends CalibratedStation {
     const clock = { now: () => this.nextMinute(), sleep: async () => {} };
 
     if (step === 'the change of judge is heard') {
-      await new StopReplaysOfChangedJudge(
-        this.memory.replayRepository,
-        {
-          activeOfTeam: async () => [],
-          locked: async () => null,
-          save: async () => {},
-        },
-        this.judges,
-        TRANSACTION,
-        clock,
-      ).judgeChanged(STATION.teamId);
+      await this.hearsJudgeChange();
     }
     if (step === 'Spotlight looks') {
       await new ResumePausedCalibrations(
@@ -286,7 +271,7 @@ oracleProperty({
   id: 'paused-calibrations',
   law: {
     statement:
-      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. While the team has no judge, or a search measures the station, it waits and does not end. The station page says it waits for its ceiling only while that alone holds it back. A plan says what a start right after it does.',
+      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. Under its own config, and with no other judge set, it waits while the team has no judge or a search measures the station. A start that is refused for either reason leaves it paused. The station page says it waits for its ceiling only while that alone holds it back. A plan says what a start right after it does.',
     authority:
       "calibration-resume.ts: 'It stays valid only while the station's config and the team's judge are the ones it started under' and 'The team's judge now, set or not; null when the team has none', with the specs 'ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed' and 'waits while judging is held, a search measures the station, or the line has no replay_check'. stop-replays-of-changed-judge.service.ts: 'Judging merely held, with no judge set, waits for the judge instead.' replay-calibrations.service.ts: 'a plan asks the same, so the two cannot disagree'.",
     limits:
@@ -298,7 +283,10 @@ oracleProperty({
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.pauseOf',
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.takeUp',
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.resumeOf',
+    'src/contexts/replays/application/services/resume-paused-calibrations.service.ts#ResumePausedCalibrations.processDue',
+    'src/contexts/replays/application/services/stop-replays-of-changed-judge.service.ts#StopReplaysOfChangedJudge.judgeChanged',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.takenUp',
+    'src/contexts/replays/domain/services/calibration-resume.ts#calibrationResumeOf',
   ],
   histories: historiesFrom(START, 4),
   label: (history) => history.join('; '),
