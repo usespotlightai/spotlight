@@ -147,7 +147,7 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
 
 // ---- What GitHub delivers ----
 
-// As the GitHub adapters say it, so what asks tries again.
+// As the GitHub adapters say it: a failure that may pass.
 const unanswered = (): UpstreamError =>
   new UpstreamError('Asking GitHub', 'it did not answer');
 

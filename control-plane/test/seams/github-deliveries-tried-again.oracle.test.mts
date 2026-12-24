@@ -1,4 +1,5 @@
-// One delivery that Spotlight tries again, because a task it is for still decides on the turn of its run. Meanwhile
+// One delivery that Spotlight tries again, because a task it is for still decides on the turn of its run, or
+// because GitHub does not say whether who spoke belongs to the repository. Meanwhile
 // GitHub goes on: the base branch passes, or GitHub does not answer.
 //
 //   checks fail; the review decides, the base runs   // → the task is told, the delivery waits
@@ -93,9 +94,10 @@ oracleProperty({
     authority:
       "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'; github-webhooks.service.spec.ts, 'has the webhook retried when GitHub fails for a moment, so that no words of a member are lost' and 'hears a member whose membership the webhook does not show'.",
     limits:
-      'Up to three tries before one at which nobody decides. The activity is of a person who belongs to the repository, though the webhook does not say so. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
+      'Up to three tries before one at which nobody decides. The activity is of a person who belongs to the repository, though the webhook does not say so. The repository is public, somebody else opened the pull request, and GitHub never refuses to say who belongs. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
   },
   owns: [
+    'src/contexts/github/application/services/author-belonging.service.ts#AuthorBelonging.outside',
     'src/contexts/integrations/infrastructure/webhooks/github.webhook-provider.ts#GitHubWebhookProvider.read',
     'src/contexts/integrations/domain/services/pull-request-happenings.ts#PullRequestHappenings',
     'src/contexts/work/application/services/react-to-happenings.service.ts#ReactToHappenings.react',
