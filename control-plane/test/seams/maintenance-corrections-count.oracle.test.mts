@@ -42,6 +42,7 @@ import { noting, saying, seen, sequences } from './histories';
 const SAID = [
   'a message while the run works',
   'a message that only asks to try again',
+  'a message that sends the work back, only to try again',
   'a message that sends the work back',
   'a message that holds the task',
   'a review on GitHub',
@@ -62,6 +63,11 @@ const STEPS_OF = {
   'a message while the run works': ['Spotlight hears the words', ...AFTERWARDS],
   'a message that only asks to try again': [
     'Spotlight hears the words',
+    ...AFTERWARDS,
+  ],
+  'a message that sends the work back, only to try again': [
+    'Spotlight hears the words',
+    'Spotlight hears what they did',
     ...AFTERWARDS,
   ],
   'a message that sends the work back': [
@@ -89,6 +95,11 @@ interface History {
   readonly steps: readonly Step[];
 }
 
+const ONLY_RETRIES: ReadonlySet<Said> = new Set([
+  'a message that only asks to try again',
+  'a message that sends the work back, only to try again',
+]);
+
 const HISTORIES: readonly History[] = SAID.flatMap((said) =>
   sequences<Step>(STEPS_OF[said], 4)
     .filter((steps) => steps.length > 0)
@@ -109,7 +120,7 @@ interface Outcome {
 // ---- The model ----
 
 const expectedOf = ({ said, steps }: History): readonly Outcome[] => {
-  const onlyRetries = said === 'a message that only asks to try again';
+  const onlyRetries = ONLY_RETRIES.has(said);
   const isMessage = said.startsWith('a message');
   let recorded = false;
   let acted = false;
@@ -138,6 +149,10 @@ const expectedOf = ({ said, steps }: History): readonly Outcome[] => {
     recorded = true;
     toGroup = true;
     toAsk = acted || !isMessage;
+    if (onlyRetries) {
+      excuse = 'a retry';
+      mistake = false;
+    }
   };
 
   // Whether the step tells whoever judges the run.
@@ -150,10 +165,6 @@ const expectedOf = ({ said, steps }: History): readonly Outcome[] => {
           return false;
         }
         records();
-        if (onlyRetries) {
-          excuse = 'a retry';
-          mistake = false;
-        }
         return dismissed ? takesBack() : false;
       case 'Spotlight hears what they did':
         if (acted) {
@@ -294,10 +305,9 @@ const walked = async ({
     position: 3,
     voice: 'person' as const,
     author: ADA,
-    text:
-      said === 'a message that only asks to try again'
-        ? 'The limit has reset; try again.'
-        : 'Use the shared date helper, not a new one',
+    text: ONLY_RETRIES.has(said)
+      ? 'The limit has reset; try again.'
+      : 'Use the shared date helper, not a new one',
     at: NOW,
     movedTo: null,
   };
@@ -401,6 +411,7 @@ const walked = async ({
         return;
       case 'a message while the run works':
       case 'a message that only asks to try again':
+      case 'a message that sends the work back, only to try again':
       case 'a message that sends the work back':
       case 'a message that holds the task':
         await recording.noted(TASK, note.position, 'message');
@@ -481,9 +492,9 @@ oracleProperty({
   id: 'maintenance-corrections-count',
   law: {
     statement:
-      'What somebody says about the work of a run is one correction, however often Spotlight hears of it, and the same one whether it first hears the words or that they sent the work back or held the task. Sending back and holding count against the run by themselves. Words alone, a review among them, count only once grouping finds a mistake in them, and a message that only asks to try again never does. When the base moved under the run, only a mistake that grouping then finds counts. Taken back by a member, or dismissed on GitHub before or after Spotlight heard of the review, it counts no more. A member can undo that: it is grouped again, and a later dismissal on GitHub does not take it back, though a member still can. Whenever it starts or stops counting, or turns out to hold no mistake, whoever judges the run hears so.',
+      'What somebody says about the work of a run is one correction, however often Spotlight hears of it, and the same one whether it first hears the words or that they sent the work back or held the task. Sending back and holding count against the run by themselves. Words alone, a review among them, count only once grouping finds a mistake in them, and a message that only asks to try again never does, whether or not it sends the work back. When the base moved under the run, only a mistake that grouping then finds counts. Taken back by a member, or dismissed on GitHub before or after Spotlight heard of the review, it counts no more. A member can undo that: it is grouped again, and a later dismissal on GitHub does not take it back, though a member still can. Whenever it starts or stops counting, or turns out to hold no mistake, whoever judges the run hears so.',
     authority:
-      "record-corrections.service.spec.ts: 'records a send-back by message once, as a send-back, whichever event comes first', 'records a review body only once when GitHub sends it again' and 'records a send-back only once when the event comes again'. correction.aggregate.spec.ts: 'faults its run unless it is a message not yet found to correct a mistake', 'faults its run for the findings grouping still finds beside the conflict', 'is classified again once commit order finds its base moved after it was classified (R11-P3-13)', 'counts against its run again once undone and grouped afresh, and keeps who retracted and who undid it' and 'stays counted when a dismissal on GitHub comes again after a team member undid its retraction, though a member may retract it again'. correction-retractions.service.spec.ts: 'retracts a review’s correction recorded after its dismissal, as when recording it was retried'.",
+      "record-corrections.service.spec.ts: 'keeps a message that only asks to try again out of what corrects the station when it sends the work back, also when Spotlight hears of %s first (R11-P3-18)', 'records a send-back by message once, as a send-back, whichever event comes first', 'records a review body only once when GitHub sends it again' and 'records a send-back only once when the event comes again'. correction.aggregate.spec.ts: 'faults its run unless it is a message not yet found to correct a mistake', 'faults its run for the findings grouping still finds beside the conflict', 'is classified again once commit order finds its base moved after it was classified (R11-P3-13)', 'counts against its run again once undone and grouped afresh, and keeps who retracted and who undid it' and 'stays counted when a dismissal on GitHub comes again after a team member undid its retraction, though a member may retract it again'. correction-retractions.service.spec.ts: 'retracts a review’s correction recorded after its dismissal, as when recording it was retried'.",
     limits:
       'One thing said about one run, and at most four steps. No two steps happen at once: that the database keeps one correction for each thing said is in the e2e tests. The run it is about is always the last one before it: producing-run.spec.ts has the others. Grouping names one pattern or none. The history does not follow comments on a line of code, pushes or reverts.',
   },
