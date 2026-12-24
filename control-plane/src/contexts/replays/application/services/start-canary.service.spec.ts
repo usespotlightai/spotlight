@@ -8,12 +8,14 @@ import type {
   StationSettings,
 } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import { TRANSACTION } from '@replays/application/services/replays.fake-spec';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
 import type {
   LiveConfig,
   StationConfigs,
 } from '@replays/application/services/station-configs.service';
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { STATION } from '@replays/domain/replays.fake-spec';
@@ -26,6 +28,7 @@ import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-r
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -97,14 +100,11 @@ const starting = (
     partial<SearchMonths>({
       of: async () => ({
         ceilings: monthCeilingsOf(policy, Money.none('USD')),
-        spending: {
-          searches: [],
-          judged: new Map(),
-          canaryExtra: Money.none('USD'),
-          judgeProposals: Money.none('USD'),
-          calibrationJudging: Money.none('USD'),
-        },
         tally: {
+          search: Money.none('USD'),
+          canary: Money.of(canaryCommitted, 'USD'),
+        },
+        onceJudged: {
           search: Money.none('USD'),
           canary: Money.of(canaryCommitted, 'USD'),
         },
@@ -114,7 +114,102 @@ const starting = (
     partial<ClockPort>({ now: () => new Date('2026-12-03T18:00:00.000Z') }),
     partial<LoggerPort>({}),
     judgesReading(reading),
+    TRANSACTION,
   );
+
+// An approved pull request whose canary fits the month as it is asked for, with what the station's variant and the canaries saw.
+const approved = (lockedCommitted: number) => {
+  const opened: string[] = [];
+  const closed: string[] = [];
+  const kept: Canary[] = [];
+  const monthOf = (committed: number) => {
+    const tally = {
+      search: Money.none('USD'),
+      canary: Money.of(committed, 'USD'),
+    };
+
+    return {
+      ceilings: monthCeilingsOf(POLICY, Money.none('USD')),
+      tally,
+      onceJudged: tally,
+    };
+  };
+  const start = new StartCanary(
+    partial<CanaryRepository>({
+      runningAt: async () => null,
+      ofPullRequest: async () => [],
+      add: async (canary) => {
+        kept.push(canary);
+      },
+    }),
+    partial<ConfigPullRequestRepository>({
+      find: async () =>
+        partial<ConfigPullRequest>({
+          current: 'opened',
+          searchId: SearchId.of('search_1'),
+          candidateId: CandidateId.of('candidate_1'),
+          basedOn: LIVE,
+          proposing: PROPOSED,
+          station: STATION,
+          workspaceId: STATION.workspaceId,
+          lastCommit: null,
+        }),
+    }),
+    partial<CandidateRepository>({
+      find: async () =>
+        partial<Candidate>({
+          fingerprint: PROPOSED,
+          block: StationBlock.of({ key: 'build', name: 'Build', kind: 'work' }),
+        }),
+    }),
+    { find: async () => null },
+    partial<StationConfigs>({
+      live: async () =>
+        partial<LiveConfig>({ fingerprint: LIVE, search: POLICY }),
+    }),
+    partial<LinesPort>({
+      stationSettings: async () => partial<StationSettings>({ search: POLICY }),
+    }),
+    partial<CanaryStationsPort>({
+      settingsOf: async () => ({
+        enabled: true,
+        share: 0.5,
+        windowMilliseconds: 14 * 24 * 60 * 60_000,
+        margin: 0.05,
+        harmMargin: 0.2,
+        onPass: 'suggest',
+      }),
+      open: async (variant) => {
+        opened.push(variant.canaryId.value);
+
+        return { outcome: 'opened' };
+      },
+      close: async (_station, canary) => {
+        closed.push(canary.value);
+      },
+    }),
+    partial<CanaryBaselines>({
+      of: async () => ({
+        runsPerDay: 100,
+        runs: 700,
+        sentBackOrHeld: { count: 70, of: 700 },
+        checkFailed: { count: 35, of: 700 },
+        pattern: { count: 210, of: 700 },
+      }),
+    }),
+    partial<SearchMonths>({
+      of: async () => monthOf(0),
+      locked: async () => monthOf(lockedCommitted),
+    }),
+    { generate: () => 'canary_1' },
+    partial<ClockPort>({ now: () => new Date('2026-12-03T18:00:00.000Z') }),
+    partial<LoggerPort>({}),
+    judgesReading(),
+    TRANSACTION,
+  );
+
+  return { start, opened, closed, kept };
+};
 
 describe('StartCanary', () => {
   it('refuses to start on a live config its pull request was not proved on, though a change to fields it leaves alone kept the pull request open (R11-P2-95)', async () => {
@@ -152,6 +247,29 @@ describe('StartCanary', () => {
       detail:
         "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow it, raise canary_monthly_ceiling in the search block of the line in Terraform to at least 22.00 USD",
     });
+  });
+
+  it('keeps a canary the month still holds once its variant opened', async () => {
+    const { start, opened, closed, kept } = approved(10);
+    const { outcome } = await start.start(ConfigPullRequestId.of('pr_1'), {
+      by: 'spotlight',
+    });
+
+    expect(outcome).toBe('started');
+    expect(opened).toEqual(['canary_1']);
+    expect(closed).toEqual([]);
+    expect(kept).toHaveLength(1);
+  });
+
+  it('closes the variant again, and keeps no canary, when something else took the room of the month while it opened', async () => {
+    const { start, opened, closed, kept } = approved(12);
+
+    expect(
+      await start.start(ConfigPullRequestId.of('pr_1'), { by: 'spotlight' }),
+    ).toMatchObject({ outcome: 'refused', reason: 'canary-month-spent' });
+    expect(opened).toEqual(['canary_1']);
+    expect(closed).toEqual(['canary_1']);
+    expect(kept).toEqual([]);
   });
 
   it('names monthly_ceiling when Spotlight sizes the canary month, and says to set it when the line leaves that out too (R11 F19)', async () => {

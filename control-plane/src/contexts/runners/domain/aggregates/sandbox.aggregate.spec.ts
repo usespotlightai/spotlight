@@ -1182,6 +1182,13 @@ describe('Sandbox', () => {
       expect(placed().isIdle).toBe(true);
     });
 
+    it('starts on no host that stops', () => {
+      const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+      expect(requested().warmFitsOn(reporting, fitting, STARTED_AT)).toBe(true);
+      expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+    });
+
     it('takes a first run once ready, and the run’s key adopts it', () => {
       const adopted = placed().adoptFor(firstRun, reporting, NOW);
 
@@ -1294,11 +1301,35 @@ describe('Sandbox', () => {
       expect(drained.lost(later(WARM_AGE_MS + 1)).lostWhileWarm).toBe(false);
     });
 
-    it('is lost, still warm, when it never reached a host before the warm age', () => {
+    it('is gone, and not lost while warm, when no host started it before the warm age', () => {
       const lost = requested().drainedWhenDue(DRAIN_POLICY, later(WARM_AGE_MS));
 
       expect(lost.current).toBe('gone');
-      expect(lost.lostWhileWarm).toBe(true);
+      expect(lost.lostWhileWarm).toBe(false);
+    });
+
+    it('drains when its host stops, so that it does not count as lost', () => {
+      const drained = placed().drainedByStopOf(HOST);
+
+      expect(drained.current).toBe('draining');
+      expect(drained.droppedBy(HOST, NOW).lostWhileWarm).toBe(false);
+    });
+
+    it('stays when another host stops, before a host starts it, and once a run adopted it', () => {
+      const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
+      const sandbox = placed();
+      const waiting = requested();
+      const adopted = placed().adoptFor(firstRun, reporting, NOW);
+
+      expect(sandbox.drainedByStopOf(other)).toBe(sandbox);
+      expect(waiting.drainedByStopOf(HOST)).toBe(waiting);
+      expect(adopted.drainedByStopOf(HOST)).toBe(adopted);
+    });
+
+    it('counts as lost while warm when its host goes silent before a run adopts it', () => {
+      expect(
+        placed().strandedOn(reporting, later(10 * 60_000)).lostWhileWarm,
+      ).toBe(true);
     });
 
     it('counts as lost while warm when its host drops it before a run adopts it', () => {

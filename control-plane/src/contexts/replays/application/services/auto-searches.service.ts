@@ -223,7 +223,11 @@ export class AutoSearches implements PendingJobsPort {
         await this.skipped(
           due,
           'monthly-ceiling',
-          monthRecheckAfter(this.clock.now(), policy),
+          monthRecheckAfter(
+            this.clock.now(),
+            policy,
+            error.fitsOnceJudged ? 'awaiting-verdicts' : 'over-month',
+          ),
         );
         return;
       }
