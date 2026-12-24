@@ -884,12 +884,29 @@ export class Search extends EventRecorder {
       : this.state.iterations.length + 1;
   }
 
+  // An ask waits until an iteration of the agent took it up; all that wait share the next one.
+  private get asksWait(): boolean {
+    return this.state.asks.some(
+      (each) => this.agentIterationsFor(each).length === 0,
+    );
+  }
+
+  // While an ask waits, a request joins one planned already, or leaves the ask an iteration after its own.
+  private get leavesAsksAnIteration(): boolean {
+    return (
+      !this.asksWait ||
+      this.hasRequests ||
+      this.requestIteration < this.state.budget.iterations
+    );
+  }
+
   // A search that aims at a pattern answers only its own ask.
   get takesRequests(): boolean {
     return (
       this.state.aim === null &&
       isStillSearching(this.state.stage.kind) &&
       this.requestIteration <= this.state.budget.iterations &&
+      this.leavesAsksAnIteration &&
       this.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
@@ -2911,6 +2928,9 @@ export class Search extends EventRecorder {
     if (this.hasRequests) {
       return this.wantingIteration(runIds, 'propose');
     }
+    if (this.asksWait && this.affordsIteration) {
+      return this.wantingIteration(runIds, 'propose');
+    }
     if (this.stalls) {
       return this.roomToReflect
         ? this.wantingIteration(runIds, 'reflect')
@@ -2966,7 +2986,7 @@ export class Search extends EventRecorder {
     const next =
       this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
-        : this.hasRequests
+        : this.hasRequests || (this.asksWait && this.affordsIteration)
           ? this.wantingIteration(runIds, 'propose')
           : stalledAs
             ? this.ranItsCourse('stalled', at)

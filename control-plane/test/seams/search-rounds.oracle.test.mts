@@ -8,9 +8,11 @@ import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error'
 import { SearchTakesNoRequestsError } from '@replays/domain/exceptions/search-takes-no-requests.error';
 import { aBudget, aSearch, BY, later } from '@replays/domain/replays.fake-spec';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -55,12 +57,15 @@ interface Round {
   readonly news: readonly News[];
   readonly one: (typeof ENDS)[number];
   readonly two: (typeof ENDS)[number];
-  readonly rounds: 1 | 3;
+  readonly rounds: 1 | 2 | 3;
+  // Before any news, a person asks the agent for a change, and then another adds a candidate.
+  readonly asked: boolean;
 }
 
 interface After {
   readonly state: string;
   readonly rounds: number;
+  readonly next: string | null;
   readonly because: string | null;
   readonly one: string | null;
   readonly oneSpent: number | null;
@@ -68,6 +73,44 @@ interface After {
   // What it told others to stop as it ended: its agent run, and its replays.
   readonly stopping: readonly string[] | null;
 }
+
+const askNamed = (search: Search, name: string): SearchAsk =>
+  SearchAsk.of({
+    id: candidateNamed(`ask ${name}`),
+    name: CandidateName.searched(name),
+    hypothesis: Hypothesis.of('The agents keep skipping the CHANGELOG.'),
+    requestedBy: UserId.of('user_1'),
+    from: search.askIteration,
+  });
+
+// The search with what a person wants of it, and whether it took that.
+const wanted = (
+  search: Search,
+  want: () => Search,
+): { readonly search: Search; readonly taken: boolean } => {
+  try {
+    return { search: want(), taken: true };
+  } catch (error) {
+    if (error instanceof SearchTakesNoRequestsError) {
+      return { search, taken: false };
+    }
+    throw error;
+  }
+};
+
+const asking = (search: Search, name: string) =>
+  wanted(search, () => search.ask(askNamed(search, name)));
+
+const adding = (search: Search, name: string) =>
+  wanted(search, () =>
+    search.request(
+      SearchRequest.of({
+        candidateId: candidateNamed(name),
+        name: CandidateName.searched(name),
+        requestedBy: UserId.of('user_1'),
+      }),
+    ),
+  );
 
 const FIRST_RUN = RunId.of('agent_run_1');
 
@@ -109,11 +152,11 @@ oracleProperty({
   id: 'search-rounds',
   law: {
     statement:
-      'A round of a search is over once its agent run ended, what that run spent is known, and the replay of every candidate it proposed ended, in whatever order the word of these comes. Then the next round is asked for, once. After the last round the search holds out what it found, when a replay finished, and else it is finished. The first word of how a replay ended stands, and later word only adds what more it spent. A person can stop the search until it has finished. That stops its agent run and the replays that still go on, and later word of them starts nothing.',
+      'A round of a search is over once its agent run ended, what that run spent is known, and the replay of every candidate it proposed ended, in whatever order the word of these comes. Then the next round is asked for, once: of the agent, or for the candidates that people added. An ask to the agent that waits gets a round, so a candidate that would take the last one from it is refused. After the last round the search holds out what it found, when a replay finished, and else it is finished. The first word of how a replay ended stands, and later word only adds what more it spent. A person can stop the search until it has finished. That stops its agent run and the replays that still go on, and later word of them starts nothing.',
     authority:
-      "search.aggregate.spec.ts: 'closes an iteration only once its run and every replay it proposed ended, then wants the next', 'closes an iteration only once its agent’s spend is known, however late it comes', 'takes word of a replay’s end once', 'takes what a replay spent after it ended, only ever more, and adds it to the spend of the next iteration', 'holds out its candidates once its iterations are spent' and 'finishes without holding out when no candidate’s replay finished'.",
+      "search.aggregate.spec.ts: 'closes an iteration only once its run and every replay it proposed ended, then wants the next', 'closes an iteration only once its agent’s spend is known, however late it comes', 'takes word of a replay’s end once', 'takes what a replay spent after it ended, only ever more, and adds it to the spend of the next iteration', 'holds out its candidates once its iterations are spent' 'finishes without holding out when no candidate’s replay finished', 'refuses a request that would take the last iteration from it' and 'takes a request that leaves it an iteration, and others into the same one'.",
     limits:
-      'One round of two candidates, proposed before any other news, of a search for success with money to spare. The word of what the agent spent may come before that of its end.',
+      'One round of two candidates, proposed before any other news, of a search for success with money to spare. An ask and a candidate come only together, the ask first, before the other news. The word of what the agent spent may come before that of its end.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.recordRunEnd',
@@ -130,22 +173,30 @@ oracleProperty({
     .flatMap((news) =>
       ENDS.flatMap((one) =>
         ENDS.flatMap((two) =>
-          ([1, 3] as const).map((rounds): Round => ({
-            news,
-            one,
-            two,
-            rounds,
-          })),
+          [
+            { rounds: 1 as const, asked: false },
+            { rounds: 3 as const, asked: false },
+            // How one ended says nothing of what is replayed next.
+            ...(one === 'finished'
+              ? [
+                  { rounds: 2 as const, asked: true },
+                  { rounds: 3 as const, asked: true },
+                ]
+              : []),
+          ].map((each): Round => ({ news, one, two, ...each })),
         ),
       ),
     ),
-  label: ({ news, one, two, rounds }) =>
-    `${rounds} round(s); one ${one}, two ${two}; ${news.join(', ')}`,
-  model: ({ news, one, two, rounds }): readonly After[] => {
+  label: ({ news, one, two, rounds, asked }) =>
+    `${rounds} round(s)${asked ? ', an ask and a candidate wait' : ''}; one ${one}, two ${two}; ${news.join(', ')}`,
+  model: ({ news, one, two, rounds, asked }): readonly After[] => {
+    // The candidate is taken only when it leaves the ask a round.
+    const next = asked && rounds > 2 ? 'request' : 'propose';
     const known = new Set<News>();
     let now: After = {
       state: 'searching',
       rounds: 1,
+      next: null,
       because: null,
       one: null,
       oneSpent: null,
@@ -183,7 +234,9 @@ oracleProperty({
           stopping: [
             // The run of the next round, or its own while that goes on.
             ...(now.rounds === 2
-              ? ['agent_run_2']
+              ? now.next === 'propose'
+                ? ['agent_run_2']
+                : []
               : known.has('the agent run ends')
                 ? []
                 : ['agent_run_1']),
@@ -204,7 +257,7 @@ oracleProperty({
 
         now =
           rounds > 1
-            ? { ...now, rounds: 2 }
+            ? { ...now, rounds: 2, next }
             : {
                 ...now,
                 state: found ? 'holding-out' : 'finished',
@@ -223,6 +276,10 @@ oracleProperty({
       (built, name) => proposed(built, FIRST_RUN, name),
       searchOf(round.rounds, runIds),
     );
+
+    if (round.asked) {
+      search = adding(asking(search, 'asked').search, 'added').search;
+    }
 
     search.pullEvents();
     observe(
@@ -244,6 +301,7 @@ oracleProperty({
         return {
           state: search.current,
           rounds: search.iterations.length,
+          next: search.iterations[1]?.kind ?? null,
           because: search.stopReason,
           one: one.end,
           oneSpent: one.spent?.amount ?? null,
@@ -286,7 +344,16 @@ const CAME_TO = [
   'nothing, and a person adds a candidate meanwhile',
 ] as const;
 
-type CameTo = (typeof CAME_TO)[number];
+const ASKED = 'nothing, and a person asks for a change meanwhile';
+const BOTH =
+  'nothing, and a person asks for a change and then adds a candidate';
+
+type CameTo = (typeof CAME_TO)[number] | typeof ASKED | typeof BOTH;
+
+const asks = (each: CameTo): boolean => each === ASKED || each === BOTH;
+
+const adds = (each: CameTo): boolean =>
+  each === BOTH || each === 'nothing, and a person adds a candidate meanwhile';
 
 const LOOKS = [
   'a cause the config can fix',
@@ -356,11 +423,11 @@ oracleProperty({
   id: 'search-stalls',
   law: {
     statement:
-      'A search goes on round by round while it has rounds left. A round came to nothing when none of its candidates improved. After two such rounds in a row the search looks into why, as a round of its own, when that leaves one more; else it ends as stalled. It goes on after that look only when it found a cause that the config can fix, and it must stall afresh before it looks again. A candidate that a person added meanwhile is replayed in the next round, before any of that. Once its rounds are spent it ends for that, whatever they came to, and it then takes no candidate more.',
+      'A search goes on round by round while it has rounds left. A round came to nothing when none of its candidates improved. After two such rounds in a row the search looks into why, as a round of its own, when that leaves one more; else it ends as stalled. It goes on after that look only when it found a cause that the config can fix, and it must stall afresh before it looks again. A candidate that a person added meanwhile is replayed in the next round, before any of that, and then an ask that waits gets a round of the agent, which all that wait share. A candidate that would take the last round from an ask that waits is refused. Once its rounds are spent it ends for that, whatever they came to, and it then takes no candidate and no ask more.',
     authority:
-      "search.aggregate.spec.ts: 'looks into why it stalled, as an iteration of its own, once two in a row came to nothing and a reflection and one more iteration are left', 'replays a waiting requested candidate before it ends stalled', 'ends stalled without looking into why when only one iteration is left after two came to nothing', 'ends having spent its iterations, without looking into why, when none is left after two came to nothing', 'keeps going after one iteration that came to nothing, when the next finds something' and 'ends stalled without running when the best config so far fails none of the searched tasks'.",
+      "search.aggregate.spec.ts: 'looks into why it stalled, as an iteration of its own, once two in a row came to nothing and a reflection and one more iteration are left', 'replays a waiting requested candidate before it ends stalled', 'gives it that iteration before the search ends stalled, or looks into why', 'refuses a request that would take the last iteration from it', 'ends stalled without looking into why when only one iteration is left after two came to nothing', 'ends having spent its iterations, without looking into why, when none is left after two came to nothing', 'keeps going after one iteration that came to nothing, when the next finds something' and 'ends stalled without running when the best config so far fails none of the searched tasks'.",
     limits:
-      'Up to six rounds and five results of one candidate each, whose replays all finish, with money to spare. No candidate is added while the search looks into why it stalled.',
+      'Up to six rounds and five results of one candidate each, whose replays all finish, with money to spare. At most four results when a person asks for something. Nothing is asked and no candidate is added while the search looks into why it stalled.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.request',
@@ -370,7 +437,12 @@ oracleProperty({
     'src/contexts/replays/domain/value-objects/search-iteration.vo.ts#SearchIteration.cameToNothing',
   ],
   histories: [1, 2, 3, 4, 5, 6].flatMap((budget) =>
-    sequences(CAME_TO, 5).flatMap((cameTo) =>
+    [
+      ...sequences<CameTo>(CAME_TO, 5),
+      ...sequences<CameTo>([...CAME_TO, ASKED, BOTH], 4).filter((each) =>
+        each.some(asks),
+      ),
+    ].flatMap((cameTo) =>
       LOOKS.map((look): Rounds => ({ budget, cameTo, look })),
     ),
   ),
@@ -378,26 +450,42 @@ oracleProperty({
     `${budget} round(s): ${cameTo.join('; ') || 'none yet'}; a look finds ${look}`,
   model: ({ budget, cameTo, look }) => {
     const kinds: RoundKind[] = ['propose'];
-    // Of the candidates a person added, in order: whether the search took it. Once it ended, one more is tried.
+    // Of what people wanted, in order: whether the search took it. Once it ended, an ask and a candidate are tried.
+    let askWaits = false;
     const taken: boolean[] = [];
     const over = (because: string) => ({
       kinds,
       because,
-      taken: [...taken, false],
+      taken: [...taken, false, false],
     });
     let nothing = 0;
 
     for (const each of cameTo) {
       nothing = each === 'something better' ? 0 : nothing + 1;
 
-      if (each === 'nothing, and a person adds a candidate meanwhile') {
-        taken.push(kinds.length < budget);
+      const left = budget - kinds.length;
+
+      if (asks(each)) {
+        askWaits ||= left > 0;
+        taken.push(left > 0);
+      }
+
+      // It takes the next round, and leaves one to an ask that waits.
+      const added = adds(each) && left > (askWaits ? 1 : 0);
+
+      if (adds(each)) {
+        taken.push(added);
       }
       if (kinds.length === budget) {
         return over('iterations-spent');
       }
-      if (each === 'nothing, and a person adds a candidate meanwhile') {
+      if (added) {
         kinds.push('request');
+        continue;
+      }
+      if (askWaits) {
+        kinds.push('propose');
+        askWaits = false;
         continue;
       }
       if (nothing >= 2) {
@@ -419,22 +507,9 @@ oracleProperty({
     const runIds = agentRuns();
     const taken: boolean[] = [];
     let search = searchOf(budget, runIds);
-    const adds = (name: string): void => {
-      try {
-        search = search.request(
-          SearchRequest.of({
-            candidateId: candidateNamed(name),
-            name: CandidateName.searched(name),
-            requestedBy: UserId.of('user_1'),
-          }),
-        );
-        taken.push(true);
-      } catch (error) {
-        if (!(error instanceof SearchTakesNoRequestsError)) {
-          throw error;
-        }
-        taken.push(false);
-      }
+    const hears = (heardAs: ReturnType<typeof adding>): void => {
+      search = heardAs.search;
+      taken.push(heardAs.taken);
     };
 
     for (const [at, each] of cameTo.entries()) {
@@ -454,8 +529,11 @@ oracleProperty({
           runIds,
         );
       }
-      if (each === 'nothing, and a person adds a candidate meanwhile') {
-        adds(`added-${at}`);
+      if (asks(each)) {
+        hears(asking(search, `asked-${at}`));
+      }
+      if (adds(each)) {
+        hears(adding(search, `added-${at}`));
       }
       if (run) {
         search = search
@@ -481,7 +559,8 @@ oracleProperty({
     }
 
     if (search.current !== 'searching') {
-      adds('added-late');
+      hears(asking(search, 'asked-late'));
+      hears(adding(search, 'added-late'));
     }
 
     observe('rounds', {

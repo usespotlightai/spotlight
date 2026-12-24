@@ -1413,6 +1413,26 @@ describe('Search', () => {
       expect(next.wantedIteration?.kind).toBe('request');
     });
 
+    it('gives a waiting ask its iteration before it ends stalled', () => {
+      const search = stalledAgain(aBudget({ iterations: 6 }));
+      const next = reflected(
+        search
+          .ask(
+            SearchAsk.of({
+              id: CandidateId.of('ask_changelog'),
+              name: CandidateName.searched('changelog'),
+              hypothesis: Hypothesis.of('The agents skip the CHANGELOG.'),
+              requestedBy: UserId.of('user_asking'),
+              from: search.askIteration,
+            }),
+          )
+          .recordCause(run(3), causeInput(search, 0, 'task'), later(4)),
+      );
+
+      expect(next.current).toBe('searching');
+      expect(next.wantedIteration?.kind).toBe('propose');
+    });
+
     it('ends stalled when its run failed before it said anything', () => {
       const search = stalledAgain().recordRunEnd(
         run(3),
@@ -2843,6 +2863,101 @@ describe('a search asked to fix a problem without a change of its own', () => {
         }),
       ).takesAsks,
     ).toBe(false);
+  });
+
+  describe('while an ask waits for its iteration', () => {
+    const requestOf = (name: string) =>
+      SearchRequest.of({
+        candidateId: CandidateId.of(`candidate_${name}`),
+        name: CandidateName.searched(name),
+        requestedBy: UserId.of('user_asking'),
+      });
+    const nothingIn = (
+      search: Search,
+      number: number,
+      runIds: () => RunId,
+    ): Search =>
+      search
+        .recordRunEnd(
+          run(number),
+          { failed: false, started: true },
+          later(number),
+          runIds,
+        )
+        .recordAgentSpend(run(number), NO_SPEND, later(number), runIds);
+    // Its first iteration came to nothing, and the ask came during its second.
+    const askedInSecond = (iterations: number, runIds: () => RunId): Search =>
+      nothingIn(
+        searching(aSearch({ budget: aBudget({ iterations }) }), runIds),
+        1,
+        runIds,
+      ).ask(askOf('pattern-a', 3));
+
+    it('refuses a request that would take the last iteration from it', () => {
+      const search = searching(aSearch({ budget: aBudget({ iterations: 2 }) }));
+
+      expect(search.takesRequests).toBe(true);
+
+      const waiting = search.ask(askOf('pattern-a', 2));
+
+      expect(waiting.takesRequests).toBe(false);
+      expect(() => waiting.request(requestOf('one'))).toThrow(
+        SearchTakesNoRequestsError,
+      );
+    });
+
+    it('takes a request that leaves it an iteration, and others into the same one', () => {
+      const runIds = searchRunIds();
+      const both = searching(
+        aSearch({ budget: aBudget({ iterations: 3 }) }),
+        runIds,
+      )
+        .ask(askOf('pattern-a', 2))
+        .request(requestOf('one'))
+        .request(requestOf('two'));
+      const next = nothingIn(both, 1, runIds);
+
+      expect(next.wantedIteration?.kind).toBe('request');
+
+      const last = endingReplays(
+        next.requestsTaken(
+          (() => {
+            const ids = ['replay_one', 'replay_two'];
+
+            return () => ReplayId.of(ids.shift() ?? 'none');
+          })(),
+          later(2),
+          runIds,
+        ),
+        ['one', 'two'],
+        'finished',
+        runIds,
+      );
+
+      expect(last.wantedIteration?.kind).toBe('propose');
+      expect(last.wantedIteration?.number).toBe(3);
+    });
+
+    it('gives it that iteration before the search ends stalled, or looks into why', () => {
+      for (const iterations of [3, 6]) {
+        const runIds = searchRunIds();
+        const next = nothingIn(askedInSecond(iterations, runIds), 2, runIds);
+
+        expect(next.current).toBe('searching');
+        expect(next.wantedIteration?.kind).toBe('propose');
+      }
+    });
+
+    it('stalls as before once that iteration ran, whatever came of it', () => {
+      const runIds = searchRunIds();
+      const search = nothingIn(
+        nothingIn(askedInSecond(6, runIds), 2, runIds),
+        3,
+        runIds,
+      );
+
+      expect(search.wantedIteration?.kind).toBe('reflect');
+    });
   });
 
   it('rejects a stored search asked for by a person that holds neither a candidate nor an ask', () => {
