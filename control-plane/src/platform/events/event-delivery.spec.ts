@@ -9,6 +9,7 @@ import {
 } from '@platform/events/event-delivery';
 import type { EventOutbox } from '@platform/events/event-outbox';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { buildLogging } from '@platform/logging/logger.config';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { subscribing } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
@@ -350,6 +351,59 @@ describe('EventDelivery', () => {
       'Another instance settled this domain event delivery first',
     );
   });
+
+  it.each([
+    ['a frozen error', () => Object.freeze(new Error('nobody home'))],
+    [
+      'an error whose stack cannot be read',
+      () =>
+        Object.defineProperty(new Error('nobody home'), 'stack', {
+          enumerable: true,
+          get: () => {
+            throw new Error('no stack');
+          },
+        }),
+    ],
+    [
+      'a revoked proxy',
+      () => {
+        const { proxy, revoke } = Proxy.revocable({}, {});
+        revoke();
+        return proxy;
+      },
+    ],
+  ])(
+    'reports, logs and counts a delivery that it gives up after %s, with the real log',
+    async (_name, thrown) => {
+      const lines: string[] = [];
+      const { httpLogger } = buildLogging(
+        { NODE_ENV: 'test', LOG_LEVEL: 'info' },
+        { write: (line: string) => lines.push(line) },
+      );
+      const real = httpLogger.logger;
+      const { delivery, logger, reports, telemetry } = delivering(async () => {
+        const error: unknown = thrown();
+        throw error;
+      }, DEFAULT_RETRY.maxAttempts - 1);
+      logger.error.mockImplementation((...line: unknown[]) => {
+        Reflect.apply(real.error, real, line);
+        return 0;
+      });
+
+      expect(await delivery.processDue('contexts')).toBe(1);
+
+      expect(reports.report).toHaveBeenCalledOnce();
+      expect(telemetry.count).toHaveBeenCalledExactlyOnceWith(
+        'spotlight.outbox.deliveries',
+        expect.objectContaining({
+          'spotlight.delivery.outcome': 'dead_lettered',
+        }),
+      );
+      expect(lines.join('')).toContain(
+        'Dead-lettering a domain event delivery',
+      );
+    },
+  );
 
   it('gives the subscriber the outbox record of the event', async () => {
     const handle = vi.fn(async () => undefined);

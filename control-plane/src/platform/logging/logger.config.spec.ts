@@ -219,6 +219,42 @@ describe('logger config', () => {
     expect(byErr).toMatchObject({ err: { message: 'boom' } });
   });
 
+  it('writes a line for an error that cannot be serialized, still without the parameters of a query', () => {
+    const chunks: string[] = [];
+    const { httpLogger } = buildLogging(
+      { NODE_ENV: 'test', LOG_LEVEL: 'info' },
+      {
+        write: (chunk: string) => {
+          chunks.push(chunk);
+        },
+      },
+    );
+
+    httpLogger.logger.warn({ err: Object.freeze(new Error('boom')) }, 'failed');
+    httpLogger.logger.warn(
+      {
+        err: Object.freeze(
+          new DrizzleQueryError(
+            'select $1',
+            [SESSION_TOKEN],
+            new Error('no connection'),
+          ),
+        ),
+      },
+      'failed',
+    );
+
+    expect(JSON.parse(chunks[0] ?? '{}')).toMatchObject({
+      msg: 'failed',
+      err: { type: 'Error', message: 'boom' },
+    });
+    expect(JSON.parse(chunks[1] ?? '{}')).toMatchObject({
+      msg: 'failed',
+      err: { message: 'An error that cannot be read' },
+    });
+    expect(chunks.join('')).not.toContain(SESSION_TOKEN);
+  });
+
   it('never writes the parameters of a failed query, whose values can be secrets', () => {
     const chunks: string[] = [];
     const { httpLogger } = buildLogging(

@@ -717,6 +717,13 @@ export class EventDelivery {
 
     const deadLettering = this.retryOf(due).exhaustedAfter(attempts);
 
+    if (deadLettering) {
+      this.reports.report(error, {
+        source: due.subscriber,
+        ...idsOf(due.payload),
+      });
+    }
+
     this.logger.error(
       {
         err: error,
@@ -730,13 +737,6 @@ export class EventDelivery {
         ? 'Dead-lettering a domain event delivery'
         : 'Delivering a domain event',
     );
-
-    if (deadLettering) {
-      this.reports.report(error, {
-        source: due.subscriber,
-        ...idsOf(due.payload),
-      });
-    }
   }
 
   private counted(
