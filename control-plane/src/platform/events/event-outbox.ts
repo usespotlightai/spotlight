@@ -6,7 +6,10 @@ import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
-import { ChangeNotices } from '@platform/live/change-notices';
+import {
+  type ChangeNotice,
+  ChangeNotices,
+} from '@platform/live/change-notices';
 import { LiveNotices } from '@platform/live/live-notices';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
@@ -104,6 +107,8 @@ export class EventOutbox implements DomainEventDispatcher {
         }
       }
 
+      const held = await this.live.hold(this.noticesOf(events));
+
       this.context.afterCommit(() => {
         for (const each of recorded) {
           this.logger.info(
@@ -116,7 +121,7 @@ export class EventOutbox implements DomainEventDispatcher {
         }
 
         this.work.committed(events);
-        this.published(events);
+        this.live.publish(held);
 
         for (const then of this.#recorded) {
           then();
@@ -171,11 +176,9 @@ export class EventOutbox implements DomainEventDispatcher {
     }
   }
 
-  private published(events: readonly DomainEvent[]): void {
-    this.live.publish(
-      this.notices.of(events, (name, error) =>
-        this.logger.error({ err: error, notice: name }, 'Noticing a change'),
-      ),
+  private noticesOf(events: readonly DomainEvent[]): readonly ChangeNotice[] {
+    return this.notices.of(events, (name, error) =>
+      this.logger.error({ err: error, notice: name }, 'Noticing a change'),
     );
   }
 

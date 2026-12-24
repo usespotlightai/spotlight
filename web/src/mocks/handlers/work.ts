@@ -18,7 +18,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { nextId } from '@/mocks/ids';
-import { pageOf } from '@/mocks/paging';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { perWorld, world } from '@/mocks/world';
 import { linkBlocks } from '@/mocks/world/blocking';
@@ -543,6 +543,14 @@ export const workHandlers: RequestHandler[] = [
         ),
         request,
         (run) => run.id,
+      ),
+    ),
+  ),
+
+  api.get('/teams/:teamId/run-changes', ({ params, request }) =>
+    json(
+      wholeList(
+        pageOf(teamRunsOf(String(params.teamId)), request, (run) => run.id),
       ),
     ),
   ),

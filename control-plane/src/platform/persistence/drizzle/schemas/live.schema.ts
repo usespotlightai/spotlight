@@ -24,6 +24,20 @@ export const liveChannel = pgTable(
   ],
 );
 
+export const livePendingNotice = pgTable(
+  'live_pending_notice',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    channel: text('channel').notNull(),
+    topic: text('topic').notNull(),
+    ids: jsonb('ids').$type<Record<string, string>>().notNull(),
+    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+  },
+  (table) => [index('live_pending_notice_channel_idx').on(table.channel)],
+);
+
 export const liveNotice = pgTable(
   'live_notice',
   {

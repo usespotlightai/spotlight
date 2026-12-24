@@ -20,6 +20,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type {
+  BoardTaskSummary,
   LinkedTaskSummary,
   TaskListing,
   TaskNoteSummary,
@@ -78,6 +79,11 @@ const ranOnHere = (
   stationId: string,
 ): RanOn | null => (last?.stationId === stationId ? last.ranOn : null);
 
+const ON_BOARD = and(
+  ne(workStation.kind, 'completed'),
+  eq(task.isSetup, false),
+);
+
 const NO_LINKS: Links = { blockedBy: [], blocks: [], related: [] };
 
 interface OpenHoldRow {
@@ -123,15 +129,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
 
     if (listing.state === 'board') {
       return {
-        items: await this.summariesIn(
-          teamId,
-          and(
-            ne(workStation.kind, 'completed'),
-            eq(task.isSetup, false),
-            searched,
-          ),
-          null,
-        ),
+        items: await this.summariesIn(teamId, and(ON_BOARD, searched), null),
         next: null,
       };
     }
@@ -166,11 +164,34 @@ export class DrizzleTaskReader implements TaskReaderPort {
     return found ?? null;
   }
 
+  async onBoard(
+    teamId: TeamId,
+    only: readonly TaskId[] | null,
+  ): Promise<readonly BoardTaskSummary[]> {
+    if (only?.length === 0) {
+      return [];
+    }
+
+    return this.summariesIn(
+      teamId,
+      and(
+        ON_BOARD,
+        only === null
+          ? undefined
+          : inArray(
+              task.id,
+              only.map((each) => each.value),
+            ),
+      ),
+      null,
+    );
+  }
+
   private async summariesIn(
     teamId: TeamId,
     narrowedTo: SQL | undefined,
     limit: number | null,
-  ): Promise<(TaskSummary & { readonly rank: string })[]> {
+  ): Promise<BoardTaskSummary[]> {
     const listed = this.db
       .select({
         id: task.id,

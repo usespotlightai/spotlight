@@ -7,11 +7,19 @@ import {
   readInboxNotice,
   type InboxItemViewResponseDto,
   type InboxNoticeResponseDto,
+  type OpenInboxEntryResponseDto,
+  readInboxChanges,
 } from '@/lib/api';
 import { entryKey, type InboxEntry } from '@/lib/inbox';
 import { liveStaleTime, useLivePoll } from '@/lib/live';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
+import {
+  inTextOrder,
+  readSynced,
+  type SyncedList,
+  syncedListKeys,
+} from '@/lib/synced-list';
 
 export const inboxKeys = {
   all: ['inbox'] as const,
@@ -26,6 +34,24 @@ export const inboxKeys = {
 
 const POLL_MS = 10_000;
 
+const openInboxList = (
+  slug: string,
+): SyncedList<OpenInboxEntryResponseDto> => ({
+  recordsKey: syncedListKeys.one('inbox', slug),
+  idOf: (each) => each.subject,
+  inOrder: (a, b) =>
+    inTextOrder(b.at, a.at) || inTextOrder(a.subject, b.subject),
+  readChanges: async (since, { signal }) => {
+    const { data } = await readInboxChanges({
+      path: { slug },
+      query: { since },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+});
+
 export function useInbox(
   slug: string | undefined,
 ): UseQueryResult<InboxEntry[]> {
@@ -36,13 +62,10 @@ export function useInbox(
     enabled: Boolean(slug),
     refetchInterval: livePollMs,
     staleTime: liveStaleTime,
-    queryFn: async () => {
-      const { data } = await listInbox({
-        path: { slug: required(slug) },
-        throwOnError: true,
-      });
-      return data.items;
-    },
+    queryFn: async ({ client, signal }) =>
+      (await readSynced(client, openInboxList(required(slug)), signal)).map(
+        (each) => each.entry,
+      ),
   });
 }
 
