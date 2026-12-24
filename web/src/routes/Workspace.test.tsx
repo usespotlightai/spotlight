@@ -61,6 +61,12 @@ vi.mock('@/hooks/api/useRunners', () => ({
 vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
   useCustomSettingsPages: () => ({ data: [] }),
 }));
+vi.mock('@/hooks/useSendingWrites', () => ({
+  useSendingWrites: () => {},
+}));
+vi.mock('@/hooks/useKeptWrites', () => ({
+  useKeptWrites: () => 0,
+}));
 vi.mock('@/hooks/api/useNewerBuild', () => ({
   useNewerBuild: () => false,
 }));

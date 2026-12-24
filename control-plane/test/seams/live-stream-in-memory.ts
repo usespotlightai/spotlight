@@ -1,6 +1,7 @@
 // A log and a feed of live changes in memory, which the oracles of live streams answer, fail and delay by hand.
 import type {
   ChangeNotice,
+  HeldNotice,
   SequencedNotice,
 } from '@platform/live/change-notices';
 import { InMemoryLiveFeed } from '@platform/live/in-memory-live-feed';
@@ -41,28 +42,73 @@ interface Read {
 
 type Numbered = SequencedNotice & { readonly sequence: number };
 
+interface Waiting {
+  readonly held: HeldNotice;
+  readonly since: number;
+}
+
+// A change waits in it from the write on until it is numbered, by the server that made it or by the worker.
 export class NoticeLog implements LiveNoticeLogPort {
-  // Whether it can number a change now.
-  numbers = true;
+  now = 0;
+  // The channels on which it cannot number a change now.
+  refused: readonly LiveChannel[] = [];
+  // Whether the servers that ask for a number now have to wait for it.
+  isSlow = false;
   readonly #heads = new Map<LiveChannel, number>();
   readonly #reads: Read[] = [];
+  readonly #asked: (() => void)[] = [];
   #rows: Numbered[] = [];
+  #waiting: Waiting[] = [];
+  #ids = 0;
+
+  async hold(notices: readonly ChangeNotice[]): Promise<readonly HeldNotice[]> {
+    return notices.map((notice) => {
+      this.#ids += 1;
+      const held = { ...notice, id: this.#ids };
+      this.#waiting.push({ held, since: this.now });
+
+      return held;
+    });
+  }
 
   async append(
-    notices: readonly ChangeNotice[],
+    held: readonly HeldNotice[],
   ): Promise<readonly SequencedNotice[]> {
-    if (!this.numbers) {
-      throw new Error('the database is gone');
+    if (this.isSlow) {
+      await new Promise<void>((resolve) => {
+        this.#asked.push(resolve);
+      });
     }
 
-    return notices.map((notice) => {
-      const row = { ...notice, sequence: this.head(notice.channel) + 1 };
+    return held.flatMap<SequencedNotice>(({ id, ...notice }) =>
+      this.refused.includes(notice.channel)
+        ? [{ ...notice, sequence: null }]
+        : this.numbered(id),
+    );
+  }
 
-      this.#heads.set(notice.channel, row.sequence);
-      this.#rows.push(row);
+  async appendLeft(
+    before: Date,
+    limit: number,
+  ): Promise<readonly SequencedNotice[]> {
+    return this.#waiting
+      .filter(({ since }) => since < before.getTime())
+      .slice(0, limit)
+      .filter(({ held }) => !this.refused.includes(held.channel))
+      .flatMap(({ held }) => this.numbered(held.id));
+  }
 
-      return row;
-    });
+  changes(): never {
+    throw new Error('Nothing here reads a list of changes');
+  }
+
+  isAskedToNumber(): boolean {
+    return this.#asked.length > 0;
+  }
+
+  // The server that has waited longest gets its answer.
+  number(): void {
+    this.#asked.shift()?.();
   }
 
   logs(
@@ -80,6 +126,24 @@ export class NoticeLog implements LiveNoticeLogPort {
         reject,
       });
     });
+  }
+
+  // A change is numbered once: whoever comes second finds that it waits no more.
+  private numbered(id: number): readonly Numbered[] {
+    const found = this.#waiting.find(({ held }) => held.id === id);
+
+    if (!found) {
+      return [];
+    }
+
+    const { id: _id, ...notice } = found.held;
+    const row = { ...notice, sequence: this.head(notice.channel) + 1 };
+
+    this.#waiting = this.#waiting.filter((each) => each !== found);
+    this.#heads.set(notice.channel, row.sequence);
+    this.#rows.push(row);
+
+    return [row];
   }
 
   prune(): never {

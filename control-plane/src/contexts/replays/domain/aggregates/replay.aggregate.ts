@@ -72,6 +72,7 @@ import {
 import type { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import type { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
@@ -1087,6 +1088,12 @@ export class Replay extends EventRecorder {
 
   get runsInFlight(): readonly RunId[] {
     return this.occupying.flatMap((each) => (each.run ? [each.run] : []));
+  }
+
+  get awaitedJudgings(): readonly RunJudging[] {
+    return this.state.entries.flatMap(({ run, awaitedJudgings }) =>
+      run ? awaitedJudgings.map((judging) => ({ runId: run, judging })) : [],
+    );
   }
 
   get unconfirmed(): readonly ReplayEntry[] {

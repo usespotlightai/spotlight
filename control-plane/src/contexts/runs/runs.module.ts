@@ -15,6 +15,7 @@ import { HARNESS_TOOL_NAMES } from '@runs/application/ports/harness-tool-names.p
 import { HELD_HARNESSES } from '@runs/application/ports/held-harnesses.port';
 import { HOOK_TRACES } from '@runs/application/ports/hook-traces.port';
 import { NETWORK_CALLS } from '@runs/application/ports/network-calls.port';
+import { QUEUED_WAITS } from '@runs/application/ports/queued-waits.port';
 import { RUN_ARCHIVES } from '@runs/application/ports/run-archives.port';
 import { RUN_CONNECTIONS } from '@runs/application/ports/run-connections.port';
 import { RUN_FACTS } from '@runs/application/ports/run-facts.port';
@@ -56,6 +57,7 @@ const BINDINGS = contextBindings([
     RUN_ARCHIVES,
     RUN_LEASES,
     RUN_PROGRESS,
+    QUEUED_WAITS,
     RUN_TURNS,
     RUN_USAGES,
     RUN_CONNECTIONS,

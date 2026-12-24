@@ -150,6 +150,13 @@ const reactingToEndings = (
     { callsOut },
   );
 
+// An event of an older version doesn't say its place in the order, so GitHub's time stands in.
+const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
+  const at = event.stateAt ?? event.reopenedAt;
+
+  return nonEmpty(at) ? new Date(at) : null;
+};
+
 export const workSubscribers = (reactions: {
   handOver: RunEndingReactions;
   answeredRuns: TakeUpAnsweredRun;
@@ -388,6 +395,7 @@ export const workSubscribers = (reactions: {
         PullRequestUrl.of(event.pullRequest),
         nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
         event.merged,
+        nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       ),
   ),
   subscribing<PullRequestClosedIntegrationEvent>(
@@ -409,6 +417,7 @@ export const workSubscribers = (reactions: {
       reactions.taskPullRequests.reopened(
         WorkspaceId.of(event.workspaceId),
         PullRequestUrl.of(event.pullRequest),
+        orderOf(event),
       ),
   ),
   subscribing<TaskDeleted>(

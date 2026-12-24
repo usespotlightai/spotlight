@@ -836,16 +836,28 @@ oracleProperty({
 
 // ---- 6. What a task keeps of a pull request it owns ----
 
-type OwnedTurn = 'closes' | 'merges' | 'reopens' | 'its close is routed';
+const OWNED_TURNS = [
+  'closes',
+  'merges',
+  'reopens',
+  'reopens, unsaid when',
+  'its close is routed',
+] as const;
+
+type OwnedTurn = (typeof OWNED_TURNS)[number];
+
+const reopens = (turn: OwnedTurn): boolean =>
+  turn === 'reopens' || turn === 'reopens, unsaid when';
 
 oracleProperty({
   id: 'owned-pull-request',
   law: {
     statement:
-      'A pull request that a task owns is open until it closes or merges, and open again once it reopens, which also forgets that its close was routed. It is settled while it is closed or its close was routed. It closed when it first did, unless it merged after.',
+      'A pull request that a task owns is open until it closes or merges, and open again once it reopens, which also forgets that its close was routed. A merge is final. It is settled while it is closed or its close was routed. It closed when it last did.',
     authority:
-      "OwnedPullRequest in owned-pull-request.vo.ts, 'A merge after a close means it was reopened in between, though the task did not hear of it', and the uses of its settled in task.aggregate.ts.",
-    limits: 'One pull request; what the task does about it is its own.',
+      "OwnedPullRequest in owned-pull-request.vo.ts, 'A merge after a close means it was reopened in between, though the task did not hear of it', the uses of its settled in task.aggregate.ts, and pull-request.aggregate.ts of the GitHub context: 'A reopen of a merged pull request, or older than the close of a closed one, is over, so it changes nothing.'",
+    limits:
+      'One pull request, heard of in order; work-task-pull-requests has every other order. What the task does about it is its own.',
   },
   owns: [
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.of',
@@ -855,22 +867,26 @@ oracleProperty({
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.reopened',
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.routedClose',
   ],
-  histories: sequences<OwnedTurn>(
-    ['closes', 'merges', 'reopens', 'its close is routed'],
-    4,
-  ),
-  label: (turns) => turns.join(', ') || 'nothing',
+  histories: sequences<OwnedTurn>(OWNED_TURNS, 4),
+  label: (turns) => turns.join('; ') || 'nothing',
   model: (turns) => {
-    const since = turns.lastIndexOf('reopens') + 1;
-    const now = turns.slice(since);
-    const merged = now.indexOf('merges');
-    const closed = merged >= 0 ? merged : now.indexOf('closes');
-    const routed = now.includes('its close is routed');
+    const merged = turns.indexOf('merges');
+    const since =
+      turns
+        .slice(0, merged < 0 ? turns.length : merged)
+        .reduce((last, turn, index) => (reopens(turn) ? index : last), -1) + 1;
+    const closed =
+      merged >= 0
+        ? merged
+        : turns.lastIndexOf('closes') >= since
+          ? turns.lastIndexOf('closes')
+          : -1;
+    const routed = turns.slice(since).includes('its close is routed');
 
     return {
       open: closed < 0,
       merged: merged >= 0,
-      closedAt: closed < 0 ? null : daysAgo(since + closed).toISOString(),
+      closedAt: closed < 0 ? null : daysAgo(8 - closed).toISOString(),
       routed,
       settled: closed >= 0 || routed,
     };
@@ -881,9 +897,11 @@ oracleProperty({
         switch (turn) {
           case 'closes':
           case 'merges':
-            return owned.closed(daysAgo(index), turn === 'merges');
+            return owned.closed(daysAgo(8 - index), turn === 'merges');
           case 'reopens':
-            return owned.reopened();
+            return owned.reopened(daysAgo(8 - index));
+          case 'reopens, unsaid when':
+            return owned.reopened(null);
           case 'its close is routed':
             return owned.routedClose();
         }

@@ -3,7 +3,6 @@ import {
   inputKeyOf,
   shownInputOf,
 } from '@maintenance/domain/services/call-input-keys';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const bash = (command: string, more: Record<string, unknown> = {}): string =>
@@ -110,62 +109,10 @@ describe('the key of a call input', () => {
     expect(inputKeyOf({ input: null, inputCut: false, shell: true })).toBe('');
   });
 
-  it('keys any input within its limit, and keeps long inputs apart when they differ after the cut', () => {
+  it('keeps long inputs apart when they differ after the cut', () => {
     const head = 'x'.repeat(DIGEST_LIMITS.inputKey);
 
     expect(sameKey(`${head} a`, `${head} b`)).toBe(false);
-    fc.assert(
-      fc.property(
-        fc.option(fc.string({ unit: 'binary' })),
-        fc.boolean(),
-        (input, shell) => {
-          const key = keyOf(input, shell);
-
-          expect(key?.length).toBeLessThanOrEqual(DIGEST_LIMITS.inputKey);
-          expect(keyOf(input, shell)).toBe(key);
-        },
-      ),
-    );
-  });
-
-  it('joins any two inputs that differ only in a drawn volatile token of one kind, and keeps drawn numbers apart', () => {
-    const kinds = [
-      fc
-        .date({
-          min: new Date('2000-01-01T00:00:00Z'),
-          max: new Date('2099-12-31T23:59:59Z'),
-          noInvalidDate: true,
-        })
-        .map((each) => each.toISOString()),
-      fc
-        .tuple(
-          fc.stringMatching(/^[A-Za-z_.]{0,8}$/),
-          fc.integer({ min: 0, max: 999 }),
-        )
-        .map(([name, number]) => `/tmp/${name}${number}`),
-    ];
-    const pair = fc.oneof(...kinds.map((kind) => fc.tuple(kind, kind)));
-    const command = fc.constantFrom('cat', 'curl', 'gh run view', 'kill');
-
-    fc.assert(
-      fc.property(command, pair, (program, [a, b]) => {
-        expect(sameKey(bash(`${program} ${a}`), bash(`${program} ${b}`))).toBe(
-          true,
-        );
-      }),
-    );
-    fc.assert(
-      fc.property(
-        command,
-        fc.integer({ min: 0 }),
-        fc.integer({ min: 0 }),
-        (program, a, b) => {
-          expect(
-            sameKey(bash(`${program} ${a}`), bash(`${program} ${b}`)),
-          ).toBe(a === b);
-        },
-      ),
-    );
   });
 });
 

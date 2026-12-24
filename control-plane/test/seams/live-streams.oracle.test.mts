@@ -350,11 +350,13 @@ const driver = async (
     changes += 1;
     feed.ways = { [ONE]: way, [TWO]: way };
     notices.publish(
-      [ONE, ELSEWHERE, TWO].map((channel) => ({
-        channel,
-        topic: `change ${changes}`,
-        ids: { task: `task_${changes}` },
-      })),
+      await notices.hold(
+        [ONE, ELSEWHERE, TWO].map((channel) => ({
+          channel,
+          topic: `change ${changes}`,
+          ids: { task: `task_${changes}` },
+        })),
+      ),
     );
     await settled();
   };
@@ -396,9 +398,9 @@ const driver = async (
           await publish('twice');
           break;
         case 'a change without a number':
-          log.numbers = false;
+          log.refused = [ONE, ELSEWHERE, TWO];
           await publish('at once');
-          log.numbers = true;
+          log.refused = [];
           break;
         case 'a late one arrives':
           feed.arrive();

@@ -129,6 +129,7 @@ const checksPass: CheckRunsPort = {
   onHead: async () => ({ ...(await passing()), failed: [] }),
   headState: passing,
   branchState: passing,
+  branchHead: async () => null,
   failedInSuite: async () => [],
   rerunFailedJobs: async () => {},
   publish: async () => {},

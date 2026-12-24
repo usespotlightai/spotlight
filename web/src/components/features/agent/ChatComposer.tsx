@@ -73,6 +73,7 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
             attachments,
             model,
             effort,
+            after: chat.messages.at(-1)?.position ?? -1,
             shown: {
               body,
               attachments: files,

@@ -36,13 +36,15 @@ export class ChatRunWork implements RunWork {
   }
 
   async acknowledgeUpTo(position: number, at: Date): Promise<void> {
-    await this.chats.save(
-      this.chat.acknowledgeUpTo(
-        this.run.runId,
-        MessagePosition.of(position),
-        at,
-      ),
+    const acknowledged = this.chat.acknowledgeUpTo(
+      this.run.runId,
+      MessagePosition.of(position),
+      at,
     );
+
+    if (acknowledged !== this.chat) {
+      await this.chats.save(acknowledged);
+    }
   }
 
   attachment(attachmentId: string): Attachment | null {
