@@ -338,6 +338,7 @@ const walked = async (
 
   let current = { id: '', token: '' };
   let old: typeof current | null = null;
+  let attempt = 0;
   const startsForARun = async (): Promise<void> => {
     old = current.id === '' ? null : current;
     // The next attempt of the same run: another run would wait for its sandbox.
@@ -349,7 +350,7 @@ const walked = async (
           lineFingerprint: 'fingerprint_1',
           hostId: HOST_ID.value,
           runId: RUN,
-          attempt: 1,
+          attempt: ++attempt,
         },
         AT,
       ),

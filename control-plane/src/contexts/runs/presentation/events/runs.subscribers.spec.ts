@@ -318,7 +318,7 @@ describe('runsSubscribers', () => {
         workspace,
         RunnerId.of('runner_1'),
         at,
-        RunAttempt.of(run, 1),
+        RunAttempt.of(run, 3),
       ),
       anOutboxRecord(),
     );
@@ -347,7 +347,7 @@ describe('runsSubscribers', () => {
       'run.usage-limited',
       'run.credential-rejected',
     ]);
-    expect(sandboxes.runLeft.mock.calls).toEqual([[run, 1]]);
+    expect(sandboxes.runLeft.mock.calls).toEqual([[run, 3]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);
   });
 });
