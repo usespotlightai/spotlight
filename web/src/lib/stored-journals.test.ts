@@ -12,26 +12,34 @@ const HOUR = 60 * 60 * 1000;
 const memoryStorage = (now: () => number) => {
   const items = new Map<string, PersistedQuery>();
   const savedAt = new Map<string, number>();
+  const readAt = new Map<string, number>();
   const storage: JournalStorage = {
     getItem: (key) => items.get(key) ?? null,
     setItem: (key, value) => {
+      items.set(key, structuredClone(value));
+      savedAt.set(key, now());
+      readAt.set(key, now());
+    },
+    setUnread: async (key, value) => {
       items.set(key, structuredClone(value));
       savedAt.set(key, now());
     },
     removeItem: async (key) => {
       items.delete(key);
       savedAt.delete(key);
+      readAt.delete(key);
     },
     savedBefore: async (time) =>
       [...savedAt].filter(([, at]) => at < time).map(([key]) => key),
     newest: async (count) =>
-      [...savedAt]
+      [...readAt]
         .toSorted(([, a], [, b]) => b - a)
         .slice(0, count)
         .flatMap(([key]) => items.get(key) ?? []),
     clear: async () => {
       items.clear();
       savedAt.clear();
+      readAt.clear();
     },
   };
 
@@ -43,6 +51,7 @@ const brokenStorage: JournalStorage = {
     throw new ReferenceError('indexedDB is not defined');
   },
   setItem: () => Promise.reject(new Error('quota')),
+  setUnread: () => Promise.reject(new Error('quota')),
   removeItem: () => Promise.reject(new Error('quota')),
   savedBefore: () => Promise.reject(new Error('closed')),
   newest: () => Promise.reject(new Error('closed')),
@@ -231,5 +240,22 @@ describe('stored journals', () => {
     shift = 25 * HOUR;
 
     await expect(before.recent(8)).resolves.toEqual([]);
+  });
+
+  it('restores a journal kept ahead when a page asks for it, but not among the ones read last', async () => {
+    const { storage } = memoryStorage(() => Date.now());
+    const stored = createStoredJournals(storage, {
+      buster: 'api_1',
+      maxAge: HOUR,
+    });
+    const journal = vi.fn(async () => ['from the server']);
+
+    await stored.keep(['journal', 'run_1'], ['kept']);
+
+    expect(await stored.recent(8)).toEqual([]);
+    await expect(
+      readJournal(new QueryClient(), stored.persister, journal),
+    ).resolves.toEqual(['kept']);
+    expect(journal).not.toHaveBeenCalled();
   });
 });
