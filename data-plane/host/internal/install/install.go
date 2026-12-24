@@ -384,13 +384,6 @@ func escaped(value string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(value)
 }
 
-func write(path, body string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(body), 0o644)
-}
-
 func run(ctx context.Context, name string, args ...string) (string, error) {
 	output, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if err != nil {
@@ -406,6 +399,18 @@ func (m System) command(name string, args ...string) error {
 
 func (m System) root() bool {
 	return m.UID == 0
+}
+
+// Advised is a command as this user has to type it: a host that runs as root needs sudo.
+func (m System) Advised(command string) string {
+	if m.root() {
+		return "sudo " + command
+	}
+	return command
+}
+
+func (m System) advisedSystemctl(args ...string) string {
+	return m.Advised(strings.Join(slices.Concat([]string{"systemctl"}, m.scope(), args), " "))
 }
 
 func (m System) lingers() bool {

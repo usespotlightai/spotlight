@@ -144,36 +144,13 @@ func purgeState(state string) error {
 	return nil
 }
 
-func updateService(version string) error {
-	return here().Update(os.Stdout, func() error {
-		cfg, err := config.Load(version)
-		if err != nil {
-			return fmt.Errorf("nothing updated, because %w", config.Friendly(err))
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		return busy(runningSandboxes(ctx, cfg))
-	})
-}
+const harmfulStopWhy = ", but saving a large workspace may take up to 4 minutes"
 
-func busy(running int, err error) error {
-	const why = "macOS loads the new service file only when the host restarts, so nothing changed"
-	switch {
-	case err != nil:
-		return fmt.Errorf("could not see whether sandboxes run. %s: %w", why, err)
-	case running == 1:
-		return fmt.Errorf("1 sandbox runs. %s. Run this again when it has finished", why)
-	case running > 1:
-		return fmt.Errorf("%d sandboxes run. %s. Run this again when they have finished", running, why)
-	}
-	return nil
+// harmfulStopAdvice is the command that ends a harmful stop, and how to restart until then.
+func harmfulStopAdvice() (string, string) {
+	return here().Advised("spotlight host update-service"),
+		"Until then, restart with " + here().Advised("spotlight host restart") + ", without --now"
 }
-
-const (
-	harmfulStopWhy  = ", but saving a large workspace may take up to 4 minutes"
-	harmfulStopFix  = "spotlight host update-service"
-	harmfulStopSafe = "Until then, restart with spotlight host restart, without --now"
-)
 
 // harmfulStop names how a stop of the service may lose a workspace that the hook is still saving, or nothing.
 func harmfulStop(ctx context.Context, cfg config.Config) string {
@@ -187,6 +164,7 @@ func warnOfHarmfulStop(ctx context.Context, cfg config.Config, log *slog.Logger)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if faults := harmfulStop(ctx, cfg); faults != "" {
-		log.Warn("the service " + faults + harmfulStopWhy + ". To fix it, run " + harmfulStopFix + ". " + harmfulStopSafe)
+		fix, safe := harmfulStopAdvice()
+		log.Warn("the service " + faults + harmfulStopWhy + ". To fix it, run " + fix + ". " + safe)
 	}
 }

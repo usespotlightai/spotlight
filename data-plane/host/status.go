@@ -130,7 +130,8 @@ func inspected(ctx context.Context, version string, reach bool) report {
 	}
 
 	if faults := harmfulStop(ctx, cfg); faults != "" {
-		add(checkStop, warned, "The service "+faults+harmfulStopWhy+".", harmfulStopFix+". "+harmfulStopSafe+".")
+		fix, safe := harmfulStopAdvice()
+		add(checkStop, warned, "The service "+faults+harmfulStopWhy+".", fix+". "+safe+".")
 	}
 
 	if strings.HasPrefix(cfg.Images.Default, config.Image+":") {

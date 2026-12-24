@@ -2,7 +2,6 @@ package install
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,6 +17,9 @@ import (
 
 // NoLimit is the limit of a service that waits for the host for ever.
 const NoLimit = time.Duration(math.MaxInt64)
+
+// asksFor is how long systemd may take to say how it stops the host, so that a hanging one does not hold up its caller.
+const asksFor = 3 * time.Second
 
 // launchd gives a job without ExitTimeOut this long.
 const launchdLimit = 20 * time.Second
@@ -115,7 +117,9 @@ func (s Stop) Faults() string {
 	return strings.Join(faults, " and ")
 }
 
-// StopInEffect is how the installed service stops the host, with any setting of a customer that overrides its file.
+// StopInEffect is how the installed service stops the host. On Linux systemd says it, with any setting of a customer
+// that overrides the file. On macOS it is read from the file, so after an update it is only in effect once launchd has
+// loaded the file again.
 func (m System) StopInEffect(ctx context.Context) Stop {
 	stop := Stop{Limit: NoLimit}
 	path, installed := m.Installed()
@@ -130,6 +134,8 @@ func (m System) StopInEffect(ctx context.Context) Stop {
 		return stop
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, asksFor)
+	defer cancel()
 	shown, err := m.Run(ctx, "systemctl", append(m.scope(), "show", unitName, "--property=TimeoutStopUSec", "--property=KillMode")...)
 	if err != nil {
 		return stop
@@ -200,10 +206,10 @@ func timeSpan(shown string) (time.Duration, bool) {
 	return total, len(parts) > 0
 }
 
-// Update brings the stop limit of this release into the service file that an earlier one wrote, and has the service
-// manager read it. It changes nothing in a file that a person edited. launchd reads the file only when it starts the
-// host, so there idle has to agree first.
-func (m System) Update(out io.Writer, idle func() error) error {
+// Update brings the stop limit of this release into the service file that an earlier one wrote. The host runs on, and a
+// file that a person edited stays as it is. systemd reads the new file at once, but launchd only when it loads the
+// service again. That stops the host, so it is left to the person.
+func (m System) Update(out io.Writer) error {
 	path, err := m.installedPath()
 	if err != nil {
 		return err
@@ -221,72 +227,46 @@ func (m System) Update(out io.Writer, idle func() error) error {
 	if !outdated && !ours(m.OS, body, stop.now) {
 		return m.edited(path)
 	}
-	updated := strings.Replace(body, stop.old, stop.now, 1)
+	state := "The service file " + path + " is up to date"
+	if outdated {
+		if err := write(path, strings.Replace(body, stop.old, stop.now, 1)); err != nil {
+			return err
+		}
+		state = "Updated the service file " + path
+	}
 
 	if m.OS != "linux" {
-		return m.updateAgent(out, path, updated, outdated, idle)
+		console.Step(out, fmt.Sprintf("%s. The host has 4 minutes to stop once macOS has loaded the file again: run %s and then %s when no work runs.",
+			state, m.Advised("spotlight host stop"), m.Advised("spotlight host start")))
+		return nil
 	}
 
-	if outdated {
-		if err := write(path, updated); err != nil {
-			return err
-		}
-	}
 	if err := m.systemctl("daemon-reload"); err != nil {
-		return err
+		if outdated {
+			state = "The service file " + path + " has changed"
+		}
+		return fmt.Errorf("%s, but systemd did not read it. To give the host 4 minutes to stop, run: %s\n%w",
+			state, m.advisedSystemctl("daemon-reload"), err)
 	}
 	if outdated {
-		console.Step(out, "Updated the service file "+path+". The host now has 4 minutes to stop. It did not restart.")
-	} else {
-		console.Step(out, "The service file "+path+" is up to date")
+		state += ". The host now has 4 minutes to stop. It did not restart."
 	}
+	console.Step(out, state)
 	if faults := m.StopInEffect(context.Background()).Faults(); faults != "" {
 		fmt.Fprintf(out, "  Another systemd file changes this: the service still %s. To see it: %s\n",
-			faults, strings.Join(append(append([]string{"systemctl"}, m.scope()...), "cat", unitName), " "))
+			faults, m.advisedSystemctl("cat", unitName))
 	}
-	return nil
-}
-
-func (m System) updateAgent(out io.Writer, path, updated string, outdated bool, idle func() error) error {
-	if !outdated {
-		console.Step(out, "The service file "+path+" is up to date")
-		return nil
-	}
-
-	if !m.Active() {
-		if err := write(path, updated); err != nil {
-			return err
-		}
-		console.Step(out, "Updated the service file "+path+". The host has 4 minutes to stop once it runs again.")
-		return nil
-	}
-
-	if err := idle(); err != nil {
-		return err
-	}
-	// The file changes only once the host has stopped, so that it never names a limit that is not in effect.
-	if err := m.command("launchctl", "bootout", m.agent()); err != nil {
-		return fmt.Errorf("the host did not stop, so the service file stays as it was: %w", err)
-	}
-	writing := write(path, updated)
-	if err := m.command("launchctl", "bootstrap", m.domain(), path); err != nil {
-		return errors.Join(writing, fmt.Errorf("the host did not start again; to start it, run spotlight host start: %w", err))
-	}
-	if writing != nil {
-		return writing
-	}
-	console.Step(out, "Updated the service file "+path+" and restarted the host. It now has 4 minutes to stop.")
 	return nil
 }
 
 func (m System) edited(path string) error {
 	const why = "%s is not as Spotlight wrote it, so nothing changed. To give the host 4 minutes to stop, "
 	if m.OS == "linux" {
-		reload := strings.Join(append(append([]string{"systemctl"}, m.scope()...), "daemon-reload"), " ")
-		return fmt.Errorf(why+"set these lines under [Service]:\n\n%s\nThen run: %s", path, indented(unitStop.now), reload)
+		return fmt.Errorf(why+"set these lines under [Service]:\n\n%s\nThen run: %s",
+			path, indented(unitStop.now), m.advisedSystemctl("daemon-reload"))
 	}
-	return fmt.Errorf(why+"set this line in it:\n\n%s\nThen, when no sandbox runs: spotlight host stop, then spotlight host start",
-		path, indented(agentStop.now))
+	return fmt.Errorf(why+"set this line in it:\n\n%s\nThen, when no work runs: %s, then %s",
+		path, indented(agentStop.now), m.Advised("spotlight host stop"), m.Advised("spotlight host start"))
 }
 
 func indented(lines string) string {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"usespotlight.ai/data-plane/host/internal/install"
@@ -18,10 +19,6 @@ const (
 	lastUnit  = "testdata/37eb67238.system.service"
 	lastAgent = "testdata/37eb67238.plist"
 )
-
-func idle() error { return nil }
-
-func loads(command string) bool { return strings.Contains(command, " boot") }
 
 // released gives the service files that each earlier release wrote, named after the commit of its generator.
 func released(t *testing.T, pattern string) map[string]string {
@@ -44,7 +41,7 @@ func TestUpdatesTheUnitOfAnyReleaseWithoutARestart(t *testing.T) {
 				m := newMachine(t, "linux", uid)
 				put(t, m.unit(), old)
 
-				if err := m.Update(new(bytes.Buffer), idle); err != nil {
+				if err := m.Update(new(bytes.Buffer)); err != nil {
 					t.Fatal(err)
 				}
 				want := strings.Replace(old, "TimeoutStopSec=90\n", "KillMode=mixed\nTimeoutStopSec=240\n", 1)
@@ -60,7 +57,7 @@ func TestUpdatesTheUnitOfAnyReleaseWithoutARestart(t *testing.T) {
 				}
 
 				var out bytes.Buffer
-				if err := m.Update(&out, idle); err != nil || read(t, m.unit()) != want || !strings.Contains(out.String(), "up to date") {
+				if err := m.Update(&out); err != nil || read(t, m.unit()) != want || !strings.Contains(out.String(), "up to date") {
 					t.Errorf("a second update: %v, said %q", err, out.String())
 				}
 				for _, command := range m.ran {
@@ -76,7 +73,7 @@ func TestUpdatesTheUnitOfAnyReleaseWithoutARestart(t *testing.T) {
 func TestTheUpdatedFilesOfTheLastReleaseAreTheOnesInitWrites(t *testing.T) {
 	linux := newMachine(t, "linux", 0)
 	put(t, linux.unit(), read(t, lastUnit))
-	if err := linux.Update(new(bytes.Buffer), idle); err != nil {
+	if err := linux.Update(new(bytes.Buffer)); err != nil {
 		t.Fatal(err)
 	}
 	unit := install.SystemdUnit(install.Service{Binary: "/opt/my $tools/spotlight", Config: "/etc/50% $x/host.env"}, true)
@@ -86,7 +83,7 @@ func TestTheUpdatedFilesOfTheLastReleaseAreTheOnesInitWrites(t *testing.T) {
 
 	mac := newMachine(t, "darwin", 501)
 	put(t, mac.agent(), read(t, lastAgent))
-	if err := mac.Update(new(bytes.Buffer), idle); err != nil {
+	if err := mac.Update(new(bytes.Buffer)); err != nil {
 		t.Fatal(err)
 	}
 	agent := install.LaunchdPlist(
@@ -96,85 +93,93 @@ func TestTheUpdatedFilesOfTheLastReleaseAreTheOnesInitWrites(t *testing.T) {
 	}
 }
 
-func TestUpdatesTheAgentOfAnyReleaseAndLoadsItAgain(t *testing.T) {
+func TestUpdatesTheAgentOfAnyReleaseAndLeavesTheHostAlone(t *testing.T) {
 	for name, old := range released(t, "*.plist") {
 		t.Run(name, func(t *testing.T) {
 			m := newMachine(t, "darwin", 501)
 			put(t, m.agent(), old)
 
-			if err := m.Update(new(bytes.Buffer), idle); err != nil {
-				t.Fatal(err)
+			for _, says := range []string{"Updated the service file " + m.agent(), "The service file " + m.agent() + " is up to date"} {
+				var out bytes.Buffer
+				if err := m.Update(&out); err != nil {
+					t.Fatal(err)
+				}
+				if got := read(t, m.agent()); got != strings.Replace(old, "<integer>90</integer>", "<integer>240</integer>", 1) {
+					t.Errorf("wrote\n%s", got)
+				}
+				const hint = "The host has 4 minutes to stop once macOS has loaded the file again: run spotlight host stop and then spotlight host start when no work runs."
+				if !strings.Contains(out.String(), says) || !strings.Contains(out.String(), hint) {
+					t.Errorf("said %q", out.String())
+				}
 			}
-			if got := read(t, m.agent()); got != strings.Replace(old, "<integer>90</integer>", "<integer>240</integer>", 1) {
-				t.Errorf("wrote\n%s", got)
-			}
-			loaded := []string{"launchctl bootout gui/501/ai.usespotlight.host", "launchctl bootstrap gui/501 " + m.agent()}
-			if ran := slices.DeleteFunc(slices.Clone(m.ran), func(command string) bool { return !loads(command) }); !slices.Equal(ran, loaded) {
+			if len(m.ran) != 0 {
 				t.Errorf("ran %q", m.ran)
-			}
-
-			m.ran = nil
-			var out bytes.Buffer
-			if err := m.Update(&out, idle); err != nil || !strings.Contains(out.String(), "up to date") {
-				t.Errorf("a second update: %v, said %q", err, out.String())
-			}
-			if slices.ContainsFunc(m.ran, loads) {
-				t.Errorf("a second update ran %q", m.ran)
 			}
 		})
 	}
 }
 
-func TestDoesNotLoadTheAgentAgainWhileSandboxesRun(t *testing.T) {
-	m := newMachine(t, "darwin", 501)
-	old := read(t, lastAgent)
-	put(t, m.agent(), old)
-	busy := errors.New("2 sandboxes run")
-
-	if err := m.Update(new(bytes.Buffer), func() error { return busy }); !errors.Is(err, busy) {
-		t.Errorf("answered %v", err)
-	}
-	if read(t, m.agent()) != old {
-		t.Error("changed the agent")
-	}
-	if slices.ContainsFunc(m.ran, loads) {
-		t.Errorf("ran %q", m.ran)
-	}
-}
-
-func TestLeavesTheAgentWhenTheHostDoesNotStop(t *testing.T) {
-	m := newMachine(t, "darwin", 501)
-	old := read(t, lastAgent)
-	put(t, m.agent(), old)
-	m.fails["launchctl bootout gui/501/ai.usespotlight.host"] = true
-
-	if err := m.Update(new(bytes.Buffer), idle); err == nil {
-		t.Error("said nothing")
-	}
-	if read(t, m.agent()) != old {
-		t.Error("changed the agent, so the status would show a limit that is not in effect")
-	}
-}
-
-func TestOnlyWritesTheAgentWhenItIsNotLoaded(t *testing.T) {
+func TestAStopAndAStartLoadTheAgentAgain(t *testing.T) {
 	m := newMachine(t, "darwin", 501)
 	put(t, m.agent(), read(t, lastAgent))
-	m.fails["launchctl print gui/501/ai.usespotlight.host"] = true
+	const loaded = "launchctl print gui/501/ai.usespotlight.host"
+	m.during = func(command string) { m.fails[loaded] = m.fails[loaded] || strings.Contains(command, " bootout ") }
 
-	if err := m.Update(new(bytes.Buffer), func() error { return errors.New("asked") }); err != nil {
+	if err := errors.Join(m.Stop(new(bytes.Buffer)), m.Start(new(bytes.Buffer))); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(read(t, m.agent()), "<integer>240</integer>") {
-		t.Error("left the agent as it was")
-	}
-	if slices.ContainsFunc(m.ran, loads) {
+	want := []string{"launchctl bootout gui/501/ai.usespotlight.host", "launchctl bootstrap gui/501 " + m.agent()}
+	if ran := slices.DeleteFunc(slices.Clone(m.ran), func(command string) bool { return command == loaded }); !slices.Equal(ran, want) {
 		t.Errorf("ran %q", m.ran)
 	}
+}
+
+func TestSaysWhatToRunWhenSystemdDoesNotReadTheChangedFile(t *testing.T) {
+	for uid, reload := range map[int]string{0: "systemctl daemon-reload", 501: "systemctl --user daemon-reload"} {
+		m := newMachine(t, "linux", uid)
+		put(t, m.unit(), read(t, map[int]string{0: lastUnit, 501: "testdata/37eb67238.user.service"}[uid]))
+		m.fails[reload] = true
+
+		advice := reload
+		if uid == 0 {
+			advice = "sudo " + reload
+		}
+		for _, says := range []string{"changed", "up to date"} {
+			err := m.Update(new(bytes.Buffer))
+			if err == nil {
+				t.Fatal("said nothing")
+			}
+			for _, want := range []string{m.unit(), says, "run: " + advice, reload + " failed"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("lacks %q: %v", want, err)
+				}
+			}
+		}
+	}
+}
+
+func TestDoesNotWaitLongForSystemdToSayHowTheServiceStops(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMachine(t, "linux", 0)
+		put(t, m.unit(), read(t, lastUnit))
+		m.Run = func(ctx context.Context, _ string, _ ...string) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+
+		asked := time.Now()
+		if stop := m.StopInEffect(t.Context()); stop != (install.Stop{Limit: install.NoLimit}) {
+			t.Errorf("answered %+v", stop)
+		}
+		if waited := time.Since(asked); waited > 3*time.Second {
+			t.Errorf("waited %s", waited)
+		}
+	})
 }
 
 func TestLeavesAServiceFileThatAPersonChangedAndPrintsTheLines(t *testing.T) {
 	unit, plist := read(t, lastUnit), read(t, lastAgent)
-	lines := []string{"KillMode=mixed", "TimeoutStopSec=240", "systemctl daemon-reload"}
+	lines := []string{"KillMode=mixed", "TimeoutStopSec=240", "sudo systemctl daemon-reload"}
 
 	for _, tc := range []struct {
 		name, system, body string
@@ -197,7 +202,7 @@ func TestLeavesAServiceFileThatAPersonChangedAndPrintsTheLines(t *testing.T) {
 			}
 			put(t, path, tc.body)
 
-			err := m.Update(new(bytes.Buffer), idle)
+			err := m.Update(new(bytes.Buffer))
 			if err == nil {
 				t.Fatal("said nothing")
 			}
@@ -223,7 +228,7 @@ func TestSaysWhenAnotherFileStillEndsTheHostOrItsHookTooSoon(t *testing.T) {
 		name, answer string
 		want, not    []string
 	}{
-		{"a short limit", "TimeoutStopUSec=1min\nKillMode=mixed\n", []string{"60 seconds", "systemctl cat spotlight-host"}, []string{"KillMode"}},
+		{"a short limit", "TimeoutStopUSec=1min\nKillMode=mixed\n", []string{"60 seconds", "sudo systemctl cat spotlight-host"}, []string{"KillMode"}},
 		{"a hook that ends", "TimeoutStopUSec=4min\nKillMode=control-group\n", []string{"KillMode=control-group", "systemctl cat spotlight-host"}, []string{"seconds"}},
 		{"both", "TimeoutStopUSec=1min\nKillMode=control-group\n", []string{"60 seconds", "KillMode=control-group"}, nil},
 		{"neither", "TimeoutStopUSec=4min\nKillMode=mixed\n", nil, []string{"Another systemd file"}},
@@ -234,7 +239,7 @@ func TestSaysWhenAnotherFileStillEndsTheHostOrItsHookTooSoon(t *testing.T) {
 			m.answers["systemctl "+asksHowItStops] = tc.answer
 
 			var out bytes.Buffer
-			if err := m.Update(&out, idle); err != nil {
+			if err := m.Update(&out); err != nil {
 				t.Fatal(err)
 			}
 			for _, want := range tc.want {
@@ -301,7 +306,7 @@ func TestWithoutAServiceThereIsNoLimitAndNothingToUpdate(t *testing.T) {
 		if stop := m.StopInEffect(context.Background()); stop != (install.Stop{Limit: install.NoLimit}) {
 			t.Errorf("%s: %+v", system, stop)
 		}
-		if err := m.Update(new(bytes.Buffer), idle); err == nil {
+		if err := m.Update(new(bytes.Buffer)); err == nil {
 			t.Errorf("%s: updated nothing and said nothing", system)
 		}
 		if _, err := os.Stat(m.unit()); err == nil {

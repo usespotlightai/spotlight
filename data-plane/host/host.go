@@ -50,7 +50,7 @@ func Main(args []string, version string) int {
 		case "logs":
 			err = logs(rest)
 		case "update-service":
-			err = noArgs(rest, updateServiceHelp, func() error { return updateService(version) })
+			err = noArgs(rest, updateServiceHelp, func() error { return here().Update(os.Stdout) })
 		case "uninstall":
 			err = uninstall(version, rest)
 		default:

@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +14,22 @@ import (
 	"usespotlight.ai/data-plane/host/internal/config"
 	"usespotlight.ai/data-plane/host/internal/install"
 )
+
+// TestMain gives every test a machine without a service, so that none can reach the real one of this computer.
+func TestMain(m *testing.M) {
+	empty, err := os.MkdirTemp("", "spotlight-host-test")
+	if err != nil {
+		panic(err)
+	}
+	here = func() install.System {
+		return install.System{OS: "linux", UID: 501, Home: empty, Units: empty, Run: func(_ context.Context, name string, args ...string) (string, error) {
+			return "", fmt.Errorf("a test ran %s %q", name, args)
+		}}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(empty)
+	os.Exit(code)
+}
 
 // serviced stands in for this machine, with a service whose limit and KillMode in effect are given.
 func serviced(t *testing.T, limit, killMode string) {
@@ -107,14 +124,49 @@ func TestWarnsOfAServiceThatMayEndTheHostOrItsHookBeforeAWorkspaceIsSaved(t *tes
 	}
 }
 
-func TestRefusesToLoadTheServiceAgainWhileSandboxesRun(t *testing.T) {
-	for running, want := range map[int]string{0: "", 1: "1 sandbox runs", 3: "3 sandboxes run"} {
-		err := busy(running, nil)
-		if (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
-			t.Errorf("%d: %v", running, err)
+func TestNamesSudoWhenTheHostRunsAsRoot(t *testing.T) {
+	settled(t, "SPOTLIGHT_URL=https://spotlight.test\nSPOTLIGHT_POOL_TOKEN=pool-token\nSPOTLIGHT_WORKING_COPY_HOOK=/hook\n")
+	t.Setenv("SPOTLIGHT_WORKING_COPY_HOOK", "")
+	serviced(t, "1min 30s", "mixed")
+	user := here()
+
+	for uid, sudo := range map[int]string{0: "sudo ", 501: ""} {
+		here = func() install.System {
+			m := user
+			m.UID, m.Units = uid, filepath.Join(m.Home, ".config/systemd/user")
+			return m
+		}
+		cfg, err := config.Load("v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var log bytes.Buffer
+		warnOfHarmfulStop(context.Background(), cfg, slog.New(slog.NewTextHandler(&log, nil)))
+		texts := []string{log.String()}
+		for _, each := range inspected(context.Background(), "v1", false).Checks {
+			if each.Name == checkStop {
+				texts = append(texts, each.Fix)
+			}
+		}
+		if len(texts) != 2 {
+			t.Fatalf("%d: no check", uid)
+		}
+		for _, text := range texts {
+			for _, command := range []string{"spotlight host update-service", "spotlight host restart, without --now"} {
+				if !strings.Contains(text, sudo+command) || strings.Contains(text, "sudo ") != (sudo != "") {
+					t.Errorf("%d: %s", uid, text)
+				}
+			}
 		}
 	}
-	if err := busy(0, context.DeadlineExceeded); err == nil {
-		t.Error("goes on though it cannot tell whether sandboxes run")
+}
+
+func TestNoTestReachesTheServiceOfThisMachine(t *testing.T) {
+	m := here()
+	if path, installed := m.Installed(); installed {
+		t.Errorf("sees %s", path)
+	}
+	if _, err := m.Run(context.Background(), "true"); err == nil {
+		t.Error("runs commands")
 	}
 }
