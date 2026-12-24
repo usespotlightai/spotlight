@@ -218,7 +218,10 @@ export const storedSandboxes = (
     lostWarmSince: vi.fn(async (cutoff: Date) =>
       all().filter(
         (each) =>
-          each.lostWhileWarm && each.goneAt !== null && each.goneAt >= cutoff,
+          each.warm !== null &&
+          each.current === 'gone' &&
+          each.goneAt !== null &&
+          each.goneAt >= cutoff,
       ),
     ),
     buildingBaseNamed: vi.fn(
