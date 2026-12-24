@@ -1,3 +1,8 @@
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
 import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import {
   calibrationsFor,
@@ -11,6 +16,7 @@ import {
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
   aBudget,
@@ -34,6 +40,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -229,5 +236,32 @@ describe('a pattern search whose word of a replay’s end was missed', () => {
     await seen(signalsShowing(shown));
 
     expect(theSearch().proposals[0]?.improved).toBe(true);
+  });
+});
+
+describe('a search’s replays held for want of the team’s judge', () => {
+  let reading: JudgeReading;
+
+  const starting = () =>
+    new StartSearchReplays(
+      memory.searchRepository,
+      memory.replayRepository,
+      memory.candidateRepository,
+      memory.setRepository,
+      memory.sides,
+      CLOCK,
+      TRANSACTION,
+      judgesReading(() => reading),
+    );
+
+  beforeEach(() => {
+    reading = { status: 'set', judge: A_JUDGE, profile: A_JUDGE_PROFILE };
+  });
+
+  it('starts only the rung of the cost ladder whose turn it is once the judge is set', async () => {
+    await kept(proposed(reproduced(costly.steppingDown(RUNGS))));
+    await starting().judgeChanged(set.station.teamId);
+
+    expect([...memory.replays.keys()]).toEqual([replay(RUNGS[0]).value]);
   });
 });

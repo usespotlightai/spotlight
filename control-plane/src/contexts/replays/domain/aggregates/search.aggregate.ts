@@ -1468,6 +1468,17 @@ export class Search extends EventRecorder {
     return paired.length > 0 ? paired : runs;
   }
 
+  // Those of its replays that have not ended and may run now: on a cost ladder, a rung waits for the one before it (R11-P2-75).
+  get startableReplays(): readonly ReplayId[] {
+    const waiting = this.stepsDownTheLadder
+      ? this.proposals.filter((each) => !each.replay.hasEnded).slice(1)
+      : [];
+
+    return this.unendedReplays.filter(
+      (replayId) => !waiting.some((each) => each.replay.is(replayId)),
+    );
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
