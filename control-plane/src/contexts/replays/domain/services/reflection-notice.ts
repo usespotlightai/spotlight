@@ -9,13 +9,11 @@ export interface ReflectionNotice {
   readonly fixes: readonly FailureCause[];
 }
 
-// goneOn: the search went on after it all the same, for a candidate or an ask of a person that waited.
 export const reflectionNotice = (
   reflection: SearchIteration,
-  goneOn: boolean,
+  endedSearch: boolean,
 ): ReflectionNotice | null => {
   const { result } = reflection;
-  const endedSearch = reflection.endedSearch && !goneOn;
   const fixes = reflection.causes.filter((each) => !each.configCanFix);
 
   return result && (endedSearch || fixes.length > 0)

@@ -139,11 +139,12 @@ export class SearchGate {
       tasks.size !== state.tasks.length ||
       (state.from === null && state.tasks.length > 0) ||
       (state.seed === null) !== (state.replays.length === 0) ||
+      ((state.stoppedFor ?? null) !== null && state.closed !== true) ||
       !probeHolds(state)
     ) {
       throw new InconsistentStateError(
         'search gate',
-        'records distinct tasks only once frozen, and replays its candidates with its seed',
+        'records distinct tasks only once frozen, replays its candidates with its seed, and is closed once stopped',
       );
     }
 
@@ -278,6 +279,12 @@ export class SearchGate {
 
   // Closed while it waits for its tasks or replays them.
   stopped(why: GateStop): SearchGate {
+    if (!this.isPending) {
+      throw new InvalidSearchError(
+        'stops its gate only while it waits for tasks or replays them',
+      );
+    }
+
     return this.with({ closed: true, stoppedFor: why });
   }
 

@@ -1,3 +1,8 @@
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import {
   calibrationsFor,
@@ -37,6 +42,7 @@ import { signTestOf } from '@replays/domain/services/sign-test';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -44,8 +50,10 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import {
   type ReplaysReactions,
   replaysSubscribers,
@@ -70,6 +78,55 @@ const FIX_PROMPT = 'Build it. The shell tool is Bash.';
 const RUN_ONE = RunId.of('search_run_1');
 const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
 
+// The pattern of the first 3 tasks of the set, with no runs to tell how often it comes: the line's gate waits for new tasks.
+const PATTERN_OF_THREE = (set: ReplaySet) =>
+  PatternAim.of({
+    code: '{"mode":"failing-tool-call","failure":"f"}',
+    shows: 'The run calls bash, and the call fails',
+    gate: 'yes',
+    tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+    runs: [],
+  });
+
+// Gate (a) on its held-out tasks: one win, which no sign test can pass.
+const UNDECIDED_GATE = {
+  ...signTestOf({ wins: 1, losses: 0, ties: 0 }, 1),
+  searchedDrop: 1,
+  heldOutDrop: 1,
+  fitted: false,
+};
+
+const UNDECIDED = partial<SignalledReplays>({
+  gatesOf: async () => ({
+    screens: new Map([[FIX.value, FIX_SCREEN]]),
+    gates: new Map([[FIX.value, UNDECIDED_GATE]]),
+  }),
+});
+
+const searchesOn = (enabled: boolean): SearchPolicy =>
+  SearchPolicy.of({
+    enabled,
+    monthlyCeiling: null,
+    currency: 'USD',
+    ceiling: 10,
+    periodMilliseconds: DAY,
+    onAlert: false,
+    cooldownMilliseconds: DAY,
+    agent: null,
+    iterations: null,
+    repeats: null,
+    objective: null,
+    requestsPerDay: 3,
+  });
+
+const ANOTHER_JUDGE = TeamJudge.of({
+  harness: 'claude-code',
+  profile: 'careful',
+  model: 'claude-sonnet-5-5',
+  effort: 'high',
+});
+
+let judge: TeamJudge;
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
@@ -250,6 +307,11 @@ const picking = (signalled: SignalledReplays = signalsShowing()) =>
       calibrationsFor(memory, suppliers),
     ),
     suppliers.configs,
+    judgesReading(() => ({
+      status: 'set',
+      judge,
+      profile: A_JUDGE_PROFILE,
+    })),
     IDS,
     clock,
     TRANSACTION,
@@ -370,6 +432,7 @@ const eventsOf = <T extends DomainEvent>(
 ): T[] => memory.events.filter((each): each is T => each instanceof kind);
 
 beforeEach(() => {
+  judge = A_JUDGE;
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
   pullRequests = new InMemoryConfigPullRequests();
@@ -1041,33 +1104,9 @@ describe('a proven pick that finds another config pull request open at its stati
   });
 
   it('reopens gate (a) on new tasks once the other pull request merged, when its own tasks cannot decide the fix and the line waits for new ones', async () => {
-    // The pattern of the first 3 tasks of the set, with no runs to tell how often it comes: the line's gate waits for new tasks.
+    suppliers.lines.search = searchesOn(true);
     const search = await provenSearch({
-      aim: (set) =>
-        PatternAim.of({
-          code: '{"mode":"failing-tool-call","failure":"f"}',
-          shows: 'The run calls bash, and the call fails',
-          gate: 'yes',
-          tasks: set.entries.slice(0, 3).map((each) => each.taskId),
-          runs: [],
-        }),
-    });
-    // Gate (a) on its held-out tasks: one win, which no sign test can pass.
-    const undecided = partial<SignalledReplays>({
-      gatesOf: async () => ({
-        screens: new Map([[FIX.value, FIX_SCREEN]]),
-        gates: new Map([
-          [
-            FIX.value,
-            {
-              ...signTestOf({ wins: 1, losses: 0, ties: 0 }, 1),
-              searchedDrop: 1,
-              heldOutDrop: 1,
-              fitted: false,
-            },
-          ],
-        ]),
-      }),
+      aim: PATTERN_OF_THREE,
     });
 
     await otherOpened(search);
@@ -1082,7 +1121,7 @@ describe('a proven pick that finds another config pull request open at its stati
     await otherMerged();
     memory.events.splice(0);
 
-    await picking(undecided).pullRequestSettled(OTHER);
+    await picking(UNDECIDED).pullRequestSettled(OTHER);
 
     const reopened = present(memory.searches.get(search.id.value));
 
@@ -1093,5 +1132,62 @@ describe('a proven pick that finds another config pull request open at its stati
     expect(reopened.goesToCanary).toBe(false);
     expect(eventsOf(SearchCandidatePicked)).toEqual([]);
     expect(eventsOf(SearchPickDeclined)).toEqual([]);
+  });
+
+  it.each([
+    ['searches were turned off', 'turned-off'],
+    ['the team set another judge', 'judge-changed'],
+  ] as const)(
+    'waits for no new tasks when %s after it finished, and says so',
+    async (_what, why) => {
+      const search = await provenSearch({ aim: PATTERN_OF_THREE });
+
+      suppliers.lines.search = searchesOn(why !== 'turned-off');
+      if (why === 'judge-changed') {
+        judge = ANOTHER_JUDGE;
+      }
+      memory.events.splice(0);
+
+      await picking(UNDECIDED).searchEnded(ended(search));
+
+      const stopped = present(memory.searches.get(search.id.value));
+
+      expect(stopped.current).toBe('finished');
+      expect(stopped.runsReplays).toBe(false);
+      expect(stopped.gateStoppedFor).toBe(why);
+      expect(stopped.pick).toMatchObject({
+        outcome: 'declined',
+        reason: 'inconclusive',
+      });
+      expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+      expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
+    },
+  );
+
+  it('leaves an older undecided decline as it was said while searches are off, and reopens its gate once they are on again', async () => {
+    const search = await provenSearch({ aim: PATTERN_OF_THREE });
+    const declined = search.picked({
+      outcome: 'declined',
+      reason: 'pattern-not-proven',
+      proofs: [
+        {
+          candidateId: FIX,
+          pattern: UNDECIDED_GATE,
+          control: partial<CandidateProof['control']>({}),
+        },
+      ],
+    });
+
+    declined.pullEvents();
+    memory.searches.set(search.id.value, declined);
+    suppliers.lines.search = searchesOn(false);
+    await picking(UNDECIDED).reconsiderNow();
+
+    expect(memory.searches.get(search.id.value)).toBe(declined);
+
+    suppliers.lines.search = searchesOn(true);
+    await picking(UNDECIDED).reconsiderNow();
+
+    expect(memory.searches.get(search.id.value)?.waitsForGateTasks).toBe(true);
   });
 });

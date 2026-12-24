@@ -68,6 +68,9 @@ const FIRST_ON_NEW = replayNamed('on new tasks');
 const probing = (search: Search): Search =>
   search.gateTasksFound(NEW_TASKS).gateProbed(NEW_TASKS, FIRST_ON_NEW);
 
+const FINISHED_UNDECIDED =
+  'the live config on new tasks, after it finished undecided';
+
 // What the search has yet to replay, with the search as it then is.
 const REPLAYS: Readonly<
   Record<string, { readonly search: () => Search; readonly replay: ReplayId }>
@@ -93,7 +96,7 @@ const REPLAYS: Readonly<
     search: () => probing(waitingForTasks(PATTERN, GATE)),
     replay: FIRST_ON_NEW,
   },
-  'the live config on new tasks, after it finished undecided': {
+  [FINISHED_UNDECIDED]: {
     search: () =>
       probing(
         waitingForTasks(PATTERN, GATE)
@@ -114,7 +117,10 @@ interface History {
 }
 
 interface After {
-  readonly search: 'goes on' | 'ended for its judge';
+  readonly search:
+    | 'goes on'
+    | 'ended for its judge'
+    | 'finished, and gates no more';
   readonly replay: 'runs' | 'does not run';
   readonly starts: number;
 }
@@ -198,7 +204,11 @@ oracleProperty({
       }
 
       return {
-        search: over ? 'ended for its judge' : 'goes on',
+        search: !over
+          ? 'goes on'
+          : replays === FINISHED_UNDECIDED
+            ? 'finished, and gates no more'
+            : 'ended for its judge',
         replay: runs ? 'runs' : 'does not run',
         starts: count,
       };
@@ -301,10 +311,12 @@ oracleProperty({
 
       after.push({
         search:
-          search().stopReason === 'judge-changed' ||
-          search().gateStoppedFor === 'judge-changed'
+          search().stopReason === 'judge-changed'
             ? 'ended for its judge'
-            : 'goes on',
+            : search().gateStoppedFor === 'judge-changed' &&
+                search().current === 'finished'
+              ? 'finished, and gates no more'
+              : 'goes on',
         replay:
           memory.replays.get(replay.value)?.isDispatching === true
             ? 'runs'

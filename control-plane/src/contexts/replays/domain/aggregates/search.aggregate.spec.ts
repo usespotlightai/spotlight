@@ -1255,6 +1255,7 @@ describe('Search', () => {
       expect(ended.activeRun).toBeNull();
       expect(ended.iterations[2]?.result).toBe('no-failures');
       expect(ended.iterations[2]?.endedSearch).toBe(true);
+      expect(ended.endingReflection).toBe(ended.iterations[2]);
       expect(ended.pullEvents()).toContainEqual(expect.any(SearchEnded));
     });
 
@@ -1431,6 +1432,7 @@ describe('Search', () => {
 
       expect(next.current).toBe('searching');
       expect(next.wantedIteration?.kind).toBe('propose');
+      expect(next.endingReflection).toBeNull();
     });
 
     it('ends stalled when its run failed before it said anything', () => {
@@ -2946,6 +2948,24 @@ describe('a search asked to fix a problem without a change of its own', () => {
         expect(next.current).toBe('searching');
         expect(next.wantedIteration?.kind).toBe('propose');
       }
+    });
+
+    it('ends, its ceiling reached, when no money is left for that iteration', () => {
+      const runIds = searchRunIds();
+      const asked = searching(
+        aSearch({ budget: aBudget({ iterations: 5, ceiling: 20 }) }),
+        runIds,
+      ).ask(askOf('pattern-a', 2));
+      const over = endingReplays(
+        nothingIn(proposing(asked, 1, ['costly']), 1, runIds),
+        ['costly'],
+        'finished',
+        runIds,
+        14.9,
+      );
+
+      expect(over.wantedIteration).toBeNull();
+      expect(over.stopReason).toBe('ceiling-reached');
     });
 
     it('stalls as before once that iteration ran, whatever came of it', () => {

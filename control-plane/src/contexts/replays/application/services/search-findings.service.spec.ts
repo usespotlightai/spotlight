@@ -9,6 +9,7 @@ import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import type { ReflectionResult } from '@replays/domain/value-objects/reflection-result';
 import type { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -49,12 +50,16 @@ const proposing = partial<SearchIteration>({ reflects: false });
 const searchOf = (
   stopReason: SearchStopReason | null,
   iterations: readonly SearchIteration[],
-): Search =>
-  partial<Search>({
+): Search => {
+  const last = firstOf([...iterations].reverse());
+
+  return partial<Search>({
     stopReason,
     iterations,
+    endingReflection: last?.endedSearch ? last : null,
     workspaceId: WorkspaceId.of('ws_1'),
   });
+};
 
 const findings = () => new SearchFindings(new FakeSuppliers().trialableRuns);
 

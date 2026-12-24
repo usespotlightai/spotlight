@@ -891,7 +891,7 @@ export class Search extends EventRecorder {
     );
   }
 
-  // While an ask waits, a request joins one planned already, or leaves the ask an iteration after its own.
+  // While an ask waits, a request joins one planned already, or leaves the ask an iteration after its own. It counts iterations, not money: the ask may still find the ceiling reached.
   private get leavesAsksAnIteration(): boolean {
     return (
       !this.asksWait ||
@@ -929,6 +929,13 @@ export class Search extends EventRecorder {
     return this.hasRequests && !this.lastIteration?.awaitsRequests
       ? next + 1
       : next;
+  }
+
+  // The look into why it stalled that ended it: none when it went on after one, for what a person asked meanwhile.
+  get endingReflection(): SearchIteration | null {
+    const last = this.lastIteration;
+
+    return last?.reflects && last.endedSearch ? last : null;
   }
 
   get heldOut(): readonly HeldOutReplay[] {

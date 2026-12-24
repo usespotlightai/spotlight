@@ -11293,7 +11293,10 @@ export type RunningSearchResponseDto = {
   searchId: string;
   lineId: string;
   stationId: string;
-  state: 'seeding' | 'searching' | 'holding-out' | 'waiting';
+  /**
+   * finished: it could not decide on its own tasks, and waits for new ones to prove its candidates on, or replays them
+   */
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished';
   /**
    * What started it: a schedule, an alert, or a person’s request
    */
@@ -26270,7 +26273,7 @@ export type StopSearchError = StopSearchErrors[keyof StopSearchErrors];
 
 export type StopSearchResponses = {
   /**
-   * The search stopped; it reads as stopped, with stop reason requested
+   * The search stopped, with stop reason requested. One that had finished and waits for new tasks, or replays them, stays finished and proposes nothing.
    */
   204: void;
 };

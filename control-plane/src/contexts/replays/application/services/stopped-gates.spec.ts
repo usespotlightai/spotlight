@@ -6,14 +6,18 @@ import type {
   SearchNotice,
   StationNotice,
 } from '@replays/application/ports/search-notices.port';
+import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
+import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { DeleteSearches } from '@replays/application/services/delete-searches.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import {
+  accessFor,
   CLOCK,
   FakeSuppliers,
   InMemoryConfigPullRequests,
   InMemoryReplays,
+  PERSON,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -177,6 +181,46 @@ describe('a finished search whose gate reopened', () => {
       }
     },
   );
+
+  it('is listed with the searches that run while its gate waits or replays, so a person can stop it, and no more once it is stopped', async () => {
+    const listed = async () =>
+      (
+        await new ListRunningSearchesHandler(
+          accessFor(memory, suppliers, false),
+          memory.searchRepository,
+          memory.replayRepository,
+          { of: async () => 12 },
+        ).execute(
+          new ListRunningSearchesQuery(set.station.teamId.value, PERSON),
+        )
+      ).items;
+
+    await kept(finishedUndecided(set));
+
+    expect(await listed()).toEqual([
+      expect.objectContaining({
+        searchId: SEARCH_ID.value,
+        state: 'finished',
+        waitingFor: expect.stringContaining(
+          'Waiting for 3 more failing runs',
+        ) as unknown,
+      }),
+    ]);
+
+    await memory.searchRepository.save(gatingAgain(set));
+
+    expect(await listed()).toEqual([
+      expect.objectContaining({
+        searchId: SEARCH_ID.value,
+        state: 'finished',
+        waitingFor: null,
+      }),
+    ]);
+
+    await memory.searchRepository.save(theSearch().turnOff(later(30)));
+
+    expect(await listed()).toEqual([]);
+  });
 
   it('cancels the replays its gate had not finished, once it is stopped', async () => {
     await kept(gatingAgain(set));

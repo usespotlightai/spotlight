@@ -154,7 +154,7 @@ oracleProperty({
     statement:
       'A round of a search is over once its agent run ended, what that run spent is known, and the replay of every candidate it proposed ended, in whatever order the word of these comes. Then the next round is asked for, once: of the agent, or for the candidates that people added. An ask to the agent that waits gets a round, so a candidate that would take the last one from it is refused. After the last round the search holds out what it found, when a replay finished, and else it is finished. The first word of how a replay ended stands, and later word only adds what more it spent. A person can stop the search until it has finished. That stops its agent run and the replays that still go on, and later word of them starts nothing.',
     authority:
-      "search.aggregate.spec.ts: 'closes an iteration only once its run and every replay it proposed ended, then wants the next', 'closes an iteration only once its agent’s spend is known, however late it comes', 'takes word of a replay’s end once', 'takes what a replay spent after it ended, only ever more, and adds it to the spend of the next iteration', 'holds out its candidates once its iterations are spent' 'finishes without holding out when no candidate’s replay finished', 'refuses a request that would take the last iteration from it' and 'takes a request that leaves it an iteration, and others into the same one'.",
+      "search.aggregate.spec.ts: 'closes an iteration only once its run and every replay it proposed ended, then wants the next', 'closes an iteration only once its agent’s spend is known, however late it comes', 'takes word of a replay’s end once', 'takes what a replay spent after it ended, only ever more, and adds it to the spend of the next iteration', 'holds out its candidates once its iterations are spent', 'finishes without holding out when no candidate’s replay finished', 'refuses a request that would take the last iteration from it' and 'takes a request that leaves it an iteration, and others into the same one'.",
     limits:
       'One round of two candidates, proposed before any other news, of a search for success with money to spare. An ask and a candidate come only together, the ask first, before the other news. The word of what the agent spent may come before that of its end.',
   },
@@ -430,6 +430,7 @@ oracleProperty({
       'Up to six rounds and five results of one candidate each, whose replays all finish, with money to spare. At most four results when a person asks for something. Nothing is asked and no candidate is added while the search looks into why it stalled.',
   },
   owns: [
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.ask',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.request',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.requestsTaken',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.reflectingOn',
