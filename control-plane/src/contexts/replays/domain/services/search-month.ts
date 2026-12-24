@@ -154,15 +154,21 @@ const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
     judged?.sameCurrencyAs(ceiling) === true
       ? judged
       : Money.none(ceiling.currency);
-  const runCeiling = kept.leftUnder(ceiling);
+  const own = search.held ? search.spent.plus(search.held) : search.spent;
+  const committed = judging.sameCurrencyAs(own) ? own.plus(judging) : own;
 
-  if (search.holdsStation && search.spent.isWithin(runCeiling)) {
-    return runCeiling.plus(judging.isWithin(kept) ? kept : judging);
+  if (!search.holdsStation) {
+    return committed;
   }
 
-  const own = search.held ? search.spent.plus(search.held) : search.spent;
+  // Runs past their part leave the part kept for judging held: judging them is still to come.
+  const whole = kept
+    .leftUnder(ceiling)
+    .plus(judging.isWithin(kept) ? kept : judging);
 
-  return judging.sameCurrencyAs(own) ? own.plus(judging) : own;
+  return committed.sameCurrencyAs(whole) && !committed.isWithin(whole)
+    ? committed
+    : whole;
 };
 
 export const monthTallyOf = (

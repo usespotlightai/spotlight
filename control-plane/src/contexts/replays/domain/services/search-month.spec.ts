@@ -169,6 +169,28 @@ describe('the month tally', () => {
     expect(kept('judged-past', 4, 14)).toEqual(usd(32));
     // Runs past their 18 USD count what was spent.
     expect(kept('ran-past', 19, 13)).toEqual(usd(32));
+    expect(kept('ran-past-the-whole', 31, 1)).toEqual(usd(32));
+  });
+
+  it('holds the whole ceiling of a search whose runs spent past their part of it, as judging them is still to come', () => {
+    const committed = (spent: number, judged: number) =>
+      monthTallyOf(
+        spending({
+          searches: [
+            search('a', {
+              holdsStation: true,
+              spent: usd(spent),
+              budget: { ceiling: usd(30), judgingPart: usd(12) },
+            }),
+          ],
+          judged: new Map([['a', usd(judged)]]),
+        }),
+        'USD',
+      ).search;
+
+    expect(committed(18, 0)).toEqual(usd(30));
+    expect(committed(19, 0)).toEqual(usd(30));
+    expect(committed(19, 11)).toEqual(usd(30));
   });
 
   it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
