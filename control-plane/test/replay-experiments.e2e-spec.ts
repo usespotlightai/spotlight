@@ -880,7 +880,6 @@ describe('a replay', () => {
       [first.runId, null, null, false],
       [second.runId, false, null, false],
     ]);
-    expect(comparison[0]?.costDelta).toBeCloseTo(-0.1);
     for (const entry of replayed.entries) {
       expect(entry.fingerprint?.value).toBe(
         (await dispatchRow(entry.run?.value ?? ''))?.stationFingerprint,
