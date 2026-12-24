@@ -33,6 +33,7 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { CanaryEnded } from '@replays/domain/events/canary-ended.event';
 import { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import { BY, STATION } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -176,25 +177,49 @@ const pullRequestOpened = (): ConfigPullRequest => {
     );
 };
 
+const signal = () => {
+  let give = (): void => undefined;
+  const given = new Promise<void>((resolve) => {
+    give = resolve;
+  });
+
+  return { give: () => give(), given };
+};
+
 // Something that waits before its first save until it is told to go on.
 const pausing = (work: (beforeSave: () => Promise<void>) => Promise<void>) => {
-  const reached = Promise.withResolvers<undefined>();
-  const resumed = Promise.withResolvers<undefined>();
+  const reached = signal();
+  const resumed = signal();
   let done: Promise<void> | null = null;
 
   return {
     begin: async (): Promise<void> => {
       done = work(async () => {
-        reached.resolve(undefined);
-        await resumed.promise;
+        reached.give();
+        await resumed.given;
       });
-      await Promise.race([done, reached.promise]);
+      await Promise.race([done, reached.given]);
     },
     finish: async (): Promise<void> => {
-      resumed.resolve(undefined);
+      resumed.give();
       await done;
     },
   };
+};
+
+// Whether what a person who asked for a stop was told is what became of the canary.
+const answerTo = (told: string | null, ended: readonly string[]): string => {
+  if (told === 'stopped') {
+    return ended.includes('stopped-by-person')
+      ? 'was right'
+      : 'was told it stopped, and it did not';
+  }
+
+  return told === null ||
+    told.endsWith(`Canary ${CANARY} has already ended.`) ||
+    told.includes('not found')
+    ? 'was right'
+    : told;
 };
 
 const run = async (
@@ -205,9 +230,9 @@ const run = async (
   const pullRequests = new InMemoryConfigPullRequests();
   const block = StationBlock.of({ key: 'build', name: 'Build', kind: 'work' });
   let live = OLD_LIVE;
-  let comparedOn: string | null = null;
-  let mergedOn: string | null = null;
-  let stopped: string | null = null;
+  // The live config the runs were read on, and the one Spotlight merged on.
+  const against = { read: OLD_LIVE.value, merged: OLD_LIVE.value };
+  const person: { told: string | null } = { told: null };
   let step = 0;
   let liveBefore = live;
 
@@ -216,28 +241,26 @@ const run = async (
   const liveNow = async () =>
     partial<LiveConfig>({ fingerprint: live, search: POLICY });
   const settingsOf = async () => SETTINGS;
-  const canariesOf = (before: {
+  const nothing = async (): Promise<void> => undefined;
+  const canariesOf = ({
+    each = nothing,
+    save = nothing,
+  }: {
     each?: () => Promise<void>;
     save?: () => Promise<void>;
-  }): InMemoryCanaries => {
-    const seenBy = Object.create(canaries) as InMemoryCanaries;
-    const { each = async () => undefined, save = async () => undefined } =
-      before;
-
-    seenBy.find = async (id) => (await each(), canaries.find(id));
-    seenBy.running = async () => (await each(), canaries.running());
-    seenBy.runningAt = async (id) => (await each(), canaries.runningAt(id));
-    seenBy.ofPullRequest = async (id) => canaries.ofPullRequest(id);
-    seenBy.add = async (added) => (await each(), canaries.add(added));
-    seenBy.save = async (saved) => (
-      await each(),
-      await save(),
-      canaries.save(saved)
-    );
-    return seenBy;
-  };
+  }): CanaryRepository => ({
+    find: async (id) => (await each(), canaries.find(id)),
+    running: async () => (await each(), canaries.running()),
+    runningAt: async (id) => (await each(), canaries.runningAt(id)),
+    ofPullRequest: (id) => canaries.ofPullRequest(id),
+    ofLineStartedSince: (lineId, since) =>
+      canaries.ofLineStartedSince(lineId, since),
+    ofTeam: (teamId) => canaries.ofTeam(teamId),
+    add: async (added) => (await each(), canaries.add(added)),
+    save: async (saved) => (await each(), await save(), canaries.save(saved)),
+  });
   const readerOn = (
-    on: InMemoryCanaries,
+    on: CanaryRepository,
     before: () => Promise<void>,
   ): ReadCanaries =>
     new ReadCanaries(
@@ -248,7 +271,7 @@ const run = async (
       partial<Reading[4]>({
         of: async () => {
           await before();
-          comparedOn = live.value;
+          against.read = live.value;
           return RUNS;
         },
       }),
@@ -286,9 +309,9 @@ const run = async (
           }),
         ),
       );
-      stopped = 'stopped';
+      person.told = 'stopped';
     } catch (refused) {
-      stopped = String(refused);
+      person.told = String(refused);
     }
   });
   const happenings: readonly (readonly [number, () => Promise<void>])[] = [
@@ -370,7 +393,7 @@ const run = async (
       merged: async () => {
         await before();
         // A change in the last moment before GitHub merges is one no check can see.
-        mergedOn = liveBefore.value;
+        against.merged = liveBefore.value;
       },
     }),
     { notify: async () => undefined },
@@ -421,27 +444,16 @@ const run = async (
   await happen((when) => when > taken);
   await deliver();
 
-  observe('steps', step);
-  observe('endings', ended);
+  observe('steps past the last one tried', Math.max(0, step - STEPS));
+  observe('endings after the first', Math.max(0, ended.length - 1));
   observe('left to the timed read', leftToRead);
   observe('still running', (await canaries.running()).length);
   observe(
     'passed against',
-    ended.includes('no-worse') ? comparedOn : OLD_LIVE.value,
+    ended.includes('no-worse') ? against.read : OLD_LIVE.value,
   );
-  observe('merged on', mergedOn ?? OLD_LIVE.value);
-  observe(
-    'the person',
-    stopped === 'stopped'
-      ? ended.includes('stopped-by-person')
-        ? 'was right'
-        : 'was told it stopped, and it did not'
-      : stopped === null ||
-          stopped.endsWith(`Canary ${CANARY} has already ended.`) ||
-          stopped.includes('not found')
-        ? 'was right'
-        : stopped,
-  );
+  observe('merged on', against.merged);
+  observe('the person', answerTo(person.told, ended));
 };
 
 oracleProperty({
@@ -500,16 +512,16 @@ oracleProperty({
       'was right',
     ) ??
     differs(
-      'endings',
+      'endings after the first',
       'it ends at most once',
-      (seen(observations, 'endings') as readonly string[]).length <= 1,
-      true,
+      seen(observations, 'endings after the first'),
+      0,
     ) ??
     differs(
-      'steps',
+      'steps past the last one tried',
       'every step has something happen before it',
-      (seen(observations, 'steps') as number) <= STEPS,
-      true,
+      seen(observations, 'steps past the last one tried'),
+      0,
     ) ??
     pass,
   calibrations: [
@@ -553,13 +565,13 @@ oracleProperty({
       name: 'it ends twice',
       law: 'it ends at most once',
       history: { enumerated: 1 },
-      corrupt: saying('endings', ['live-changed', 'stopped-by-person']),
+      corrupt: saying('endings after the first', 1),
     },
     {
       name: 'there are more steps than histories try',
       law: 'every step has something happen before it',
       history: { enumerated: 1 },
-      corrupt: saying('steps', STEPS + 1),
+      corrupt: saying('steps past the last one tried', 1),
     },
   ],
 });

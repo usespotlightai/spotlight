@@ -644,6 +644,8 @@ describe('a canary', () => {
       'stopped',
       'canary-off',
     ]);
+    // The next canary at the station starts once this one's variant is closed.
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
     await owner()
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
@@ -706,6 +708,7 @@ describe('a canary', () => {
           (await canaryRead(canary.canaryId)).ending === 'live-changed',
         WITHIN,
       );
+      expect((await canaryRead(canary.canaryId)).state).toBe('stopped');
       await eventually(async () => (await variantAtBuild()) === null, WITHIN);
     } finally {
       changing.mockRestore();
