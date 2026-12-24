@@ -16,17 +16,26 @@ export const calibrationPauseText = (pause: CalibrationPause): string => {
       return `Paused: raise its ceiling to ${money(pause.raiseTo)}.`;
     case 'unpriced':
       return 'Paused: its runs aren’t priced yet.';
+    case 'search':
+      return 'Paused while a search measures the station.';
   }
 };
 
-// One sentence on when it resumes.
-export const calibrationPauseTodo = (pause: CalibrationPause): string => {
+// One sentence on when it resumes; a search that measures the station goes first.
+export const calibrationPauseTodo = (
+  pause: CalibrationPause,
+  searching = false,
+): string => {
+  const over = searching ? ' and the search is over' : '';
+
   switch (pause.kind) {
     case 'month':
-      return 'It resumes once the line’s search month has room.';
+      return `It resumes once the line’s search month has room${over}.`;
     case 'ceiling':
-      return 'It resumes once the replay_check ceiling is raised.';
+      return `It resumes once the replay_check ceiling is raised${over}.`;
     case 'unpriced':
-      return 'It resumes once a run of the live config is priced.';
+      return `It resumes once a run of the live config is priced${over}.`;
+    case 'search':
+      return 'It resumes once the search is over.';
   }
 };

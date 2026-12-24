@@ -1043,6 +1043,62 @@ describe('ReplayCalibrations', () => {
       });
     });
 
+    it('waits for a raised growth that nothing looked at yet, and takes it up rather than let the next search go', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = await pausedGrowth(calibrations);
+
+      raised();
+
+      expect(await gateOf(calibrations)).toEqual({ kind: 'calibrating' });
+      expect(await calibrations.grow(SET)).toEqual(growth.id);
+      expect(memory.replays.get(growth.id.value)?.isDispatching).toBe(true);
+      expect(memory.replays.size).toBe(2);
+    });
+
+    it('waits for a paused growth whose last run is still out, as it finishes without a raise', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+      const out = growth.reserving(slots(2), runIds(), NOW);
+      const [run, last] = out.runsInFlight;
+      const paused = out
+        .confirm(run, FINGERPRINT, NOW)
+        .confirm(last, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, NOW)
+        .measure(run, measuresOf(growth.ceiling.amount), NOW)
+        .recordVerdict(run, REFERENCE_MET, NOW);
+
+      expect(paused.current).toBe('paused');
+      await memory.replayRepository.save(paused);
+
+      expect(await gateOf(calibrations)).toEqual({ kind: 'calibrating' });
+      expect(await calibrations.grow(SET)).toBeNull();
+    });
+
+    it('says a raised growth waits for the search that measures the station', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await pausedGrowth(calibrations);
+      raised();
+      await memory.searchRepository.add(aSearch({ set: SET }));
+
+      expect(await calibrations.pauseOf(SET)).toMatchObject({
+        pause: { kind: 'search' },
+        searching: true,
+      });
+    });
+
     const pausedInFull = async (candidate: Candidate) => {
       const full = Replay.start({
         judge: A_TEAM_JUDGE,

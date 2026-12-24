@@ -13,4 +13,13 @@ describe('replaysSubscribers', () => {
 
     expect(stopping?.callsOut).toBe(true);
   });
+
+  it('looks at the paused calibrations once a search ended', () => {
+    expect(
+      replaysSubscribers(partial<ReplaysReactions>({})).find(
+        (each) =>
+          each.name === 'replays.resume-paused-calibrations-of-ended-search',
+      )?.callsOut,
+    ).toBe(true);
+  });
 });

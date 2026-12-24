@@ -9,8 +9,9 @@ import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-j
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// How long a paused calibration waits before Spotlight looks at its budget again, besides when its line changes; the month turning over is caught within it.
+// How long a paused calibration waits before Spotlight looks at its budget again, besides when its line changes or a search ends; the month turning over is caught within it.
 export const PAUSED_LOOK_EVERY_MS = 10 * 60 * 1000;
 
 /**
@@ -49,6 +50,11 @@ export class ResumePausedCalibrations implements PendingJobsPort {
   // The line's replay_check ceiling, its search month or a station's config may have changed: its paused calibrations are looked at now.
   async lineChanged(lineId: LineId): Promise<void> {
     await this.lookAt((each) => each.station.lineId.equals(lineId));
+  }
+
+  // A search that ended gives its station back: the calibrations it kept waiting are looked at now, before another search starts.
+  async searchEnded(workspaceId: WorkspaceId): Promise<void> {
+    await this.lookAt((each) => each.workspaceId.equals(workspaceId));
   }
 
   private async lookAt(which: (replay: Replay) => boolean): Promise<void> {

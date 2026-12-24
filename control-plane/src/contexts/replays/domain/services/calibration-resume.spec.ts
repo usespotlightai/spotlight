@@ -127,14 +127,15 @@ describe('calibrationResumeOf', () => {
     expect(calibrationResumeOf(terms({ threshold: null })).kind).toBe('waits');
   });
 
-  it('says what its budget waits for, also while a search measures the station', () => {
+  it('says what its budget waits for, also while a search measures the station, and that search once the budget allows the rest', () => {
     expect(calibrationPauseOf(terms({ searching: true }))).toMatchObject({
       kind: 'ceiling',
       ceiling: Money.ceiling(3, 'USD'),
     });
     expect(
       calibrationPauseOf(terms({ searching: true, threshold: written(50) })),
-    ).toBeNull();
+    ).toEqual({ kind: 'search' });
+    expect(calibrationPauseOf(terms({ threshold: written(50) }))).toBeNull();
     expect(
       calibrationPauseOf(terms({ judge: null, judging: false })),
     ).toBeNull();

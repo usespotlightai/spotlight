@@ -691,6 +691,12 @@ export const replaysSubscribers = (
     },
     { callsOut: true },
   ),
+  subscribing<SearchEnded>(
+    'replays.resume-paused-calibrations-of-ended-search',
+    ['search.ended'],
+    (event) => reactions.resumingPaused.searchEnded(event.workspaceId),
+    { callsOut: true },
+  ),
   subscribing<ReplayResumed>(
     'replays.release-judgings-held-for-a-resumed-calibration',
     ['replay.resumed'],

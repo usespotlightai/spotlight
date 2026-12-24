@@ -36,7 +36,7 @@ import {
   decidesFor,
   grownBy,
   growthHeld,
-  growthPaused,
+  holdsGrowth,
   measuredBy,
   standsAsReading,
   passedEverySentBackSeen,
@@ -879,25 +879,21 @@ describe('growthHeld', () => {
   });
 });
 
-describe('growthPaused', () => {
+describe('holdsGrowth', () => {
   const SET_ID = ReplaySetId.of('set_paused');
-  const pausedAs = (kind: CalibrationResume['kind'], setId = SET_ID) => [
-    { setId, resume: { kind } },
-  ];
+  const holds = (kind: CalibrationResume['kind'], setId = SET_ID) =>
+    holdsGrowth(SET_ID, { setId, resume: { kind } });
 
-  it('holds a growth back while a calibration of the set is paused and may go on', () => {
-    expect(growthPaused(SET_ID, pausedAs('paused'))).toBe(true);
-    expect(growthPaused(SET_ID, pausedAs('waits'))).toBe(true);
-    expect(growthPaused(SET_ID, pausedAs('resumes'))).toBe(true);
+  it('holds a growth back while a paused calibration of the set may go on', () => {
+    expect(holds('paused')).toBe(true);
+    expect(holds('waits')).toBe(true);
+    expect(holds('resumes')).toBe(true);
   });
 
   it('holds none back for one of an older config or judge, or of another set', () => {
-    expect(growthPaused(SET_ID, [])).toBe(false);
-    expect(growthPaused(SET_ID, pausedAs('stale'))).toBe(false);
-    expect(growthPaused(SET_ID, pausedAs('judge-changed'))).toBe(false);
-    expect(
-      growthPaused(SET_ID, pausedAs('paused', ReplaySetId.of('set_other'))),
-    ).toBe(false);
+    expect(holds('stale')).toBe(false);
+    expect(holds('judge-changed')).toBe(false);
+    expect(holds('paused', ReplaySetId.of('set_other'))).toBe(false);
   });
 });
 

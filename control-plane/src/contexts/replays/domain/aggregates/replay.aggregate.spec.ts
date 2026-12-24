@@ -39,6 +39,7 @@ import {
   SEARCH_ID,
   STATION,
   slots,
+  PASSED,
 } from '@replays/domain/replays.fake-spec';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -2540,6 +2541,48 @@ describe('a calibration paused at its ceiling', () => {
     expect(replay.current).toBe('finished');
     expect(replay.entries.every((each) => each.verdict !== null)).toBe(true);
     expect(replay.spent).toEqual(Money.of(4, 'USD'));
+  });
+
+  it('is stuck at its ceiling only once nothing of it goes on without a person', () => {
+    const WAITS = { kind: 'paused' } as const;
+    const held = pausedHalfway();
+    const spent = Money.of(5, 'USD');
+
+    // A run is still out.
+    expect(held.isStuck(WAITS, spent)).toBe(false);
+
+    const stuck = ranToEnd(held, run(1), 'completed', 0.5);
+
+    expect(stuck.isStuck(WAITS, spent)).toBe(true);
+    expect(stuck.isStuck({ kind: 'resumes' }, spent)).toBe(false);
+    expect(resumedUnder(stuck, 8).isStuck(WAITS, spent)).toBe(false);
+  });
+
+  it('is not stuck while its ceiling still pays for judging its last runs, and is once the ceiling holds that judging', () => {
+    const WAITS = { kind: 'paused' } as const;
+    let replay = reserved(
+      aReplay({
+        candidate: candidateOf('live'),
+        calibration: true,
+        count: 1,
+        repeats: 2,
+        ceiling: 5,
+        judgingPart: 2,
+      }),
+      2,
+    );
+
+    for (const each of replay.runsInFlight) {
+      replay = replay
+        .confirm(each, FINGERPRINT, NOW)
+        .recordRunEnd(each, endOf('completed'))
+        .recordReview(each, PASSED, null, NOW)
+        .measure(each, measuresOf(1.5), NOW);
+    }
+
+    expect(replay.current).toBe('paused');
+    expect(replay.isStuck(WAITS, Money.of(3, 'USD'))).toBe(false);
+    expect(replay.isStuck(WAITS, Money.of(5, 'USD'))).toBe(true);
   });
 
   it('refuses to resume under a ceiling in another currency or one smaller than its judging part', () => {

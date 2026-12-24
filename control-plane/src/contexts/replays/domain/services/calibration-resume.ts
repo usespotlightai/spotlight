@@ -29,9 +29,14 @@ export interface PausedCalibration {
   readonly judgedBy: string;
 }
 
-export const CALIBRATION_PAUSES = ['month', 'ceiling', 'unpriced'] as const;
+export const CALIBRATION_PAUSES = [
+  'month',
+  'ceiling',
+  'unpriced',
+  'search',
+] as const;
 
-// Why a paused calibration waits: the line's month lacks room for a sized ceiling, a written ceiling must be raised, or the rest cannot be priced yet.
+// Why a paused calibration waits: the line's month lacks room for a sized ceiling, a written ceiling must be raised, the rest cannot be priced yet, or its budget allows the rest and a search measures the station first.
 export type CalibrationPause =
   | {
       readonly kind: 'month';
@@ -50,14 +55,15 @@ export type CalibrationPause =
       readonly ceiling: Money;
       readonly raise: CeilingRaise | null;
     }
-  | { readonly kind: 'unpriced' };
+  | { readonly kind: 'unpriced' }
+  | { readonly kind: 'search' };
 
 // Every kind of pause is named in CALIBRATION_PAUSES.
 CALIBRATION_PAUSES satisfies readonly CalibrationPause['kind'][];
 
 // The raise a paused calibration offers: its written ceiling's, or the line's monthly_ceiling's.
 export const pauseRaiseOf = (pause: CalibrationPause): CeilingRaise | null =>
-  pause.kind === 'unpriced' ? null : pause.raise;
+  pause.kind === 'month' || pause.kind === 'ceiling' ? pause.raise : null;
 
 export type CalibrationResume =
   // The station's config or its scoring changed since it paused: its runs would mix with the new config's.
@@ -253,11 +259,17 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
       };
 };
 
-// What the budget of a paused calibration waits for, also while a search measures the station; null when the budget holds nothing back.
+// What a paused calibration waits for: its budget, also while a search measures the station, else that search; null when neither holds it back.
 export const calibrationPauseOf = (
   terms: ResumeTerms,
 ): CalibrationPause | null => {
   const resume = calibrationResumeOf({ ...terms, searching: false });
 
-  return resume.kind === 'paused' ? resume.pause : null;
+  if (resume.kind === 'paused') {
+    return resume.pause;
+  }
+
+  return resume.kind === 'resumes' && terms.searching
+    ? { kind: 'search' }
+    : null;
 };

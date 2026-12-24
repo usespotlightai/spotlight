@@ -221,20 +221,17 @@ export const growthHeld = (
     );
   });
 
-// A calibration of the set paused at its ceiling, of all its tasks or a growth, waits for its budget and then goes on, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.
-export const growthPaused = (
+// A calibration of the set paused at its ceiling, of all its tasks or a growth, still goes on once its budget allows, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.
+export const holdsGrowth = (
   setId: ReplaySetId,
-  paused: readonly {
+  paused: {
     readonly setId: ReplaySetId;
     readonly resume: Pick<CalibrationResume, 'kind'>;
-  }[],
+  },
 ): boolean =>
-  paused.some(
-    (each) =>
-      each.setId.equals(setId) &&
-      each.resume.kind !== 'stale' &&
-      each.resume.kind !== 'judge-changed',
-  );
+  paused.setId.equals(setId) &&
+  paused.resume.kind !== 'stale' &&
+  paused.resume.kind !== 'judge-changed';
 
 // A reading grown by more replays reads their entries as one replay's: the
 // positions of each follow on from the replay before.
