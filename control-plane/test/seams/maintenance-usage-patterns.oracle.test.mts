@@ -54,9 +54,9 @@ const findingOf = (value: number, from: number, to: number): UsageFinding =>
     namedTasks: [],
   });
 
-const FIRST = { value: 0.84, from: -3, to: -1 };
+const FIRST = { value: 0.84, from: -3, to: 0 };
 
-// What a measurement a day later finds. Early: its runs began before the pattern was first seen.
+// What a measurement finds. Early: its runs began before the pattern was first seen.
 const MEASURED = {
   'the same': FIRST,
   'just under twice': { value: 1.27, from: 0.5, to: 1 },
@@ -67,8 +67,18 @@ const MEASURED = {
 
 type Measured = keyof typeof MEASURED;
 
-// A quarter: 90 days pass, which end a dismissal and a wait for a finding that is gone.
-type Step = Measured | 'dismissed' | 'filed' | 'a quarter';
+// The time that passes: 30 days end a wait for a finding that is gone, and 90 a dismissal.
+const PASSED_MS = {
+  'just under 30 days': 30 * DAY_MS - 1,
+  '30 days': 30 * DAY_MS,
+  'just under 90 days': 90 * DAY_MS - 1,
+  '90 days': 90 * DAY_MS,
+} as const;
+
+type Passed = keyof typeof PASSED_MS;
+type Step = Measured | 'dismissed' | 'filed' | Passed;
+
+const isPassed = (step: Step): step is Passed => step in PASSED_MS;
 
 const STEPS = [
   'the same',
@@ -78,8 +88,21 @@ const STEPS = [
   'nothing',
   'dismissed',
   'filed',
-  'a quarter',
+  '90 days',
 ] as const satisfies readonly Step[];
+
+const ALL_STEPS = [
+  ...STEPS,
+  'just under 30 days',
+  '30 days',
+  'just under 90 days',
+] as const satisfies readonly Step[];
+
+interface History {
+  readonly start: 'watching' | 'surfaced';
+  readonly steps: readonly Step[];
+  readonly surfaces: boolean;
+}
 
 type State = 'watching' | 'surfaced' | 'filed' | 'dismissed' | 'gone';
 
@@ -87,9 +110,9 @@ oracleProperty({
   id: 'maintenance-usage-patterns',
   law: {
     statement:
-      'A watched pattern is shown at the next finding, and gone once nothing was found for 30 days. Shown or filed, it keeps the latest finding and is not shown again. Dismissed, it is shown again only by a finding of twice its threshold on runs after the dismissal, or by any finding once 90 days passed. The same finding again changes and tells nothing.',
+      'A watched pattern is shown at the next finding, and gone when nothing is found 30 days or more after its last finding ended. Shown or filed, it keeps the latest finding and is not shown again. Dismissed, it is shown again only by a finding of twice its threshold on runs after the dismissal, or by any finding once 90 days passed. A line that shows none shows neither: the pattern keeps the latest finding and stays as it is. The same finding again changes nothing, unless it shows the pattern.',
     authority:
-      "pattern.aggregate.spec.ts: 'keeps the latest finding while it waits for the team', 'comes back from a dismissal at twice its threshold on runs after it, or once the dismissal ends'. pattern.aggregate.ts: DISMISSED_FOR_MS is 90 days and WITHDRAWN_UNSEEN_MS 30. The generated tests it replaces: 'measures the same finding again without a change or a second event' and 'never surfaces the same finding again after a dismissal, before the dismissal ends'.",
+      "pattern.aggregate.spec.ts: 'keeps the latest finding while it waits for the team', 'comes back from a dismissal at twice its threshold on runs after it, or once the dismissal ends', 'surfaces with what the detector found, on a line that surfaces patterns' and 'is withdrawn while watching 30 days after the last run its finding saw'. pattern.aggregate.ts: DISMISSED_FOR_MS is 90 days and WITHDRAWN_UNSEEN_MS 30. The generated tests it replaces: 'measures the same finding again without a change or a second event' and 'never surfaces the same finding again after a dismissal, before the dismissal ends'.",
     limits:
       'The cost detector, filed to a task. Fixing and settling a pattern, and the detectors that come back at another measure, are in pattern.aggregate.spec.ts.',
   },
@@ -100,44 +123,59 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.dismissed',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.dismissedAt',
   ],
-  histories: (['watching', 'surfaced'] as const).flatMap((start) =>
-    sequences(STEPS, 4).map((steps) => ({ start, steps })),
-  ),
-  label: ({ start, steps }) => [start, ...steps].join('; '),
-  resolve: (history) => history,
-  model: ({ start, steps }) => {
+  // Up to three of every step, and four where the only time that passes is 90 days.
+  histories: (['watching', 'surfaced'] as const).flatMap((start) => [
+    ...[true, false].flatMap((surfaces) =>
+      sequences<Step>(ALL_STEPS, 3).map((steps) => ({
+        start,
+        steps,
+        surfaces,
+      })),
+    ),
+    ...sequences<Step>(STEPS, 4)
+      .filter((steps) => steps.length === 4)
+      .map((steps) => ({ start, steps, surfaces: true })),
+  ]),
+  label: ({ start, steps, surfaces }) =>
+    `${[start, ...steps].join('; ')}${surfaces ? '' : ', on a line that shows none'}`,
+  resolve: (history: History) => history,
+  model: ({ start, steps, surfaces }) => {
     let state: State = start;
-    let day = 0;
+    let now = 0;
     let shown = start === 'surfaced' ? 1 : 0;
-    let dismissedOn = 0;
+    let dismissedAt = 0;
     let finding: { value: number; from: number; to: number } = FIRST;
 
     for (const step of steps) {
-      if (step === 'a quarter') {
-        day += 90;
+      if (isPassed(step)) {
+        now += PASSED_MS[step];
       } else if (step === 'filed') {
         state = state === 'surfaced' ? 'filed' : state;
       } else if (step === 'dismissed') {
         if (state === 'surfaced' || state === 'filed') {
           state = 'dismissed';
-          dismissedOn = day;
+          dismissedAt = now;
         }
       } else if (state !== 'gone') {
         const found = MEASURED[step];
 
         if (found === null) {
           state =
-            state === 'watching' && day - finding.to >= 30 ? 'gone' : state;
+            state === 'watching' && now - finding.to * DAY_MS >= 30 * DAY_MS
+              ? 'gone'
+              : state;
           continue;
         }
 
         finding = found;
 
         if (
-          state === 'watching' ||
-          (state === 'dismissed' &&
-            ((found.value >= 2 * THRESHOLD && found.from > dismissedOn) ||
-              day - dismissedOn >= 90))
+          surfaces &&
+          (state === 'watching' ||
+            (state === 'dismissed' &&
+              ((found.value >= 2 * THRESHOLD &&
+                found.from * DAY_MS > dismissedAt) ||
+                now - dismissedAt >= 90 * DAY_MS)))
         ) {
           state = 'surfaced';
           shown += 1;
@@ -147,9 +185,10 @@ oracleProperty({
 
     return { state, shown, value: finding.value };
   },
-  driver: noting(({ start, steps }, observe) => {
-    let day = 0;
+  driver: noting(({ start, steps, surfaces }, observe) => {
+    let passedMs = 0;
     let changedBySame = false;
+    let last: (typeof MEASURED)[Measured] = FIRST;
     let pattern = Pattern.ofFinding({
       id: PatternId.of('pattern_usage'),
       workspaceId: WorkspaceId.of('ws_1'),
@@ -162,33 +201,39 @@ oracleProperty({
 
     for (const step of steps) {
       const { state } = pattern;
+      const now = new Date(NOW.getTime() + passedMs);
 
       if (pattern.isWithdrawn) {
         break;
       }
 
-      if (step === 'a quarter') {
-        day += 90;
+      if (isPassed(step)) {
+        passedMs += PASSED_MS[step];
       } else if (step === 'filed') {
         if (state === 'surfaced') {
           pattern = pattern.filed(
             { kind: 'task', taskId: TaskId.of('task_fix') },
-            at(day),
+            now,
           );
         }
       } else if (step === 'dismissed') {
         if (state === 'surfaced' || state === 'filed') {
-          pattern = pattern.dismissed(UserId.of('user_1'), at(day));
+          pattern = pattern.dismissed(UserId.of('user_1'), now);
         }
       } else {
         const found = MEASURED[step];
         const finding = found && findingOf(found.value, found.from, found.to);
-        const measured = pattern.measured(finding, at(day), true);
+        const measured = pattern.measured(finding, now, surfaces);
 
-        // Measured once more at the same moment, nothing changes.
+        // The finding it has already changes nothing, unless it shows the pattern. Nor does any, once more at the same moment.
         changedBySame ||=
-          !measured.isWithdrawn &&
-          measured.measured(finding, at(day), true) !== measured;
+          (found !== null &&
+            found === last &&
+            measured.state === state &&
+            measured !== pattern) ||
+          (!measured.isWithdrawn &&
+            measured.measured(finding, now, surfaces) !== measured);
+        last = found ?? last;
         pattern = measured;
       }
     }
