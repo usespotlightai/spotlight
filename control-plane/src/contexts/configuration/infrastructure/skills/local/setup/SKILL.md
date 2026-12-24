@@ -229,8 +229,9 @@ Write `<folder>/runner/check.sh`. It starts with `set -eu`, and runs each
 added tool once, such as `go version`, and the harness's executable with
 `command -v`.
 
-Build it and try it here, with Docker or Podman, from the repository's root. If the runs work on arm64
-machines, use `linux/arm64` instead, and an arm64 runner in the workflow:
+Build it and try it here, with Docker or Podman, from the repository's root.
+If the runs work on arm64 machines, use `linux/arm64` instead, and an arm64
+runner in the workflow:
 
 ```
 docker build --platform linux/amd64 -t spotlight-runner-check <folder>/runner
