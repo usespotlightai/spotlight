@@ -47757,7 +47757,7 @@
               "task-failures",
               "cost"
             ],
-            "description": "sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run"
+            "description": "sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run with a price, told once three of them have one"
           },
           "now": {
             "type": "number",
@@ -57612,6 +57612,96 @@
           "ladder"
         ]
       },
+      "CalibrationQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "example": [
+              "dev-host"
+            ],
+            "description": "The hosts that could take the run, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "CalibrationWaitingResponseDto": {
+        "type": "object",
+        "properties": {
+          "work": {
+            "type": "string",
+            "enum": [
+              "judging",
+              "replay"
+            ],
+            "description": "What the runs that wait do: judge a run (judging), or replay a task (replay)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "platform-pool-not-allowed",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential"
+            ],
+            "example": "no-pool-matches",
+            "description": "Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said"
+          },
+          "since": {
+            "type": "string",
+            "description": "Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts they wait for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "description": "When they may start again; set for usage-limit and rejected-credential"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The held harness; set for usage-limit and rejected-credential"
+          }
+        },
+        "required": [
+          "work",
+          "reason",
+          "since",
+          "quiet",
+          "image",
+          "until",
+          "harness"
+        ]
+      },
       "RunningCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -57641,6 +57731,16 @@
             "type": "string",
             "nullable": true,
             "description": "Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays"
+          },
+          "waiting": {
+            "nullable": true,
+            "description": "What keeps its queued runs from starting; null while its work goes on or waits its turn, and while it is paused at its ceiling. Judging is left out while the team has no judge that can judge. Judging still open after the calibration finished is not said here",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationWaitingResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -57648,7 +57748,8 @@
           "startedAt",
           "spent",
           "ceiling",
-          "pausedAt"
+          "pausedAt",
+          "waiting"
         ]
       },
       "CalibrationRatesResponseDto": {

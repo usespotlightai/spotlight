@@ -342,6 +342,20 @@ export class ChangeJudging
     return (this.job?.waitingSince ?? null) !== null;
   }
 
+  /**
+   * The round whose session it waits on; null when it asked for none, or holds. A waiting job handed its try back, so
+   * it waits on the round of its next try, while a leased one works on the round it leased.
+   */
+  awaitedRound(now: Date): ChangeJudgingRound | null {
+    const { job } = this;
+
+    if (!job || !this.awaitsSession) {
+      return null;
+    }
+
+    return this.roundOf(job.isWaiting(now) ? job.attempts + 1 : job.attempts);
+  }
+
   // Its replay or that replay's search reached its ceiling before a session was asked for, so none is (R11-P1-78).
   stoppedAtCeiling(now: Date): ChangeJudging {
     return this.ended(JudgingFailure.of('stopped-before-judging', now));

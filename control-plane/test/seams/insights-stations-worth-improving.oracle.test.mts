@@ -41,7 +41,7 @@ oracleProperty({
     authority:
       'insights-overview.response.dto.ts, which the API documents: stations with at least three runs whose signals rose against the period before or trail the team; the line it crossed to be flagged is the lower of the period before and the team, each made 25% worse and, for a share, at least 5 points worse.',
     limits:
-      'One station and one signal. Not cost per run: nothing says whether runs without a price count in it.',
+      'One station and one signal. insights-ranking-costs covers the cost per run.',
   },
   owns: [
     'src/contexts/insights/domain/services/station-ranking.ts#stationsWorthImprovingFrom',

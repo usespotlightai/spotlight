@@ -35,7 +35,7 @@ export class AssistSessionLabels
   private readonly sources = new Map<string, AssistSessionLabelSource>();
 
   constructor(
-    private readonly sessions: AssistSessionReaderPort,
+    private readonly sessions: Pick<AssistSessionReaderPort, 'sessionsOf'>,
     private readonly runs: RunsPort,
   ) {}
 
