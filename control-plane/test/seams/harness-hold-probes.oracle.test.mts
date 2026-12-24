@@ -41,8 +41,11 @@ const DEEDS = [
   'is refused its start',
   'cannot fetch',
   'fails its setup',
+  'is stopped in its setup',
+  'cannot start its agent',
   'meets the limit',
   'hands its turn over',
+  'is finished',
   'fails in its work',
 ] as const;
 
@@ -97,7 +100,7 @@ const doneBy = (step: Step): readonly [Name, Deed] | null => {
 
 interface Told {
   readonly mayStart: readonly MayStart[];
-  // Whether each step can happen: a run is claimed only from the queue, and only a claimed run does the rest.
+  // Whether each step can happen: a run is claimed only from the queue, is finished only once it handed its turn over, and does the rest only while claimed.
   readonly possible: boolean;
 }
 
@@ -107,6 +110,14 @@ const HANDS_BACK: readonly Deed[] = [
   'gets no answer from its hooks',
   'cannot fetch',
   'meets the limit',
+];
+
+// What its own report says as it leaves, whenever the words come.
+const SAID_IN_ITS_REPORT: readonly Deed[] = [
+  'cannot fetch',
+  'fails its setup',
+  'is stopped in its setup',
+  'cannot start its agent',
 ];
 
 // What a run shows of the harness as it leaves.
@@ -125,7 +136,7 @@ const told = ({ start, hearing, steps }: History): Told => {
   let open = false;
   let refusedRetries = 0;
   let retryFrom = 0;
-  const at: Record<Name, 'claimed' | 'queued' | 'over'> = {
+  const at: Record<Name, 'claimed' | 'queued' | 'handed over' | 'over'> = {
     A: start.endsWith('since before it') ? 'claimed' : 'queued',
     B: 'queued',
   };
@@ -142,7 +153,8 @@ const told = ({ start, hearing, steps }: History): Told => {
     return !trying && (asked || now >= until) ? 'one' : 'none';
   };
   const letsTheNextTry = (claim: number): void => {
-    if (trying?.claim === claim && !open) {
+    // Once all may start, no word takes that back.
+    if (trying?.claim === claim && mayStart() !== 'all') {
       asked = trying.asked;
       trying = null;
     }
@@ -209,11 +221,15 @@ const told = ({ start, hearing, steps }: History): Told => {
           asked = false;
         }
       } else {
-        if (at[name] !== 'claimed') {
+        if (at[name] !== (deed === 'is finished' ? 'handed over' : 'claimed')) {
           return { mayStart: [], possible: false };
         }
 
-        at[name] = HANDS_BACK.includes(deed) ? 'queued' : 'over';
+        at[name] = HANDS_BACK.includes(deed)
+          ? 'queued'
+          : deed === 'hands its turn over'
+            ? 'handed over'
+            : 'over';
 
         if (deed === 'meets the limit') {
           meetsTheLimit(name);
@@ -225,8 +241,7 @@ const told = ({ start, hearing, steps }: History): Told => {
           }
         } else if (
           hearing !== 'late and twice' ||
-          deed === 'cannot fetch' ||
-          deed === 'fails its setup'
+          SAID_IN_ITS_REPORT.includes(deed)
         ) {
           // Its own report says so where it made one.
           letsTheNextTry(claimOf[name]);
@@ -264,6 +279,9 @@ const possibleAfter = (
         (step) =>
           // Words come of themselves unless they are late, and time passes only between other steps.
           (step !== 'the words come' || hearing === 'late and twice') &&
+          // Its own report says that an agent could not start, so late words add nothing to it.
+          (step !== 'A cannot start its agent' ||
+            hearing !== 'late and twice') &&
           !(step === steps.slice(-1)[0] && doneBy(step) === null),
       )
         .map((step) => [...steps, step])
@@ -283,7 +301,12 @@ const HISTORIES: readonly History[] = STARTS.flatMap((start) => [
 const START = Date.parse('2026-12-24T10:00:00Z');
 const at = (minutes: number): Date => new Date(START + minutes * 60_000);
 
-const EXIT_CODES = { ended: 0, failed: 1, 'setup-failed': -1 } as const;
+const EXIT_CODES = {
+  ended: 0,
+  failed: 1,
+  'setup-failed': -1,
+  stopped: -1,
+} as const;
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const ELSEWHERE = WorkspaceId.of('ws_2');
@@ -329,7 +352,11 @@ const run = async (
   let now = 0;
   const clock = { now: () => at(now), sleep: async () => undefined };
   const { holds } = storedHolds();
-  const service = new HarnessHolds(holds, partial<HarnessLaunchPort>({}));
+  const service = new HarnessHolds(
+    holds,
+    partial<HarnessLaunchPort>({}),
+    clock,
+  );
   const runs = new Map<string, Run>();
   const heldIn = (workspaceId: WorkspaceId, resetsAt: number): Promise<void> =>
     holds.save(
@@ -412,12 +439,13 @@ const run = async (
     by: RunnerId,
     outcome: keyof typeof EXIT_CODES,
     message?: string,
+    exitCode: number = EXIT_CODES[outcome],
   ): Promise<void> =>
     completing.execute(
       new CompleteRunCommand(
         found.id.value,
         by.value,
-        EXIT_CODES[outcome],
+        exitCode,
         outcome,
         message,
         outcome === 'ended'
@@ -454,10 +482,16 @@ const run = async (
         return reports(found, by, 'setup-failed', 'fetch');
       case 'fails its setup':
         return reports(found, by, 'setup-failed', 'no checkout');
+      case 'is stopped in its setup':
+        return reports(found, by, 'stopped');
+      case 'cannot start its agent':
+        return reports(found, by, 'failed', 'no such command', -1);
       case 'meets the limit':
         return reports(found, by, 'failed', 'limit');
       case 'hands its turn over':
         return reports(found, by, 'ended');
+      case 'is finished':
+        return save(found.finished(found.attempt));
       case 'fails in its work':
         return reports(found, by, 'failed', 'The tests failed.');
     }
@@ -470,11 +504,11 @@ const run = async (
       return 'all';
     }
 
-    const first = hold.admit(RunId.of('run_next'), at(now));
+    const first = hold.admit(RunId.of('run_next'), at(now), null);
 
     return !first
       ? 'none'
-      : first.admit(RunId.of('run_after'), at(now))
+      : first.admit(RunId.of('run_after'), at(now), null)
         ? 'all'
         : 'one';
   };
@@ -526,11 +560,11 @@ oracleProperty({
   id: 'harness-hold-probes',
   law: {
     statement:
-      'No run of a workspace starts with a harness that met its limit until the limit resets or a person asks to try again. Then one run tries it, and the others wait. They may start once that run got past the limit, whether it hands over or fails in its own work, or after 30 minutes. When it meets the limit again, all wait for the new reset. When it leaves before its agent showed anything, the next run tries: it lost its runner, was given back, got no answer from its hooks, was refused its start or failed to set up. Word that a claim of a run is over takes the try from no later claim of it, however late or often it comes, also when the run went back untried. No word undoes that a run got past the limit. The holds of another workspace stay as they are.',
+      'No run of a workspace starts with a harness that met its limit until the limit resets or a person asks to try again. Then one run tries it, and the others wait. They may start once that run got past the limit, whether it hands over or fails in its own work, or after 30 minutes. When it meets the limit again, all wait for the new reset. When it leaves before its agent showed anything, the next run tries: it lost its runner, was given back, got no answer from its hooks, was refused its start, failed to set up, was stopped before its agent started or could not start its agent. Word that a claim of a run is over takes the try from no later claim of it, however late or often it comes, also when the run went back untried. No word takes back that the others may start, neither after that run got past the limit nor after the 30 minutes. The holds of another workspace stay as they are.',
     authority:
-      "harness-hold.aggregate.spec.ts: 'lets one run through once the limit resets, and holds the rest until it ends past the limit', 'lets the others go 30 min after the run let through, should it never report', 'starts over when another run meets a limit after the hold lifted' and 'lets the next run through when the one let through was not claimed after all'. harness-holds.service.spec.ts: 'lets every run through once the run let through ends without meeting the limit' and 'refuses a second retry for a few minutes after the first met the limit again'. harness-holds.e2e-spec.ts: 'lets the next claim through when the run let through lost its lease before it showed anything'.",
+      "harness-hold.aggregate.spec.ts: 'lets one run through once the limit resets, and holds the rest until it ends past the limit', 'lets the others go 30 min after the run let through, should it never report', 'starts over when another run meets a limit after the hold lifted', 'lets the next run through when the one let through was not claimed after all', 'stays with the next attempt of the run let through when it hears late that the attempt before left' and 'stays lifted when it hears only after 30 min that the run let through left'. harness-holds.service.spec.ts: 'lets every run through once the run let through ends without meeting the limit' and 'refuses a second retry for a few minutes after the first met the limit again'. harness-holds.e2e-spec.ts: 'lets the next claim through when the run let through lost its lease before it showed anything'.",
     limits:
-      'Two runs of tasks, one harness, a usage limit that always names its reset, and at most three steps, or five when the words come late, as one of the last two. B does only what A does not show already. Not here: rejected credentials, a key that changes, waits that grow, a paused run that goes on, a run that is stopped, two claims at the same moment, which harness-holds.e2e-spec.ts has. Times are those of one clock, and steps are two minutes apart; no word is judged by its time. Each claim has a runner of its own, as those of hosts do: a runner that Spotlight started through a pool may ask again after its run went back, and late word of its first claim then takes the try from its second. So does any word from a run let through by a server from before holds kept the runner. Repositories are in memory.',
+      'Two runs of tasks, one harness, a usage limit that always names its reset, and at most three steps, or five when the words come late, as one of the last two. B does only what A does not show already. An agent that cannot start comes only where words are not late. Not here: rejected credentials, a key that changes, waits that grow, a paused run that goes on, a run that is stopped while its agent works, two claims at the same moment, which harness-holds.e2e-spec.ts has. Times are those of one clock, and steps are two minutes apart; no word is judged by the time it was sent. Each claim has a runner of its own, as those of hosts do: a runner that Spotlight started through a pool may ask again after its run went back, and late word of its first claim then takes the try from its second. So does any word from a run let through by a server from before holds kept the runner. A run that its host stops at a time limit under 30 minutes counts as one that lost its runner. An agent that crashes in the middle of its turn counts as one that could not start. Repositories are in memory.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/harness-hold.aggregate.ts#HarnessHold.admit',
