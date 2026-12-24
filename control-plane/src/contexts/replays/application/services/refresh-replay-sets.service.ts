@@ -316,7 +316,7 @@ export class RefreshReplaySets implements PendingJobsPort {
         ) {
           return 'not-refreshed';
         }
-        // What this read may be older than what another refresh went by, or a drop.
+        // Another refresh or a drop changed the set after this one read it, so what it read may be out of date.
         if (set.version !== seen.version) {
           return 'changed-meanwhile';
         }

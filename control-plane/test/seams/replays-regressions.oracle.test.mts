@@ -346,7 +346,7 @@ oracleProperty({
     statement:
       'A task regressed when the candidate is worse at it than the baseline with more than nine chances in ten, by how many attempts passed, or by how many claims a judge of the same rubric found met. An attempt that nobody checked or judged counts for neither, so a side with none checked or judged is no worse and no better however many it tried, and none regressed while an attempt has still to conclude. Regressed tasks come first, then each in its place. Other tasks, and the order the attempts come in, change nothing.',
     authority:
-      "replay-results.ts: REGRESSED_AT. replay-results.spec.ts: 'no regression from one attempt against one', 'takes one lower score against one as noise', 'compares no scores the two judged by other rubrics', 'calls nothing a regression that neither side could score'. replay-results.property.spec.ts, which this replaces: 'compares the same way whatever order the entries come in' and 'leaves the other tasks as they were when one more task is compared'.",
+      "replay-results.ts: REGRESSED_AT. replay-results.spec.ts: 'finds no regression in one attempt against one', 'takes one lower score against one as noise', 'compares no scores the two judged by other rubrics', 'calls nothing a regression that neither side could score'. replay-results.property.spec.ts, which this replaces: 'compares the same way whatever order the entries come in' and 'leaves the other tasks as they were when one more task is compared'.",
     limits:
       'Up to twelve attempts a side. That a better candidate, or a worse baseline, never makes a regression follows from the law above, on each pair of these sides. What else a comparison shows is in replays-task-comparisons.',
   },

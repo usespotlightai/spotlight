@@ -30,7 +30,7 @@ export const UNFILLED_SET_REFRESH_EVERY_MS = 15 * MINUTE_MS;
 // Later rounds of a task take room among recent runs, but only its first run can be picked.
 export const REPLAY_SET_PICKED_FROM = 200;
 
-// Kept runs that can never be replayed again, whatever the line becomes. Files gone from a briefing are more likely a fault of the storage, and a run without a briefing or a starting point never got in.
+// Kept runs that can never be replayed again, whatever the line becomes. Files gone from a briefing are more likely a fault of the storage, and a refresh is not told of them today; a run without a briefing or a starting point never got in.
 const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'asked-a-person',
   'archive-gone',
@@ -88,7 +88,7 @@ export interface Originals {
 export interface StationRuns {
   /** The runs to pick from, newest first. */
   readonly recent: readonly Replayable[];
-  /** What is known now of the runs the set holds, however long ago they ended. One left out stays. */
+  /** What is known now of the runs the set holds, however long ago they ended. One left out, or not known, stays. */
   readonly held: readonly Pick<Replayable, 'runId' | 'unreplayableReason'>[];
 }
 
