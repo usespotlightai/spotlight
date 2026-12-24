@@ -246,6 +246,33 @@ describe('ReactionFor.happened', () => {
     expect(destinationHeld(outcome)).toBe('station_3');
   });
 
+  it('says nothing where the station that the rule names is no longer on the line', () => {
+    const line = lineMapOf({
+      id: LINE.id,
+      workspaceId: LINE.workspaceId,
+      teamId: LINE.teamId,
+      key: LINE.key,
+      name: LINE.name,
+      stations: LINE.stations,
+      reactions: [
+        Reaction.of({
+          happening: MERGED,
+          from: null,
+          to: StationId.of('station_9'),
+        }),
+      ],
+    });
+
+    expect(
+      ReactionFor.happened({
+        task: taskAt('station_1'),
+        line,
+        payload: merged,
+        anchor: null,
+      }),
+    ).toEqual({ kind: 'nothing' });
+  });
+
   it('holds the move when another pull request is open, before the close is recorded', () => {
     expect(reaction(openedTwo(), mergedOf(API)).kind).toBe('held');
   });
