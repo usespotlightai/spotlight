@@ -1394,7 +1394,7 @@ describe('the runs Insights counts as failed (e2e)', () => {
       state: seed.outcome === 'cancelled' ? 'cancelled' : 'failed',
       spec: SPEC,
       createdAt: ago(100),
-      ...(seed.failure === 'refused'
+      ...(seed.failure === 'refused' || seed.outcome === 'cancelled'
         ? {}
         : {
             ranIn: RAN_IN,
@@ -1405,6 +1405,8 @@ describe('the runs Insights counts as failed (e2e)', () => {
           }),
       endedAt: ago(90),
       failure: seed.outcome === 'cancelled' ? 'cancelled' : seed.failure,
+      exitCode: seed.failure === 'exited' ? 1 : -1,
+      detail: 'It ended.',
     });
     await db.insert(schema.dispatch).values(
       aDispatch({
