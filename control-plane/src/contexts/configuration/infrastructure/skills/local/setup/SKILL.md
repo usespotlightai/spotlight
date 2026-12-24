@@ -198,16 +198,21 @@ Otherwise ask the person, together:
   Then build `FROM` that one.
 - Where do the runs work: on hosts the team runs, or in a runner pool with a
   provisioner? A pool's provisioner gets the image's name with each run and
-  must start it. If the person does not know that it does, keep the image
-  out of the lines, and say so in the pull request.
+  must start it. Spotlight's platform pool can be limited to the images its
+  operator allows. If the person does not know that the pool starts the image,
+  keep it out of the lines, and say so in the pull request.
 - Which registry holds the team's images? Suggest
   `ghcr.io/<owner>/spotlight-runner`, as GitHub Actions can push there without
-  a stored key.
+  a stored key. Write the name in lower case.
 
 Write `<folder>/runner/Dockerfile`:
 
 - Build `FROM ghcr.io/usespotlightai/spotlight-runner:<release>`. The release
-  is the one the team's hosts run, shown under Settings → Runners.
+  is the one the team's hosts run, shown under Settings → Runners. With no
+  hosts, use the newest release, found as in step 7, or `canary` if there is
+  none.
+- Say in the `README.md` to raise `<release>` when the hosts move to a new
+  one. A host refuses an image whose runner is older than Spotlight needs.
 - Install the harness of the line's stations, as `root`. Its Dockerfile is in
   the Spotlight repository, under
   `data-plane/host/internal/harnesses/dockerfiles`. Skip it if the image
@@ -251,10 +256,13 @@ Add `.github/workflows/runner-image.yml` from `runner-image.yml` in this
 skill's folder. Replace `<folder>`, `<default branch>` and `<image>`, which is
 the image with a tag, such as `ghcr.io/<owner>/spotlight-runner:main`. The
 workflow checks the image on a pull request, and pushes it from the default
-branch and every week. For another registry, change its login.
+branch and every week. For another registry, change its login. If the image
+builds on a private one, log in before the build.
 
-Leave `image` out of the lines in this pull request: the image does not exist
-until the merge, and a run cannot start from an image that is not there.
+Do not name the new image in the lines in this pull request: it does not exist
+until the merge, and a run cannot start from an image that is not there. Keep
+an `image` that the export names. Leave out new `setup` and `check` commands
+that need a tool the image adds, since they fail without it.
 
 ## 7. Run Terraform in GitHub Actions
 
@@ -344,12 +352,13 @@ In the body:
   then merge. CI can sign in only after the trusts exist.
 - if you made an image, the steps after the merge, in this order:
   1. Wait for the Runner image workflow to push the image.
-  2. If the registry is private, let the hosts or the provisioner pull from
-     it.
+  2. If the image is private, as a new one on `ghcr.io` is, let the hosts or
+     the provisioner pull it.
   3. On hosts the team runs, add the image to `image` in the host's settings,
      after the entries already there.
-  4. Set `image` on the `repository` blocks of the lines that need it, in a
-     second pull request. All repositories of a line name the same image.
+  4. Set `image` on the `repository` blocks of the lines that need it, and add
+     the `setup` and `check` commands you left out, in a second pull request.
+     All repositories of a line name the same image.
 
 Spotlight's setup list ticks this step, for every team in the workspace, when
 the workspace's configuration first changes as code. An apply that only imports
