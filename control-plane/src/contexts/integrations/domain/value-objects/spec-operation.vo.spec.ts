@@ -53,6 +53,13 @@ describe('SpecOperation', () => {
     );
   });
 
+  it('says what is wrong with a name before anything else is read', () => {
+    expect(SpecOperation.problemWithName('x'.repeat(1024))).toBeNull();
+    expect(SpecOperation.problemWithName('x'.repeat(1025))).toMatch(
+      /^has a name of 1025 characters/,
+    );
+  });
+
   it('is still read once stored, however long its name', () => {
     const upstream = 'x'.repeat(1025);
 

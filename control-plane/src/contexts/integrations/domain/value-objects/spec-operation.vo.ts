@@ -91,11 +91,19 @@ export class SpecOperation {
     readonly call: OperationCall,
   ) {}
 
+  static problemWithName(upstream: string): string | null {
+    return upstream.length > MAX_UPSTREAM_NAME
+      ? `has a name of ${upstream.length} characters. Spotlight takes names of at most ${MAX_UPSTREAM_NAME} characters`
+      : null;
+  }
+
   static of(input: OperationParts): SpecOperation {
-    if (input.upstream.length > MAX_UPSTREAM_NAME) {
+    const nameProblem = SpecOperation.problemWithName(input.upstream);
+
+    if (nameProblem !== null) {
       throw invalidOperation(
         cut(input.upstream, MAX_UPSTREAM_NAME),
-        `has a name of ${input.upstream.length} characters. Spotlight takes names of at most ${MAX_UPSTREAM_NAME} characters`,
+        nameProblem,
       );
     }
 

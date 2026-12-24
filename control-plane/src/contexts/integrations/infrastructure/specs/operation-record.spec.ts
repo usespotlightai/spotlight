@@ -1,4 +1,5 @@
 import {
+  describedAs,
   firstByName,
   type OperationRecord,
   toolWordsOf,
@@ -34,24 +35,47 @@ describe('toolWordsOf', () => {
   });
 });
 
+describe('describedAs', () => {
+  it('keeps 1,000 characters, and leaves an emoji on the border out', () => {
+    expect(describedAs('x'.repeat(1_001), 'pet')).toBe('x'.repeat(1_000));
+    expect(describedAs(`${'x'.repeat(999)}😀`, 'pet')).toBe('x'.repeat(999));
+    expect(describedAs(`${'x'.repeat(998)}😀`, 'pet')).toBe(
+      `${'x'.repeat(998)}😀`,
+    );
+  });
+});
+
 describe('firstByName', () => {
+  const record = (upstream: string): OperationRecord => ({
+    name: 'get-pet',
+    upstream,
+    description: 'Find a pet.',
+    inputs: [],
+    writes: false,
+    call: { kind: 'mcp', tool: upstream },
+  });
+
   it('says which operation it skips in a line a person can read', () => {
-    const record = (upstream: string): OperationRecord => ({
-      name: 'get-pet',
-      upstream,
-      description: 'Find a pet.',
-      inputs: [],
-      writes: false,
-      call: { kind: 'mcp', tool: upstream },
-    });
     const { skipped } = firstByName([
       record('getPet'),
-      record('x'.repeat(100_000)),
+      record('x'.repeat(1_000)),
     ]);
 
     expect(firstOf(skipped)).toMatch(
       /^skips x+ …\. Another operation is also called get-pet$/,
     );
     expect(firstOf(skipped)?.length).toBeLessThan(200);
+  });
+
+  it('gives a name to the operation after one whose own name is too long', () => {
+    const { operations, skipped } = firstByName([
+      record('x'.repeat(1_025)),
+      record('getPet'),
+    ]);
+
+    expect(operations.map((each) => each.upstream)).toEqual(['getPet']);
+    expect(skipped).toEqual([
+      expect.stringMatching(/^skips x+ …\. It has a name of 1025 characters/),
+    ]);
   });
 });

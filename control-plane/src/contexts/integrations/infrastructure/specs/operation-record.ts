@@ -1,5 +1,8 @@
-import type { OperationCall } from '@integrations/domain/value-objects/spec-operation.vo';
-import { cut } from '@shared-kernel/domain/cut';
+import {
+  type OperationCall,
+  SpecOperation,
+} from '@integrations/domain/value-objects/spec-operation.vo';
+import { cut, startOf } from '@shared-kernel/domain/cut';
 import {
   INPUT_NAME,
   slugify,
@@ -52,7 +55,7 @@ export const toolWordsOf = (upstream: string): string =>
 export const describedAs = (text: unknown, otherwise: string): string => {
   const trimmed = typeof text === 'string' ? text.trim() : '';
 
-  return (trimmed === '' ? otherwise : trimmed).slice(0, MAX_DESCRIPTION);
+  return startOf(trimmed === '' ? otherwise : trimmed, MAX_DESCRIPTION);
 };
 
 export const firstByName = (
@@ -62,7 +65,11 @@ export const firstByName = (
   const skipped: string[] = [];
 
   for (const record of records) {
-    if (named.has(record.name)) {
+    const nameProblem = SpecOperation.problemWithName(record.upstream);
+
+    if (nameProblem !== null) {
+      skipped.push(`skips ${shownName(record.upstream)}. It ${nameProblem}`);
+    } else if (named.has(record.name)) {
       skipped.push(
         `skips ${shownName(record.upstream)}. Another operation is also called ${record.name}`,
       );
