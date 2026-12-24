@@ -107,7 +107,7 @@ export class HostHeartbeatRequestDto {
   @ApiPropertyOptional({
     example: false,
     description:
-      'True when the host claims no more work because it stops or restarts. An update does not count: the host keeps its sandboxes through it. Spotlight then drains each of its sandboxes when no run holds it',
+      'True when the host claims no more work because it stops or restarts. Spotlight then drains each of its sandboxes when no run holds it. An update does not count: the host keeps its sandboxes through it',
   })
   readonly stopping?: boolean;
 }
