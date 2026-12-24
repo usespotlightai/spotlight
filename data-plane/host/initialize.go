@@ -354,7 +354,7 @@ func serveIt(out io.Writer, version string, cfg config.Config, noService bool) e
 	if binary, err = filepath.EvalSymlinks(binary); err != nil {
 		return err
 	}
-	return install.Service{Binary: binary, Config: config.Path()}.Install(out)
+	return here().Install(install.Service{Binary: binary, Config: config.Path()}, out)
 }
 
 // tokenFromEnv takes the pool token from SPOTLIGHT_POOL_TOKEN when no flag gives a credential, so that the token stays out of the command line.

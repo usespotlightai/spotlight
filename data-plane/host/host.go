@@ -40,15 +40,17 @@ func Main(args []string, version string) int {
 		case "base":
 			err = buildBase(version, rest)
 		case "start":
-			err = noArgs(rest, startHelp, func() error { return install.Start(os.Stdout) })
+			err = noArgs(rest, startHelp, func() error { return here().Start(os.Stdout) })
 		case "stop":
-			err = noArgs(rest, stopHelp, func() error { return install.Stop(os.Stdout) })
+			err = noArgs(rest, stopHelp, func() error { return here().Stop(os.Stdout) })
 		case "restart":
 			err = restart(version, rest)
 		case "reload":
 			err = reload(version, rest)
 		case "logs":
 			err = logs(rest)
+		case "update-service":
+			err = noArgs(rest, updateServiceHelp, func() error { return here().Update(os.Stdout) })
 		case "uninstall":
 			err = uninstall(version, rest)
 		default:
@@ -127,6 +129,7 @@ func run(version string) error {
 	}
 
 	live := liveSettings(cfg, version)
+	warnOfHarmfulStop(ctx, cfg, log.With("host", id))
 	host := serve.New(serve.Options{
 		HostID:        id,
 		Name:          live.Name,
