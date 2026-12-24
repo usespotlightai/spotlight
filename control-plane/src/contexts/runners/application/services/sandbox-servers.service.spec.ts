@@ -66,7 +66,7 @@ const setUp = (
     key?: string | null;
     open?: boolean;
     openAfter?: boolean;
-    retiring?: readonly boolean[];
+    retiring?: boolean;
     found?: SandboxPorts | null;
     conflicts?: number;
     kept?: readonly KeptServer[];
@@ -86,18 +86,12 @@ const setUp = (
       open: input.open ?? true,
     })),
   });
-  const retiring = [...(input.retiring ?? [])];
+  const isOpen = input.openAfter ?? input.open ?? true;
   const sandboxes = {
-    find: vi.fn(async () => {
-      const isRetiring = retiring.shift() ?? false;
-      const isOpen = input.openAfter ?? input.open ?? true;
-
-      return partial<Sandbox>({
-        isOpen,
-        isRetiring,
-        keepsServers: isOpen && !isRetiring,
-      });
-    }),
+    find: vi.fn(async () => partial<Sandbox>({ isOpen })),
+    findToKeepServers: vi.fn(async () =>
+      partial<Sandbox>({ keepsServers: isOpen && !input.retiring }),
+    ),
     openFor: vi.fn(async () =>
       input.sandboxOpen === false
         ? null
@@ -139,6 +133,17 @@ const setUp = (
       input.hostId === undefined ? 'host_1' : input.hostId,
     ),
   };
+  const steps: string[] = [];
+  const transaction = {
+    inTransaction: async <T>(work: () => Promise<T>): Promise<T> => {
+      steps.push('begins');
+      try {
+        return await work();
+      } finally {
+        steps.push('ends');
+      }
+    },
+  };
   const servers = new SandboxServers(
     authenticated,
     partial<SandboxRepository>(sandboxes),
@@ -146,10 +151,19 @@ const setUp = (
     partial<KeptServersRepository>(kept),
     partial<AttachedSandboxesPort>(attached),
     partial<SandboxTunnelsPort>(tunnels),
+    transaction,
     partial<ClockPort>({ now: () => NOW }),
   );
 
-  return { servers, sandboxes, reports, kept, tunnels, attached };
+  return {
+    servers,
+    sandboxes,
+    reports,
+    kept,
+    tunnels,
+    attached,
+    steps,
+  };
 };
 
 describe('SandboxServers', () => {
@@ -383,42 +397,36 @@ describe('SandboxServers', () => {
     expect(closed.kept.add).not.toHaveBeenCalled();
   });
 
-  it('keeps nothing for a sandbox that retires, and forgets what it kept when the sandbox retired or drained meanwhile', async () => {
-    const retiring = setUp({ retiring: [true] });
+  it('keeps nothing for a sandbox that retires', async () => {
+    const retiring = setUp({ retiring: true });
+
     expect(
       await retiring.servers.keep('sandbox_1', 'token', [
         { ...VITE, label: null },
       ]),
     ).toBe(true);
     expect(retiring.kept.add).not.toHaveBeenCalled();
+  });
 
-    const meanwhile = setUp({ retiring: [false, true], kept: [keptOf(VITE)] });
-    await meanwhile.servers.keep('sandbox_1', 'token', [
-      { ...PREVIEW, label: null },
-    ]);
-    expect(meanwhile.kept.save).toHaveBeenCalled();
-    expect(meanwhile.kept.remove).toHaveBeenCalled();
+  it('holds the sandbox in the transaction that keeps its servers, again after a version conflict', async () => {
+    const { servers, sandboxes, kept, steps } = setUp({
+      kept: [keptOf(VITE)],
+      keptConflicts: 1,
+    });
+    sandboxes.findToKeepServers.mockImplementation(async () => {
+      steps.push('holds the sandbox');
+      return partial<Sandbox>({ keepsServers: true });
+    });
+    kept.find.mockImplementation(async () => {
+      steps.push('reads the list');
+      return keptWith(keptOf(VITE));
+    });
 
-    const drained = setUp({ kept: [keptOf(VITE)] });
-    drained.sandboxes.find
-      .mockResolvedValueOnce(
-        partial<Sandbox>({
-          isOpen: true,
-          isRetiring: false,
-          keepsServers: true,
-        }),
-      )
-      .mockResolvedValueOnce(
-        partial<Sandbox>({
-          isOpen: false,
-          isRetiring: false,
-          keepsServers: false,
-        }),
-      );
-    await drained.servers.keep('sandbox_1', 'token', [
-      { ...PREVIEW, label: null },
-    ]);
-    expect(drained.kept.remove).toHaveBeenCalled();
+    await servers.keep('sandbox_1', 'token', [{ ...PREVIEW, label: null }]);
+
+    const attempt = ['begins', 'holds the sandbox', 'reads the list', 'ends'];
+    expect(steps).toEqual([...attempt, ...attempt]);
+    expect(kept.save).toHaveBeenCalledTimes(2);
   });
 
   it('leaves what a sandbox kept before when it reports once more after it closed', async () => {
@@ -432,53 +440,39 @@ describe('SandboxServers', () => {
     expect(closed.kept.remove).not.toHaveBeenCalled();
   });
 
-  it.each(['before it writes', 'after it writes'] as const)(
-    'leaves what a new sandbox kept when it took the place of the old one while the report of the old one was kept, %s',
-    async (moment) => {
-      const kept = storedKeptServers();
-      let open = 'sandbox_1';
-      const servers = new SandboxServers(
-        partial<SandboxesPort>({
-          authenticate: async (token) => ({
-            id: token ?? '',
-            workspaceId: 'ws_1',
-            key: 'work/task-task_1',
-            open: true,
-          }),
+  it('leaves what a new sandbox kept when a report of the old one is written too late', async () => {
+    const kept = storedKeptServers();
+    let open = 'sandbox_1';
+    const servers = new SandboxServers(
+      partial<SandboxesPort>({
+        authenticate: async (token) => ({
+          id: token ?? '',
+          workspaceId: 'ws_1',
+          key: 'work/task-task_1',
+          open: true,
         }),
-        partial<SandboxRepository>({
-          find: async (id) =>
-            partial<Sandbox>({ keepsServers: id.value === open }),
-        }),
-        partial<SandboxPortsRepository>({}),
-        kept,
-        partial<AttachedSandboxesPort>({}),
-        partial<SandboxTunnelsPort>({}),
-        partial<ClockPort>({}),
-      );
-      const report = (id: string, server: typeof VITE) =>
-        servers.keep(id, id, [{ ...server, label: null }]);
-      const replace = async () => {
-        open = 'sandbox_2';
-        await report('sandbox_2', PREVIEW);
-      };
-      await report('sandbox_1', VITE);
+      }),
+      partial<SandboxRepository>({
+        findToKeepServers: async (id) =>
+          partial<Sandbox>({ keepsServers: id.value === open }),
+      }),
+      partial<SandboxPortsRepository>({}),
+      kept,
+      partial<AttachedSandboxesPort>({}),
+      partial<SandboxTunnelsPort>({}),
+      { inTransaction: (work) => work() },
+      partial<ClockPort>({}),
+    );
+    const report = (id: string, server: typeof VITE) =>
+      servers.keep(id, id, [{ ...server, label: null }]);
+    await report('sandbox_1', VITE);
 
-      const save = kept.save.getMockImplementation();
-      kept.save.mockImplementationOnce(async (changed) => {
-        if (moment === 'before it writes') {
-          await replace();
-        }
-        await save?.(changed);
-        if (moment === 'after it writes') {
-          await replace();
-        }
-      });
-      await report('sandbox_1', { ...VITE, port: 6006 });
+    open = 'sandbox_2';
+    await report('sandbox_2', PREVIEW);
+    await report('sandbox_1', { ...VITE, port: 6006 });
 
-      await expect(
-        servers.keptFor('sandbox_2', 'sandbox_2'),
-      ).resolves.toMatchObject([{ port: PREVIEW.port }]);
-    },
-  );
+    await expect(
+      servers.keptFor('sandbox_2', 'sandbox_2'),
+    ).resolves.toMatchObject([{ port: PREVIEW.port }]);
+  });
 });

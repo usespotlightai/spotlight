@@ -22,6 +22,7 @@ import { KeptServer } from '@runners/domain/value-objects/kept-server.vo';
 import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -56,10 +57,11 @@ const viewOf = (
   state,
 });
 
-const retried = async <T>(work: () => Promise<T>): Promise<T> => {
+const retried = async (work: () => Promise<void>): Promise<void> => {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await work();
+      await work();
+      return;
     } catch (error) {
       if (
         !(
@@ -82,6 +84,7 @@ export class SandboxServers implements SandboxServersPort {
     private readonly kept: KeptServersRepository,
     private readonly attached: AttachedSandboxesPort,
     private readonly tunnels: SandboxTunnelsPort,
+    private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -161,30 +164,21 @@ export class SandboxServers implements SandboxServersPort {
     const workspaceId = WorkspaceId.of(sandbox.workspaceId);
     const key = SandboxKey.of(sandbox.key);
 
-    const written = await retried(async () => {
-      const found = await this.kept.find(workspaceId, key);
+    await retried(() =>
+      this.transaction.inTransaction(async () => {
+        if (!(await this.sandboxes.findToKeepServers(id))?.keepsServers) {
+          return;
+        }
 
-      // Checked after the list is read: a new sandbox of the key that writes the list later makes this write conflict.
-      if (!(await this.sandboxes.find(id))?.keepsServers) {
-        return false;
-      }
+        const found = await this.kept.find(workspaceId, key);
 
-      if (!found) {
-        await this.kept.add(KeptServers.first({ workspaceId, key, servers }));
-        return true;
-      }
-
-      if (!found.keep(id, servers)) {
-        return false;
-      }
-
-      await this.kept.save(found);
-      return true;
-    });
-
-    if (written && !(await this.sandboxes.find(id))?.keepsServers) {
-      await this.removeKept(workspaceId, key, (each) => each.isKeptIn(id));
-    }
+        if (!found) {
+          await this.kept.add(KeptServers.first({ workspaceId, key, servers }));
+        } else if (found.keep(id, servers)) {
+          await this.kept.save(found);
+        }
+      }),
+    );
 
     return true;
   }
@@ -220,22 +214,13 @@ export class SandboxServers implements SandboxServersPort {
   }
 
   async forgetKept(workspaceId: string, key: string): Promise<void> {
-    await this.removeKept(
-      WorkspaceId.of(workspaceId),
-      SandboxKey.of(key),
-      () => true,
-    );
-  }
-
-  private async removeKept(
-    workspaceId: WorkspaceId,
-    key: SandboxKey,
-    forgets: (kept: KeptServers) => boolean,
-  ): Promise<void> {
     await retried(async () => {
-      const found = await this.kept.find(workspaceId, key);
+      const found = await this.kept.find(
+        WorkspaceId.of(workspaceId),
+        SandboxKey.of(key),
+      );
 
-      if (found && forgets(found)) {
+      if (found) {
         found.forget();
         await this.kept.remove(found);
       }
