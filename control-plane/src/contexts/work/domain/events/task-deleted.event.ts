@@ -12,5 +12,7 @@ export class TaskDeleted implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly title: TaskTitle | null = null,
     readonly stationId: StationId | null = null,
+    // Whether it stood at Completed: a task that waited for it then starts, also when this is heard before its completion.
+    readonly completed: boolean = false,
   ) {}
 }
