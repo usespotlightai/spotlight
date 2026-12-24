@@ -1461,10 +1461,13 @@ export class Run extends EventRecorder {
 
     resumed.record(new RunResumed(this.id, this.workspaceId));
 
-    if (because === 'messages') {
-      resumed.record(this.paused(now, true));
-    } else if (turn.pending) {
-      resumed.record(this.paused(turn.suspendedAt, false));
+    // A turn its requester kept has its pause already.
+    if (turn.pending) {
+      resumed.record(
+        because === 'messages'
+          ? this.paused(now, true)
+          : this.paused(turn.suspendedAt, false),
+      );
     }
 
     return resumed;

@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { onlineManager } from '@tanstack/react-query';
+import { act } from 'react';
+import { expect, spyOn, within } from 'storybook/test';
 
 import { insightsPath } from '@/lib/insights';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
@@ -53,6 +55,41 @@ export const ErrorState: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText('The cost could not be loaded.'),
+    ).toBeVisible();
+  },
+};
+
+const goOffline = async () => {
+  spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => {
+    onlineManager.setOnline(false);
+    window.dispatchEvent(new Event('offline'));
+    await Promise.resolve();
+  });
+};
+
+export const Offline: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('heading', { name: 'Where the spend goes' });
+    await goOffline();
+
+    await expect(await canvas.findByText('Updated just now')).toBeVisible();
+  },
+};
+
+export const NotSaved: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('heading', { name: 'Where the spend goes' });
+    await goOffline();
+    await userEvent.click(canvas.getByRole('button', { name: 'Time range' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitemradio', {
+        name: /Past 7 days/,
+      }),
+    );
+
+    await expect(
+      await canvas.findByText('Not saved in this browser'),
     ).toBeVisible();
   },
 };
