@@ -170,7 +170,7 @@ const takes = (lead: Pattern, pattern: Pattern): boolean => {
 
   return (
     (lead.filesTo === 'task' && pattern.filesTo === 'task') ||
-    lead.searchedStation.equals(pattern.searchedStation)
+    lead.stationToSearch.equals(pattern.mainStation)
   );
 };
 

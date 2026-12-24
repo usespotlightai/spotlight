@@ -62,6 +62,7 @@ const refusedPattern = (id = 'pattern_changelog'): Pattern =>
         retryAt: new Date(REFUSED.getTime() + 60 * 60 * 1000),
       },
       REFUSED,
+      null,
     );
 
 const SCHEDULED: StationLiveConfig = {
