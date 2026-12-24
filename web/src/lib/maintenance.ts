@@ -345,6 +345,10 @@ export const searchEndedOf = (pattern: Pattern): string | null => {
     return `${end.reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`;
   }
 
+  if (end.waitsFor === 'applied') {
+    return `${end.reason} The station has taken it since. Dismiss the pattern if that fixed it, or search the station again.`;
+  }
+
   const said = `The last search of the station ended without a config change: ${end.reason}`;
 
   return end.waitsFor === 'team'

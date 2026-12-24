@@ -143,9 +143,15 @@ export interface PatternDismissal {
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
 // Team: the team changes the config by hand or dismisses it. Canary: replay cannot prove a fix, so a canary on live tasks has to.
+// Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took it since.
 // Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
 // Apply: its change merged, but the station did not take it in time, which a person has to apply.
-export type SearchEndWaitsFor = 'team' | 'canary' | 'retry' | 'apply';
+export type SearchEndWaitsFor =
+  | 'team'
+  | 'canary'
+  | 'retry'
+  | 'apply'
+  | 'applied';
 
 // What a search compared on when it ended with a verdict: the pattern's signal code, or the station's success. Null where Spotlight did not keep it, as for a change a person closed.
 export const ON_STATION_SUCCESS = 'success';
@@ -1092,12 +1098,6 @@ export class Pattern extends EventRecorder {
     return fix !== null && !nonEmpty(fix.fingerprint);
   }
 
-  // The time to see its station take the change ended without it: it stays fixing only while the station runs nothing.
-  get missedItsTake(): boolean {
-    return (
-      this.state === 'fixing' &&
-      this.awaitsTake &&
-      this.s.searchFix?.verdict?.take === 'not-seen'
   // Whether Spotlight saw its station take the change before then, so that there is something to compare.
   takeBy(ends: Date): 'seen' | NonNullable<ChangeVerdict['take']> {
     const since = this.fixRunsSince;
@@ -1111,6 +1111,12 @@ export class Pattern extends EventRecorder {
       : 'not-seen';
   }
 
+  // The time to see its station take the change ended without it: it stays fixing only while the station runs nothing.
+  get missedItsTake(): boolean {
+    return (
+      this.state === 'fixing' &&
+      this.awaitsTake &&
+      this.s.searchFix?.verdict?.take === 'not-seen'
     );
   }
 
@@ -1257,8 +1263,15 @@ export class Pattern extends EventRecorder {
       this.state === 'surfaced' &&
       this.fixRevert === null &&
       this.handBack === null &&
-      this.searchEnd?.waitsFor !== 'apply'
+      !this.leftWithItsChange
     );
+  }
+
+  // It went back to the team because its search's merged change was not seen taken in time.
+  private get leftWithItsChange(): boolean {
+    const waitsFor = this.searchEnd?.waitsFor;
+
+    return waitsFor === 'apply' || waitsFor === 'applied';
   }
 
   // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides, unless afterVerdict (see searchAgainOf). A search stopped without one, and a station that refused, are asked again once a while passed.
@@ -2306,7 +2319,19 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    const taken = this.with({ searchFix: { ...fix, takenAt } });
+    const { stage } = this.s;
+    const taken = this.with({
+      searchFix: { ...fix, takenAt },
+      // Nobody has to apply it any more.
+      ...(stage.kind === 'surfaced' && stage.searchEnd?.waitsFor === 'apply'
+        ? {
+            stage: {
+              ...stage,
+              searchEnd: { ...stage.searchEnd, waitsFor: 'applied' },
+            },
+          }
+        : {}),
+    });
 
     // Any other verdict told of what came since the change already.
     return this.awaitsTake &&
@@ -2777,7 +2802,7 @@ export class Pattern extends EventRecorder {
     }
   }
 
-  // A person reverted the merged fix of the task the pattern was filed to, or the merged config change of its search, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged.
+  // A person reverted the merged fix of the task the pattern was filed to, or the merged config change of its search, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged. One the team has back already, to apply the change, waits because of the revert now.
   fixReverted(
     revert: {
       by: PullRequestUrl | null;
@@ -2786,7 +2811,7 @@ export class Pattern extends EventRecorder {
     },
     now: Date,
   ): Pattern {
-    const { history, searchFix } = this.s;
+    const { history, searchFix, stage } = this.s;
     const { state, route } = this;
     const ofTask =
       route?.kind === 'task' && PATTERN_LIFECYCLE.can('revert', state);
@@ -2794,13 +2819,16 @@ export class Pattern extends EventRecorder {
       route?.kind === 'search' &&
       searchFix !== null &&
       (state === 'fixing' || state === 'resolved');
+    const leftOf =
+      stage.kind === 'surfaced' && this.leftWithItsChange ? stage : null;
 
-    if (!ofTask && !ofSearch) {
+    if (leftOf === null && !ofTask && !ofSearch) {
       // A revert heard before the late merge it undoes: that merge no longer counts as a fix.
       return this.closedTaskLeft();
     }
 
-    const fix = revert.fix ?? (ofSearch ? searchFix.pullRequest : null);
+    const fix =
+      revert.fix ?? (ofTask ? null : (searchFix?.pullRequest ?? null));
 
     if (revert.by === null && fix === null) {
       throw new InvalidPatternError(
@@ -2818,11 +2846,12 @@ export class Pattern extends EventRecorder {
             merged: history.merged - 1,
             closed: history.closed + 1,
           };
-    const waiting = this.with({ history: counted, searchFix: null }).surfaced(
-      'revert',
-      now,
-      { fixRevert: { at: now, by: revert.by, reason, fix } },
-    );
+    const undone = this.with({ history: counted, searchFix: null });
+    const fixRevert = { at: now, by: revert.by, reason, fix };
+    const waiting =
+      leftOf === null
+        ? undone.surfaced('revert', now, { fixRevert })
+        : undone.with({ stage: { ...leftOf, searchEnd: null, fixRevert } });
     waiting.record(
       new PatternFixReverted(
         this.s.id,

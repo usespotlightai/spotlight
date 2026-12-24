@@ -2475,6 +2475,50 @@ describe('following maintenance through', () => {
           state: 'surfaced',
           searchEnd: { at: later, waitsFor: 'apply' },
         });
+        expect(ran.saved).toHaveLength(1);
+      });
+
+      it('is not saved again by a sweep that finds nothing new', async () => {
+        const quiet = await swept({ pattern: untaken(), runs: [0] });
+        const again = await swept({ pattern: quiet.last, runs: [0] });
+
+        expect(again.saved).toEqual([]);
+      });
+
+      it('no longer asks to apply the change once Spotlight sees the station take it after all', async () => {
+        const left = await swept({ pattern: untaken(), runs: [12] });
+        const takenAt = new Date(due.getTime() + DAY_MS);
+        const taken = await swept({
+          pattern: left.last,
+          runs: [12],
+          now: new Date(takenAt.getTime() + 1),
+          takenAt,
+        });
+
+        expect(taken.last).toMatchObject({
+          state: 'surfaced',
+          searchFix: { takenAt },
+          searchEnd: { at: due, waitsFor: 'applied' },
+        });
+      });
+
+      it('says that a person reverted the change, and not to apply it, once they did', async () => {
+        const left = await swept({ pattern: untaken(), runs: [12] });
+        const by = PullRequestUrl.of('https://github.com/acme/config/pull/8');
+        const run = following({
+          patterns: [left.last],
+          progress: merged({ by, reason: 'Not needed' }),
+          now: new Date(due.getTime() + DAY_MS),
+        });
+
+        await run.service.processDue();
+
+        expect(itemAt(run.saved, run.saved.length - 1)).toMatchObject({
+          state: 'surfaced',
+          searchEnd: null,
+          searchFix: null,
+          fixRevert: { by, reason: 'Not needed', fix: URL },
+        });
       });
 
       it('records a take seen later without judging it, and counts quiet days and corrections from it', async () => {
@@ -3190,6 +3234,36 @@ describe('following maintenance through', () => {
           });
         });
 
+        it('is inconclusive, and has seen the take, when Insights still collects runs on the change at the end', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [
+              unused(null).stationConfigRead(
+                { before: null, since: [] },
+                MERGED_AT,
+              ),
+            ],
+            progress: merged(),
+            now: due,
+            runs: [12],
+            outcome: { kind: 'measuring' },
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged).toMatchObject({
+            state: 'fixing',
+            awaitsTake: false,
+            searchFix: {
+              takenAt: due,
+              verdict: { kind: 'inconclusive', counts: 'station-outcome' },
+            },
+          });
+          expect(judged?.searchFix?.verdict?.take).toBeUndefined();
+        });
+
         it('takes Insights’ outcome as seeing the take, since it measures only runs on the change', async () => {
           const { service, saved } = following({
             patterns: [unused(null)],
@@ -3234,36 +3308,6 @@ describe('following maintenance through', () => {
             itemAt(saved, saved.length - 1)?.searchFix?.verdict,
           ).toMatchObject({ kind: 'not-exercised', counts: 'station-outcome' });
         });
-        it('is inconclusive, and has seen the take, when Insights still collects runs on the change at the end', async () => {
-          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
-          const { service, saved } = following({
-            patterns: [
-              unused(null).stationConfigRead(
-                { before: null, since: [] },
-                MERGED_AT,
-              ),
-            ],
-            progress: merged(),
-            now: due,
-            runs: [12],
-            outcome: { kind: 'measuring' },
-          });
-
-          await service.processDue();
-
-          const judged = itemAt(saved, saved.length - 1);
-
-          expect(judged).toMatchObject({
-            state: 'fixing',
-            awaitsTake: false,
-            searchFix: {
-              takenAt: due,
-              verdict: { kind: 'inconclusive', counts: 'station-outcome' },
-            },
-          });
-          expect(judged?.searchFix?.verdict?.take).toBeUndefined();
-        });
-
       });
     });
 

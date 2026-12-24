@@ -3698,10 +3698,45 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       expect(
         left.configChangeTaken(CONFIG_CHANGE, at(33)).searchFix?.takenAt,
       ).toEqual(at(33));
+
+      const taken = left.configChangeTaken(CONFIG_CHANGE, at(33));
+
+      expect(taken.awaitsTake).toBe(false);
+      expect(taken.searchEnd).toEqual({
+        ...left.searchEnd,
+        waitsFor: 'applied',
+      });
+      expect(taken.searchesAutomatically(at(40), true)).toBe(false);
       expect(left.searchResumed(at(40), at(3))).toBe(left);
       expect(Pattern.rehydrate(fieldsOf(left)).searchEnd).toEqual(
         left.searchEnd,
       );
+    });
+
+    it('no longer has to apply a change that a person reverted', () => {
+      const left = waiting()
+        .changeJudged(untakenVerdictOf('not-seen', at(31), false))
+        .changeLeftUntaken(at(32));
+
+      left.pullEvents();
+
+      const taken = left.configChangeTaken(CONFIG_CHANGE, at(33));
+
+      for (const each of [left, taken]) {
+        const reverted = each.fixReverted(UNDONE, at(34));
+
+        expect(reverted).toMatchObject({
+          state: 'surfaced',
+          searchEnd: null,
+          searchFix: null,
+          fixRevert: { at: at(34), by: UNDONE.by, fix: CONFIG_CHANGE },
+          history: { filed: 1, merged: 0, closed: 1 },
+        });
+        expect(reverted.searchesAutomatically(at(40), true)).toBe(false);
+        expect(reverted.pullEvents().map((event) => event.kind)).toEqual([
+          'pattern.fix-reverted',
+        ]);
+      }
     });
 
     it('opens again on a correction from after a take that Spotlight saw only after it heard of the correction', () => {
@@ -3746,6 +3781,22 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       expect(helped.configChangeTaken(CONFIG_CHANGE, at(4)).state).toBe(
         'fixing',
       );
+
+      // Judged before Spotlight knew when the station took it.
+      const unknown = Pattern.rehydrate({
+        ...fieldsOf(helped),
+        searchFix: {
+          ...searchFix,
+          liveSince: null,
+          verdict: { ...INCONCLUSIVE, kind: 'helped' },
+        },
+      });
+      const taken = unknown.configChangeTaken(CONFIG_CHANGE, at(4));
+
+      expect(taken.state).toBe('fixing');
+      expect(taken.joined(member('task_4', at(6)), true).state).toBe(
+        'surfaced',
+      );
     });
   });
 
@@ -3781,22 +3832,6 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       fix: merged().searchFix,
       by: new Date(at(3).getTime() + CHANGE_VERDICT_WINDOW_MS),
       vouchedBy: null,
-
-      // Judged before Spotlight knew when the station took it.
-      const unknown = Pattern.rehydrate({
-        ...fieldsOf(helped),
-        searchFix: {
-          ...searchFix,
-          liveSince: null,
-          verdict: { ...INCONCLUSIVE, kind: 'helped' },
-        },
-      });
-      const taken = unknown.configChangeTaken(CONFIG_CHANGE, at(4));
-
-      expect(taken.state).toBe('fixing');
-      expect(taken.joined(member('task_4', at(6)), true).state).toBe(
-        'surfaced',
-      );
     });
     expect(
       searching()

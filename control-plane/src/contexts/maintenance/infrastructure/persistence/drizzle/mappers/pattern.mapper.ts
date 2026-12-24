@@ -187,7 +187,11 @@ const waitsForOf = (row: Row): SearchEndWaitsFor => {
   }
 
   // A search that ended without a change leaves none on the pattern.
-  return nonEmpty(row.searchFixPullRequest) ? 'apply' : 'team';
+  if (!nonEmpty(row.searchFixPullRequest)) {
+    return 'team';
+  }
+
+  return row.searchFixTakenAt === null ? 'apply' : 'applied';
 };
 
 const stageOf = (row: Row): PatternStage => {

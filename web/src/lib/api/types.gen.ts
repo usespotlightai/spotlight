@@ -5606,9 +5606,9 @@ export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
   /**
-   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it.
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took that change since.
    */
-  waitsFor: 'team' | 'canary' | 'retry' | 'apply';
+  waitsFor: 'team' | 'canary' | 'retry' | 'apply' | 'applied';
   /**
    * The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request
    */
