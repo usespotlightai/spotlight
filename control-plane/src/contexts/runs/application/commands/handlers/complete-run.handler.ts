@@ -126,7 +126,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     }
   }
 
-  // Once the completion is saved, so that a retried save places no second hold: a usage limit or a rejected credential holds the harness, and a run let through that ended past it lifts the hold (R11-P3-4, R11-P3-14). One whose setup failed never reached its agent, so it shows nothing and the next run is let through.
+  // Once the completion is saved, so that a retried save places no second hold: a usage limit or a rejected credential holds the harness, and a run let through that ended past it lifts the hold (R11-P3-4, R11-P3-14). One whose agent never exited shows nothing, so the next run is let through: its setup failed, it was stopped before its agent started, or its agent could not start. A crash in the middle of a turn looks the same and lets only the next run through too, which is the safe side.
   private async holdAfter(
     run: Run,
     by: RunnerId,
@@ -150,13 +150,13 @@ export class CompleteRunHandler implements CommandHandlerPort<
     if (code === 'credential-rejected') {
       // A key every run of the harness shares holds the harness; a runner's own key, where the workspace holds one, fails its run alone (R11-P2-129).
       await (run.usedItsOwnKey(workspaceHoldsKey)
-        ? this.holds.unprobedBy(run, by)
+        ? this.holds.unprobedBy(run, by, now)
         : this.holds.struck(run, 'rejected-credential', null, now));
       return;
     }
 
-    if (code === 'unfetched' || code === 'unprepared') {
-      await this.holds.unprobedBy(run, by);
+    if (outcome.agentNeverExited) {
+      await this.holds.unprobedBy(run, by, now);
       return;
     }
 

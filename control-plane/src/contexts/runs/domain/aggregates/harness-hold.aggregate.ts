@@ -273,11 +273,7 @@ export class HarnessHold {
   }
 
   /** Lets this run through to see whether the limit reset, or whether a retry works; null when the hold lets none through now. */
-  letThrough(
-    runId: RunId,
-    now: Date,
-    by: RunnerId | null = null,
-  ): HarnessHold | null {
+  letThrough(runId: RunId, now: Date, by: RunnerId | null): HarnessHold | null {
     if (!this.letsAProbeAt(now)) {
       return null;
     }
@@ -294,11 +290,7 @@ export class HarnessHold {
   }
 
   /** A claim of this run: the hold with the run let through as its probe, this hold when it no longer holds, or null while it keeps the run waiting. */
-  admit(
-    runId: RunId,
-    now: Date,
-    by: RunnerId | null = null,
-  ): HarnessHold | null {
+  admit(runId: RunId, now: Date, by: RunnerId | null): HarnessHold | null {
     const probing = this.letThrough(runId, now, by);
 
     if (probing) {
@@ -319,12 +311,12 @@ export class HarnessHold {
       : this;
   }
 
-  /** The run let through was never claimed after all, or left that runner, so the next run may be let through, for the retry it was let through for too. Another runner may have claimed it since as the one let through, and that claim stays it. Once the run got past the hold, the others may start whatever becomes of it. */
-  unprobedBy(runId: RunId, by: RunnerId | null = null): HarnessHold {
+  /** The run let through was never claimed after all, or left that runner, so the next run may be let through, for the retry it was let through for too. Another runner may have claimed it since as the one let through, and that claim keeps the try. Once the others may start, because the run got past the hold or did not report in time, they may whatever becomes of it. */
+  unprobedBy(runId: RunId, by: RunnerId | null, now: Date): HarnessHold {
     if (
       !this.probe ||
       !this.probedBy(runId) ||
-      this.probe.passedAt !== null ||
+      this.liftedAt(now) ||
       (by !== null && this.probe.runner?.equals(by) === false)
     ) {
       return this;

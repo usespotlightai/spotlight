@@ -56,7 +56,7 @@ const letThrough = (
   hold: HarnessHold,
   runId: RunId,
   at: Date,
-  by?: RunnerId,
+  by: RunnerId | null = null,
 ) => {
   const probing = hold.letThrough(runId, at, by);
 
@@ -131,11 +131,11 @@ describe('HarnessHold (R11-P3-4)', () => {
   it('lets one run through once the limit resets, and holds the rest until it ends past the limit', () => {
     const hold = placed();
 
-    expect(hold.letThrough(PROBE, later(-MINUTE, RESET))).toBeNull();
+    expect(hold.letThrough(PROBE, later(-MINUTE, RESET), null)).toBeNull();
 
     const probing = letThrough(hold, PROBE, RESET);
 
-    expect(probing.letThrough(OTHER, RESET)).toBeNull();
+    expect(probing.letThrough(OTHER, RESET, null)).toBeNull();
     expect(probing.holdsAt(later(29 * MINUTE, RESET))).toBe(true);
 
     const passed = probing.passedBy(PROBE, later(20 * MINUTE, RESET));
@@ -180,23 +180,26 @@ describe('HarnessHold (R11-P3-4)', () => {
   it('lets the next run through when the one let through was not claimed after all', () => {
     const probing = letThrough(placed(), PROBE, RESET);
 
-    expect(probing.unprobedBy(OTHER)).toBe(probing);
-    expect(probing.unprobedBy(PROBE).letThrough(OTHER, RESET)).not.toBeNull();
+    expect(probing.unprobedBy(OTHER, null, RESET)).toBe(probing);
+    expect(
+      probing.unprobedBy(PROBE, null, RESET).letThrough(OTHER, RESET, null),
+    ).not.toBeNull();
   });
 
   it('stays with the next attempt of the run let through when it hears late that the attempt before left', () => {
     const probing = letThrough(placed(), PROBE, RESET, SECOND);
 
-    expect(probing.unprobedBy(PROBE, FIRST)).toBe(probing);
-    expect(probing.unprobedBy(PROBE, SECOND).probe).toBeNull();
+    expect(probing.unprobedBy(PROBE, FIRST, RESET)).toBe(probing);
+    expect(probing.unprobedBy(PROBE, SECOND, RESET).probe).toBeNull();
   });
 
   it('lets the next run through at any word that the run let through left when it, or the word, names no runner', () => {
     expect(
-      letThrough(placed(), PROBE, RESET).unprobedBy(PROBE, FIRST).probe,
+      letThrough(placed(), PROBE, RESET).unprobedBy(PROBE, FIRST, RESET).probe,
     ).toBeNull();
     expect(
-      letThrough(placed(), PROBE, RESET, SECOND).unprobedBy(PROBE).probe,
+      letThrough(placed(), PROBE, RESET, SECOND).unprobedBy(PROBE, null, RESET)
+        .probe,
     ).toBeNull();
   });
 
@@ -206,22 +209,35 @@ describe('HarnessHold (R11-P3-4)', () => {
       later(MINUTE, RESET),
     );
 
-    expect(lifted.unprobedBy(PROBE)).toBe(lifted);
+    expect(lifted.unprobedBy(PROBE, null, later(2 * MINUTE, RESET))).toBe(
+      lifted,
+    );
+  });
+
+  it('stays lifted when it hears only after 30 min that the run let through left', () => {
+    const probing = letThrough(placed(), PROBE, RESET, FIRST);
+
+    expect(probing.unprobedBy(PROBE, FIRST, later(30 * MINUTE, RESET))).toBe(
+      probing,
+    );
+    expect(
+      probing.unprobedBy(PROBE, FIRST, later(29 * MINUTE, RESET)).probe,
+    ).toBeNull();
   });
 
   it('admits a claim as the probe once the hold expired, keeps the others waiting, and admits all once the probe passed', () => {
     const hold = placed();
 
-    expect(hold.admit(PROBE, later(-MINUTE, RESET))).toBeNull();
+    expect(hold.admit(PROBE, later(-MINUTE, RESET), null)).toBeNull();
 
-    const probing = hold.admit(PROBE, RESET);
+    const probing = hold.admit(PROBE, RESET, null);
 
     expect(probing?.probedBy(PROBE)).toBe(true);
-    expect(probing?.admit(OTHER, RESET)).toBeNull();
+    expect(probing?.admit(OTHER, RESET, null)).toBeNull();
 
     const lifted = probing?.passedBy(PROBE, later(MINUTE, RESET));
 
-    expect(lifted?.admit(OTHER, later(2 * MINUTE, RESET))).toBe(lifted);
+    expect(lifted?.admit(OTHER, later(2 * MINUTE, RESET), null)).toBe(lifted);
   });
 
   it('reads back only a hold that met the limit and ends after it began', () => {
@@ -263,7 +279,7 @@ describe('HarnessHold for a rejected credential (R11-P3-14)', () => {
 
     expect(hold.cause).toBe('rejected-credential');
     expect(hold.holdsAt(later(14 * MINUTE))).toBe(true);
-    expect(hold.letThrough(PROBE, later(14 * MINUTE))).toBeNull();
+    expect(hold.letThrough(PROBE, later(14 * MINUTE), null)).toBeNull();
 
     const again = letThrough(hold, PROBE, hold.until).struck(
       'rejected-credential',
@@ -280,11 +296,11 @@ describe('HarnessHold for a rejected credential (R11-P3-14)', () => {
   it('lets the next claim through at once when a person retries or the harness’s key changes', () => {
     const at = later(2 * MINUTE);
 
-    expect(rejected().retried(at).letThrough(PROBE, at)?.probedBy(PROBE)).toBe(
-      true,
-    );
     expect(
-      rejected().keyChanged(at).letThrough(PROBE, at)?.probedBy(PROBE),
+      rejected().retried(at).letThrough(PROBE, at, null)?.probedBy(PROBE),
+    ).toBe(true);
+    expect(
+      rejected().keyChanged(at).letThrough(PROBE, at, null)?.probedBy(PROBE),
     ).toBe(true);
   });
 
@@ -333,9 +349,9 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     const at = later(2 * MINUTE);
 
     expect(placed().holdsAt(at)).toBe(true);
-    expect(placed().retried(at).letThrough(PROBE, at)?.probedBy(PROBE)).toBe(
-      true,
-    );
+    expect(
+      placed().retried(at).letThrough(PROBE, at, null)?.probedBy(PROBE),
+    ).toBe(true);
   });
 
   it('opens for every run once the run let through ends without meeting the limit', () => {
@@ -346,7 +362,7 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     );
 
     expect(lifted.holdsAt(later(MINUTE, at))).toBe(false);
-    expect(lifted.admit(OTHER, later(MINUTE, at))).toBe(lifted);
+    expect(lifted.admit(OTHER, later(MINUTE, at), null)).toBe(lifted);
   });
 
   it('holds again until the new reset when the run let through meets the limit again', () => {
@@ -362,7 +378,7 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     expect(again.probe).toBeNull();
     expect(again.until).toEqual(NEXT_RESET);
     expect(again.holdsAt(later(MINUTE, RESET))).toBe(true);
-    expect(again.letThrough(OTHER, later(MINUTE, at))).toBeNull();
+    expect(again.letThrough(OTHER, later(MINUTE, at), null)).toBeNull();
   });
 
   it('costs no strike when the run a retry let through meets the limit again, unlike the run let through once the hold expired', () => {
@@ -395,7 +411,7 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     expect(
       met
         .retried(later(5 * MINUTE, at))
-        .letThrough(OTHER, later(5 * MINUTE, at))
+        .letThrough(OTHER, later(5 * MINUTE, at), null)
         ?.isRetryProbe(OTHER),
     ).toBe(true);
   });
@@ -408,9 +424,9 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     expect(retried.until).toEqual(RESET);
     expect(late.strikes).toBe(1);
     expect(late.until).toEqual(RESET);
-    expect(late.letThrough(PROBE, later(MINUTE, at))?.isRetryProbe(PROBE)).toBe(
-      true,
-    );
+    expect(
+      late.letThrough(PROBE, later(MINUTE, at), null)?.isRetryProbe(PROBE),
+    ).toBe(true);
   });
 
   it('keeps the run a retry let through out when a run that started before the hold reports the limit late', () => {
@@ -491,9 +507,12 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     const probing = letThrough(placed().retried(at).retried(at), PROBE, at);
 
     expect(probing.retried(at)).toBe(probing);
-    expect(probing.letThrough(OTHER, at)).toBeNull();
+    expect(probing.letThrough(OTHER, at, null)).toBeNull();
     expect(
-      probing.unprobedBy(PROBE).letThrough(OTHER, at)?.isRetryProbe(OTHER),
+      probing
+        .unprobedBy(PROBE, null, at)
+        .letThrough(OTHER, at, null)
+        ?.isRetryProbe(OTHER),
     ).toBe(true);
   });
 });

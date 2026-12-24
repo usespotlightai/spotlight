@@ -77,7 +77,7 @@ type LeftShortOfTheLimit =
   | RunRequeued
   | RunEnded;
 
-// A run that ended names the runner only of a turn or a stop, and needs none: it is claimed no more.
+// A run that ended names its runner only for a turn or a stop. Without one the word frees any try of the run, which is right, since the run is claimed no more.
 const runnerLeftIn = (event: LeftShortOfTheLimit): RunnerId | null =>
   event.kind === 'run.ended' ? event.claimedBy : event.runner;
 

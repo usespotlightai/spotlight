@@ -3,6 +3,7 @@ import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
 import { HarnessHoldVersionConflictError } from '@runs/domain/exceptions/harness-hold-version-conflict.error';
 import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
 import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -21,6 +22,7 @@ export class HarnessHolds {
   constructor(
     private readonly holds: HarnessHoldRepository,
     private readonly launch: HarnessLaunchPort,
+    private readonly clock: ClockPort,
   ) {}
 
   struck(
@@ -87,8 +89,11 @@ export class HarnessHolds {
     return this.changed(run, (found) => found?.passedBy(run.id, now) ?? null);
   }
 
-  unprobedBy(run: HarnessedRun, by: RunnerId | null = null): Promise<void> {
-    return this.changed(run, (found) => found?.unprobedBy(run.id, by) ?? null);
+  unprobedBy(run: HarnessedRun, by: RunnerId | null, now: Date): Promise<void> {
+    return this.changed(
+      run,
+      (found) => found?.unprobedBy(run.id, by, now) ?? null,
+    );
   }
 
   /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
@@ -133,6 +138,7 @@ export class HarnessHolds {
       await this.unprobedBy(
         { id: runId, workspaceId, harness: probed.harness },
         by,
+        this.clock.now(),
       );
     }
   }

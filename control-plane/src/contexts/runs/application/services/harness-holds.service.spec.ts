@@ -33,6 +33,7 @@ const FIRST = RunnerId.of('runner_1');
 const SECOND = RunnerId.of('runner_2');
 
 let stored: Map<string, HarnessHold>;
+let heardAt = RESET;
 
 const holds: HarnessHoldRepository = {
   find: async (_workspace, harness) => stored.get(harness.value) ?? null,
@@ -43,7 +44,10 @@ const holds: HarnessHoldRepository = {
 };
 
 const harnessHolds = () =>
-  new HarnessHolds(holds, partial<HarnessLaunchPort>({}));
+  new HarnessHolds(holds, partial<HarnessLaunchPort>({}), {
+    now: () => heardAt,
+    sleep: async () => {},
+  });
 
 const heldFor = (cause: HoldCause, harness = CLAUDE) => {
   stored.set(
@@ -64,6 +68,7 @@ const limitMetAgainBy = async (runId: RunId, at: Date) =>
 describe('HarnessHolds.probeLeft (R11-P3-4)', () => {
   beforeEach(() => {
     stored = new Map();
+    heardAt = RESET;
   });
 
   it('keeps the next attempt of a run as the one let through when word that the attempt before left comes late', async () => {
@@ -81,6 +86,23 @@ describe('HarnessHolds.probeLeft (R11-P3-4)', () => {
     expect(await harnessHolds().letsThrough(runOf(OTHER), FIRST, RESET)).toBe(
       true,
     );
+  });
+});
+
+describe('HarnessHolds.probeLeft heard late (R11-P3-4)', () => {
+  it('leaves every run free to start once 30 min have passed', async () => {
+    stored = new Map();
+    heldFor('usage-limit');
+    await harnessHolds().letsThrough(runOf(PROBE), FIRST, RESET);
+    heardAt = new Date(RESET.getTime() + 30 * MINUTE);
+
+    await harnessHolds().probeLeft(WORKSPACE, PROBE, FIRST);
+
+    for (const run of [OTHER, PROBE]) {
+      expect(
+        await harnessHolds().letsThrough(runOf(run), SECOND, heardAt),
+      ).toBe(true);
+    }
   });
 });
 

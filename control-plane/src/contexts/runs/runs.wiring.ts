@@ -1006,9 +1006,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HarnessHolds,
-    inject: [HARNESS_HOLD_REPOSITORY, HARNESS_LAUNCH],
-    useFactory: (holds: HarnessHoldRepository, launch: HarnessLaunchPort) =>
-      new HarnessHolds(holds, launch),
+    inject: [HARNESS_HOLD_REPOSITORY, HARNESS_LAUNCH, CLOCK],
+    useFactory: (
+      holds: HarnessHoldRepository,
+      launch: HarnessLaunchPort,
+      clock: ClockPort,
+    ) => new HarnessHolds(holds, launch, clock),
   },
 
   DrizzleStartingPointHoldRepository,

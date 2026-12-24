@@ -104,7 +104,7 @@ export class RunClaims {
       const claimed = run.wearingHarnessKeys(keys).claim(by, now);
 
       if (!(await this.saved(claimed))) {
-        await this.unprobed(run, by.runner);
+        await this.unprobed(run, by.runner, now);
         continue;
       }
 
@@ -135,9 +135,9 @@ export class RunClaims {
   }
 
   // A run let through a harness hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
-  private async unprobed(run: Run, by: RunnerId): Promise<void> {
+  private async unprobed(run: Run, by: RunnerId, now: Date): Promise<void> {
     try {
-      await this.holds.unprobedBy(run, by);
+      await this.holds.unprobedBy(run, by, now);
     } catch (error) {
       this.logger.warn(
         { err: error, runId: run.id.value },

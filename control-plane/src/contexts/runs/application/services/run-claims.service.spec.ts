@@ -138,6 +138,7 @@ describe('RunClaims', () => {
     expect(holds.unprobedBy).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       avoiding([]).runner,
+      expect.any(Date),
     );
   });
 
