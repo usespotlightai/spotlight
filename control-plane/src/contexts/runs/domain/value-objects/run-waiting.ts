@@ -156,11 +156,13 @@ interface WaitFacts {
   readonly state: RunState;
   readonly queuedAt: Date;
   readonly reserved: boolean;
+  readonly provisioning: Provisioning;
 }
 
-// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it, and a wait from an earlier queueing of the run no longer holds.
+// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it. A wait from an earlier queueing of the run no longer holds. Neither does one while a failed provision backs off: a pool took the run since, and Spotlight notes no wait until it tries again.
 export const currentWait = (
   run: WaitFacts,
+  now: Date,
   wait: QueuedRunWait | null,
   held: HarnessHoldWait | null = null,
 ): RunWait | null => {
@@ -181,6 +183,7 @@ export const currentWait = (
 
   return wait &&
     !run.reserved &&
+    run.provisioning.isDue(now) &&
     wait.queuedAt.getTime() === run.queuedAt.getTime()
     ? {
         reason: wait.reason,

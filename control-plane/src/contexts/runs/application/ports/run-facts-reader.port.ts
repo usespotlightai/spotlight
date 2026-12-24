@@ -6,6 +6,7 @@ import type { QueuedRunWait } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -19,6 +20,7 @@ export interface QueuedRun {
   readonly harness: HarnessId;
   readonly queuedAt: Date;
   readonly reserved: boolean;
+  readonly provisioning: Provisioning;
 }
 
 export interface RunFactsReaderPort {
