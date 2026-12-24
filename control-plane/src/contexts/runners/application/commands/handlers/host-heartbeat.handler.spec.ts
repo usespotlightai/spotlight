@@ -90,7 +90,12 @@ const reporting = (
     outage?: HostOutage;
   } = {},
 ) => {
-  const placed = storedSandboxes({}, ...(input.sandboxes ?? []));
+  const placed = storedSandboxes(
+    {
+      silentHosts: () => (stored.get(HOST)?.isOnlineAt(now) ? [] : [HOST]),
+    },
+    ...(input.sandboxes ?? []),
+  );
   const { stored, hosts } = storedHosts(
     ...(input.known ? [input.known] : []),
     ...(input.others ?? []),
@@ -105,20 +110,21 @@ const reporting = (
     authenticated ? authenticatedThrough(authenticated) : null,
   );
 
+  const upkeep = new Sandboxes(
+    placed.sandboxes,
+    hosts,
+    placed.placements,
+    DRAIN_POLICY,
+    { generate: () => 'sandbox_new' },
+    sandboxTokens(),
+    partial<ClockPort>({ now: () => now }),
+    partial<LoggerPort>({ info: vi.fn() }),
+    { of: async () => null },
+  );
   const handler = new HostHeartbeatHandler(
     { authenticate } satisfies RunnerAuthenticatorPort,
     hosts,
-    new Sandboxes(
-      placed.sandboxes,
-      hosts,
-      placed.placements,
-      DRAIN_POLICY,
-      { generate: () => 'sandbox_new' },
-      sandboxTokens(),
-      partial<ClockPort>({ now: () => now }),
-      partial<LoggerPort>({ info: vi.fn() }),
-      { of: async () => null },
-    ),
+    upkeep,
     partial<HostOutageRepository>({
       ofSource: async (source) =>
         outages.open?.source.equals(source) ? outages.open : null,
@@ -143,6 +149,8 @@ const reporting = (
     ended,
     locked,
     placed: placed.stored,
+    drainIdle: () => upkeep.drainIdle(now),
+    loseAllOn: () => upkeep.loseAllOn(HOST_ID, now),
     sandboxes: placed.sandboxes,
     authenticate,
     at: (ms: number) => {
@@ -223,6 +231,89 @@ describe('HostHeartbeatHandler', () => {
       'ghcr.io/acme/runner:main',
     );
     expect(host?.report.images[0]?.harnesses[0]?.version?.value).toBe('2.1.0');
+  });
+
+  it('does not bring back a host whose report that it stops arrives after it left', async () => {
+    const { report, stored, hosts } = reporting();
+
+    await report();
+    const known = stored.get(HOST);
+    if (!known) {
+      throw new Error('The host is not stored.');
+    }
+    await hosts.remove(known);
+    hosts.add.mockClear();
+
+    await expect(
+      report({}, CREDENTIAL, 'boot_1', ['sandbox_1'], true),
+    ).resolves.toEqual({
+      outcome: 'accepted',
+      workspaceId: 'ws_1',
+      drain: ['sandbox_1'],
+    });
+    expect(stored.has(HOST)).toBe(false);
+    expect(hosts.add).not.toHaveBeenCalled();
+  });
+
+  it('takes a deleted host back when it says that it stops while a run works on it, so that the run can finish', async () => {
+    const { report, stored, placed, at, drainIdle } = reporting({
+      sandboxes: [
+        aSandbox({
+          id: 'sandbox_1',
+          workspaceId: WORKSPACE,
+          hostId: HOST_ID,
+          at: STARTED_AT,
+        }),
+      ],
+    });
+
+    at(20_000);
+    await expect(
+      report({}, CREDENTIAL, 'boot_1', ['sandbox_1'], true),
+    ).resolves.toMatchObject({ drain: [] });
+    at(50_000);
+    await drainIdle();
+
+    expect(stored.get(HOST)?.isStopping).toBe(true);
+    expect(placed.get('sandbox_1')?.current).toBe('open');
+  });
+
+  it('does not bring back a host that signs off while its report that it stops arrives, though a run held its sandbox', async () => {
+    const { report, stored, hosts, placed, at, loseAllOn } = reporting({
+      known: aHost({ at: STARTED_AT, sandboxes: ['sandbox_1'] }),
+      sandboxes: [
+        aSandbox({
+          id: 'sandbox_1',
+          workspaceId: WORKSPACE,
+          hostId: HOST_ID,
+          at: STARTED_AT,
+        }),
+      ],
+    });
+    const save = hosts.save.getMockImplementation();
+    hosts.save.mockImplementationOnce(async (host) => {
+      await loseAllOn();
+      stored.delete(HOST);
+      await save?.(host);
+    });
+
+    at(20_000);
+    await report({}, CREDENTIAL, 'boot_1', ['sandbox_1'], true);
+
+    expect(stored.has(HOST)).toBe(false);
+    expect(placed.get('sandbox_1')?.current).toBe('gone');
+    expect(placed.get('sandbox_1')?.holdsRun(RunId.of('run_1'))).toBe(true);
+  });
+
+  it('keeps a host it knows when the host reports that it stops', async () => {
+    const { report, stored, at } = reporting();
+
+    await report();
+    at(30_000);
+    await report({}, CREDENTIAL, 'boot_1', [], true);
+
+    expect(stored.get(HOST)?.isStopping).toBe(true);
+    expect(stored.get(HOST)?.lastHeartbeatAt).toEqual(later(30_000));
   });
 
   it('takes a later heartbeat as what the host is now, at that time', async () => {

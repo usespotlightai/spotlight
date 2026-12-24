@@ -81,7 +81,7 @@ export class StartProposedCanaries {
     const head = pullRequest.lastCommit;
     const { lineId, stationId } = pullRequest.station;
 
-    if (!at || !head) {
+    if (!at || head === null) {
       return;
     }
 

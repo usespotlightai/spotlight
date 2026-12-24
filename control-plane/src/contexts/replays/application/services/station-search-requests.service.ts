@@ -61,7 +61,7 @@ const pullRequestOf = (
 
   switch (pullRequest.current) {
     case 'merged':
-      if (url === null || !repository || !path || !mergedAt) {
+      if (url === null || !repository || path === null || !mergedAt) {
         throw new InconsistentStateError(
           'config pull request',
           'merged without its link, file or merge time',

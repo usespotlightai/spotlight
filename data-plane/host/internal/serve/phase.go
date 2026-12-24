@@ -9,6 +9,10 @@ const (
 	hostStopping
 	hostRestarting
 	hostHandingOver
+	// hostHandedOver has let its sandboxes go to the restarted host.
+	hostHandedOver
+	// hostEnding was told to stop, so it neither restarts nor hands over any more.
+	hostEnding
 	hostAbandoned
 )
 
@@ -18,6 +22,8 @@ const (
 	claimingEnded hostEvent = iota
 	restartAsked
 	handedOver
+	sandboxesLetGo
+	stopAsked
 	refused
 )
 
@@ -26,18 +32,26 @@ var hostTransitions = map[hostPhase]map[hostEvent]hostPhase{
 		claimingEnded: hostStopping,
 		restartAsked:  hostRestarting,
 		handedOver:    hostHandingOver,
+		stopAsked:     hostEnding,
 		refused:       hostAbandoned,
 	},
 	hostStopping: {
 		restartAsked: hostRestarting,
 		handedOver:   hostHandingOver,
+		stopAsked:    hostEnding,
 		refused:      hostAbandoned,
 	},
 	hostRestarting: {
 		handedOver: hostHandingOver,
+		stopAsked:  hostEnding,
 		refused:    hostAbandoned,
 	},
 	hostHandingOver: {
+		sandboxesLetGo: hostHandedOver,
+		stopAsked:      hostEnding,
+		refused:        hostAbandoned,
+	},
+	hostEnding: {
 		refused: hostAbandoned,
 	},
 }
@@ -52,12 +66,12 @@ func nextHost(from hostPhase, event hostEvent) (hostPhase, error) {
 
 func (p hostPhase) claims() bool { return p == hostServing }
 
-func (p hostPhase) restarts() bool { return p == hostRestarting || p == hostHandingOver }
+func (p hostPhase) restarts() bool { return p == hostRestarting || p.handsOver() }
 
-func (p hostPhase) handsOver() bool { return p == hostHandingOver }
+func (p hostPhase) handsOver() bool { return p == hostHandingOver || p == hostHandedOver }
 
 func (p hostPhase) stops() bool {
-	return p == hostStopping || p == hostRestarting || p == hostAbandoned
+	return p == hostStopping || p == hostRestarting || p == hostEnding || p == hostAbandoned
 }
 
 func (p hostPhase) String() string {
@@ -70,6 +84,10 @@ func (p hostPhase) String() string {
 		return "restarting"
 	case hostHandingOver:
 		return "handing over"
+	case hostHandedOver:
+		return "handed over"
+	case hostEnding:
+		return "ending"
 	case hostAbandoned:
 		return "abandoned"
 	}
@@ -84,6 +102,10 @@ func (e hostEvent) String() string {
 		return "asked to restart"
 	case handedOver:
 		return "handed over"
+	case sandboxesLetGo:
+		return "done with its sandboxes"
+	case stopAsked:
+		return "asked to stop"
 	case refused:
 		return "refused"
 	}
