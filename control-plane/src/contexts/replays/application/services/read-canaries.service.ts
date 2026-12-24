@@ -82,7 +82,14 @@ export class ReadCanaries implements PendingJobsPort {
 
     const now = this.clock.now();
     const { runs, patternFrom } = await this.runsOf(canary);
-    const read = canary.read(
+    // Its runs take a while to read: a live config that changed meanwhile stops it, so none passes or fails on one it was not compared with (R11-P2-95).
+    const current = await this.cutShort(canary);
+
+    if (!current?.isRunning) {
+      return current ?? canary;
+    }
+
+    const read = current.read(
       canaryReadingOf(
         runs,
         {

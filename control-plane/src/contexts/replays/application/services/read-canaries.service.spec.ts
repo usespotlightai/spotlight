@@ -341,6 +341,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     over: {
       live?: (stationId: StationId) => Promise<StationFingerprint>;
       runs?: () => Promise<readonly CanaryRunRef[]>;
+      settled?: (runId: string) => RunSettlement;
       save?: (canary: Canary) => Promise<void>;
     } = {},
   ) => {
@@ -364,7 +365,15 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
           }),
       }),
       partial<CanaryRunsPort>({ of: over.runs ?? (async () => []) }),
-      partial<RunSettlementsPort>({ of: async () => new Map() }),
+      partial<RunSettlementsPort>({
+        of: async (runIds) =>
+          new Map(
+            runIds.map((runId) => [
+              runId,
+              over.settled?.(runId) ?? settlement(true),
+            ]),
+          ),
+      }),
       partial<SearchRepository>({ find: async () => null }),
       partial<CanaryPatternsPort>({ read: async () => null }),
       partial<ClockPort>({ now: () => NOW, sleep: async () => undefined }),
@@ -516,6 +525,48 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     expect(store.at('one').readAt).toBeNull();
     expect(warned).toEqual([]);
   });
+
+  // Runs enough for the comparison to decide.
+  const many: readonly CanaryRunRef[] = Array.from(
+    { length: 3_000 },
+    (_, at) => ({
+      runId: `${at % 10 < 3 ? 'variant' : 'live'}_${at}`,
+      taskId: `task_${at}`,
+      arm: at % 10 < 3 ? 'variant' : 'live',
+    }),
+  );
+
+  it.each([
+    { verdict: 'pass', ending: 'no-worse', sentBack: false },
+    { verdict: 'fail', ending: 'worse', sentBack: true },
+  ])(
+    'does not $verdict on a live config that changed while its runs were read, and stops instead (R11-P2-95)',
+    async ({ ending, sentBack }) => {
+      const endedOn = async (changed: StationFingerprint) => {
+        const store = storeOf(canaryOf('one'));
+        let live = OLD_LIVE;
+        const { reader, warned } = readerOf(store, {
+          live: async () => live,
+          runs: async () => {
+            live = changed;
+            return many;
+          },
+          settled: (runId) => ({
+            ...settlement(true),
+            sentBackOrHeld: sentBack && runId.startsWith('variant'),
+          }),
+        });
+
+        await reader.processDue();
+        expect(warned).toEqual([]);
+
+        return store.endings();
+      };
+
+      expect(await endedOn(OLD_LIVE)).toEqual({ one: ending });
+      expect(await endedOn(NEW_LIVE)).toEqual({ one: 'live-changed' });
+    },
+  );
 
   it('compares no runs of a canary its timed read stops', async () => {
     const store = storeOf(canaryOf('one'));
