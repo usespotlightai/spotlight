@@ -14,8 +14,14 @@ import {
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import {
+  claimAttemptsOf,
+  claimMarkOf,
   type ClaimMarks,
+  FIRST_JUDGING,
   isClaimMarks,
+  type JudgingAttempt,
+  SECOND_JUDGING,
+  TWO_CLAIM_MARKS,
 } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -447,6 +453,18 @@ export class ReplayEntry {
 
   get claimMarking(): boolean {
     return this.state.claimJudgings.some((each) => each.pending);
+  }
+
+  // The judgings of its run that the judge has yet to answer.
+  get awaitedJudgings(): readonly JudgingAttempt[] {
+    return [
+      ...(this.state.judging?.pending ? [FIRST_JUDGING] : []),
+      ...(this.state.secondJudging?.pending ? [SECOND_JUDGING] : []),
+      ...claimAttemptsOf(TWO_CLAIM_MARKS).filter(
+        (each) =>
+          itemAt(this.state.claimJudgings, claimMarkOf(each))?.pending === true,
+      ),
+    ];
   }
 
   claimJudgingRequested(marks: ClaimMarks): ReplayEntry {
