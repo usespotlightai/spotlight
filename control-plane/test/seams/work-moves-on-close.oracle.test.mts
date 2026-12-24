@@ -122,7 +122,7 @@ oracleProperty({
       'No run works on the task, and nothing reopens; work-closes-during-a-run has those.',
   },
   owns: [
-    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor',
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestClosed',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.releasedHeldMove',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.holdMoveUntilPullRequestsClose',
