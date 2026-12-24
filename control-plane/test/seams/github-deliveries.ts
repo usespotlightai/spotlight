@@ -20,6 +20,7 @@ import type { InboundDeliveryRepository } from '@integrations/domain/repositorie
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -145,6 +146,10 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
 }
 
 // ---- What GitHub delivers ----
+
+// As the GitHub adapters say it: a failure that may pass.
+const unanswered = (): UpstreamError =>
+  new UpstreamError('Asking GitHub', 'it did not answer');
 
 const PULL = {
   id: 9,
@@ -544,7 +549,7 @@ export class SpotlightHearing {
   private github(): GitHubWebhooks {
     const answering = <T>(answer: T): Promise<T> =>
       this.says === 'nothing'
-        ? Promise.reject(new Error('GitHub did not answer.'))
+        ? Promise.reject(unanswered())
         : Promise.resolve(answer);
 
     return new GitHubWebhooks(
@@ -564,7 +569,7 @@ export class SpotlightHearing {
         branchHead: () => this.branchHead(),
         failedInSuite: (_at, _repository, suite) =>
           this.says === 'nothing'
-            ? Promise.reject(new Error('GitHub did not answer.'))
+            ? Promise.reject(unanswered())
             : Promise.resolve(
                 suite === NEVER_STARTED ? [] : [failedCheck(LOG[this.says])],
               ),
@@ -593,7 +598,7 @@ export class SpotlightHearing {
       case 'gone':
         return Promise.resolve(null);
       case 'unread':
-        return Promise.reject(new Error('GitHub did not answer.'));
+        return Promise.reject(unanswered());
     }
   }
 
