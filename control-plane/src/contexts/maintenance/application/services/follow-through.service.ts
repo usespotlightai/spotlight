@@ -300,14 +300,29 @@ export class FollowThrough implements PendingJobsPort {
         );
       }
     }
+
+    for (const pattern of await this.patterns.closedInTasks(now)) {
+      try {
+        const followed = await this.endedFixFollowed(pattern, now);
+
+        if (followed !== pattern) {
+          await this.savedUnlessChanged(followed);
+        }
+      } catch (error) {
+        this.logger.warn(
+          { err: error, patternId: pattern.id.value },
+          'Not following through a dismissed pattern whose fix may have merged after all; Spotlight tries again at its next sweep',
+        );
+      }
+    }
   }
 
-  // Every pull request of its task ended, but the pattern still counts as filed: each end was heard while the task did not have that pull request yet or still had another one open, or its event ran out of retries.
+  // Every pull request of its task ended, but the pattern still counts as filed, or as dismissed although one merged after all: each end was heard while the task did not have that pull request yet or still had another one open, or its event ran out of retries.
   private async endedFixFollowed(
     pattern: Pattern,
     now: Date,
   ): Promise<Pattern> {
-    const taskId = pattern.fixedIn;
+    const taskId = pattern.fixedIn ?? pattern.closedTask;
     const task = taskId && (await this.work.task(taskId));
 
     if (!taskId || !task || !pattern.missedEndOf(task.pullRequests)) {
@@ -409,9 +424,13 @@ export class FollowThrough implements PendingJobsPort {
     pullRequests: readonly { url: string; merged: boolean }[],
     givingUp: boolean,
   ): Promise<readonly string[]> {
-    const pattern = await this.patterns.fixedIn(taskId);
+    const fixed = await this.patterns.fixedIn(taskId);
+    const pattern =
+      fixed?.state === 'filed'
+        ? fixed
+        : firstOf(await this.patterns.allClosedIn(taskId));
 
-    return pattern?.state === 'filed'
+    return pattern
       ? this.configFilesChangedBy(pattern, pullRequests, givingUp)
       : [];
   }
@@ -806,7 +825,10 @@ export class FollowThrough implements PendingJobsPort {
     return this.transaction.inTransaction(async () => {
       const now = this.clock.now();
 
-      for (const pattern of await this.patterns.allFixedIn(taskId)) {
+      for (const pattern of [
+        ...(await this.patterns.allFixedIn(taskId)),
+        ...(await this.patterns.allClosedIn(taskId)),
+      ]) {
         const next = change(pattern, now);
 
         if (next !== pattern) {

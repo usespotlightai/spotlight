@@ -91,6 +91,7 @@ describe('following maintenance through', () => {
         fixing: async () => [changed, quiet],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
             throw new PatternVersionConflictError();
@@ -134,6 +135,7 @@ describe('following maintenance through', () => {
         fixing: async () => [...patterns],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
         resolvedBySearch: async () => [],
         followingSearches: async (_since, workspaceId) =>
@@ -484,6 +486,7 @@ describe('following maintenance through', () => {
       partial<PatternRepository>({
         fixing: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
         resolvedBySearch: async () => [],
         afterEndedSearches: async () => [ended],
@@ -531,16 +534,17 @@ describe('following maintenance through', () => {
         closed: boolean;
         mergedAt: Date;
       }[] = [],
+      filed = aFiledPattern('pattern_config', FIXED_AT),
     ) => {
-      const filed = aFiledPattern('pattern_config', FIXED_AT);
       const saved: Pattern[] = [];
       const asked: string[][] = [];
       const givingUp: boolean[] = [];
       let decided = 0;
       const following = new FollowThrough(
         partial<PatternRepository>({
-          fixedIn: async () => filed,
-          allFixedIn: async () => [filed],
+          fixedIn: async () => (filed.fixedIn ? filed : null),
+          allClosedIn: async () => (filed.closedTask ? [filed] : []),
+          allFixedIn: async () => (filed.fixedIn ? [filed] : []),
           save: async (pattern) => {
             saved.push(pattern);
           },
@@ -591,6 +595,25 @@ describe('following maintenance through', () => {
 
       return { following, saved, asked, givingUp, decided: () => decided };
     };
+
+    it('checks the config of a fix that merged after Spotlight dismissed its pattern', async () => {
+      const dismissed = aFiledPattern('pattern_config', FIXED_AT).followed(
+        [{ merged: false, closed: true }],
+        FIXED_AT,
+      );
+      const { following, saved } = merging([SKILL_FILE], [], dismissed);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+        recordedAt: FIXED_AT,
+      });
+
+      expect(saved.map((each) => [each.state, each.configFix?.files])).toEqual([
+        ['fixing', [SKILL_FILE]],
+      ]);
+    });
 
     it('counts a fix from its merge when another pull request of its task closed later', async () => {
       const mergedAt = new Date(FIXED_AT.getTime() - 5 * 24 * 60 * 60 * 1000);
@@ -692,6 +715,7 @@ describe('following maintenance through', () => {
           fixing: async () => [...patterns],
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          closedInTasks: async () => [],
           save: async (pattern) => {
             saved.push(pattern);
           },
@@ -818,8 +842,10 @@ describe('following maintenance through', () => {
         fixing: async () => [fixing],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
         fixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? fixing : null,
+        allClosedIn: async () => [],
         allFixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? [fixing] : [],
         save: async (pattern) => {
@@ -936,8 +962,10 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [filed],
+        closedInTasks: async () => [],
         fixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? filed : null,
+        allClosedIn: async () => [],
         allFixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? [filed] : [],
         save: async (pattern) => {
@@ -1001,12 +1029,14 @@ describe('following maintenance through', () => {
 
           return current.fixedIn?.equals(taskId) ? current : null;
         },
+        allClosedIn: async () => [],
         allFixedIn: async (taskId) => {
           const current = saved[saved.length - 1] ?? filed;
 
           return current.fixedIn?.equals(taskId) ? [current] : [];
         },
         filedToTasks: async () => [filed],
+        closedInTasks: async () => [],
         followingSearches: async () => [],
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
@@ -1261,8 +1291,8 @@ describe('following maintenance through', () => {
       ends: readonly { merged: boolean; closed: boolean }[],
       hoursSinceMerge = 1,
       configFiles: readonly string[] | Error = [],
+      filed = aFiledPattern('pattern_missed', FIXED_AT),
     ) => {
-      const filed = aFiledPattern('pattern_missed', FIXED_AT);
       const pullRequests = ends.map((each, at) => ({
         url: `https://github.com/acme/api/pull/${at + 1}`,
         ...each,
@@ -1271,7 +1301,8 @@ describe('following maintenance through', () => {
       const decided: string[] = [];
       const following = new FollowThrough(
         partial<PatternRepository>({
-          filedToTasks: async () => [filed],
+          filedToTasks: async () => (filed.state === 'filed' ? [filed] : []),
+          closedInTasks: async () => (filed.closedTask ? [filed] : []),
           followingSearches: async () => [],
           resolvedBySearch: async () => [],
           awaitingChangeVerdict: async () => [],
@@ -1377,6 +1408,23 @@ describe('following maintenance through', () => {
       ]);
     });
 
+    it('follows on its sweep the late merge of a fix for which Spotlight dismissed the pattern', async () => {
+      const dismissed = aFiledPattern('pattern_missed', FIXED_AT).followed(
+        [CLOSED],
+        FIXED_AT,
+      );
+      const merged = sweeping([CLOSED, MERGED], 1, [], dismissed);
+      const open = sweeping([CLOSED, OPEN], 1, [], dismissed);
+
+      await merged.following.processDue();
+      await open.following.processDue();
+
+      expect(
+        merged.saved.map((each) => [each.state, each.fixingSince]),
+      ).toEqual([['fixing', MERGED_AT]]);
+      expect(open.saved).toEqual([]);
+    });
+
     it('has the corrections of the task grouped, as when the end is heard', async () => {
       const ended = sweeping([MERGED]);
       const open = sweeping([MERGED, OPEN]);
@@ -1402,6 +1450,7 @@ describe('following maintenance through', () => {
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [broken, stuck],
+        closedInTasks: async () => [],
         save: async (pattern) => {
           saved.push(pattern);
         },
@@ -1475,6 +1524,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
       partial<RecordCorrections>({}),
@@ -1527,6 +1577,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
       partial<RecordCorrections>({}),
@@ -1637,6 +1688,7 @@ describe('following maintenance through', () => {
             input.patterns.filter((each) => each.state === 'fixing'),
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          closedInTasks: async () => [],
           followingSearches: async () => [...input.patterns],
           resolvedBySearch: async () =>
             input.patterns.filter((each) => each.state === 'resolved'),
@@ -2626,6 +2678,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixedIn: async () => lead,
+        allClosedIn: async () => [],
         allFixedIn: async () => [lead, follower],
         save: async (pattern) => {
           saved.push(pattern);

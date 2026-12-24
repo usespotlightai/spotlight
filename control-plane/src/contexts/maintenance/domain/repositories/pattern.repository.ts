@@ -28,10 +28,14 @@ export interface PatternRepository {
   fixedIn(taskId: TaskId): Promise<Pattern | null>;
   // Every pattern filed to the task, the lead first: linked patterns are filed together.
   allFixedIn(taskId: TaskId): Promise<Pattern[]>;
+  // Every pattern dismissed because the pull requests of the task all closed: one of them can still merge.
+  allClosedIn(taskId: TaskId): Promise<Pattern[]>;
   withTask(taskId: TaskId): Promise<Pattern[]>;
   // The sweeps below act on each pattern they get, so they skip one that does not load.
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;
+  // Patterns dismissed because the pull requests of their task all closed, until their dismissal ends.
+  closedInTasks(now: Date): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
   followingSearches(
     mergedSince: Date,

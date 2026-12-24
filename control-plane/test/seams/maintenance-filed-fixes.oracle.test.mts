@@ -1,6 +1,7 @@
 // What becomes of a pattern filed to a task, whatever order Spotlight hears of the task's pull requests in.
 //
 //   a merged, b closed; each heard before the task has the other's end  // → fixing since a merged, at the next sweep
+//   a closed, opened again and merged                                   // → dismissed, then fixing since it merged
 //   a merged and reverted; the revert is heard first                    // → waits for the team
 import type {
   LinesPort,
@@ -20,6 +21,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -39,10 +41,11 @@ const URLS = {
   b: 'https://github.com/acme/api/pull/2',
 } as const;
 
-// When each pull request ended on GitHub, before anything here hears of it: b after a.
+// When each pull request ended on GitHub, before anything here hears of it: b after a, and a after both when it merged only once opened again.
 const ENDED_AT = {
   a: new Date(FILED_AT.getTime() + HOUR_MS),
   b: new Date(FILED_AT.getTime() + 2 * HOUR_MS),
+  'a again': new Date(FILED_AT.getTime() + 3 * HOUR_MS),
 } as const;
 // Longer than the runs of a station may keep the config from before a fix.
 const TAKEN_WITHIN_MS = 4 * 24 * HOUR_MS;
@@ -55,22 +58,33 @@ const pullRequestAt = (url: string): PullRequest =>
 const KEPT = { 'the task keeps a': 'a', 'the task keeps b': 'b' } as const;
 const HEARD = { 'a is heard': 'a', 'b is heard': 'b' } as const;
 
+// The pull request a closed, was opened again and merged.
+const AGAIN = {
+  'the task keeps a open again': 'open',
+  'the task keeps a merged after all': 'merged',
+} as const;
+
 type Kept = keyof typeof KEPT;
 type Heard = keyof typeof HEARD;
+type Again = keyof typeof AGAIN;
 type Extra =
   | 'a is reverted'
   | 'the task is dismissed'
   | 'the task completes'
+  | 'a person dismisses it'
   | 'a sweep';
-type Step = Kept | Heard | Extra;
+type Step = Kept | Heard | Again | 'a is heard merged after all' | Extra;
 
 const isKept = (step: Step): step is Kept => step in KEPT;
 const isHeard = (step: Step): step is Heard => step in HEARD;
+const isAgain = (step: Step): step is Again => step in AGAIN;
 
 interface History {
   readonly ends: Ends;
   // Whether the task has its pull requests from the start, or only once it keeps how they ended.
   readonly known: boolean;
+  // Whether a, once closed, is opened again and merges.
+  readonly again: boolean;
   readonly steps: readonly Step[];
 }
 
@@ -83,13 +97,36 @@ const ENDS: readonly Ends[] = (['merged', 'closed'] as const).flatMap(
   ],
 );
 
-const deliveriesOf = (ends: Ends): readonly (readonly Step[])[] => {
-  const all: readonly Step[] =
-    ends.b === 'merged' || ends.b === 'closed'
-      ? ['the task keeps a', 'the task keeps b', 'a is heard', 'b is heard']
-      : ['the task keeps a', 'a is heard'];
+// The task keeps what became of one pull request in the order it happened; everything else comes in any order.
+const KEPT_IN_ORDER = [
+  'the task keeps a',
+  'the task keeps a open again',
+  'the task keeps a merged after all',
+] as const satisfies readonly Step[];
 
-  return orders(all).filter((each) => each.length === all.length);
+const deliveriesOf = (
+  ends: Ends,
+  again: boolean,
+): readonly (readonly Step[])[] => {
+  const all: readonly Step[] = [
+    ...(ends.b === 'merged' || ends.b === 'closed'
+      ? (['the task keeps b', 'b is heard'] as const)
+      : []),
+    ...(again
+      ? ([...KEPT_IN_ORDER, 'a is heard merged after all'] as const)
+      : (['the task keeps a'] as const)),
+    'a is heard',
+  ];
+
+  return orders(all).filter((each) => {
+    const kept = KEPT_IN_ORDER.map((one) => each.indexOf(one));
+
+    return (
+      each.length === all.length &&
+      (!again ||
+        kept.every((at, one) => one === 0 || at > (kept[one - 1] ?? 0)))
+    );
+  });
 };
 
 const withOneMore = (
@@ -107,15 +144,24 @@ const withOneMore = (
 ];
 
 const HISTORIES: readonly History[] = ENDS.flatMap((ends) =>
-  [true, false].flatMap((known) =>
-    deliveriesOf(ends).flatMap((steps) =>
-      withOneMore(steps, [
-        ...(ends.a === 'merged' ? (['a is reverted'] as const) : []),
-        'the task is dismissed',
-        'the task completes',
-        'a sweep',
-        'a is heard',
-      ]).map((all) => ({ ends, known, steps: all })),
+  (ends.a === 'closed' ? [false, true] : [false]).flatMap((again) =>
+    [true, false].flatMap((known) =>
+      deliveriesOf(ends, again).flatMap((steps) =>
+        // Two pull requests, one of them opened again, already come in every order.
+        (again && ends.b && ends.b !== 'open'
+          ? [steps]
+          : withOneMore(steps, [
+              ...(ends.a === 'merged' || again
+                ? (['a is reverted'] as const)
+                : []),
+              'the task is dismissed',
+              'a person dismisses it',
+              'the task completes',
+              'a sweep',
+              'a is heard',
+            ])
+        ).map((all) => ({ ends, known, again, steps: all })),
+      ),
     ),
   ),
 );
@@ -126,44 +172,64 @@ interface Place {
   readonly state: State;
   // Since when it is being fixed.
   readonly fixedAt: Date | null;
+  // Spotlight dismissed it as every pull request closed: one of them can still merge.
+  readonly closedUnmerged: boolean;
 }
 
-const FILED: Place = { state: 'filed', fixedAt: null };
+const at = (state: State, fixedAt: Date | null = null): Place => ({
+  state,
+  fixedAt,
+  closedUnmerged: false,
+});
+
+const FILED = at('filed');
+
+// The merges there can be, the last first.
+const mergesOf = ({
+  ends,
+  again,
+}: History): readonly { name: PullRequest; mergedAt: Date }[] => [
+  ...(again ? [{ name: 'a' as const, mergedAt: ENDED_AT['a again'] }] : []),
+  ...(['b', 'a'] as const)
+    .filter((each) => ends[each] === 'merged')
+    .map((each) => ({ name: each, mergedAt: ENDED_AT[each] })),
+];
 
 // Where a pattern goes by what is known of each pull request of its task, when it completed with none at `completedAt`.
 const settled = (
+  history: History,
   place: Place,
   known: ReadonlyMap<PullRequest, End>,
   completedAt: Date | null,
 ): Place => {
   const ends = [...known.values()];
 
-  if (place.state !== 'filed' || ends.includes('open')) {
+  if (
+    (place.state !== 'filed' && !place.closedUnmerged) ||
+    ends.includes('open')
+  ) {
     return place;
   }
 
   if (ends.length === 0) {
-    return completedAt === null
-      ? place
-      : { state: 'fixing', fixedAt: completedAt };
+    return completedAt === null ? place : at('fixing', completedAt);
   }
 
-  const last = (['b', 'a'] as const).find(
-    (each) => known.get(each) === 'merged',
+  const last = mergesOf(history).find(
+    (each) => known.get(each.name) === 'merged',
   );
 
   return last
-    ? { state: 'fixing', fixedAt: ENDED_AT[last] }
-    : { state: 'dismissed', fixedAt: null };
+    ? at('fixing', last.mergedAt)
+    : { ...at('dismissed'), closedUnmerged: true };
 };
 
 // The station runs every hour, on the config of the last merge before the run. Newest first, as asked.
-const configChecksOf = (ends: Ends): StationConfigChecks => {
-  const promptAt = (at: Date): string =>
-    (['b', 'a'] as const).find(
-      (each) =>
-        ends[each] === 'merged' && ENDED_AT[each].getTime() <= at.getTime(),
-    ) ?? 'as found';
+const configChecksOf = (history: History): StationConfigChecks => {
+  const promptAt = (beganAt: Date): string =>
+    mergesOf(history).find(
+      (each) => each.mergedAt.getTime() <= beganAt.getTime(),
+    )?.name ?? 'as found';
 
   return new StationConfigChecks(
     partial<LinesPort>({
@@ -179,10 +245,10 @@ const configChecksOf = (ends: Ends): StationConfigChecks => {
     },
     partial<StationRunsPort>({
       between: async (_place, { after, until, count }) =>
-        Array.from({ length: count }, (_, at) => ({
-          runId: RunId.of(`run_${at}`),
-          taskId: TaskId.of(`task_${at}`),
-          beganAt: new Date(until.getTime() - (at + 0.5) * HOUR_MS),
+        Array.from({ length: count }, (_, back) => ({
+          runId: RunId.of(`run_${back}`),
+          taskId: TaskId.of(`task_${back}`),
+          beganAt: new Date(until.getTime() - (back + 0.5) * HOUR_MS),
         }))
           .filter((each) => each.beganAt.getTime() > after.getTime())
           .map((each) => ({
@@ -205,15 +271,19 @@ const configChecksOf = (ends: Ends): StationConfigChecks => {
   );
 };
 
+const freedBy = (pattern: Pattern): number =>
+  pattern.pullEvents().filter((each) => each.kind === 'pattern.slot-freed')
+    .length;
+
 oracleProperty({
   id: 'maintenance-filed-fixes',
   law: {
     statement:
-      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
+      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, none dismissed so of which one merged, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
     authority:
-      "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
+      "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'is fixed after all when a pull request of its task merges once all had closed', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
     limits:
-      'One task and at most two pull requests, none opened again: a pattern dismissed when its last pull request closed stays dismissed if that one is opened again and merged. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files.',
+      'One task and at most two pull requests, only one opened again, once. The pattern does not come back while it is dismissed. A revert heard before the late merge it undoes leaves the pattern dismissed. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.closed',
@@ -225,14 +295,17 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.missedEndOf',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.merged',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixReverted',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedUnmerged',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedTaskLeft',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.taskCompleted',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.abandoned',
   ],
   histories: HISTORIES,
-  label: ({ ends, known, steps }) =>
-    `a ${ends.a}${ends.b ? `, b ${ends.b}` : ''}${known ? '' : ', unknown to the task at first'}: ${steps.join('; ')}`,
+  label: ({ ends, known, again, steps }) =>
+    `a ${ends.a}${again ? ' and merged after all' : ''}${ends.b ? `, b ${ends.b}` : ''}${known ? '' : ', unknown to the task at first'}: ${steps.join('; ')}`,
   resolve: (history: History) => history,
-  model: ({ ends, known, steps }) => {
+  model: (history) => {
+    const { ends, known, steps } = history;
     // What the task says of each pull request it has.
     const task = new Map<PullRequest, End>();
     let place = FILED;
@@ -256,8 +329,20 @@ oracleProperty({
 
         if (task.has(heard)) {
           place = settled(
+            history,
             place,
             new Map(task).set(heard, ends[heard] ?? 'open'),
+            completedAt,
+          );
+        }
+      } else if (isAgain(step)) {
+        task.set('a', AGAIN[step]);
+      } else if (step === 'a is heard merged after all') {
+        if (task.has('a')) {
+          place = settled(
+            history,
+            place,
+            new Map(task).set('a', 'merged'),
             completedAt,
           );
         }
@@ -266,25 +351,26 @@ oracleProperty({
           task.has('a') &&
           (place.state === 'filed' || place.state === 'fixing')
         ) {
-          place = { state: 'surfaced', fixedAt: null };
+          place = at('surfaced');
+        } else if (task.has('a') && place.closedUnmerged) {
+          place = at('dismissed');
         }
       } else if (step === 'the task is dismissed') {
-        place =
-          place.state === 'filed'
-            ? { state: 'dismissed', fixedAt: null }
-            : place;
+        place = place.state === 'filed' ? at('dismissed') : place;
+      } else if (step === 'a person dismisses it') {
+        place = place.state === 'filed' ? at('dismissed') : place;
       } else if (step === 'the task completes') {
         completedAt = now;
 
         if (task.size === 0) {
-          place = settled(place, task, completedAt);
+          place = settled(history, place, task, completedAt);
         }
       } else {
-        place = settled(place, task, completedAt);
+        place = settled(history, place, task, completedAt);
       }
     }
 
-    place = settled(place, task, completedAt);
+    place = settled(history, place, task, completedAt);
 
     return {
       state: place.state,
@@ -293,7 +379,8 @@ oracleProperty({
       freed: place.state === 'filed' ? 0 : 1,
     };
   },
-  driver: noting(async ({ ends, known, steps }, observe) => {
+  driver: noting(async (history, observe) => {
+    const { ends, known, steps } = history;
     let now = HEARD_FROM;
     let pattern: Pattern = aFiledPattern('pattern_1', FILED_AT);
     let freed = 0;
@@ -323,15 +410,17 @@ oracleProperty({
         filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
         fixedIn: async (taskId) => filedTo(taskId)[0] ?? null,
         allFixedIn: async (taskId) => filedTo(taskId),
+        allClosedIn: async (taskId) =>
+          pattern.closedTask?.equals(taskId) ? [pattern] : [],
+        closedInTasks: async () =>
+          pattern.closedTask === null ? [] : [pattern],
         followingSearches: async () => [],
         resolvedBySearch: async () => [],
         afterEndedSearches: async () => [],
         awaitingChangeVerdict: async () => [],
         save: async (saved) => {
           pattern = saved;
-          freed += saved
-            .pullEvents()
-            .filter((each) => each.kind === 'pattern.slot-freed').length;
+          freed += freedBy(saved);
         },
       }),
       partial<CorrectionRepository>({ ofTask: async () => [] }),
@@ -358,13 +447,19 @@ oracleProperty({
         mergedPullRequests: async () =>
           [...task].flatMap(([name, end]) =>
             end === 'merged'
-              ? [{ taskId: TASK, url: URLS[name], mergedAt: ENDED_AT[name] }]
+              ? mergesOf(history)
+                  .filter((each) => each.name === name)
+                  .map(({ mergedAt }) => ({
+                    taskId: TASK,
+                    url: URLS[name],
+                    mergedAt,
+                  }))
               : [],
           ),
         handBackAwaited: async () => null,
       }),
       partial({}),
-      configChecksOf(ends),
+      configChecksOf(history),
       partial<LinesPort>({ all: async () => [] }),
       partial({}),
       partial({}),
@@ -380,13 +475,13 @@ oracleProperty({
     );
 
     // The first sweep after the last word is what the law is about; the second checks the config of the fix, once the station had its time to take it.
-    for (const [at, step] of [
+    for (const [nth, step] of [
       ...steps,
       'a sweep' as const,
       'a sweep' as const,
     ].entries()) {
       now = new Date(
-        now.getTime() + (at > steps.length ? TAKEN_WITHIN_MS : HOUR_MS),
+        now.getTime() + (nth > steps.length ? TAKEN_WITHIN_MS : HOUR_MS),
       );
 
       if (isKept(step)) {
@@ -398,6 +493,20 @@ oracleProperty({
           merged: ends[HEARD[step]] === 'merged',
           recordedAt: ENDED_AT[HEARD[step]],
         });
+      } else if (isAgain(step)) {
+        task.set('a', AGAIN[step]);
+      } else if (step === 'a is heard merged after all') {
+        await following.closed({
+          workspaceId: WORKSPACE,
+          pullRequest: URLS.a,
+          merged: true,
+          recordedAt: ENDED_AT['a again'],
+        });
+      } else if (step === 'a person dismisses it') {
+        if (pattern.state === 'filed') {
+          pattern = pattern.dismissed(UserId.of('user_1'), now);
+          freed += freedBy(pattern);
+        }
       } else if (step === 'a is reverted') {
         await following.reverted({
           workspaceId: WORKSPACE,
