@@ -562,6 +562,7 @@ export class InMemoryReplays {
       this.proposalRepository,
       this.proposalSpendRepository,
       this.replaySpendRepository,
+      this.budgetRepository,
     );
   }
 

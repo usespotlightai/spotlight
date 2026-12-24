@@ -165,7 +165,6 @@ const tests = () => {
         suppliers.dispatch,
         calibrationsFor(memory, suppliers),
         memory.months(),
-        memory.budgetRepository,
         { sha256: (text: string) => text },
         IDS,
         clock,
