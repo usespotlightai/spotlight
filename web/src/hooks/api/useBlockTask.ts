@@ -1,40 +1,20 @@
-import {
-  useMutation,
-  useQueryClient,
-  type UseMutationResult,
-} from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
 
-import { taskKeys } from '@/hooks/api/useTasks';
-import {
-  blockTask,
-  type LinkedTaskResponseDto,
-  type TaskResponseDto,
-} from '@/lib/api';
+import { useTaskWrite } from '@/hooks/api/useTaskWrite';
+import type { LinkedTaskResponseDto } from '@/lib/api';
+import type { WriteResult } from '@/lib/write-queue';
 
 type BlockTaskInput = {
   teamId: string;
   taskId: string;
   blockedBy: readonly LinkedTaskResponseDto[];
+  was: readonly string[];
 };
 
 export function useBlockTask(): UseMutationResult<
-  TaskResponseDto,
+  WriteResult,
   Error,
   BlockTaskInput
 > {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ teamId, taskId, blockedBy }: BlockTaskInput) => {
-      const { data } = await blockTask({
-        path: { teamId, taskId },
-        body: { blockedBy: blockedBy.map((each) => each.id) },
-        throwOnError: true,
-      });
-      return data;
-    },
-
-    onSettled: (_blocked, _error, { teamId }) =>
-      queryClient.invalidateQueries({ queryKey: taskKeys.forTeam(teamId) }),
-  });
+  return useTaskWrite((input: BlockTaskInput) => ({ kind: 'block', ...input }));
 }

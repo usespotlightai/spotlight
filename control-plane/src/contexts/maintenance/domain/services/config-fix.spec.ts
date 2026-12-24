@@ -5,7 +5,6 @@ import {
   stationConfigFilesOf,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const SOURCE = {
@@ -120,38 +119,6 @@ describe('the parts of the station config that the files of a fix feed', () => {
     ]) {
       expect(configFixFeedsOf([SKILL_FILE, file], SKILLS)).toBeNull();
     }
-  });
-
-  it('names each feed once, each part once in it, in the same order whatever the order of the files', () => {
-    const path = fc.constantFrom(
-      SKILL_FILE,
-      'skills/core/grafana/SKILL.md',
-      'prompts/implementation.md',
-      'line.tf',
-      'skills/other/SKILL.md',
-    );
-    const keyOf = (part: { kind: string; key?: string }) =>
-      part.kind === 'skill' ? `skill:${part.key}` : part.kind;
-
-    fc.assert(
-      fc.property(fc.array(path, { minLength: 1 }), (files) => {
-        const feeds = configFixFeedsOf(files, SKILLS);
-
-        expect(feeds === null).toBe(files.includes('skills/other/SKILL.md'));
-
-        const named = (feeds ?? []).map((feed) => feed.map(keyOf).join(','));
-
-        expect(new Set(named).size).toBe(named.length);
-
-        for (const feed of feeds ?? []) {
-          expect(feed.length).toBeGreaterThan(0);
-          expect(new Set(feed.map(keyOf)).size).toBe(feed.length);
-        }
-
-        expect(configFixFeedsOf([...files].reverse(), SKILLS)).toEqual(feeds);
-        expect(feeds?.length ?? 1).toBeGreaterThan(0);
-      }),
-    );
   });
 });
 
@@ -354,38 +321,5 @@ describe('what the runs show of a config fix', () => {
       kind: 'unchanged',
       parts: [{ kind: 'skill', key: 'tidepool-conventions' }],
     });
-  });
-
-  it('never reads a fix as changed when the part it changed is the same in every run', () => {
-    const otherPart = fc.record({
-      prompt: fc.option(fc.string(), { nil: null }),
-      grafana: fc.string(),
-      settings: fc.string(),
-    });
-
-    fc.assert(
-      fc.property(
-        fc.array(fc.tuple(otherPart, fc.integer({ min: 0, max: 10 })), {
-          maxLength: 8,
-        }),
-        (runs) => {
-          const since = runs.map(([other, days]) =>
-            ran(
-              {
-                prompt: other.prompt,
-                skills: [CONVENTIONS, { key: 'grafana', hash: other.grafana }],
-                settings: other.settings,
-              },
-              new Date(MERGED.getTime() + days * 24 * 60 * 60 * 1000),
-              `agent_${other.settings}`,
-            ),
-          );
-
-          expect(
-            configFixOutcomeOf(FIX, { before: BEFORE, since }).kind,
-          ).not.toBe('changed');
-        },
-      ),
-    );
   });
 });

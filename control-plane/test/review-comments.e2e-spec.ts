@@ -95,6 +95,41 @@ describe('storing review comments', () => {
     );
   });
 
+  it('keeps when GitHub last changed a comment, and what it answers until that is known', async () => {
+    const received = (id: string, githubId: number) =>
+      ReviewComment.receive({
+        id: ReviewCommentId.of(id),
+        workspaceId: WorkspaceId.of('ws_1'),
+        taskId: TASK,
+        anchor: ReviewAnchor.onFile('src/f.ts'),
+        body: 'Why this?',
+        author: ReviewAuthor.onGitHub('octocat'),
+        inReplyTo: null,
+        answersOnGitHub: githubId === 401 ? 400 : null,
+        github: {
+          id: githubId,
+          url: `https://github.com/o/r/pull/1#r${githubId}`,
+        },
+        at: NOW,
+        changedOnGitHubAt: NOW,
+      });
+    const answered = received('answered', 400);
+    const early = received('early', 401);
+
+    await comments.add(early);
+    await comments.add(answered);
+    const stored = present(await comments.find(early.id));
+
+    expect(stored.changedOnGitHubAt).toEqual(NOW);
+    expect(stored.answersOnGitHub).toBe(400);
+
+    await comments.save(stored.threadedUnder(answered));
+    const threaded = await comments.find(early.id);
+
+    expect(threaded?.answersOnGitHub).toBeNull();
+    expect(threaded?.replyTo?.value).toBe('answered');
+  });
+
   it('rejects a comment on a line that names no side', async () => {
     await expect(
       database.db.execute(

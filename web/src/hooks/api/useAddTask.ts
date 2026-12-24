@@ -1,44 +1,46 @@
-import {
-  useMutation,
-  useQueryClient,
-  type UseMutationResult,
-} from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
 
-import { taskKeys } from '@/hooks/api/useTasks';
-import { addTask, type TaskResponseDto } from '@/lib/api';
-import { refreshAfterWrite } from '@/lib/live-writes';
+import { useTaskWrite } from '@/hooks/api/useTaskWrite';
+import { useMe } from '@/hooks/useMe';
+import type { LineResponseDto } from '@/lib/api';
 import type { NewTask } from '@/lib/task';
+import { draftedTask } from '@/lib/task-writes';
+import type { WriteResult } from '@/lib/write-queue';
 
 type AddTaskInput = {
   teamId: string;
-  lineId: string;
+  line: LineResponseDto;
   stationId: string;
   task: NewTask;
 };
 
 export function useAddTask(): UseMutationResult<
-  TaskResponseDto,
+  WriteResult,
   Error,
   AddTaskInput
 > {
-  const queryClient = useQueryClient();
+  const me = useMe();
 
-  return useMutation({
-    meta: { quiet: true },
-    mutationFn: async ({ teamId, lineId, stationId, task }: AddTaskInput) => {
-      const { data, response } = await addTask({
-        path: { teamId, lineId, stationId },
-        body: {
-          title: task.title,
-          description: task.description || null,
-          attachments: task.attachments,
-        },
-        throwOnError: true,
-      });
-      await refreshAfterWrite(queryClient, response, [
-        taskKeys.forTeam(teamId),
-      ]);
-      return data;
+  return useTaskWrite(
+    ({ teamId, line, stationId, task }: AddTaskInput) => {
+      const id = crypto.randomUUID();
+
+      return {
+        kind: 'add',
+        teamId,
+        taskId: id,
+        lineId: line.id,
+        task: draftedTask({
+          id,
+          line,
+          stationId,
+          task,
+          by: me,
+          now: new Date(),
+        }),
+        attachments: task.attachments,
+      };
     },
-  });
+    { meta: { quiet: true } },
+  );
 }

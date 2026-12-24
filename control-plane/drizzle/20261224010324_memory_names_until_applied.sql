@@ -1,8 +1,0 @@
-ALTER TABLE "memory_proposal" ADD COLUMN "written_folder" text;--> statement-breakpoint
-ALTER TABLE "memory_proposal" ADD COLUMN "applied" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-CREATE INDEX "memory_proposal_written_set_idx" ON "memory_proposal" USING btree ("written_set_id") WHERE "memory_proposal"."state" in ('opened', 'merged') and not "memory_proposal"."applied";--> statement-breakpoint
-CREATE INDEX "memory_proposal_written_folder_idx" ON "memory_proposal" USING btree (lower("pull_request_repository"),"written_folder") WHERE "memory_proposal"."state" in ('opened', 'merged') and not "memory_proposal"."applied";--> statement-breakpoint
-CREATE INDEX "memory_set_source_idx" ON "memory_set" USING btree ("workspace_id",lower("source_repository"),"source_path");--> statement-breakpoint
-ALTER TABLE "memory_proposal" ADD CONSTRAINT "memory_proposal_applied_only_merged" CHECK (not "memory_proposal"."applied" or "memory_proposal"."state" = 'merged');--> statement-breakpoint
-UPDATE "memory_proposal" SET "written_folder" = "memory_set"."source_path" FROM "memory_set" WHERE "memory_set"."id" = "memory_proposal"."written_set_id" AND lower("memory_set"."source_repository") = lower("memory_proposal"."pull_request_repository");--> statement-breakpoint
-UPDATE "memory_proposal" SET "applied" = true WHERE "state" = 'merged' AND ("forgets" IS NOT NULL OR EXISTS (SELECT 1 FROM "memory_revision" WHERE "memory_revision"."set_id" = "memory_proposal"."written_set_id" AND "memory_revision"."name" = "memory_proposal"."written_name" AND "memory_revision"."stood_from" >= "memory_proposal"."accepted_at"));

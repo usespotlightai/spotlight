@@ -807,6 +807,7 @@ export const replaysSubscribers = (
         hostId: event.gitHubId,
         merged: event.merged,
         at: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
   ),
   subscribing<PullRequestReopenedIntegrationEvent>(
@@ -819,6 +820,7 @@ export const replaysSubscribers = (
         pullRequest: PullRequestUrl.of(event.pullRequest),
         hostId: event.gitHubId,
         at: nonEmpty(event.reopenedAt) ? new Date(event.reopenedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
     { callsOut: true },
   ),

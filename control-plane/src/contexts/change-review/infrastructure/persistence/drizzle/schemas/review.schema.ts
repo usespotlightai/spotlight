@@ -69,6 +69,8 @@ export const reviewComment = pgTable(
     pendingOwnEdits: jsonb('pending_own_edits').$type<string[]>().notNull(),
     createdAt: timestamptz('created_at').notNull(),
     editedAt: timestamptz('edited_at'),
+    changedOnGitHubAt: timestamptz('changed_on_github_at'),
+    answersOnGitHub: bigint('answers_on_github', { mode: 'number' }),
     failureCode: deliveryFailureCode('failure_code'),
     failureDetail: text('failure_detail'),
     version: integer('version').notNull(),

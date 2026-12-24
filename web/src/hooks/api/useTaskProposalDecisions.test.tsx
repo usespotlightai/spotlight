@@ -3,12 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { useAcceptTaskProposal } from '@/hooks/api/useAcceptTaskProposal';
 import { useDismissTaskProposal } from '@/hooks/api/useDismissTaskProposal';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { useRestoreTaskProposal } from '@/hooks/api/useRestoreTaskProposal';
 import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
-import { taskKeys } from '@/hooks/api/useTasks';
 import type { Proposal } from '@/lib/chat';
 import type { TaskProposal } from '@/lib/task-proposal';
 

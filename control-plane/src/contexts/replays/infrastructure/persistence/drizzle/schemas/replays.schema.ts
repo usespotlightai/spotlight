@@ -1087,6 +1087,8 @@ export const configPullRequest = pgTable(
     basedOn: text('based_on'),
     proposing: text('proposing'),
     checkedAt: timestamptz('checked_at'),
+    // When it last closed, merged or reopened on the code host.
+    stateAt: timestamptz('state_at'),
     closedBecause: configPullRequestCloseReason('closed_because'),
     // For one Spotlight closes as stale: the fields it writes that the live config moved on from.
     movedFields: jsonb('moved_fields').$type<readonly string[]>(),

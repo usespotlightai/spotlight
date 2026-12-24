@@ -51,6 +51,7 @@ const reading = (found: TaskRunSummary[]) => {
   const runs = {
     listForTask,
     listForTeam: vi.fn(),
+    listForTeamTasks: vi.fn(),
     findForTeam: vi.fn(),
     notesFor: vi.fn(),
     taskNotesBetween: vi.fn(),

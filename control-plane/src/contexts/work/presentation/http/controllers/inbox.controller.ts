@@ -44,10 +44,12 @@ import { ResolveInboxRequestCommand } from '@work/application/commands/resolve-i
 import { ResolveNoticeCommand } from '@work/application/commands/resolve-notice.command';
 import type {
   InboxEntryDto,
+  OpenInboxEntryDto,
   InboxItemDto,
   InboxItemViewDto,
   InboxNoticeDto,
 } from '@work/application/dto/inbox.dto';
+import type { ListChangesDto } from '@work/application/dto/list-changes.dto';
 import type {
   JournalledRunDto,
   RunJournalDto,
@@ -59,6 +61,7 @@ import {
   ReadInboxItemQuery,
   ReadInboxNoticeQuery,
 } from '@work/application/queries/list-inbox.query';
+import { ReadInboxChangesQuery } from '@work/application/queries/read-inbox-changes.query';
 import {
   ListTaskJournalRunsQuery,
   ReadTaskJournalQuery,
@@ -66,6 +69,7 @@ import {
 import { AnswerInboxItemRequestDto } from '@work/presentation/http/dto/inbox.request.dto';
 import {
   INBOX_PAGE_SCHEMA,
+  InboxChangesResponseDto,
   InboxChatResponseDto,
   InboxCurrentStationResponseDto,
   type InboxEntryResponseDto,
@@ -78,14 +82,21 @@ import {
   InboxPartResponseDto,
   InboxRunResponseDto,
   InboxStationResponseDto,
+  OpenInboxEntryResponseDto,
 } from '@work/presentation/http/dto/inbox.response.dto';
 import {
   JournalledRunResponseDto,
   RunJournalResponseDto,
 } from '@work/presentation/http/dto/run-journal.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import {
+  listChangesOf,
+  SINCE_QUERY,
+} from '@work/presentation/http/list-changes';
+import { afterInput } from '@work/presentation/http/mappers/after-input';
 import { askInput } from '@work/presentation/http/mappers/ask-input';
 import { AttachmentHttpMapper } from '@work/presentation/http/mappers/attachment.http.mapper';
+import { clientIdInput } from '@work/presentation/http/mappers/client-id-input';
 import { draftGenerationInput } from '@work/presentation/http/mappers/draft-generation-input';
 import { editsInput } from '@work/presentation/http/mappers/edits-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
@@ -215,6 +226,37 @@ export class InboxController {
     return mapPage(waiting, entryResponse);
   }
 
+  @Get('changes')
+  @ApiOperation({
+    operationId: 'readInboxChanges',
+    summary:
+      'The open inbox entries that changed since a position, or every open entry',
+  })
+  @ApiParam({ name: 'slug', example: 'acme' })
+  @ApiQuery(SINCE_QUERY)
+  @ApiOkResponse({ type: InboxChangesResponseDto })
+  @ApiNotFoundResponse({ description: 'No such workspace for this caller' })
+  async inboxChanges(
+    @Param('slug') slug: string,
+    @Query('since') since: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ListChangesDto<OpenInboxEntryResponseDto>> {
+    const changes = await this.queryBus.execute<
+      ReadInboxChangesQuery,
+      ListChangesDto<OpenInboxEntryDto> | null
+    >(new ReadInboxChangesQuery(slug, user.id, since ?? null));
+
+    if (!changes) {
+      throw new NotFoundException();
+    }
+
+    return listChangesOf(
+      changes,
+      ({ subject, at, entry }) =>
+        new OpenInboxEntryResponseDto(subject, at, entryResponse(entry)),
+    );
+  }
+
   @Get(':itemId')
   @ApiOperation({
     operationId: 'readInboxItem',
@@ -286,7 +328,7 @@ export class InboxController {
   @ApiNotFoundResponse({ description: 'No such conversation for this caller' })
   @ApiConflictResponse({
     description:
-      'Another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with',
+      'Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with',
   })
   @ApiForbiddenResponse({
     description:
@@ -316,6 +358,8 @@ export class InboxController {
         idsInput(body.coAuthors),
         draftGenerationInput(body.draftGeneration),
         askInput(body.ask),
+        clientIdInput(body.id),
+        afterInput(body.after),
       ),
     );
   }

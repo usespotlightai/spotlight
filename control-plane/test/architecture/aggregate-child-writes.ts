@@ -128,6 +128,10 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     why: 'platform log of numbered live changes, replayed on reconnect and trimmed after a day',
     writers: ['platform/live/drizzle-live-notice-log.ts'],
   },
+  live_pending_notice: {
+    why: 'platform list of live changes that are not numbered yet, written with the change itself so a crash cannot lose them',
+    writers: ['platform/live/drizzle-live-notice-log.ts'],
+  },
   memory_revision: {
     why: 'Memory ledger of every revision of the memory files of a memory set, kept past the set so a run reads what stood as of its time; written beside the set',
     writers: [
