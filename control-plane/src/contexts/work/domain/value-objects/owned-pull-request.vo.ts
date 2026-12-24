@@ -45,9 +45,13 @@ export class OwnedPullRequest {
     return this.closedAt !== null || this.closeRouted;
   }
 
-  // A task can hear of closes, merges and reopens late or twice. Only one later than the last it knows of says something new.
+  // A task can hear of closes, merges and reopens late or twice. Only one later than the last it knows of says something new. A merge is always the last.
   reopened(stateAt: Date | null): OwnedPullRequest {
-    if (!this.isNews(stateAt) || (stateAt === null && !this.settled)) {
+    if (
+      this.merged ||
+      !this.isNews(stateAt) ||
+      (stateAt === null && !this.settled)
+    ) {
       return this;
     }
 
@@ -60,9 +64,15 @@ export class OwnedPullRequest {
   }
 
   closed(at: Date, merged: boolean, stateAt: Date = at): OwnedPullRequest {
-    return this.isNews(stateAt)
-      ? this.with({ closedAt: at, merged, stateAt })
-      : this;
+    if (this.merged || (!merged && !this.isNews(stateAt))) {
+      return this;
+    }
+
+    return this.with({
+      closedAt: at,
+      merged,
+      stateAt: this.isNews(stateAt) ? stateAt : this.stateAt,
+    });
   }
 
   routedClose(): OwnedPullRequest {

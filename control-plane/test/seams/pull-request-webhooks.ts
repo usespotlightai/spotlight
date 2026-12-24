@@ -186,7 +186,8 @@ export class SpotlightInMemory {
     this.task = OwnedPullRequest.of(
       PullRequestUrl.of(URL_7),
       new Date(START),
-      closedBefore ? new Date(START) : null,
+      // Long before the reopen.
+      closedBefore ? new Date(new Date(START).getTime() - 86_400_000) : null,
     );
 
     this.sync = syncOver(this.pullRequests, now);

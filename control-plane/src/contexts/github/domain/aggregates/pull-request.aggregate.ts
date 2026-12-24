@@ -278,7 +278,7 @@ export class PullRequest extends EventRecorder {
             ? { kind: snapshot.state }
             : { kind: snapshot.state, closedAt },
         updatedAt,
-        stateAt: null,
+        stateAt: closedAt,
         reverts: revertTargetOf(snapshot),
         revertReason: revertReasonOf(snapshot),
         reviews: [],
@@ -1103,10 +1103,7 @@ export class PullRequest extends EventRecorder {
               merge.outcome === 'merged' ? merge.merge : null,
               closedAt,
               this.nextStateAt(
-                laterOf(
-                  laterOf(this.props.updatedAt, snapshot.updatedAt),
-                  closedAt,
-                ),
+                closedAt ?? laterOf(this.props.updatedAt, snapshot.updatedAt),
               ),
               true,
             ),
@@ -1115,7 +1112,9 @@ export class PullRequest extends EventRecorder {
 
   // The time of its next close, merge or reopen: GitHub's, moved on where it isn't later than the one before.
   private nextStateAt(at: Date): Date {
-    const last = this.props.stateAt ?? this.closedAt;
+    const { stateAt } = this.props;
+    // A close that an older version recorded left its time alone.
+    const last = stateAt ? laterOf(stateAt, this.closedAt) : this.closedAt;
 
     return last && last.getTime() >= at.getTime()
       ? new Date(last.getTime() + 1)
@@ -1248,7 +1247,7 @@ export class PullRequest extends EventRecorder {
     const state = PULL_REQUEST_LIFECYCLE.next(event, this.state);
     const closedAt = closing.closedAt ?? this.closedAt;
     const updatedAt = laterOf(this.props.updatedAt, closedAt);
-    const stateAt = this.nextStateAt(updatedAt);
+    const stateAt = this.nextStateAt(closedAt ?? updatedAt);
     const updated = this.withEvent({
       ...this.props,
       stage: { kind: state, closedAt },
