@@ -86,5 +86,5 @@ export const searchedBeforeStationsWereKept = (pattern: Pattern): Pattern =>
     searchPullRequest: pattern.searchPullRequest,
     history: pattern.history,
     version: pattern.version,
-    searchStation: null,
+    keptSearchStation: null,
   });

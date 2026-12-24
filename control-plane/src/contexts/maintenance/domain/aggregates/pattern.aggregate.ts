@@ -466,8 +466,8 @@ interface PatternFields {
   readonly merges?: readonly PatternMerge[];
   // The pattern of its link whose station search it went to, when it did not ask for that search itself. Kept after the search ended, so that it follows that search if it looks again.
   readonly searchedWith?: PatternId | null;
-  // The station its search began at, from when that search was asked for: the search runs and ends there, wherever its corrections move meanwhile. Kept after the search ended or its change merged. Null when it never went to one, or went before Spotlight kept it.
-  readonly searchStation?: StationId | null;
+  // The station whose search or outside change it follows. Of a search, the one it was asked for at, kept after the search ended or its change merged, wherever its corrections move meanwhile; once it left that search because its corrections are about another station, that station. Of an outside change, the one that took it. Null when it followed neither, or before Spotlight kept it.
+  readonly keptSearchStation?: StationId | null;
   // Kept while its search waits on an outside change, once that resolved it, and while it waits for the team after the wait ended, so that the same change does not hold it again.
   readonly outsideChange?: PatternOutsideChange | null;
 }
@@ -1414,13 +1414,13 @@ export class Pattern extends EventRecorder {
     return this.stations[0];
   }
 
-  get searchStation(): StationId | null {
-    return this.s.searchStation ?? null;
+  get keptSearchStation(): StationId | null {
+    return this.s.keptSearchStation ?? null;
   }
 
-  // The station of the search it went to, also once that ended or its change merged.
+  // The station whose search or outside change it follows or last followed, else the one that made most of its mistakes.
   get searchedStation(): StationId {
-    return this.searchStation ?? this.mainStation;
+    return this.keptSearchStation ?? this.mainStation;
   }
 
   // The station a search for it runs at now, or else would be asked for at.
@@ -1440,7 +1440,7 @@ export class Pattern extends EventRecorder {
   // It follows a search from before Spotlight kept the station that search began at. An end that does not say what the search compared on may be one of the pattern itself, whose corrections moved to another station: it left that search.
   get missesSearchStation(): boolean {
     return (
-      this.searchStation === null &&
+      this.keptSearchStation === null &&
       (this.awaitsConfigChange ||
         (this.route?.kind === 'search' && this.s.searchFix !== null) ||
         (this.searchEnd !== null && this.searchEnd.comparedOn !== null))
@@ -1449,7 +1449,7 @@ export class Pattern extends EventRecorder {
 
   searchFoundAt(station: StationId): Pattern {
     return this.missesSearchStation
-      ? this.with({ searchStation: station })
+      ? this.with({ keptSearchStation: station })
       : this;
   }
 
@@ -1843,15 +1843,12 @@ export class Pattern extends EventRecorder {
 
     return this.with({
       stage: { ...waiting, searchClaimedAt: now },
-      searchStation: this.mainStation,
+      keptSearchStation: this.mainStation,
     });
   }
 
   // searchedBefore: the station of its search before this claim, which its end and its change still belong to.
-  claimReleased(
-    claimedAt: Date,
-    searchedBefore: StationId | null = null,
-  ): Pattern {
+  claimReleased(claimedAt: Date, searchedBefore: StationId | null): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting) {
@@ -1861,11 +1858,11 @@ export class Pattern extends EventRecorder {
     return this.broughtForwardBy(waiting, claimedAt)
       ? this.with({
           stage: { kind: PATTERN_LIFECYCLE.next('hold', waiting.kind) },
-          searchStation: searchedBefore,
+          keptSearchStation: searchedBefore,
         })
       : this.with({
           stage: { ...waiting, searchClaimedAt: null },
-          searchStation: searchedBefore,
+          keptSearchStation: searchedBefore,
         });
   }
 
@@ -1874,7 +1871,7 @@ export class Pattern extends EventRecorder {
     claimedAt: Date,
     refusal: Pick<PatternSearchRefusal, 'reason' | 'retryAt'>,
     now: Date,
-    searchedBefore: StationId | null = null,
+    searchedBefore: StationId | null,
   ): Pattern {
     const { reason, retryAt } = refusal;
 
@@ -1897,7 +1894,7 @@ export class Pattern extends EventRecorder {
         searchRefusal: { at: now, reason, retryAt },
         searchFailedAt: null,
       },
-      searchStation: searchedBefore,
+      keptSearchStation: searchedBefore,
     });
   }
 
@@ -1905,7 +1902,7 @@ export class Pattern extends EventRecorder {
   searchFailed(
     claimedAt: Date,
     now: Date,
-    searchedBefore: StationId | null = null,
+    searchedBefore: StationId | null,
   ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
@@ -1915,7 +1912,7 @@ export class Pattern extends EventRecorder {
 
     return this.with({
       stage: { ...waiting, searchClaimedAt: null, searchFailedAt: now },
-      searchStation: searchedBefore,
+      keptSearchStation: searchedBefore,
     });
   }
 
@@ -1972,15 +1969,20 @@ export class Pattern extends EventRecorder {
     return filed;
   }
 
+  // Its corrections may have moved to another station since they were linked: the search of the other one does not see them there.
+  canJoinSearchOf(asker: Pattern): boolean {
+    return (
+      !asker.id.equals(this.s.id) &&
+      asker.lineId.equals(this.s.lineId) &&
+      asker.leadsSearch &&
+      asker.searchedStation.equals(this.mainStation) &&
+      (this.filesTo === 'task' || this.filesTo === 'search')
+    );
+  }
+
   // It goes to the station search another pattern of its link asked for, and follows that search by its own rule. A pattern whose cause is in the code goes too, since the search changes the config of its station.
   searchJoined(asker: Pattern, now: Date): Pattern {
-    if (
-      asker.id.equals(this.s.id) ||
-      !asker.lineId.equals(this.s.lineId) ||
-      !asker.leadsSearch ||
-      !asker.searchedStation.equals(this.mainStation) ||
-      (this.filesTo !== 'task' && this.filesTo !== 'search')
-    ) {
+    if (!this.canJoinSearchOf(asker)) {
       throw new InvalidPatternError(
         'goes to the station search of another pattern of its line only at its own station, when that one is about the station config and asked for a search that has not changed the config yet, and this one goes to a task or a search',
       );
@@ -2066,8 +2068,8 @@ export class Pattern extends EventRecorder {
           : this.s.searchFix,
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
       searchedWith: search.with,
-      searchStation:
-        route.kind === 'search' ? search.station : this.searchStation,
+      keptSearchStation:
+        route.kind === 'search' ? search.station : this.keptSearchStation,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
     return filed;
@@ -2161,12 +2163,15 @@ export class Pattern extends EventRecorder {
   }
 
   // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.
-  searchResumed(now: Date): Pattern {
+  // changeMergedAt: when the change it proposed merged, or null while it has not. One that merged by the time the pattern left the search is the change it knew, or one of a search it left, and fixes nothing now.
+  searchResumed(now: Date, changeMergedAt: Date | null): Pattern {
     const { stage, history } = this.s;
 
     if (
       stage.kind !== 'surfaced' ||
       stage.searchEnd?.waitsFor !== 'team' ||
+      (changeMergedAt !== null &&
+        changeMergedAt.getTime() <= stage.searchEnd.at.getTime()) ||
       this.waitingBlock(now) !== null
     ) {
       return this;
@@ -2282,7 +2287,7 @@ export class Pattern extends EventRecorder {
       },
       searchFix: null,
       canaryVerdict: null,
-      searchStation: this.mainStation,
+      keptSearchStation: this.mainStation,
       outsideChange: {
         ...change,
         until: outsideChangeDefersUntil(change.liveSince, now),
@@ -2887,7 +2892,7 @@ export class Pattern extends EventRecorder {
       ? this.searchEnded(
           `Its corrections are about work done at ${stationName(main)}, not at ${stationName(searched)}, where it was searched.`,
           now,
-        ).with({ ...moved, searchStation: main })
+        ).with({ ...moved, keptSearchStation: main, searchedWith: null })
       : this.with(moved);
   }
 

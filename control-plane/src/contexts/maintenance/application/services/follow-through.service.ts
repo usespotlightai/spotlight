@@ -514,12 +514,17 @@ export class FollowThrough implements PendingJobsPort {
 
     switch (progress.state) {
       case 'waiting':
-        return pattern.searchResumed(this.clock.now());
+        return pattern.searchResumed(this.clock.now(), null);
       case 'proposed':
         return progress.pullRequest.state === 'closed'
           ? pattern
           : this.pullRequestFollowed(
-              pattern.searchResumed(this.clock.now()),
+              pattern.searchResumed(
+                this.clock.now(),
+                progress.pullRequest.state === 'merged'
+                  ? progress.pullRequest.mergedAt
+                  : null,
+              ),
               progress.pullRequest,
             );
       // Only the search whose end the pattern keeps: an end of its own, such as a station move, gives none.

@@ -1812,7 +1812,7 @@ describe('following maintenance through', () => {
 
           expect(fixed.fixingSince).toEqual(MERGED_AT);
           expect(fixed.mainStation).toEqual(REVIEW);
-          expect(fixed.searchStation).toEqual(BUILD);
+          expect(fixed.keptSearchStation).toEqual(BUILD);
 
           const judged = following({
             patterns: [fixed],
@@ -1837,6 +1837,19 @@ describe('following maintenance through', () => {
         await service.processDue();
 
         expect(itemAt(saved, 0)?.state).toBe('fixing');
+      });
+
+      it('stays back with the team when all that search has is a change that merged before the pattern left it', async () => {
+        const left = kept().searchEnded('It is about another station', LATER);
+        const { service, saved } = following({
+          patterns: [left],
+          progress: knownAt(BUILD, merged()),
+          now: LATER,
+        });
+
+        await service.processDue();
+
+        expect(saved).toEqual([]);
       });
 
       it('stays as it is when no station of the pattern knows it', async () => {
