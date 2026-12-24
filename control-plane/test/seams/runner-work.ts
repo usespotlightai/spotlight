@@ -3,7 +3,7 @@
 //
 //   claimed at 0, 599 seconds later  // → still held
 //   claimed at 0, 600 seconds later  // → free again
-export const MINUTE = 60;
+const MINUTE = 60;
 
 const LEASE = 10 * MINUTE;
 const LONGEST_LEASE = 65 * MINUTE;
@@ -12,7 +12,7 @@ const LONGEST_WAIT = 60 * MINUTE;
 const MOST_ATTEMPTS = 3;
 const MOST_PROVISIONS = 5;
 
-export const RUNNERS = ['a', 'b'] as const;
+const RUNNERS = ['a', 'b'] as const;
 
 export type Runner = (typeof RUNNERS)[number];
 
