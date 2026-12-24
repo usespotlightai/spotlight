@@ -2279,7 +2279,7 @@ describe('Task, what it is doing', () => {
         it('takes the old one back once a person reopens it beside the new one', () => {
           const both = closed(false)
             .recordPullRequest(RUN, next, NOW, LINE)
-            .pullRequestReopened(url);
+            .pullRequestReopened(url, null);
 
           expect(both.openPullRequests).toEqual([url, next]);
           expect(both.pullRequestStep(widgets)).toEqual({
@@ -2464,8 +2464,12 @@ describe('Task, what it is doing', () => {
           .pullRequestClosed(url, NOW, NOTHING_HELD)
           .pullRequestClosed(docs, NOW, NOTHING_HELD);
 
-        expect(task.pullRequestReopened(docs).openPullRequests).toEqual([docs]);
-        expect(task.pullRequestReopened(url).openPullRequests).toEqual([url]);
+        expect(task.pullRequestReopened(docs, null).openPullRequests).toEqual([
+          docs,
+        ]);
+        expect(task.pullRequestReopened(url, null).openPullRequests).toEqual([
+          url,
+        ]);
       });
 
       it('closes a pull request named in another letter case', () => {

@@ -545,6 +545,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
         kind: 'port',
         at: 'contexts/github/application/ports/pull-request.port.ts',
       },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-closed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-reopened.integration-event.ts`,
+      },
     ],
     consumers: 'downstream',
     names: [],

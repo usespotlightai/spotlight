@@ -130,6 +130,29 @@ const payloadOf = (each: Happened, defect: Defect | null): object => {
   };
 };
 
+export type Announcement = PullRequestClosed | PullRequestReopened;
+
+// What a task makes of one of them.
+const taking = (
+  task: OwnedPullRequest,
+  event: Announcement,
+): OwnedPullRequest =>
+  event instanceof PullRequestClosed
+    ? task.closed(event.closedAt ?? NOW, event.merge !== null, event.stateAt)
+    : task.reopened(event.stateAt);
+
+const stateOf = (task: OwnedPullRequest): State =>
+  task.open ? 'open' : task.merged ? 'merged' : 'closed';
+
+// How a task that heard them in that order says its pull request stands.
+export const heardAs = (announced: readonly Announcement[]): State =>
+  stateOf(
+    announced.reduce(
+      taking,
+      OwnedPullRequest.of(PullRequestUrl.of(URL_7), new Date(START)),
+    ),
+  );
+
 interface AnnouncedClose {
   // The webhook being processed when it was announced.
   readonly during: Kind;
@@ -139,6 +162,8 @@ interface AnnouncedClose {
 export class SpotlightInMemory {
   readonly errors: string[] = [];
   readonly closes: AnnouncedClose[] = [];
+  // Each close, merge and reopening it told the other contexts of.
+  readonly announced: Announcement[] = [];
   told: State;
   private readonly pullRequests = new PullRequestsInMemory((event) => {
     this.heard(event);
@@ -161,7 +186,8 @@ export class SpotlightInMemory {
     this.task = OwnedPullRequest.of(
       PullRequestUrl.of(URL_7),
       new Date(START),
-      closedBefore ? new Date(START) : null,
+      // Long before the reopen.
+      closedBefore ? new Date(new Date(START).getTime() - 86_400_000) : null,
     );
 
     this.sync = syncOver(this.pullRequests, now);
@@ -224,7 +250,7 @@ export class SpotlightInMemory {
   }
 
   get taskState(): State {
-    return this.task.open ? 'open' : this.task.merged ? 'merged' : 'closed';
+    return stateOf(this.task);
   }
 
   get head(): string | null {
@@ -272,13 +298,15 @@ export class SpotlightInMemory {
   private heard(event: DomainEvent): void {
     if (event instanceof PullRequestClosed) {
       this.told = event.merge ? 'merged' : 'closed';
-      this.task = this.task.closed(event.closedAt ?? NOW, event.merge !== null);
+      this.task = taking(this.task, event);
+      this.announced.push(event);
       this.closes.push({ during: this.during, reconciled: event.reconciled });
     }
 
     if (event instanceof PullRequestReopened) {
       this.told = 'open';
-      this.task = this.task.reopened();
+      this.task = taking(this.task, event);
+      this.announced.push(event);
     }
   }
 }

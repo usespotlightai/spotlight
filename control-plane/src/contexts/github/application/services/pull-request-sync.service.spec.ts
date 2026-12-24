@@ -176,6 +176,7 @@ class PullRequestsInMemory implements PullRequestRepository {
         draftPeriods: pullRequest.draftPeriods,
         stage: pullRequest.stage,
         updatedAt: pullRequest.updatedAt,
+        stateAt: pullRequest.stateAt,
         reverts: pullRequest.reverts,
         revertReason: pullRequest.revertReason,
         reviews: pullRequest.reviews,

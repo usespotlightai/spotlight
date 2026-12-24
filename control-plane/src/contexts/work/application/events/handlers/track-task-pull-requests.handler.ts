@@ -51,6 +51,7 @@ export class TrackTaskPullRequests {
     pullRequest: PullRequestUrl,
     at: Date | null,
     merged: boolean,
+    stateAt: Date | null,
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const task = await this.tasks.owningPullRequest(workspaceId, pullRequest);
@@ -62,9 +63,10 @@ export class TrackTaskPullRequests {
       const line = task.moveHeldTo
         ? await this.lines.findByStation(task.stationId)
         : null;
+      const closedAt = at ?? this.clock.now();
       const closed = task.pullRequestClosed(
         pullRequest,
-        at ?? this.clock.now(),
+        closedAt,
         {
           line,
           ranksAtHeldMove: task.moveHeldTo
@@ -74,6 +76,7 @@ export class TrackTaskPullRequests {
             : [],
         },
         merged,
+        stateAt ?? closedAt,
       );
 
       if (closed !== task) {
@@ -85,10 +88,11 @@ export class TrackTaskPullRequests {
   async reopened(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
+    stateAt: Date | null,
   ): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const task = await this.tasks.owningPullRequest(workspaceId, pullRequest);
-      const changed = task && task.pullRequestReopened(pullRequest);
+      const changed = task && task.pullRequestReopened(pullRequest, stateAt);
 
       if (changed && changed !== task) {
         await this.tasks.save(changed);
