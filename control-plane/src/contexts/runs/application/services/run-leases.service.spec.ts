@@ -6,6 +6,7 @@ import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-con
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,8 +31,13 @@ const claimedBy = (id: string, runner: string, at = NOON) =>
     }),
   }).claim(claimer(RunnerId.of(runner)), at);
 
-const leasing = (stored: Run[], conflicting: string[] = []) => {
+const leasing = (
+  stored: Run[],
+  conflicting: string[] = [],
+  refused: string[] = [],
+) => {
   const saved: Run[] = [];
+  const logged: unknown[] = [];
   const runs = partial<RunRepository>({
     expiredLeases: async (now: Date) =>
       stored.filter((each) => each.leaseExpired(now)),
@@ -41,11 +47,20 @@ const leasing = (stored: Run[], conflicting: string[] = []) => {
       if (conflicting.includes(run.id.value)) {
         throw new RunVersionConflictError(run.id.value);
       }
+      if (refused.includes(run.id.value)) {
+        throw new Error('the row is refused');
+      }
       saved.push(run);
     },
   });
 
-  return { leases: new RunLeases(runs), saved };
+  const logger = partial<LoggerPort>({
+    error: (fields: unknown) => {
+      logged.push(fields);
+    },
+  });
+
+  return { leases: new RunLeases(runs, logger), saved, logged };
 };
 
 describe('RunLeases', () => {
@@ -84,5 +99,18 @@ describe('RunLeases', () => {
 
     expect(requeued.map((each) => each.id.value)).toEqual(['run_2']);
     expect(saved.map((each) => each.id.value)).toEqual(['run_2']);
+  });
+
+  it('requeues the other runs when one cannot be saved, and says which', async () => {
+    const { leases, logged } = leasing(
+      [claimedBy('run_1', 'runner_1'), claimedBy('run_2', 'runner_1')],
+      [],
+      ['run_1'],
+    );
+
+    const requeued = await leases.expireLeases(LATER);
+
+    expect(requeued.map((each) => each.id.value)).toEqual(['run_2']);
+    expect(logged).toMatchObject([{ runId: 'run_1', workspaceId: 'ws_1' }]);
   });
 });

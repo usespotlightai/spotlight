@@ -423,21 +423,40 @@ export class ProvisionWork {
       const { reservation } = run;
 
       if (reservation && run.reservationExpiredAt(now)) {
-        await this.failures.failed(
-          run.id,
-          reservation.runner,
-          await this.expiry(reservation.runner, reservation.until),
-          now,
+        await this.onItsOwn({ runId: run.id.value }, async () =>
+          this.failures.failed(
+            run.id,
+            reservation.runner,
+            await this.expiry(reservation.runner, reservation.until),
+            now,
+          ),
         );
       }
     }
 
     for (const expired of await this.reviewWork.expired(now)) {
-      await this.reviewWork.failed(
-        expired.work,
-        expired.runner,
-        await this.expiry(expired.runner, expired.until),
-        now,
+      await this.onItsOwn({ reviewWorkId: expired.work.id.value }, async () =>
+        this.reviewWork.failed(
+          expired.work,
+          expired.runner,
+          await this.expiry(expired.runner, expired.until),
+          now,
+        ),
+      );
+    }
+  }
+
+  // A reservation that cannot be ended must not keep the work of every workspace from its runners. It is tried again at the next tick.
+  private async onItsOwn(
+    ids: Readonly<Record<string, string>>,
+    ending: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await ending();
+    } catch (error) {
+      this.logger.error(
+        { ...ids, err: error },
+        'Could not end an expired reservation, and goes on with the others',
       );
     }
   }

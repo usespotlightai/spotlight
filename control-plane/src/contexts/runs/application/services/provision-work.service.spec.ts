@@ -1818,6 +1818,33 @@ describe('ProvisionWork', () => {
       expect(release).not.toHaveBeenCalled();
     });
 
+    it('still provisions the work of every workspace when an expired reservation cannot be ended', async () => {
+      const { provisioner, checks, logger, run } = provisioning(
+        [waiting('run_1', ['gpu'])],
+        [aPool('burst', ['gpu'])],
+        {},
+        LATER,
+        0,
+        {
+          expired: ['stack_1', 'stack_2'].map((id) => ({
+            work: checkWork(id),
+            runner: RunnerId.of('pooled_9'),
+            until: LATER,
+          })),
+        },
+      );
+      checks.failed.mockRejectedValueOnce(new Error('the row is refused'));
+
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledTimes(2);
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ reviewWorkId: 'stack_1' }),
+        expect.any(String),
+      );
+      expect(run('run_1').reservation?.pool.value).toBe('pool_burst');
+    });
+
     it('says that Spotlight refused the egress of a check reservation nobody claimed in time', async () => {
       const { provisioner, checks, egressRefused } = provisioning(
         [],

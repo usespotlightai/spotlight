@@ -925,8 +925,9 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunLeases,
-    inject: [RUN_REPOSITORY],
-    useFactory: (runs: RunRepository) => new RunLeases(runs),
+    inject: [RUN_REPOSITORY, LOGGER],
+    useFactory: (runs: RunRepository, logger: LoggerPort) =>
+      new RunLeases(runs, logger),
   },
 
   DrizzleRunTraceLinks,

@@ -28,6 +28,7 @@ import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -194,7 +195,10 @@ const performed = async (runId: string, each: Action): Promise<void> => {
         new CompleteRunCommand(runId, HOLDER, -1, 'timed-out'),
       );
     case 'sweep':
-      await new RunLeases(runs).expireLeases(clock.now());
+      await new RunLeases(
+        runs,
+        partial<LoggerPort>({ error: () => {} }),
+      ).expireLeases(clock.now());
       return;
     case 'stop':
       await service.requestStop(RunId.of(runId));
