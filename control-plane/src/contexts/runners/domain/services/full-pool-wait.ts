@@ -1,4 +1,4 @@
-// How long Spotlight leaves a push pool alone after its provision URL answers 429. Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute.
+// How long Spotlight leaves a push pool alone after its provision URL answers 429. Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.
 const FIRST_MS = 5_000;
 
 const LONGEST_GUESS_MS = 60_000;

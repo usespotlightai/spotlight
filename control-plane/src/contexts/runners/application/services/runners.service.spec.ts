@@ -811,7 +811,11 @@ describe('Runners', () => {
 
     it('stops leaving a pool alone once it accepts work', async () => {
       const { service, fullPools } = running(aPushPool());
-      fullPools.noteFull(request.poolId, STARTED_AT, 60_000);
+      fullPools.noteFull(request.poolId, {
+        calledAt: STARTED_AT,
+        answeredAt: STARTED_AT,
+        retryAfterMs: 60_000,
+      });
 
       await service.provision(request, STARTED_AT);
 

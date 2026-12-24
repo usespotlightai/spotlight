@@ -316,11 +316,11 @@ export class Runners implements RunnersPort {
 
     if (answer.outcome === 'full') {
       // The wait starts when the 429 came, which can be up to the call's timeout after `at`.
-      this.fullPools.noteFull(
-        request.poolId,
-        this.clock.now(),
-        answer.retryAfterMs,
-      );
+      this.fullPools.noteFull(request.poolId, {
+        calledAt: at,
+        answeredAt: this.clock.now(),
+        retryAfterMs: answer.retryAfterMs,
+      });
       return { outcome: 'full' };
     }
 

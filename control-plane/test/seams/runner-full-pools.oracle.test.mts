@@ -1,6 +1,7 @@
 // How long Spotlight leaves a push pool alone after its provision URL answers 429, whatever its other calls answer.
 //
 //   429; 429 as soon as the wait is over                    // → 5 seconds, then 10
+//   two calls at once: 429, 429                             // → 5 seconds, counted from the last
 //   two calls at once: 429 with Retry-After 30, accepted    // → the 30 seconds still hold
 import { FullPools } from '@runners/application/services/full-pools';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -50,9 +51,7 @@ type History = readonly Turn[];
 const ONE: readonly (readonly Answer[])[] = EACH.map((each) => [each]);
 
 const TWO = EACH.flatMap((first) =>
-  EACH.filter((second) => first !== '429' || second !== '429').map(
-    (second): readonly Answer[] => [first, second],
-  ),
+  EACH.map((second): readonly Answer[] => [first, second]),
 );
 
 const turnsOf = (answers: readonly (readonly Answer[])[]): readonly Turn[] =>
@@ -94,7 +93,12 @@ const expectedOf = (history: History): readonly number[] => {
       const full = ANSWERS[answer];
 
       if (full !== null) {
-        inARow = last429 !== null && now < free + MINUTE ? inARow + 1 : 1;
+        const isCounted = last429 !== null && called < last429;
+        const isNext = last429 !== null && now < free + MINUTE;
+
+        if (!isCounted) {
+          inARow = isNext ? inARow + 1 : 1;
+        }
         last429 = now;
         const guess = [5, 10, 20, 40][inARow - 1] ?? 60;
         const wait =
@@ -152,7 +156,11 @@ const walked = (history: History): readonly number[] => {
       if (full === null) {
         pools.noteAccepted('pool_1', dated(called));
       } else {
-        pools.noteFull('pool_1', dated(now), full.retryAfterMs);
+        pools.noteFull('pool_1', {
+          calledAt: dated(called),
+          answeredAt: dated(now),
+          retryAfterMs: full.retryAfterMs,
+        });
       }
 
       waits.push(freeFrom(pools, now) - now);
@@ -166,11 +174,11 @@ oracleProperty({
   id: 'runner-full-pools',
   law: {
     statement:
-      'After its provision URL answers 429, a push pool is left alone for its Retry-After, kept between 1 second and 10 minutes. Without one, it is left alone for 5 seconds, twice as long with each 429 in a row, up to a minute. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended.',
+      'After its provision URL answers 429, a push pool is left alone for its Retry-After, kept between 1 second and 10 minutes. Without one, it is left alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended.',
     authority:
-      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'.",
+      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'.",
     limits:
-      'One pool, on one instance. At most two calls at once, and never two that both answer 429 without a Retry-After: that these count as two in a row is what the code does, not a rule. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
+      'One pool, on one instance. At most two calls at once. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
   },
   owns: [
     'src/contexts/runners/application/services/full-pools.ts#FullPools.noteFull',
