@@ -8,6 +8,7 @@ import type {
 } from '@replays/application/ports/canary-runs.port';
 import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
 import type { RunSettlementsPort } from '@replays/application/ports/run-settlements.port';
+import { reviseCanary } from '@replays/application/services/canary-revisions';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import { CanaryVersionConflictError } from '@replays/domain/exceptions/canary-version-conflict.error';
@@ -21,6 +22,7 @@ import {
   canaryReadingOf,
   type PatternSource,
 } from '@replays/domain/services/canary-reading';
+import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -50,9 +52,12 @@ export class ReadCanaries implements PendingJobsPort {
 
     for (const canary of await this.canaries.running()) {
       if (this.due(canary, now)) {
-        await this.read(canary).catch((error: unknown) =>
-          this.warned(error, canary),
-        );
+        await this.read(canary).catch((error: unknown) => {
+          // Whoever saved it first read or ended it: the next read sees what it did.
+          if (!(error instanceof CanaryVersionConflictError)) {
+            this.warned(error, canary);
+          }
+        });
       }
     }
   }
@@ -68,11 +73,11 @@ export class ReadCanaries implements PendingJobsPort {
     }
   }
 
-  async read(canary: Canary): Promise<Canary> {
-    const stopped = await this.cutShort(canary);
+  async read(loaded: Canary): Promise<Canary> {
+    const canary = await this.cutShort(loaded);
 
-    if (stopped !== canary) {
-      return stopped;
+    if (!canary?.isRunning) {
+      return canary ?? loaded;
     }
 
     const now = this.clock.now();
@@ -97,36 +102,35 @@ export class ReadCanaries implements PendingJobsPort {
     return read;
   }
 
-  private async cutShort(canary: Canary): Promise<Canary> {
+  // Decided again from what is stored when it changed meanwhile: it may have ended by itself, and is null once deleted.
+  private cutShort(loaded: Canary): Promise<Canary | null> {
+    return reviseCanary(this.canaries, this.clock, loaded, async (canary) => {
+      const ending = canary.isRunning ? await this.endingOf(canary) : null;
+
+      return ending ? canary.stop(ending, this.clock.now()) : canary;
+    });
+  }
+
+  private async endingOf(canary: Canary): Promise<CanaryEnding | null> {
     const { lineId, stationId } = canary.station;
     const [pullRequest, settings, live] = await Promise.all([
       this.pullRequests.find(canary.pullRequestId),
       this.stations.settingsOf(lineId),
       this.configs.live(lineId, stationId),
     ]);
-    const ending = canaryCutShortBy({
+
+    return canaryCutShortBy({
       pullRequest: pullRequest?.current ?? null,
       canaryOn: settings?.enabled === true,
       liveUnchanged: live?.fingerprint.equals(canary.basedOn) === true,
     });
-
-    if (!ending) {
-      return canary;
-    }
-
-    const stopped = canary.stop(ending, this.clock.now());
-
-    await this.canaries.save(stopped);
-    return stopped;
   }
 
   private warned(error: unknown, canary: Canary): void {
-    if (!(error instanceof CanaryVersionConflictError)) {
-      this.logger.warn(
-        { err: error, canaryId: canary.id.value },
-        'A canary could not be read. Spotlight tries again later.',
-      );
-    }
+    this.logger.warn(
+      { err: error, canaryId: canary.id.value },
+      'A canary could not be read. Spotlight tries again later.',
+    );
   }
 
   private due(canary: Canary, now: Date): boolean {
