@@ -334,7 +334,7 @@ export class CollectGateTasks implements PendingJobsPort {
     });
   }
 
-  // The gate's tasks the replay set lacks but could take in once it has room; null while its wait has not run out, as only then they tell whether it ends.
+  // The gate's tasks the replay set lacks but would take in with the refreshes to come; null while its wait has not run out, as only then they tell whether it ends.
   private async toComeOf(
     search: Search,
     gate: SearchGate,

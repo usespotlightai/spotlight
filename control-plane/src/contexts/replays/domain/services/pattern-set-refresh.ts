@@ -132,7 +132,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
 // How many refreshes ahead `takeablePatternTasks` looks. A set settles in a few, as each changes the mix of outcomes the next evens out; the limit only makes sure that it answers.
 const REFRESHES_AHEAD = 10;
 
-// Those of the pattern's tasks the set lacks that refreshes to come would bring in, with the runs known now: one after another until none changes the set, each late enough that no run the one before took in still holds its room.
+// Those of the pattern's tasks the set lacks that refreshes to come would bring in, with the runs known now: one after another until none changes the set, each late enough that no run the one before took in still holds its room. Real refreshes come sooner than that, so in rare cases the set settles otherwise.
 export const takeablePatternTasks = (
   input: Omit<PatternRefresh, 'changes'>,
 ): readonly TaskId[] => {

@@ -2332,7 +2332,7 @@ export class Search extends EventRecorder {
   }
 
   // Too few gate tasks came within the wait: the search ends, or a finished one picks, saying it could not prove the fix.
-  // replayable: the gate tasks the replay set holds once it was refreshed for them, and those it could take in once it has room; a task whose run is gone is none of them.
+  // replayable: the gate tasks the replay set holds once it was refreshed for them, and those it would take in with the refreshes to come; a task whose run is gone is none of them.
   gateTimedOut(
     at: Date,
     replayable: readonly GateTask[] = this.state.gate?.tasks ?? [],
