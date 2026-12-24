@@ -4,6 +4,7 @@ import type {
   ChannelLog,
   LivePositions,
 } from '@platform/live/live-notice-log.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const REPLAY_LIMIT = 1_000;
 
@@ -57,12 +58,14 @@ export const sinceOf = (
   for (const value of values.flatMap((each) => each.split(','))) {
     const at = value.lastIndexOf('@');
     const channel = value.slice(0, at).trim();
-    const sequence = Number(value.slice(at + 1));
+    const written = value.slice(at + 1).trim();
+    const sequence = Number(written);
 
     if (
       at > 0 &&
       isLiveChannel(channel) &&
       watched.has(channel) &&
+      nonEmpty(written) &&
       Number.isSafeInteger(sequence) &&
       sequence >= 0
     ) {

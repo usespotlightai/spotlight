@@ -101,6 +101,7 @@ const recording = (
       sets,
       { inTransaction: (work) => work() },
       { generate: () => `id_${(next += 1)}` },
+      { now: () => new Date(Date.UTC(2026, 8, 21)), sleep: async () => {} },
     ),
     stored: (): DecisionSet | null => stored,
   };

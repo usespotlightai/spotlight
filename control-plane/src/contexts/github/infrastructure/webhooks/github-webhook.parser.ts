@@ -141,6 +141,7 @@ interface CommentPayload {
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
   readonly commit_id?: unknown;
+  readonly updated_at?: unknown;
 }
 
 interface ReviewComment {
@@ -278,6 +279,10 @@ const checkSuiteBranchOf = (payload: Payload): string | null => {
   );
 };
 
+// GitHub names no time of completion: a completed suite last changed as it completed.
+const suiteCompletedAt = (payload: Payload): Date | null =>
+  writtenAt(payload.check_suite?.updated_at);
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
@@ -289,6 +294,7 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
         repository,
         base: nonEmpty(base) ? base : null,
         head: commit(payload.check_suite?.head_sha),
+        completedAt: suiteCompletedAt(payload),
       }
     : null;
 };
@@ -306,7 +312,7 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   const id = at(suite?.id);
   const pullRequest = checkSuitePullRequestOf(payload);
   const head = commit(suite?.head_sha);
-  const completedAt = writtenAt(suite?.updated_at);
+  const completedAt = suiteCompletedAt(payload);
 
   if (
     payload.action !== 'completed' ||
@@ -574,6 +580,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        updatedAt: writtenAt(comment.updated_at),
         commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),

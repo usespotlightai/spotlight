@@ -66,7 +66,7 @@ export class SearchesController {
   @ApiParam({ name: 'searchId', type: String })
   @ApiNoContentResponse({
     description:
-      'The search stopped; it reads as stopped, with stop reason requested',
+      'The search stopped, with stop reason requested. One that had finished and waits for new tasks, or replays them, stays finished and proposes nothing.',
   })
   @ApiProblemResponse(HttpStatus.CONFLICT, 'The search has already ended')
   @ApiProblemResponse(

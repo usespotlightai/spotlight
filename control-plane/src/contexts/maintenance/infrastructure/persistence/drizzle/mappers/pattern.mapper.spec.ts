@@ -5,6 +5,7 @@ import type {
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
@@ -104,6 +105,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   linkedAt: null,
   separatedFrom: [],
   searchedWith: null,
+  searchedStation: null,
   merges: [],
   version: 0,
   ...over,
@@ -135,6 +137,21 @@ describe('toPattern', () => {
     expect(read({ ...SURFACED_ROW, state: 'dismissed' })).toThrow(
       rejection('is dismissed without a dismissal, or the other way round'),
     );
+  });
+
+  it('keeps the task whose pull requests closed on a dismissed pattern, which goes nowhere', () => {
+    const dismissed = read({
+      state: 'dismissed',
+      routeKind: null,
+      routeTaskId: 'task_9',
+      fixingSince: null,
+      dismissedAt: FIXING,
+      dismissedUntil: LATER,
+      closedCount: 1,
+    })();
+
+    expect(dismissed.closedTask).toEqual(TaskId.of('task_9'));
+    expect(dismissed.route).toBeNull();
   });
 
   it('rejects a dismissal while the pattern is not dismissed', () => {
@@ -215,6 +232,24 @@ describe('toPattern', () => {
     expect(merged.searchFix?.mergedAt).toEqual(FIXING);
     expect(waiting.awaitsConfigChange).toBe(true);
     expect(waiting.fixingSince).toBeNull();
+  });
+
+  it('reads the station its search began at, and none for a search from before Spotlight kept it', () => {
+    const search = {
+      state: 'fixing',
+      route: 'search',
+      fixingAt: null,
+      filedTaskId: null,
+    } as const;
+    const kept = toPattern(
+      aRow({ ...search, searchedStation: 'station_other' }),
+      [MEMBER],
+    );
+    const old = toPattern(aRow(search), [MEMBER]);
+
+    expect(kept.searchedStation.value).toBe('station_other');
+    expect(old.keptSearchStation).toBeNull();
+    expect(old.searchedStation).toEqual(old.mainStation);
   });
 
   it('rejects a checked config fix while a pattern waits for the config change of its search', () => {

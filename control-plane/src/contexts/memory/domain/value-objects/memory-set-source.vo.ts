@@ -2,6 +2,7 @@ import { InvalidMemorySetError } from '@memory/domain/exceptions/invalid-memory-
 import { InvalidRepositoryError } from '@shared-kernel/domain/exceptions/invalid-repository.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const LONGEST_PATH = 1_024;
 
@@ -62,4 +63,10 @@ export class MemorySetSource {
   equals(other: MemorySetSource): boolean {
     return this.repository.equals(other.repository) && this.path === other.path;
   }
+}
+
+/** A folder as one workspace sends it: every memory set there with this source shares its files. */
+export interface SentFolder {
+  readonly workspaceId: WorkspaceId;
+  readonly source: MemorySetSource;
 }

@@ -44,6 +44,7 @@ import {
   REPLAY_STOP_CAUSES,
   type ReplayStopCause,
 } from '@replays/domain/value-objects/replay-stop-cause';
+import type { GateStop } from '@replays/domain/value-objects/search-gate.vo';
 import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -458,6 +459,8 @@ export interface StoredSearchGate {
   readonly seed: StoredSearchReplay | null;
   readonly replays: readonly StoredHeldOutReplay[];
   readonly closed?: boolean;
+  // Absent on gates kept before a finished search's gate could be stopped.
+  readonly stoppedFor?: GateStop | null;
   readonly keep?: readonly string[];
   readonly earlier?: StoredSearchGate | null;
   readonly probe?: {

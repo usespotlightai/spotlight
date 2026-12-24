@@ -33,7 +33,13 @@ export class RecoverMissedDeliveries {
   ) {}
 
   async recover(): Promise<void> {
-    const missed = [...this.deliveries.missed(), ...(await this.lost())];
+    const failed = this.deliveries.missed();
+    const lost = await this.lost();
+    // A delivery that another server answered can fail later, and is tried once in each run all the same.
+    const missed = [
+      ...failed,
+      ...lost.filter((each) => !failed.some(({ id }) => id === each.id)),
+    ];
 
     this.forgetAllBut(missed);
 

@@ -46,6 +46,11 @@ import {
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
+import {
+  allEnded,
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -289,11 +294,6 @@ export interface PatternHistory {
   readonly dismissed: number;
 }
 
-export interface FixPullRequest {
-  readonly merged: boolean;
-  readonly closed: boolean;
-}
-
 const NO_HISTORY: PatternHistory = {
   filed: 0,
   merged: 0,
@@ -388,7 +388,12 @@ export type PatternStage = StateOf<
     };
     fixing: { surfacedAt: Date } & FixingRoute;
     resolved: Fixed;
-    dismissed: { surfacedAt: Date | null; dismissal: PatternDismissal };
+    // closedTask: the task it was filed to, when Spotlight dismissed it because every pull request of that task closed without a merge.
+    dismissed: {
+      surfacedAt: Date | null;
+      dismissal: PatternDismissal;
+      closedTask: TaskId | null;
+    };
   }
 >;
 
@@ -461,6 +466,8 @@ interface PatternFields {
   readonly merges?: readonly PatternMerge[];
   // The pattern of its link whose station search it went to, when it did not ask for that search itself. Kept after the search ended, so that it follows that search if it looks again.
   readonly searchedWith?: PatternId | null;
+  // The station whose search or outside change it follows. Of a search, the one it was asked for at, kept after the search ended or its change merged, wherever its corrections move meanwhile; once it left that search because its corrections are about another station, that station. Of an outside change, the one that took it. Null when it followed neither, or before Spotlight kept it.
+  readonly keptSearchStation?: StationId | null;
   // Kept while its search waits on an outside change, once that resolved it, and while it waits for the team after the wait ended, so that the same change does not hold it again.
   readonly outsideChange?: PatternOutsideChange | null;
 }
@@ -897,6 +904,18 @@ export class Pattern extends EventRecorder {
     }
 
     if (
+      stage.kind === 'dismissed' &&
+      stage.closedTask !== null &&
+      (stage.dismissal.by !== null ||
+        stage.surfacedAt === null ||
+        routeKindOf(fields.type, fields.evidence) !== 'task')
+    ) {
+      throw inconsistent(
+        'keeps a task whose pull requests closed while a person dismissed it, before it surfaced, or while it does not go to a task',
+      );
+    }
+
+    if (
       route !== null &&
       !routeFits(route, routeKindOf(fields.type, fields.evidence))
     ) {
@@ -1036,6 +1055,11 @@ export class Pattern extends EventRecorder {
     }
 
     return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
+  }
+
+  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config. Until Spotlight sees the station take it, from when it heard of the merge. An early worse also counts the runs of the correction lag before, whose corrections may come after.
+  get changeCountsSince(): Date | null {
+    return this.fixRunsSince ?? this.s.searchFix?.mergedAt ?? null;
   }
 
   // The station config its search's change replaced: none of its runs count for the change.
@@ -1220,16 +1244,22 @@ export class Pattern extends EventRecorder {
     return this.waitingForTheTeam?.searchFailedAt ?? null;
   }
 
-  // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
+  // Its inbox notice stays open while it waits for the team, while its search waits on an outside change, or while it settles by how the team works.
   get keepsNoticeOpen(): boolean {
     return (
       this.state === 'surfaced' ||
+      this.waitsOnOutsideChange ||
       (this.state === 'fixing' && this.route?.kind === 'team')
     );
   }
 
   get dismissal(): PatternDismissal | null {
     return this.s.stage.kind === 'dismissed' ? this.s.stage.dismissal : null;
+  }
+
+  // The task whose pull requests all closed, for which Spotlight dismissed it: one of them can still merge, reopened or as a second one. It is not filed there, so it holds no slot and goes nowhere meanwhile.
+  get closedTask(): TaskId | null {
+    return this.s.stage.kind === 'dismissed' ? this.s.stage.closedTask : null;
   }
 
   get history(): PatternHistory {
@@ -1379,9 +1409,48 @@ export class Pattern extends EventRecorder {
       .map((each) => each.id);
   }
 
-  // The station whose config a search or a config fix changes for this pattern.
-  get searchedStation(): StationId {
+  // The station that made most of its mistakes: where a new search or a task finds them.
+  get mainStation(): StationId {
     return this.stations[0];
+  }
+
+  get keptSearchStation(): StationId | null {
+    return this.s.keptSearchStation ?? null;
+  }
+
+  // The station whose search or outside change it follows or last followed, else the one that made most of its mistakes.
+  get searchedStation(): StationId {
+    return this.keptSearchStation ?? this.mainStation;
+  }
+
+  // The station a search for it runs at now, or else would be asked for at.
+  get stationToSearch(): StationId {
+    return this.awaitsConfigChange || this.searchClaimedAt !== null
+      ? this.searchedStation
+      : this.mainStation;
+  }
+
+  // The station whose config its fix changed.
+  get fixedStation(): StationId {
+    return this.route?.kind === 'search'
+      ? this.searchedStation
+      : this.mainStation;
+  }
+
+  // It follows a search from before Spotlight kept the station that search began at. An end that does not say what the search compared on may be one of the pattern itself, whose corrections moved to another station: it left that search.
+  get missesSearchStation(): boolean {
+    return (
+      this.keptSearchStation === null &&
+      (this.awaitsConfigChange ||
+        (this.route?.kind === 'search' && this.s.searchFix !== null) ||
+        (this.searchEnd !== null && this.searchEnd.comparedOn !== null))
+    );
+  }
+
+  searchFoundAt(station: StationId): Pattern {
+    return this.missesSearchStation
+      ? this.with({ keptSearchStation: station })
+      : this;
   }
 
   // Whether the team's pages list it: every pattern except one that watches. A memory
@@ -1559,7 +1628,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.foundAgain(finding).surfaced('comeBack', now)
+          ? this.closedTaskLeft().foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }
@@ -1772,10 +1841,14 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.with({ stage: { ...waiting, searchClaimedAt: now } });
+    return this.with({
+      stage: { ...waiting, searchClaimedAt: now },
+      keptSearchStation: this.mainStation,
+    });
   }
 
-  claimReleased(claimedAt: Date): Pattern {
+  // searchedBefore: the station of its search before this claim, which its end and its change still belong to.
+  claimReleased(claimedAt: Date, searchedBefore: StationId | null): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting) {
@@ -1785,8 +1858,12 @@ export class Pattern extends EventRecorder {
     return this.broughtForwardBy(waiting, claimedAt)
       ? this.with({
           stage: { kind: PATTERN_LIFECYCLE.next('hold', waiting.kind) },
+          keptSearchStation: searchedBefore,
         })
-      : this.with({ stage: { ...waiting, searchClaimedAt: null } });
+      : this.with({
+          stage: { ...waiting, searchClaimedAt: null },
+          keptSearchStation: searchedBefore,
+        });
   }
 
   // The station refused the search Spotlight asked for by itself: the claim is let go, and the pattern keeps why, so that the team sees it and Spotlight asks again later.
@@ -1794,13 +1871,14 @@ export class Pattern extends EventRecorder {
     claimedAt: Date,
     refusal: Pick<PatternSearchRefusal, 'reason' | 'retryAt'>,
     now: Date,
+    searchedBefore: StationId | null,
   ): Pattern {
     const { reason, retryAt } = refusal;
 
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
-      return this.claimReleased(claimedAt);
+      return this.claimReleased(claimedAt, searchedBefore);
     }
 
     if (!nonEmpty(reason.trim())) {
@@ -1816,19 +1894,25 @@ export class Pattern extends EventRecorder {
         searchRefusal: { at: now, reason, retryAt },
         searchFailedAt: null,
       },
+      keptSearchStation: searchedBefore,
     });
   }
 
   // Spotlight could not start the search it asked for by itself, by an error: the claim is let go, and the pattern keeps when, so the team sees it while Spotlight asks again at its next sweep.
-  searchFailed(claimedAt: Date, now: Date): Pattern {
+  searchFailed(
+    claimedAt: Date,
+    now: Date,
+    searchedBefore: StationId | null,
+  ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
-      return this.claimReleased(claimedAt);
+      return this.claimReleased(claimedAt, searchedBefore);
     }
 
     return this.with({
       stage: { ...waiting, searchClaimedAt: null, searchFailedAt: now },
+      keptSearchStation: searchedBefore,
     });
   }
 
@@ -1862,7 +1946,10 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const filed = this.settledFiled(waiting, { kind: 'search' }, now);
+    const filed = this.settledFiled(waiting, { kind: 'search' }, now, {
+      station: this.searchedStation,
+      with: null,
+    });
 
     if (again && waiting.searchEnd !== null) {
       filed.record(
@@ -1882,26 +1969,29 @@ export class Pattern extends EventRecorder {
     return filed;
   }
 
+  // Its corrections may have moved to another station since they were linked: the search of the other one does not see them there.
+  canJoinSearchOf(asker: Pattern): boolean {
+    return (
+      !asker.id.equals(this.s.id) &&
+      asker.lineId.equals(this.s.lineId) &&
+      asker.leadsSearch &&
+      asker.searchedStation.equals(this.mainStation) &&
+      (this.filesTo === 'task' || this.filesTo === 'search')
+    );
+  }
+
   // It goes to the station search another pattern of its link asked for, and follows that search by its own rule. A pattern whose cause is in the code goes too, since the search changes the config of its station.
   searchJoined(asker: Pattern, now: Date): Pattern {
-    if (
-      asker.id.equals(this.s.id) ||
-      !asker.lineId.equals(this.s.lineId) ||
-      !asker.leadsSearch ||
-      !asker.searchedStation.equals(this.searchedStation) ||
-      (this.filesTo !== 'task' && this.filesTo !== 'search')
-    ) {
+    if (!this.canJoinSearchOf(asker)) {
       throw new InvalidPatternError(
         'goes to the station search of another pattern of its line only at its own station, when that one is about the station config and asked for a search that has not changed the config yet, and this one goes to a task or a search',
       );
     }
 
-    return this.settledFiled(
-      this.fileable(now),
-      { kind: 'search' },
-      now,
-      asker.id,
-    );
+    return this.settledFiled(this.fileable(now), { kind: 'search' }, now, {
+      station: asker.searchedStation,
+      with: asker.id,
+    });
   }
 
   filed(route: PatternRoute, now: Date): Pattern {
@@ -1939,7 +2029,10 @@ export class Pattern extends EventRecorder {
     waiting: SurfacedStage,
     route: PatternRoute,
     now: Date,
-    searchedWith: PatternId | null = null,
+    search: {
+      readonly station: StationId;
+      readonly with: PatternId | null;
+    } = { station: this.mainStation, with: null },
   ): Pattern {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
     const { surfacedAt } = waiting;
@@ -1974,7 +2067,9 @@ export class Pattern extends EventRecorder {
           ? null
           : this.s.searchFix,
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
-      searchedWith,
+      searchedWith: search.with,
+      keptSearchStation:
+        route.kind === 'search' ? search.station : this.keptSearchStation,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
     return filed;
@@ -2068,12 +2163,15 @@ export class Pattern extends EventRecorder {
   }
 
   // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.
-  searchResumed(now: Date): Pattern {
+  // changeMergedAt: when the change it proposed merged, or null while it has not. One that merged by the time the pattern left the search is the change it knew, or one of a search it left, and fixes nothing now.
+  searchResumed(now: Date, changeMergedAt: Date | null): Pattern {
     const { stage, history } = this.s;
 
     if (
       stage.kind !== 'surfaced' ||
       stage.searchEnd?.waitsFor !== 'team' ||
+      (changeMergedAt !== null &&
+        changeMergedAt.getTime() <= stage.searchEnd.at.getTime()) ||
       this.waitingBlock(now) !== null
     ) {
       return this;
@@ -2096,7 +2194,7 @@ export class Pattern extends EventRecorder {
     return resumed;
   }
 
-  // The config pull request of its search merged: the pattern is fixing from the merge, so its recurrence watch and settling count only runs and corrections after it, and Spotlight checks that the station's runs took the config.
+  // The config pull request of its search merged: the pattern is fixing from the merge, and Spotlight checks that the station's runs took the config. Its recurrence watch and settling count only runs and corrections from after the station took it, or from after the merge when Spotlight kept no fingerprint of it.
   configChangeMerged(change: MergedConfigChange): Pattern {
     const { evidence, history, stage } = this.s;
 
@@ -2189,6 +2287,7 @@ export class Pattern extends EventRecorder {
       },
       searchFix: null,
       canaryVerdict: null,
+      keptSearchStation: this.mainStation,
       outsideChange: {
         ...change,
         until: outsideChangeDefersUntil(change.liveSince, now),
@@ -2456,19 +2555,55 @@ export class Pattern extends EventRecorder {
 
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
-    const { stage } = this.s;
+    const { history, stage } = this.s;
 
-    if (stage.kind !== 'filed') {
-      return this;
+    if (stage.kind === 'filed') {
+      return this.fixedByMerge(
+        {
+          kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+          surfacedAt: stage.surfacedAt,
+          route: stage.route,
+          fixProofs: stage.fixProofs,
+        },
+        history,
+        now,
+        configFiles,
+      );
     }
 
+    // It was counted as closed when it was dismissed, but the fix merged after all.
+    return stage.kind === 'dismissed' &&
+      stage.closedTask !== null &&
+      stage.surfacedAt !== null
+      ? this.fixedByMerge(
+          {
+            kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+            surfacedAt: stage.surfacedAt,
+            route: { kind: 'task', taskId: stage.closedTask },
+            fixProofs: [],
+          },
+          { ...history, closed: Math.max(0, history.closed - 1) },
+          now,
+          configFiles,
+        )
+      : this;
+  }
+
+  private fixedByMerge(
+    fix: {
+      readonly kind: 'fixing';
+      readonly surfacedAt: Date;
+      readonly route: TaskRoute;
+      readonly fixProofs: readonly PatternFixProof[];
+    },
+    history: PatternHistory,
+    now: Date,
+    configFiles: readonly string[],
+  ): Pattern {
     return this.with({
       stage: {
-        kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
-        surfacedAt: stage.surfacedAt,
-        route: stage.route,
+        ...fix,
         fixingSince: now,
-        fixProofs: stage.fixProofs,
         configFix:
           configFiles.length > 0
             ? {
@@ -2479,8 +2614,19 @@ export class Pattern extends EventRecorder {
               }
             : null,
       },
-      history: { ...this.s.history, merged: this.s.history.merged + 1 },
-    });
+      history: { ...history, merged: history.merged + 1 },
+    }).reopenedWhenCorrected();
+  }
+
+  // Corrections it took in before Spotlight followed the merge, made after the fix, open it again as they would have then.
+  private reopenedWhenCorrected(): Pattern {
+    const corrected = this.members
+      .filter((each) => this.reopensOn(each))
+      .map((each) => each.at.getTime());
+
+    return corrected.length > 0
+      ? this.reopened(new Date(Math.min(...corrected)))
+      : this;
   }
 
   // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.
@@ -2539,7 +2685,8 @@ export class Pattern extends EventRecorder {
       (state === 'fixing' || state === 'resolved');
 
     if (!ofTask && !ofSearch) {
-      return this;
+      // A revert heard before the late merge it undoes: that merge no longer counts as a fix.
+      return this.closedTaskLeft();
     }
 
     const fix = revert.fix ?? (ofSearch ? searchFix.pullRequest : null);
@@ -2580,27 +2727,50 @@ export class Pattern extends EventRecorder {
 
   abandoned(now: Date): Pattern {
     if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
-      return this;
+      return this.closedTaskLeft();
     }
 
     return this.dismissedAt('abandon', null, now);
   }
 
+  // Whether it still counts as filed although every pull request of its task ended, or as dismissed although one of them merged after all.
+  missedEndOf(pullRequests: readonly FixPullRequest[]): boolean {
+    return (
+      allEnded(pullRequests) &&
+      (this.state === 'filed' ||
+        (this.closedTask !== null && pullRequests.some((each) => each.merged)))
+    );
+  }
+
+  // Its fix counts from its last merge, not from when Spotlight heard of it: the runs and corrections in between came after the fix.
   followed(
     pullRequests: readonly FixPullRequest[],
     now: Date,
     configFiles: readonly string[] = [],
   ): Pattern {
-    if (
-      pullRequests.length === 0 ||
-      !pullRequests.every((each) => each.merged || each.closed)
-    ) {
+    if (!allEnded(pullRequests)) {
       return this;
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now, configFiles)
-      : this.abandoned(now);
+      ? this.merged(lastMergedAt(pullRequests) ?? now, configFiles)
+      : this.closedUnmerged(now);
+  }
+
+  // Every pull request of its task closed without a merge: as abandoned, but one of them can still merge.
+  private closedUnmerged(now: Date): Pattern {
+    return PATTERN_LIFECYCLE.can('abandon', this.state)
+      ? this.dismissedAt('abandon', null, now, undefined, null, this.fixedIn)
+      : this;
+  }
+
+  // The task whose pull requests closed is dismissed or deleted, or the fix that merged there was reverted: no merge of it fixes the pattern any more.
+  closedTaskLeft(): Pattern {
+    const { stage } = this.s;
+
+    return stage.kind === 'dismissed' && stage.closedTask !== null
+      ? this.with({ stage: { ...stage, closedTask: null } })
+      : this;
   }
 
   // The task it was filed to completed without a pull request: a person fixed it by hand, often in the station config, or found it fixed already. It is watched as any fix is.
@@ -2688,7 +2858,7 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // Some of its corrections turned out to be about the work of another station. A search at the station it was searched at no longer fixes it: it waits for the team again, which can ask for a search where the mistakes were made.
+  // Some of its corrections turned out to be about the work of another station. Once that moves most of them, a search at the station it was searched at no longer fixes it: it leaves that search and waits for the team again, which can ask for a search where the mistakes were made.
   reattributed(
     stations: ReadonlyMap<string, StationId>,
     stationName: (stationId: StationId) => string,
@@ -2714,13 +2884,15 @@ export class Pattern extends EventRecorder {
 
     const moved = { evidence: { ...evidence, members } };
     const searched = this.searchedStation;
-    const searchedNow = this.with(moved).searchedStation;
+    const main = this.with(moved).mainStation;
 
-    return this.awaitsConfigChange && !searchedNow.equals(searched)
+    return this.awaitsConfigChange &&
+      !main.equals(this.mainStation) &&
+      !main.equals(searched)
       ? this.searchEnded(
-          `Its corrections are about work done at ${stationName(searchedNow)}, not at ${stationName(searched)}, where it was searched.`,
+          `Its corrections are about work done at ${stationName(main)}, not at ${stationName(searched)}, where it was searched.`,
           now,
-        ).with(moved)
+        ).with({ ...moved, keptSearchStation: main, searchedWith: null })
       : this.with(moved);
   }
 
@@ -2834,7 +3006,10 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
+      // A correction after the fix that waits for the verdict on its change starts the quiet days again.
+      now.getTime() -
+        Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
+        RESOLVED_AFTER_MS
     ) {
       return this;
     }
@@ -2985,6 +3160,7 @@ export class Pattern extends EventRecorder {
   private retyped(finding: UsageFinding): PatternType {
     const unrouted =
       this.route === null &&
+      this.closedTask === null &&
       this.searchClaimedAt === null &&
       this.searchEnd === null &&
       this.fixRevert === null &&
@@ -3027,9 +3203,16 @@ export class Pattern extends EventRecorder {
   }
 
   private measuresAfterFix(finding: UsageFinding): boolean {
-    const since = this.fixingSince;
+    return this.isAfterFix(finding.from);
+  }
 
-    return since === null || finding.from.getTime() > since.getTime();
+  // A config change fixes nothing until its station took it, which may be long after it merged.
+  private isAfterFix(at: Date): boolean {
+    const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
+
+    return [this.fixingSince, liveSince].every(
+      (since) => since === null || at.getTime() > since.getTime(),
+    );
   }
 
   private comesBack(finding: UsageFinding, now: Date): boolean {
@@ -3061,12 +3244,7 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    const since = this.fixingSince;
-
-    return (
-      !this.awaitsConfigChange &&
-      (since === null || member.at.getTime() > since.getTime())
-    );
+    return !this.awaitsConfigChange && this.isAfterFix(member.at);
   }
 
   private dismissedAt(
@@ -3075,6 +3253,7 @@ export class Pattern extends EventRecorder {
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
     reason: string | null = null,
+    closedTask: TaskId | null = null,
   ): Pattern {
     const history =
       by === null && event !== 'keep'
@@ -3086,6 +3265,7 @@ export class Pattern extends EventRecorder {
         kind: PATTERN_LIFECYCLE.next(event, this.state),
         surfacedAt: this.surfacedAt,
         dismissal: { by, at: now, until, reason },
+        closedTask,
       },
     });
     dismissed.record(

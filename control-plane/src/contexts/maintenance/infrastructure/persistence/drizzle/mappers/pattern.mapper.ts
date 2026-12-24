@@ -431,7 +431,15 @@ const stageOf = (row: Row): PatternStage => {
         );
       }
 
-      return { kind: row.state, surfacedAt, dismissal };
+      return {
+        kind: row.state,
+        surfacedAt,
+        dismissal,
+        // Kept without a route kind, since a dismissed pattern goes nowhere.
+        closedTask: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
+      };
     case 'watching':
       return { kind: row.state };
   }
@@ -504,6 +512,8 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
     separatedFrom: row.separatedFrom.map((each) => PatternId.of(each)),
     searchedWith:
       row.searchedWith === null ? null : PatternId.of(row.searchedWith),
+    keptSearchStation:
+      row.searchedStation === null ? null : StationId.of(row.searchedStation),
     merges: row.merges.map((each) => ({
       summary: each.summary,
       reason: each.reason,

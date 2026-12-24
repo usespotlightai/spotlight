@@ -18,6 +18,8 @@ import type { RunEnd } from '@insights/domain/value-objects/run-end.vo';
 import {
   leftWork,
   type RunEnding,
+  TIMED_OUT,
+  TIMED_OUT_ENDINGS,
 } from '@insights/domain/value-objects/run-ending';
 import type { RunMemories } from '@insights/domain/value-objects/run-memories.vo';
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
@@ -30,7 +32,6 @@ import {
 } from '@insights/domain/value-objects/station-outcome';
 import type { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -83,8 +84,6 @@ export interface RunFactParts {
   readonly opening: TaskOpeningFact | null;
   readonly pullRequest: RunPullRequest | null;
 }
-
-const TIMED_OUT: RunFailureCode = 'timed-out';
 
 const knownBy =
   (at: Date) =>
@@ -175,10 +174,7 @@ export class RunFact implements RunFactParts {
 
   get timedOut(): boolean {
     return (
-      (this.ending === 'failed' ||
-        this.ending === 'exhausted' ||
-        this.ending === 'cancelled') &&
-      this.end.failure === TIMED_OUT
+      TIMED_OUT_ENDINGS.includes(this.ending) && this.end.failure === TIMED_OUT
     );
   }
 

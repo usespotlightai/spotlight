@@ -662,6 +662,11 @@ export class Replay extends EventRecorder {
     return this.state.judgedBy ?? JUDGED_BEFORE_TEAM_JUDGES;
   }
 
+  // Its verdicts rank nothing beside those of the judge given.
+  wasJudgedByAnother(judge: TeamJudge): boolean {
+    return this.judgedBy !== judge.identity;
+  }
+
   get scoring(): Scoring {
     return { checks: this.state.checked };
   }

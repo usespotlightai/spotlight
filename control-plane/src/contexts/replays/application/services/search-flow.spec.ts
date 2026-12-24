@@ -281,6 +281,7 @@ const holdingOut = () =>
 
 const cancelling = () =>
   new CancelSearch(
+    memory.searchRepository,
     memory.replayRepository,
     suppliers.dispatch,
     CLOCK,
