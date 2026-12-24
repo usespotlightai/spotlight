@@ -1,6 +1,7 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -15,10 +16,13 @@ import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import {
   deliveryLineOf,
+  lineMapOf,
   repositoryOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
+import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { describe, expect, it } from 'vitest';
@@ -46,6 +50,9 @@ const line = deliveryLineOf({
   repositories: [repositoryOf(Repository.of('acme/api'))],
 });
 
+const stationIdOf = (key: string) =>
+  present(line.stations.find((each) => each.key.value === key)).id;
+
 const owning = (...pullRequests: PullRequestUrl[]) =>
   Task.rehydrate({
     ...Task.add({
@@ -65,7 +72,22 @@ const owning = (...pullRequests: PullRequestUrl[]) =>
     ),
   });
 
-const tracking = (stored: readonly Task[]) => {
+const sendingClosesToReview = lineMapOf({
+  id: line.id,
+  workspaceId: line.workspaceId,
+  teamId: line.teamId,
+  key: line.key,
+  name: line.name,
+  stations: line.stations,
+  reactions: [
+    Reaction.of({
+      happening: Happening.of('github.pull_request.closed-unmerged'),
+      to: stationIdOf('code-review'),
+    }),
+  ],
+});
+
+const tracking = (stored: readonly Task[], on: LineMap = line) => {
   const saved: Task[] = [];
   const tasks = partial<TaskRepository>({
     owningPullRequest: async (_at: WorkspaceId, pullRequest: PullRequestUrl) =>
@@ -85,7 +107,7 @@ const tracking = (stored: readonly Task[]) => {
     saved,
     handler: new TrackTaskPullRequests(
       tasks,
-      { findByStation: async () => line },
+      { findByStation: async () => on },
       { placementsAt: async () => [] },
       { runIdFor: async () => RunId.of('run_9') },
       { inTransaction: (work) => work() },
@@ -97,10 +119,7 @@ const tracking = (stored: readonly Task[]) => {
 const holding = (to: string, ...pullRequests: PullRequestUrl[]) =>
   Task.rehydrate({
     ...owning(...pullRequests),
-    pullRequestsHeldMove: DeferredMove.moveTo(
-      // oxlint-disable-next-line typescript/no-non-null-assertion -- the delivery line has the station
-      line.stations.find((each) => each.key.value === to)!.id,
-    ),
+    pullRequestsHeldMove: DeferredMove.moveTo(stationIdOf(to)),
   });
 
 describe('TrackTaskPullRequests', () => {
@@ -113,13 +132,30 @@ describe('TrackTaskPullRequests', () => {
     expect(saved[0]?.stationId.equals(owner.stationId)).toBe(true);
     expect(saved[0]?.moveHeldTo).toEqual(owner.moveHeldTo);
 
-    const { handler: last, saved: moved } = tracking(saved);
+    const { handler: last, saved: moved } = tracking(
+      saved,
+      sendingClosesToReview,
+    );
 
     await last.closed(WORKSPACE, DOCS, CLOSED_AT, false, CLOSED_AT);
 
     expect(moved[0]?.stationId).toEqual(owner.moveHeldTo);
     expect(moved[0]?.moveHeldTo).toBeNull();
     expect(moved[0]?.currentRunId?.value).toBe('run_9');
+  });
+
+  it('makes no move that waited when the line leads the last close elsewhere, and leaves it to the happening', async () => {
+    const owner = holding('completed', API, DOCS);
+    const { handler, saved } = tracking([owner]);
+
+    await handler.closed(WORKSPACE, API, CLOSED_AT, true, CLOSED_AT);
+
+    const { handler: last, saved: kept } = tracking(saved);
+
+    await last.closed(WORKSPACE, DOCS, CLOSED_AT, false, CLOSED_AT);
+
+    expect(kept[0]?.stationId).toEqual(owner.stationId);
+    expect(kept[0]?.moveHeldTo).toBeNull();
   });
 
   it('records the close on the task that owns the pull request, at the time GitHub closed it, and whether it merged', async () => {

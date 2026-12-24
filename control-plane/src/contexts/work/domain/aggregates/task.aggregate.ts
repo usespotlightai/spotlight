@@ -96,7 +96,11 @@ import {
   reopenable,
   worksOn,
 } from '@work/domain/services/conversations';
-import { deferralIn, moveDue } from '@work/domain/services/deferred-moves';
+import {
+  deferralIn,
+  moveDue,
+  releasesHeldMove,
+} from '@work/domain/services/deferred-moves';
 import {
   blockedMoveTo,
   HandMoves,
@@ -1670,6 +1674,12 @@ export class Task extends EventRecorder {
     );
   }
 
+  mergedPullRequestBeside(closed: PullRequestUrl): boolean {
+    return this.ownedPullRequests.some(
+      (each) => each.merged && !each.url.equals(closed),
+    );
+  }
+
   private get pullRequestsSettled(): boolean {
     return this.ownedPullRequests.every((each) => each.settled);
   }
@@ -1717,13 +1727,13 @@ export class Task extends EventRecorder {
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
     return closed.pullRequestsSettled
-      ? closed.releasedHeldMove(url, { ...heldMoveOn, at })
+      ? closed.releasedHeldMove(url, { ...heldMoveOn, at, merged })
       : closed;
   }
 
   private releasedHeldMove(
     by: PullRequestUrl,
-    on: HeldMoveOn & { readonly at: Date },
+    on: HeldMoveOn & { readonly at: Date; readonly merged: boolean },
   ): Task {
     const held = this.pullRequestsHeldMove;
 
@@ -1734,7 +1744,16 @@ export class Task extends EventRecorder {
     const released = this.with({ pullRequestsHeldMove: null });
     const destination = on.line?.stationAt(held.to);
 
-    if (!on.line || !destination || destination.id.equals(this.stationId)) {
+    if (
+      !on.line ||
+      !destination ||
+      destination.id.equals(this.stationId) ||
+      !releasesHeldMove(held, {
+        line: on.line,
+        at: this.stationId,
+        merged: on.merged,
+      })
+    ) {
       return released;
     }
 
@@ -2241,11 +2260,13 @@ export class Task extends EventRecorder {
 
     switch (outcome.kind) {
       case 'stays':
-        return this.addMessage(newNote);
+        return this.addMessage(newNote).routedClose(outcome.closed);
       case 'asks':
-        return this.running || this.onHold || this.awaitingReview
-          ? this.addMessage(newNote)
-          : this.askedAbout(newNote, null);
+        return (
+          this.running || this.onHold || this.awaitingReview
+            ? this.addMessage(newNote)
+            : this.askedAbout(newNote, null)
+        ).routedClose(outcome.closed);
       case 'held':
         return this.holdMoveUntilPullRequestsClose(
           DeferredMove.moveTo(outcome.to.id, outcome.why, outcome.happening),

@@ -1,5 +1,8 @@
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
+import { closeHappening } from '@work/domain/value-objects/close-happening';
 import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 export interface DeferralFacts {
   readonly kind: TaskNoteKind;
@@ -13,6 +16,19 @@ export const moveDue = (
   hasUnsettledPullRequest: boolean,
 ): DeferredMove | null =>
   hasUnsettledPullRequest && move?.lapsesWithOpenPullRequest ? null : move;
+
+// Whether the close that settles the last pull request of a task makes the move that waited for it. The line's rule for that close decides, not the one for an earlier close: where it leads elsewhere, or keeps the task, the happening of the close says what comes next. A close without a merge that no rule takes goes to a person.
+export const releasesHeldMove = (
+  held: DeferredMove,
+  last: {
+    readonly line: LineMap;
+    readonly at: StationId;
+    readonly merged: boolean;
+  },
+): boolean =>
+  last.line
+    .reactionTo(closeHappening(last.merged), last.at)
+    ?.to.equals(held.to) ?? last.merged;
 
 const drops = (note: DeferralFacts): boolean =>
   note.kind === 'passed' || (note.kind === 'asked' && note.approval === null);

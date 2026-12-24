@@ -27,8 +27,15 @@ interface OutcomeNote {
 
 export type Outcome =
   | { readonly kind: 'nothing' }
-  | (OutcomeNote & { readonly kind: 'stays' })
-  | (OutcomeNote & { readonly kind: 'asks' })
+  // The close named here is done with: it keeps the task, whatever move waited for the last one.
+  | (OutcomeNote & {
+      readonly kind: 'stays';
+      readonly closed: PullRequestUrl | null;
+    })
+  | (OutcomeNote & {
+      readonly kind: 'asks';
+      readonly closed: PullRequestUrl;
+    })
   | (OutcomeNote & {
       readonly kind: 'deferredMove';
       readonly to: Station;
@@ -147,7 +154,7 @@ export const ReactionFor = {
       input.task.ownsPullRequest(closed);
 
     if (rule && closed && input.task.routedCloseOf(closed)) {
-      return { kind: 'stays', ...note() };
+      return { kind: 'stays', closed: null, ...note() };
     }
 
     if (rule) {
@@ -168,13 +175,22 @@ export const ReactionFor = {
       ) {
         return {
           kind: 'stays',
+          closed: null,
           ...note(TaskNoteBody.closedByBotInRun()),
         };
       }
 
       if (closed && input.task.keepsUnsettledPullRequestBeside(closed)) {
         return destination.id.equals(input.task.stationId)
-          ? { kind: 'stays', ...note() }
+          ? {
+              kind: 'stays',
+              closed,
+              ...note(
+                closedUnmerged
+                  ? TaskNoteBody.closedBesideOpenPullRequest(closed)
+                  : received,
+              ),
+            }
           : {
               kind: 'held',
               to: destination,
@@ -204,15 +220,21 @@ export const ReactionFor = {
     if (closedUnmerged) {
       return {
         kind: 'asks',
-        ...note(TaskNoteBody.closedUnmerged(received)),
+        closed,
+        ...note(
+          here && input.task.mergedPullRequestBeside(closed)
+            ? TaskNoteBody.closedUnmergedBesideMerged(closed, here.name)
+            : TaskNoteBody.closedUnmerged(received),
+        ),
       };
     }
 
     // What answers, or what a rule keeps here, answers the question the run waits on. A tool approval or a connection needs a person, so it only keeps the note.
+    const keptFor = rule ? closed : null;
     const pending = input.task.pendingConversation;
     if (here && pending && (input.payload.answers || rule) && input.anchor) {
       if (!input.task.waitsOnAQuestion) {
-        return { kind: 'stays', ...note() };
+        return { kind: 'stays', closed: keptFor, ...note() };
       }
 
       // Text from outside, as a log, never answers for the line: Spotlight's own sentence does, and the text comes as a note.
@@ -235,7 +257,9 @@ export const ReactionFor = {
       ? said || !input.payload.answers
       : said && input.task.running && !input.task.reviewing;
 
-    return here && stays ? { kind: 'stays', ...note() } : { kind: 'nothing' };
+    return here && stays
+      ? { kind: 'stays', closed: keptFor, ...note() }
+      : { kind: 'nothing' };
   },
 
   movingTo(
@@ -246,7 +270,7 @@ export const ReactionFor = {
     moved: Moved = { body: note.body, asks: null, why: null, happening: null },
   ): Outcome {
     if (task.blocksMoveTo(note.line, to.id)) {
-      return { kind: 'stays', ...note };
+      return { kind: 'stays', closed, ...note };
     }
 
     return task.movableByHappeningTo(note.line, to.id)
@@ -355,6 +379,7 @@ export const ReactionFor = {
     return outcome.kind === 'nothing'
       ? {
           kind: 'stays',
+          closed: null,
           line: input.line,
           body: TaskNoteBody.receivedHappening(
             input.payload.summary,

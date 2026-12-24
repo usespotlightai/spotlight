@@ -1,8 +1,9 @@
-// Where a task goes when a pull request of it closes without a merge while its run works. GitHub tells each close twice:
-// as a happening that its line reacts to, and as the close itself, in any order.
+// Where a task goes when its pull requests close, with a merge or without one, while its run works. GitHub tells each
+// close twice: as a happening that its line reacts to, and as the close itself, in any order.
 //
 //   api closes, docs opens, the run asks  // → the task stays with its person, docs is open
 //   api closes, the run asks              // → the task moves to Backlog
+//   api merges, docs closes last          // → the task goes where the line leads the close of docs
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -39,6 +40,7 @@ import { noting, saying, seen, sequences } from './histories';
 const START = Date.UTC(2026, 8, 29, 12);
 const NOW = new Date(START);
 const CLOSED = Happening.of('github.pull_request.closed-unmerged');
+const MERGED = Happening.of('github.pull_request.merged');
 const RUN = RunId.of('run_1');
 const HERE = StationId.of('implementation');
 const NEXT = StationId.of('code-review');
@@ -62,7 +64,8 @@ const stationAt = (
         : undefined,
   });
 
-const lineSendingClosesTo = (to: string): LineMap =>
+// A merge completes the task. Null: the line has no rule for a close without one.
+const lineSendingClosesTo = (to: string | null): LineMap =>
   lineMapOf({
     id: LineId.of('line_1'),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -76,14 +79,30 @@ const lineSendingClosesTo = (to: string): LineMap =>
       stationAt('completed', 3, 'completed'),
     ],
     reactions: [
-      Reaction.of({ happening: CLOSED, from: null, to: StationId.of(to) }),
+      Reaction.of({
+        happening: MERGED,
+        from: null,
+        to: StationId.of('completed'),
+      }),
+      ...(to !== null
+        ? [Reaction.of({ happening: CLOSED, from: null, to: StationId.of(to) })]
+        : []),
     ],
   });
 
 const LINES = {
   backlog: lineSendingClosesTo('backlog'),
   completed: lineSendingClosesTo('completed'),
+  implementation: lineSendingClosesTo('implementation'),
+  nowhere: lineSendingClosesTo(null),
 };
+
+const LEADS_TO = [
+  'backlog',
+  'completed',
+  'implementation',
+  'nowhere',
+] as const satisfies readonly (keyof typeof LINES)[];
 
 const PULL_REQUESTS = ['api', 'docs'] as const;
 
@@ -99,6 +118,11 @@ type Step =
       readonly name: Name;
       readonly by: 'a person' | 'a bot';
       readonly first: 'happening' | 'close';
+    }
+  | {
+      readonly kind: 'merges';
+      readonly name: Name;
+      readonly first: 'happening' | 'close';
     };
 
 const STEPS: readonly Step[] = PULL_REQUESTS.flatMap((name): Step[] => [
@@ -111,20 +135,29 @@ const STEPS: readonly Step[] = PULL_REQUESTS.flatMap((name): Step[] => [
       first,
     })),
   ),
+  ...(['happening', 'close'] as const).map((first): Step => ({
+    kind: 'merges',
+    name,
+    first,
+  })),
 ]);
 
-// Api is open as the run starts. Only an open pull request closes, and only one that is not open opens.
+// Api is open as the run starts. Only an open pull request closes or merges, and only one that is not open and did not merge opens.
 const possible = (steps: readonly Step[]): boolean => {
   const open = new Set<Name>(['api']);
+  const merged = new Set<Name>();
 
   return steps.every(({ kind, name }) => {
-    if (open.has(name) === (kind === 'opens')) {
+    if (open.has(name) === (kind === 'opens') || merged.has(name)) {
       return false;
     }
     if (kind === 'opens') {
       open.add(name);
     } else {
       open.delete(name);
+    }
+    if (kind === 'merges') {
+      merged.add(name);
     }
 
     return true;
@@ -142,7 +175,7 @@ interface History {
 const HISTORIES: readonly History[] = sequences(STEPS, 4)
   .filter(possible)
   .flatMap((steps) =>
-    (['backlog', 'completed'] as const).flatMap((leadsTo) =>
+    LEADS_TO.flatMap((leadsTo) =>
       ENDINGS.map((ending) => ({ leadsTo, steps, ending })),
     ),
   );
@@ -184,35 +217,41 @@ oracleProperty({
   id: 'work-closes-during-a-run',
   law: {
     statement:
-      'While its run works, a task stays where it is when a pull request of it closes without a merge and the line leads that to Backlog. As the run ends, what it passes on wins. Otherwise the task moves to Backlog if a pull request closed and none is open, and stays if one is, finished there if the run is done. Where the line leads such a close to Completed, a close by a person that leaves none open completes the task at once, and a close by a bot does not: the task goes where the run passes it, or stays, finished there if the run is done. A completion that waited for the other pull request comes with the last close, whoever makes it, unless one opened again.',
+      'The close that settles the last pull request of a task decides. A merge that leaves none open completes the task at once, and its run lets go of it. A close without a merge that leaves none open does what the line says of it. Where that is Backlog, the task stays with its run, and moves to Backlog as the run ends without passing it on, if none is open then. Where that is Completed, the close of a person completes the task at once; the close of a bot does so only if a completion waited for it. Where the line keeps the task here, or has no rule, the task stays with its run, and a completion that waited is dropped. A close that leaves another open moves nothing: a completion waits for the last one, unless a pull request opens again or a later close leads elsewhere. What the run passes on wins, and a task that stays is finished there if the run is done.',
     authority:
-      "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note' and 'completes the task at once when a person closes its pull request'.",
+      "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note' 'completes the task at once when a person closes its pull request' and 'drops a completion that waited when the last pull request closes unmerged during a run and the line leads that to %s'.",
     limits:
-      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, no person holds the task, and nothing merges. What arrives after the run ends is not checked.',
+      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, and no person holds the task. A person makes each merge. The notes that the task keeps are not checked. What arrives after the run ends is not checked.',
   },
   owns: [
-    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor.happened',
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
     'src/contexts/work/domain/services/deferred-moves.ts#moveDue',
     'src/contexts/work/domain/services/deferred-moves.ts#deferralIn',
     'src/contexts/work/domain/services/route-after-run.ts#routeAfterRun',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.moveAsDeferred',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestReopened',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.releasedHeldMove',
   ],
   histories: HISTORIES,
   label: ({ leadsTo, steps, ending }) =>
     [
       `closes lead to ${leadsTo}`,
-      ...steps.map((step) =>
-        step.kind === 'opens'
-          ? `${step.name} opens`
-          : `${step.by} closes ${step.name}, ${step.first} first`,
-      ),
+      ...steps.map((step) => {
+        switch (step.kind) {
+          case 'opens':
+            return `${step.name} opens`;
+          case 'merges':
+            return `${step.name} merges, ${step.first} first`;
+          case 'closes':
+            return `${step.by} closes ${step.name}, ${step.first} first`;
+        }
+      }),
       `the run ${ending}`,
     ].join('; '),
   model: ({ leadsTo, steps, ending }) => {
     const open = new Set<Name>(['api']);
     const known = new Set<Name>(['api']);
-    let anyClosed = false;
+    let toBacklog = false;
     let completionWaits = false;
 
     for (const step of steps) {
@@ -223,14 +262,21 @@ oracleProperty({
         continue;
       }
       open.delete(step.name);
-      anyClosed = true;
-      completionWaits ||= step.by === 'a person';
-      if (leadsTo === 'completed' && completionWaits && open.size === 0) {
+
+      const completes =
+        step.kind === 'merges' ||
+        (leadsTo === 'completed' &&
+          (step.by === 'a person' || completionWaits));
+
+      if (completes && open.size === 0) {
         return { atRunEnd: 'completed', after: 'completed', finished: true };
       }
+      completionWaits = completes;
+      toBacklog = leadsTo === 'backlog' && step.kind === 'closes';
     }
 
-    const moves = leadsTo === 'backlog' && anyClosed && open.size === 0;
+    // As none is open and the task did not complete, the last one closed without a merge.
+    const moves = toBacklog && open.size === 0;
 
     return {
       atRunEnd: 'implementation',
@@ -283,7 +329,12 @@ oracleProperty({
 
       const told = {
         close: () => {
-          task = task.pullRequestClosed(url, at, { line, ranksAtHeldMove: [] });
+          task = task.pullRequestClosed(
+            url,
+            at,
+            { line, ranksAtHeldMove: [] },
+            step.kind === 'merges',
+          );
         },
         happening: () => {
           task =
@@ -292,13 +343,13 @@ oracleProperty({
                 task,
                 line,
                 payload: {
-                  happening: CLOSED,
+                  happening: step.kind === 'merges' ? MERGED : CLOSED,
                   summary: `${step.name} closed.`,
                   answers: false,
                   state: 'raised',
                   closedPullRequest: url,
-                  closedUnmerged: true,
-                  closedByBot: step.by === 'a bot',
+                  closedUnmerged: step.kind === 'closes',
+                  closedByBot: step.kind === 'closes' && step.by === 'a bot',
                 },
                 anchor: null,
               }),
@@ -374,6 +425,25 @@ oracleProperty({
             steps.length === 1 &&
             steps[0]?.kind === 'closes' &&
             steps[0].by === 'a bot',
+        ),
+      },
+      corrupt: saying('stations', {
+        atRunEnd: 'completed',
+        after: 'completed',
+        finished: true,
+      }),
+    },
+    {
+      name: 'the completion that waited wins over the last close',
+      law: 'the task goes where its open pull requests let it',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          ({ leadsTo, steps }) =>
+            leadsTo === 'nowhere' &&
+            steps.length === 3 &&
+            steps[0]?.kind === 'opens' &&
+            steps[1]?.kind === 'merges' &&
+            steps[2]?.kind === 'closes',
         ),
       },
       corrupt: saying('stations', {
