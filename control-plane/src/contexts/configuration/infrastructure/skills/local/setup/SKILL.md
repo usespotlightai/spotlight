@@ -224,7 +224,7 @@ Write `<folder>/runner/check.sh`. It starts with `set -eu`, and runs each
 added tool once, such as `go version`, and the harness's executable with
 `command -v`.
 
-Build it and try it here, with Docker or Podman. If the runs work on arm64
+Build it and try it here, with Docker or Podman, from the repository's root. If the runs work on arm64
 machines, use `linux/arm64` instead, and an arm64 runner in the workflow:
 
 ```
@@ -234,13 +234,13 @@ docker run --rm --platform linux/amd64 --user agent --entrypoint bash \
 ```
 
 Then prove it with the team's code. For each repository of the line, clone it
-in the container, and run the station's `setup` and `check` commands as
-`agent`:
+in the container, and run its `setup` and the stations' `check` commands as
+`agent`. Runs use `sh`, not `bash`:
 
 ```
-docker run --rm --platform linux/amd64 --user agent --entrypoint bash \
-  -v <local path>:/source:ro spotlight-runner-check -c \
-  'git -c safe.directory="*" clone -q /source /workspace/<name> && cd /workspace/<name> && <setup> && <check>'
+docker run --rm --platform linux/amd64 --user agent --entrypoint sh \
+  -v <absolute path>:/source:ro spotlight-runner-check -c \
+  'git config --global safe.directory "*" && git clone -q /source /workspace/<name> && cd /workspace/<name> && <setup> && <check>'
 ```
 
 If a tool is missing, add it and build again. A command that needs Docker
