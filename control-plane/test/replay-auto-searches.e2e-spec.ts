@@ -294,6 +294,19 @@ describe('searches Spotlight starts on its own', () => {
       throw new Error('the seed ran no run to judge');
     }
 
+    // The month holds the second judgings that are still out until their verdicts come.
+    await eventually(
+      async () =>
+        (await db.$count(
+          schema.changeJudging,
+          and(
+            eq(schema.changeJudging.attempt, 2),
+            eq(schema.changeJudging.pending, true),
+          ),
+        )) === 0 || null,
+      WITHIN,
+    );
+
     const before = await committed(1_000);
     const sessionRun = randomUUID();
 

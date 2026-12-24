@@ -161,7 +161,10 @@ describe('sandboxes (e2e)', () => {
     return sandboxId;
   };
 
-  const heartbeat = (sandboxes: string[] = []) =>
+  const heartbeat = (
+    sandboxes: string[] = [],
+    over: { bootId?: string; stopping?: boolean } = {},
+  ) =>
     http()
       .put(`/api/hosts/${HOST}`)
       .set('Authorization', `Bearer ${token}`)
@@ -179,6 +182,7 @@ describe('sandboxes (e2e)', () => {
             harnesses: [{ id: 'dev', models: [] }],
           },
         ],
+        ...over,
       });
 
   const sandboxRow = async (id: string) => {
@@ -1043,6 +1047,50 @@ describe('sandboxes (e2e)', () => {
             renewedAt: expect.any(String) as unknown,
           },
         ],
+      });
+    });
+
+    describe('that its host no longer has', () => {
+      const requestedAfter = async (sandboxId: string) => {
+        await eventually(async () =>
+          (await sandboxRow(sandboxId))?.state === 'gone' ? true : null,
+        );
+        await keep();
+
+        return (await warmRows()).filter((each) => each.state === 'open');
+      };
+
+      it('is replaced at once when its host stopped, however soon the host is back', async () => {
+        const { sandboxId } = await startedWarm();
+        await heartbeat([sandboxId], { stopping: true }).expect(200);
+        await heartbeat([], { bootId: 'boot_2' }).expect(200);
+
+        expect(await requestedAfter(sandboxId)).toHaveLength(1);
+      });
+
+      it('is replaced at once when its host signed off', async () => {
+        const { sandboxId } = await startedWarm();
+        await http()
+          .delete(`/api/hosts/${HOST}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(204);
+        await app.get(Sandboxes).drainIdle(new Date());
+
+        expect(await requestedAfter(sandboxId)).toHaveLength(1);
+      });
+
+      it('is not replaced for now when its host lost it, until the setup of its line changes', async () => {
+        const { sandboxId } = await startedWarm();
+        await heartbeat([]).expect(200);
+
+        expect(await requestedAfter(sandboxId)).toEqual([]);
+
+        await db
+          .update(schema.lineRepository)
+          .set({ setup: 'pnpm install' })
+          .where(eq(schema.lineRepository.lineId, lineId));
+
+        expect(await requestedAfter(sandboxId)).toHaveLength(1);
       });
     });
 

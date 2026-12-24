@@ -54,6 +54,36 @@ const injectingNothing = {
   } as Credentials,
 };
 
+const IDLE_MS = 1_000;
+
+// Fakes only the timers that wait for the idle time; vi.useRealTimers() ends it.
+// HTTP keeps the real ones: from undici 7.28 on, fetch waits for a timer before it uses an open connection again.
+// These are not spies: restoreMocks restores a spy once more before the next test, and so puts the fake timer back.
+const fakeIdleTimers = (): void => {
+  const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const fake = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  const idling = new Set<unknown>();
+
+  Reflect.set(
+    globalThis,
+    'setTimeout',
+    (then: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== IDLE_MS) {
+        return real.set(then, ms, ...args);
+      }
+
+      const timer = fake.set(then, ms, ...args);
+      idling.add(timer);
+
+      return timer;
+    },
+  );
+  Reflect.set(globalThis, 'clearTimeout', (timer?: NodeJS.Timeout) => {
+    (idling.has(timer) ? fake : real).clear(timer);
+  });
+};
+
 describe('McpSessions', () => {
   let server: FakeMcpServer;
   let sessions: McpSessions;
@@ -137,13 +167,13 @@ describe('McpSessions', () => {
   });
 
   it('ends the session at the server when it lists, and when a session idles out', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fakeIdleTimers();
 
     try {
       const idling = new McpSessions(
         allowingOutbound([new URL(server.url).hostname]),
         globalThis.fetch,
-        1_000,
+        IDLE_MS,
       );
 
       await idling.tools(server.url, injectingNothing);
@@ -154,13 +184,15 @@ describe('McpSessions', () => {
         { query: 'queue' },
         injectingNothing,
       );
-      vi.advanceTimersByTime(1_001);
-      vi.useRealTimers();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      const ended = () =>
+        server.received.filter((each) => each.method === 'DELETE');
 
-      expect(
-        server.received.filter((each) => each.method === 'DELETE'),
-      ).toHaveLength(2);
+      expect(ended()).toHaveLength(1);
+      vi.advanceTimersByTime(IDLE_MS - 1);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(1);
+
+      await vi.waitFor(() => expect(ended()).toHaveLength(2));
     } finally {
       vi.useRealTimers();
     }
@@ -217,13 +249,13 @@ describe('McpSessions', () => {
   });
 
   it('closes a session left idle', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fakeIdleTimers();
 
     try {
       const idling = new McpSessions(
         allowingOutbound([new URL(server.url).hostname]),
         globalThis.fetch,
-        1_000,
+        IDLE_MS,
       );
       const search = () =>
         idling.call(
@@ -235,9 +267,12 @@ describe('McpSessions', () => {
         );
 
       await search();
-      vi.advanceTimersByTime(1_001);
+      vi.advanceTimersByTime(IDLE_MS - 1);
       await search();
+      expect(server.started()).toBe(1);
 
+      vi.advanceTimersByTime(IDLE_MS);
+      await search();
       expect(server.started()).toBe(2);
       idling.onModuleDestroy();
     } finally {

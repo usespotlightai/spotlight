@@ -26,6 +26,7 @@ import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggreg
 import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import {
   aSandbox,
+  aWarmSandboxOn,
   DRAIN_POLICY,
   sandboxTokens,
   storedSandboxes,
@@ -65,6 +66,9 @@ const REPORT: ReportedHost = {
     },
   ],
 };
+
+const aWarmSandbox = (id: string): Sandbox =>
+  aWarmSandboxOn(aHost({ at: STARTED_AT }), id);
 
 const CREDENTIAL: HostCredentials = { bearer: 'pool-token', trust: undefined };
 
@@ -414,6 +418,43 @@ describe('HostHeartbeatHandler', () => {
     await expect(
       report({}, CREDENTIAL, 'boot_1', ['sandbox_1', 'sandbox_2'], false),
     ).resolves.toMatchObject({ drain: [] });
+  });
+
+  it('drains the warm sandboxes of a host that stops before it stores that the host dropped them, so that none counts as lost after a quick restart', async () => {
+    const { report, at, hosts, placed } = reporting({
+      sandboxes: [aWarmSandbox('sandbox_1')],
+    });
+    at(20_000);
+    await report({}, CREDENTIAL, 'boot_1', ['sandbox_1']);
+    const stagesAtSave: (string | undefined)[] = [];
+    const save = hosts.save.getMockImplementation();
+    hosts.save.mockImplementation(async (host) => {
+      stagesAtSave.push(placed.get('sandbox_1')?.current);
+      await save?.(host);
+    });
+
+    at(40_000);
+    await report({}, CREDENTIAL, 'boot_1', [], true);
+    at(45_000);
+    await report({}, CREDENTIAL, 'boot_2', [], false);
+
+    expect(stagesAtSave).toEqual(['draining', 'draining']);
+    expect(
+      placed.get('sandbox_1')?.droppedBy(HOST_ID, later(46_000)).lostWhileWarm,
+    ).toBe(false);
+  });
+
+  it('keeps the warm sandboxes of a host that does not stop', async () => {
+    const { report, at, placed, sandboxes } = reporting({
+      sandboxes: [aWarmSandbox('sandbox_1')],
+    });
+    at(20_000);
+    await report({}, CREDENTIAL, 'boot_1', ['sandbox_1']);
+    at(40_000);
+    await report({}, CREDENTIAL, 'boot_1', []);
+
+    expect(placed.get('sandbox_1')?.isWarm).toBe(true);
+    expect(sandboxes.save).not.toHaveBeenCalled();
   });
 
   it('does not touch sandboxes when it does not accept the host', async () => {

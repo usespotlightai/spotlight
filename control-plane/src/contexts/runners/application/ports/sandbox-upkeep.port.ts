@@ -7,6 +7,8 @@ export const SANDBOX_UPKEEP = Symbol('SANDBOX_UPKEEP');
 export interface SandboxUpkeepPort {
   toDrainOn(host: RunnerHost): Promise<readonly string[]>;
 
+  drainWarmOn(hostId: HostId): Promise<void>;
+
   droppedBy(hostId: HostId, sandboxId: SandboxId, at: Date): Promise<void>;
 
   drainIdle(now: Date): Promise<void>;

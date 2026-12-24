@@ -381,7 +381,8 @@ const acted = (world: World, act: Act): Outcome => {
 
   switch (act.does) {
     case 'place':
-      return waitsForAHost && (!warm || act.fits === 'fitting')
+      return waitsForAHost &&
+        (!warm || (act.fits === 'fitting' && !beat.stopping))
         ? started(sandbox, now)
         : 'refused';
     case 'place and hold':
