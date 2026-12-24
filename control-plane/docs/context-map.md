@@ -22,7 +22,7 @@ A context may import another only through its public module: `application/ports/
 | notifications | Push subscriptions and the notification stream. | work |
 | replays | Replays, calibration, station searches, picks, canaries and the search budget. | change-review, insights, configuration, assist |
 | runners | Runners, hosts and their outages, pools, sandboxes and egress. | identity, secrets |
-| runs | The run lifecycle: start, harness, journal, usage, archives and how a run ended. | identity, secrets, runners, lines |
+| runs | The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended. | identity, secrets, runners, lines |
 | secrets | Secrets and the grants that hand them to runs. | identity |
 | work | Tasks, their dispatch to stations, chats, inbox requests and notices. | catalog, github, runners, lines, runs |
 

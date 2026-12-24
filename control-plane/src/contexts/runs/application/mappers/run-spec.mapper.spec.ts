@@ -37,6 +37,7 @@ const representative = {
       { id: 'model', value: 'opus' },
       { id: 'effort', value: 'high', optional: true },
     ],
+    priceProbe: ['node', '-e', 'ask()'],
   },
   briefing: 'do the thing',
   handover: { options: ['spec', 'review'], noteLimit: 4_000 },

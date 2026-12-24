@@ -110,7 +110,7 @@ export const CONTEXTS: Readonly<Record<ContextName, BoundedContext>> = {
     upstream: ['identity', 'catalog'],
   },
   runs: {
-    owns: 'The run lifecycle: start, harness, journal, usage, archives and how a run ended.',
+    owns: 'The run lifecycle: start, harness, journal, usage (with whether a cost the harness reports is a price or a guess), archives and how a run ended.',
     upstream: ['identity', 'secrets', 'runners', 'lines'],
   },
   work: {
