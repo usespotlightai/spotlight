@@ -317,11 +317,12 @@ func (h *Host) Serve(ctx context.Context) error {
 	}
 
 	beating, stopBeating := context.WithCancel(ctx)
-	var reporting sync.WaitGroup
+	var reporting, watching sync.WaitGroup
 	defer func() {
 		stopClaiming()
 		stopBeating()
 		reporting.Wait()
+		watching.Wait()
 	}()
 	reporting.Go(func() { h.report(ctx, beating, claiming, stop) })
 
@@ -340,9 +341,9 @@ func (h *Host) Serve(ctx context.Context) error {
 		h.log.Info("serving", "name", h.now().Name, "capacity", h.slots.size(), "sandboxMemoryBytes", h.now().SandboxMemory,
 			"runtime", h.opts.Runtime, "default", h.now().Images.Default, "tookOver", len(left.taken))
 
-		reporting.Go(func() { h.watch(claiming, ctx, stop) })
-		reporting.Go(func() { h.sweep(claiming) })
-		reporting.Go(func() { h.removeSnapshots(claiming) })
+		watching.Go(func() { h.watch(claiming, ctx, stop) })
+		watching.Go(func() { h.sweep(claiming) })
+		watching.Go(func() { h.removeSnapshots(claiming) })
 		h.loops.Go(func() {
 			if err := h.calls(claiming, ctx, stop); err != nil {
 				stop(err)
@@ -384,6 +385,8 @@ func (h *Host) Serve(ctx context.Context) error {
 			h.log.Warn("could not deregister", "error", err)
 		}
 	}
+	// These may wait for a hook that does not end, which must not hold up the sign-off.
+	watching.Wait()
 
 	h.stopIfAsked(ctx)
 	if failure == nil && h.current().restarts() {
@@ -590,7 +593,7 @@ func (h *Host) report(serving, beating, claiming context.Context, stop func(erro
 }
 
 // reportStopping tells the control plane at once that the host stops, as its sandboxes may take minutes to. Serve waits
-// for it before it signs off: a report that arrives later would bring the host back.
+// for it before it signs off, so that the sign-off is the last that Spotlight hears of the host.
 func (h *Host) reportStopping(serving context.Context) {
 	h.stopIfAsked(serving)
 	if h.current().handsOver() {
@@ -1097,6 +1100,7 @@ func (h *Host) supervise(
 		case err := <-broken:
 			log.Warn("the sandbox stops, because a run could not be delivered into it", "error", err)
 		default:
+			drained := false
 			h.departure.count(0, 1)
 			defer h.departure.count(0, -1)
 			select {
@@ -1104,13 +1108,18 @@ func (h *Host) supervise(
 			case code := <-exited:
 				return finished(code)
 			case <-holding.draining():
+				drained = true
 			case <-ctx.Done():
 			}
 			if h.current() == hostHandedOver {
 				log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
 				return ended{kept: true}
 			}
-			log.Info("the host does not hand over after all, so the sandbox stops")
+			if drained {
+				log.Info("the control plane drains the sandbox")
+			} else {
+				log.Info("the host does not hand over after all, so the sandbox stops")
+			}
 		}
 	}
 	close(gone)

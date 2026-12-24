@@ -1395,7 +1395,7 @@ func TestAHostStoppedWhileItSignsOffToRestartDoesNotStartAgain(t *testing.T) {
 func TestAnIdleHostHasGoneWithinTenSecondsWhenSpotlightDoesNotAnswer(t *testing.T) {
 	pool := newPool()
 	pool.stopping = func(context.Context) error {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(1200 * time.Millisecond)
 		return context.DeadlineExceeded
 	}
 	var until time.Time
