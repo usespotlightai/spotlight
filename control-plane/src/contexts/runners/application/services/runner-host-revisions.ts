@@ -16,7 +16,7 @@ export const reviseHost = async (
     const known = await hosts.find(id);
     const changed = change(known);
 
-    if (changed === known) {
+    if (changed === known || (!known && !changed.canBeAdded)) {
       return changed;
     }
 

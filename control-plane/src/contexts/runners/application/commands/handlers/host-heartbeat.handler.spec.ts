@@ -221,6 +221,39 @@ describe('HostHeartbeatHandler', () => {
     expect(host?.report.images[0]?.harnesses[0]?.version?.value).toBe('2.1.0');
   });
 
+  it('does not bring back a host whose report that it stops arrives after it left', async () => {
+    const { report, stored, hosts } = reporting();
+
+    await report();
+    const known = stored.get(HOST);
+    if (!known) {
+      throw new Error('The host is not stored.');
+    }
+    await hosts.remove(known);
+    hosts.add.mockClear();
+
+    await expect(
+      report({}, CREDENTIAL, 'boot_1', ['sandbox_1'], true),
+    ).resolves.toEqual({
+      outcome: 'accepted',
+      workspaceId: 'ws_1',
+      drain: ['sandbox_1'],
+    });
+    expect(stored.has(HOST)).toBe(false);
+    expect(hosts.add).not.toHaveBeenCalled();
+  });
+
+  it('keeps a host it knows when the host reports that it stops', async () => {
+    const { report, stored, at } = reporting();
+
+    await report();
+    at(30_000);
+    await report({}, CREDENTIAL, 'boot_1', [], true);
+
+    expect(stored.get(HOST)?.isStopping).toBe(true);
+    expect(stored.get(HOST)?.lastHeartbeatAt).toEqual(later(30_000));
+  });
+
   it('takes a later heartbeat as what the host is now, at that time', async () => {
     const { report, stored, at } = reporting();
 

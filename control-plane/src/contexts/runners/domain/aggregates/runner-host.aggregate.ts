@@ -121,6 +121,11 @@ export class RunnerHost extends EventRecorder {
     return this.state.sandboxes.stopping;
   }
 
+  // The report that a host stops can arrive after the host has left, so it adds no host that Spotlight does not know.
+  get canBeAdded(): boolean {
+    return !this.isStopping;
+  }
+
   get firstHeartbeatAt(): Date {
     return this.state.firstHeartbeatAt;
   }

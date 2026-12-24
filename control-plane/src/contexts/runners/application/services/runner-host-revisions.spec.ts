@@ -1,4 +1,5 @@
 import { reviseHost } from '@runners/application/services/runner-host-revisions';
+import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
   aHostReport,
@@ -8,6 +9,7 @@ import {
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
+import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { describe, expect, it } from 'vitest';
 
 const LATER = new Date(STARTED_AT.getTime() + 30_000);
@@ -31,6 +33,25 @@ describe('reviseHost', () => {
     expect(hosts.add).toHaveBeenCalledTimes(1);
     expect(hosts.save).not.toHaveBeenCalled();
     expect(stored.get(HOST_ID.value)?.version).toBe(0);
+  });
+
+  it('adds no host whose first report says that it stops', async () => {
+    const { stored, hosts } = storedHosts();
+    const stopping = RunnerHost.fromHeartbeat({
+      id: HOST_ID,
+      workspaceId: aHost().workspaceId,
+      source: aHost().source,
+      bootId: aHost().bootId,
+      report: aHostReport(),
+      sandboxes: SandboxReport.of({ sandboxes: [], stopping: true }),
+      at: STARTED_AT,
+    });
+
+    await expect(reviseHost(hosts, HOST_ID, () => stopping)).resolves.toBe(
+      stopping,
+    );
+    expect(hosts.add).not.toHaveBeenCalled();
+    expect(stored.size).toBe(0);
   });
 
   it('saves a host it already knows over the version it read', async () => {
