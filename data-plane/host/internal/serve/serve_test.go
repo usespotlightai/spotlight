@@ -2948,11 +2948,11 @@ func TestPullsTheEgressImageOnceAndRunsEveryEgressFromIt(t *testing.T) {
 	})
 	serving(t, options(t), engine, pool)
 
-	for _, runner := range []string{"runner_1", "runner_2"} {
+	for before, runner := range []string{"runner_1", "runner_2"} {
 		pool.work <- assignment(runner)
 		eventually(t, "a sandbox for "+runner, func() bool {
 			_, _, ok := engine.egressOf(runner)
-			return ok && len(engine.workSandboxes()) > 0
+			return ok && len(engine.workSandboxes()) > before
 		})
 		engine.finish(engine.workSandboxes()[len(engine.workSandboxes())-1])
 	}
