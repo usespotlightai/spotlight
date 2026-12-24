@@ -1,4 +1,5 @@
 import type {
+  CalibrationWaitingDto,
   EndedCalibrationDto,
   RunningCalibrationDto,
   RunningSearchDto,
@@ -8,6 +9,7 @@ import type {
 import type { SearchAskTitlesPort } from '@replays/application/ports/search-ask-titles.port';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
+import type { CalibrationWaits } from '@replays/application/services/calibration-waits.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
@@ -36,6 +38,7 @@ import {
   endedCalibrationsShownSince,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
+import type { CalibrationWait } from '@replays/domain/value-objects/calibration-wait';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -53,6 +56,22 @@ const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
   judging: plan.judging && moneyView(plan.judging),
 });
 
+const waitingView = ({
+  work,
+  run,
+}: CalibrationWait): CalibrationWaitingDto => ({
+  work,
+  reason: run.reason,
+  since: run.since.toISOString(),
+  quiet: run.quiet && {
+    hosts: run.quiet.hosts,
+    since: run.quiet.since?.toISOString() ?? null,
+  },
+  image: run.image?.value ?? null,
+  until: run.until?.toISOString() ?? null,
+  harness: run.harness?.value ?? null,
+});
+
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   ReadStationRunningReplaysQuery,
   StationRunningReplaysDto
@@ -67,6 +86,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly searchJudging: SearchJudgeSpendRepository,
     private readonly replayJudging: ReplayJudgeSpendRepository,
     private readonly titles: SearchAskTitlesPort,
+    private readonly waits: Pick<CalibrationWaits, 'of'>,
     private readonly clock: ClockPort,
   ) {}
 
@@ -180,7 +200,10 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
 
     const replay = calibrating[0];
 
-    const judged = await this.replayJudging.ofReplays([replay.id]);
+    const [judged, waiting] = await Promise.all([
+      this.replayJudging.ofReplays([replay.id]),
+      this.waits.of(replay),
+    ]);
 
     return {
       replayId: replay.id.value,
@@ -193,6 +216,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       ),
       ceiling: moneyView(replay.ceiling),
       pausedAt: replay.pausedAt?.toISOString() ?? null,
+      waiting: waiting && waitingView(waiting),
     };
   }
 
