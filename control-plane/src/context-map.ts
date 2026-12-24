@@ -456,7 +456,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
   },
   'run-wait': {
     question:
-      'Why does a queued run wait, and does it start without anyone’s help?',
+      'Why does a queued run wait, and does it only wait its turn for a host or for room?',
     owner: 'runs',
     rule: {
       at: 'contexts/runs/domain/value-objects/run-waiting.ts',

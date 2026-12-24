@@ -8,7 +8,7 @@ type TurnReasonFact = Extract<
   'hosts-pull' | 'no-pool-has-room'
 >;
 
-// Why a queued run waits, and whether it only waits its turn: such a run starts without anyone's help.
+// Why a queued run waits, and whether it only waits its turn, for a host or for room in a pool.
 export type QueuedWaitFact =
   | (RunWaitFact & {
       readonly itsTurn: true;

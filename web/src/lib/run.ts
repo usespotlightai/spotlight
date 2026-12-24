@@ -124,7 +124,7 @@ const WAIT_REASONS: Readonly<
     `Only the platform pool can take this ${what}, and the operator of this deployment does not let it take this kind of run.`,
   'no-pool-keeps-its-working-copies': (what) =>
     `No pool or trust keeps its working copies where this ${what} needs them. Give a pool or trust the store that the run’s working copy is in.`,
-  // A judging run names no label and no image, so and Spotlight gives it no secret, so only a missing pool or host can keep it waiting.
+  // A judging run names no label and no image, so this reason means that no pool or host is connected.
   'no-pool-matches': (what) =>
     what === 'judging run'
       ? 'No pool or host can take this judging run. Connect one.'

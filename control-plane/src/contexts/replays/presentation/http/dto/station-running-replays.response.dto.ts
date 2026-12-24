@@ -452,7 +452,7 @@ export class RunningCalibrationResponseDto {
     type: CalibrationWaitingResponseDto,
     nullable: true,
     description:
-      'What keeps its queued runs from starting; null while its work goes on or waits its turn, while it is paused at its ceiling, and while its team has no judge that can judge. Judging that goes on after its last replay ended is not said here, as the station then runs no calibration',
+      'What keeps its queued runs from starting; null while its work goes on or waits its turn, and while it is paused at its ceiling. Judging is left out while the team has no judge that can judge. Judging still open after the calibration finished is not said here',
   })
   readonly waiting: CalibrationWaitingResponseDto | null;
 

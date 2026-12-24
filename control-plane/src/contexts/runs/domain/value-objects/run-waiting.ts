@@ -54,7 +54,7 @@ export const WAIT_REASONS = [
 
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
-// The waits that end without anyone's help: a host pulls the run, or a full pool has room again. Any other reason, a new one too, keeps the run from starting until something changes, and so does a hold on its harness.
+// The waits in which a run only waits its turn: for a host to pull it, or for room in a full pool. Any other reason, a new one too, keeps the run from starting, and so does a hold on its harness, also one that ends at a set time.
 const TURN_REASONS = [
   'hosts-pull',
   'no-pool-has-room',

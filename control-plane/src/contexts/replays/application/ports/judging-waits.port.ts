@@ -16,6 +16,6 @@ export interface JudgedRounds {
 }
 
 export interface JudgingWaitsPort {
-  /** The queued sessions in which this judge judges these rounds, one for each session that waits. */
+  /** How the queued runs of the sessions in which this judge judges these rounds stand, one for each that waits. */
   of(asked: JudgedRounds): Promise<readonly QueuedRunStanding[]>;
 }
