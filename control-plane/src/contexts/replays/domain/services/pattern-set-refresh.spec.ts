@@ -172,6 +172,32 @@ describe('a refresh for a pattern search', () => {
     );
   });
 
+  it('takes no room from an entry the refresh pins again, but from the oldest other one', () => {
+    const set = setOf(REPLAY_SET_SIZE);
+    const kept = set.runs.map((each) => each.value);
+    const originals = {
+      outcomes: new Map<string, OriginalOutcome>(),
+      references: referencesOf([...kept, 'p1']),
+      firstRuns: new Set([...kept, 'p1']),
+      unresolved: new Set(['kept_20']),
+    };
+    const changes = withPatternTasks({
+      set,
+      changes: refreshOf(set, [], originals, NOW),
+      newestFirst: [ran('p1', 'p1')],
+      tasks: tasks('p1'),
+      taskCaused: new Set(),
+      originals,
+      recent: [],
+      at: NOW,
+    });
+    const refreshed = set
+      .refresh(changes, NOW, SetUsers.none())
+      .runs.map((each) => each.value);
+
+    expect(kept.filter((run) => !refreshed.includes(run))).toEqual(['kept_0']);
+  });
+
   it('takes no room from a run the set took in lately, so two patterns’ searches do not take each other’s runs out in turn (R11 replay stall)', () => {
     const minutesAgo = (minutes: number) =>
       new Date(NOW.getTime() - minutes * 60 * 1_000);

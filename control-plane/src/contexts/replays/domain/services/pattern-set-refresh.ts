@@ -160,7 +160,10 @@ const withPicks = (
   while (room < picks.length) {
     const unwanted = lastIndexOf(
       add,
-      (each) => each.taskId === null || !wanted.has(each.taskId.value),
+      // One the refresh gives up and adds again, to pin it, is a run the set holds.
+      (each) =>
+        !removing.has(each.runId.value) &&
+        (each.taskId === null || !wanted.has(each.taskId.value)),
     );
 
     if (unwanted >= 0) {
