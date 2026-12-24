@@ -131,12 +131,7 @@
           {
             "patterns": [
               {
-                "group": [
-                  "**",
-                  "!@shared-kernel/**",
-                  "!./**",
-                  "!vitest"
-                ],
+                "group": ["**", "!@shared-kernel/**", "!./**", "!vitest"],
                 "message": "The shared kernel’s application layer contains the ports and faults every context shares, and depends only on the shared kernel."
               }
             ]
