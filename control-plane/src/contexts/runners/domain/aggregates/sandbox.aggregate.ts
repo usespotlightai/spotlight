@@ -1146,10 +1146,11 @@ export class Sandbox extends EventRecorder {
     return this.isPlaced ? this.drain() : this.lost(at);
   }
 
-  // No run holds it, and nobody is attached to it: a lease that ran out counts no more, swept or not.
+  // No run holds it, and nobody is attached to it: a lease that ran out counts no more, swept or not. An archive does not count: its host keeps a draining sandbox for it.
   private isFreeAt(now: Date): boolean {
-    return !this.state.leases.some(
-      (each) => (each.isForRun || each.isAttached) && !each.expiredAt(now),
+    return (
+      !this.isAttachedAt(now) &&
+      !this.state.leases.some((each) => each.isForRun)
     );
   }
 

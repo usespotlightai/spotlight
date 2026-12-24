@@ -23,13 +23,14 @@ oracleProperty({
     authority:
       "sandbox.aggregate.spec.ts: 'drains once it holds no lease for the grace, and not before', 'drains when only editors held it past the editor limit after its last run', 'stays past the idle grace, and drains at the warm age counted from its start', 'drains for a queued run while no run and no editor holds it', 'drains at once when no run or editor holds it', 'waits for the run that holds it, then drains when the run lets go', 'drains when the run that retires it holds its last lease, and ignores a run that does not hold it', 'drains when a run retires it once the lease of its %s ran out, swept or not', and 'is removed when retired before a host starts it, and drains when retired on a host'.",
     limits:
-      'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts. The limits are those of the policy in the fakes. That one whose place does not fit drains is what the code does.',
+      'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, never both at once, two editors and two attempts. The limits are those of the policy in the fakes. That one whose place does not fit drains is what the code does.',
   },
   owns: [
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.retire',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.retireRun',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.retireWarm',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.retiredWhenFree',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.isFreeAt',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.drainedForQueuedRun',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.waitsForFollowUpOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.drainedWhenPlaced',
