@@ -549,7 +549,7 @@ const askOf = (task: Task): Standing['asks'] => {
 };
 
 // What the task shows after a step.
-export interface Standing {
+interface Standing {
   readonly station: Key | null;
   readonly revision: number;
   readonly finished: boolean;
