@@ -81,6 +81,7 @@ export const aSandbox = (input: {
   hostId: HostId;
   source?: CredentialSource;
   runId?: string;
+  attempt?: number;
   at: Date;
 }): Sandbox =>
   Sandbox.startForRun({
@@ -99,6 +100,7 @@ export const aSandbox = (input: {
     tokenHash: tokenHashOf(input.id ?? 'sandbox_1'),
     workingCopies: null,
     runId: RunId.of(input.runId ?? 'run_1'),
+    attempt: input.attempt,
     at: input.at,
   });
 

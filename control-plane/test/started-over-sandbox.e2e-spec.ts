@@ -160,6 +160,7 @@ const startedOverTask = async () => {
     lineFingerprint: null,
     hostId: host.id.value,
     runId: `run_fresh_${tag}`,
+    attempt: 1,
   };
   const projected = async () => {
     const event = new TaskStartedOver(taskId, workspaceId);

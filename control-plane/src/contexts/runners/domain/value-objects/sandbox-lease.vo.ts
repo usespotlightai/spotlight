@@ -20,12 +20,14 @@ export class SandboxLease {
     attempt: number | null = null,
   ): SandboxLease {
     const valid =
-      attempt === null || (Number.isInteger(attempt) && attempt >= 1);
+      attempt === null
+        ? !holder.isArchive
+        : Number.isInteger(attempt) && attempt >= 1 && !holder.isAttached;
 
-    if (!valid || holder.isArchive !== (attempt !== null)) {
+    if (!valid) {
       throw new InconsistentStateError(
         'sandbox lease',
-        'has an archive with no attempt, or an attempt on a run or an attached lease',
+        'has an archive with no attempt, an attempt that is no number from 1, or one on an attached lease',
       );
     }
 
@@ -70,8 +72,9 @@ export class SandboxLease {
     return this.holder.isArchive && held >= ARCHIVE_LEASE_MS;
   }
 
-  isTakenAfter(at: Date): boolean {
-    return this.renewedAt > at;
+  // A run lease with no attempt, as a server from before it knew them takes it, is of no later one.
+  isOfLaterAttemptThan(attempt: number): boolean {
+    return this.attempt !== null && this.attempt > attempt;
   }
 
   isHeldBy(holder: LeaseHolder): boolean {

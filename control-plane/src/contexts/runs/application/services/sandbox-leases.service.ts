@@ -11,8 +11,8 @@ export class SandboxLeases {
   ) {}
 
   // Its next attempt may hold a sandbox by the time this is heard: the claims hear of the free run at the same moment.
-  runLeft(runId: RunId, leftAt: Date): Promise<void> {
-    return this.sandboxes.releaseRun(runId.value, this.clock.now(), leftAt);
+  runLeft(runId: RunId, attempt: number): Promise<void> {
+    return this.sandboxes.releaseRun(runId.value, this.clock.now(), attempt);
   }
 
   async runEnded(runId: RunId): Promise<void> {

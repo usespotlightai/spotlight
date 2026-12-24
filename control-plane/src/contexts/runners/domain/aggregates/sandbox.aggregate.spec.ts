@@ -323,13 +323,47 @@ describe('Sandbox', () => {
 
   it('stays held by the next attempt of a run when it hears late that the attempt before left', () => {
     const run = RunId.of('run_1');
-    const held = started();
-    const heldAt = held.startedAt.getTime();
+    const held = started()
+      .releaseRun(run, later(1_000))
+      .holdRun(run, later(2_000), 2);
 
-    expect(held.releaseRun(run, later(5_000), new Date(heldAt - 1))).toBe(held);
-    expect(
-      held.releaseRun(run, later(5_000), new Date(heldAt)).idleSince,
-    ).toEqual(later(5_000));
+    expect(held.releaseRun(run, later(5_000), 1)).toBe(held);
+    expect(held.releaseRun(run, later(5_000), 2).idleSince).toEqual(
+      later(5_000),
+    );
+    expect(held.releaseRun(run, later(5_000), 3).isIdle).toBe(true);
+  });
+
+  it('goes free at any word that an attempt of its run left when it does not know which attempt holds it', () => {
+    const run = RunId.of('run_1');
+
+    expect(started().releaseRun(run, later(5_000), 1).isIdle).toBe(true);
+  });
+
+  it('is held by the later attempt when its run holds it already', () => {
+    const run = RunId.of('run_1');
+    const held = started().holdRun(run, later(1_000), 2);
+
+    expect(held.leases).toEqual([
+      SandboxLease.of(LeaseHolder.run(run), later(1_000), 2),
+    ]);
+    expect(held.holdRun(run, later(2_000), 2)).toBe(held);
+  });
+
+  it('is kept from another run only while a run works in it on a host that is online', () => {
+    const run = RunId.of('run_1');
+    const other = RunId.of('run_2');
+    const edited = started()
+      .releaseRun(run, NOW)
+      .holdAttached(LeaseHolder.editor('conn_1'), NOW);
+    const archived = started().holdArchiveOf(run, 1, NOW).releaseRun(run, NOW);
+
+    expect(started().isKeptFrom(other, reporting, NOW)).toBe(true);
+    expect(started().isKeptFrom(run, reporting, NOW)).toBe(false);
+    expect(started().isKeptFrom(other, reporting, later(90_000))).toBe(false);
+    expect(started().isKeptFrom(other, null, NOW)).toBe(false);
+    expect(edited.isKeptFrom(other, reporting, NOW)).toBe(false);
+    expect(archived.isKeptFrom(other, reporting, NOW)).toBe(false);
   });
 
   it('becomes idle when its run lets go of it, and ignores a run that does not hold it', () => {
@@ -1160,7 +1194,7 @@ describe('Sandbox', () => {
       expect(() => SandboxLease.of(LeaseHolder.archive(RUN), later(0))).toThrow(
         InconsistentStateError,
       );
-      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 1)).toThrow(
+      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 0)).toThrow(
         InconsistentStateError,
       );
     });

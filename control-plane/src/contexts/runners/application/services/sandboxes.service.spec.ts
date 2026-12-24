@@ -111,13 +111,18 @@ const serving = (
   return { stored, sandboxes, placements, hosts: hostsStored, service };
 };
 
-const forRun = (runId: string, key: string | null = 'task-task_1') => ({
+const forRun = (
+  runId: string,
+  key: string | null = 'task-task_1',
+  attempt = 1,
+) => ({
   workspaceId: WORKSPACE.value,
   key,
   line: 'line_1',
   lineFingerprint: 'fingerprint_1',
   hostId: HOST,
   runId,
+  attempt,
 });
 
 const KEPT = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v1' });
@@ -238,17 +243,21 @@ describe('Sandboxes', () => {
 
   it('keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left', async () => {
     const { stored, service } = serving({ known: [placed('sandbox_1')] });
-    const leftAt = later(60_000);
     const { id } = theSandbox(
-      await service.holdForRun(forRun('run_1'), later(60_100)),
+      await service.holdForRun(forRun('run_1', undefined, 2), later(60_100)),
     );
 
-    await service.releaseRun('run_1', later(60_200), leftAt);
-    await service.releaseRun('run_1', later(60_300), leftAt);
+    await service.releaseRun('run_1', later(60_200), 1);
+    await service.releaseRun('run_1', later(60_300), 1);
 
     expect(stored.get('sandbox_1')?.isIdle).toBe(true);
     expect(stored.get(id)?.holdsRun(RunId.of('run_1'))).toBe(true);
     expect(stored.get(id)?.isIdle).toBe(false);
+
+    // The clock of the server that hears it plays no part.
+    await service.releaseRun('run_1', later(-60_000), 2);
+
+    expect(stored.get(id)?.isIdle).toBe(true);
   });
 
   it('drains the sandbox of a run that retires it, and leaves other sandboxes alone', async () => {

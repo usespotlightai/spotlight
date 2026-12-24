@@ -63,6 +63,7 @@ const sandboxForRun = (run: Run, host: string): SandboxForRun => ({
   lineFingerprint: run.lineFingerprint?.value ?? null,
   hostId: host,
   runId: run.id.value,
+  attempt: run.attempt.number,
 });
 
 const claimantOf = (

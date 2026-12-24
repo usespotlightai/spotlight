@@ -512,6 +512,7 @@ describe('ClaimHostWorkHandler', () => {
         lineFingerprint: null,
         hostId: HOST,
         runId: 'run_1',
+        attempt: 1,
       },
       NOW,
     );
@@ -609,6 +610,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );
@@ -1160,6 +1162,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );

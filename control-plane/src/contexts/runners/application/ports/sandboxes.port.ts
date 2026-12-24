@@ -11,6 +11,7 @@ export interface SandboxForRun {
   readonly lineFingerprint: string | null;
   readonly hostId: string;
   readonly runId: string;
+  readonly attempt: number;
 }
 
 // workingCopies is where the host opens the sandbox's working copy, and the base it opens it from.
@@ -95,8 +96,8 @@ export interface SandboxesPort {
 
   liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]>;
 
-  // With the time an attempt left, it keeps what a later attempt holds.
-  releaseRun(runId: string, at: Date, leftAt?: Date): Promise<void>;
+  // With the attempt that left, it keeps what a later attempt holds.
+  releaseRun(runId: string, at: Date, attempt?: number): Promise<void>;
 
   retireRun(runId: string, at: Date): Promise<void>;
 

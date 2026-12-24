@@ -349,6 +349,7 @@ const walked = async (
           lineFingerprint: 'fingerprint_1',
           hostId: HOST_ID.value,
           runId: RUN,
+          attempt: 1,
         },
         AT,
       ),
