@@ -81,6 +81,10 @@ const layersOf = ({ placed }: History): Layer[] =>
 const hunksIn = ({ placed }: History, layer: Layer): Hunk[] =>
   HUNKS.filter((hunk) => placed[hunk - 1] === layer);
 
+// As the agent wrote them: the second layer shows its hunks from last to first.
+const writtenIn = (history: History, layer: Layer): Hunk[] =>
+  layer === 'two' ? hunksIn(history, layer).reverse() : hunksIn(history, layer);
+
 const onOf = (history: History, layer: Layer): Layer[] => {
   const links: readonly (readonly [Layer, Layer])[] = LINKS[history.links];
 
@@ -89,7 +93,7 @@ const onOf = (history: History, layer: Layer): Layer[] => {
   );
 };
 
-// Every layer asks about all the code shown up to it, and about the last piece of all, shown yet or not.
+// Every layer asks about all the hunks shown up to it, and about the last hunk of all, shown yet or not.
 const cited = (history: History, layer: Layer) => {
   const layers = layersOf(history);
 
@@ -123,7 +127,9 @@ const cohortOf = (history: History): ProposedCohort => {
         layer: layers.indexOf(each) + 1,
         because: [`${layer} uses ${each}`],
       })),
-      hunks: hunksIn(history, layer).map((hunk) => ({ hunk: HunkId.at(hunk) })),
+      hunks: writtenIn(history, layer).map((hunk) => ({
+        hunk: HunkId.at(hunk),
+      })),
       notes: [],
       questions: ABOUT.map((about) => ({
         question: `${layer}: ${about}`,
@@ -151,11 +157,14 @@ const DIFF = Diff.of([
   },
 ]);
 
-const told = (cohort: ProposedCohort | null) =>
+// The order of the hunks counts where some are taken out. Where code goes into another layer, only which ones it shows.
+const told = (cohort: ProposedCohort | null, inOrder: boolean) =>
   cohort &&
   cohort.layers.map((layer) => ({
     title: layer.title,
-    hunks: layer.hunks.map((each) => String(each.hunk)).sort(),
+    hunks: inOrder
+      ? layer.hunks.map((each) => String(each.hunk))
+      : layer.hunks.map((each) => String(each.hunk)).sort(),
     on: layer.dependsOn
       .map((each) => cohort.layers[each.layer - 1]?.title ?? null)
       .sort(),
@@ -184,7 +193,9 @@ const owed = (history: History) => {
       ? null
       : left.map((layer) => ({
           title: layer,
-          hunks: ids(after(layer)),
+          hunks: writtenIn(history, layer)
+            .filter((hunk) => !leaves(hunk))
+            .map((hunk) => String(HunkId.at(hunk))),
           on: onOf(history, layer)
             .filter((each) => left.includes(each))
             .sort(),
@@ -212,8 +223,8 @@ const owed = (history: History) => {
       hunksIn(history, layer).some(leaves),
   );
 
-  // Which piece of a layer another one needs isn't known, so a layer that keeps some of its code mustn't be needed, and
-  // the code it gives mustn't need a layer that comes after its new place.
+  // Which hunk of a layer another one depends on isn't known, so nothing may depend on a layer that keeps some of its hunks, and
+  // the hunks it gives mustn't depend on a layer that comes after their new place.
   if (
     shares.some(
       (layer) =>
@@ -224,7 +235,7 @@ const owed = (history: History) => {
     return null;
   }
 
-  // A layer that gave all its code is now part of the one that got it.
+  // A layer that gave all its hunks is now part of the one that got it.
   const now = (layer: Layer): Layer => (left.includes(layer) ? layer : into);
   const links = layers.flatMap((layer) =>
     onOf(history, layer).map((each): [Layer, Layer] => [now(layer), now(each)]),
@@ -267,7 +278,7 @@ const owed = (history: History) => {
     ]),
   );
 
-  // Each goes to the first layer that shows all it cites and has room, else to where the code went.
+  // Each goes to the first layer that shows all it cites and has room, else to where the hunks went.
   for (const { text, cites } of questions.filter(
     (each) => each.goes && each.wasShown,
   )) {
@@ -299,11 +310,11 @@ oracleProperty({
   id: 'change-review-moved-hunks',
   law: {
     statement:
-      'Code taken out leaves the rest where it was: a layer without code goes, and with it what built on it and the citations of what left. Code moved into another layer takes along what its emptied layer built on, what built on that layer, and the questions about it, to the first layer that shows all they cite. A move is refused when a layer would come before one it may need.',
+      'Hunks taken out leave the rest in their layers and in their order. A layer left without hunks goes, and so do the dependencies on it and the citations of the hunks that left. Hunks moved into another layer take along what their emptied layer depends on, the dependencies on that layer, and the questions about them, to the first layer that shows all they cite. A move is refused when a layer would come before one it may depend on.',
     authority:
       "cohort-hunks.spec.ts, from 'takes hunks out with their notes and the citations of them' to 'shows no question that was hidden before the move'. The unit tests it replaces: 'withoutHunks under any cohort and any hunks taken out' and 'withHunksMovedInto under any cohort, hunks and target layer'.",
     limits:
-      'Four pieces of one file, in up to three layers. Notes, summaries and moves that know which symbols the code defines are in cohort-hunks.spec.ts.',
+      'Four hunks of one file, in up to three layers. Where moved hunks stand in their new layer is not said. Notes, summaries and moves that know which symbols the code defines are in cohort-hunks.spec.ts.',
   },
   owns: ['src/contexts/change-review/domain/services/cohort-hunks.ts#*'],
   histories: placements(HUNKS.length).flatMap((placed) => {
@@ -351,14 +362,18 @@ oracleProperty({
             target,
           );
 
-    observe('cohort', told(changed(moved)));
-    observe('named in another order', told(changed([...moved].reverse())));
+    observe('cohort', told(changed(moved), into === null));
+    observe(
+      'named in another order',
+      told(changed([...moved].reverse()), into === null),
+    );
     observe(
       'in two steps',
       told(
         target === null
           ? without(moved.slice(1), without(moved.slice(0, 1), cohort))
           : changed(moved),
+        into === null,
       ),
     );
   }),
@@ -366,7 +381,7 @@ oracleProperty({
     const cohort = (checkpoint: string) =>
       differs(
         checkpoint,
-        'code takes along what needs it',
+        'hunks take along what depends on them',
         seen(observations, checkpoint),
         expected,
       );
@@ -388,7 +403,7 @@ oracleProperty({
     },
     {
       name: 'the cohort is empty',
-      law: 'code takes along what needs it',
+      law: 'hunks take along what depends on them',
       history: { enumerated: 0 },
       corrupt: saying('cohort', []),
     },

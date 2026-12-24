@@ -176,7 +176,7 @@ oracleProperty({
   id: 'change-review-stack-arrangement',
   law: {
     statement:
-      'What the diff changes incidentally goes to one last part, in the order of the diff, named after its kinds. Everything else stays where the agent put it. A layer left without code goes, with whatever built on it by number, and notes and citations of code that left go too.',
+      'The incidental hunks go to one cohort of their own, the last, in the order of the diff and named after its kinds. Every other hunk stays where the agent put it. A layer left without hunks goes, and so do the dependencies on it, and the notes and citations of the hunks that left.',
     authority:
       "arrange-stack.spec.ts: 'puts incidental hunks in a cohort of their own, last', 'takes incidental changes back out of the proposal, renumbering what depends on what', 'drops the notes on files whose hunks are incidental' and 'keeps a question only with the cited hunks that stay in the cohort'. The unit test it replaces: 'arranged under any proposal and any incidental hunks'.",
     limits:

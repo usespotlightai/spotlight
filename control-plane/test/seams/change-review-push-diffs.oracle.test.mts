@@ -348,11 +348,11 @@ oracleProperty({
   id: 'change-review-push-diffs',
   law: {
     statement:
-      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or an hour passed with no runner on it. What a runner has settled stays, a newer push replaces only what no runner is making, and each runner that is let go is told.',
+      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs. What a runner has settled stays, a newer push replaces only what no runner is making, and each runner that is let go is told.',
     authority:
       "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
     limits:
-      'Three steps from each start, with two runners that fit. Which runners fit, and the wording of a failure, are in push-diff.aggregate.spec.ts; two writers at once in the database tests.',
+      'Three steps while it waits or is claimed and two from every other start, with two runners that fit. Which runners fit, and the wording of a failure, are in push-diff.aggregate.spec.ts; two writers at once in the database tests.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#*',
