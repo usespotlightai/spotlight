@@ -23,7 +23,7 @@ import {
 } from '@integrations/domain/services/pull-request-happenings';
 import { HappeningName } from '@integrations/domain/value-objects/happening-name.vo';
 import { failedChecksMessage } from '@integrations/infrastructure/webhooks/failed-checks.message';
-import { githubMarkdown } from '@integrations/infrastructure/webhooks/github.markdown';
+import type { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -124,9 +124,7 @@ const messageOf = (
 ): Happened['message'] =>
   event.reviewComment
     ? {
-        body: [verdict, githubMarkdown(event.reviewComment.body)]
-          .filter(Boolean)
-          .join('\n\n'),
+        body: [verdict, event.reviewComment.body].filter(Boolean).join('\n\n'),
         path: event.reviewComment.path,
         from: event.reviewComment.from,
         to: event.reviewComment.to,
@@ -144,12 +142,8 @@ const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   labelled: nonEmpty(event.label),
   openingLabel: event.labelledWithOpening ? event.label : null,
   described: event.details !== null,
-  body: nonEmpty(event.details?.body)
-    ? githubMarkdown(event.details.body)
-    : null,
-  comment: event.reviewComment
-    ? githubMarkdown(event.reviewComment.body)
-    : null,
+  body: nonEmpty(event.details?.body) ? event.details.body : null,
+  comment: event.reviewComment ? event.reviewComment.body : null,
   closedAt: event.closedAt,
   suite: event.checkSuite,
 });
@@ -299,7 +293,10 @@ export class GitHubWebhookProvider
     REVIEW_REQUEST_RAISED.labelled,
   ];
 
-  constructor(private readonly github: GitHubWebhooksPort) {}
+  constructor(
+    private readonly github: GitHubWebhooksPort,
+    private readonly markdown: ThreadedGitHubMarkdown,
+  ) {}
 
   async verifies(delivered: Delivered): Promise<boolean> {
     return this.github.verifies(delivered);
@@ -318,10 +315,43 @@ export class GitHubWebhookProvider
   }
 
   async read(delivered: Delivered): Promise<WebhookReading> {
-    return {
-      happenings: (await this.github.activityIn(delivered)).flatMap(happenedIn),
-      unread: 0,
-    };
+    const activity = await this.asMarkdown(
+      await this.github.activityIn(delivered),
+    );
+
+    return { happenings: activity.flatMap(happenedIn), unread: 0 };
+  }
+
+  // One delivery repeats a text, as for each label a pull request opened with, so each is converted once.
+  private async asMarkdown(
+    activity: readonly PullRequestActivity[],
+  ): Promise<readonly PullRequestActivity[]> {
+    const written = new Set(
+      activity.flatMap((each) => [
+        each.details?.body ?? '',
+        each.reviewComment?.body ?? '',
+      ]),
+    );
+    const read = new Map(
+      await Promise.all(
+        [...written].map(
+          async (text) => [text, await this.markdown.read(text)] as const,
+        ),
+      ),
+    );
+    const readOf = (text: string): string => read.get(text) ?? text;
+
+    return activity.map((each) => ({
+      ...each,
+      details: each.details && {
+        ...each.details,
+        body: each.details.body === null ? null : readOf(each.details.body),
+      },
+      reviewComment: each.reviewComment && {
+        ...each.reviewComment,
+        body: readOf(each.reviewComment.body),
+      },
+    }));
   }
 
   conflicted(conflict: ConflictedPullRequest): readonly Happened[] {

@@ -20,7 +20,9 @@ import type { InboundDeliveryRepository } from '@integrations/domain/repositorie
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -449,7 +451,10 @@ export class SpotlightHearing {
       now: () => new Date(this.#now),
       sleep: () => Promise.resolve(),
     };
-    const provider = new GitHubWebhookProvider(this.github());
+    const provider = new GitHubWebhookProvider(
+      this.github(),
+      new ThreadedGitHubMarkdown(partial<LoggerPort>({})),
+    );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),
       all: () => Promise.resolve([]),

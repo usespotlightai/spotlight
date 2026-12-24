@@ -2,12 +2,18 @@ import type { PullRequestActivity } from '@github/application/dto/pull-request-a
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   PULL_REQUEST_MARK,
   REVIEW_MARK,
 } from '@work/application/contracts/happenings.contract';
 import { describe, expect, it, vi } from 'vitest';
+
+// A busy machine can need long to start a thread.
+const UNHURRIED_MS = 30_000;
 
 const DELIVERED = { headers: {}, body: {}, raw: null };
 
@@ -67,7 +73,17 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
     }),
   } satisfies GitHubWebhooksPort;
 
-  return { provider: new GitHubWebhookProvider(github), github, order };
+  const markdown = new ThreadedGitHubMarkdown(
+    partial<LoggerPort>({ warn: vi.fn() }),
+    UNHURRIED_MS,
+  );
+
+  return {
+    provider: new GitHubWebhookProvider(github, markdown),
+    github,
+    markdown,
+    order,
+  };
 };
 
 const readOne = async (activity: PullRequestActivity) =>
@@ -762,5 +778,40 @@ describe('GitHubWebhookProvider', () => {
     expect(github.verifies).toHaveBeenCalledWith(DELIVERED);
     expect(github.idOf).toHaveBeenCalledWith(DELIVERED);
     expect(github.workspaceOf).toHaveBeenCalledWith(DELIVERED);
+  });
+
+  it('converts a text once, however many labels a pull request opened with', async () => {
+    const body = '<p>Faster <em>retries</em>.</p>';
+    const details = OPENED.details && { ...OPENED.details, body };
+    const { provider, markdown } = providerOver([
+      { ...OPENED, details },
+      { ...OPENED, details, activity: 'labelled', label: 'spotlight' },
+      { ...OPENED, details, activity: 'labelled', label: 'uploads' },
+    ]);
+    const read = vi.spyOn(markdown, 'read');
+
+    const { happenings } = await provider.read(DELIVERED);
+
+    expect(happenings.map((each) => each.opens?.description)).toEqual(
+      Array.from(
+        { length: 3 },
+        () => 'Review https://github.com/acme/api/pull/7\n\nFaster _retries_.',
+      ),
+    );
+    expect(read.mock.calls.filter(([text]) => text === body)).toHaveLength(1);
+  });
+
+  it('asks for a review with the text as written where it cannot be converted', async () => {
+    const reviewRequest = await readOne({
+      ...OPENED,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: 'See <table></table> there',
+      },
+    });
+
+    expect(reviewRequest.opens?.description).toBe(
+      'Review https://github.com/acme/api/pull/7\n\nSee <table></table> there',
+    );
   });
 });
