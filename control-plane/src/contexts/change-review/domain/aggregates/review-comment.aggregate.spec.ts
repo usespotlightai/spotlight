@@ -355,6 +355,19 @@ describe('ReviewComment', () => {
     );
   });
 
+  it('ignores an edit on GitHub older than its own edit that came back', () => {
+    const at = (minute: number) => new Date(NOW.getTime() + minute * 60_000);
+    const cameBack = drafted()
+      .submittedIn(ReviewId.of('review_1'))
+      .postedAs({ id: 42, url: 'https://github.com/c/42' })
+      .edited('Mine', ADA, NOW)
+      .editSent('Mine')
+      .editedOnGitHub('Mine', NOW, at(2));
+
+    expect(cameBack.editedOnGitHub('Theirs', NOW, at(1)).body).toBe('Mine');
+    expect(cameBack.editedOnGitHub('Theirs', NOW, at(3)).body).toBe('Theirs');
+  });
+
   it('ignores an edit made on GitHub while its own is still pending', () => {
     const pending = drafted()
       .submittedIn(ReviewId.of('review_1'))
@@ -497,6 +510,20 @@ describe('ReviewComment on GitHub', () => {
     expect(deleted.deletedOnGitHub()).toBe(deleted);
   });
 
+  it('stays in its review once deleted on GitHub, with nothing left to send or to hear of', () => {
+    const deleted = drafted()
+      .submittedIn(ReviewId.of('review_1'))
+      .postedAs({ id: 42, url: 'https://github.com/c/42' })
+      .edited('Clearer', ADA, NOW)
+      .editSent('Clearer')
+      .deletedOnGitHub();
+
+    expect(deleted.reviewId?.value).toBe('review_1');
+    expect(deleted.sending).toBe(false);
+    expect(deleted.pendingOwnEdits).toEqual([]);
+    expect(deleted.editedOnGitHub('Rewritten', NOW)).toBe(deleted);
+  });
+
   it('keeps why it failed to reach GitHub', () => {
     const reply = drafted()
       .submittedIn(ReviewId.of('review_1'))
@@ -585,6 +612,35 @@ describe('ReviewComment that GitHub tells of', () => {
     expect(received(7).editedAt).toBeNull();
     expect(received(7, { action: 'edited' }).editedAt).toEqual(NOW);
     expect(received(7, { action: 'deleted' }).state).toBe('deleted');
+  });
+
+  it('is in no review of Spotlight, and written by nobody of Spotlight', () => {
+    const { github, ...rest } = received(7);
+
+    expect(received(7).reviewId).toBeNull();
+    expect(() =>
+      ReviewComment.receive({
+        ...rest,
+        author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
+        inReplyTo: null,
+        github: github ?? { id: 7, url: 'https://github.com/c/7' },
+        at: NOW,
+      }),
+    ).toThrow(InvalidReviewError);
+  });
+
+  it('says what the latest edit said, also one of the same second or back to earlier words', () => {
+    const at = (second: number) => new Date(NOW.getTime() + second * 1000);
+    const edited = received(7).editedOnGitHub('B', NOW, at(1));
+
+    expect(edited.editedOnGitHub('C', NOW, at(1)).body).toBe('C');
+    expect(
+      received(7)
+        .editedOnGitHub('From GitHub', NOW, at(2))
+        .editedOnGitHub('B', NOW, at(1)).body,
+    ).toBe('From GitHub');
+    expect(edited.editedOnGitHub('B', NOW, at(1))).toBe(edited);
+    expect(edited.editedOnGitHub('C', NOW).body).toBe('C');
   });
 
   it('tells that it is known there, however it was first heard of', () => {

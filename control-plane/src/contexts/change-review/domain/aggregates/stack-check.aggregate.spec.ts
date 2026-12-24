@@ -367,7 +367,7 @@ describe('StackCheck', () => {
     ).toThrow(InvalidChangeStackError);
     expect(() =>
       check.recordResult(RUNNER, planned(), [step('c1.l1', true)], LATER),
-    ).toThrow(InvalidStackCheckError);
+    ).toThrow('checks nothing without checking the whole change');
 
     const checked = check.recordResult(
       RUNNER,
@@ -379,6 +379,53 @@ describe('StackCheck', () => {
     expect(() =>
       checked.recordResult(RUNNER, planned(), [step(WHOLE_STEP, true)], LATER),
     ).toThrow(InvalidStackCheckError);
+  });
+
+  it('names each step it was told of that the stack does not have', () => {
+    expect(() =>
+      checking().recordResult(
+        RUNNER,
+        planned(),
+        [step(WHOLE_STEP, true), step('c8.l1', true), step('c9.l1', true)],
+        LATER,
+      ),
+    ).toThrow(
+      'checks c8.l1, which is not a step of this stack; checks c9.l1, which is not a step of this stack',
+    );
+  });
+
+  it('takes what it found of the whole change for a layer with no step of its own', () => {
+    const only = LayerId.of('c1.l1');
+    const whole = planned().steps.filter((each) => each.id === WHOLE_STEP);
+    const checked = checking().recordResult(
+      RUNNER,
+      { steps: whole, layers: [only] },
+      [step(WHOLE_STEP, true, 'fine')],
+      LATER,
+    );
+
+    expect(checked.outcome?.layers).toEqual([
+      { ...step(WHOLE_STEP, true, 'fine'), step: only },
+    ]);
+  });
+
+  it('keeps the end of a long output, and a duration in whole milliseconds that is never below zero', () => {
+    const keptOf = (output: string, durationMs: number) => {
+      const whole = checking().recordResult(
+        RUNNER,
+        planned(),
+        [{ ...step(WHOLE_STEP, false), output, durationMs }],
+        LATER,
+      ).outcome?.whole;
+
+      return [whole?.output, whole?.durationMs];
+    };
+
+    expect(keptOf(`cut${'x'.repeat(16_000)}`, 1200.6)).toEqual([
+      'x'.repeat(16_000),
+      1201,
+    ]);
+    expect(keptOf('', -5)).toEqual(['', 0]);
   });
 
   it('says why a runner could not check it, in its own words', () => {
@@ -429,8 +476,10 @@ describe('StackCheck', () => {
       LATER,
     );
     redrafting.pullEvents();
-    const again = redrafting.redrafted(stack().entries(), LATER);
+    const entries = [{ hunk: HunkId.at(1), layer: LayerId.of('c1.l1') }];
+    const again = redrafting.redrafted(entries, LATER);
 
+    expect(again.entries).toEqual(entries);
     expect(again.status).toBe('waiting');
     expect(again.redraftCount).toBe(1);
     expect(again.outcome).toBeNull();
@@ -513,6 +562,15 @@ describe('StackCheck', () => {
           now: LATER,
         }),
       ).toThrow(InvalidStackCheckError);
+    });
+
+    it('is stored state nobody can load when it belongs to both a task and a team, or to neither', () => {
+      expect(() => rehydrated({ taskId: TaskId.of('task_1') })).toThrow(
+        InconsistentStateError,
+      );
+      expect(() => rehydrated({ teamId: null })).toThrow(
+        InconsistentStateError,
+      );
     });
 
     it('is stored state nobody can load when it belongs to no task', () => {

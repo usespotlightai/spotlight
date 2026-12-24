@@ -110,6 +110,30 @@ describe('arranged', () => {
     expect(cohorts[1]?.layers[0]?.notes).toEqual([]);
   });
 
+  it('says what the incidental hunks are, and how many', () => {
+    const saidOf = (classes: Record<string, FileClass>) => {
+      const [incidental] = optionalItems(
+        arranged(DIFF, factsOf(DIFF, classes), []),
+      );
+
+      return [incidental?.intent, incidental?.layers[0]?.summary];
+    };
+
+    expect(
+      saidOf({
+        'package-lock.json': 'lockfile',
+        'web/src/lib/api/types.gen.ts': 'generated',
+      }),
+    ).toEqual([
+      'Incidental changes to lockfiles and generated files. They need no review on their own.',
+      'Spotlight recognised 2 hunks as incidental.',
+    ]);
+    expect(saidOf({ 'package-lock.json': 'lockfile' })).toEqual([
+      'Incidental changes to lockfiles. They need no review on their own.',
+      'Spotlight recognised 1 hunk as incidental.',
+    ]);
+  });
+
   it('takes incidental changes back out of the proposal, renumbering what depends on what', () => {
     const proposed: ProposedCohort[] = [
       {

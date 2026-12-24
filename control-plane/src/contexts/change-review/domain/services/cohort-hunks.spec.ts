@@ -215,6 +215,18 @@ describe('withHunksMovedInto', () => {
     ]);
   });
 
+  it('leaves the note a layer has on a file alone while the layer the hunk leaves still changes it', () => {
+    const own = { path: 'src/a.ts', note: 'Its own note' };
+    const moved = withHunksMovedInto(
+      DIFF,
+      cohort([layer(['h1', 'h2']), layer(['h3'], { notes: [own] })]),
+      ids(['h2']),
+      1,
+    );
+
+    expect(moved?.layers[1]?.notes).toEqual([own]);
+  });
+
   it('points a dependency on an emptied layer at the layer that holds its hunks', () => {
     const moved = withHunksMovedInto(
       DIFF,
@@ -266,6 +278,25 @@ describe('withHunksMovedInto', () => {
     );
 
     expect(moved?.layers[0]?.questions).toEqual([question]);
+  });
+
+  it('puts a moved question on the layer that holds its hunks rather than on a later one', () => {
+    const question = asked(['h3']);
+    const moved = withHunksMovedInto(
+      DIFF,
+      cohort([
+        layer(['h3'], { questions: [question] }),
+        layer(['h4']),
+        layer(['h5']),
+      ]),
+      ids(['h3']),
+      1,
+    );
+
+    expect(moved?.layers.map((each) => each.questions)).toEqual([
+      [question],
+      [],
+    ]);
   });
 
   it('moves a question about moved code to the layer that shows it', () => {
@@ -412,6 +443,82 @@ describe('withHunksMovedInto', () => {
         withHunksMovedInto(DIFF, cohort(layers), ids(['h1']), 1),
       ).toBeNull();
     }
+  });
+
+  it('drops a question of an emptied layer that cites nothing', () => {
+    const moved = withHunksMovedInto(
+      DIFF,
+      cohort([layer(['h1'], { questions: [asked([])] }), layer(['h3'])]),
+      ids(['h1']),
+      1,
+    );
+
+    expect(moved?.layers.flatMap((each) => each.questions)).toEqual([]);
+  });
+
+  it('drops only the symbols that moved code alone defined, where the definitions are known', () => {
+    const defines: Record<string, readonly string[]> = {
+      h1: ['invite', 'shared'],
+      h3: ['team', 'shared'],
+    };
+    const definesOf = (each: HunkId) => defines[each] ?? [];
+    const dependents = [
+      layer(['h4'], {
+        dependsOn: [{ layer: 1, because: ['invite', 'team', 'shared'] }],
+      }),
+      layer(['h5'], {
+        dependsOn: [
+          { layer: 1, because: ['invite'] },
+          { layer: 2, because: ['invite'] },
+        ],
+      }),
+    ];
+    const movedOutOf = (hunks: string[]) =>
+      withHunksMovedInto(
+        DIFF,
+        cohort([layer(hunks), ...dependents]),
+        ids(['h1']),
+        1,
+        definesOf,
+      )?.layers.map((each) => each.dependsOn);
+
+    expect(movedOutOf(['h1', 'h3'])).toEqual([
+      [],
+      [{ layer: 1, because: ['team', 'shared'] }],
+      [{ layer: 2, because: ['invite'] }],
+    ]);
+    expect(movedOutOf(['h1'])).toEqual([
+      [],
+      [{ layer: 1, because: ['invite'] }],
+    ]);
+  });
+
+  it('keeps a dependency on a layer that is not there, and one that names no symbol, for the checks to judge', () => {
+    const dependsOn = [
+      { layer: 1, because: [] },
+      { layer: 9, because: ['Invite'] },
+    ];
+    const moved = withHunksMovedInto(
+      DIFF,
+      cohort([
+        layer(['h3']),
+        layer(['h4', 'h5'], { dependsOn }),
+        layer(['h1']),
+      ]),
+      ids(['h1']),
+      1,
+    );
+
+    expect(moved?.layers[1]?.dependsOn).toEqual([
+      { layer: 1, because: [] },
+      { layer: 8, because: ['Invite'] },
+    ]);
+  });
+
+  it('moves nothing into a layer that is not there', () => {
+    expect(
+      withHunksMovedInto(DIFF, cohort([layer(['h1'])]), ids(['h1']), 1),
+    ).toBeNull();
   });
 
   it('shows no question that was hidden before the move', () => {
