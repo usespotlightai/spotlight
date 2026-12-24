@@ -19,6 +19,7 @@ import {
   WHOLE_STEP,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import { LayerId } from '@change-review/domain/value-objects/stack-ids';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -40,6 +41,7 @@ import {
   renewedAt,
   reservableAt,
   reservedFor,
+  type Runner,
   type Start,
   STARTS,
   takenBy,
@@ -278,7 +280,7 @@ const owed = ({ start, trial, steps }: History) => {
       work = { ...work, reserved: null };
     }
   };
-  const skip = (skippedFor: string) => {
+  const skip = (skippedFor: string, by: Runner | null = null) => {
     drop();
     status = 'skipped';
     ended = {
@@ -289,7 +291,7 @@ const owed = ({ start, trial, steps }: History) => {
       foundOfLayers: 0,
     };
     work = letGo(work);
-    told.push('ended null');
+    told.push(by ? `ended null ${by}` : 'ended null');
   };
 
   for (const step of [...ALL_STARTS[start], ...steps]) {
@@ -341,7 +343,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = byA;
 
         if (taken) {
-          skip('checkout-failed');
+          skip('checkout-failed', 'a');
         }
         break;
       case 'passes':
@@ -364,10 +366,10 @@ const owed = ({ start, trial, steps }: History) => {
           // The agent redraws the layers once. A trial shows what the agent did by itself.
           if (failedLayers > 0 && !trial && redrafts === 0) {
             status = 'redrafting';
-            told.push('layers failed');
+            told.push('layers failed a');
           } else {
             status = 'checked';
-            told.push(`ended ${whole}`);
+            told.push(`ended ${whole} a`);
           }
         }
         break;
@@ -435,12 +437,12 @@ const owed = ({ start, trial, steps }: History) => {
         break;
       case 'deleted':
         if (waiting) {
-          const held = holderAt(work, now) !== null;
+          const held = holderAt(work, now);
           drop();
 
           if (held) {
             work = letGo(work);
-            told.push('let go');
+            told.push(`let go ${held}`);
           }
         }
         break;
@@ -485,13 +487,19 @@ const TOLD: Readonly<Record<string, string>> = {
   StackCheckQueued: 'queued',
   StackCheckRedrafted: 'queued after a redraft',
   StackCheckLayersFailed: 'layers failed',
+  StackCheckReservationDropped: 'reservation dropped',
 };
+
+const toldAs = (event: DomainEvent): string =>
+  event instanceof StackChecked
+    ? `ended ${event.passed}`
+    : (TOLD[event.constructor.name] ?? event.constructor.name);
 
 oracleProperty({
   id: 'change-review-stack-checks',
   law: {
     statement:
-      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
+      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and which runner is done with it, and shows when, and why where it was skipped. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
     authority:
       "stack-check.aggregate.spec.ts: 'records what each layer’s check found', 'judges no layer where the finished change itself fails', 'takes the redrafted layers and waits to be checked afresh', 'starts provisioning afresh once its layers are redrafted', 'waits for a runner once the stack completes, and gives up after a while', 'redrafts at most once' and 'only drops the reservation when the pool fails it past the hour'; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
     limits:
@@ -593,11 +601,9 @@ oracleProperty({
         : check
             .pullEvents()
             .map((event) =>
-              event instanceof StackChecked
-                ? `ended ${event.passed}`
-                : 'runner' in event && event.runner instanceof RunnerId
-                  ? `reservation dropped ${event.runner.value.slice(-1)}`
-                  : (TOLD[event.constructor.name] ?? event.constructor.name),
+              'runner' in event && event.runner instanceof RunnerId
+                ? `${toldAs(event)} ${event.runner.value.slice(-1)}`
+                : toldAs(event),
             )
             .sort(),
     );

@@ -8,6 +8,7 @@ import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo'
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -262,7 +263,7 @@ const owed = ({ start, steps }: History) => {
       taken = byA || !waiting;
 
       if (byA) {
-        told.push('let go');
+        told.push(`let go ${holderAt(work, now)}`);
 
         if (usedUp(work)) {
           end('failed');
@@ -275,7 +276,7 @@ const owed = ({ start, steps }: History) => {
       taken = byA || !waiting;
 
       if (byA) {
-        told.push('let go');
+        told.push(`let go ${holderAt(work, now)}`);
         end(SETTLED[step]);
       }
     } else if (step === 'reservation of a dropped') {
@@ -308,8 +309,8 @@ const owed = ({ start, steps }: History) => {
       drop();
 
       if (held) {
+        told.push(`let go ${holderAt(work, now)}`);
         work = letGo(work);
-        told.push('let go');
       }
     }
   }
@@ -342,13 +343,17 @@ const TOLD: Readonly<Record<string, string>> = {
   PushDiffLeaseReleased: 'let go',
   PushDiffRequeued: 'queued again',
   PushDiffUnclaimed: 'unclaimed',
+  PushDiffReservationDropped: 'reservation dropped',
 };
+
+const toldAs = (event: DomainEvent): string =>
+  TOLD[event.constructor.name] ?? event.constructor.name;
 
 oracleProperty({
   id: 'change-review-push-diffs',
   law: {
     statement:
-      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs, and then says why. A reservation still there when it ends is dropped, also after the hour. What a runner has settled stays, a newer push replaces only what no runner is making, and each runner that is let go is told.',
+      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs, and then says why. A reservation still there when it ends is dropped, also after the hour. What a runner has settled stays, a newer push replaces only what no runner is making, and it is told which runner is let go.',
     authority:
       "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. push-diff.aggregate.spec.ts: 'fails with the reason trimmed and cut short once no attempt is left', 'fails, and lets go of the runner whose lease expired' and 'drops a reservation that is still there past the hour'. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
     limits:
@@ -451,8 +456,8 @@ oracleProperty({
             .pullEvents()
             .map((event) =>
               'runner' in event && event.runner instanceof RunnerId
-                ? `reservation dropped ${event.runner.value.slice(-1)}`
-                : (TOLD[event.constructor.name] ?? event.constructor.name),
+                ? `${toldAs(event)} ${event.runner.value.slice(-1)}`
+                : toldAs(event),
             )
             .sort(),
     );
