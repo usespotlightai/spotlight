@@ -37,7 +37,7 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.reactTo',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestClosed',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestReopened',
-    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor.happened',
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
   ],
   ...judgedBy({
     states: {

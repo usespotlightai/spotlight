@@ -26,7 +26,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import type { StoredStationChange } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -135,6 +135,11 @@ beforeEach(() => {
   );
 });
 
+// Only the tests look for gate tasks: a timed look while a test still makes its new tasks would score them clear for good, or probe the first two alone.
+beforeEach(() => {
+  vi.spyOn(app.get(CollectGateTasks), 'processDue').mockResolvedValue();
+});
+
 const briefingOf = (spec: unknown): string =>
   typeof spec === 'object' &&
   spec !== null &&
@@ -221,21 +226,26 @@ interface Scores {
   ) => number;
 }
 
-// Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
-const pickedForCanary = async (
-  name: string,
-  onPass: 'suggest' | 'merge',
-  candidate = 'drop-release-notes',
-  changes?: readonly StoredStationChange[],
-  scores: Scores = { seed: 3, candidate: () => 3 },
-  // The line's monthly search ceiling, and what other canary-aimed searches already hold of the canary month it leaves out.
-  month: { readonly ceiling: number; readonly canaryHeld: number } = {
-    ceiling: 1_000,
-    canaryHeld: 0,
-  },
-) => {
-  // The pick before opens its pull request; a person closes it, since a station has one open at a time.
+const OPENS_PICKED = 'replays.open-config-pull-request-of-picked-candidate';
+
+// A station has one config pull request open at a time: a person closes the one the pick before opened.
+// The pick's event adds that pull request later, so this first waits until each such event is delivered.
+const pickedPullRequestClosed = async () => {
   await eventually(async () => {
+    const awaited = await db
+      .select({ eventId: schema.eventDelivery.eventId })
+      .from(schema.eventDelivery)
+      .where(
+        and(
+          eq(schema.eventDelivery.subscriber, OPENS_PICKED),
+          isNull(schema.eventDelivery.deliveredAt),
+        ),
+      );
+
+    if (awaited.length > 0) {
+      return false;
+    }
+
     await app.get(OpenConfigPullRequests).processDue();
 
     return (
@@ -254,6 +264,22 @@ const pickedForCanary = async (
         eq(schema.configPullRequest.open, true),
       ),
     );
+};
+
+// Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
+const pickedForCanary = async (
+  name: string,
+  onPass: 'suggest' | 'merge',
+  candidate = 'drop-release-notes',
+  changes?: readonly StoredStationChange[],
+  scores: Scores = { seed: 3, candidate: () => 3 },
+  // The line's monthly search ceiling, and what other canary-aimed searches already hold of the canary month it leaves out.
+  month: { readonly ceiling: number; readonly canaryHeld: number } = {
+    ceiling: 1_000,
+    canaryHeld: 0,
+  },
+) => {
+  await pickedPullRequestClosed();
   await db
     .update(schema.line)
     .set({
@@ -1029,26 +1055,7 @@ describe('a station search asked to fix a pattern', () => {
   }, 300_000);
 
   it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, on 2 when the live config fails every repeat, also for a search that declined it before, and is stopped with its gate’s replays when its request is withdrawn meanwhile (DOP-13, DOP-24)', async () => {
-    // The pull request of the pick before is open; a person closes it.
-    await eventually(async () => {
-      await app.get(OpenConfigPullRequests).processDue();
-
-      return (
-        await db
-          .select({ state: schema.configPullRequest.state })
-          .from(schema.configPullRequest)
-          .where(eq(schema.configPullRequest.stationId, BUILD))
-      ).every((each) => each.state !== 'opening');
-    }, WITHIN);
-    await db
-      .update(schema.configPullRequest)
-      .set({ state: 'closed', open: false, closedBecause: 'by-person' })
-      .where(
-        and(
-          eq(schema.configPullRequest.stationId, BUILD),
-          eq(schema.configPullRequest.open, true),
-        ),
-      );
+    await pickedPullRequestClosed();
 
     const twenty = await twentyTasks();
 

@@ -117,6 +117,7 @@ export const STARTS = {
   waiting: [],
   claimed: ['a claims'],
   reserved: ['reserved for a'],
+  'reserved for more than an hour': ['reserved for a', 'an hour', '5 seconds'],
   'on its last attempt': [...LAPSED, ...LAPSED, 'a claims'],
   'held for an hour': [
     'a claims',

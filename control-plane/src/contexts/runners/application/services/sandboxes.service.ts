@@ -18,8 +18,8 @@ import type {
   StartedSandbox,
   StartedWarmSandbox,
 } from '@runners/application/ports/sandboxes.port';
+import type { HostSources } from '@runners/application/services/host-sources.service';
 import { reviseSandbox } from '@runners/application/services/sandbox-revisions';
-import type { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
@@ -86,7 +86,7 @@ export class Sandboxes
     private readonly tokens: TokenIssuer,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
-    private readonly sources: Pick<SourceWorkingCopies, 'of'>,
+    private readonly sources: Pick<HostSources, 'of' | 'exists'>,
   ) {}
 
   async holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox> {
@@ -767,6 +767,14 @@ export class Sandboxes
     );
   }
 
+  async foundOn(host: RunnerHost): Promise<void> {
+    for (const live of await this.sandboxes.liveOn(host.id)) {
+      await reviseSandbox(this.sandboxes, live, (sandbox) =>
+        sandbox.foundOn(host),
+      );
+    }
+  }
+
   async toDrainOn(host: RunnerHost): Promise<readonly string[]> {
     return sandboxesToDrainOn(
       host,
@@ -788,7 +796,7 @@ export class Sandboxes
   async loseAllOn(hostId: HostId, at: Date): Promise<void> {
     for (const live of await this.sandboxes.liveOn(hostId)) {
       await reviseSandbox(this.sandboxes, live, (sandbox) =>
-        sandbox.strandedOn(null, at),
+        sandbox.droppedBy(hostId, at),
       );
     }
   }
@@ -839,16 +847,22 @@ export class Sandboxes
       );
     }
 
-    for (const id of await this.placements.liveOnHostsSilentSince(
+    for (const id of await this.placements.liveOnHostsMissedOrSilentSince(
       RunnerHost.onlineCutoff(now),
     )) {
       const placed = await this.sandboxes.find(id);
-      const host = placed ? await this.hostOf(placed) : null;
 
       if (placed) {
-        await reviseSandbox(this.sandboxes, placed, (sandbox) =>
-          sandbox.strandedOn(host, now),
-        );
+        await reviseSandbox(this.sandboxes, placed, async (sandbox) => {
+          const host = await this.hostOf(sandbox);
+
+          return host
+            ? sandbox.strandedOn(host, now)
+            : sandbox.withoutHost(
+                await this.sources.exists(sandbox.source),
+                now,
+              );
+        });
       }
     }
 
@@ -888,9 +902,9 @@ export class Sandboxes
     }
   }
 
-  private hostOf(sandbox: Sandbox): Promise<RunnerHost | null> {
-    return sandbox.hostId
-      ? this.hosts.find(sandbox.hostId)
-      : Promise.resolve(null);
+  private async hostOf(sandbox: Sandbox): Promise<RunnerHost | null> {
+    const host = sandbox.hostId ? await this.hosts.find(sandbox.hostId) : null;
+
+    return host && sandbox.isHostedBy(host) ? host : null;
   }
 }
