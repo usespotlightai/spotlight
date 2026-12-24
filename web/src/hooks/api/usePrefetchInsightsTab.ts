@@ -26,15 +26,15 @@ export function usePrefetchInsightsTab(
         return;
       }
 
-      for (const query of queriesOfView(teamId, {
+      const [main] = queriesOfView(teamId, {
         tab,
         period,
         filter: {},
         page: 1,
-      })) {
-        if (client.getQueryData(query.queryKey) === undefined) {
-          query.read(client, STALE_MS).catch(() => undefined);
-        }
+      });
+
+      if (client.getQueryData(main.queryKey) === undefined) {
+        main.read(client, STALE_MS).catch(() => undefined);
       }
     },
     [client, teamId, period],
