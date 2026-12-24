@@ -22,6 +22,9 @@ import (
 // errReported is an error the command already told the person about.
 var errReported = errors.New("reported")
 
+// here is the machine whose service the commands manage.
+var here = install.Here
+
 func noArgs(args []string, shown help.Command, do func() error) error {
 	if len(args) > 0 {
 		return fmt.Errorf("%s", shown.Synopsis())
@@ -80,7 +83,7 @@ func apply(out io.Writer, version string, changed []config.Setting, now bool) er
 	}
 
 	if pid == 0 {
-		if _, installed := install.Installed(); installed {
+		if _, installed := here().Installed(); installed {
 			fmt.Fprintln(out, "The host is stopped. The change applies when it starts: spotlight host start")
 		} else {
 			fmt.Fprintln(out, "No host runs from these settings. The change applies when it starts.")
@@ -106,8 +109,8 @@ func apply(out io.Writer, version string, changed []config.Setting, now bool) er
 
 func restartHost(out io.Writer, cfg config.Config, pid int, now bool) error {
 	if now {
-		if _, installed := install.Installed(); installed {
-			return install.Restart(out)
+		if _, installed := here().Installed(); installed {
+			return here().Restart(out)
 		}
 		if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 			return fmt.Errorf("stop the host (process %d): %w", pid, err)

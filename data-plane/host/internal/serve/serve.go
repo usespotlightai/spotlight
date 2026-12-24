@@ -316,15 +316,15 @@ func (h *Host) Serve(ctx context.Context) error {
 		tunnel.Go(func() { h.opts.Tunnel.Serve(tunneling, h.openStream) })
 	}
 
-	beating, stopBeating := context.WithCancel(ctx)
+	holding, stopHolding := context.WithCancel(context.WithoutCancel(ctx))
 	var reporting, watching sync.WaitGroup
 	defer func() {
 		stopClaiming()
-		stopBeating()
+		stopHolding()
 		reporting.Wait()
 		watching.Wait()
 	}()
-	reporting.Go(func() { h.report(ctx, beating, claiming, stop) })
+	reporting.Go(func() { h.report(ctx, holding, claiming, stop) })
 
 	if err := retried(claiming, h.log, "could not read what to serve, still trying", func() error {
 		return h.refresh(claiming, claiming, ctx, stop)
@@ -377,7 +377,7 @@ func (h *Host) Serve(ctx context.Context) error {
 
 	goodbye, cancel := context.WithTimeout(context.WithoutCancel(ctx), goodbyeWait)
 	defer cancel()
-	stopBeating()
+	stopHolding()
 	reporting.Wait()
 
 	if !h.current().handsOver() {
@@ -552,8 +552,12 @@ func (h *Host) watch(claiming, serving context.Context, stop func(error)) {
 	}
 }
 
-// report sends the heartbeats until beating ends. Once serving ends, it says one last time that the host stops.
-func (h *Host) report(serving, beating, claiming context.Context, stop func(error)) {
+// report sends the heartbeats as long as the host holds sandboxes. Once serving ends, they say that the host stops.
+func (h *Host) report(serving, holding, claiming context.Context, stop func(error)) {
+	beating, stopBeating := context.WithCancel(serving)
+	defer stopBeating()
+	defer context.AfterFunc(holding, stopBeating)()
+
 	every := h.opts.HeartbeatEvery
 	if every <= 0 {
 		every = heartbeatEvery
@@ -572,7 +576,8 @@ func (h *Host) report(serving, beating, claiming context.Context, stop func(erro
 		}
 
 		if serving.Err() != nil {
-			h.reportStopping(serving)
+			ticker.Reset(every)
+			h.reportStopping(serving, holding, ticker.C)
 			return
 		}
 		if beating.Err() != nil {
@@ -592,18 +597,34 @@ func (h *Host) report(serving, beating, claiming context.Context, stop func(erro
 	}
 }
 
-// reportStopping tells the control plane at once that the host stops, as its sandboxes may take minutes to. Serve waits
-// for it before it signs off, so that the sign-off is the last that Spotlight hears of the host.
-func (h *Host) reportStopping(serving context.Context) {
+// reportStopping says at once that the host stops, and again on every tick while its sandboxes do, as they may take
+// longer than the control plane waits for a silent host. Serve waits for the last report before it signs off, so that the
+// sign-off is the last that Spotlight hears of the host.
+func (h *Host) reportStopping(serving, holding context.Context, tick <-chan time.Time) {
 	h.stopIfAsked(serving)
 	if h.current().handsOver() {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(serving), stoppingWait)
-	defer cancel()
-	if _, err := h.sendHeartbeat(ctx); err != nil {
-		h.log.Warn("could not say that the host stops", "error", err)
+	for {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(serving), stoppingWait)
+		_, err := h.sendHeartbeat(ctx)
+		cancel()
+		if err != nil {
+			h.log.Warn("could not say that the host stops", "error", err)
+		}
+		if final(err) {
+			return
+		}
+
+		select {
+		case <-holding.Done():
+			return
+		case <-tick:
+		}
+		if holding.Err() != nil {
+			return
+		}
 	}
 }
 

@@ -19,7 +19,8 @@ func TestTheSystemdUnitRestartsTheHostAndLetsItsSandboxesStopInTime(t *testing.T
 		"ExecReload=/bin/kill -HUP $MAINPID",
 		"Restart=always",
 		"RestartPreventExitStatus=3",
-		"TimeoutStopSec=90",
+		"KillMode=mixed",
+		"TimeoutStopSec=240",
 		"OOMScoreAdjust=-500",
 		"WantedBy=multi-user.target",
 	} {
@@ -40,7 +41,7 @@ func TestTheLaunchdAgentIsAPlistThatKeepsTheHostAlive(t *testing.T) {
 	if err := xml.Unmarshal([]byte(plist), new(struct{})); err != nil {
 		t.Fatalf("not well-formed: %v\n%s", err, plist)
 	}
-	for _, want := range []string{"<key>KeepAlive</key><true/>", "<string>/Users/a&amp;b/bin/spotlight</string><string>host</string><string>serve</string>", "SPOTLIGHT_HOST_CONFIG"} {
+	for _, want := range []string{"<key>KeepAlive</key><true/>", "<string>/Users/a&amp;b/bin/spotlight</string><string>host</string><string>serve</string>", "SPOTLIGHT_HOST_CONFIG", "<key>ExitTimeOut</key><integer>240</integer>"} {
 		if !strings.Contains(plist, want) {
 			t.Errorf("the agent lacks %q", want)
 		}
