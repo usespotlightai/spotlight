@@ -60,7 +60,8 @@ const AIMS: Readonly<Record<CanaryResponseDto['aim'], string>> = {
 
 const ON_PASS: Readonly<Record<CanaryResponseDto['onPass'], string>> = {
   suggest: 'On a pass, Spotlight suggests merging the pull request.',
-  merge: 'On a pass, Spotlight merges the pull request.',
+  merge:
+    'On a pass, Spotlight merges the pull request, unless the live config changed since.',
 };
 
 const STANDINGS: Readonly<Record<Standing, string>> = {

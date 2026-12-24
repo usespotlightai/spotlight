@@ -182,7 +182,9 @@ oracleProperty({
     limits:
       'Four hunks of three files, in proposals that Spotlight accepts. What it leaves for the checks to refuse is in arrange-stack.spec.ts.',
   },
-  owns: ['src/contexts/change-review/domain/services/arrange-stack.ts#*'],
+  owns: [
+    'src/contexts/change-review/domain/services/arrange-stack.ts#arranged',
+  ],
   histories: FILES.flatMap((kinds) =>
     placements(HUNKS.length).map((placed) => ({ kinds, placed })),
   ),

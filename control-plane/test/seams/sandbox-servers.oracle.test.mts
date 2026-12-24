@@ -18,7 +18,7 @@ import {
   HOST_ID,
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
-import type { SandboxPorts } from '@runners/domain/aggregates/sandbox-ports.aggregate';
+import { SandboxPorts } from '@runners/domain/aggregates/sandbox-ports.aggregate';
 import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import {
   DRAIN_POLICY,
@@ -26,6 +26,7 @@ import {
   storedSandboxes,
   theSandbox,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import { KeptServersChanged } from '@runners/domain/events/kept-servers-changed.event';
 import type { SandboxPortsRepository } from '@runners/domain/repositories/sandbox-ports.repository';
 import { runnersSubscribers } from '@runners/presentation/events/runners.subscribers';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -81,13 +82,19 @@ interface Shown {
   readonly state: 'running' | 'stopped';
 }
 
+interface Outcome {
+  readonly shown: readonly Shown[];
+  // How often open pages heard that the list of what was left changed.
+  readonly told: number;
+}
+
 interface Place {
   is: 'open' | 'retiring' | 'draining' | 'gone';
   held: boolean;
   listens: boolean;
 }
 
-const expectedOf = (history: History): readonly (readonly Shown[])[] => {
+const expectedOf = (history: History): readonly Outcome[] => {
   let current: Place = { is: 'open', held: true, listens: false };
   const list: {
     kept: { readonly by: Place; readonly servers: readonly Server[] } | null;
@@ -154,6 +161,13 @@ const expectedOf = (history: History): readonly (readonly Shown[])[] => {
     'it leaves docs running': () => leaves(current, 'docs'),
     'the old sandbox reports web': () => {},
   };
+  let told = 0;
+  const outcome = (): Outcome => {
+    const before = told;
+    told = list.written;
+
+    return { shown: shown(), told: told - before };
+  };
   const shown = (): readonly Shown[] => [
     ...(current.listens ? [{ server: 'web', state: 'running' } as const] : []),
     ...(list.kept?.servers ?? [])
@@ -163,7 +177,7 @@ const expectedOf = (history: History): readonly (readonly Shown[])[] => {
 
   const all = history.steps.map((step) => {
     doing[step]();
-    return shown();
+    return outcome();
   });
 
   if (history.late) {
@@ -189,7 +203,7 @@ const expectedOf = (history: History): readonly (readonly Shown[])[] => {
       leaves(old, 'docs');
     }
 
-    all.push(shown());
+    all.push(outcome());
   }
 
   return all;
@@ -240,12 +254,19 @@ const portOf = (server: Server): ReportedPort => ({
 
 const storedPorts = (): SandboxPortsRepository => {
   const stored = new Map<string, SandboxPorts>();
+  // A row of its own, as in the database: a change of a loaded one is lost until it is saved.
+  const copyOf = ({ sandboxId, workspaceId, ports, version }: SandboxPorts) =>
+    SandboxPorts.rehydrate({ sandboxId, workspaceId, ports, version });
   const store = async (ports: SandboxPorts) => {
-    stored.set(ports.sandboxId.value, ports);
+    stored.set(ports.sandboxId.value, copyOf(ports));
   };
 
   return {
-    find: async (id) => stored.get(id.value) ?? null,
+    find: async (id) => {
+      const found = stored.get(id.value);
+
+      return found ? copyOf(found) : null;
+    },
     add: store,
     save: store,
     remove: async (ports) => {
@@ -275,11 +296,21 @@ const sandboxLock = () => {
   };
 };
 
-const walked = async (
-  history: History,
-): Promise<readonly (readonly Shown[])[]> => {
+const walked = async (history: History): Promise<readonly Outcome[]> => {
   const { sandboxes } = storedSandboxes();
   const kept = storedKeptServers();
+  let told = 0;
+
+  for (const write of [kept.add, kept.save, kept.remove]) {
+    const writes = write.getMockImplementation();
+    write.mockImplementation(async (servers) => {
+      await writes?.(servers);
+      told += servers
+        .pullEvents()
+        .filter((event) => event instanceof KeptServersChanged).length;
+    });
+  }
+
   const clock = { now: () => AT, sleep: async () => {} };
   let ids = 0;
   const service = new Sandboxes(
@@ -381,13 +412,20 @@ const walked = async (
       state: each.state,
     }));
 
+  const outcome = async (): Promise<Outcome> => {
+    const heard = told;
+    told = 0;
+
+    return { shown: await shown(), told: heard };
+  };
+
   await startsForARun();
 
-  const all: (readonly Shown[])[] = [];
+  const all: Outcome[] = [];
 
   for (const step of history.steps) {
     await doing[step]();
-    all.push(await shown());
+    all.push(await outcome());
   }
 
   if (history.late) {
@@ -430,7 +468,7 @@ const walked = async (
       throw new Error('Nothing happened while the servers were kept');
     }
 
-    all.push(await shown());
+    all.push(await outcome());
   }
 
   return all;
@@ -440,11 +478,11 @@ oracleProperty({
   id: 'sandbox-servers',
   law: {
     statement:
-      'The page shows the servers that the open sandbox of a task reports as running, and as stopped the ones that a sandbox of the task left running and that do not listen now. A sandbox that closes shows no running server any more. What it left stays as stopped until a newer sandbox says what it leaves, or the task is finished or starts over. A sandbox adds each server that it leaves to its own, latest first, and takes the place of those of an earlier sandbox. A sandbox that closed, or that closes once its run ends, changes nothing with a late word. If it closes while its word is being written, it closes only once that is done, and the word counts. If the list changed meanwhile, it may close first, and then the word changes nothing. A newer sandbox never loses what it left to a word of an older one.',
+      'The page shows the servers that the open sandbox of a task reports as running, and as stopped the ones that a sandbox of the task left running and that do not listen now. A sandbox that closes shows no running server any more. What it left stays as stopped until a newer sandbox says what it leaves, or the task is finished or starts over. A sandbox adds each server that it leaves to its own, latest first, and takes the place of those of an earlier sandbox. A sandbox that closed, or that closes once its run ends, changes nothing with a late word. If it closes while its word is being written, it closes only once that is done, and the word counts. If the list changed meanwhile, it may close first, and then the word changes nothing. A newer sandbox never loses what it left to a word of an older one. Pages that are open hear once of each change of what was left, and not when the same list is left again.',
     authority:
-      "sandbox-servers.service.spec.ts: 'keeps nothing for a sandbox that retires', 'holds the sandbox in the transaction that keeps its servers, again after a version conflict', 'keeps nothing for a sandbox with no key, nor for a sandbox that is no longer open', 'leaves what a sandbox kept before when it reports once more after it closed' and 'leaves what a new sandbox kept when a report of the old one is written too late'. started-over-sandbox.e2e-spec.ts: 'keeps the servers of its new sandbox when a report of the old one was still being written as the task started over' and 'keeps no server that the old one reports while the task that starts over is being saved'. kept-servers.aggregate.spec.ts: 'replaces the servers another sandbox of the key kept with the report of the new one' and 'puts the latest servers first and names each port once'. sandbox-retirement.service.spec.ts: 'forgets the kept servers once the work of a sandbox ends or its sandbox is replaced'.",
+      "sandbox-servers.service.spec.ts: 'keeps nothing for a sandbox that retires', 'holds the sandbox in the transaction that keeps its servers, again after a version conflict', 'keeps nothing for a sandbox with no key, nor for a sandbox that is no longer open', 'leaves what a sandbox kept before when it reports once more after it closed' and 'leaves what a new sandbox kept when a report of the old one is written too late'. started-over-sandbox.e2e-spec.ts: 'keeps the servers of its new sandbox when a report of the old one was still being written as the task started over' and 'keeps no server that the old one reports while the task that starts over is being saved'. kept-servers.aggregate.spec.ts: 'replaces the servers another sandbox of the key kept with the report of the new one', 'puts the latest servers first and names each port once' and 'says the servers changed when it keeps, changes or forgets them'. sandbox-retirement.service.spec.ts: 'forgets the kept servers once the work of a sandbox ends or its sandbox is replaced'.",
     limits:
-      'One task with two servers, and labels, titles and commands that never differ. At most three steps, or three after it left a server running. While one word is written, before its sandbox is held or before the list is written, at most two steps, or a task that forgets its servers and a new sandbox that leaves some. The lock on the sandbox is written into the fake; started-over-sandbox.e2e-spec.ts has the real one. When the list changed meanwhile, that a waiting change of the sandbox goes before the second try is the order of the fake: the database may take either. A server shows as running until its sandbox reports again or closes, so for up to about two minutes after its host goes quiet. Whether the new sandbox takes over the servers of the old one is up to its runner. Repositories are in memory, and an event is handled at once.',
+      'One task with two servers, and labels, titles and commands that never differ. At most three steps, or three after it left a server running. While one word is written, before its sandbox is held or before the list is written, at most two steps, or a task that forgets its servers and a new sandbox that leaves some. The lock on the sandbox is written into the fake; started-over-sandbox.e2e-spec.ts has the real one. When the list changed meanwhile, that a waiting change of the sandbox goes before the second try is the order of the fake: the database may take either. A server shows as running until its sandbox reports again or closes, so for up to about two minutes after its host goes quiet. Whether the new sandbox takes over the servers of the old one is up to its runner. Repositories are in memory, and an event is handled at once. What is counted is the event that a change of the list records, not what a page gets: that this event reaches the pages is in runners.change-notices.ts. The other news of a sandbox that pages hear of, its ports, its drain and its loss, is not counted.',
   },
   owns: [
     'src/contexts/runners/application/services/sandbox-servers.service.ts#SandboxServers.keep',
@@ -454,7 +492,9 @@ oracleProperty({
     'src/contexts/runners/application/services/sandbox-servers.service.ts#SandboxServers.serversIn',
     'src/contexts/runners/application/services/sandbox-retirement.service.ts#SandboxRetirement.retire',
     'src/contexts/runners/application/services/sandbox-retirement.service.ts#SandboxRetirement.replace',
+    'src/contexts/runners/domain/aggregates/kept-servers.aggregate.ts#KeptServers.first',
     'src/contexts/runners/domain/aggregates/kept-servers.aggregate.ts#KeptServers.keep',
+    'src/contexts/runners/domain/aggregates/kept-servers.aggregate.ts#KeptServers.forget',
   ],
   histories: HISTORIES,
   label: ({ steps, late }) =>
@@ -474,7 +514,7 @@ oracleProperty({
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
       'shown',
-      'the servers that the page shows after each step',
+      'what the page shows after each step, and whether it hears of it',
       seen(observations, 'shown'),
       expected,
     ) ??
@@ -488,18 +528,31 @@ oracleProperty({
     },
     {
       name: 'it shows a server that nobody left or reported',
-      law: 'the servers that the page shows after each step',
+      law: 'what the page shows after each step, and whether it hears of it',
       history: { enumerated: 0 },
-      corrupt: saying('shown', [[{ server: 'web', state: 'running' }]]),
+      corrupt: saying('shown', [
+        { shown: [{ server: 'web', state: 'running' }], told: 0 },
+      ]),
     },
     {
       name: 'the servers of the new sandbox vanish with a late word of the old one',
-      law: 'the servers that the page shows after each step',
+      law: 'what the page shows after each step, and whether it hears of it',
       history: {
         enumerated:
           'it leaves web running; it leaves docs running, and before the list is written: the task starts over, a run starts a new sandbox, it leaves web running',
       },
-      corrupt: saying('shown', [[{ server: 'web', state: 'stopped' }], []]),
+      corrupt: saying('shown', [
+        { shown: [{ server: 'web', state: 'stopped' }], told: 1 },
+        { shown: [], told: 2 },
+      ]),
+    },
+    {
+      name: 'nobody hears of the server that it left',
+      law: 'what the page shows after each step, and whether it hears of it',
+      history: { enumerated: 'it leaves web running' },
+      corrupt: saying('shown', [
+        { shown: [{ server: 'web', state: 'stopped' }], told: 0 },
+      ]),
     },
   ],
 });

@@ -121,7 +121,9 @@ oracleProperty({
     'src/contexts/github/application/services/hook-redeliveries.service.ts#HookRedeliveries.missed',
     'src/contexts/github/application/services/hook-redeliveries.service.ts#HookRedeliveries.answered',
     'src/contexts/integrations/application/services/recover-missed-deliveries.service.ts#RecoverMissedDeliveries.recover',
-    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.missed',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.answered',
+    'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries.read',
   ],
   histories: [
     ...ATTEMPTS.flatMap((first) =>

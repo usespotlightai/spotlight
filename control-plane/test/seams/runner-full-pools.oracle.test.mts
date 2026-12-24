@@ -3,6 +3,7 @@
 //   429; 429 as soon as the wait is over                    // → 5 seconds, then 10
 //   two calls at once: 429, 429                             // → 5 seconds, counted from the last
 //   two calls at once: 429 with Retry-After 30, accepted    // → the 30 seconds still hold
+//   an error                                                // → 0 seconds: it can be called again at once
 import type {
   ProvisionAnswer,
   ProvisionCallsPort,
@@ -34,7 +35,8 @@ const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
 const ANSWERS = {
-  accepted: null,
+  accepted: 'accepted',
+  'an error': 'an error',
   '429': { retryAfterMs: null },
   '429 for no time': { retryAfterMs: 0 },
   '429 for 30 seconds': { retryAfterMs: 30 * SECOND },
@@ -45,6 +47,7 @@ type Answer = keyof typeof ANSWERS;
 
 const EACH: readonly Answer[] = [
   'accepted',
+  'an error',
   '429',
   '429 for no time',
   '429 for 30 seconds',
@@ -131,7 +134,8 @@ const expectedOf = (history: History): readonly Outcome[] => {
         continue;
       }
 
-      if (full !== null) {
+      // An error says nothing about how full the pool is.
+      if (typeof full === 'object') {
         const isCounted = last429 !== null && called < last429;
         const isNext = last429 !== null && now < free + MINUTE;
 
@@ -145,7 +149,10 @@ const expectedOf = (history: History): readonly Outcome[] => {
             ? guess * SECOND
             : Math.min(Math.max(full.retryAfterMs, SECOND), 10 * MINUTE);
         free = Math.max(free, now + wait);
-      } else if (last429 === null || last429 <= called) {
+      } else if (
+        full === 'accepted' &&
+        (last429 === null || last429 <= called)
+      ) {
         last429 = null;
         free = now;
       }
@@ -182,8 +189,12 @@ const freeFrom = (pools: FullPools, now: number): number => {
 const answerOf = (answer: Answer): ProvisionAnswer => {
   const full = ANSWERS[answer];
 
-  return full === null
-    ? { outcome: 'accepted' }
+  if (full === 'accepted') {
+    return { outcome: 'accepted' };
+  }
+
+  return full === 'an error'
+    ? { outcome: 'http-error', detail: 'It answered 500.' }
     : { outcome: 'full', retryAfterMs: full.retryAfterMs };
 };
 
@@ -284,11 +295,11 @@ oracleProperty({
   id: 'runner-full-pools',
   law: {
     statement:
-      'After its provision URL answers 429, Spotlight calls a push pool no more for its Retry-After, kept between 1 second and 10 minutes. Without one, it leaves the pool alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended.',
+      'After its provision URL answers 429, Spotlight calls a push pool no more for its Retry-After, kept between 1 second and 10 minutes. Without one, it leaves the pool alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended. A call that fails changes neither the wait nor the count.',
     authority:
-      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait'.",
+      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait' and 'keeps the wait and the count of a full pool when a call to it fails'.",
     limits:
-      'One pool with no run limit, on one instance. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. A 429 that comes between the look at the wait and the call still lets that one call through: no history has it. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
+      'One pool with no run limit, on one instance. The call that fails is one HTTP error. A pool that declines the work, and a call that Spotlight does not make because it is not allowed or not usable, are in runners.service.spec.ts, and a pool that cannot be reached is in signed-provision-calls.spec.ts, all without the wait. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. A 429 that comes between the look at the wait and the call still lets that one call through: no history has it. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
   },
   owns: [
     'src/contexts/runners/application/services/runners.service.ts#Runners.provision',

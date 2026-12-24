@@ -110,6 +110,30 @@ describe('arranged', () => {
     expect(cohorts[1]?.layers[0]?.notes).toEqual([]);
   });
 
+  it('says what the incidental hunks are, and how many', () => {
+    const saidOf = (classes: Record<string, FileClass>) => {
+      const [incidental] = optionalItems(
+        arranged(DIFF, factsOf(DIFF, classes), []),
+      );
+
+      return [incidental?.intent, incidental?.layers[0]?.summary];
+    };
+
+    expect(
+      saidOf({
+        'package-lock.json': 'lockfile',
+        'web/src/lib/api/types.gen.ts': 'generated',
+      }),
+    ).toEqual([
+      'Incidental changes to lockfiles and generated files. They need no review on their own.',
+      'Spotlight recognised 2 hunks as incidental.',
+    ]);
+    expect(saidOf({ 'package-lock.json': 'lockfile' })).toEqual([
+      'Incidental changes to lockfiles. They need no review on their own.',
+      'Spotlight recognised 1 hunk as incidental.',
+    ]);
+  });
+
   it('takes incidental changes back out of the proposal, renumbering what depends on what', () => {
     const proposed: ProposedCohort[] = [
       {
@@ -256,6 +280,27 @@ describe('arranged', () => {
     expect(cohort?.layers.map((each) => each.title)).toEqual(['Model', 'API']);
     expect(cohort?.layers[1]?.dependsOn).toEqual([
       { layer: 3, because: ['zod'] },
+    ]);
+  });
+
+  it('keeps a dependency on a layer that is no whole number as it was proposed, for the checks to refuse', () => {
+    const [cohort] = optionalItems(
+      arranged(DIFF, FACTS, [
+        {
+          kind: 'change',
+          title: 'Invitations',
+          intent: 'Invite people',
+          layers: [
+            layer('Lockfile', ['h2']),
+            layer('Model', ['h1'], [{ layer: 1.5, because: ['Invite'] }]),
+          ],
+        },
+      ]),
+    );
+
+    expect(cohort?.layers.map((each) => each.title)).toEqual(['Model']);
+    expect(cohort?.layers[0]?.dependsOn).toEqual([
+      { layer: 1.5, because: ['Invite'] },
     ]);
   });
 
