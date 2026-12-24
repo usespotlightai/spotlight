@@ -597,7 +597,7 @@ export class PullRequest extends EventRecorder {
       authorIsBot: nonEmpty(snapshot.author)
         ? snapshot.authorIsBot
         : this.props.authorIsBot,
-      branch: snapshot.branch ?? this.props.branch,
+      branch: snapshot.branch,
       size: snapshot.size ?? this.props.size,
       openedAt: snapshot.openedAt,
       draft: snapshot.draft,
@@ -811,7 +811,7 @@ export class PullRequest extends EventRecorder {
             this.workspaceId,
             this.url,
             this.repository,
-            read.branch ?? this.props.branch,
+            read.branch,
             read.base ?? this.props.base ?? 'its base branch',
             read.baseMoved,
             now,

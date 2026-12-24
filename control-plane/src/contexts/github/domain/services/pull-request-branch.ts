@@ -1,6 +1,6 @@
 export interface PullRequestHead {
   readonly ref: string | null;
-  // Null when GitHub no longer has the fork, undefined when it did not say.
+  // Null when GitHub no longer has the fork, undefined when it did not say, and then the name counts.
   readonly repository: number | null | undefined;
 }
 

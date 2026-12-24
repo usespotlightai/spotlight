@@ -271,7 +271,12 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const base = text(checkSuitePullOf(payload)?.base?.ref);
 
   return id !== null && repository !== null && repository !== ''
-    ? { id, repository, base: nonEmpty(base) ? base : null }
+    ? {
+        id,
+        repository,
+        base: nonEmpty(base) ? base : null,
+        head: commit(payload.check_suite?.head_sha),
+      }
     : null;
 };
 
