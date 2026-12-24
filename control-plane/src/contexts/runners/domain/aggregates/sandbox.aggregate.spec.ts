@@ -1267,11 +1267,11 @@ describe('Sandbox', () => {
       expect(drained.lost(later(WARM_AGE_MS + 1)).lostWhileWarm).toBe(false);
     });
 
-    it('is lost, still warm, when it never reached a host before the warm age', () => {
+    it('is gone, and not lost while warm, when no host started it before the warm age', () => {
       const lost = requested().drainedWhenDue(DRAIN_POLICY, later(WARM_AGE_MS));
 
       expect(lost.current).toBe('gone');
-      expect(lost.lostWhileWarm).toBe(true);
+      expect(lost.lostWhileWarm).toBe(false);
     });
 
     it('counts as lost while warm when its host drops it before a run adopts it', () => {

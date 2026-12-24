@@ -487,8 +487,14 @@ export class Sandbox extends EventRecorder {
     return this.isWarm && !this.buildsBase;
   }
 
+  // A host started it, and lost it before a run took it. One that no host started just grew too old.
   get lostWhileWarm(): boolean {
-    return this.warm !== null && this.current === 'gone' && !this.buildsBase;
+    return (
+      this.warm !== null &&
+      this.current === 'gone' &&
+      this.isPlaced &&
+      !this.buildsBase
+    );
   }
 
   get isOpen(): boolean {
