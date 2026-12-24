@@ -1186,8 +1186,8 @@ export class ReplayCalibrations {
       sameConfig:
         config !== null &&
         candidate !== null &&
-        candidate.fingerprint.equals(config.fingerprint) &&
-        replay.rubricVersion === config.scoring.rubricVersion,
+        candidate.fingerprint.equals(config.fingerprint),
+      sameRubric: replay.rubricVersion === config?.scoring.rubricVersion,
       judge: judgeOf(reading)?.identity ?? null,
       judging: judgeIfSet(reading) !== null,
       threshold,

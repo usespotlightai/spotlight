@@ -38,19 +38,25 @@ import {
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
-import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
+import {
+  type JudgeReading,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -2114,6 +2120,17 @@ describe('a calibration paused at its ceiling', () => {
       minGain: 0.05,
     });
 
+  const judgeReadingOf = (model: string): JudgeReading => ({
+    status: 'set',
+    judge: TeamJudge.of({
+      harness: 'claude-code',
+      profile: 'careful',
+      model,
+      effort: 'high',
+    }),
+    profile: A_JUDGE_PROFILE,
+  });
+
   // Started under a 5 USD ceiling at 0.10 USD a run, its runs cost 0.50 USD: it pauses once they spent the ceiling.
   const pausedOne = async (calibrations: ReplayCalibrations) => {
     suppliers.lines.threshold = written(5);
@@ -2218,6 +2235,44 @@ describe('a calibration paused at its ceiling', () => {
       present(await memory.replayRepository.find(paused.id)).stoppedBecause,
     ).toBe('judge-changed');
     expect(memory.replays.size).toBe(2);
+  });
+
+  it('waits while the team has no judge, and names the judge once another is set, though the rubric version covers the judge', async () => {
+    const live = present(await suppliers.candidates.live());
+    let reading = judgeReadingOf('claude-opus-5-5');
+    let rubric = 'a';
+    const calibrations = calibrationsFor(
+      memory,
+      suppliers,
+      REFUSING,
+      undefined,
+      judgesReading(() => reading),
+    );
+
+    // As station-identity.ts versions a rubric: by its claims and the judge of the team.
+    suppliers.candidates.live = async () => ({
+      ...live,
+      scoring: CandidateScoring.of({
+        checksChanges: false,
+        judge: JudgeCriteria.of({ claims: ['It works.'] }),
+        rubricVersion: RubricVersion.of(rubric.repeat(64)),
+      }),
+    });
+
+    const paused = await pausedOne(calibrations);
+
+    reading = { status: 'unset' };
+    rubric = 'b';
+    expect((await calibrations.takeUp(paused, SET, BY)).kind).toBe('waits');
+    expect(present(await memory.replayRepository.find(paused.id)).current).toBe(
+      'paused',
+    );
+
+    reading = judgeReadingOf('claude-fable-5');
+    rubric = 'c';
+    expect((await calibrations.takeUp(paused, SET, BY)).kind).toBe(
+      'judge-changed',
+    );
   });
 
   it('ends it stale, and starts afresh, once the station’s config changed while it was paused', async () => {
