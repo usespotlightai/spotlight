@@ -825,11 +825,11 @@ describe('GitHubWebhookProvider', () => {
       ]).provider.read(DELIVERED)
     ).happenings;
 
-    expect(commented?.written).toEqual({
+    expect(commented.written).toEqual({
       message: '@spotlight <b>look</b>',
       description: null,
     });
-    expect(mentioned?.written).toEqual({
+    expect(mentioned.written).toEqual({
       message: '@spotlight <b>look</b>',
       description:
         'Review https://github.com/acme/api/pull/7\n\n<p>Faster <em>retries</em>.</p>',

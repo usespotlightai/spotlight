@@ -33,7 +33,7 @@ interface MessagePayload {
 }
 
 /** The texts as their sender wrote them, where they are passed on converted. */
-export interface WrittenTexts {
+interface WrittenTexts {
   readonly message: string | null;
   readonly description: string | null;
 }
