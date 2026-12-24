@@ -212,6 +212,17 @@ const vouchedBeforeMerge: Readonly<
   'unused-removal': '',
 };
 
+// While nothing after the merge counts yet, or never will; null once the runs since the take do.
+const takeWaitOf = (pattern: Pattern): string | null => {
+  if (pattern.awaitsTake) {
+    return `The change merged, but Spotlight has not seen the station take it yet. It reaches the runs only when a person applies the Terraform of the line. Spotlight judges it on runs after that, up to ${CHANGE_VERDICT_DAYS} days after the merge.`;
+  }
+
+  return pattern.takeUnknown && !pattern.watchesStationHarm
+    ? 'Spotlight cannot tell when the station takes this change, so it will not judge whether it helped.'
+    : null;
+};
+
 // Without a canary, Spotlight cannot tell here whether a gate or a person passed the change.
 const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
   const due = pattern.verdictDue;
@@ -221,14 +232,15 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
   }
 
   const vouched = due.vouchedBy ? vouchedBeforeMerge[due.vouchedBy] : '';
+  const watched = pattern.watchesStationHarm
+    ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
+    : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`;
 
   return {
     pullRequest: due.fix.pullRequest.value,
     mergedAt: due.fix.mergedAt.toISOString(),
     verdictBy: due.by.toISOString(),
-    says: pattern.watchesStationHarm
-      ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
-      : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
+    says: takeWaitOf(pattern) ?? watched,
   };
 };
 
@@ -281,15 +293,20 @@ const changeVerdictViewOf = (
   const { before, after } = verdict;
   const outcome = changeOutcomeOf(verdict);
   const afterDays = verdict.afterDays ?? CHANGE_VERDICT_DAYS;
-  const afterWindow = `in the ${counted(afterDays, 'day', 'days')} after the change`;
+  const afterWindow = verdict.sinceTake
+    ? 'since the station took the change'
+    : `in the ${counted(afterDays, 'day', 'days')} after the change`;
   const beforeWindow = `in the ${CHANGE_VERDICT_DAYS} days before`;
+  const against = verdict.sinceTake
+    ? `${beforeWindow} the merge`
+    : beforeWindow;
   const compared =
     before && after
-      ? `the pattern was seen ${seenOver(after)} ${afterWindow}, against ${seenOver(before)} ${beforeWindow}`
+      ? `the pattern was seen ${seenOver(after)} ${afterWindow}, against ${seenOver(before)} ${against}`
       : '';
   const corrected =
     before && after
-      ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${beforeWindow}`
+      ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${against}`
       : '';
 
   const { measured } = verdict;

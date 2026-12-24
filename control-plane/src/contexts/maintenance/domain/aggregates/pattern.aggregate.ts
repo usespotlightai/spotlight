@@ -298,6 +298,8 @@ export interface PatternHistory {
   readonly dismissed: number;
 }
 
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
+
 const NO_HISTORY: PatternHistory = {
   filed: 0,
   merged: 0,
@@ -2425,12 +2427,20 @@ export class Pattern extends EventRecorder {
 
   // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one has Spotlight propose reverting the change, which it never merges by itself.
   // A fixing or resolved pattern opens again on a worse or no-effect verdict, or on any other but helped once a correction came after the fix; a held usage pattern's settling reopens it after that.
-  changeJudged(verdict: ChangeVerdict): Pattern {
+  changeJudged(found: ChangeVerdict): Pattern {
     const fix = this.s.searchFix;
 
     if (!fix || fix.verdict !== null) {
       return this;
     }
+
+    const verdict: ChangeVerdict =
+      found.take === undefined &&
+      fix.takenAt !== null &&
+      fix.takenAt.getTime() > fix.mergedAt.getTime() &&
+      dayOf(fix.takenAt) !== dayOf(fix.mergedAt)
+        ? { ...found, sinceTake: true }
+        : found;
 
     // Insights measures a change only on runs of its config, so its outcome also says that the station took it by now.
     const seenByInsights =
@@ -2486,6 +2496,7 @@ export class Pattern extends EventRecorder {
           verdict.at,
           verdict.counts ?? 'pattern',
           verdict.afterDays,
+          verdict.sinceTake,
         ),
       );
     }

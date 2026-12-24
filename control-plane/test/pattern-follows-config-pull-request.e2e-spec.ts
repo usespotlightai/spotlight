@@ -463,7 +463,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       verdictBy: new Date(
         mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS,
       ).toISOString(),
-      says: 'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station.',
+      says: 'The change merged, but Spotlight has not seen the station take it yet. It reaches the runs only when a person applies the Terraform of the line. Spotlight judges it on runs after that, up to 28 days after the merge.',
     });
 
     // Four weeks on, before any revert, the sweep records a verdict on the change from the corrections before and after the merge.

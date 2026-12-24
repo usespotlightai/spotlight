@@ -89,6 +89,7 @@ export interface ChangeVerdictColumn {
     readonly runsAfter: number;
   };
   readonly take?: 'not-seen' | 'not-known';
+  readonly sinceTake?: true;
 }
 
 export interface CanaryVerdictColumn {

@@ -68,6 +68,8 @@ export interface ChangeVerdict {
   // Only on a verdict that compared nothing because of when the station took the change.
   // not-seen: Spotlight had not seen it take the change when the window after the merge ended. not-known: Spotlight did not keep which config the change proposed, so it cannot tell.
   readonly take?: 'not-seen' | 'not-known';
+  // Only when the station took the change on a later day than it merged: after counts since then, and not since the merge.
+  readonly sinceTake?: true;
 }
 
 /** What Insights measured of a merged change at the station: the measures that got worse (none when it was no worse), over how many runs before and after. */
