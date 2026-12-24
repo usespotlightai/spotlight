@@ -31,6 +31,22 @@ const timeOf = (field: string, raw: string | undefined): Date => {
   return isoTimeOf(field, raw);
 };
 
+const windowOf = (
+  since: string | undefined,
+  until: string | undefined,
+): { since: Date; until: Date } => {
+  const window = {
+    since: timeOf('since', since),
+    until: timeOf('until', until),
+  };
+
+  if (window.until <= window.since) {
+    throw new BadRequestException('Sorry, until must be after since.');
+  }
+
+  return window;
+};
+
 @AdminController('ended-platform-runners')
 export class AdminEndedPlatformRunnersController {
   constructor(private readonly queryBus: QueryBus) {}
@@ -72,7 +88,7 @@ export class AdminEndedPlatformRunnersController {
   @ApiOkResponse({ type: EndedPlatformRunnerPageResponseDto })
   @ApiBadRequestResponse({
     description:
-      'No since or until as an ISO 8601 time, or a page limit that is not a whole number above 0',
+      'No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0',
   })
   @ApiUnprocessableEntityResponse({
     description: 'A page cursor that this list did not give',
@@ -84,13 +100,14 @@ export class AdminEndedPlatformRunnersController {
     @Query('after') after: string | undefined,
     @Query('limit') limit: string | undefined,
   ): Promise<EndedPlatformRunnerPageResponseDto> {
+    const window = windowOf(since, until);
     const page = await this.queryBus.execute<
       ListEndedPlatformRunnersQuery,
       Page<EndedPlatformRunnerDto>
     >(
       new ListEndedPlatformRunnersQuery(
-        timeOf('since', since),
-        timeOf('until', until),
+        window.since,
+        window.until,
         nonEmpty(after) ? after : null,
         pageLimitOf(limit),
       ),

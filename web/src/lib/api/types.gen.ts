@@ -20088,7 +20088,7 @@ export type ListEndedPlatformRunnersData = {
 
 export type ListEndedPlatformRunnersErrors = {
   /**
-   * No since or until as an ISO 8601 time, or a page limit that is not a whole number above 0
+   * No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0
    */
   400: unknown;
   /**

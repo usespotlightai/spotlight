@@ -421,7 +421,7 @@
             }
           },
           "400": {
-            "description": "No since or until as an ISO 8601 time, or a page limit that is not a whole number above 0"
+            "description": "No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0"
           },
           "401": {
             "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"

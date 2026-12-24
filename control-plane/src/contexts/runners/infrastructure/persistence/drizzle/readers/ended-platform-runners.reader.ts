@@ -50,9 +50,13 @@ export class DrizzleEndedPlatformRunners implements EndedPlatformRunnersPort {
     }));
 
     return {
-      items: page.items.flatMap(({ endedKey: _, endedAt, ...each }) =>
-        endedAt === null ? [] : [{ ...each, endedAt }],
-      ),
+      items: page.items.map(({ endedKey: _, endedAt, ...each }) => {
+        if (endedAt === null) {
+          throw new Error(`Runner ${each.runnerId} is listed without an end`);
+        }
+
+        return { ...each, endedAt };
+      }),
       next: page.next,
     };
   }
