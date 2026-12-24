@@ -204,7 +204,7 @@ export const indexedFacts = (
     for (const symbol of file.symbols) {
       const hunk = hunkAt(file, symbol.line);
 
-      if (!hunk) {
+      if (hunk === null) {
         continue;
       }
 
@@ -232,7 +232,7 @@ export const indexedFacts = (
     const definer = hunkAt(target, symbol.line);
 
     if (
-      !definer ||
+      definer === null ||
       definer === user ||
       (!testing(file.path) && testing(target.path)) ||
       (target.side === 'before' && stillDefined(target, symbol))
@@ -331,7 +331,7 @@ export const indexedFacts = (
     for (const reference of file.references) {
       const user = hunkAt(file, reference.line);
 
-      if (!user) {
+      if (user === null) {
         continue;
       }
 
@@ -399,7 +399,7 @@ export const indexedFacts = (
     for (const used of file.routeUses) {
       const user = hunkAt(file, used.line);
 
-      if (!user) {
+      if (user === null) {
         continue;
       }
 

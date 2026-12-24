@@ -193,7 +193,7 @@ const titleOf = (
 
 const runsAtStation = (stationId: string): number =>
   Object.values(world().runs)
-    .flat()
+    .flatMap((runs) => runs ?? [])
     .filter((run) => run.station?.id === stationId).length;
 
 const answerTo = (

@@ -152,7 +152,7 @@ const vocabularyProblems = (): string[] => {
       .filter((declared) => !isListed(declared))
       .map(
         (declared) =>
-          `${declared.at} declares ${declared.name}, a name of the concept ${owning(declared.name)} that ${CONCEPTS[owning(declared.name)]?.owner} owns. Consume the owner's published answer, or list the re-derivation in src/context-map.ts with its finding.`,
+          `${declared.at} declares ${declared.name}, a name of the concept ${owning(declared.name)} that ${new Map(Object.entries(CONCEPTS)).get(owning(declared.name))?.owner} owns. Consume the owner's published answer, or list the re-derivation in src/context-map.ts with its finding.`,
       ),
     ...listed
       .filter((each) => !isFound(each))
