@@ -27,6 +27,7 @@ import { StationNotKnownYetError } from '@work/application/errors/station-not-kn
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
+import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -339,6 +340,7 @@ const toTask = (
         each.closedAt,
         each.closeRouted,
         each.merged,
+        each.stateAt ?? each.closedAt,
       ),
     ),
     pushedHeads: pushedHeads.map((each) =>
@@ -369,6 +371,7 @@ interface OwnedPullRequestRow {
   readonly closedAt: Date | null;
   readonly closeRouted: boolean;
   readonly merged: boolean;
+  readonly stateAt: Date | null;
 }
 
 interface MarkRow {
@@ -488,6 +491,10 @@ export class DrizzleTaskRepository implements TaskRepository {
     } catch (error) {
       if (violates(error, FOREIGN_KEY_VIOLATION, 'task_station_fk')) {
         throw new StationNotKnownYetError(written.stationId.value);
+      }
+
+      if (violates(error, UNIQUE_VIOLATION, 'task_pkey')) {
+        throw new TaskAlreadyAddedError(written.id);
       }
 
       if (violates(error, UNIQUE_VIOLATION, 'task_workspace_branch_uidx')) {
@@ -610,6 +617,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: each.closedAt,
           closeRouted: each.closeRouted,
           merged: each.merged,
+          stateAt: each.stateAt,
         })),
       )
       .onConflictDoUpdate({
@@ -618,6 +626,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: sql`excluded.closed_at`,
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
+          stateAt: sql`excluded.state_at`,
         },
       });
   }
@@ -688,6 +697,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         closedAt: taskPullRequest.closedAt,
         closeRouted: taskPullRequest.closeRouted,
         merged: taskPullRequest.merged,
+        stateAt: taskPullRequest.stateAt,
       })
       .from(taskPullRequest)
       .where(inArray(taskPullRequest.taskId, taskIds))

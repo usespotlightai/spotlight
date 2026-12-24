@@ -123,6 +123,40 @@ describe('a task whose agent does not start', () => {
     });
   });
 
+  it('keeps a message once when it arrives twice at the same time', async () => {
+    const task = await added(BUILD);
+    const id = randomUUID();
+    const send = () =>
+      asOwner(served(app).post(teamPath(`/tasks/${task.id}/messages`))).send({
+        id,
+        body: 'Use the old image.',
+      });
+
+    const answers = [...(await Promise.all([send(), send()])), await send()];
+    expect(answers.map((each) => each.status)).toEqual([200, 200, 200]);
+
+    const stored = await db
+      .select({ body: schema.taskNote.body })
+      .from(schema.taskNote)
+      .where(eq(schema.taskNote.taskId, task.id));
+    expect(
+      stored.filter((note) => note.body === 'Use the old image.'),
+    ).toHaveLength(1);
+  });
+
+  it('refuses a message whose sender saw the task at another station', async () => {
+    const task = await added(BUILD);
+    const send = (stationId: string) =>
+      asOwner(served(app).post(teamPath(`/tasks/${task.id}/messages`))).send({
+        body: 'Use the old image.',
+        after: 99,
+        stationId,
+      });
+
+    await send(BACKLOG).expect(409);
+    await send(BUILD).expect(200);
+  });
+
   it('refuses Try again for a task that waits for nothing', async () => {
     const task = await added(BACKLOG);
 

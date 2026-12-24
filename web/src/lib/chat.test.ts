@@ -17,7 +17,7 @@ import {
   proposalTitleOf,
   replacementIn,
   sentTo,
-  withoutMessage,
+  withMessagesOnTheirWay,
   runsOfTurn,
   targetStationHandedOver,
   tracesHandedOver,
@@ -579,10 +579,29 @@ describe('sentTo', () => {
     ).toBe('in-progress');
   });
 
-  it('takes the message back out by its position', () => {
-    const after = sentTo(chat(), sent, '2026-09-14T09:01:00.000Z');
+  it('shows a message on its way until the chat has it', () => {
+    const onItsWay = { shown: sent, after: 0, sentAt: 1 };
+    const bodies = (messages: readonly ChatMessage[], ways = 1) =>
+      withMessagesOnTheirWay(
+        chat({ messages: [...messages] }),
+        Array.from({ length: ways }, () => onItsWay),
+      ).messages.map((each) => each.body);
+    const seen = message({ position: 0, body: 'Plan it.' });
+    const landed = message({
+      position: 1,
+      kind: 'message',
+      body: 'Split it up.',
+      author: sent.author,
+      attachments: [],
+    });
 
-    expect(withoutMessage(after, 1).messages).toEqual(chat().messages);
+    expect(bodies([seen])).toEqual(['Plan it.', 'Split it up.']);
+    expect(bodies([seen, landed])).toEqual(['Plan it.', 'Split it up.']);
+    expect(bodies([seen, landed], 2)).toEqual([
+      'Plan it.',
+      'Split it up.',
+      'Split it up.',
+    ]);
   });
 });
 

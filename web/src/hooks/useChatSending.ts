@@ -3,15 +3,25 @@ import { useEffect, useRef } from 'react';
 import type { useChatMessage } from '@/hooks/useChatMessage';
 import { type ChatSendResult, useChatSend } from '@/hooks/useChatSend';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
+import { useStillOpen } from '@/hooks/useStillOpen';
 import type { Outgoing } from '@/lib/chat-input';
+import { queryCacheOwner } from '@/lib/query-cache';
+import { tellUnsent } from '@/lib/unsent-message';
+
+type LatestDraft = {
+  readonly generation: number | undefined;
+  readonly sentText: string | undefined;
+};
 
 const forwardSend = (
   onSend: (message: Outgoing, restore: (error?: unknown) => void) => void,
   outgoing: Outgoing,
   shared: SharedDraft | null,
-  latestGeneration: { readonly current: number | undefined },
+  latest: { readonly current: LatestDraft },
+  stillOpen: () => boolean,
   restore: () => void,
 ) => {
+  const owner = queryCacheOwner();
   const sentGeneration = shared?.synced ? shared.generation : undefined;
 
   onSend(
@@ -22,12 +32,15 @@ const forwardSend = (
           ...(shared.synced && { draftGeneration: shared.generation }),
         }
       : outgoing,
-    () => {
-      if (
+    (error) => {
+      const sameDraft =
         sentGeneration === undefined ||
-        latestGeneration.current === sentGeneration
-      ) {
+        latest.current.generation === sentGeneration;
+
+      if (stillOpen() && sameDraft) {
         restore();
+      } else if (sameDraft || latest.current.sentText !== outgoing.body) {
+        tellUnsent(owner, outgoing, error);
       }
     },
   );
@@ -52,11 +65,13 @@ export function useChatSending({
   onStop,
   onSend,
 }: SendingOptions): ChatSendResult {
-  const latestGeneration = useRef(shared?.generation);
+  const stillOpen = useStillOpen();
   const generation = shared?.generation;
+  const sentText = shared?.sentText;
+  const latest = useRef<LatestDraft>({ generation, sentText });
   useEffect(() => {
-    latestGeneration.current = generation;
-  }, [generation]);
+    latest.current = { generation, sentText };
+  }, [generation, sentText]);
 
   return useChatSend({
     outgoing: message.outgoing,
@@ -69,7 +84,7 @@ export function useChatSending({
     onSend:
       onSend &&
       ((outgoing, unsent) =>
-        forwardSend(onSend, outgoing, shared, latestGeneration, () =>
+        forwardSend(onSend, outgoing, shared, latest, stillOpen, () =>
           message.restore(unsent),
         )),
     release: message.release,

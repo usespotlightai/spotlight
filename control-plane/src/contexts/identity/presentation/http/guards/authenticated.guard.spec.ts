@@ -42,6 +42,7 @@ function setup(
     bearer?: string;
     known?: boolean;
     login?: boolean;
+    meantFor?: string;
   } = {},
 ) {
   const reflector = new Reflector();
@@ -66,6 +67,9 @@ function setup(
 
   const headers: Record<string, string> = {
     cookie: 'x',
+    ...(nonEmpty(options.meantFor)
+      ? { 'spotlight-user': options.meantFor }
+      : {}),
     ...(nonEmpty(options.bearer)
       ? { authorization: `Bearer ${options.bearer}` }
       : {}),
@@ -109,6 +113,20 @@ describe('AuthenticatedGuard', () => {
     expect(request[REQUEST_PRINCIPAL]).toEqual(
       PersonPrincipal.of(UserId.of('u1')),
     );
+  });
+
+  it('refuses a request that another person made before this one signed in', async () => {
+    const { guard, context } = setup({ session: true, meantFor: 'u2' });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('accepts a request that names the person signed in', async () => {
+    const { guard, context } = setup({ session: true, meantFor: USER.id });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
   it('accepts a route marked anonymous without reading the session', async () => {

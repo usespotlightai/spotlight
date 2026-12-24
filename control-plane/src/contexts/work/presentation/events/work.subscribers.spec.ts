@@ -3,6 +3,10 @@ import {
   type ConfigurationChangedAsCodeIntegrationEvent,
 } from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
 import {
+  PULL_REQUEST_REOPENED,
+  type PullRequestReopenedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
+import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
@@ -204,6 +208,38 @@ describe('workSubscribers', () => {
         'feat/retry-uploads-1a2b3c4d',
       ],
       [WorkspaceId.of('ws_1'), { url, open: true }, null],
+    ]);
+  });
+
+  it('hands on when a pull request reopened, or that nobody said when', async () => {
+    const reopened = vi.fn(async () => {});
+    const reopening = workSubscribers(
+      partial<Reactions>({
+        taskPullRequests: partial<Reactions['taskPullRequests']>({ reopened }),
+      }),
+    ).find((each) => each.name === 'work.reopen-task-pull-request');
+    const reopenedOn = (
+      reopenedAt: string | null,
+    ): PullRequestReopenedIntegrationEvent => ({
+      kind: PULL_REQUEST_REOPENED,
+      workspaceId: 'ws_1',
+      pullRequest: 'https://github.com/acme/api/pull/8',
+      repository: 'acme/api',
+      gitHubId: 8,
+      reopenedAt,
+    });
+
+    await reopening?.handle(
+      reopenedOn('2026-11-11T11:00:00.000Z'),
+      anOutboxRecord(),
+    );
+    await reopening?.handle(reopenedOn(null), anOutboxRecord());
+
+    const url = PullRequestUrl.of('https://github.com/acme/api/pull/8');
+
+    expect(reopened.mock.calls).toEqual([
+      [WorkspaceId.of('ws_1'), url, new Date('2026-11-11T11:00:00.000Z')],
+      [WorkspaceId.of('ws_1'), url, null],
     ]);
   });
 });
