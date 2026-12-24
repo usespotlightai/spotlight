@@ -60,6 +60,9 @@ const byChannelOf = (
 
 @Injectable()
 export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
+  // The last waiting notice that a full sweep of left ones looked at, so that the next sweep goes on after it and notices that cannot be numbered do not hold up the ones behind them.
+  #leftAfter = 0;
+
   constructor(
     private readonly context: DrizzleContext,
     @Inject(LOGGER) private readonly logger: LoggerPort,
@@ -109,9 +112,17 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
         ids: livePendingNotice.ids,
       })
       .from(livePendingNotice)
-      .where(lt(livePendingNotice.recordedAt, before))
+      .where(
+        and(
+          lt(livePendingNotice.recordedAt, before),
+          gt(livePendingNotice.id, this.#leftAfter),
+        ),
+      )
       .orderBy(asc(livePendingNotice.id))
       .limit(limit);
+
+    this.#leftAfter =
+      left.length === limit ? (left[left.length - 1]?.id ?? 0) : 0;
 
     const sequenced: SequencedNotice[] = [];
 
