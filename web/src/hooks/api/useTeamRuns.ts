@@ -17,6 +17,7 @@ import { liveStaleTime, useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
 import {
   inTextOrder,
+  readSynced,
   type SyncedList,
   syncedListKeys,
 } from '@/lib/synced-list';
@@ -77,6 +78,15 @@ const runList = (teamId: string): SyncedList<TeamRunResponseDto> => ({
   },
 });
 
+export const teamRunsQuery = (
+  teamId: string,
+): SharedQuery<TeamRunResponseDto[], ReturnType<typeof teamRunKeys.forTeam>> =>
+  queryOptions({
+    queryKey: teamRunKeys.forTeam(teamId),
+    queryFn: ({ client, signal }) =>
+      readSynced(client, runList(teamId), signal),
+  });
+
 export function useTeamRuns(
   teamId: string | undefined,
 ): PagedList<TeamRunResponseDto> {
@@ -88,17 +98,13 @@ export function useTeamRuns(
   });
 }
 
-export function useTeamRun(
+export const teamRunQuery = (
   teamId: string | undefined,
   runId: string | undefined,
-): UseQueryResult<TeamRunResponseDto> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return useQuery({
+): SharedQuery<TeamRunResponseDto, ReturnType<typeof teamRunKeys.one>> =>
+  queryOptions({
     queryKey: teamRunKeys.one(teamId, runId),
     enabled: Boolean(teamId) && Boolean(runId),
-    refetchInterval: livePollMs,
-    staleTime: liveStaleTime,
     queryFn: async () => {
       const { data } = await readTeamRun({
         path: { teamId: required(teamId), runId: required(runId) },
@@ -106,5 +112,17 @@ export function useTeamRun(
       });
       return data;
     },
+  });
+
+export function useTeamRun(
+  teamId: string | undefined,
+  runId: string | undefined,
+): UseQueryResult<TeamRunResponseDto> {
+  const livePollMs = useLivePoll(POLL_MS);
+
+  return useQuery({
+    ...teamRunQuery(teamId, runId),
+    refetchInterval: livePollMs,
+    staleTime: liveStaleTime,
   });
 }

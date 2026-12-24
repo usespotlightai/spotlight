@@ -55,6 +55,14 @@ describe('pattern links', () => {
 
 describe('a fix that changed the station config', () => {
   const fixing = () => patternRecords()[FIXING_PATTERN_ID].pattern;
+  const bySearch = {
+    kind: 'search',
+    taskId: null,
+    proposalId: null,
+    revisionId: null,
+    retirementId: null,
+    pullRequest: null,
+  } as const;
 
   it('does not read as fixed while the runs have not taken the new config', () => {
     expect(
@@ -74,19 +82,15 @@ describe('a fix that changed the station config', () => {
   });
 
   it('does not read as fixed while a station search has it', () => {
-    expect(
-      stateOf({
-        ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-      }),
-    ).toBe('Sent to a station search');
+    expect(stateOf({ ...fixing(), route: bySearch, fixingSince: null })).toBe(
+      'Sent to a station search',
+    );
+  });
+
+  it('reads as fixed once the runs use the config that its station search changed', () => {
+    expect(stateOf({ ...fixing(), route: bySearch })).toBe(
+      'Fixed, watching for new corrections',
+    );
   });
 
   it('says why the fix of its station search has no config pull request yet (R11-P1-104)', () => {
@@ -96,14 +100,8 @@ describe('a fix that changed the station config', () => {
     expect(
       stateOf({
         ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
+        route: bySearch,
+        fixingSince: null,
         searchBlock: { at: '2026-12-18T10:00:00.000Z', reason },
       }),
     ).toBe(reason);
@@ -115,20 +113,7 @@ describe('a fix that changed the station config', () => {
     expect(
       stateOf({
         ...fixing(),
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-        configFix: {
-          mergedAt: '2026-11-28T10:00:00.000Z',
-          files: null,
-          unappliedAt: null,
-          unappliedParts: null,
-        },
+        route: bySearch,
         outsideChange: {
           pullRequest: 'https://github.com/acme/config/pull/970',
           number: 970,
@@ -143,14 +128,8 @@ describe('a fix that changed the station config', () => {
   it('names the config pull request a station search opened, until the team merges it (R10-28)', () => {
     const proposed = {
       ...fixing(),
-      route: {
-        kind: 'search',
-        taskId: null,
-        proposalId: null,
-        revisionId: null,
-        retirementId: null,
-        pullRequest: null,
-      },
+      route: bySearch,
+      fixingSince: null,
       searchPullRequest: {
         pullRequest: 'https://github.com/acme/config/pull/573',
         number: 573,

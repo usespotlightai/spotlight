@@ -3,6 +3,7 @@ import type { DispatchSearchIteration } from '@replays/application/services/disp
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
+import type { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -26,6 +27,7 @@ export class AdvanceSearches implements PendingJobsPort {
     private readonly dispatching: DispatchSearchIteration,
     private readonly holdingOut: HoldOutSearch,
     private readonly recording: RecordSearchProgress,
+    private readonly starting: Pick<StartSearchReplays, 'held'>,
     private readonly cancellingSearches: CancelSearch,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -56,6 +58,9 @@ export class AdvanceSearches implements PendingJobsPort {
     if (fresh.wantsHoldingOut) {
       await this.holdingOut.requested(fresh.id);
     }
+
+    await this.starting.held(fresh);
+
     if (!fresh.isActive) {
       if (fresh.activeRun) {
         await this.searchRuns.cancelSearchRun(fresh.activeRun);
