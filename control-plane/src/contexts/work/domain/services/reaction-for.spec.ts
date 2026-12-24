@@ -1227,6 +1227,71 @@ describe('ReactionFor.happened for a pull request closed unmerged that a reactio
     });
   });
 
+  describe('while a run works and the line completes the task for it', () => {
+    const byABot = { ...closedUnmerged, closedByBot: true };
+    const owning = (task: Task, ...urls: PullRequestUrl[]) =>
+      Task.rehydrate({
+        ...task,
+        ownedPullRequests: urls.map((each) => OwnedPullRequest.of(each, NOW)),
+      });
+    const working = owning(handed('station_1'), API);
+
+    it('does not complete the task when a bot closes its pull request, and keeps a note', () => {
+      const outcome = on(LINE, working, byABot);
+
+      expect(outcome.kind).toBe('stays');
+      expect(outcome.kind === 'stays' && outcome.body.value).toBe(
+        'A pull request of this task closed without merging while a run was in progress. The task was not completed for this. What the run hands over decides what happens next.',
+      );
+
+      const after = present(working.reactTo(outcome, ON)).pullRequestClosed(
+        API,
+        NOW,
+        { line: LINE, ranksAtHeldMove: [] },
+      );
+      expect(after.stationId.value).toBe('station_1');
+      expect(after.currentRunId).toEqual(RUN);
+      expect(after.deferredMoveTo).toBeNull();
+    });
+
+    it('keeps no completion for later when a bot closes one of two pull requests', () => {
+      const two = owning(handed('station_1'), API, DOCS);
+
+      expect(on(LINE, two, byABot).kind).toBe('stays');
+    });
+
+    it('completes the task at once when a person closes its pull request', () => {
+      expect(on(LINE, working).kind).toBe('moves');
+      expect(on(LINE, working, { ...byABot, closedByBot: false }).kind).toBe(
+        'moves',
+      );
+    });
+
+    it('completes it for a bot when no run works, or the run waits for a person', () => {
+      expect(on(LINE, owning(taskAt('station_1'), API), byABot).kind).toBe(
+        'moves',
+      );
+      expect(on(LINE, owning(paused('station_1'), API), byABot).kind).toBe(
+        'moves',
+      );
+    });
+
+    it('still completes it for a merge by a bot, and for a pull request that is not of the task', () => {
+      expect(
+        on(LINE, working, {
+          ...mergedOf(API),
+          closedUnmerged: false,
+          closedByBot: true,
+        }).kind,
+      ).toBe('moves');
+      expect(on(LINE, handed('station_1'), byABot).kind).toBe('moves');
+    });
+
+    it('still waits to move the task to a station that does not complete it', () => {
+      expect(on(TO_BACKLOG, working, byABot).kind).toBe('deferredMove');
+    });
+  });
+
   it('moves the task, says why, and asks its person what to do', () => {
     const outcome = on(TO_BACKLOG, finishedInReview());
 

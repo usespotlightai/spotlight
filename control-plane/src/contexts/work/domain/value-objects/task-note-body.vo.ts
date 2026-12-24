@@ -94,6 +94,12 @@ export class TaskNoteBody {
     );
   }
 
+  static closedByBotInRun(): TaskNoteBody {
+    return TaskNoteBody.of(
+      'A pull request of this task closed without merging while a run was in progress. The task was not completed for this. What the run hands over decides what happens next.',
+    );
+  }
+
   static closedUnmergedAndMoved(
     to: StationName,
     account: TaskNoteBody,

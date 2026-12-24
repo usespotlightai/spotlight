@@ -105,6 +105,16 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
+  it('says that a bot closed a pull request, only of a close that a bot sent', async () => {
+    const closed = { ...MERGED, activity: 'closed-unmerged' } as const;
+
+    expect(await readOne({ ...closed, sentByBot: true })).toMatchObject({
+      closedUnmerged: true,
+      closedByBot: true,
+    });
+    expect(await readOne(closed)).not.toHaveProperty('closedByBot');
+  });
+
   it('names each kind of activity by its word', async () => {
     const words = await Promise.all(
       (
