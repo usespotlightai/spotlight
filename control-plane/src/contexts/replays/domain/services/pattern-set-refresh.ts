@@ -9,6 +9,7 @@ import { newestOfEachTask } from '@replays/domain/services/balancing-picks';
 import { originalOutcomeOf } from '@replays/domain/services/composition';
 import {
   type Originals,
+  type RefreshChanges,
   oldestOfCommonest,
   refreshOf,
 } from '@replays/domain/services/replay-set-refresh';
@@ -59,7 +60,7 @@ const givable = <T extends { readonly addedAt: Date; readonly endedAt: Date }>(
 interface PatternRefresh {
   readonly set: ReplaySet;
   // The plain refresh's changes, and the runs it picked from.
-  readonly changes: ReplaySetChanges;
+  readonly changes: RefreshChanges;
   readonly recent: readonly Replayable[];
   readonly newestFirst: readonly Replayable[];
   readonly tasks: readonly TaskId[];
@@ -159,9 +160,9 @@ const withPicks = (
   while (room < picks.length) {
     const unwanted = lastIndexOf(
       add,
-      // One the refresh gives up and adds again, to pin it, is a run the set holds.
+      // One the refresh only pins again is a run the set holds.
       (each) =>
-        !removing.has(each.runId.value) &&
+        !changes.repinned.some((run) => run.equals(each.runId)) &&
         (each.taskId === null || !wanted.has(each.taskId.value)),
     );
 

@@ -81,6 +81,11 @@ export interface Originals {
   readonly unresolved?: ReadonlySet<string>;
 }
 
+// What a refresh changes, and which of the runs it gives up and takes in again it only pins to another accepted change.
+export interface RefreshChanges extends ReplaySetChanges {
+  readonly repinned: readonly RunId[];
+}
+
 interface Pickable {
   readonly run: Replayable;
   readonly task: string;
@@ -143,7 +148,7 @@ export const refreshOf = (
   { outcomes, references, firstRuns, unresolved = new Set() }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
-): ReplaySetChanges => {
+): RefreshChanges => {
   const repins = repinsOf(set, references, unresolved, outcomes);
   const unreplayable = new Set(
     recent
@@ -227,6 +232,7 @@ export const refreshOf = (
     add: [...repinned, ...[...added, ...trade.add].map((each) => each.run)],
     remove: [...retired.map((each) => each.runId), ...trade.remove],
     references,
+    repinned: repinned.map((each) => each.runId),
   };
 };
 

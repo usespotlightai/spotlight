@@ -76,6 +76,7 @@ describe('a refresh for a pattern search', () => {
         add: [],
         remove: [],
         references: referencesOf(['p1_new', 'p1_old', 'p2']),
+        repinned: [],
       },
       newestFirst: [
         ran('p1_new', 'p1'),
@@ -109,6 +110,7 @@ describe('a refresh for a pattern search', () => {
         add: [],
         remove: [],
         references: referencesOf(['p1_round_2', 'p1_first', 'p2_round_2']),
+        repinned: [],
       },
       newestFirst: [
         ran('p1_round_2', 'p1'),
@@ -133,6 +135,7 @@ describe('a refresh for a pattern search', () => {
         add: [],
         remove: [],
         references: referencesOf(['kept_0', 'p1']),
+        repinned: [],
       },
       newestFirst: [ran('kept_0', 'kept_task_0'), ran('p1', 'p1')],
       tasks: tasks('kept_task_0', 'p1'),
@@ -156,6 +159,7 @@ describe('a refresh for a pattern search', () => {
         add: [ran('other', 'other_task')],
         remove: [],
         references: referencesOf(['other', 'p1', 'p2']),
+        repinned: [],
       },
       newestFirst: [ran('p1', 'p1'), ran('p2', 'p2')],
       tasks: tasks('p1', 'p2'),
@@ -269,7 +273,12 @@ describe('a refresh for a pattern search', () => {
     const refreshed = (set: ReplaySet) =>
       withPatternTasks({
         set,
-        changes: { add: [], remove: [], references: referencesOf(['p1']) },
+        changes: {
+          add: [],
+          remove: [],
+          references: referencesOf(['p1']),
+          repinned: [],
+        },
         recent: [],
         newestFirst: [ran('p1', 'p1')],
         tasks: tasks('p1'),
@@ -325,7 +334,12 @@ describe('a refresh for a pattern search', () => {
     expect(
       withPatternTasks({
         set: setOf(0),
-        changes: { add: [], remove: [], references: referencesOf(many) },
+        changes: {
+          add: [],
+          remove: [],
+          references: referencesOf(many),
+          repinned: [],
+        },
         newestFirst: many.map((each) => ran(each, each)),
         tasks: tasks(...many),
         taskCaused: new Set(),
