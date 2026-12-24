@@ -3,8 +3,15 @@ import type {
   HarnessHoldContract,
   HeldHarnessesPort,
 } from '@runs/application/ports/held-harnesses.port';
+import type {
+  QueuedWaitFact,
+  QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import type { RunArchivesPort } from '@runs/application/ports/run-archives.port';
-import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reader.port';
+import type {
+  QueuedRun,
+  RunFactsReaderPort,
+} from '@runs/application/ports/run-facts-reader.port';
 import type {
   RunFacts as RunFactsDto,
   RunFactsPort,
@@ -40,6 +47,7 @@ import {
 import {
   currentWait,
   type RunWait,
+  waitsItsTurn,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -172,9 +180,32 @@ const turnFactsOf = (run: Run): TurnFacts | null => {
     : null;
 };
 
+// What a harness hold is looked up by.
+type HeldBy = Pick<QueuedRun, 'workspaceId' | 'harness'>;
+
+const queuedAmong = (runs: readonly Run[]): readonly QueuedRun[] =>
+  runs
+    .filter((run) => run.state === 'queued')
+    .map((run) => ({
+      id: run.id,
+      workspaceId: run.workspaceId,
+      harness: run.harness,
+      queuedAt: run.queuedAt,
+      reserved: run.reservation !== null,
+    }));
+
+const queuedWaitOf = (wait: RunWait): QueuedWaitFact => {
+  const { reason } = wait;
+
+  return waitsItsTurn(reason)
+    ? { ...wait, reason, itsTurn: true }
+    : { ...wait, reason, itsTurn: false };
+};
+
 export class RunReadModel
   implements
     RunFactsPort,
+    QueuedWaitsPort,
     RunLeasesPort,
     RunTurnsPort,
     RunProgressPort,
@@ -192,7 +223,7 @@ export class RunReadModel
   async of(runIds: readonly RunId[]): Promise<readonly RunFactsDto[]> {
     const found = await this.found(runIds);
     const stored = await this.storedArchives(found);
-    const waits = await this.waitsOf(found);
+    const waits = await this.waitsOfQueued(queuedAmong(found));
 
     return found.map((run) =>
       factsOf(
@@ -201,6 +232,12 @@ export class RunReadModel
         waits.get(run.id.value) ?? null,
       ),
     );
+  }
+
+  async waitsOf(runIds: readonly RunId[]): Promise<readonly QueuedWaitFact[]> {
+    const waits = await this.waitsOfQueued(await this.reader.queued(runIds));
+
+    return [...waits.values()].map(queuedWaitOf);
   }
 
   async heldFor(
@@ -220,8 +257,8 @@ export class RunReadModel
 
   // The hold that keeps the harness of a run from starting now, if one does.
   private async holdingFor(
-    runs: readonly Run[],
-  ): Promise<(run: Run) => HarnessHold | undefined> {
+    runs: readonly HeldBy[],
+  ): Promise<(run: HeldBy) => HarnessHold | undefined> {
     if (runs.length === 0) {
       return () => undefined;
     }
@@ -240,11 +277,9 @@ export class RunReadModel
   }
 
   // Only a queued run waits, so the others need no read.
-  private async waitsOf(
-    runs: readonly Run[],
+  private async waitsOfQueued(
+    queued: readonly QueuedRun[],
   ): Promise<ReadonlyMap<string, RunWait>> {
-    const queued = runs.filter((run) => run.state === 'queued');
-
     if (queued.length === 0) {
       return new Map();
     }
@@ -262,9 +297,9 @@ export class RunReadModel
         const hold = holding(run);
         const wait = currentWait(
           {
-            state: run.state,
+            state: 'queued',
             queuedAt: run.queuedAt,
-            reserved: run.reservation !== null,
+            reserved: run.reserved,
           },
           noted.get(run.id.value) ?? null,
           hold
@@ -321,7 +356,7 @@ export class RunReadModel
     runIds: readonly RunId[],
   ): Promise<readonly RunProgressFacts[]> {
     const found = await this.found(runIds);
-    const waits = await this.waitsOf(found);
+    const waits = await this.waitsOfQueued(queuedAmong(found));
 
     return found.map((run) => progressOf(run, waits.get(run.id.value) ?? null));
   }

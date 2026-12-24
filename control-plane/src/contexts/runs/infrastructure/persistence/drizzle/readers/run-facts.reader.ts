@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reader.port';
+import type {
+  QueuedRun,
+  RunFactsReaderPort,
+} from '@runs/application/ports/run-facts-reader.port';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import type { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import type { RequesterOwner } from '@runs/domain/value-objects/run-requester.vo';
@@ -19,10 +22,11 @@ import {
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   and,
   asc,
@@ -55,6 +59,33 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
     const rows = await this.selected().where(inArray(run.id, wanted));
 
     return rows.map(toRun);
+  }
+
+  async queued(ids: readonly RunId[]): Promise<readonly QueuedRun[]> {
+    const wanted = [...new Set(ids.map((each) => each.value))];
+
+    if (wanted.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        id: run.id,
+        workspaceId: run.workspaceId,
+        harness: run.harness,
+        queuedAt: run.queuedAt,
+        reserved: isNotNull(run.reservedFor).mapWith(Boolean),
+      })
+      .from(run)
+      .where(and(inArray(run.id, wanted), eq(run.state, 'queued')));
+
+    return rows.map((row) => ({
+      id: RunId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+      harness: HarnessId.of(row.harness),
+      queuedAt: row.queuedAt,
+      reserved: row.reserved,
+    }));
   }
 
   async waits(

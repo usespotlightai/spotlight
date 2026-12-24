@@ -140,6 +140,7 @@ const servicing = ({
     },
     isLeasedBy: async () => leased,
     workOf: async () => [],
+    waitsOf: async () => [],
     cancel: async (run) => {
       if (run.value === refusesToCancel) {
         throw new Error('cancel refused');

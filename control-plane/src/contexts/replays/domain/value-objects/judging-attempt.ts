@@ -3,6 +3,11 @@ const JUDGING_ATTEMPTS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 export type JudgingAttempt = (typeof JUDGING_ATTEMPTS)[number];
 
+export const FIRST_JUDGING: JudgingAttempt = 1;
+
+// The judge is calibrated on how it judges the same run again.
+export const SECOND_JUDGING: JudgingAttempt = 2;
+
 const CLAIM_ATTEMPTS = [3, 4] as const satisfies readonly JudgingAttempt[];
 
 export type ClaimAttempt = (typeof CLAIM_ATTEMPTS)[number];
