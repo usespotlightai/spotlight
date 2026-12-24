@@ -24,7 +24,7 @@ export class SetWorkspacePlatformPoolRequestDto {
   readonly allowsReviewWork?: boolean;
 
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     nullable: true,
     minimum: 1,
     maximum: 10_000,

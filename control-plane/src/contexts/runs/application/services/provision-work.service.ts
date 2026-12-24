@@ -379,7 +379,7 @@ export class ProvisionWork {
     }
   }
 
-  // Reads the head page, then one page past it from where the last tick stopped. The platform pool has no run limit, so room alone does not end the reading.
+  // Reads the head page, then one page past it from where the last tick stopped. A pool can have no run limit, so room alone does not end the reading.
   private async sweep<Cursor>(
     workspaceId: WorkspaceId,
     place: (provisionable: Provisionable) => void,

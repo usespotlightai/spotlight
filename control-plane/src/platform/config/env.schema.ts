@@ -137,7 +137,7 @@ export const envSchema = databaseSchema
             message: 'names a kind of work twice',
           }),
       ),
-    // Whether the platform pool of a new workspace takes work from the start, or only after the operator enables it through the admin API. It never changes an existing platform pool.
+    // Whether a platform pool that Spotlight adds, to a new workspace or to one that has none, takes work from the start, or only after the operator enables it through the admin API. It never changes an existing platform pool.
     SPOTLIGHT_PLATFORM_POOL_INITIALLY: unsetWhenEmpty(
       z.enum(['enabled', 'disabled'], { message: 'is enabled or disabled' }),
     ),

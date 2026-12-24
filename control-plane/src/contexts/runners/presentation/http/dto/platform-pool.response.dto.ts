@@ -22,7 +22,7 @@ export class WorkspacePlatformPoolResponseDto {
   readonly allowsReviewWork: boolean;
 
   @ApiProperty({
-    type: Number,
+    type: 'integer',
     nullable: true,
     example: 5,
     description:

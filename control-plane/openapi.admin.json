@@ -810,7 +810,7 @@
             "description": "True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default"
           },
           "maxRuns": {
-            "type": "number",
+            "type": "integer",
             "nullable": true,
             "minimum": 1,
             "maximum": 10000,
@@ -838,7 +838,7 @@
             "description": "The platform pool takes checks and diffs"
           },
           "maxRuns": {
-            "type": "number",
+            "type": "integer",
             "nullable": true,
             "example": 5,
             "description": "The most runs that the platform pool runs at a time for the workspace, or null with no limit"
