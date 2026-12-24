@@ -392,7 +392,7 @@ const SECRETS: WorkspaceSecretResponseDto[] = [
 
 export type SettingsWorld = {
   gitHubConnected: boolean;
-  integrations: Record<string, IntegrationViewResponseDto[]>;
+  integrations: Partial<Record<string, IntegrationViewResponseDto[]>>;
   connections: Record<string, TeamConnections>;
   skills: Record<string, TeamSkillResponseDto[]>;
   tokens: WorkspaceTokenResourceResponseDto[];

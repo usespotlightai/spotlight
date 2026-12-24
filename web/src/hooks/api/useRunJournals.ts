@@ -136,7 +136,8 @@ const keepJournal = async (
 
   if (
     held?.isActive() === true ||
-    (run !== undefined && kept[runId]?.[0] === size)
+    (run !== undefined &&
+      new Map(Object.entries(kept)).get(runId)?.[0] === size)
   ) {
     return;
   }
