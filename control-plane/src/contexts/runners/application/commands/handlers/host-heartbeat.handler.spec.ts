@@ -119,7 +119,7 @@ const reporting = (
     sandboxTokens(),
     partial<ClockPort>({ now: () => now }),
     partial<LoggerPort>({ info: vi.fn() }),
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   const handler = new HostHeartbeatHandler(
     { authenticate } satisfies RunnerAuthenticatorPort,
@@ -267,10 +267,14 @@ describe('HostHeartbeatHandler', () => {
       ],
     });
 
+    at(10_000);
+    await drainIdle();
+    expect(placed.get('sandbox_1')?.hostMissedSince).not.toBeNull();
     at(20_000);
     await expect(
       report({}, CREDENTIAL, 'boot_1', ['sandbox_1'], true),
     ).resolves.toMatchObject({ drain: [] });
+    expect(placed.get('sandbox_1')?.hostMissedSince).toBeNull();
     at(50_000);
     await drainIdle();
 

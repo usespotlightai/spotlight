@@ -66,6 +66,7 @@ const savedAs = (sandbox: Sandbox, version: number): Sandbox =>
     stage: sandbox.stage,
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
+    hostMissedSince: sandbox.hostMissedSince,
     startedAt: sandbox.startedAt,
     base: sandbox.base,
     version,
@@ -311,14 +312,15 @@ export const storedSandboxes = (
         )
         .map((each) => each.id),
     ),
-    liveOnHostsSilentSince: vi.fn(async () => {
+    liveOnHostsMissedOrSilentSince: vi.fn(async () => {
       const silent = input.silentHosts?.() ?? [];
       return all()
         .filter(
           (each) =>
             each.isLive &&
             each.hostId !== null &&
-            silent.includes(each.hostId.value),
+            (each.hostMissedSince !== null ||
+              silent.includes(each.hostId.value)),
         )
         .map((each) => each.id);
     }),
