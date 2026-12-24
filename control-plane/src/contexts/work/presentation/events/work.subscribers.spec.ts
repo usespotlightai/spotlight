@@ -93,6 +93,7 @@ describe('workSubscribers', () => {
       'chat.resolved',
       'chat.reopened',
       'chat.run-ended',
+      'chat.run-not-started',
       'chat.deleted',
     ]);
     expect(chatSandbox.on).toHaveBeenCalledWith(resolved);

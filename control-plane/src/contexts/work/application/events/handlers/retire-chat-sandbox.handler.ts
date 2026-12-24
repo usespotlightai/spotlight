@@ -10,7 +10,7 @@ export class RetireChatSandbox {
     private readonly sandboxes: SandboxRetirementPort,
   ) {}
 
-  // Goes by the chat as it is now, so events that come late or in another order do no harm.
+  // Goes by the chat as it is now, whatever the order of the events. The chat does not know whether it was resolved by a person or by being read, so when its run ends and is heard only after the reading, its sandbox is retired as well.
   async on(event: { chatId: ChatId; workspaceId: WorkspaceId }): Promise<void> {
     const chat = await this.chats.findUnchanging(event.chatId);
     const workspaceId = event.workspaceId.value;

@@ -472,9 +472,17 @@ export const workSubscribers = (reactions: {
     ['task.deleted'],
     (event) => reactions.taskSandbox.onDeleted(event),
   ),
-  subscribing<ChatResolved | ChatReopened | ChatRunEnded | ChatDeleted>(
+  subscribing<
+    ChatResolved | ChatReopened | ChatRunEnded | ChatRunNotStarted | ChatDeleted
+  >(
     'work.retire-sandbox-of-resolved-chat',
-    ['chat.resolved', 'chat.reopened', 'chat.run-ended', 'chat.deleted'],
+    [
+      'chat.resolved',
+      'chat.reopened',
+      'chat.run-ended',
+      'chat.run-not-started',
+      'chat.deleted',
+    ],
     (event) => reactions.chatSandbox.on(event),
   ),
   subscribing<ChatDeleted>(
