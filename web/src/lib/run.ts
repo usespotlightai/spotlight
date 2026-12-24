@@ -3,6 +3,7 @@ import type {
   TaskRunResponseDto,
   TeamRunResponseDto,
 } from '@/lib/api';
+import { formatHarness, type NamedHarness } from '@/lib/harness-name';
 import { counted, type RunJournal } from '@/lib/inbox';
 import type { RunWaiting, WaitingWork } from '@/lib/run-waiting';
 
@@ -96,23 +97,16 @@ export const runStatus = (run: Run): string | null => {
 };
 
 // A run that waits for offline hosts, a usage limit or a rejected credential says so where it shows it is queued, so it needs no second line.
-const SAID_WHERE_QUEUED = [
-  'hosts-offline',
-  'usage-limit',
-  'rejected-credential',
-] as const;
+type SaidWhereQueued = 'hosts-offline' | 'usage-limit' | 'rejected-credential';
 
 type WaitReason = Exclude<
   NonNullable<Run['waiting']>['reason'],
-  (typeof SAID_WHERE_QUEUED)[number]
+  SaidWhereQueued
 >;
-
-const isWaitReason = (reason: string): reason is WaitReason =>
-  !(SAID_WHERE_QUEUED as readonly string[]).includes(reason);
 
 const WAIT_REASONS: Readonly<
   Record<
-    Exclude<WaitReason, 'image-unavailable'>,
+    Exclude<WaitReason, 'image-unavailable' | 'harness-unavailable'>,
     (what: WaitingWork) => string
   >
 > = {
@@ -139,23 +133,44 @@ const imageWords = (image: string | null, what: WaitingWork): string =>
     ? WAIT_REASONS['hosts-pull'](what)
     : `No online host can start this ${what}'s image ${formatImage(image)}. Runners shows why.`;
 
+// The words for a reason that this version of the app does not know, as from a newer control plane, are none.
+const hasWords = (reason: string): reason is keyof typeof WAIT_REASONS =>
+  Object.hasOwn(WAIT_REASONS, reason);
+
+// Only work at a station can get another agent there.
+const harnessWords = (agent: string, what: WaitingWork): string =>
+  `No online host can run ${agent}, which this ${what} uses.${
+    what === 'run' || what === 'replay run'
+      ? ' Add it to a host’s image, or change the station’s agent.'
+      : ''
+  }`;
+
 // Why queued work waits, in words that name the work; null for a reason that its own line says, such as offline hosts.
 export const waitWordsOf = (
-  { reason, image }: Pick<RunWaiting, 'reason' | 'image'>,
+  { reason, image, harness }: Pick<RunWaiting, 'reason' | 'image' | 'harness'>,
   what: WaitingWork,
+  harnesses?: readonly NamedHarness[],
 ): string | null => {
   if (reason === 'image-unavailable') {
     return imageWords(image, what);
   }
 
-  return isWaitReason(reason) ? WAIT_REASONS[reason](what) : null;
+  if (reason === 'harness-unavailable') {
+    return harnessWords(
+      harness === null ? 'the agent' : formatHarness(harnesses, harness),
+      what,
+    );
+  }
+
+  return hasWords(reason) ? WAIT_REASONS[reason](what) : null;
 };
 
 export const waitReason = (
   run: Pick<Run, 'state' | 'waiting'>,
+  harnesses?: readonly NamedHarness[],
 ): string | null => {
   return run.state === 'queued' && run.waiting
-    ? waitWordsOf(run.waiting, 'run')
+    ? waitWordsOf(run.waiting, 'run', harnesses)
     : null;
 };
 

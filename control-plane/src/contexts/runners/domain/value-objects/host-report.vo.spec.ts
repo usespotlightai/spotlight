@@ -1,6 +1,7 @@
 import { InvalidHostReportError } from '@runners/domain/exceptions/invalid-host-report.error';
 import { HostRelease } from '@runners/domain/value-objects/host-release.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -124,13 +125,13 @@ describe('HostReport', () => {
     ).toBeNull();
   });
 
-  it('says whether its default image is ready, can’t start, is missing or is not known yet', () => {
+  it('says whether its default image is ready and with which harnesses, can’t start, is missing or is not known yet', () => {
     const local = 'spotlight-runner:local';
     const shared = 'ghcr.io/acme/runner:main';
     const serving = (image: string, isDefault: boolean) => ({
       image,
       isDefault,
-      harnesses: [],
+      harnesses: [{ id: 'codex', models: [] }],
     });
     const broken = (image: string, isDefault: boolean) => ({
       ...serving(image, isDefault),
@@ -142,6 +143,7 @@ describe('HostReport', () => {
 
     expect(defaultOf(serving(local, true), broken(shared, false))).toEqual({
       state: 'ready',
+      harnesses: [HarnessId.of('codex')],
     });
     expect(defaultOf(broken(local, true), serving(shared, false))).toEqual({
       state: 'unstartable',

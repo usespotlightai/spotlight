@@ -40,12 +40,13 @@ export const isProvisionableAt = (
   (withEgress || !run.injectsSecrets) &&
   run.provisioning.isDue(now);
 
-// Why Spotlight provisions no runner for a queued run: the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
+// Why Spotlight provisions no runner for a queued run: the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, only such hosts take it and none of those online that can start its image has its harness in it, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
 export const WAIT_REASONS = [
   'hosts-pull',
   'hosts-offline',
   'image-unavailable',
   'no-default-image',
+  'harness-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
@@ -122,12 +123,12 @@ export const WaitCauses = {
   },
 };
 
-// Why a queued run waits, and since when; or that its harness is held, at a usage limit or for a rejected credential, until a time, so that a person can retry that harness (R11-P3-4, R11-P3-14, R11-P3-91).
+// Why a queued run waits, and since when, with its harness when no online host has it; or that its harness is held, at a usage limit or for a rejected credential, until a time, so that a person can retry that harness (R11-P3-4, R11-P3-14, R11-P3-91).
 export type RunWait =
   | (WaitCause & {
       readonly since: Date;
       readonly until: null;
-      readonly harness: null;
+      readonly harness: HarnessId | null;
     })
   | {
       readonly reason: HoldCause;
@@ -156,6 +157,7 @@ interface WaitFacts {
   readonly state: RunState;
   readonly queuedAt: Date;
   readonly reserved: boolean;
+  readonly harness: HarnessId;
   readonly provisioning: Provisioning;
 }
 
@@ -191,7 +193,7 @@ export const currentWait = (
         image: wait.image,
         since: wait.since,
         until: null,
-        harness: null,
+        harness: wait.reason === 'harness-unavailable' ? run.harness : null,
       }
     : null;
 };

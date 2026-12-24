@@ -12,6 +12,7 @@ import {
   shownProgress,
   underway,
   waitReason,
+  waitWordsOf,
   waitsOnPerson,
 } from '@/lib/run';
 import { partial } from '@/test/partial';
@@ -346,6 +347,44 @@ describe('waitReason', () => {
     ).toBe(
       'This run uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.',
     );
+  });
+
+  it('names the agent that no online host can run, and what to do', () => {
+    const lacking = {
+      state: 'queued',
+      waiting: { ...waiting, reason: 'harness-unavailable', harness: 'codex' },
+    } as const;
+
+    expect(waitReason(lacking, [{ id: 'codex', name: 'Codex' }])).toBe(
+      'No online host can run Codex, which this run uses. Add it to a host’s image, or change the station’s agent.',
+    );
+    expect(waitReason(lacking)).toBe(
+      'No online host can run codex, which this run uses. Add it to a host’s image, or change the station’s agent.',
+    );
+  });
+
+  it('leaves the station’s agent out for work that no station runs', () => {
+    const lacking = {
+      reason: 'harness-unavailable',
+      image: null,
+      harness: 'codex',
+    } as const;
+
+    expect(waitWordsOf(lacking, 'chat')).toBe(
+      'No online host can run codex, which this chat uses.',
+    );
+    expect(waitWordsOf(lacking, 'judging run')).toBe(
+      'No online host can run codex, which this judging run uses.',
+    );
+  });
+
+  it('says nothing for a reason that a newer control plane gives', () => {
+    const newer = Object.assign(
+      { reason: 'hosts-pull', image: null, harness: null } as const,
+      { reason: 'a-newer-reason' },
+    );
+
+    expect(waitWordsOf(newer, 'run')).toBeNull();
   });
 
   it('leaves a run that waits for offline hosts to the line that names them', () => {

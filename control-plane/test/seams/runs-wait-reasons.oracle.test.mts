@@ -3,6 +3,7 @@
 //   one host online that cannot start the run's image             // → no online host can start it
 //   the same, and a host of a trust that is offline               // → the same
 //   the same, and a host of a trust that can start it             // → a host pulls the run
+//   one host online whose image does not have the run's harness   // → no online host has the harness
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
@@ -23,6 +24,7 @@ import {
 import type { ReportedImage } from '@runners/domain/value-objects/host-image.vo';
 import { waitReasonFor } from '@runs/domain/services/pool-choice';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -34,8 +36,15 @@ import { noting, saying, seen } from './histories';
 const DEFAULT = 'spotlight-runner:local';
 const OTHER = 'ghcr.io/acme/runner:next';
 
-// Whether a host can start an image. Null: it does not report the image, as before it has looked at it.
-type Starts = boolean | null;
+const HARNESS = 'claude-code';
+
+// Whether a host can start an image, and with what harness in it: the one of the run, only another one, or none. Unreported: it says nothing of the image, as before it has looked at it.
+type Starts =
+  | 'with the harness'
+  | 'with another harness'
+  | 'with no harness'
+  | 'fails'
+  | 'unreported';
 
 interface HostKind {
   readonly online: boolean;
@@ -43,14 +52,20 @@ interface HostKind {
   readonly other: Starts;
 }
 
-const STARTS: readonly Starts[] = [true, false, null];
+const STARTS: readonly Starts[] = ['with the harness', 'fails', 'unreported'];
 
-const KINDS: readonly HostKind[] = [
-  ...STARTS.flatMap((byDefault) =>
-    STARTS.map((other) => ({ online: true, byDefault, other })),
+const STARTS_LACKING: readonly Starts[] = [
+  ...STARTS,
+  'with another harness',
+  'with no harness',
+];
+
+const kindsOf = (starts: readonly Starts[]): readonly HostKind[] => [
+  ...starts.flatMap((byDefault) =>
+    starts.map((other) => ({ online: true, byDefault, other })),
   ),
-  { online: false, byDefault: true, other: true },
-  { online: false, byDefault: false, other: false },
+  { online: false, byDefault: 'with the harness', other: 'with the harness' },
+  { online: false, byDefault: 'fails', other: 'fails' },
 ];
 
 const SOURCES = ['pool', 'trust'] as const;
@@ -59,19 +74,29 @@ interface Placed extends HostKind {
   readonly through: (typeof SOURCES)[number];
 }
 
-const PLACED: readonly Placed[] = SOURCES.flatMap((through) =>
-  KINDS.map((kind) => ({ ...kind, through })),
-);
+const placedOf = (starts: readonly Starts[]): readonly Placed[] =>
+  SOURCES.flatMap((through) =>
+    kindsOf(starts).map((kind) => ({ ...kind, through })),
+  );
 
-// Up to that many hosts. Two histories never differ only in the order of the hosts.
-const hostsUpTo = (most: number, from = 0): (readonly Placed[])[] =>
+// Up to that many of these hosts. Two histories never differ only in the order of the hosts.
+const hostsUpTo = (
+  most: number,
+  placed: readonly Placed[],
+  from = 0,
+): (readonly Placed[])[] =>
   most === 0
     ? [[]]
     : [
         [],
-        ...PLACED.slice(from).flatMap((host, at) =>
-          hostsUpTo(most - 1, from + at).map((rest) => [host, ...rest]),
-        ),
+        ...placed
+          .slice(from)
+          .flatMap((host, at) =>
+            hostsUpTo(most - 1, placed, from + at).map((rest) => [
+              host,
+              ...rest,
+            ]),
+          ),
       ];
 
 const PUSH = ['no push pool', 'the platform pool', 'a full push pool'] as const;
@@ -84,9 +109,26 @@ interface History {
   readonly wants: (typeof WANTS)[number];
 }
 
+const lacksIt = (starts: Starts): boolean => !STARTS.includes(starts);
+
+const TWO_HOSTS = [
+  ...hostsUpTo(2, placedOf(STARTS)),
+  ...hostsUpTo(2, placedOf(STARTS_LACKING)).filter((hosts) =>
+    hosts.some((host) => lacksIt(host.byDefault) || lacksIt(host.other)),
+  ),
+];
+
+const THREE_HOSTS = hostsUpTo(3, placedOf(STARTS)).filter(
+  (hosts) => hosts.length === 3,
+);
+
 const HISTORIES: readonly History[] = WANTS.flatMap((wants) => [
-  ...hostsUpTo(3).map((hosts) => ({ hosts, push: PUSH[0], wants })),
-  ...hostsUpTo(2).flatMap((hosts) =>
+  ...[...TWO_HOSTS, ...THREE_HOSTS].map((hosts) => ({
+    hosts,
+    push: PUSH[0],
+    wants,
+  })),
+  ...TWO_HOSTS.flatMap((hosts) =>
     PUSH.slice(1).map((push) => ({ hosts, push, wants })),
   ),
 ]);
@@ -108,8 +150,14 @@ const nameOf = (at: number): string => `host-${at + 1}`;
 // An offline host was last heard from at the minute of its place in the list.
 const heardOf = (host: Placed, at: number): number => (host.online ? NOW : at);
 
+const canStart = (starts: Starts): boolean =>
+  starts !== 'fails' && starts !== 'unreported';
+
+// A host can take work once an image that it can start has a harness.
 const canWork = (host: HostKind): boolean =>
-  host.byDefault === true || host.other === true;
+  [host.byDefault, host.other].some(
+    (starts) => canStart(starts) && starts !== 'with no harness',
+  );
 
 const because = (reason: string): Wait => ({
   reason,
@@ -123,11 +171,15 @@ const hostsWaitOf = ({ hosts, wants }: History): Wait => {
     wants === 'the other image' ? host.other : host.byDefault,
   );
 
-  if (wanted.includes(false) && !wanted.includes(true)) {
+  if (wanted.includes('fails') && !wanted.some(canStart)) {
     return {
       ...because('image-unavailable'),
       image: wants === 'the other image' ? OTHER : DEFAULT,
     };
+  }
+
+  if (wanted.some(canStart) && !wanted.includes('with the harness')) {
+    return because('harness-unavailable');
   }
 
   if (!online.some(canWork)) {
@@ -146,7 +198,7 @@ const hostsWaitOf = ({ hosts, wants }: History): Wait => {
   }
 
   const nobodyHasADefault = online.every(
-    (host) => host.byDefault === null && canWork(host),
+    (host) => host.byDefault === 'unreported' && canStart(host.other),
   );
 
   return because(
@@ -164,19 +216,30 @@ const expectedOf = (history: History): Wait => {
     : wait;
 };
 
+const INSTALLED: Readonly<
+  Record<Exclude<Starts, 'unreported'>, readonly string[]>
+> = {
+  'with the harness': ['codex', HARNESS],
+  'with another harness': ['codex'],
+  'with no harness': [],
+  fails: [],
+};
+
 const reported = (
   image: string,
   isDefault: boolean,
   starts: Starts,
 ): readonly ReportedImage[] =>
-  starts === null
+  starts === 'unreported'
     ? []
     : [
         {
           image,
           isDefault,
-          harnesses: starts ? [{ id: 'claude-code', models: [] }] : [],
-          ...(starts ? {} : { unavailableReason: 'Image can’t be pulled.' }),
+          harnesses: INSTALLED[starts].map((id) => ({ id, models: [] })),
+          ...(starts === 'fails'
+            ? { unavailableReason: 'Image can’t be pulled.' }
+            : {}),
         },
       ];
 
@@ -230,7 +293,7 @@ const waitOf = async ({ hosts, push, wants }: History): Promise<Wait> => {
     RunnerPlacement.of(LABELS).in(image),
     pools.map((each) => ({ ...each, pool: PoolId.of(each.poolId) })),
     hostOffers,
-    { secrets: false, reviewWork: false },
+    { secrets: false, reviewWork: false, harness: HarnessId.of(HARNESS) },
   );
 
   return {
@@ -245,18 +308,15 @@ const waitOf = async ({ hosts, push, wants }: History): Promise<Wait> => {
   };
 };
 
-const said = (starts: Starts): string =>
-  starts === null ? 'unreported' : starts ? 'starts' : 'fails';
-
 oracleProperty({
   id: 'runs-wait-reasons',
   law: {
     statement:
-      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when no online host can start any image, it waits for the offline hosts that could, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing.',
+      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when online hosts can start that image and none of them has the harness of the run in it, it waits for a host that has it; the harnesses of other images do not count. Otherwise, when no online host can start any image that has a harness, it waits for the offline hosts that could, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing.',
     authority:
-      "pool-choice.spec.ts: 'names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', 'names no image while one host offer that fits the work can start it', 'names the image also next to hosts that are offline or have not looked at it yet', 'gives the same reason whether the hosts share one offer or have one each', 'says so, also next to hosts that are offline', 'still says the hosts are offline when none of them takes work now', 'says hosts pull the work while one host offer that fits it reports in' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. run.ts of the web: 'No online host can start this run's image'.",
+      "pool-choice.spec.ts: 'names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', 'names no image while one host offer that fits the work can start it', 'names the image also next to hosts that are offline or have not looked at it yet', 'gives the same reason whether the hosts share one offer or have one each', 'says so, also next to hosts that are offline', 'says so when no online host that can start the named image has the harness in it', 'looks at the harnesses of the image the run names, not at those of another image', 'says so when no default image that is ready has the harness', 'says so also when the online host has no harness at all, and that the hosts are offline when none is online', 'still says the hosts are offline when none of them takes work now', 'says hosts pull the work while one host offer that fits it reports in' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. run.ts of the web: 'No online host can start this run's image'.",
     limits:
-      'One pull pool and one trust, both with the labels of the run. At most three hosts, two next to a push pool. The run carries no secret, and every image that a host can start has the same harness: the reason does not look at the harness of the run.',
+      'One pull pool and one trust, both with the labels of the run. At most three hosts, two next to a push pool or when an image that starts lacks the harness of the run. The run carries no secret.',
   },
   owns: [
     'src/contexts/runs/domain/services/pool-choice.ts#waitReasonFor',
@@ -265,6 +325,7 @@ oracleProperty({
     'src/contexts/runners/domain/services/startable-images.ts#StartableImages.of',
     'src/contexts/runners/domain/services/host-outages.ts#HostOutages.quietOf',
     'src/contexts/runners/domain/value-objects/host-report.vo.ts#HostReport.defaultImage',
+    'src/contexts/runners/domain/value-objects/host-image.vo.ts#HostImage.harnessIds',
   ],
   histories: HISTORIES,
   label: ({ hosts, push, wants }) =>
@@ -272,7 +333,7 @@ oracleProperty({
       hosts
         .map(
           (host) =>
-            `${host.online ? 'online' : 'offline'} of the ${host.through} (default ${said(host.byDefault)}, other ${said(host.other)})`,
+            `${host.online ? 'online' : 'offline'} of the ${host.through} (default ${host.byDefault}, other ${host.other})`,
         )
         .join('; ') || 'no host'
     }`,

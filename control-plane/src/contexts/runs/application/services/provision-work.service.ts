@@ -462,7 +462,10 @@ export class ProvisionWork {
       {
         ...provisionable.ids,
         labels: provisionable.placement.requiredLabels,
-        needs: provisionable.needs,
+        needs: {
+          ...provisionable.needs,
+          harness: provisionable.needs.harness?.value,
+        },
         reason,
       },
       'Did not provision a runner',
@@ -478,7 +481,11 @@ export class ProvisionWork {
         runId: queued.id.value,
       },
       placement: queued.placement,
-      needs: { secrets: queued.injectsSecrets, reviewWork: false },
+      needs: {
+        secrets: queued.injectsSecrets,
+        reviewWork: false,
+        harness: queued.harness,
+      },
       on: (pool, last) => this.runOn(queued, pool, last),
       run: { id: queued.id, queuedAt: queued.queuedAt },
     };
@@ -493,7 +500,7 @@ export class ProvisionWork {
         workId: waiting.work.id.value,
       },
       placement: waiting.placement,
-      needs: { secrets: false, reviewWork: true },
+      needs: { secrets: false, reviewWork: true, harness: null },
       on: (pool, last) => this.reviewWorkOn(waiting, pool, last),
       run: null,
     };

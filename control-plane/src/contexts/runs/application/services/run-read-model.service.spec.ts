@@ -179,6 +179,39 @@ describe('RunReadModel.of', () => {
     });
   });
 
+  it('names the harness of a queued run that no online host has', async () => {
+    const run = queued('run_lacking');
+    const model = new RunReadModel(
+      partial<RunFactsReaderPort>({
+        runs: async () => [run],
+        waits: async () => [
+          {
+            runId: run.id,
+            reason: 'harness-unavailable',
+            quiet: null,
+            image: null,
+            since: NOW,
+            queuedAt: run.queuedAt,
+          },
+        ],
+        archives: async () => [],
+      }),
+      partial<HarnessHoldRepository>({ in: async () => [] }),
+      partial<ClockPort>({ now: () => NOW }),
+    );
+
+    const [facts] = await model.of([run.id]);
+
+    expect(facts.waiting).toEqual({
+      reason: 'harness-unavailable',
+      quiet: null,
+      image: null,
+      since: NOW,
+      until: null,
+      harness: HarnessId.of('dev'),
+    });
+  });
+
   it('reads the archives runs started from and the waits of queued runs one at a time, as one transaction’s client needs', async () => {
     const started = queued('run_started')
       .claim(claimer(RUNNER), NOW)

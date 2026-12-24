@@ -29,14 +29,14 @@ import { noting, saying, seen, sequences } from './histories';
 
 type PushPool = 'none' | 'full' | 'failing';
 
-// The push pool of the workspace, whether it names an egress, and the only host of its pull pool.
+const HOSTS = ['none', 'online', 'offline', 'lacking'] as const;
+
+// The push pool of the workspace, whether it names an egress, and the only host of its pull pool. A host that is lacking is online, and its image does not have the harness of the run.
 interface World {
   readonly pool: PushPool;
   readonly egress: boolean;
-  readonly host: 'none' | 'online' | 'offline';
+  readonly host: (typeof HOSTS)[number];
 }
-
-const HOSTS = ['none', 'online', 'offline'] as const;
 
 const WORLDS: readonly World[] = HOSTS.flatMap((host): World[] => [
   { pool: 'none', egress: false, host },
@@ -44,6 +44,8 @@ const WORLDS: readonly World[] = HOSTS.flatMap((host): World[] => [
     [false, true].map((egress) => ({ pool, egress, host })),
   ),
 ]);
+
+const HARNESS = 'claude-code';
 
 interface History {
   readonly secret: boolean;
@@ -56,6 +58,8 @@ interface Said {
   // The hour in which the reason was first noted.
   readonly since: number;
   readonly hosts: readonly string[] | null;
+  // The harness that no online host has.
+  readonly harness: string | null;
 }
 
 const reasonIn = (world: World, secret: boolean): string | null => {
@@ -71,7 +75,11 @@ const reasonIn = (world: World, secret: boolean): string | null => {
     return 'no-pool-has-room';
   }
 
-  return world.host === 'offline' ? 'hosts-offline' : 'no-pool-matches';
+  return {
+    none: 'no-pool-matches',
+    offline: 'hosts-offline',
+    lacking: 'harness-unavailable',
+  }[world.host];
 };
 
 const expectedOf = ({ secret, hours }: History): readonly (Said | null)[] => {
@@ -89,6 +97,7 @@ const expectedOf = ({ secret, hours }: History): readonly (Said | null)[] => {
     return {
       ...last,
       hosts: reason === 'hosts-offline' ? ['dev-host'] : null,
+      harness: reason === 'harness-unavailable' ? HARNESS : null,
     };
   });
 };
@@ -104,7 +113,7 @@ const queued = (secret: boolean): Run =>
   Run.enqueue({
     id: RUN,
     workspaceId: WORKSPACE,
-    harness: HarnessId.of('claude-code'),
+    harness: HarnessId.of(HARNESS),
     ...orderedFor.holdingTurn('task_1', 0),
     spec: RunSpec.of({
       command: { executable: 'sh', args: [] },
@@ -150,7 +159,16 @@ const offersIn = ({ pool, egress, host }: World) => ({
             unstartable: [],
             startable: [],
             defaultImages:
-              host === 'online' ? [{ state: 'ready' as const }] : [],
+              host === 'offline'
+                ? []
+                : [
+                    {
+                      state: 'ready' as const,
+                      harnesses: [
+                        HarnessId.of(host === 'online' ? HARNESS : 'codex'),
+                      ],
+                    },
+                  ],
           },
         ],
 });
@@ -194,6 +212,7 @@ const walked = async ({
                 provisioning: run.provisioning,
                 tags: run.tags,
                 placement: run.placement,
+                harness: run.harness,
                 injectsSecrets: run.injectsSecrets,
                 exclusive: run.policy.exclusive,
                 requester: run.requester,
@@ -271,6 +290,7 @@ const walked = async ({
         reason: waiting.reason,
         since: (waiting.since.getTime() - START) / HOUR,
         hosts: waiting.quiet?.hosts ?? null,
+        harness: waiting.harness?.value ?? null,
       },
     );
   }
@@ -285,9 +305,9 @@ oracleProperty({
   id: 'runs-wait-notes',
   law: {
     statement:
-      'Each time Spotlight looks at the queue, a queued run says why it waits now, not why it waited before. A run with a secret counts only a push pool that names an egress, and any host. If an online host could take the run, it waits for a host to pull it. Otherwise it waits for room in the push pool that fits it. If none does, it waits for the offline hosts, and if there are none, it says that no pool matches. While Spotlight waits to provision it again after a failure, it says nothing. It has waited since the reason was first noted, until another reason is.',
+      'Each time Spotlight looks at the queue, a queued run says why it waits now, not why it waited before. A run with a secret counts only a push pool that names an egress, and any host. If an online host could take the run, it waits for a host to pull it. Otherwise it waits for room in the push pool that fits it. If none does and an online host does not have the harness of the run, it waits for a host that has it, and names the harness. If the host is offline, it waits for that host, and if there is none, it says that no pool matches. While Spotlight waits to provision it again after a failure, it says nothing. It has waited since the reason was first noted, until another reason is.',
     authority:
-      "run-waits.port.ts: 'A run waits since the reason was first noted, until the reason changes or the run is queued again.' pool-choice.spec.ts: 'says no pool matches when no pool or host could take the work at all', 'says the pools are full when a pool fits the work' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. provision-work.service.spec.ts: 'leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches' and 'reads the queue again when the hosts of an offer go quiet'. run-waiting.spec.ts: 'says no earlier reason while a failed provision backs off, and says it again once that is over'.",
+      "run-waits.port.ts: 'A run waits since the reason was first noted, until the reason changes or the run is queued again.' pool-choice.spec.ts: 'says no pool matches when no pool or host could take the work at all', 'says the pools are full when a pool fits the work' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. provision-work.service.spec.ts: 'leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches' and 'reads the queue again when the hosts of an offer go quiet'. run-waiting.spec.ts: 'names the harness of a run that waits for a host that has it' and 'says no earlier reason while a failed provision backs off, and says it again once that is over'.",
     limits:
       'One run, one push pool of the workspace itself and one pull pool with one host, for three hours. The platform pool is never there, and no pool, host or run names labels or images. A push pool with room always fails to provision, and is tried again an hour later. The ledger is one in memory that keeps the time as the port says, and what reads the queue is in memory too; database tests cover the real ones. For a moment after a back-off, before Spotlight looks at the queue again, the run can say its old reason once more; no history reads it then. Reservations, claims, harness holds and a run that is queued again are left to plain tests, and so are runs that Spotlight does not read, as when another run of the same requester works or a sandbox holds their key: they keep the last reason.',
   },
@@ -336,8 +356,8 @@ oracleProperty({
           'a run without a secret: full pool with egress and no host; failing pool with egress and no host',
       },
       corrupt: saying('said', [
-        { reason: 'no-pool-has-room', since: 0, hosts: null },
-        { reason: 'no-pool-has-room', since: 0, hosts: null },
+        { reason: 'no-pool-has-room', since: 0, hosts: null, harness: null },
+        { reason: 'no-pool-has-room', since: 0, hosts: null, harness: null },
       ]),
     },
   ],
