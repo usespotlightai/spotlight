@@ -53,6 +53,8 @@ const text = (
   return trimmed;
 };
 
+const secondOf = (at: Date): number => Math.floor(at.getTime() / 1000);
+
 const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
 export class Decision {
@@ -232,12 +234,12 @@ export class Decision {
       : this.restore();
   }
 
-  // A pull request that closed before it was last recorded never carried it.
+  // A pull request that closed before it was last recorded never carried it. GitHub tells a close in whole seconds, so one in the same second counts as after it: the decision goes with that pull request.
   isNewerThan(closedAt: Date | null): boolean {
     return (
       closedAt !== null &&
       this.recordedAt !== null &&
-      this.recordedAt.getTime() > closedAt.getTime()
+      secondOf(this.recordedAt) > secondOf(closedAt)
     );
   }
 

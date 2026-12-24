@@ -35,6 +35,7 @@ const URLS: Readonly<Record<Pull, PullRequestUrl>> = {
   api: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
   docs: PullRequestUrl.of('https://github.com/acme/docs/pull/3'),
 };
+const NEXT_API = PullRequestUrl.of('https://github.com/acme/api/pull/8');
 
 // The repositories each decision is on.
 const DECISIONS = {
@@ -57,6 +58,12 @@ const DECISION_NAMES = [
 ] as const;
 
 type State = 'open' | 'closed' | 'merged';
+
+// GitHub gives times in whole seconds: every close and reopening of a pull request falls in one, and only the places the
+// GitHub context tells them at put them in order.
+const SECOND = at(1);
+const placeOf = ({ minute }: Happening): Date =>
+  new Date(SECOND.getTime() + minute);
 
 interface Happening {
   readonly pull: Pull;
@@ -108,6 +115,9 @@ interface History {
   readonly heard: readonly Happening[];
   // Whether Work heard everything first, or nothing yet.
   readonly workKnows: boolean;
+  // Whether a run records the decisions before anything happened, or only after everything was heard. Then the next
+  // pull request of api closes unmerged.
+  readonly decided: 'before' | 'after';
 }
 
 const HISTORIES: readonly History[] = sequences(STEPS, 4)
@@ -122,7 +132,14 @@ const HISTORIES: readonly History[] = sequences(STEPS, 4)
       // The first one comes again at the end.
       ...(timeline.length > 1 ? [[...timeline, timeline[0]]] : []),
     ].flatMap((heard) =>
-      [true, false].map((workKnows) => ({ timeline, heard, workKnows })),
+      [true, false].flatMap((workKnows) =>
+        (['before', 'after'] as const).map((decided) => ({
+          timeline,
+          heard,
+          workKnows,
+          decided,
+        })),
+      ),
     ),
   );
 
@@ -130,11 +147,11 @@ oracleProperty({
   id: 'change-review-decisions-on-close',
   law: {
     statement:
-      'Once every event is heard, in whatever order, the decisions of a task that show are those on a repository whose pull request is open or merged, and those on neither repository while any pull request of the task is open or one has merged. One withdrawn when its pull request closed is back when it reopens, or merges. One recorded after the pull requests closed shows, also when an earlier run had recorded it before. The decisions on a repository that merged are merged with its commit.',
+      'Once every event is heard, in whatever order, the decisions of a task that show are those on a repository whose pull request is open or merged, and those on neither repository while any pull request of the task is open or one has merged. One withdrawn when its pull request closed is back when it reopens, or merges. One recorded after the pull requests closed shows, also when an earlier run had recorded it before. The decisions on a repository that merged are merged with its commit. A pull request that closed or merged before the task had any decision carries none of them, and merges none: they go with the next one that closes, and all of them once none of the task is open.',
     authority:
       "Decided on 2026-12-23: closing unmerged hides that repository's decisions, reopening shows the same ones, disputes included, and a later merge marks them merged. follow-pull-requests.service.spec.ts: 'withdraws them when the last open pull request of the task closes unmerged' and 'withdraws only the decisions of the repository whose pull request closed unmerged first'. decision-set.aggregate.spec.ts: 'keeps a decision that is also on a repository still open'.",
     limits:
-      'One pull request in each repository, and no run records a decision between them. The GitHub context tells no two closes or reopenings of a pull request at one place; events from before it told their places can have the same time, and then the one heard first stays.',
+      'One pull request in each repository, and another of api only once every other event was heard. No run records a decision between the events. The GitHub context tells no two closes or reopenings of a pull request at one place; events from before it told their places can have the same time, and then the one heard first stays.',
   },
   owns: [
     'src/contexts/change-review/application/services/follow-pull-requests.service.ts#FollowPullRequests.closed',
@@ -149,19 +166,31 @@ oracleProperty({
     'src/contexts/change-review/domain/value-objects/followed-pull-request.vo.ts#FollowedPullRequest.mergedAt',
   ],
   histories: HISTORIES,
-  label: ({ heard, workKnows }) =>
-    `${heard.map((each) => `${each.pull} ${each.what} at ${each.minute}`).join('; ') || 'nothing'}${workKnows ? ', Work first' : ''}`,
+  label: ({ heard, workKnows, decided }) =>
+    `${heard.map((each) => `${each.pull} ${each.what} at ${each.minute}`).join('; ') || 'nothing'}${workKnows ? ', Work first' : ''}, decided ${decided}`,
   resolve: (history) => history,
-  model: ({ timeline }) => {
+  model: ({ timeline, decided }) => {
     const states = statesAfter(timeline);
-    const lives = PULLS.filter((pull) => states[pull] !== 'closed');
+    const lives = PULLS.filter((pull) =>
+      decided === 'before'
+        ? states[pull] !== 'closed'
+        : states[pull] === 'open',
+    );
     const shown = DECISION_NAMES.filter((name) => {
       const on = PULLS.filter((pull) =>
         DECISIONS[name].some((each) => each === pull),
       );
 
-      if (name === 'later on api' || name === 'again on api') {
+      if (
+        decided === 'before' &&
+        (name === 'later on api' || name === 'again on api')
+      ) {
         return true;
+      }
+
+      // A decision on docs alone, recorded after its pull request closed, waits for the next one of docs.
+      if (decided === 'after' && !on.includes('api')) {
+        return lives.length > 0;
       }
 
       return on.length > 0
@@ -172,7 +201,7 @@ oracleProperty({
     return {
       shown,
       merged: PULLS.map((pull) =>
-        states[pull] === 'merged'
+        decided === 'before' && states[pull] === 'merged'
           ? shown.filter((name) =>
               DECISIONS[name].some((each) => each === pull),
             )
@@ -180,7 +209,7 @@ oracleProperty({
       ),
     };
   },
-  driver: noting(async ({ timeline, heard, workKnows }, observe) => {
+  driver: noting(async ({ timeline, heard, workKnows, decided }, observe) => {
     const decision = (
       name: (typeof DECISION_NAMES)[number],
       run: RunId,
@@ -198,19 +227,28 @@ oracleProperty({
         },
         at(minute),
       );
-    const stored = {
-      set: DecisionSet.open({
-        id: DecisionSetId.of('set_1'),
-        taskId: TASK,
-        workspaceId: WORKSPACE,
-      })
+    const deciding = (set: DecisionSet | null): DecisionSet =>
+      (
+        set ??
+        DecisionSet.open({
+          id: DecisionSetId.of('set_1'),
+          taskId: TASK,
+          workspaceId: WORKSPACE,
+        })
+      )
         .recordFromRun(
           RUN,
           DECISION_NAMES.map((name) =>
-            decision(name, RUN, name === 'later on api' ? 50 : 0),
+            decision(
+              name,
+              RUN,
+              name === 'later on api' || decided === 'after' ? 50 : 0,
+            ),
           ),
         )
-        .recordFromRun(LATER_RUN, [decision('again on api', LATER_RUN, 50)]),
+        .recordFromRun(LATER_RUN, [decision('again on api', LATER_RUN, 50)]);
+    const stored: { set: DecisionSet | null } = {
+      set: decided === 'before' ? deciding(null) : null,
     };
     const known = statesAfter(workKnows ? timeline : []);
     const service = new FollowPullRequests(
@@ -219,10 +257,16 @@ oracleProperty({
           id: TASK,
           workspaceId: WORKSPACE,
           teamId: null,
-          pullRequests: PULLS.map((pull) => URLS[pull]),
-          openPullRequests: PULLS.filter((pull) => known[pull] === 'open').map(
-            (pull) => URLS[pull],
-          ),
+          pullRequests: [
+            ...PULLS.map((pull) => URLS[pull]),
+            ...(decided === 'after' ? [NEXT_API] : []),
+          ],
+          openPullRequests: [
+            ...PULLS.filter((pull) => known[pull] === 'open').map(
+              (pull) => URLS[pull],
+            ),
+            ...(decided === 'after' && !workKnows ? [NEXT_API] : []),
+          ],
           reviewedPullRequest: null,
           reviewing: false,
           currentRunId: null,
@@ -230,38 +274,56 @@ oracleProperty({
       }),
       partial<DecisionSetRepository>({
         forTask: async () => stored.set,
+        add: async (set: DecisionSet) => {
+          stored.set = set;
+        },
         save: async (set: DecisionSet) => {
           stored.set = set;
         },
       }),
       { inTransaction: (work) => work() },
+      { generate: () => 'set_1' },
       { now: () => at(59), sleep: async () => undefined },
     );
 
-    for (const { pull, what, minute } of heard) {
+    for (const happening of heard) {
+      const { pull, what } = happening;
+
       await (what === 'reopened'
         ? service.reopened({
             workspaceId: WORKSPACE,
             pullRequest: URLS[pull],
-            stateAt: at(minute),
+            reopenedAt: SECOND,
+            stateAt: placeOf(happening),
           })
         : service.closed({
             workspaceId: WORKSPACE,
             pullRequest: URLS[pull],
             repository: Repository.of(`acme/${pull}`),
             merge: what === 'merged' ? { commit: 'c'.repeat(40) } : null,
-            // GitHub's own time lies a little before the place it is told at.
-            closedAt: at(minute),
-            stateAt: new Date(at(minute).getTime() + 1),
+            closedAt: SECOND,
+            stateAt: placeOf(happening),
           }));
     }
 
+    if (decided === 'after') {
+      stored.set = deciding(stored.set);
+      await service.closed({
+        workspaceId: WORKSPACE,
+        pullRequest: NEXT_API,
+        repository: Repository.of('acme/api'),
+        merge: null,
+        closedAt: at(55),
+        stateAt: at(55),
+      });
+    }
+
+    const { set } = stored;
+
     observe('decisions', {
-      shown: stored.set.decisions.map((each) => each.title),
+      shown: set?.decisions.map((each) => each.title),
       merged: PULLS.map((pull) =>
-        stored.set
-          .mergedIn(Repository.of(`acme/${pull}`))
-          .map((each) => each.title),
+        set?.mergedIn(Repository.of(`acme/${pull}`)).map((each) => each.title),
       ),
     });
   }),

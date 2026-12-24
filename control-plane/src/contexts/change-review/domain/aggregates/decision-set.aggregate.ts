@@ -193,13 +193,19 @@ export class DecisionSet extends EventRecorder {
     return changed;
   }
 
+  // With nothing recorded yet, nothing merges: what a run records after it is for the next pull request.
   merge(pullRequest: PullRequestUrl, merge: DecisionMerge): DecisionSet {
     const known = this.followed(pullRequest);
-    const status = this.status.merged(merge);
 
-    return known.merged && status === this.status
-      ? this
-      : this.restoredBy(known.mergedAt(merge.at)).with({ status });
+    if (known.merged) {
+      return this;
+    }
+
+    const merged = known.mergedAt(merge.at);
+
+    return this.recorded.length === 0
+      ? this.following(merged)
+      : this.restoredBy(merged).with({ status: this.status.merged(merge) });
   }
 
   mergedIn(repository: Repository): readonly Decision[] {
@@ -211,15 +217,14 @@ export class DecisionSet extends EventRecorder {
   // The task can know of a close, a reopening or another pull request before these decisions hear of it, or after.
   closedUnmerged(
     closed: PullRequestUrl,
-    at: Date,
+    close: { readonly at: Date; readonly stateAt: Date },
     task: {
       readonly pullRequests: readonly PullRequestUrl[];
       readonly openPullRequests: readonly PullRequestUrl[];
     },
-    stateAt: Date = at,
   ): DecisionSet {
     const known = this.followed(closed);
-    const closing = known.closed(at, stateAt);
+    const closing = known.closed(close.at, close.stateAt);
 
     if (closing === known) {
       return this;
@@ -249,7 +254,7 @@ export class DecisionSet extends EventRecorder {
     });
   }
 
-  reopened(pullRequest: PullRequestUrl, stateAt: Date | null): DecisionSet {
+  reopened(pullRequest: PullRequestUrl, stateAt: Date): DecisionSet {
     const known = this.followed(pullRequest);
     const next = known.reopened(stateAt);
 
@@ -262,12 +267,15 @@ export class DecisionSet extends EventRecorder {
     closed: PullRequestUrl,
     standing: readonly PullRequestUrl[],
   ): boolean {
+    const carriedBy = (url: PullRequestUrl): boolean =>
+      !decision.isNewerThan(this.followed(url).closedAt);
     const goesWith = (urls: readonly PullRequestUrl[]): boolean =>
-      urls.some((each) => !decision.isNewerThan(this.followed(each).closedAt));
+      urls.some(carriedBy);
+    const carrying = standing.filter(carriedBy);
 
     if (
       !this.status.isMerged &&
-      standing.length === 0 &&
+      carrying.length === 0 &&
       goesWith(this.pullRequests.map((each) => each.url))
     ) {
       return true;
@@ -275,7 +283,7 @@ export class DecisionSet extends EventRecorder {
 
     return (
       decision.isAbout(closed) &&
-      !standing.some((each) => decision.isAbout(each)) &&
+      !carrying.some((each) => decision.isAbout(each)) &&
       goesWith(
         this.pullRequests.flatMap((each) =>
           decision.isAbout(each.url) ? [each.url] : [],
