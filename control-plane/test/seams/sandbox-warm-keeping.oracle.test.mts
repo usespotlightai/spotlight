@@ -351,6 +351,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
             lineFingerprint: WarmFingerprint.ofSetup(lineNow()).value,
             hostId: HOST_ID.value,
             runId: `run_${runs}`,
+            attempt: 1,
           },
           now,
         )
