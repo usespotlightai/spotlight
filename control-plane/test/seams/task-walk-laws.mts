@@ -1,13 +1,13 @@
+// What the oracles of a task's walks share: the walks themselves, and judging every step by laws.
 import {
   differs,
   type GeneratedHistories,
   pass,
   type Verdict,
 } from '@tanstack/oracles';
-// What the oracles of a task's walks share: the walks themselves, and judging every step by laws.
 import {
   STATION_KEYS,
-  type Key,
+  type StationName,
 } from '@work/domain/aggregates/delivery-tasks.fake-spec';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import fc from 'fast-check';
@@ -119,11 +119,11 @@ const step: fc.Arbitrary<Step> = fc.oneof(
       to: fc.oneof(
         {
           weight: 16,
-          arbitrary: fc.constantFrom<Key>(
+          arbitrary: fc.constantFrom<StationName>(
             ...STATION_KEYS.filter((key) => key !== 'completed'),
           ),
         },
-        { weight: 1, arbitrary: fc.constant<Key>('completed') },
+        { weight: 1, arbitrary: fc.constant<StationName>('completed') },
       ),
       stale: rarely,
     }),
@@ -163,11 +163,11 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: 'run-dropped' as const }) },
 );
 
-const start: fc.Arbitrary<Key> = fc.oneof(
-  { weight: 2, arbitrary: fc.constant<Key>('backlog') },
+const start: fc.Arbitrary<StationName> = fc.oneof(
+  { weight: 2, arbitrary: fc.constant<StationName>('backlog') },
   {
     weight: 3,
-    arbitrary: fc.constantFrom<Key>(
+    arbitrary: fc.constantFrom<StationName>(
       'triage',
       'spec',
       'implementation',
@@ -200,7 +200,7 @@ interface Law {
 
 interface Constructed {
   readonly name: string;
-  readonly start: Key;
+  readonly start: StationName;
   readonly steps: readonly Step[];
   readonly deleted?: boolean;
 }

@@ -66,9 +66,9 @@ export const STATION_KEYS = [
   'completed',
 ] as const;
 
-export type Key = (typeof STATION_KEYS)[number];
+export type StationName = (typeof STATION_KEYS)[number];
 
-export const stationAt = (key: Key): Station => {
+export const stationAt = (key: StationName): Station => {
   const station = LINE.stationKeyed(StationKey.of(key));
 
   if (!station) {
@@ -112,7 +112,7 @@ export const connectionOf = (of: UserId): ConnectionAsk =>
 export const openFrom = (task: Task): NotePosition =>
   task.openConversation?.from ?? NotePosition.of(0);
 
-export const opened = (start: Key): Task => {
+export const opened = (start: StationName): Task => {
   const task = Task.add({
     line: LINE,
     at: stationAt(start).id,

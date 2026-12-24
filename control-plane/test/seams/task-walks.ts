@@ -24,7 +24,7 @@ import {
   actingAs,
   LINEAR,
   LINE,
-  type Key,
+  type StationName,
   stationAt,
   RANK,
   askingApproval,
@@ -116,7 +116,7 @@ export type Step =
   | {
       readonly kind: 'move';
       readonly by: Actor;
-      readonly to: Key;
+      readonly to: StationName;
       readonly stale: boolean;
     }
   | {
@@ -515,7 +515,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
 const DELETE: Step = { kind: 'delete' };
 
 export interface Walk {
-  readonly start: Key;
+  readonly start: StationName;
   readonly steps: readonly Step[];
   readonly deleted: boolean;
 }
@@ -523,7 +523,7 @@ export interface Walk {
 export const stepsOf = ({ steps, deleted }: Walk): readonly Step[] =>
   deleted ? [...steps, DELETE] : steps;
 
-const keyOf = (id: StationId | null): Key | null =>
+const keyOf = (id: StationId | null): StationName | null =>
   id === null
     ? null
     : (STATION_KEYS.find((key) => stationAt(key).id.equals(id)) ?? null);
@@ -550,19 +550,21 @@ const askOf = (task: Task): Standing['asks'] => {
 
 // What the task shows after a step.
 interface Standing {
-  readonly station: Key | null;
+  readonly station: StationName | null;
   readonly revision: number;
   readonly finished: boolean;
   readonly run: string | null;
+  readonly assignee: Person | null;
+  // A conversation with a person is open.
+  readonly open: boolean;
   readonly waits: boolean;
   readonly asks: 'question' | 'approval' | 'connection' | null;
   readonly hold: {
     readonly by: Person | null;
-    readonly inChat: boolean;
-    readonly moveTo: Key | null;
+    readonly moveTo: StationName | null;
   } | null;
-  readonly deferredTo: Key | null;
-  readonly heldTo: Key | null;
+  readonly deferredTo: StationName | null;
+  readonly heldTo: StationName | null;
   readonly pullRequests: readonly {
     readonly repo: Repo | null;
     readonly settled: boolean;
@@ -579,11 +581,12 @@ const standingOf = (task: Task): Standing => {
     revision: task.revision.value,
     finished: task.finished,
     run: task.currentRunId?.value ?? null,
+    assignee: task.assignee && nameOf(task.assignee),
+    open: task.openConversation !== null,
     waits: task.awaitingReview,
     asks: askOf(task),
     hold: hold && {
       by: nameOf(hold.by),
-      inChat: hold.chat !== null,
       moveTo: keyOf(hold.heldMove?.to ?? null),
     },
     deferredTo: keyOf(task.deferredMoveTo),
@@ -679,6 +682,8 @@ export interface Visit {
   readonly offered: boolean | null;
   // Whom the open approval names, before the step.
   readonly approver: Person | null;
+  // Whose connection it waits for, before the step.
+  readonly connects: Person | null;
   readonly givable: boolean | null;
   readonly loads: boolean;
 }
@@ -718,6 +723,7 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
 
     const before = world.task;
     const approval = before.openAsk?.approval;
+    const connection = before.openAsk?.connectionAsk;
     let accepted = true;
 
     try {
@@ -749,6 +755,8 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
       offered: offeredTo(before, step),
       approver:
         approval?.open && approval.askedOf ? nameOf(approval.askedOf) : null,
+      connects:
+        connection && !connection.met ? nameOf(connection.personId) : null,
       givable: givable(after),
       loads: loadable(after),
     });

@@ -32,11 +32,11 @@ oracleProperty({
   id: 'work-task-moves',
   law: {
     statement:
-      'A task always stands at a station of its line, and counts a revision each time it moves or finishes, and only then. A request for changes or a comment on its pull request moves it to code review at once. While a run works on it that waits for no words of a person, the move is deferred: it is made once that run ends, unless the run passes the task on. On hold it stays where it is, until a person who may end the hold moves it on. A person moves it only as they saw it: not once it has moved on.',
+      'A task always stands at a station of its line, and counts a revision each time it moves or finishes, and only then. A request for changes or a comment on its pull request moves a task that is not completed to code review at once. While a run works on it that waits for no words of a person, the move is deferred: it is made once that run ends, unless the run passes the task on. On hold it stays where it is, until a person moves it on. A person moves it only as they saw it: not once it has moved on.',
     authority:
       "task.aggregate.spec.ts: 'starts at the first revision and counts each move', 'counts being finished as a move', 'rejects what was decided on a revision it has moved on from', 'defers a move only while it has a current run, and never to where it is', 'is moved by a happening while it has no current run, detaching nothing', 'is moved by a happening, closing the question and detaching its run' and 'is moved where a move was deferred to once its run ends without passing it on'. task.hold.spec.ts: 'cannot be moved by hand or by a reaction while it is on hold'. The generated tests it replaces: 'takes a new revision exactly when it moves or finishes', 'moves at once on a happening unless a run works on it with no question pending', 'keeps its station while it is on hold, unless a person who may end the hold moves it on', 'makes a deferred move when its run ends without passing it on' and 'accepts a hand move only at the revision the person saw'.",
     limits:
-      'One task on the delivery line, with at most 50 steps drawn. Each step is judged by what the task showed before it. Where a run may pass it on is in task.aggregate.spec.ts, and a merge in work-task-completion.',
+      'One task on the delivery line, with at most 50 steps drawn. Each step is judged by what the task showed before it. No task waits for another one, and none is on hold for a chat: a merge ends that hold, as task.chat-hold.spec.ts says. Where a run may pass it on is in task.aggregate.spec.ts, and a merge in work-task-completion.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.placeAt',
@@ -188,10 +188,8 @@ oracleProperty({
         holds: ({ step, before, after }) =>
           before.hold === null ||
           after.station === before.station ||
-          ((step.kind === 'move' || step.kind === 'resume') &&
-            (!before.hold.inChat ||
-              step.by === 'holder' ||
-              step.by === before.hold.by)),
+          step.kind === 'move' ||
+          step.kind === 'resume',
         broken: {
           walk: 'a comment while it is on hold',
           step: 2,

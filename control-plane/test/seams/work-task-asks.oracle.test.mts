@@ -11,15 +11,34 @@ const approvesForAnother = ({ step, approver }: Visit): boolean =>
   approver !== null &&
   approver !== step.by;
 
+const MEMBERS: readonly string[] = ['leon', 'maya'];
+
+// The assignee, a member of the team while there is none, and whoever acts on the team while a person has it on hold.
+// Who is asked for an approval or a connection can answer too, but not resolve.
+const mayActOnIt = (visit: Visit): boolean => {
+  const { step, before, approver, connects } = visit;
+
+  if (!before.open || (step.kind !== 'answer' && step.kind !== 'resolve')) {
+    return false;
+  }
+
+  return (
+    before.assignee === step.by ||
+    (before.assignee === null && MEMBERS.includes(step.by)) ||
+    before.hold !== null ||
+    (step.kind === 'answer' && [approver, connects].includes(step.by))
+  );
+};
+
 oracleProperty({
   id: 'work-task-asks',
   law: {
     statement:
-      'A person can answer or resolve what a task asks exactly when their inbox offers it, except that only the person an approval names can give it. While a task waits for an approval or a connection, there is someone who can give it.',
+      'What a task asks can be answered and resolved by its assignee, by a member of the team while it has none, and by whoever acts on the team while a person has it on hold. The person whose approval or connection it asks for can answer it too. Their inbox offers it to exactly these people, and only the person an approval names can give it. While a task waits for an approval or a connection, there is someone who can give it.',
     authority:
-      "task.approvals.spec.ts: 'lets only the person it was asked of approve it, and anyone dismiss it'. task.connections.spec.ts: 'puts the ask to the person whose connection is wanted, and waits on them'. The generated tests it replaces: 'lets a person answer or resolve exactly when the inbox offers it to them' and 'leaves every approval or connection it waits on with a person who can give it'.",
+      "task.approvals.spec.ts: 'lets only the person it was asked of approve it, and anyone dismiss it'. conversation-audience.spec.ts: 'lets only the assignee, the person asked and the team answer', 'lets only the assignee and the team resolve without an answer' and 'lets a person who drives a hold answer and resolve, though they stand nowhere'. task.connections.spec.ts: 'puts the ask to the person whose connection is wanted, and waits on them'. The generated tests it replaces: 'lets a person answer or resolve exactly when the inbox offers it to them' and 'leaves every approval or connection it waits on with a person who can give it'.",
     limits:
-      'Two people on the team and one who sees it, on one task on the delivery line, with at most 50 steps drawn. What the inbox offers is what the domain tells it; the pages are not opened. What an answer does to a run is in the unit tests.',
+      'Two members of the team and a person who acts on it without being one, on one task on the delivery line, with at most 50 steps drawn. Nobody who only sees the team, and no hold for a chat. The inbox offers what the domain tells it here; its own reading of the rows is not checked. What an answer does to a run is in the unit tests.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answerAs',
@@ -79,6 +98,16 @@ oracleProperty({
           walk: 'a question that a person answers',
           step: 2,
           shows: (visit) => ({ ...visit, accepted: false }),
+        },
+      },
+      {
+        law: 'the inbox offers it to whom it is for',
+        holds: (visit) =>
+          visit.offered === null || visit.offered === mayActOnIt(visit),
+        broken: {
+          walk: 'a question that a person answers',
+          step: 2,
+          shows: (visit) => ({ ...visit, offered: false, accepted: false }),
         },
       },
       {

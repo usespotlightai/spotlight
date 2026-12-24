@@ -24,7 +24,7 @@ oracleProperty({
     authority:
       "task.aggregate.spec.ts: 'detaches its current run when moved by hand', 'detaches its current run when deleted' and 'is finished only by its current run'. The generated tests it replaces: 'takes a new run only once the run before it has ended or been let go', 'never lets go of a run without telling it, unless that run ended itself', 'keeps the revision its current run was dispatched at', 'lets only its current run route it, and routes every ending of that run' and 'lets go of its run when it is deleted'.",
     limits:
-      'One task on the delivery line, with at most 50 steps drawn. Each step is judged by what the task showed before it. Which station wants a run is in task.aggregate.spec.ts.',
+      'One task on the delivery line, with at most 50 steps drawn. Each step is judged by what the task showed before it. An old run is judged only while the task has another. Which station wants a run is in task.aggregate.spec.ts.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.assignRun',
