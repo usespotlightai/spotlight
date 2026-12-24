@@ -327,7 +327,7 @@ describe('the month tally', () => {
       searches: [search('a')],
       judgeSpends: [],
       canaries: [],
-      secondJudgingsOut: 40,
+      secondJudgingsOut: Array.from({ length: 40 }, () => ({ search: null })),
       currency: 'USD',
     });
 
@@ -338,5 +338,20 @@ describe('the month tally', () => {
     expect(monthTallyOf(withoutSecondJudgings(spent), 'USD').search).toEqual(
       usd(5),
     );
+  });
+
+  it('holds nothing for the second judgings of a search that holds its station, which its own ceiling pays for', () => {
+    const { secondJudgings } = monthSpendingOf({
+      searches: [],
+      judgeSpends: [],
+      canaries: [],
+      secondJudgingsOut: [
+        { search: { holdsStation: true } },
+        { search: { holdsStation: false } },
+      ],
+      currency: 'USD',
+    });
+
+    expect(secondJudgings).toEqual(usd(0.15));
   });
 });

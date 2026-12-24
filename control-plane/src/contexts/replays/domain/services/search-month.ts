@@ -92,6 +92,15 @@ const proposalCommitment = (proposal: SpendingProposal): Money =>
     ? proposal.estimate
     : proposal.spent;
 
+// A run judged a second time whose verdict is out, with the search that replayed it, if one did.
+export interface SecondJudgingAwaited {
+  readonly search: Pick<SpendingSearch, 'holdsStation'> | null;
+}
+
+// A search holding its station pays for them from the ceiling it holds, as committedBy counts it.
+const isPaidByItsSearch = ({ search }: SecondJudgingAwaited): boolean =>
+  search?.holdsStation === true;
+
 export type MonthTally = Readonly<Record<SpendPool, Money>>;
 
 const inCurrency = (spends: readonly Money[], currency: string): Money =>
@@ -113,8 +122,8 @@ export const monthSpendingOf = (input: {
   readonly canaries: readonly Canary[];
   readonly proposals?: readonly SpendingProposal[];
   readonly replayJudgeSpends?: readonly ReplayJudgeSpend[];
-  // How many second judgings no search's own ceiling holds have their verdict out.
-  readonly secondJudgingsOut?: number;
+  // The second judgings whose verdicts are out.
+  readonly secondJudgingsOut?: readonly SecondJudgingAwaited[];
   readonly currency: string;
 }): MonthSpending => {
   const { currency } = input;
@@ -148,7 +157,11 @@ export const monthSpendingOf = (input: {
       (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
-    secondJudgings: marksEstimateOf(input.secondJudgingsOut ?? 0, currency),
+    secondJudgings: marksEstimateOf(
+      (input.secondJudgingsOut ?? []).filter((each) => !isPaidByItsSearch(each))
+        .length,
+      currency,
+    ),
   };
 };
 

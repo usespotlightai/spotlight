@@ -584,7 +584,7 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
   const searchAdmitted = async (amount: number) => {
     const months = memory.months();
 
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({ ...STATION, at: NOW }).admit(
         {
           searchId: SearchId.of('search_meanwhile'),

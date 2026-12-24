@@ -599,12 +599,6 @@ export class InMemoryReplays {
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     ofTeam: async (teamId) =>
       [...this.budgets.values()].filter((each) => each.teamId.equals(teamId)),
-    add: async (budget) => {
-      if (this.budgets.has(this.budgetKey(budget))) {
-        throw new LineSearchBudgetVersionConflictError(budget.lineId);
-      }
-      this.budgets.set(this.budgetKey(budget), budget);
-    },
     save: async (budget) => {
       if (
         this.budgets.get(this.budgetKey(budget))?.version !== budget.version

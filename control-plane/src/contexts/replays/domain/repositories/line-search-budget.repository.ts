@@ -12,7 +12,5 @@ export interface LineSearchBudgetRepository {
 
   ofTeam(teamId: TeamId): Promise<readonly LineSearchBudget[]>;
 
-  add(budget: LineSearchBudget): Promise<void>;
-
   save(budget: LineSearchBudget): Promise<void>;
 }

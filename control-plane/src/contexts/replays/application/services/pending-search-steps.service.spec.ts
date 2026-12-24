@@ -88,7 +88,7 @@ describe('PendingSearchSteps', () => {
       candidateOf('live', `live_of_${ABANDONED.value}`),
     );
     await memory.scheduleRepository.save(startedAt(ABANDONED, NOW));
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({
         lineId: STATION.lineId,
         workspaceId: STATION.workspaceId,

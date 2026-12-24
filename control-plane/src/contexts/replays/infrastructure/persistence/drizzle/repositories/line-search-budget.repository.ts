@@ -126,22 +126,6 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
     ).map(toBudget);
   }
 
-  async add(added: LineSearchBudget): Promise<void> {
-    await this.context.inTransaction(async () => {
-      const written = await this.context.db
-        .insert(lineSearchBudget)
-        .values(rowOf(added))
-        .onConflictDoNothing()
-        .returning({ lineId: lineSearchBudget.lineId });
-
-      if (written.length === 0) {
-        throw new LineSearchBudgetVersionConflictError(added.lineId);
-      }
-
-      await this.events.dispatch(added.pullEvents());
-    });
-  }
-
   async save(saved: LineSearchBudget): Promise<void> {
     await this.context.inTransaction(async () => {
       const at = and(

@@ -4,7 +4,6 @@ import type { LiveCandidates } from '@replays/application/services/live-candidat
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
@@ -139,18 +138,14 @@ export class StartSearch {
     const ceilings = await this.months.ceilingsOf(lineId, beginning.policy, at);
 
     await this.transaction.inTransaction(async () => {
-      const budget = await this.budgets.opened(
-        LineSearchBudget.open({
+      const { budget, spending } = await this.months.opened(
+        {
           lineId,
           workspaceId: beginning.set.workspaceId,
           teamId: beginning.set.teamId,
-          at,
-        }),
-      );
-      const spending = await this.months.spendingOf(
-        lineId,
-        at,
+        },
         beginning.policy.currency,
+        at,
       );
       const admitted = budget.admit(
         {

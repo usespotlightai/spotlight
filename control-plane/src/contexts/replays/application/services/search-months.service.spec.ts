@@ -45,7 +45,7 @@ describe('SearchMonths', () => {
     const months = memory.months();
     const nothing = await months.spendingOf(STATION.lineId, NOW, 'USD');
 
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({ ...STATION, at: NOW }).admit(
         {
           searchId: SearchId.of('search_admitted'),

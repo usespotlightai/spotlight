@@ -1,5 +1,6 @@
 import type { LiveSpendPort } from '@replays/application/ports/live-spend.port';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type {
@@ -18,6 +19,7 @@ import {
   monthSpendingOf,
   type MonthTally,
   monthTallyOf,
+  type SecondJudgingAwaited,
   withoutSecondJudgings,
 } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
@@ -35,6 +37,12 @@ export interface SearchMonth {
   readonly tally: MonthTally;
   // The tally once the second judgings under way have their verdicts.
   readonly onceJudged: MonthTally;
+}
+
+interface LineOfMonth {
+  readonly lineId: LineId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
 }
 
 // What a line may spend on searches and canaries this month, and what it committed so far, judging its stations' calibrations outside a search included.
@@ -67,17 +75,15 @@ export class SearchMonths {
     return this.monthOf(ceilings, budget, spending, at);
   }
 
-  // The month as nothing else can commit to it until the transaction this runs in ends: whoever starts what the month pays for checks it here and saves it in that transaction, as a search is admitted. Its ceilings are read before.
-  async locked(
-    line: {
-      readonly lineId: LineId;
-      readonly workspaceId: WorkspaceId;
-      readonly teamId: TeamId;
-    },
-    ceilings: MonthCeilings,
+  // The line's month, its budget row locked until the transaction this runs in ends. A search takes this lock when it is admitted, and a canary, a judge proposal and a second judging when they are saved, so none of these commits on a month another has just used. Starting or resuming a calibration, and recording what judging cost, do not take it: those may still change the month meanwhile.
+  async opened(
+    line: LineOfMonth,
+    currency: string,
     at: Date,
-  ): Promise<SearchMonth> {
-    const { currency } = ceilings.search;
+  ): Promise<{
+    readonly budget: LineSearchBudget;
+    readonly spending: MonthSpending;
+  }> {
     const budget = await this.budgets.opened(
       LineSearchBudget.open({
         lineId: line.lineId,
@@ -86,7 +92,24 @@ export class SearchMonths {
         at,
       }),
     );
-    const spending = await this.spendingOf(line.lineId, at, currency);
+
+    return {
+      budget,
+      spending: await this.spendingOf(line.lineId, at, currency),
+    };
+  }
+
+  // The month under that lock. Its ceilings are read before.
+  async locked(
+    line: LineOfMonth,
+    ceilings: MonthCeilings,
+    at: Date,
+  ): Promise<SearchMonth> {
+    const { budget, spending } = await this.opened(
+      line,
+      ceilings.search.currency,
+      at,
+    );
 
     return this.monthOf(ceilings, budget, spending, at);
   }
@@ -169,24 +192,25 @@ export class SearchMonths {
     });
   }
 
-  // The second judgings asked for within the time their verdicts are awaited; a search that holds its station pays for those of its replays from the ceiling it holds.
-  private async secondJudgingsOut(lineId: LineId, at: Date): Promise<number> {
+  // The second judgings asked for within the time their verdicts are awaited, with the search that replayed each run.
+  private async secondJudgingsOut(
+    lineId: LineId,
+    at: Date,
+  ): Promise<readonly SecondJudgingAwaited[]> {
     const out = await this.judgings.secondJudgingsOut(
       lineId,
       new Date(at.getTime() - MARKS_AWAITED_FOR_MS),
     );
-    const holding = new Map<string, boolean>();
+    const searches = new Map<string, Search | null>();
 
     for (const { searchId } of out) {
-      if (searchId && !holding.has(searchId.value)) {
-        const search = await this.searches.find(searchId);
-
-        holding.set(searchId.value, search?.holdsStation === true);
+      if (searchId && !searches.has(searchId.value)) {
+        searches.set(searchId.value, await this.searches.find(searchId));
       }
     }
 
-    return out.filter(
-      ({ searchId }) => !searchId || !holding.get(searchId.value),
-    ).length;
+    return out.map(({ searchId }) => ({
+      search: (searchId && searches.get(searchId.value)) ?? null,
+    }));
   }
 }

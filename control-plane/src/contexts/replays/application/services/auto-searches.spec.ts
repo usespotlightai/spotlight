@@ -792,7 +792,7 @@ describe('AutoSearches', () => {
       // Half of 400 USD holds both iterations, but a search admitted and not started yet holds 250 USD of it.
       policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
       now = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1));
-      await memory.budgetRepository.add(
+      await memory.budgetRepository.opened(
         LineSearchBudget.open({
           lineId: STATION.lineId,
           workspaceId: STATION.workspaceId,
@@ -900,7 +900,7 @@ describe('AutoSearches', () => {
       );
 
       policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
-      await memory.budgetRepository.add(
+      await memory.budgetRepository.opened(
         LineSearchBudget.open({
           lineId: STATION.lineId,
           workspaceId: STATION.workspaceId,
@@ -1513,7 +1513,7 @@ describe('AutoSearches', () => {
       },
     );
 
-    await memory.budgetRepository.add(meanwhile);
+    await memory.budgetRepository.opened(meanwhile);
     await auto().processDue();
 
     expect(searches()).toEqual([]);
