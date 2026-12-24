@@ -236,7 +236,7 @@ func (m System) Update(out io.Writer) error {
 	}
 
 	if m.OS != "linux" {
-		console.Step(out, fmt.Sprintf("%s. The host has 4 minutes to stop once macOS has loaded the file again: run %s and then %s when no work runs.",
+		console.Step(out, fmt.Sprintf("%s. The host has 4 minutes to stop once macOS has loaded the file again. If you have not done this since the update: run %s and then %s, when no run works and nobody uses a sandbox in an editor.",
 			state, m.Advised("spotlight host stop"), m.Advised("spotlight host start")))
 		return nil
 	}
@@ -265,7 +265,7 @@ func (m System) edited(path string) error {
 		return fmt.Errorf(why+"set these lines under [Service]:\n\n%s\nThen run: %s",
 			path, indented(unitStop.now), m.advisedSystemctl("daemon-reload"))
 	}
-	return fmt.Errorf(why+"set this line in it:\n\n%s\nThen, when no work runs: %s, then %s",
+	return fmt.Errorf(why+"set this line in it:\n\n%s\nThen, when no run works and nobody uses a sandbox in an editor: %s, then %s",
 		path, indented(agentStop.now), m.Advised("spotlight host stop"), m.Advised("spotlight host start"))
 }
 

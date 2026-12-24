@@ -107,7 +107,7 @@ func TestUpdatesTheAgentOfAnyReleaseAndLeavesTheHostAlone(t *testing.T) {
 				if got := read(t, m.agent()); got != strings.Replace(old, "<integer>90</integer>", "<integer>240</integer>", 1) {
 					t.Errorf("wrote\n%s", got)
 				}
-				const hint = "The host has 4 minutes to stop once macOS has loaded the file again: run spotlight host stop and then spotlight host start when no work runs."
+				const hint = "The host has 4 minutes to stop once macOS has loaded the file again. If you have not done this since the update: run spotlight host stop and then spotlight host start, when no run works and nobody uses a sandbox in an editor."
 				if !strings.Contains(out.String(), says) || !strings.Contains(out.String(), hint) {
 					t.Errorf("said %q", out.String())
 				}

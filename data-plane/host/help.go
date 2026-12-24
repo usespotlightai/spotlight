@@ -205,7 +205,7 @@ var updateServiceHelp = help.Command{
 	Summary: "Give an installed service the stop limit of this release.",
 	Usage:   []string{"spotlight host update-service"},
 	Notes: []string{
-		"The host then has 4 minutes to stop and save its workspaces. It does not restart. On macOS the new limit counts only once the file is loaded again: when no work runs, run spotlight host stop and then spotlight host start.",
+		"The host then has 4 minutes to stop and save its workspaces. It does not restart. On macOS the new limit counts only once the file is loaded again: when no run works and nobody uses a sandbox in an editor, run spotlight host stop and then spotlight host start.",
 		"On Linux without root, systemd may still end the host about 2 minutes after the computer starts to shut down.",
 		"If the service file was edited, the command changes nothing and prints the lines to set.",
 	},
