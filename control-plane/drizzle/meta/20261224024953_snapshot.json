@@ -1,5 +1,5 @@
 {
-  "id": "bc291eaa-2185-426e-abdc-025a43cf7c06",
+  "id": "6b6cbfda-6e38-44ec-b268-514e400ad70b",
   "prevId": "83f17dcb-b8cf-4560-956c-ebde91e48345",
   "version": "7",
   "dialect": "postgresql",
@@ -12185,12 +12185,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "searched_station": {
-          "name": "searched_station",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "separated_from": {
           "name": "separated_from",
           "type": "text[]",
@@ -14933,6 +14927,12 @@
         },
         "checked_at": {
           "name": "checked_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
