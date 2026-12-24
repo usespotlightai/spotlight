@@ -855,4 +855,31 @@ describe('GitHubWebhookProvider', () => {
       'Review https://github.com/acme/api/pull/7\n\nSee <table></table> there',
     );
   });
+
+  it.each([
+    ['converted', '<b>Done</b>'],
+    ['left as written', 'Done <table></table>'],
+  ])(
+    'finds no mention in a hidden comment of a text that is %s',
+    async (_, shown) => {
+      const { happenings } = await providerOver([
+        {
+          ...OPENED,
+          activity: 'commented',
+          reviewComment: {
+            body: `${shown} <!-- for @spotlight -->`,
+            path: null,
+            from: null,
+            to: null,
+            id: 'IC_3',
+          },
+        },
+      ]).provider.read(DELIVERED);
+
+      expect(happenings.map((each) => each.happening)).toEqual([
+        'github.pull_request.commented',
+        'github.pull_request.commented',
+      ]);
+    },
+  );
 });

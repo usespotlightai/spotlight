@@ -154,4 +154,18 @@ describe('PullRequestHappenings', () => {
     expect(verdicts('commented')).toEqual([false, false]);
     expect(verdicts('merged')).toEqual([false, false]);
   });
+
+  it('requests no review for a name in a hidden comment only', () => {
+    const told = ['commented to its-task', 'commented to its-review'];
+
+    expect(kinds({ comment: 'Done <!-- for @spotlight -->' })).toEqual(told);
+    expect(kinds({ comment: '<!-- a --> @spotlight <!-- b -->' })).toEqual([
+      ...told,
+      'review request (mentioned)',
+    ]);
+    expect(kinds({ comment: 'a <!-- @spotlight' })).toEqual([
+      ...told,
+      'review request (mentioned)',
+    ]);
+  });
 });

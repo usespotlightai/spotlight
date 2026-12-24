@@ -112,4 +112,15 @@ describe('the output of a call, as a trail keeps it', () => {
       }),
     ).toBeLessThan(LINEAR_WITHIN_MS);
   });
+
+  it('finds the failures in a line with many links to lints quickly', () => {
+    const line = 'rust-clippy/'.repeat(40_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(failureLinesOf(line)).toHaveLength(1);
+        expect(failureLinesOf(`${line}master#a`)).toHaveLength(1);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
 });

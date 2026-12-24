@@ -96,9 +96,26 @@ const reviewRequest = (
 const statesVerdict = (activity: ReportedActivity): boolean =>
   activity === 'changes-requested';
 
+// What a hidden comment names is asked of nobody: GitHub shows it to no reader.
+const withoutHidden = (text: string): string => {
+  const shown: string[] = [];
+  let from = 0;
+
+  for (;;) {
+    const start = text.indexOf('<!--', from);
+    const end = start === -1 ? -1 : text.indexOf('-->', start + 2);
+
+    if (end === -1) {
+      return [...shown, text.slice(from)].join('');
+    }
+    shown.push(text.slice(from, start));
+    from = end + '-->'.length;
+  }
+};
+
 const mentions = (facts: PullRequestActivityFacts): boolean =>
   (facts.activity === 'commented' || facts.activity === 'changes-requested') &&
-  (facts.comment?.includes(MENTION) ?? false);
+  withoutHidden(facts.comment ?? '').includes(MENTION);
 
 // One close of a pull request, as raised to one target, whichever delivery or reconciled close brings it, so that work reacts to it once.
 const closeOccurrenceOf = (
