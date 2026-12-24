@@ -39,6 +39,7 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const ENDED = ['run.ended', 'run.exhausted', 'run.cancelled'];
@@ -76,18 +77,9 @@ type LeftShortOfTheLimit =
   | RunRequeued
   | RunEnded;
 
-// An attempt given back to the queue does not say when it left.
-const leftAtOf = (event: LeftShortOfTheLimit, recordedAt: Date): Date => {
-  switch (event.kind) {
-    case 'run.unclaimed':
-    case 'run.requeued':
-      return recordedAt;
-    case 'run.ended':
-      return event.endedAt;
-    default:
-      return event.at;
-  }
-};
+// A run that ended names the runner only of a turn or a stop, and needs none: it is claimed no more.
+const runnerLeftIn = (event: LeftShortOfTheLimit): RunnerId | null =>
+  event.kind === 'run.ended' ? event.claimedBy : event.runner;
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;
@@ -122,7 +114,7 @@ export const runsSubscribers = (reactions: {
   subscribing<LeftShortOfTheLimit>(
     'runs.free-usage-limit-probe-of-left-run',
     LEFT_SHORT_OF_THE_LIMIT,
-    async (event, record) => {
+    async (event) => {
       if (event.kind === 'run.ended' && event.reported) {
         return;
       }
@@ -130,7 +122,7 @@ export const runsSubscribers = (reactions: {
       await reactions.harnessHolds.probeLeft(
         event.workspaceId,
         event.runId,
-        leftAtOf(event, record.recordedAt),
+        runnerLeftIn(event),
       );
     },
   ),

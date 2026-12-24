@@ -3,6 +3,7 @@ import { HarnessRetryCooldownError } from '@runs/domain/exceptions/harness-retry
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -48,8 +49,16 @@ const stored = () => ({
   version: 3,
 });
 
-const letThrough = (hold: HarnessHold, runId: RunId, at: Date) => {
-  const probing = hold.letThrough(runId, at);
+const FIRST = RunnerId.of('runner_1');
+const SECOND = RunnerId.of('runner_2');
+
+const letThrough = (
+  hold: HarnessHold,
+  runId: RunId,
+  at: Date,
+  by?: RunnerId,
+) => {
+  const probing = hold.letThrough(runId, at, by);
 
   if (!probing) {
     throw new Error('the hold let no run through');
@@ -176,10 +185,19 @@ describe('HarnessHold (R11-P3-4)', () => {
   });
 
   it('stays with the next attempt of the run let through when it hears late that the attempt before left', () => {
-    const probing = letThrough(placed(), PROBE, RESET);
+    const probing = letThrough(placed(), PROBE, RESET, SECOND);
 
-    expect(probing.unprobedBy(PROBE, later(-MINUTE, RESET))).toBe(probing);
-    expect(probing.unprobedBy(PROBE, later(MINUTE, RESET)).probe).toBeNull();
+    expect(probing.unprobedBy(PROBE, FIRST)).toBe(probing);
+    expect(probing.unprobedBy(PROBE, SECOND).probe).toBeNull();
+  });
+
+  it('lets the next run through at any word that the run let through left when it, or the word, names no runner', () => {
+    expect(
+      letThrough(placed(), PROBE, RESET).unprobedBy(PROBE, FIRST).probe,
+    ).toBeNull();
+    expect(
+      letThrough(placed(), PROBE, RESET, SECOND).unprobedBy(PROBE).probe,
+    ).toBeNull();
   });
 
   it('stays lifted when it hears that the run which got past it left', () => {
@@ -224,7 +242,13 @@ describe('HarnessHold (R11-P3-4)', () => {
   it('keeps the run let through and drops a retry asked for at the same time, as a control plane from before retries may leave it (R11-P3-91)', () => {
     const read = HarnessHold.rehydrate({
       ...stored(),
-      probe: { runId: PROBE, at: NOW, passedAt: null, trigger: 'expiry' },
+      probe: {
+        runId: PROBE,
+        runner: null,
+        at: NOW,
+        passedAt: null,
+        trigger: 'expiry',
+      },
       retryRequestedAt: NOW,
     });
 

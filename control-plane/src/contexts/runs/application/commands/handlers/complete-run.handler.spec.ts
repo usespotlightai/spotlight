@@ -368,7 +368,8 @@ describe('CompleteRunHandler', () => {
         holds: partial<HarnessHolds>({
           isRetryProbe: async () => false,
           struck: async (_at, cause) => void struck.push(cause),
-          unprobedBy: async (run) => void unprobed.push(run.id.value),
+          unprobedBy: async (run, by) =>
+            void unprobed.push(`${run.id.value} on ${by?.value}`),
           ranPast: async () => {},
         }),
       }).execute(
@@ -382,7 +383,7 @@ describe('CompleteRunHandler', () => {
       );
 
       expect(struck).toEqual(holds ? ['rejected-credential'] : []);
-      expect(unprobed).toEqual(holds ? [] : ['run_1']);
+      expect(unprobed).toEqual(holds ? [] : ['run_1 on runner_1']);
       expect(saved[0]?.state).toBe(holds ? 'queued' : 'failed');
       expect(saved[0]?.outcome?.failure?.code).toBe(
         holds ? undefined : 'credential-rejected',

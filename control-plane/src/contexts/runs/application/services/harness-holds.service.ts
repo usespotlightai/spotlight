@@ -5,6 +5,7 @@ import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-ho
 import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const ATTEMPTS = 3;
@@ -86,17 +87,18 @@ export class HarnessHolds {
     return this.changed(run, (found) => found?.passedBy(run.id, now) ?? null);
   }
 
-  unprobedBy(run: HarnessedRun, leftAt: Date | null = null): Promise<void> {
-    return this.changed(
-      run,
-      (found) => found?.unprobedBy(run.id, leftAt) ?? null,
-    );
+  unprobedBy(run: HarnessedRun, by: RunnerId | null = null): Promise<void> {
+    return this.changed(run, (found) => found?.unprobedBy(run.id, by) ?? null);
   }
 
   /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
-  async letsThrough(run: HarnessedRun, now: Date): Promise<boolean> {
+  async letsThrough(
+    run: HarnessedRun,
+    by: RunnerId,
+    now: Date,
+  ): Promise<boolean> {
     const found = await this.holds.find(run.workspaceId, run.harness);
-    const admitted = found ? found.admit(run.id, now) : null;
+    const admitted = found ? found.admit(run.id, now, by) : null;
 
     if (!found || admitted === found) {
       return true;
@@ -117,11 +119,11 @@ export class HarnessHolds {
     }
   }
 
-  /** The run let through left its attempt then without ending it, so it never showed whether the limit reset: the next claim is let through instead. Its next attempt may be let through by the time this is heard, and keeps the others waiting. */
+  /** The run let through left that runner without a turn, so it never showed whether the limit reset: the next claim is let through instead. It may be claimed and let through again by the time this is heard, and then keeps the others waiting. */
   async probeLeft(
     workspaceId: WorkspaceId,
     runId: RunId,
-    leftAt: Date,
+    by: RunnerId | null,
   ): Promise<void> {
     const probed = (await this.holds.in([workspaceId])).find((each) =>
       each.probedBy(runId),
@@ -130,7 +132,7 @@ export class HarnessHolds {
     if (probed) {
       await this.unprobedBy(
         { id: runId, workspaceId, harness: probed.harness },
-        leftAt,
+        by,
       );
     }
   }

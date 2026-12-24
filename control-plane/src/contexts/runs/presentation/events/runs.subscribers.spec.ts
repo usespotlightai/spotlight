@@ -189,22 +189,19 @@ describe('runsSubscribers', () => {
     const run = RunId.of('run_1');
     const workspace = WorkspaceId.of('ws_1');
 
-    const leftAt = new Date('2026-09-27T09:00:00.000Z');
-    const recordedAt = new Date('2026-09-27T09:10:00.000Z');
-
     await freeing?.handle(
       new RunLeaseExpired(
         run,
         workspace,
         RunnerId.of('runner_1'),
-        leftAt,
+        new Date('2026-09-27T09:00:00.000Z'),
         RunAttempt.of(run, 1),
       ),
-      anOutboxRecord('event_1', recordedAt),
+      anOutboxRecord(),
     );
     await freeing?.handle(
       new RunUnclaimed(run, workspace, RunnerId.of('runner_1')),
-      anOutboxRecord('event_2', recordedAt),
+      anOutboxRecord(),
     );
 
     // A suspended run reported its turn, so it got past the limit.
@@ -216,8 +213,8 @@ describe('runsSubscribers', () => {
       'run.ended',
     ]);
     expect(probeLeft.mock.calls).toEqual([
-      [workspace, run, leftAt],
-      [workspace, run, recordedAt],
+      [workspace, run, RunnerId.of('runner_1')],
+      [workspace, run, RunnerId.of('runner_1')],
     ]);
   });
 
@@ -232,7 +229,6 @@ describe('runsSubscribers', () => {
     const workspace = WorkspaceId.of('ws_1');
     const runner = RunnerId.of('runner_1');
     const at = new Date('2026-09-27T09:00:00.000Z');
-    const recordedAt = new Date('2026-09-27T09:10:00.000Z');
     const claimed = () =>
       Run.enqueue({
         id: run,
@@ -251,7 +247,7 @@ describe('runsSubscribers', () => {
 
       for (const event of changed.pullEvents()) {
         if (freeing?.kinds.includes(event.kind)) {
-          await freeing.handle(event, anOutboxRecord('event_1', recordedAt));
+          await freeing.handle(event, anOutboxRecord());
         }
       }
 
@@ -259,14 +255,15 @@ describe('runsSubscribers', () => {
     };
 
     expect(await heard(claimed().requeue(runner, at, 'no answer'))).toEqual([
-      [workspace, run, recordedAt],
+      [workspace, run, runner],
     ]);
+    // A run that ended is claimed no more, so its word needs no runner.
     expect(await heard(claimed().deniedStart(runner, 'not now', at))).toEqual([
-      [workspace, run, at],
+      [workspace, run, null],
     ]);
     expect(
       await heard(claimed().requestStop(at).unclaimedBy(runner, at)),
-    ).toEqual([[workspace, run, at]]);
+    ).toEqual([[workspace, run, runner]]);
     expect(
       await heard(
         claimed().complete(

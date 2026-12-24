@@ -15,6 +15,7 @@ import {
 import type { Claimant } from '@runs/domain/value-objects/claimant';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 
 const CLAIM_WINDOW = 50;
 
@@ -96,14 +97,14 @@ export class RunClaims {
       // It runs with the harness keys its workspace holds now, not those it held when it was queued (R11-P2-129). Read before a hold lets it through, so a failed read leaves no probe taken.
       const keys = await this.harnessKeys.of(run.workspaceId, run.harness);
 
-      if (!(await this.holds.letsThrough(run, now))) {
+      if (!(await this.holds.letsThrough(run, by.runner, now))) {
         continue;
       }
 
       const claimed = run.wearingHarnessKeys(keys).claim(by, now);
 
       if (!(await this.saved(claimed))) {
-        await this.unprobed(run);
+        await this.unprobed(run, by.runner);
         continue;
       }
 
@@ -134,9 +135,9 @@ export class RunClaims {
   }
 
   // A run let through a harness hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
-  private async unprobed(run: Run): Promise<void> {
+  private async unprobed(run: Run, by: RunnerId): Promise<void> {
     try {
-      await this.holds.unprobedBy(run);
+      await this.holds.unprobedBy(run, by);
     } catch (error) {
       this.logger.warn(
         { err: error, runId: run.id.value },

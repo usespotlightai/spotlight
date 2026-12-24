@@ -7,6 +7,7 @@ import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -27,6 +28,9 @@ const runOf = (id: RunId, harness = CLAUDE) => ({
   workspaceId: WORKSPACE,
   harness,
 });
+
+const FIRST = RunnerId.of('runner_1');
+const SECOND = RunnerId.of('runner_2');
 
 let stored: Map<string, HarnessHold>;
 
@@ -64,19 +68,17 @@ describe('HarnessHolds.probeLeft (R11-P3-4)', () => {
 
   it('keeps the next attempt of a run as the one let through when word that the attempt before left comes late', async () => {
     heldFor('usage-limit');
-    const left = RESET;
-    const claimedAgain = new Date(RESET.getTime() + 100);
 
-    expect(await harnessHolds().letsThrough(runOf(PROBE), claimedAgain)).toBe(
+    expect(await harnessHolds().letsThrough(runOf(PROBE), SECOND, RESET)).toBe(
       true,
     );
-    await harnessHolds().probeLeft(WORKSPACE, PROBE, left);
-    expect(await harnessHolds().letsThrough(runOf(OTHER), claimedAgain)).toBe(
+    await harnessHolds().probeLeft(WORKSPACE, PROBE, FIRST);
+    expect(await harnessHolds().letsThrough(runOf(OTHER), FIRST, RESET)).toBe(
       false,
     );
 
-    await harnessHolds().probeLeft(WORKSPACE, PROBE, later(5 * 60 * MINUTE));
-    expect(await harnessHolds().letsThrough(runOf(OTHER), claimedAgain)).toBe(
+    await harnessHolds().probeLeft(WORKSPACE, PROBE, SECOND);
+    expect(await harnessHolds().letsThrough(runOf(OTHER), FIRST, RESET)).toBe(
       true,
     );
   });
@@ -91,13 +93,19 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
     heldFor('usage-limit');
     const at = later(5 * MINUTE);
 
-    expect(await harnessHolds().letsThrough(runOf(PROBE), at)).toBe(false);
+    expect(await harnessHolds().letsThrough(runOf(PROBE), FIRST, at)).toBe(
+      false,
+    );
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, at);
 
-    expect(await harnessHolds().letsThrough(runOf(PROBE), at)).toBe(true);
+    expect(await harnessHolds().letsThrough(runOf(PROBE), FIRST, at)).toBe(
+      true,
+    );
     expect(await harnessHolds().isRetryProbe(runOf(PROBE))).toBe(true);
-    expect(await harnessHolds().letsThrough(runOf(OTHER), at)).toBe(false);
+    expect(await harnessHolds().letsThrough(runOf(OTHER), FIRST, at)).toBe(
+      false,
+    );
   });
 
   it('lets every run through once the run let through ends without meeting the limit', async () => {
@@ -105,11 +113,11 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
     const at = later(5 * MINUTE);
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, at);
-    await harnessHolds().letsThrough(runOf(PROBE), at);
+    await harnessHolds().letsThrough(runOf(PROBE), FIRST, at);
     await harnessHolds().ranPast(runOf(PROBE), later(6 * MINUTE));
 
     expect(
-      await harnessHolds().letsThrough(runOf(OTHER), later(7 * MINUTE)),
+      await harnessHolds().letsThrough(runOf(OTHER), FIRST, later(7 * MINUTE)),
     ).toBe(true);
   });
 
@@ -118,7 +126,9 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
     const at = later(5 * MINUTE);
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, at);
-    expect(await harnessHolds().letsThrough(runOf(PROBE), at)).toBe(true);
+    expect(await harnessHolds().letsThrough(runOf(PROBE), FIRST, at)).toBe(
+      true,
+    );
     await limitMetAgainBy(PROBE, later(6 * MINUTE));
 
     expect(stored.get(CLAUDE.value)).toMatchObject({
@@ -128,7 +138,7 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
       probe: null,
     });
     expect(
-      await harnessHolds().letsThrough(runOf(OTHER), later(7 * MINUTE)),
+      await harnessHolds().letsThrough(runOf(OTHER), FIRST, later(7 * MINUTE)),
     ).toBe(false);
   });
 
@@ -137,20 +147,20 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
     const at = later(5 * MINUTE);
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, at);
-    await harnessHolds().letsThrough(runOf(PROBE), at);
+    await harnessHolds().letsThrough(runOf(PROBE), FIRST, at);
     await limitMetAgainBy(PROBE, later(6 * MINUTE));
     await expect(
       harnessHolds().retriedIn(WORKSPACE, CLAUDE, later(8 * MINUTE)),
     ).rejects.toThrow(HarnessRetryCooldownError);
 
     expect(
-      await harnessHolds().letsThrough(runOf(OTHER), later(8 * MINUTE)),
+      await harnessHolds().letsThrough(runOf(OTHER), FIRST, later(8 * MINUTE)),
     ).toBe(false);
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, later(12 * MINUTE));
 
     expect(
-      await harnessHolds().letsThrough(runOf(OTHER), later(12 * MINUTE)),
+      await harnessHolds().letsThrough(runOf(OTHER), FIRST, later(12 * MINUTE)),
     ).toBe(true);
   });
 
@@ -161,12 +171,12 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
 
     await harnessHolds().retriedIn(WORKSPACE, CODEX, at);
 
-    expect(await harnessHolds().letsThrough(runOf(PROBE, CODEX), at)).toBe(
-      true,
-    );
-    expect(await harnessHolds().letsThrough(runOf(OTHER, CLAUDE), at)).toBe(
-      false,
-    );
+    expect(
+      await harnessHolds().letsThrough(runOf(PROBE, CODEX), FIRST, at),
+    ).toBe(true);
+    expect(
+      await harnessHolds().letsThrough(runOf(OTHER, CLAUDE), FIRST, at),
+    ).toBe(false);
   });
 
   it('still lets one run through for a rejected credential (R11-P3-14)', async () => {
@@ -175,6 +185,8 @@ describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
 
     await harnessHolds().retriedIn(WORKSPACE, CLAUDE, at);
 
-    expect(await harnessHolds().letsThrough(runOf(PROBE), at)).toBe(true);
+    expect(await harnessHolds().letsThrough(runOf(PROBE), FIRST, at)).toBe(
+      true,
+    );
   });
 });
