@@ -123,7 +123,7 @@ describe('SeedLines', () => {
     expect(add).toHaveBeenCalledTimes(1);
   });
 
-  it('logs a line it left out once, and none when it is told again of lines it opened', async () => {
+  it('logs each line it left out, and none when it is told again of lines it opened', async () => {
     const leaving = seeding([shipping()]);
     const opening = seeding();
 

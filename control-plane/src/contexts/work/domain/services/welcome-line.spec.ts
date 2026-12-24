@@ -30,7 +30,7 @@ const roleless = (): LineMap => {
     name,
     stations,
     placement,
-    welcomesTeams: true,
+    hasBuiltInDeliveryKey: true,
   });
 };
 

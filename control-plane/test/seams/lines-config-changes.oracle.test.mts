@@ -561,5 +561,28 @@ oracleProperty({
       history: { enumerated: 0 },
       corrupt: saying('homeless', ['lay out only Build']),
     },
+    {
+      name: 'a line is without its routes',
+      law: 'a line is as the last change that was taken left it',
+      history: { enumerated: 0 },
+      corrupt: (trace) =>
+        trace.map((each) =>
+          each.checkpoint === 'lives' && Array.isArray(each.value)
+            ? {
+                ...each,
+                value: each.value.map((line: unknown) => ({
+                  ...Object(line),
+                  routes: [],
+                })),
+              }
+            : each,
+        ),
+    },
+    {
+      name: 'a station that nobody dropped is released',
+      law: 'the stations a change drops, and no others, are released',
+      history: { enumerated: 0 },
+      corrupt: saying('released', ['backlog 0']),
+    },
   ],
 });
