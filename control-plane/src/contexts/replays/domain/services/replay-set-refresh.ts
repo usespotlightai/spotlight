@@ -14,6 +14,7 @@ import {
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -153,27 +154,17 @@ export const refreshOf = (
       )
       .map((run) => run.runId.value),
   );
-  const retired = [...set.entries]
-    .filter(
-      (each) =>
-        isTooOld(each.endedAt, at) ||
-        unreplayable.has(each.runId.value) ||
-        taskCaused.has(each.taskId.value) ||
-        !firstRuns.has(each.runId.value) ||
-        !references.has(each.runId.value) ||
-        repins.has(each.runId.value),
-    )
+  const mustLeave = (each: ReplaySetEntry): boolean =>
+    isTooOld(each.endedAt, at) ||
+    unreplayable.has(each.runId.value) ||
+    taskCaused.has(each.taskId.value) ||
+    !firstRuns.has(each.runId.value) ||
+    !references.has(each.runId.value);
+  const retired = set.entries
+    .filter((each) => mustLeave(each) || repins.has(each.runId.value))
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const repinned = retired
-    .filter(
-      (each) =>
-        repins.has(each.runId.value) &&
-        !unreplayable.has(each.runId.value) &&
-        firstRuns.has(each.runId.value) &&
-        references.has(each.runId.value) &&
-        !isTooOld(each.endedAt, at) &&
-        !taskCaused.has(each.taskId.value),
-    )
+    .filter((each) => !mustLeave(each))
     .map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
