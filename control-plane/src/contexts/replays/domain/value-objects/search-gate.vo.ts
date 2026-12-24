@@ -289,7 +289,7 @@ export class SearchGate {
     return this.allReplays.every((each) => each.hasEnded);
   }
 
-  // Its wait ran out before enough tasks came; one with enough waits on for its station.
+  // Its wait ran out before enough tasks came; one with enough waits on for its station, and one whose probe is still to be read, for how many it needs.
   timedOut(at: Date): boolean {
     const { until } = this;
 
@@ -297,6 +297,7 @@ export class SearchGate {
       this.collects &&
       !this.hasEnough &&
       !this.probing &&
+      !this.probeUnread &&
       until !== null &&
       at.getTime() >= until.getTime()
     );

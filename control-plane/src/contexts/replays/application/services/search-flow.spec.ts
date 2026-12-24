@@ -463,7 +463,19 @@ const runEnds = async (
   }
 };
 
-const advancing = () =>
+const startingWhen = (reading?: () => JudgeReading) =>
+  new StartSearchReplays(
+    memory.searchRepository,
+    memory.replayRepository,
+    memory.candidateRepository,
+    memory.setRepository,
+    memory.sides,
+    CLOCK,
+    TRANSACTION,
+    judgesReading(reading),
+  );
+
+const advancing = (reading?: () => JudgeReading) =>
   new AdvanceSearches(
     memory.searchRepository,
     memory.replayRepository,
@@ -471,6 +483,7 @@ const advancing = () =>
     iterating(),
     holdingOut(),
     progress(),
+    startingWhen(reading),
     cancelling(),
     CLOCK,
     QUIET,
@@ -1795,16 +1808,7 @@ describe('a search while judging is held', () => {
     }
 
     let reading: JudgeReading = { status: 'unset' };
-    const replays = new StartSearchReplays(
-      memory.searchRepository,
-      memory.replayRepository,
-      memory.candidateRepository,
-      memory.setRepository,
-      memory.sides,
-      CLOCK,
-      TRANSACTION,
-      judgesReading(() => reading),
-    );
+    const replays = startingWhen(() => reading);
 
     await replays.planned(
       new SearchReplaysPlanned(
@@ -1822,5 +1826,26 @@ describe('a search while judging is held', () => {
     await replays.judgeChanged(theSearch().station.teamId);
 
     expect(memory.replays.has(proposed.replayId)).toBe(true);
+  });
+
+  it('starts a held replay on a later look at the search too, when no word of the judge comes', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    memory.startsPlannedReplays = false;
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    await advancing(() => ({ status: 'unset' })).processDue();
+    expect(memory.replays.has(proposed.replayId)).toBe(false);
+
+    await advancing().processDue();
+    const started = memory.replays.get(proposed.replayId);
+
+    await advancing().processDue();
+
+    expect(started?.isDispatching).toBe(true);
+    expect(memory.replays.get(proposed.replayId)).toBe(started);
   });
 });
