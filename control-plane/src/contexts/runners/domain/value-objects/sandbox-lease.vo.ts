@@ -70,6 +70,10 @@ export class SandboxLease {
     return this.holder.isArchive && held >= ARCHIVE_LEASE_MS;
   }
 
+  isTakenAfter(at: Date): boolean {
+    return this.renewedAt > at;
+  }
+
   isHeldBy(holder: LeaseHolder): boolean {
     return this.holder.equals(holder);
   }

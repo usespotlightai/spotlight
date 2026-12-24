@@ -284,12 +284,16 @@ export class Sandboxes
     return keys.map((key) => key.value);
   }
 
-  async releaseRun(runId: string, at: Date): Promise<void> {
+  async releaseRun(
+    runId: string,
+    at: Date,
+    leftAt: Date | null = null,
+  ): Promise<void> {
     const run = RunId.of(runId);
 
     for (const holding of await this.sandboxes.holdingRun(run)) {
       await reviseSandbox(this.sandboxes, holding, (sandbox) =>
-        sandbox.releaseRun(run, at),
+        sandbox.releaseRun(run, at, leftAt),
       );
     }
   }

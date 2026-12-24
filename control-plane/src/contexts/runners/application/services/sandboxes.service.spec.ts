@@ -206,6 +206,19 @@ describe('Sandboxes', () => {
     expect(stored.get('sandbox_2')?.holdsRun(RunId.of('run_2'))).toBe(true);
   });
 
+  it('keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left', async () => {
+    const { stored, service } = serving({ known: [placed('sandbox_1')] });
+    const leftAt = later(60_000);
+    const { id } = await service.holdForRun(forRun('run_1'), later(60_100));
+
+    await service.releaseRun('run_1', later(60_200), leftAt);
+    await service.releaseRun('run_1', later(60_300), leftAt);
+
+    expect(stored.get('sandbox_1')?.isIdle).toBe(true);
+    expect(stored.get(id)?.holdsRun(RunId.of('run_1'))).toBe(true);
+    expect(stored.get(id)?.isIdle).toBe(false);
+  });
+
   it('drains the sandbox of a run that retires it, and leaves other sandboxes alone', async () => {
     const { stored, service } = serving({
       known: [

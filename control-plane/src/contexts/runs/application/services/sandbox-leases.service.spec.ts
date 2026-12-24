@@ -58,9 +58,11 @@ describe('SandboxLeases', () => {
   it('keeps the sandbox of a run that left it and comes back', async () => {
     const { leases, sandboxes } = leasing(runWithKey('scratch'));
 
-    await leases.runLeft(RUN);
+    const leftAt = new Date(NOW.getTime() - 1_000);
 
-    expect(sandboxes.releaseRun).toHaveBeenCalledWith('run_1', NOW);
+    await leases.runLeft(RUN, leftAt);
+
+    expect(sandboxes.releaseRun).toHaveBeenCalledWith('run_1', NOW, leftAt);
     expect(sandboxes.retireRun).not.toHaveBeenCalled();
   });
 

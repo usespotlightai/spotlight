@@ -347,7 +347,7 @@ describe('runsSubscribers', () => {
       'run.usage-limited',
       'run.credential-rejected',
     ]);
-    expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
+    expect(sandboxes.runLeft.mock.calls).toEqual([[run, at]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);
   });
 });

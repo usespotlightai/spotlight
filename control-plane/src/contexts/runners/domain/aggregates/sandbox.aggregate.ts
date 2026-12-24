@@ -820,12 +820,15 @@ export class Sandbox extends EventRecorder {
     });
   }
 
-  releaseRun(runId: RunId, at: Date): Sandbox {
-    if (!this.holdsRun(runId)) {
+  // Word that an attempt of a run left can come late, once the next attempt holds this sandbox: it ends only a hold from before the attempt left.
+  releaseRun(runId: RunId, at: Date, leftAt: Date | null = null): Sandbox {
+    const holder = LeaseHolder.run(runId);
+    const hold = this.state.leases.find((each) => each.isHeldBy(holder));
+
+    if (!hold || (leftAt !== null && hold.isTakenAfter(leftAt))) {
       return this;
     }
 
-    const holder = LeaseHolder.run(runId);
     const leases = this.state.leases.filter((each) => !each.isHeldBy(holder));
 
     return this.withLeases(leases, at);

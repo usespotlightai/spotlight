@@ -94,7 +94,8 @@ export interface SandboxesPort {
 
   liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]>;
 
-  releaseRun(runId: string, at: Date): Promise<void>;
+  // With the time an attempt left, it keeps what a later attempt holds.
+  releaseRun(runId: string, at: Date, leftAt?: Date): Promise<void>;
 
   retireRun(runId: string, at: Date): Promise<void>;
 

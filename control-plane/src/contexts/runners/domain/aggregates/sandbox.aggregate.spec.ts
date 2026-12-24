@@ -321,6 +321,17 @@ describe('Sandbox', () => {
     expect(onTrust.source?.poolId).toBeNull();
   });
 
+  it('stays held by the next attempt of a run when it hears late that the attempt before left', () => {
+    const run = RunId.of('run_1');
+    const held = started();
+    const heldAt = held.startedAt.getTime();
+
+    expect(held.releaseRun(run, later(5_000), new Date(heldAt - 1))).toBe(held);
+    expect(
+      held.releaseRun(run, later(5_000), new Date(heldAt)).idleSince,
+    ).toEqual(later(5_000));
+  });
+
   it('becomes idle when its run lets go of it, and ignores a run that does not hold it', () => {
     const sandbox = started();
 
