@@ -289,6 +289,7 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
         repository,
         base: nonEmpty(base) ? base : null,
         head: commit(payload.check_suite?.head_sha),
+        completedAt: writtenAt(payload.check_suite?.updated_at),
       }
     : null;
 };

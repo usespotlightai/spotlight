@@ -18,6 +18,7 @@ import {
   type PullRequestHappening,
   PullRequestHappenings,
   closeOccurrenceOf,
+  failedSuiteOccurrenceOf,
   type ReportedActivity,
   type ReviewTrigger,
 } from '@integrations/domain/services/pull-request-happenings';
@@ -205,6 +206,9 @@ const reviewRequested = (
   };
 };
 
+const closes = (activity: ReportedActivity): boolean =>
+  activity === 'merged' || activity === 'closed-unmerged';
+
 const correlationOf = (
   happening: ReportedHappening,
 ): Happened['correlationKeys'] => {
@@ -245,6 +249,21 @@ const reported = (
   };
 };
 
+const occurrenceOf = (
+  event: PullRequestActivity,
+  { activity, to }: ReportedHappening,
+): string | null => {
+  if (activity === 'checks-failed') {
+    return event.checkSuite
+      ? failedSuiteOccurrenceOf(event.checkSuite, to)
+      : null;
+  }
+
+  return closes(activity) && nonEmpty(event.pullRequest)
+    ? closeOccurrenceOf(event.pullRequest, event.closedAt, to)
+    : null;
+};
+
 const happenedFrom = (
   event: PullRequestActivity,
   happening: PullRequestHappening,
@@ -256,7 +275,6 @@ const happenedFrom = (
   }
 
   const { activity } = happening;
-  const closes = activity === 'merged' || activity === 'closed-unmerged';
 
   return reported(activity, correlationOf(happening), {
     message:
@@ -265,11 +283,8 @@ const happenedFrom = (
         happening.statesVerdict ? RAISED[activity].summary : null,
       ) ?? failedChecksOf(event),
     ourOwn: event.ignoredAsBot,
-    closedPullRequest: closes ? (event.pullRequest ?? null) : null,
-    occurrence:
-      closes && nonEmpty(event.pullRequest)
-        ? closeOccurrenceOf(event.pullRequest, event.closedAt, happening.to)
-        : null,
+    closedPullRequest: closes(activity) ? (event.pullRequest ?? null) : null,
+    occurrence: occurrenceOf(event, happening),
   });
 };
 

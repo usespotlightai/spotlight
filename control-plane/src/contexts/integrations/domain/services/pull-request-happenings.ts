@@ -100,6 +100,15 @@ export const closeOccurrenceOf = (
     ? `pull-request-close\n${pullRequest}\n${closedAt.toISOString()}\n${to}`
     : null;
 
+// One failed completion of a check suite, as raised to one target. GitHub is asked again what failed at each try of a delivery and can answer differently, so the message cannot name it.
+export const failedSuiteOccurrenceOf = (
+  suite: { readonly id: number; readonly completedAt: Date | null },
+  to: 'its-task' | 'its-review',
+): string | null =>
+  suite.completedAt
+    ? `check-suite-failure\n${suite.id}\n${suite.completedAt.toISOString()}\n${to}`
+    : null;
+
 export const PullRequestHappenings = {
   of(facts: PullRequestActivityFacts): readonly PullRequestHappening[] {
     const { activity } = facts;
