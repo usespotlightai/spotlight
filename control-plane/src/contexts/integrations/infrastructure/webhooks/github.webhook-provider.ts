@@ -105,6 +105,7 @@ const RAISED: Readonly<Record<ReportedActivity, HappeningDeclaration>> = {
 const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
   const body = failedChecksMessage({
     checks: event.failedChecks,
+    conclusion: event.checkSuite?.conclusion ?? null,
     base: event.checkSuite?.base ?? null,
     baseChecks: event.baseChecks,
   });
@@ -161,6 +162,7 @@ interface Report {
   readonly message: Happened['message'];
   readonly ourOwn: boolean;
   readonly closedPullRequest: string | null;
+  readonly closedByBot?: boolean;
   readonly occurrence: string | null;
 }
 
@@ -243,6 +245,7 @@ const reported = (
     opens: null,
     closedPullRequest: report.closedPullRequest,
     closedUnmerged: activity === 'closed-unmerged',
+    ...(report.closedByBot === true ? { closedByBot: true } : {}),
     ...(nonEmpty(report.occurrence) ? { occurrence: report.occurrence } : {}),
   };
 };
@@ -267,6 +270,7 @@ const happenedFrom = (
       ) ?? failedChecksOf(event),
     ourOwn: event.ignoredAsBot,
     closedPullRequest: closes(activity) ? (event.pullRequest ?? null) : null,
+    closedByBot: closes(activity) && event.sentByBot,
     occurrence: happening.occurrence,
   });
 };
@@ -359,6 +363,7 @@ export class GitHubWebhookProvider
         tested: null,
         cause: 'infrastructure',
       })),
+      conclusion: null,
       base: null,
       baseChecks: null,
     });

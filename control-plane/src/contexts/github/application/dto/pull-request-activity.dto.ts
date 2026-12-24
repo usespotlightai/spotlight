@@ -1,5 +1,6 @@
 import type { TestedCommit } from '@github/application/ports/check-runs.port';
 import type { HeadChecksState } from '@github/domain/services/head-checks';
+import type { FailedSuiteConclusion } from '@github/domain/services/pull-request-activity-policy';
 
 type PullRequestActivityKind =
   | 'opened'
@@ -41,6 +42,8 @@ export interface CheckSuite {
   readonly base: string | null;
   // The commit it ran on.
   readonly head: string | null;
+  // How it failed; null for one that did not. A suite that never started may list no check at all.
+  readonly conclusion: FailedSuiteConclusion | null;
   // When it completed; a suite that runs again completes again.
   readonly completedAt: Date | null;
 }
