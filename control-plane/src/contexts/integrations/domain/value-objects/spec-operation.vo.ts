@@ -1,4 +1,5 @@
 import { InvalidIntegrationPartError } from '@integrations/domain/exceptions/invalid-integration-part.error';
+import { cut } from '@shared-kernel/domain/cut';
 import {
   INPUT_NAME,
   isSlug,
@@ -62,6 +63,24 @@ export interface OperationInput {
   readonly description: string | null;
 }
 
+// Far above the 128 characters that MCP recommends: it only recommends them, and an OpenAPI operation without an id is named by its whole path.
+const MAX_UPSTREAM_NAME = 1024;
+
+interface OperationParts {
+  readonly name: string;
+  readonly upstream: string;
+  readonly description: string;
+  readonly inputs: readonly OperationInput[];
+  readonly writes: boolean;
+  readonly call: OperationCall;
+}
+
+const invalidOperation = (upstream: string, because: string) =>
+  new InvalidIntegrationPartError(
+    `operation ${JSON.stringify(upstream)}`,
+    because,
+  );
+
 export class SpecOperation {
   private constructor(
     readonly name: string,
@@ -72,19 +91,24 @@ export class SpecOperation {
     readonly call: OperationCall,
   ) {}
 
-  static of(input: {
-    name: string;
-    upstream: string;
-    description: string;
-    inputs: readonly OperationInput[];
-    writes: boolean;
-    call: OperationCall;
-  }): SpecOperation {
-    const invalid = (because: string) =>
-      new InvalidIntegrationPartError(
-        `operation ${JSON.stringify(input.upstream)}`,
-        because,
+  static of(input: OperationParts): SpecOperation {
+    if (input.upstream.length > MAX_UPSTREAM_NAME) {
+      throw invalidOperation(
+        cut(input.upstream, MAX_UPSTREAM_NAME),
+        `has a name of ${input.upstream.length} characters. Spotlight takes names of at most ${MAX_UPSTREAM_NAME} characters`,
       );
+    }
+
+    return SpecOperation.checked(input);
+  }
+
+  static rehydrate(stored: OperationParts): SpecOperation {
+    return SpecOperation.checked(stored);
+  }
+
+  private static checked(input: OperationParts): SpecOperation {
+    const invalid = (because: string) =>
+      invalidOperation(input.upstream, because);
     const description = input.description.trim();
 
     if (!isSlug(input.name)) {
@@ -105,7 +129,9 @@ export class SpecOperation {
       }
     }
 
-    if (new Set(names).size !== names.length) {
+    const named = new Set(names);
+
+    if (named.size !== names.length) {
       throw invalid('takes one input twice');
     }
 
@@ -121,11 +147,11 @@ export class SpecOperation {
         ...(call.body ? [call.body.input] : []),
       ];
 
-      if (passed.some((each) => !names.includes(each))) {
+      if (passed.some((each) => !named.has(each))) {
         throw invalid('sends an input it does not take');
       }
     } else if (call.kind === 'graphql') {
-      if (call.variables.some((each) => !names.includes(each))) {
+      if (call.variables.some((each) => !named.has(each))) {
         throw invalid('sends a variable it does not take');
       }
     } else if (call.tool.trim() === '') {

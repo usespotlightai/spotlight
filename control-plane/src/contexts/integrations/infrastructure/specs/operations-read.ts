@@ -1,8 +1,9 @@
 import { InvalidIntegrationPartError } from '@integrations/domain/exceptions/invalid-integration-part.error';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
-import type {
-  OperationRecord,
-  ReadOperations,
+import {
+  type OperationRecord,
+  type ReadOperations,
+  shownName,
 } from '@integrations/infrastructure/specs/operation-record';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 
@@ -32,7 +33,7 @@ export const operationsRead = (read: ReadOperations): OperationsRead => {
       operations.push(operationOf(record));
     } catch (error) {
       skipped.push(
-        `skips ${record.upstream}. ${
+        `skips ${shownName(record.upstream)}. ${
           error instanceof InvalidIntegrationPartError
             ? `It ${error.because}`
             : reasonOf(error)

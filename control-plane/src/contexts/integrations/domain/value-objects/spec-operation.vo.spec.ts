@@ -46,6 +46,28 @@ describe('SpecOperation', () => {
     );
   });
 
+  it('has a name of its own of at most 1024 characters', () => {
+    expect(operation({ upstream: 'x'.repeat(1024) }).name).toBe('get-pet');
+    expect(() => operation({ upstream: 'x'.repeat(1025) })).toThrow(
+      /has a name of 1025 characters\. Spotlight takes names of at most 1024 characters/,
+    );
+  });
+
+  it('is still read once stored, however long its name', () => {
+    const upstream = 'x'.repeat(1025);
+
+    expect(
+      SpecOperation.rehydrate({
+        name: 'get-pet',
+        upstream,
+        description: 'Find a pet.',
+        inputs: [],
+        writes: false,
+        call: { kind: 'mcp', tool: upstream },
+      }).upstream,
+    ).toBe(upstream);
+  });
+
   it('says what it does', () => {
     expect(() => operation({ description: ' ' })).toThrow(/says nothing/);
   });

@@ -1,4 +1,5 @@
 import type { OperationCall } from '@integrations/domain/value-objects/spec-operation.vo';
+import { cut } from '@shared-kernel/domain/cut';
 import {
   INPUT_NAME,
   slugify,
@@ -32,15 +33,20 @@ export class SpecUnreadable extends Error {
 
 const MAX_DESCRIPTION = 1000;
 
+const MAX_SHOWN_NAME = 128;
+
 const NAMEABLE = new RegExp(`^${INPUT_NAME}$`);
 
 export const isNameable = (name: string): boolean => NAMEABLE.test(name);
+
+export const shownName = (upstream: string): string =>
+  cut(upstream, MAX_SHOWN_NAME);
 
 export const toolWordsOf = (upstream: string): string =>
   slugify(
     upstream
       .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2'),
+      .replace(/([A-Z])(?=[A-Z][a-z])/g, '$1-'),
   );
 
 export const describedAs = (text: unknown, otherwise: string): string => {
@@ -58,7 +64,7 @@ export const firstByName = (
   for (const record of records) {
     if (named.has(record.name)) {
       skipped.push(
-        `skips ${record.upstream}. Another operation is also called ${record.name}`,
+        `skips ${shownName(record.upstream)}. Another operation is also called ${record.name}`,
       );
     } else {
       named.set(record.name, record);
