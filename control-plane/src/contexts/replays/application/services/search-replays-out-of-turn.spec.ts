@@ -1,0 +1,233 @@
+import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
+import {
+  calibrationsFor,
+  CLOCK,
+  FakeSuppliers,
+  IDS,
+  InMemoryReplays,
+  signalsShowing,
+  TRANSACTION,
+} from '@replays/application/services/replays.fake-spec';
+import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
+import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
+import {
+  aBudget,
+  AGENT,
+  aSet,
+  BY,
+  candidateOf,
+  later,
+  NOW,
+  replayedAs,
+  replayFor,
+  SEARCH_ID,
+  searchRunIds,
+  sha256,
+} from '@replays/domain/replays.fake-spec';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const SEED = ReplayId.of('replay_seed');
+const AGENT_RUN = RunId.of('search_run_1');
+const RUNGS = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const;
+
+const set = aSet(10);
+
+const candidate = (model: string) => CandidateId.of(`candidate_${model}`);
+const replay = (model: string) => ReplayId.of(`replay_${model}`);
+
+let memory: InMemoryReplays;
+let suppliers: FakeSuppliers;
+
+// A search whose seed showed the pattern on its tasks.
+const reproduced = (
+  aim: PatternAim,
+  gate: { needed: number; waitDays: number } | null = null,
+): Search => {
+  const runIds = searchRunIds();
+
+  return Search.start({
+    id: SEARCH_ID,
+    calibrates: false,
+    set: set.snapshot,
+    agent: AGENT,
+    budget: aBudget({ iterations: 1 }),
+    objective: 'pattern',
+    aim,
+    gate,
+    split: HeldOutSplit.drawn({
+      searchId: SEARCH_ID,
+      entries: set.entries,
+      hash: sha256,
+      excluding: aim.tasks,
+    }),
+    seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+    trigger: 'request',
+    requests: [],
+    asks: [
+      SearchAsk.of({
+        id: CandidateId.of('ask_pattern'),
+        name: CandidateName.searched('pattern'),
+        hypothesis: Hypothesis.of('Runs cost more than they used to.'),
+        requestedBy: null,
+        from: 1,
+      }),
+    ],
+    at: NOW,
+    by: BY,
+  })
+    .recordReplayEndState(
+      SEED,
+      'finished',
+      { spent: Money.of(5, 'USD'), unpriced: 0 },
+      NOW,
+      runIds,
+      true,
+    )
+    .reproduced(
+      { tasks: 3, shown: 6, scored: 6, otherShown: 1, otherScored: 14 },
+      later(1),
+      runIds,
+    );
+};
+
+const costly = PatternAim.of({
+  code: '{"detector":"cost-outlier"}',
+  shows: 'Runs cost more than they used to',
+  gate: 'yes',
+  tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+  runs: [],
+  lowersCost: true,
+});
+
+const proposed = (search: Search): Search =>
+  RUNGS.reduce(
+    (built, model) =>
+      built.acceptProposal(
+        AGENT_RUN,
+        {
+          candidateId: candidate(model),
+          name: CandidateName.searched(model),
+          replayId: replay(model),
+        },
+        null,
+      ),
+    search,
+  );
+
+const kept = async (search: Search): Promise<void> => {
+  await memory.searchRepository.add(search);
+  await memory.setRepository.add(set);
+  memory.candidates.set(
+    search.seed.candidateId.value,
+    candidateOf('live', search.seed.candidateId.value),
+  );
+  for (const model of RUNGS) {
+    memory.candidates.set(
+      candidate(model).value,
+      candidateOf('searched', candidate(model).value),
+    );
+  }
+};
+
+beforeEach(() => {
+  memory = new InMemoryReplays();
+  suppliers = new FakeSuppliers();
+});
+
+describe('a pattern search whose word of a replay’s end was missed', () => {
+  const seen = (signals: SignalledReplays) => {
+    const calibrations = calibrationsFor(memory, suppliers);
+
+    return new RecordSearchProgress(
+      memory.searchRepository,
+      memory.replayRepository,
+      new SetHealths(
+        suppliers.configs,
+        memory.replayRepository,
+        memory.candidateRepository,
+      ),
+      calibrations,
+      signals,
+      new SearchThresholds(memory.setRepository, suppliers.lines, calibrations),
+      IDS,
+      CLOCK,
+      TRANSACTION,
+    ).reconcile(theSearch(), []);
+  };
+  const theSearch = (): Search => {
+    const search = memory.searches.get(SEARCH_ID.value);
+
+    if (!search) {
+      throw new Error('The search is gone');
+    }
+
+    return search;
+  };
+  const ran = (id: ReplayId, candidateId: CandidateId, live: boolean) => {
+    let next = 0;
+
+    memory.replays.set(
+      id.value,
+      replayedAs(
+        replayFor(
+          set,
+          id.value,
+          candidateId.value,
+          live ? null : theSearch().split.searchedRuns,
+          live,
+        ),
+        () => 'completed',
+        1,
+        'USD',
+        undefined,
+        () => RunId.of(`${id.value}_run_${next++}`),
+      ),
+    );
+  };
+  // The live config's runs show the pattern, and the candidate's do not.
+  const shown = new Set(
+    Array.from({ length: 20 }, (_, at) => `${SEED.value}_run_${at}`),
+  );
+
+  beforeEach(async () => {
+    await kept(proposed(reproduced(costly.steppingDown(RUNGS))));
+    ran(SEED, theSearch().seed.candidateId, true);
+    ran(replay(RUNGS[0]), candidate(RUNGS[0]), false);
+  });
+
+  it('passes a rung of the cost ladder that cut the pattern, as its event would have', async () => {
+    await seen(signalsShowing(shown));
+
+    expect(theSearch().ladderRungs.map((each) => each.state)).toEqual([
+      'passed',
+      'skipped',
+    ]);
+  });
+
+  it('leaves the replay for a later look, rather than call the candidate no help, while its runs cannot be scored', async () => {
+    await seen(
+      partial<SignalledReplays>({
+        of: async () => null,
+        dropsOf: async () => null,
+      }),
+    );
+
+    expect(theSearch().proposals[0]?.replay.hasEnded).toBe(false);
+
+    await seen(signalsShowing(shown));
+
+    expect(theSearch().proposals[0]?.improved).toBe(true);
+  });
+});

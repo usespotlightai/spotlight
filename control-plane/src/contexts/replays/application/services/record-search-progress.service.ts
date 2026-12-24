@@ -34,6 +34,7 @@ import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -57,11 +58,14 @@ interface PatternRead {
   // The seed had ended when its runs were read.
   readonly seedEnded: boolean;
   readonly drops: ReadonlyMap<string, PatternDrop> | null;
+  // The replays that had finished when their runs were read for the drops.
+  readonly finished: readonly ReplayId[];
 }
 
 interface PatternWants {
   readonly seed: boolean;
-  readonly drops: boolean;
+  // When a candidate's replay that ended is yet to be recorded, or always.
+  readonly drops: boolean | 'for-unrecorded-ends';
 }
 
 const NO_PATTERN_READ: PatternRead = {
@@ -69,7 +73,24 @@ const NO_PATTERN_READ: PatternRead = {
   seedUnstarted: [],
   seedEnded: false,
   drops: null,
+  finished: [],
 };
+
+// Proposing for a canary scores no run on the pattern.
+const scoresOnPattern = (search: Search): boolean =>
+  search.aim !== null && !search.aim.provesOnCanary;
+
+// The candidates' replays that finished, which the search has not recorded.
+const unrecordedOf = (
+  search: Search,
+  outcomes: readonly ReplayOutcome[],
+): readonly ReplayId[] =>
+  search.proposals.flatMap(({ replay }) =>
+    !replay.hasEnded &&
+    outcomes.some((each) => replay.is(each.id) && each.current === 'finished')
+      ? [replay.replayId]
+      : [],
+  );
 
 export class RecordSearchProgress {
   constructor(
@@ -96,14 +117,8 @@ export class RecordSearchProgress {
       async (search, read) => {
         const replays = await this.replays.ofSearch(search.id);
         const replay = replays.find((each) => each.id.equals(event.replayId));
-        const { minGain, threshold } = await this.healths.standardAt(
-          search.station,
-        );
+        const standard = await this.healths.standardAt(search.station);
         const outcomes = replays.map((each) => each.outcome());
-        const improved =
-          search.aim === null || search.aim.provesOnCanary
-            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
-            : this.cutPattern(search, event.replayId, read.drops);
 
         return search.recordReplayEndState(
           event.replayId,
@@ -116,14 +131,13 @@ export class RecordSearchProgress {
               },
           this.clock.now(),
           this.runIds,
-          search.improvedBy(event.replayId, {
-            cut: improved,
-            scores: () => scoresOf(search, outcomes, minGain),
-            // Read only for a rung that cut the pattern, which alone may pass.
-            threshold: improved
-              ? await this.ladderThresholdOf(search, threshold)
-              : null,
-          }),
+          await this.improved(
+            search,
+            event.replayId,
+            outcomes,
+            read.drops,
+            standard,
+          ),
           seedJudgedNone(search, event.replayId, outcomes),
           await this.seedUncalibrated(search, event.replayId, replays),
         );
@@ -195,15 +209,24 @@ export class RecordSearchProgress {
   reconcile(seen: Search, runs: readonly SeenRun[]): Promise<void> {
     return this.changing(
       seen.id,
-      async (fresh) => {
+      async (fresh, read) => {
         const replays = await this.replays.ofSearch(fresh.id);
         const seed = replays.find((each) => fresh.seed.replay.is(each.id));
+        const improvements = await this.unrecordedImprovements(
+          fresh,
+          replays.map((each) => each.outcome()),
+          read,
+        );
 
         return reconciled(
           fresh,
           replays,
           runs,
-          (await this.healths.standardAt(fresh.station)).minGain,
+          (replayId) => {
+            const improved = improvements.get(replayId.value);
+
+            return improved === undefined ? false : improved;
+          },
           this.clock.now(),
           this.runIds,
           seed !== undefined && !seed.isDispatching
@@ -211,8 +234,66 @@ export class RecordSearchProgress {
             : null,
         );
       },
-      { seed: true, drops: false },
+      { seed: true, drops: 'for-unrecorded-ends' },
     );
+  }
+
+  // Whether each candidate whose replay finished unrecorded improved, as its event would have told; null while its runs could not be scored on the pattern.
+  private async unrecordedImprovements(
+    search: Search,
+    outcomes: readonly ReplayOutcome[],
+    read: PatternRead,
+  ): Promise<ReadonlyMap<string, boolean | null>> {
+    const unrecorded = unrecordedOf(search, outcomes);
+    const improvements = new Map<string, boolean | null>();
+
+    if (unrecorded.length === 0) {
+      return improvements;
+    }
+
+    const standard = await this.healths.standardAt(search.station);
+
+    for (const replayId of unrecorded) {
+      const scored =
+        !scoresOnPattern(search) ||
+        (read.drops !== null &&
+          read.finished.some((each) => each.equals(replayId)));
+
+      improvements.set(
+        replayId.value,
+        scored
+          ? await this.improved(
+              search,
+              replayId,
+              outcomes,
+              read.drops,
+              standard,
+            )
+          : null,
+      );
+    }
+
+    return improvements;
+  }
+
+  private async improved(
+    search: Search,
+    replayId: ReplayId,
+    outcomes: readonly ReplayOutcome[],
+    drops: PatternRead['drops'],
+    standard: Awaited<ReturnType<SetHealths['standardAt']>>,
+  ): Promise<boolean> {
+    const { minGain, threshold } = standard;
+    const cut = scoresOnPattern(search)
+      ? this.cutPattern(search, replayId, drops)
+      : improvedOnBestBefore(search, replayId, outcomes, minGain);
+
+    return search.improvedBy(replayId, {
+      cut,
+      scores: () => scoresOf(search, outcomes, minGain),
+      // Read only for a rung that cut the pattern, which alone may pass.
+      threshold: cut ? await this.ladderThresholdOf(search, threshold) : null,
+    });
   }
 
   private seedUncalibrated(
@@ -268,12 +349,11 @@ export class RecordSearchProgress {
   ): Promise<PatternRead> {
     const seen = await this.searches.find(searchId);
 
-    // Proposing for a canary scores no run on the pattern.
     if (
       !seen ||
       seen.aim === null ||
       seen.aim.provesOnCanary ||
-      (!wants.seed && !wants.drops)
+      (!wants.seed && wants.drops === false)
     ) {
       return NO_PATTERN_READ;
     }
@@ -291,6 +371,11 @@ export class RecordSearchProgress {
         (seen.aim.gate !== 'conditional' &&
           patternTasksReplayed(seen.aim, seed.entries)));
 
+    const readsDrops =
+      wants.drops === true ||
+      (wants.drops === 'for-unrecorded-ends' &&
+        unrecordedOf(seen, outcomes).length > 0);
+
     return {
       seedRuns:
         wants.seed && seen.aim.reproduction === null && known
@@ -298,7 +383,10 @@ export class RecordSearchProgress {
           : null,
       seedUnstarted: unstartedTasksOf(seed),
       seedEnded: seed !== null && seed.endedAt !== null,
-      drops: wants.drops ? await this.signalled.dropsOf(seen, outcomes) : null,
+      drops: readsDrops ? await this.signalled.dropsOf(seen, outcomes) : null,
+      finished: outcomes
+        .filter((each) => each.current === 'finished')
+        .map((each) => each.id),
     };
   }
 
