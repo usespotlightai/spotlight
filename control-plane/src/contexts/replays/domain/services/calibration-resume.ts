@@ -77,8 +77,10 @@ export type CalibrationResume =
 
 export interface ResumeTerms {
   readonly paused: PausedCalibration;
-  // The live config is the one it replays, scored as it was.
+  // The live config is the one it replays.
   readonly sameConfig: boolean;
+  // The live rubric version is the one its runs were judged by. It covers the team's judge, so under another judge, or none, it says nothing of the config.
+  readonly sameRubric: boolean;
   // The team's judge now, set or not; null when the team has none.
   readonly judge: string | null;
   // Whether that judge can judge now; judging held, the calibration waits.
@@ -173,6 +175,9 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
   }
   if (terms.judge !== null && terms.judge !== paused.judgedBy) {
     return { kind: 'judge-changed' };
+  }
+  if (terms.judge !== null && !terms.sameRubric) {
+    return { kind: 'stale' };
   }
   if (!terms.judging || terms.searching || !threshold) {
     return { kind: 'waits' };

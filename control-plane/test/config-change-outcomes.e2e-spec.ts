@@ -533,7 +533,9 @@ describe('the outcome of a station config change (e2e)', () => {
     });
     expect(comments[0]?.pullRequest.value).toBe(PULL_REQUEST);
     expect(comments[0]?.body).toContain('| Sent back or held | 0% | 100% |');
-    expect(await commentJobs()).toEqual([]);
+    await eventually(async () =>
+      (await commentJobs()).length === 0 ? true : null,
+    );
 
     const closed = await outcomesRead(searched);
 

@@ -103,6 +103,7 @@ const checkRuns: CheckRunsPort = {
     state: 'passing',
     checks: [],
   }),
+  branchHead: async () => null,
   failedInSuite: async (_workspaceId, _repository, suite) =>
     FAILED_IN[suite] ?? [],
   rerunFailedJobs: async (_workspaceId, _repository, run) => {

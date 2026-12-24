@@ -646,6 +646,35 @@ describe('GitHubCheckRuns', () => {
     });
   });
 
+  describe('naming the latest commit of a branch', () => {
+    it('reads it without the checks', async () => {
+      github();
+
+      expect(
+        await new GitHubCheckRuns(access).branchHead(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'release/2026',
+        ),
+      ).toBe('def456');
+      expect(requested).toEqual([
+        'https://api.github.com/repos/acme/api/branches/release/2026',
+      ]);
+    });
+
+    it('knows none of a branch the repository does not have', async () => {
+      github();
+
+      expect(
+        await new GitHubCheckRuns(access).branchHead(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'gone',
+        ),
+      ).toBeNull();
+    });
+  });
+
   describe('how a failed check began', () => {
     const begun = async (
       job: object,

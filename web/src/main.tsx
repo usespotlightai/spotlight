@@ -57,6 +57,8 @@ const queryClient = new QueryClient({
       gcTime: CACHE_MAX_AGE_MS,
       retry: retryQuery,
     },
+    // Without a network an action fails at once. A paused one would be sent much later, or lost with the tab.
+    mutations: { networkMode: 'always' },
   },
 });
 keepRecentJournals(queryClient);

@@ -51,10 +51,13 @@ import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
+import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.event';
+import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
+import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { HeldForAgentChatError } from '@work/domain/exceptions/held-for-agent-chat.error';
 import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
@@ -73,6 +76,7 @@ import { ReopenedByNobodyError } from '@work/domain/exceptions/reopened-by-nobod
 import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { StaleTaskRevisionError } from '@work/domain/exceptions/stale-task-revision.error';
 import { TaskBlockedError } from '@work/domain/exceptions/task-blocked.error';
+import { TaskChangedMeanwhileError } from '@work/domain/exceptions/task-changed-meanwhile.error';
 import { TaskNotReopenableError } from '@work/domain/exceptions/task-not-reopenable.error';
 import { TaskOnHoldError } from '@work/domain/exceptions/task-on-hold.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
@@ -318,10 +322,11 @@ export class Task extends EventRecorder {
     branch?: Branch | null;
     base?: RequestedBase | null;
     blockedBy?: readonly TaskId[];
+    id?: TaskId;
     now: Date;
     newId: () => string;
   }): Task {
-    const id = TaskId.of(input.newId());
+    const id = input.id ?? TaskId.of(input.newId());
     const blockers = Task.distinct(input.blockedBy ?? []);
     const station = Task.stationOn(
       input.line,
@@ -704,6 +709,28 @@ export class Task extends EventRecorder {
     }
 
     return task;
+  }
+
+  assertAssignedTo(person: UserId | null): void {
+    const same = person
+      ? this.assignee?.equals(person) === true
+      : this.assignee === null;
+
+    if (!same) {
+      throw new TaskChangedMeanwhileError();
+    }
+  }
+
+  assertBlockedBy(blockers: readonly TaskId[]): void {
+    const same =
+      blockers.length === this.blockedBy.length &&
+      blockers.every((each) =>
+        this.blockedBy.some((blocker) => blocker.equals(each)),
+      );
+
+    if (!same) {
+      throw new TaskChangedMeanwhileError();
+    }
   }
 
   assertRevision(revision: TaskRevision): Task {
@@ -1661,16 +1688,23 @@ export class Task extends EventRecorder {
     at: Date,
     heldMoveOn: HeldMoveOn,
     merged = false,
+    stateAt: Date = at,
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    const changed = owned?.closed(at, merged);
+    const changed = owned?.closed(at, merged, stateAt);
 
-    if (!changed || changed === owned) {
+    if (!owned || !changed || changed === owned) {
       return this;
     }
 
     const closed = this.withOwned(changed);
+
+    // A later close of one already closed only says when it last closed.
+    if (!owned.open && !merged) {
+      return closed;
+    }
+
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
     return closed.pullRequestsSettled
@@ -1737,12 +1771,17 @@ export class Task extends EventRecorder {
     });
   }
 
-  pullRequestReopened(url: PullRequestUrl): Task {
+  pullRequestReopened(url: PullRequestUrl, stateAt: Date | null): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
-    const changed = owned?.reopened();
+    const changed = owned?.reopened(stateAt);
 
-    if (!changed || changed === owned) {
+    if (!owned || !changed || changed === owned) {
       return this;
+    }
+
+    // The close it followed is still to come: the task keeps the time to know that close by.
+    if (!owned.settled) {
+      return this.withOwned(changed);
     }
 
     const reopened = this.withOwned(changed).with({
@@ -1812,6 +1851,31 @@ export class Task extends EventRecorder {
 
   get reviewedHead(): ReviewedHead | null {
     return this.reviewedPullRequest?.reviewedHead ?? null;
+  }
+
+  assertNothingNewSince(after: number, person: UserId): void {
+    const news = this.notes.some(
+      (note) =>
+        note.position.value > after &&
+        !(note.voice.author?.equals(person) ?? false),
+    );
+
+    if (news) {
+      throw new ConversationMovedOnError();
+    }
+  }
+
+  /** The sender of a late message did not see the run that it would stop. */
+  assertStopsNothing(holds: boolean): void {
+    if (holds && this.running) {
+      throw new ConversationMovedOnError();
+    }
+  }
+
+  assertStillAt(stationId: StationId): void {
+    if (!this.stationId.equals(stationId)) {
+      throw new ConversationMovedOnError();
+    }
   }
 
   sendDraft(generation: DraftGeneration | null): Task {
@@ -2383,15 +2447,33 @@ export class Task extends EventRecorder {
   notStartedOn(line: LineMap): Task {
     const harness = line.stationAt(this.stationId)?.harness;
 
-    return harness
-      ? this.with({ runNotStarted: RunNotStarted.at(this.stationId, harness) })
-      : this.withoutAgentOn(line);
+    if (!harness) {
+      return this.withoutAgentOn(line);
+    }
+
+    const waiting = this.with({
+      runNotStarted: RunNotStarted.at(this.stationId, harness),
+    });
+
+    waiting.record(
+      new TaskRunNotStarted(this.id, this.workspaceId, this.stationId),
+    );
+
+    return waiting;
   }
 
   withoutAgentOn(line: LineMap): Task {
-    return this.runNotStarted && !line.stationAt(this.stationId)?.harness
-      ? this.with({ runNotStarted: null })
-      : this;
+    if (!this.runNotStarted || line.stationAt(this.stationId)?.harness) {
+      return this;
+    }
+
+    const dropped = this.with({ runNotStarted: null });
+
+    dropped.record(
+      new TaskRunStartDropped(this.id, this.workspaceId, this.stationId),
+    );
+
+    return dropped;
   }
 
   get runNotStartedHere(): RunNotStarted | null {

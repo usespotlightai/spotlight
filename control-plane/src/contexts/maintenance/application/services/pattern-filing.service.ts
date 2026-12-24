@@ -706,7 +706,7 @@ export class PatternFiling {
       at: now,
       source: line.source,
       again,
-      searchedBefore: pattern.searchStation,
+      searchedBefore: pattern.keptSearchStation,
     };
   }
 
@@ -834,7 +834,7 @@ export class PatternFiling {
       for (const each of followersFiledWith(current, onLine, now)) {
         if (
           claim.linked.some((asked) => asked.id.equals(each.id)) &&
-          each.mainStation.equals(filed.searchedStation)
+          each.canJoinSearchOf(filed)
         ) {
           await this.patterns.save(each.searchJoined(filed, now));
         }

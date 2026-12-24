@@ -30,6 +30,7 @@ const listed = (found: readonly TaskMoveSummary[] | null, sees = true) =>
     {
       listForTask: vi.fn(),
       listForTeam: vi.fn(),
+      listForTeamTasks: vi.fn(),
       findForTeam: vi.fn(),
       notesFor: vi.fn(),
       taskNotesBetween: vi.fn(),

@@ -93,7 +93,7 @@ export const calibrationStopOf = (replay: {
     : null;
 };
 
-// How a calibration a person started ended: with a reading, or short of one and why.
+// How a calibration a person started ended: with a reading, or why not.
 export type CalibrationOutcome =
   | 'read'
   | 'ceiling'
@@ -112,11 +112,12 @@ export const calibrationOutcomeOf = (
   reading: EnoughReading | null,
   stoppedBecause: ReplayStopCause | null = null,
 ): CalibrationOutcome => {
-  if (reading !== null && reading.measuredAt >= endedAt) {
-    return 'read';
+  // What it judged may still count towards the reading of the judge before, so that reading does not say how it ended.
+  if (stoppedBecause === 'judge-changed') {
+    return 'judge-changed';
   }
 
-  return stoppedBecause === 'judge-changed'
-    ? 'judge-changed'
+  return reading !== null && reading.measuredAt >= endedAt
+    ? 'read'
     : (stop?.kind ?? 'unread');
 };

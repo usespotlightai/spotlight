@@ -67,6 +67,15 @@ const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
 };
 
+const isOver = (progress: SearchProgress): boolean =>
+  progress.state === 'ended' ||
+  (progress.state === 'proposed' && progress.pullRequest.state === 'closed');
+
+const proposedFixOf = (progress: SearchProgress, pattern: Pattern): boolean =>
+  progress.state === 'proposed' &&
+  progress.pullRequest.state === 'merged' &&
+  pattern.searchFix?.pullRequest.equals(progress.pullRequest.url) === true;
+
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
 
@@ -514,12 +523,17 @@ export class FollowThrough implements PendingJobsPort {
 
     switch (progress.state) {
       case 'waiting':
-        return pattern.searchResumed(this.clock.now());
+        return pattern.searchResumed(this.clock.now(), null);
       case 'proposed':
         return progress.pullRequest.state === 'closed'
           ? pattern
           : this.pullRequestFollowed(
-              pattern.searchResumed(this.clock.now()),
+              pattern.searchResumed(
+                this.clock.now(),
+                progress.pullRequest.state === 'merged'
+                  ? progress.pullRequest.mergedAt
+                  : null,
+              ),
               progress.pullRequest,
             );
       // Only the search whose end the pattern keeps: an end of its own, such as a station move, gives none.
@@ -535,7 +549,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: when their station does not know the search, its other ones are asked, and the one that does is kept.
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all of them are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search has not ended goes first.
   private async progressOf(
     pattern: Pattern,
   ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
@@ -547,15 +561,27 @@ export class FollowThrough implements PendingJobsPort {
       });
 
     if (pattern.missesSearchStation) {
+      const known: { station: StationId; progress: SearchProgress }[] = [];
+
       for (const station of pattern.stations) {
         const progress = await askedAt(station);
 
         if (progress.state !== 'gone') {
-          return { pattern: pattern.searchFoundAt(station), progress };
+          known.push({ station, progress });
         }
       }
 
-      return { pattern, progress: { state: 'gone' } };
+      const found =
+        pattern.searchFix === null
+          ? (known.find(({ progress }) => !isOver(progress)) ?? firstOf(known))
+          : known.find(({ progress }) => proposedFixOf(progress, pattern));
+
+      return found
+        ? {
+            pattern: pattern.searchFoundAt(found.station),
+            progress: found.progress,
+          }
+        : { pattern, progress: { state: 'gone' } };
     }
 
     return { pattern, progress: await askedAt(pattern.searchedStation) };
@@ -618,8 +644,8 @@ export class FollowThrough implements PendingJobsPort {
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
-    // While a search is asked for, the station is that one's; its filing drops this change, and its refusal gives the station back.
-    if (!mergedAt || pattern.filingBlock(now) === 'search-asked') {
+    // While a search is asked for, also by an ask that was cut off, the station is that one's; its filing drops this change, and its refusal gives the station back.
+    if (!mergedAt || pattern.searchClaimedAt !== null) {
       return pattern;
     }
 

@@ -248,7 +248,7 @@ describe('toPattern', () => {
     const old = toPattern(aRow(search), [MEMBER]);
 
     expect(kept.searchedStation.value).toBe('station_other');
-    expect(old.searchStation).toBeNull();
+    expect(old.keptSearchStation).toBeNull();
     expect(old.searchedStation).toEqual(old.mainStation);
   });
 

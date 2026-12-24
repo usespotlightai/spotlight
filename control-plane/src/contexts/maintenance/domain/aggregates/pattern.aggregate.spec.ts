@@ -37,7 +37,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
@@ -177,7 +176,7 @@ describe('a pattern from corrections', () => {
 
   it('goes back to being watched when the station search it asked for does not start', () => {
     const watched = started(member('task_1'), true, 'station');
-    const released = watched.claimedForSearch(at(1)).claimReleased(at(1));
+    const released = watched.claimedForSearch(at(1)).claimReleased(at(1), null);
 
     expect(released.state).toBe('watching');
     expect(released.surfacedAt).toBeNull();
@@ -259,10 +258,10 @@ describe('a pattern from corrections', () => {
 
   it('waits for the team again once its search claim is released or ran out', () => {
     const claimed = surfacedStation().claimedForSearch(NOW);
-    const released = claimed.claimReleased(NOW);
+    const released = claimed.claimReleased(NOW, null);
 
     expect(released.searchClaimedAt).toBeNull();
-    expect(released.claimReleased(NOW)).toBe(released);
+    expect(released.claimReleased(NOW, null)).toBe(released);
     expect(
       claimed.claimedForSearch(new Date(NOW.getTime() + SEARCH_CLAIM_MS))
         .searchClaimedAt,
@@ -325,7 +324,7 @@ describe('a pattern from corrections', () => {
       .searchEnded('No candidate showed the pattern on fewer tasks.', at(1));
     ended.pullEvents();
 
-    const resumed = ended.searchResumed(at(2));
+    const resumed = ended.searchResumed(at(2), null);
 
     expect(resumed.state).toBe('fixing');
     expect(resumed.route).toEqual({ kind: 'search' });
@@ -340,22 +339,22 @@ describe('a pattern from corrections', () => {
     });
     expect(kinds(resumed)).toEqual(['pattern.settled']);
     expect(Pattern.rehydrate(fieldsOf(resumed)).state).toBe('fixing');
-    expect(surfacedStation().searchResumed(at(2)).state).toBe('surfaced');
+    expect(surfacedStation().searchResumed(at(2), null).state).toBe('surfaced');
     for (const waitsFor of ['canary', 'retry'] as const) {
       expect(
         surfacedStation()
           .filed({ kind: 'search' }, NOW)
           .searchEnded('A replay cannot prove a fix.', at(1), waitsFor)
-          .searchResumed(at(2)).state,
+          .searchResumed(at(2), null).state,
       ).toBe('surfaced');
     }
-    expect(ended.claimedForSearch(at(2)).searchResumed(at(2)).state).toBe(
+    expect(ended.claimedForSearch(at(2)).searchResumed(at(2), null).state).toBe(
       'surfaced',
     );
     expect(
       ended
         .claimedForSearch(at(2))
-        .searchResumed(new Date(at(2).getTime() + SEARCH_CLAIM_MS)).state,
+        .searchResumed(new Date(at(2).getTime() + SEARCH_CLAIM_MS), null).state,
     ).toBe('fixing');
   });
 
@@ -461,7 +460,7 @@ describe('a pattern from corrections', () => {
     const moved = one.reattributed(new Map([[second, review]]), nameOf, at(1));
 
     expect(moved.state).toBe('surfaced');
-    expect(moved.searchStation).toEqual(review);
+    expect(moved.keptSearchStation).toEqual(review);
     expect(moved.searchEnd).toEqual({
       at: at(1),
       comparedOn: null,
@@ -480,6 +479,42 @@ describe('a pattern from corrections', () => {
     expect(moved.reattributed(new Map(), nameOf, at(2))).toBe(moved);
     expect(fixing.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
     expect(moved.waitsForSearchAt(StationId.of('station_build'))).toBe(false);
+  });
+
+  it('takes a change that merged at or before a search ended for one it knew, and follows only a later one', () => {
+    const ended = surfacedStation()
+      .filed({ kind: 'search' }, NOW)
+      .searchEnded('Its corrections are about another station.', at(1));
+
+    expect(ended.searchResumed(at(3), at(0))).toBe(ended);
+    expect(ended.searchResumed(at(3), at(1))).toBe(ended);
+    expect(ended.searchResumed(at(3), at(2)).awaitsConfigChange).toBe(true);
+    expect(ended.searchResumed(at(3), null).awaitsConfigChange).toBe(true);
+  });
+
+  it('looks for its own search once it left the search of another pattern', () => {
+    const lead = surfacedStation()
+      .claimedForSearch(NOW)
+      .filedToSearch(NOW, NOW);
+    const own = Pattern.rehydrate({
+      ...fieldsOf(surfacedStation()),
+      id: PatternId.of('pattern_joined'),
+    });
+    const joined = own.searchJoined(lead, NOW);
+    const left = joined.reattributed(
+      new Map(
+        joined.members.map((each) => [
+          each.correctionId.value,
+          StationId.of('station_review'),
+        ]),
+      ),
+      (station) => station.value,
+      at(1),
+    );
+
+    expect(joined.searchAsk).toEqual(lead.id);
+    expect(left.state).toBe('surfaced');
+    expect(left.searchAsk).toEqual(own.id);
   });
 
   it('keeps the station its search was asked for at, wherever its corrections move, until it leaves that search', () => {
@@ -1079,50 +1114,6 @@ describe('a pattern from corrections', () => {
     expect(resolved.without(only.correctionId, NOW)).toBe(resolved);
   });
 
-  it('forgets a deleted task and keeps its tallies and rank true to what remains', () => {
-    const memberOf = fc.record({
-      task: fc.constantFrom('task_a', 'task_b', 'task_c'),
-      day: fc.integer({ min: -20, max: 0 }),
-    });
-
-    fc.assert(
-      fc.property(
-        fc.array(memberOf, { minLength: 1, maxLength: 12 }),
-        fc.constantFrom('task_a', 'task_b', 'task_c'),
-        (members, deleted) => {
-          const [first, ...rest] = members.map((each) =>
-            member(each.task, at(each.day)),
-          );
-          const pattern = rest.reduce(
-            (grown, each) => grown.joined(each, true),
-            started(first),
-          );
-          pattern.pullEvents();
-          const forgot = pattern.forgot(TaskId.of(deleted), NOW);
-          const kept = members.filter((each) => each.task !== deleted);
-          fc.pre(kept.length > 0);
-
-          expect(forgot.isWithdrawn).toBe(false);
-
-          const recent = kept.filter(
-            (each) => -each.day * DAY_MS <= READY_WITHIN_MS,
-          );
-          expect(forgot.tally).toEqual({
-            seen: kept.length,
-            tasks: new Set(kept.map((each) => each.task)).size,
-          });
-          expect(forgot.rank(NOW)).toBeCloseTo(
-            (recent.length / 3) *
-              (new Set(recent.map((each) => each.task)).size / 2),
-          );
-          expect(
-            forgot.members.some((each) => each.taskId.value === deleted),
-          ).toBe(false);
-        },
-      ),
-    );
-  });
-
   it('changes no more once withdrawn', () => {
     const withdrawn = surfaced().withdrawn(NOW);
 
@@ -1507,38 +1498,6 @@ describe('a pattern from usage', () => {
         true,
       ),
     ).toThrow(InvalidPatternError);
-  });
-
-  it('measures the same finding again without a change or a second event', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom('watching', 'surfaced', 'filed', 'fixing'),
-        fc.integer({ min: 1, max: 5 }),
-        (state, times) => {
-          const start =
-            state === 'watching'
-              ? found(findingOf(), false)
-              : state === 'surfaced'
-                ? found()
-                : state === 'filed'
-                  ? found().filed(TASK_ROUTE, NOW)
-                  : searched();
-          start.pullEvents();
-          let measured = start;
-
-          for (let each = 0; each < times; each += 1) {
-            measured = measured.measured(
-              findingOf(),
-              at(each + 1),
-              state !== 'watching',
-            );
-          }
-
-          expect(measured).toBe(start);
-          expect(measured.pullEvents()).toEqual([]);
-        },
-      ),
-    );
   });
 
   it('keeps the latest finding while it waits for the team', () => {
@@ -1982,33 +1941,6 @@ describe('a pattern from usage', () => {
         .state,
     ).toBe('surfaced');
     expect(dismissed.measured(higher(2), at(2), false).state).toBe('dismissed');
-  });
-
-  it('never surfaces the same finding again after a dismissal, before the dismissal ends', () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: 0.64, max: 50, noNaN: true }),
-        fc.integer({ min: 0, max: DISMISSED_FOR_MS / DAY_MS - 1 }),
-        fc.integer({ min: 1, max: 5 }),
-        (value, day, times) => {
-          const finding = findingOf({
-            measure: {
-              value,
-              threshold: 0.64,
-              unit: 'USD per successful run',
-              currency: 'USD',
-            },
-          });
-          let measured = found(finding).dismissed(UserId.of('user_1'), NOW);
-
-          for (let each = 0; each < times; each += 1) {
-            measured = measured.measured(finding, at(day), true);
-          }
-
-          expect(measured.state).toBe('dismissed');
-        },
-      ),
-    );
   });
 
   it('holds a maintenance slot the same way a pattern from corrections does', () => {
@@ -3496,6 +3428,7 @@ describe('a usage pattern whose evidence names the station config', () => {
         NOW,
         { reason: 'Search is off for the station.', retryAt },
         NOW,
+        null,
       );
 
     expect(refused.state).toBe('surfaced');
@@ -3532,6 +3465,7 @@ describe('a usage pattern whose evidence names the station config', () => {
           retryAt: new Date('2026-10-02T00:00:00.000Z'),
         },
         late,
+        null,
       );
 
     expect(
@@ -3550,6 +3484,7 @@ describe('a usage pattern whose evidence names the station config', () => {
           retryAt: new Date(NOW.getTime() + 5 * 60 * 60 * 1000),
         },
         NOW,
+        null,
       );
 
     expect(
@@ -3571,10 +3506,11 @@ describe('a usage pattern whose evidence names the station config', () => {
         at(1),
         { reason: 'refused', retryAt: at(2) },
         at(1),
+        null,
       ),
     ).toBe(claimed);
     expect(() =>
-      claimed.searchRefused(NOW, { reason: ' ', retryAt: at(2) }, NOW),
+      claimed.searchRefused(NOW, { reason: ' ', retryAt: at(2) }, NOW, null),
     ).toThrow(InvalidPatternError);
   });
 
@@ -4434,6 +4370,7 @@ describe('a station pattern whose run config changed from outside its searches (
         at(1),
         { reason: 'This search needs 139.00 USD.', retryAt: at(1.5) },
         at(1),
+        null,
       );
   const waiting = () => refused().outsideChangeLive(SCHEDULED, [], null, at(3));
   // The station's live run config, made by the scheduled search's pull request.

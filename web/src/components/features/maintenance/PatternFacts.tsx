@@ -14,6 +14,7 @@ import {
   type Pattern,
   searchProposalOf,
   seenOf,
+  isSearched,
   stateOf,
   waitsForTeam,
 } from '@/lib/maintenance';
@@ -71,10 +72,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
   const historyCheck = historyCheckOf(pattern);
   const changeVerdict = changeVerdictOf(pattern);
   const proofs = fixProofsOf(pattern);
-  const searched =
-    pattern.state === 'fixing' &&
-    pattern.route?.kind === 'search' &&
-    pattern.outsideChange === null;
+  const searched = isSearched(pattern);
 
   return (
     <dl data-slot="pattern-facts">

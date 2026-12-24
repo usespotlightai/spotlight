@@ -111,6 +111,7 @@ type Step =
   | AskedStep
   | 'most mistakes move'
   | 'its corrections turn out to be about the other station'
+  | 'its fix does not hold'
   | 'heard';
 
 const isSearch = (step: Step): step is SearchStep => step in SEARCH;
@@ -159,10 +160,14 @@ const grown = (
           return from.includes(status) ? next(step, SEARCH[step].to) : [];
         }),
         ...(before === 'heard' ||
+        before === 'its fix does not hold' ||
         before === 'its corrections turn out to be about the other station'
           ? ASKED_STEPS.flatMap((step) =>
               next(step, ASKED[step].taken ? 'searching' : status),
             )
+          : []),
+        ...(before === 'heard' && status === 'merged'
+          ? next('its fix does not hold')
           : []),
         ...(before === 'heard' ? [] : next('heard')),
         ...(before === 'most mistakes move' ? [] : next('most mistakes move')),
@@ -296,22 +301,24 @@ oracleProperty({
   id: 'maintenance-searched-station',
   law: {
     statement:
-      'A pattern asks its search at the station that made most of its mistakes then, and follows it there until that search’s own end, wherever most of its corrections move meanwhile. It is being fixed once the search’s change merged: the config is then checked, and the verdict counts runs, at that station. It is back with the team once the search ended without a change, or its change was closed or reverted, and with the search again when that one looks again, also after a station refused another search for it. Only when corrections made before turn out to be about the other station, and that moves most of them away from its search, does it leave a search whose change has not merged yet: it then follows no search but one it asked for earlier at that other station.',
+      'A pattern asks its search at the station that made most of its mistakes then, and follows it there until that search’s own end, wherever most of its corrections move meanwhile. It is being fixed once the search’s change merged: the config is then checked, and the verdict counts runs, at that station. It is back with the team once the search ended without a change, or its change was closed or reverted, and with the search again when that one looks again, also after a station refused another search for it. Only when corrections made before turn out to be about the other station, and that moves most of them away from its search, does it leave a search whose change has not merged yet: it then follows no search but one it asked for earlier at that other station, and not for a change that merged there before it left. A pattern whose fix did not hold is back with the team, and is not fixed by that change again.',
     authority:
-      "pattern.aggregate.spec.ts: 'moves its corrections to the station that made the mistake, and leaves a search at the station they no longer point to (R8-22)' and 'keeps the station its search was asked for at, wherever its corrections move, until it leaves that search'. follow-through.service.spec.ts: 'follows it again there when it looks again'. Pattern.claimReleased: 'the station of its search before this claim, which its end and its change still belong to'.",
+      "pattern.aggregate.spec.ts: 'moves its corrections to the station that made the mistake, and leaves a search at the station they no longer point to (R8-22)', 'takes a change that merged at or before a search ended for one it knew, and follows only a later one' and 'keeps the station its search was asked for at, wherever its corrections move, until it leaves that search'. follow-through.service.spec.ts: 'follows it again there when it looks again'. Pattern.claimReleased: 'the station of its search before this claim, which its end and its change still belong to'.",
     limits:
-      'One pattern of corrections, which asks for its own searches when a person files it: one that goes with another’s search, or is left out of it as its corrections moved, is in the unit tests of filing. The verdict is looked at only once, four weeks after the merge, with no config known; which verdict it is does not matter here. A search asked for again at a station replaces the one before there. A pattern from before Spotlight kept the station is in unit tests: when its corrections’ station does not know the search, Spotlight asks its other ones. It does not for an ended search that does not say what it compared on, as the pattern may have left that one, so such a search that looks again at another station stays unfollowed. A filing cut off by a crash is not here: until the pattern is filed again it has the station of that filing.',
+      'One pattern of corrections, which asks for its own searches when a person files it: one that goes with another’s search, or is left out of it as its corrections moved, is in the unit tests of filing. The verdict is looked at only once, four weeks after the merge, with no config known; which verdict it is does not matter here. A search asked for again at a station replaces the one before there, and only the last one asked for of all goes on, so none of a station the pattern left does; one left is not withdrawn here. A change that merged at the other station before the pattern left its search, but that Spotlight had not heard of, is passed over too. How a fix does not hold is a verdict given to the pattern. A pattern from before Spotlight kept the station is in unit tests: when its corrections’ station does not know the search, Spotlight asks its other ones. When such a pattern is back with the team while its change still awaits its verdict, the runs are counted at the station that makes most of its mistakes now. It does not for an ended search that does not say what it compared on, as the pattern may have left that one, so such a search that looks again at another station stays unfollowed. A filing cut off by a crash is not here: until the pattern is filed again it has the station of that filing, and its change waits for a verdict; when that next filing is refused, the station of the earlier search stays lost.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.searchFollowed',
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.searchLookedAgain',
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.pullRequestFollowed',
+    'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.changeJudged',
     'src/contexts/maintenance/application/services/pattern-filing.service.ts#PatternFiling.filedToSearch',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.claimedForSearch',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.claimReleased',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.filedToSearch',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.searchResumed',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.reattributed',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixedStation',
   ],
   histories: HISTORIES,
   label: (steps) => steps.join('; '),
@@ -322,11 +329,21 @@ oracleProperty({
     let state = 'with the team';
     // The station of the search it follows, also once that ended.
     let follows: Station | null = null;
+    // When it left a search, until it goes to one again, and when the last change merged at each station.
+    let leftOn: number | null = null;
+    const mergedOn: Partial<Record<Station, number>> = {};
     const askedAt: Station[] = [];
 
     const heard = () => {
       const status = follows && searches.at[follows];
+      const change =
+        follows && (status === 'merged' || status === 'reverted')
+          ? (mergedOn[follows] ?? null)
+          : null;
 
+      if (leftOn !== null && change !== null && change <= leftOn) {
+        return;
+      }
       if (status === 'reverted') {
         state = 'with the team';
         follows = null;
@@ -339,9 +356,13 @@ oracleProperty({
       }
     };
 
-    for (const step of steps) {
+    for (const [on, step] of steps.entries()) {
       if (isSearch(step)) {
         searches = stepsOn(searches, step);
+
+        if (step === 'its change merges' && searches.last) {
+          mergedOn[searches.last] = on;
+        }
       } else if (isAsked(step)) {
         if (state === 'with the team') {
           const station: Station = main;
@@ -353,18 +374,25 @@ oracleProperty({
             searches = takenAt(searches, station);
             state = 'searched';
             follows = station;
+            leftOn = null;
           }
         }
       } else if (step === 'most mistakes move') {
         main = other(main);
       } else if (step === 'heard') {
         heard();
-      } else {
+      } else if (step === 'its fix does not hold') {
+        if (state === 'being fixed') {
+          state = 'with the team';
+          follows = null;
+        }
+      } else if (state !== 'being fixed') {
         main = other(main);
 
         if (state === 'searched' && main !== follows) {
           state = 'with the team';
           follows = main;
+          leftOn = on;
         }
       }
     }
@@ -517,6 +545,15 @@ oracleProperty({
         pattern = moved(pattern, `at_${now.getTime()}`, now);
       } else if (step === 'heard') {
         await following.processDue();
+      } else if (step === 'its fix does not hold') {
+        pattern = pattern.changeJudged({
+          kind: 'no-effect',
+          confidence: 'medium',
+          before: null,
+          after: null,
+          pValue: null,
+          at: now,
+        });
       } else {
         pattern = reattributed(pattern, now);
       }

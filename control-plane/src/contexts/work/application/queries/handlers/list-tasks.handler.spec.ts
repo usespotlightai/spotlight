@@ -106,6 +106,7 @@ const asDto = ({
 
 const reader = (result: TaskSummary[]): TaskReaderPort => ({
   listForTeam: vi.fn().mockResolvedValue({ items: result, next: null }),
+  onBoard: vi.fn(),
   findInTeam: vi.fn(),
 });
 

@@ -328,6 +328,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.followed',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.missedEndOf',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.merged',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.reopenedWhenCorrected',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixReverted',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedUnmerged',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.closedTaskLeft',

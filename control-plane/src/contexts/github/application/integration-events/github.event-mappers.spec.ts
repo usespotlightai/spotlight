@@ -78,6 +78,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           707,
           { commit: 'c'.repeat(40) },
           new Date('2026-09-21T09:30:00Z'),
+          new Date('2026-09-21T09:30:00.001Z'),
         ),
       ),
     ).toEqual([
@@ -90,6 +91,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         merged: true,
         mergeCommit: 'c'.repeat(40),
         closedAt: '2026-09-21T09:30:00.000Z',
+        stateAt: '2026-09-21T09:30:00.001Z',
       },
     ]);
   });
@@ -104,6 +106,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           707,
           null,
           new Date('2026-09-21T09:30:00Z'),
+          new Date('2026-09-21T09:30:00.001Z'),
           true,
         ),
       ),
@@ -117,6 +120,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         merged: false,
         mergeCommit: null,
         closedAt: '2026-09-21T09:30:00.000Z',
+        stateAt: '2026-09-21T09:30:00.001Z',
         reconciled: true,
       },
     ]);
@@ -131,6 +135,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           ACME_API,
           707,
           new Date('2026-09-22T09:30:00Z'),
+          new Date('2026-09-22T09:30:00.001Z'),
         ),
       ),
     ).toEqual([
@@ -141,6 +146,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
         repository: 'acme/api',
         gitHubId: 707,
         reopenedAt: '2026-09-22T09:30:00.000Z',
+        stateAt: '2026-09-22T09:30:00.001Z',
       },
     ]);
   });
@@ -155,6 +161,7 @@ describe('GITHUB_EVENT_MAPPERS', () => {
           null,
           null,
           null,
+          new Date('2026-09-22T09:30:00Z'),
         ),
       ),
     ).toMatchObject([{ merged: false, mergeCommit: null, closedAt: null }]);

@@ -1789,6 +1789,7 @@ describe('following maintenance through', () => {
         (station: StationId, progress: SearchProgress) =>
         (asked: StationId): SearchProgress =>
           asked.equals(station) ? progress : { state: 'gone' };
+      const OLD_CONFIG = { agentFingerprint: 'config_old', config: null };
       const waiting: SearchProgress = {
         state: 'waiting',
         reason: 'Waiting for new tasks',
@@ -1812,7 +1813,7 @@ describe('following maintenance through', () => {
 
           expect(fixed.fixingSince).toEqual(MERGED_AT);
           expect(fixed.mainStation).toEqual(REVIEW);
-          expect(fixed.searchStation).toEqual(BUILD);
+          expect(fixed.keptSearchStation).toEqual(BUILD);
 
           const judged = following({
             patterns: [fixed],
@@ -1837,6 +1838,95 @@ describe('following maintenance through', () => {
         await service.processDue();
 
         expect(itemAt(saved, 0)?.state).toBe('fixing');
+      });
+
+      it('stays back with the team when all that search has is a change that merged before the pattern left it', async () => {
+        const left = kept().searchEnded('It is about another station', LATER);
+        const { service, saved } = following({
+          patterns: [left],
+          progress: knownAt(BUILD, merged()),
+          now: LATER,
+        });
+
+        await service.processDue();
+
+        expect(saved).toEqual([]);
+      });
+
+      it.each([
+        [
+          'whose search has not ended',
+          (pattern: Pattern) => pattern,
+          {
+            state: 'ended',
+            reason: 'No change was better',
+            waitsFor: 'team',
+            comparedOn: null,
+            handOver: null,
+          },
+          { state: 'searching' },
+        ],
+        [
+          'whose search proposed the change that merged',
+          (pattern: Pattern) =>
+            searchedBeforeStationsWereKept(
+              pattern.configChangeMerged({
+                pullRequest: URL,
+                files: null,
+                mergedAt: MERGED_AT,
+                basedOn: null,
+                fingerprint: null,
+                liveSince: null,
+              }),
+            ),
+          { state: 'waiting', reason: 'Waiting for new tasks' },
+          merged(),
+        ],
+      ] as const)(
+        'is found, when two stations know one, at the one %s',
+        async (_which, made, atReview, atBuild) => {
+          const { service, saved } = following({
+            patterns: [made(old())],
+            progress: (station) => (station.equals(BUILD) ? atBuild : atReview),
+            now: MERGED_AT,
+          });
+
+          await service.searchSettled(WorkspaceId.of('ws_1'));
+
+          expect(itemAt(saved, 0)?.keptSearchStation).toEqual(BUILD);
+        },
+      );
+
+      it('waits with the verdict on its change while another search is asked for, also when that ask was cut off', async () => {
+        const unappliedAt = new Date(MERGED_AT.getTime() + 4 * DAY_MS);
+        const asked = kept()
+          .configChangeMerged({
+            pullRequest: URL,
+            files: null,
+            mergedAt: MERGED_AT,
+            basedOn: null,
+            fingerprint: null,
+            liveSince: null,
+          })
+          .stationConfigRead(
+            {
+              before: OLD_CONFIG,
+              since: [{ ...OLD_CONFIG, beganAt: unappliedAt }],
+            },
+            unappliedAt,
+          )
+          .claimedForSearch(new Date(MERGED_AT.getTime() + 5 * DAY_MS));
+        const { service, saved, counted } = following({
+          patterns: [asked],
+          progress: knownAt(BUILD, merged()),
+          now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
+          runs: [100, 100],
+        });
+
+        await service.processDue();
+
+        expect(counted).toEqual([]);
+        expect(saved).toEqual([]);
       });
 
       it('stays as it is when no station of the pattern knows it', async () => {
