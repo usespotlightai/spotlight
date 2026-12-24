@@ -460,6 +460,7 @@ oracleProperty({
     'src/contexts/runners/domain/services/host-outages.ts#HostOutages.ofSources',
     'src/contexts/runners/domain/services/host-outages.ts#HostOutages.unraised',
     'src/contexts/runners/domain/services/host-outages.ts#HostOutages.tellsAPerson',
+    'src/contexts/runners/domain/aggregates/runner-host.aggregate.ts#RunnerHost.reportThrough',
   ],
   histories: HISTORIES,
   label: (history) => history.join('; '),
