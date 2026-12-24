@@ -116,11 +116,11 @@ oracleProperty({
   id: 'search-cost-ladder',
   law: {
     statement:
-      'A cost search replays the cheaper models one at a time, cheapest first. A model passes when its replay finished, cut the cost pattern and broke no more tasks than the station allows. The first that passes ends it: the dearer ones are never replayed. One that does not pass gives the next its turn. This holds whether its agent proposed them all at once or one by one, whether the word of an end came as its event, in a later look at the search, or both ways, and whenever the team’s judge was away or set again. While the runs cannot be read for the pattern, no model is called passed or failed.',
+      'A cost search replays the cheaper models one at a time, cheapest first. A model passes when its replay finished, cut the cost pattern and broke no more tasks than the station allows. The first that passes ends it: the dearer ones are never replayed. One that does not pass gives the next its turn. This holds whether its agent proposed them all at once or one by one, whether the word of an end came as its event, in a later look at the search, or both ways, and whenever the team’s judge was away or set again. While the runs cannot be read for the pattern, no model whose replay finished is called passed or failed.',
     authority:
       "search.aggregate.ts, at acceptProposal: 'A cost ladder replays one rung at a time: a rung waits for the one before it, and goes untried once one passed (R11-P2-75).' At improvedBy: 'on a cost ladder, a rung passes only when it cut the pattern within the regression limit'. search.cost-ladder.spec.ts: 'replays one rung at a time, cheapest first' and 'stops early: once a rung passes, the dearer rungs go untried at no cost'. record-search-progress.pattern.spec.ts: 'lets the event come again, rather than call the candidate no help, when its runs could not be scored'.",
     limits:
-      'Three models, on a station that allows no broken task. The judge that is set again is the same one. The ways to hear of an end are tried with a judge that stays and all models proposed at once; a judge away or set again, and models proposed one by one, with one of these ways.',
+      'Three models, on a station that allows no broken task. The only replay that does not finish is one stopped before any run. The judge that is set again is the same one. The ways to hear of an end are tried with a judge that stays and all models proposed at once; a judge away or set again, and models proposed one by one, with one of these ways.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.acceptProposal',

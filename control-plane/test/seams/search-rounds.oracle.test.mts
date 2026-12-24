@@ -358,7 +358,7 @@ oracleProperty({
     statement:
       'A search goes on round by round while it has rounds left. A round came to nothing when none of its candidates improved. After two such rounds in a row the search looks into why, as a round of its own, when that leaves one more; else it ends as stalled. It goes on after that look only when it found a cause that the config can fix, and it must stall afresh before it looks again. A candidate that a person added meanwhile is replayed in the next round, before any of that. Once its rounds are spent it ends for that, whatever they came to, and it then takes no candidate more.',
     authority:
-      "search.aggregate.spec.ts: 'looks into why it stalled, as an iteration of its own, once two in a row came to nothing and a reflection and one more iteration are left', 'ends stalled without looking into why when only one iteration is left after two came to nothing', 'ends having spent its iterations, without looking into why, when none is left after two came to nothing', 'keeps going after one iteration that came to nothing, when the next finds something' and 'ends stalled without running when the best config so far fails none of the searched tasks'.",
+      "search.aggregate.spec.ts: 'looks into why it stalled, as an iteration of its own, once two in a row came to nothing and a reflection and one more iteration are left', 'replays a waiting requested candidate before it ends stalled', 'ends stalled without looking into why when only one iteration is left after two came to nothing', 'ends having spent its iterations, without looking into why, when none is left after two came to nothing', 'keeps going after one iteration that came to nothing, when the next finds something' and 'ends stalled without running when the best config so far fails none of the searched tasks'.",
     limits:
       'Up to six rounds and five results of one candidate each, whose replays all finish, with money to spare. No candidate is added while the search looks into why it stalled.',
   },
@@ -378,13 +378,23 @@ oracleProperty({
     `${budget} round(s): ${cameTo.join('; ') || 'none yet'}; a look finds ${look}`,
   model: ({ budget, cameTo, look }) => {
     const kinds: RoundKind[] = ['propose'];
+    // Of the candidates a person added, in order: whether the search took it. Once it ended, one more is tried.
+    const taken: boolean[] = [];
+    const over = (because: string) => ({
+      kinds,
+      because,
+      taken: [...taken, false],
+    });
     let nothing = 0;
 
     for (const each of cameTo) {
       nothing = each === 'something better' ? 0 : nothing + 1;
 
+      if (each === 'nothing, and a person adds a candidate meanwhile') {
+        taken.push(kinds.length < budget);
+      }
       if (kinds.length === budget) {
-        return { kinds, because: 'iterations-spent' };
+        return over('iterations-spent');
       }
       if (each === 'nothing, and a person adds a candidate meanwhile') {
         kinds.push('request');
@@ -392,22 +402,40 @@ oracleProperty({
       }
       if (nothing >= 2) {
         if (budget - kinds.length < 2) {
-          return { kinds, because: 'stalled' };
+          return over('stalled');
         }
         kinds.push('reflect');
         if (look !== 'a cause the config can fix') {
-          return { kinds, because: 'stalled' };
+          return over('stalled');
         }
         nothing = 0;
       }
       kinds.push('propose');
     }
 
-    return { kinds, because: null };
+    return { kinds, because: null, taken };
   },
   driver: noting(({ budget, cameTo, look }: Rounds, observe) => {
     const runIds = agentRuns();
+    const taken: boolean[] = [];
     let search = searchOf(budget, runIds);
+    const adds = (name: string): void => {
+      try {
+        search = search.request(
+          SearchRequest.of({
+            candidateId: candidateNamed(name),
+            name: CandidateName.searched(name),
+            requestedBy: UserId.of('user_1'),
+          }),
+        );
+        taken.push(true);
+      } catch (error) {
+        if (!(error instanceof SearchTakesNoRequestsError)) {
+          throw error;
+        }
+        taken.push(false);
+      }
+    };
 
     for (const [at, each] of cameTo.entries()) {
       if (search.current !== 'searching') {
@@ -427,19 +455,7 @@ oracleProperty({
         );
       }
       if (each === 'nothing, and a person adds a candidate meanwhile') {
-        try {
-          search = search.request(
-            SearchRequest.of({
-              candidateId: candidateNamed(`added-${at}`),
-              name: CandidateName.searched(`added-${at}`),
-              requestedBy: UserId.of('user_1'),
-            }),
-          );
-        } catch (error) {
-          if (!(error instanceof SearchTakesNoRequestsError)) {
-            throw error;
-          }
-        }
+        adds(`added-${at}`);
       }
       if (run) {
         search = search
@@ -464,9 +480,14 @@ oracleProperty({
       }
     }
 
+    if (search.current !== 'searching') {
+      adds('added-late');
+    }
+
     observe('rounds', {
       kinds: search.iterations.map((each) => each.kind),
       because: search.stopReason,
+      taken,
     });
   }),
   check: (_history, observations, expected): Verdict =>
@@ -489,7 +510,7 @@ oracleProperty({
       name: 'it never searched',
       law: 'it goes on while a round may still find something',
       history: { enumerated: 0 },
-      corrupt: saying('rounds', { kinds: [], because: null }),
+      corrupt: saying('rounds', { kinds: [], because: null, taken: [] }),
     },
   ],
 });

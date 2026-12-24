@@ -1,5 +1,5 @@
-import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 // Searches for a better config of a station, for the oracles: started on the live config, with their replays in memory.
+import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import {
   calibrationsFor,
   CLOCK,

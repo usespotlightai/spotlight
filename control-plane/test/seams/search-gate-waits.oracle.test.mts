@@ -1,13 +1,13 @@
+// A search that found a fix waits for new tasks of the pattern to prove it on: until when, and on which it then replays.
+//
+//   two tasks come, the live config shows the pattern on every run of them  // → those two are enough
+//   its wait runs out while the runs of the first two are yet to be read    // → it reads them before it gives up
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type {
   PickableRun,
   TrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
-// A search that found a fix waits for new tasks of the pattern to prove it on: until when, and on which it then replays.
-//
-//   two tasks come, the live config shows the pattern on every run of them  // → those two are enough
-//   its wait runs out while the runs of the first two are yet to be read    // → it reads them before it gives up
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
