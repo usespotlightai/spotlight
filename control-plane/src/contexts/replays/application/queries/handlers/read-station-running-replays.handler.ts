@@ -83,7 +83,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly sets: ReplaySetRepository,
     private readonly prices: Pick<
       ReplayCalibrations,
-      'priceOf' | 'statusUnderConfigOf'
+      'priceOf' | 'configStatusOf'
     >,
     private readonly replays: ReplayRepository,
     private readonly searchJudging: SearchJudgeSpendRepository,
@@ -237,7 +237,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     }
 
     const judged = await this.replayJudging.ofReplays([replay.id]);
-    const status = await this.prices.statusUnderConfigOf(replay);
+    const status = await this.prices.configStatusOf(replay);
     const stop = calibrationStopOf(replay);
 
     return {

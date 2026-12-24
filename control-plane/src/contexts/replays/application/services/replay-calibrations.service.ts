@@ -493,18 +493,18 @@ export class ReplayCalibrations {
   async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {
     const key = await this.liveKeyOf(set);
 
-    return key && this.statusUnder(set, key);
+    return key && this.keyStatusOf(set, key);
   }
 
   // The calibration of the station under the config and the judge that a replay ran under, which may be live no longer.
-  async statusUnderConfigOf(replay: Replay): Promise<CalibrationStatus | null> {
+  async configStatusOf(replay: Replay): Promise<CalibrationStatus | null> {
     const set = await this.sets.find(replay.setId);
     const candidate = await this.candidates.find(replay.candidateId);
 
     return (
       set &&
       candidate &&
-      this.statusUnder(set, {
+      this.keyStatusOf(set, {
         fingerprint: candidate.fingerprint,
         agentFingerprint: null,
         rubricVersion: replay.rubricVersion,
@@ -512,7 +512,7 @@ export class ReplayCalibrations {
     );
   }
 
-  private async statusUnder(
+  private async keyStatusOf(
     set: ReplaySet,
     key: MeasuredKey,
   ): Promise<CalibrationStatus> {

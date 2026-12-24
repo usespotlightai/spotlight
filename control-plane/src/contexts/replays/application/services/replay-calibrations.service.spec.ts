@@ -2111,7 +2111,7 @@ describe('a seed its search’s end cut short', () => {
   });
 });
 
-describe('statusUnderConfigOf', () => {
+describe('configStatusOf', () => {
   it('reads an ended calibration under the config it replayed, once the station’s config changed since', async () => {
     const calibrations = calibrationsFor(memory, suppliers, REFUSING);
     const replay = await ended('replay_live', []);
@@ -2126,7 +2126,7 @@ describe('statusUnderConfigOf', () => {
     });
 
     expect((await calibrations.statusOf(SET))?.kind).toBe('stale');
-    expect(await calibrations.statusUnderConfigOf(replay)).toMatchObject({
+    expect(await calibrations.configStatusOf(replay)).toMatchObject({
       kind: 'tracks-live',
       calibration: { replayId: replay.id },
     });
@@ -2157,9 +2157,7 @@ describe('statusUnderConfigOf', () => {
     await calibrations.replayEnded(endedOf('replay_live', SEARCH_ID));
 
     expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
-    expect((await calibrations.statusUnderConfigOf(stopped))?.kind).toBe(
-      'too-few',
-    );
+    expect((await calibrations.configStatusOf(stopped))?.kind).toBe('too-few');
   });
 });
 
