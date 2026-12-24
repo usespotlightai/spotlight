@@ -206,6 +206,40 @@ describe('the failure a check output shows', () => {
     });
   });
 
+  it.each([
+    ['a listed test', '   × writes it 12ms', []],
+    [
+      'a count of failures',
+      ' Tests  1 failed | 2 passed',
+      ['Tests 1 failed | 2 passed'],
+    ],
+    [
+      'an error of the compiler',
+      'src/a.ts(1,7): error TS2322: no',
+      ['src/a.ts(1,7): error TS2322: no'],
+    ],
+  ])(
+    'quotes an error of the run once %s shows that it failed',
+    (_what, line, quoted) => {
+      expect(
+        checkFailureOf(['Error: connection refused', line].join('\n')),
+      ).toMatchObject({
+        kind: 'shown',
+        lines: ['Error: connection refused', ...quoted],
+      });
+    },
+  );
+
+  it('quotes a count once, though the runner prints it again indented', () => {
+    const count = '==== 1 failed, 20 passed in 0.31s ====';
+
+    expect(
+      checkFailureOf(
+        ['FAILED tests/test_a.py::test_b', `  ${count}`, count].join('\n'),
+      ),
+    ).toMatchObject({ lines: ['FAILED tests/test_a.py::test_b', count] });
+  });
+
   it('keeps the text of a terminal link, and drops its address and every other escape code', () => {
     const bell = String.fromCharCode(7);
     const link = (text: string, end: string) =>
