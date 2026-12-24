@@ -168,6 +168,7 @@ export const refreshOf = (
     .filter(
       (each) =>
         repins.has(each.runId.value) &&
+        !unreplayable.has(each.runId.value) &&
         firstRuns.has(each.runId.value) &&
         references.has(each.runId.value) &&
         !isTooOld(each.endedAt, at) &&

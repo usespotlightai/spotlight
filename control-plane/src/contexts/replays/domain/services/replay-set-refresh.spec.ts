@@ -401,6 +401,33 @@ describe('refreshOf', () => {
     expect(added(changes)).toEqual(['run_3']);
   });
 
+  it('lets go of a kept run that asked a person, though its pinned reference gives the judge nothing either', () => {
+    const set = setOf([entry('run_1', NOW)]);
+    const changes = refreshOf(
+      set,
+      [
+        {
+          ...recent('run_1'),
+          unreplayableReason: 'asked-a-person',
+          reason:
+            'It went on with a person’s answer, which a replay cannot give.',
+        },
+      ],
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([
+          ['run_1', acceptedOf(RunId.of('run_1'), ['cs_own'])],
+        ]),
+        firstRuns: firstRunsAmong(set.runs),
+        unresolved: new Set(['run_1']),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['run_1']);
+    expect(added(changes)).toEqual([]);
+  });
+
   it('lets go of a run whose task a reflection blamed, and never takes that task back', () => {
     const changes = refreshing(
       setOf([
