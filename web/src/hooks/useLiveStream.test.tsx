@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { useInboxNotifier } from '@/hooks/useInboxNotifier';
 import {
   GAP_WAIT_MS,
@@ -14,6 +15,7 @@ import {
 import { isLive, LIVE_BATCH_MS, liveStaleTime, STALE_MS } from '@/lib/live';
 import { REOPEN_MS } from '@/lib/live-connection-machine';
 import { LIVE_SEQUENCES_KEY } from '@/lib/live-sequences';
+import { syncedListKeys } from '@/lib/synced-list';
 
 type Listener = (event: { data: string }) => void;
 
@@ -481,6 +483,36 @@ describe('useLiveStream', () => {
 
     expect(stream.closed).toBe(true);
     expect(invalidated.mock.calls).toEqual([[]]);
+  });
+
+  it('drops the board of a lost team at once, and reads the rest again on the new stream', () => {
+    const { client, invalidated, stream } = watching();
+    act(() => stream.send('ready', READY));
+    client.setQueryData(syncedListKeys.one('board', 'team_1'), {
+      position: '4',
+    });
+    client.setQueryData(taskKeys.forTeam('team_1'), []);
+    invalidated.mockClear();
+
+    act(() =>
+      stream.send('changed', {
+        topic: 'workspaces',
+        ids: { workspaceId: 'ws_1' },
+      }),
+    );
+
+    expect(
+      client.getQueryData(syncedListKeys.one('board', 'team_1')),
+    ).toBeUndefined();
+    expect(client.getQueryData(taskKeys.forTeam('team_1'))).toBeUndefined();
+
+    act(() => streams[1].send('ready', CAUGHT_UP));
+    expect(invalidated.mock.calls).toEqual([[]]);
+
+    act(() => streams[1].send('reopen'));
+    invalidated.mockClear();
+    act(() => streams[2].send('ready', CAUGHT_UP));
+    expect(invalidated).not.toHaveBeenCalled();
   });
 
   it('falls back to the new stream when the old one ends before the handover', () => {

@@ -6,6 +6,8 @@
 //
 // Each law is one the code states already, in its comments and plain tests; none is a new decision.
 // The spaces are small, so every history in them runs.
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   closingOf,
   PullRequest,
@@ -65,6 +67,7 @@ const everythingOf = (known: PullRequest) => ({
   state: known.state,
   closedAt: minuteOrNull(known.closedAt),
   updatedAt: minuteOf(known.updatedAt),
+  stateAt: minuteOrNull(known.stateAt),
   reverts: known.reverts && { ...known.reverts },
   revertReason: known.revertReason,
   reviews: known.reviews.map(({ id }) => id),
@@ -101,6 +104,7 @@ const LEAST: Everything = {
   state: 'open',
   closedAt: null,
   updatedAt: 0,
+  stateAt: null,
   reverts: null,
   revertReason: null,
   reviews: [],
@@ -139,6 +143,7 @@ const STORED_LEAST: Stored = {
   draftPeriods: [],
   stage: { kind: 'open' },
   updatedAt: minute(0),
+  stateAt: null,
   reverts: null,
   revertReason: null,
   reviews: [],
@@ -169,6 +174,7 @@ const STORED: Record<
       draftPeriods: [DraftPeriod.openedAt(minute(2))],
       stage: { kind: 'closed', closedAt: minute(3) },
       updatedAt: minute(4),
+      stateAt: minute(6),
       reverts: { kind: 'number', number: 5 },
       revertReason: 'It was slow.',
       reviews: [
@@ -220,6 +226,7 @@ const STORED: Record<
       state: 'closed',
       closedAt: 3,
       updatedAt: 4,
+      stateAt: 6,
       reverts: { kind: 'number', number: 5 },
       revertReason: 'It was slow.',
       reviews: [1],
@@ -315,7 +322,14 @@ const FIRST: Record<
   },
   closed: {
     says: { state: 'closed', closedAt: minute(3), updatedAt: minute(4) },
-    kept: { readyForReviewAt: 0, state: 'closed', closedAt: 3, updatedAt: 4 },
+    kept: {
+      readyForReviewAt: 0,
+      state: 'closed',
+      closedAt: 3,
+      updatedAt: 4,
+      // It closed at 3, whatever changed after.
+      stateAt: 3,
+    },
   },
 };
 
@@ -460,7 +474,11 @@ const WORDS: readonly Word[] = [
     says: { branch: 'other' },
     changes: { branch: 'other' },
   },
-  { name: 'no branch', says: { branch: null }, changes: {} },
+  {
+    name: 'no branch, as for a fork',
+    says: { branch: null },
+    changes: { branch: null },
+  },
   {
     name: 'more additions',
     says: { size: { ...SIZE, additions: 9 } },
@@ -505,7 +523,7 @@ oracleProperty({
   id: 'latest-word',
   law: {
     statement:
-      'Spotlight keeps the latest word GitHub said of a pull request, and what it knew where that word leaves something out. It announces a change once, a word that says nothing new is remembered but not announced, and a word older than the last changes nothing. No edit announces a revert as merged again.',
+      'Spotlight keeps the latest word GitHub said of a pull request, and what it knew where that word leaves something out. Only a missing branch is a word of its own: the branch belongs to a fork. It announces a change once, a word that says nothing new is remembered but not announced, and a word older than the last changes nothing. No edit announces a revert as merged again.',
     authority: `${TESTS}: 'changes nothing where it receives what it already has', 'keeps the size it knows where it later receives none', 'ignores what GitHub said before what it already received, however late it arrives', 'remembers GitHub touching it without saying anything new', 'takes an edited description of a revert as its new reason', 'says nothing of a revert that has not merged'.`,
     limits:
       'A word that changes no state; draft periods have their own oracle.',
@@ -526,7 +544,10 @@ oracleProperty({
     const { changes, at = SAID_AT } = wordOf(word);
     const before = state === 'open' ? 2 : SETTLED_AT;
     const said = at !== null && at > before;
-    const changed = Object.keys(changes).length > 0;
+    const changed = !isDeepStrictEqual(
+      { ...KNOWN[known], ...changes },
+      KNOWN[known],
+    );
 
     return {
       ...KNOWN[known],

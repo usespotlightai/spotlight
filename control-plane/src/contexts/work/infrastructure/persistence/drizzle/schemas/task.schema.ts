@@ -323,6 +323,7 @@ export const taskPullRequest = pgTable(
     closedAt: timestamptz('closed_at'),
     closeRouted: boolean('close_routed').notNull().default(false),
     merged: boolean('merged').notNull().default(false),
+    stateAt: timestamptz('state_at'),
   },
   (table) => [
     foreignKey({

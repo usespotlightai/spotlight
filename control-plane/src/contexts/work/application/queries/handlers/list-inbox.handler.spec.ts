@@ -114,6 +114,7 @@ const reader = (
   resolved: InboxEntrySummary[] = [],
 ): InboxReaderPort => ({
   open: vi.fn().mockResolvedValue(open),
+  openAbout: vi.fn(),
   resolved: vi.fn().mockResolvedValue({ items: resolved, next: 'cursor' }),
   item: vi.fn().mockResolvedValue(null),
   notice: vi.fn().mockResolvedValue(null),

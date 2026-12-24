@@ -45,6 +45,7 @@ type InboxItemFooterProps = {
   item: InboxItem;
   conversationId: string;
   progress: Progress | null;
+  lastSeen?: number;
 };
 
 export function InboxItemFooter({
@@ -52,6 +53,7 @@ export function InboxItemFooter({
   item,
   conversationId,
   progress,
+  lastSeen,
 }: InboxItemFooterProps) {
   const { line, station, task } = useTaskStation(item.teamId, item.taskId);
   const placeholder = answerPlaceholder(item.station, line?.stations);
@@ -93,6 +95,7 @@ export function InboxItemFooter({
           teamId={item.teamId}
           runId={item.runId}
           stoppable={stoppable({ ...item, progress })}
+          lastSeen={lastSeen}
         />
       </>
     );

@@ -23,3 +23,12 @@ export const pageOf = <T>(
       last !== undefined && from + limit < items.length ? keyOf(last) : null,
   };
 };
+
+export const wholeList = <T>(
+  page: Page<T>,
+): Page<T> & { whole: true; removed: string[]; position: string } => ({
+  ...page,
+  whole: true,
+  removed: [],
+  position: '1.mock',
+});
