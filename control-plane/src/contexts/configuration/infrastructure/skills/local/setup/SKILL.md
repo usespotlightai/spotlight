@@ -116,7 +116,7 @@ rest out. Then adapt it:
 - `locals.tf` for values that two or more resources share
 - a prompt file per station, `prompts/<team>/<line>/<station>.md`, adapted to
   what you learned
-- each station's `setup` and `check` commands from the survey. For a
+- each repository's `setup` and each station's `check` from the survey. For a
   repository with a Compose file, suggest `docker compose up -d --wait` as
   its `setup` command.
 - a `judge` block on each work station with an agent. Its `claims` are short
@@ -217,7 +217,7 @@ Write `<folder>/runner/Dockerfile`:
 - Install for every user: runs work as the user `agent`. End with `USER root`,
   and leave the entrypoint as it is.
 - Copy in no source code, and no token or key. A run checks out the
-  repository itself, and the station's `setup` command installs its
+  repository itself, and the repository's `setup` command installs its
   dependencies.
 
 Write `<folder>/runner/check.sh`. It starts with `set -eu`, and runs each
