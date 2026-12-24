@@ -43,19 +43,15 @@ const stopping = async (
   const searched = new Map<string, Search>(
     search ? [[search.id.value, search]] : [],
   );
-  const searches: Pick<
-    SearchRepository,
-    'activeOfTeam' | 'waiting' | 'locked' | 'save'
-  > = {
-    activeOfTeam: async () =>
-      [...searched.values()].filter((each) => each.holdsStation),
-    waiting: async () =>
-      [...searched.values()].filter((each) => each.waitsForGateTasks),
-    locked: async (id) => searched.get(id.value) ?? null,
-    save: async (saved) => {
-      searched.set(saved.id.value, saved);
-    },
-  };
+  const searches: Pick<SearchRepository, 'unendedOfTeam' | 'locked' | 'save'> =
+    {
+      unendedOfTeam: async () =>
+        [...searched.values()].filter((each) => each.isActive),
+      locked: async (id) => searched.get(id.value) ?? null,
+      save: async (saved) => {
+        searched.set(saved.id.value, saved);
+      },
+    };
   const replays: Pick<
     ReplayRepository,
     'inProgressOfTeam' | 'paused' | 'find' | 'save'

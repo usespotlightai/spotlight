@@ -84,6 +84,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -454,6 +455,15 @@ export class DrizzleSearchRepository implements SearchRepository {
   activeOfTeam(teamId: TeamId): Promise<readonly Search[]> {
     return this.withIterations(
       and(eq(replaySearch.teamId, teamId.value), active),
+    );
+  }
+
+  unendedOfTeam(teamId: TeamId): Promise<readonly Search[]> {
+    return this.withIterations(
+      and(
+        eq(replaySearch.teamId, teamId.value),
+        notInArray(replaySearch.state, ['finished', 'stopped']),
+      ),
     );
   }
 
