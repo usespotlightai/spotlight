@@ -1688,16 +1688,23 @@ export class Task extends EventRecorder {
     at: Date,
     heldMoveOn: HeldMoveOn,
     merged = false,
+    stateAt: Date = at,
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    const changed = owned?.closed(at, merged);
+    const changed = owned?.closed(at, merged, stateAt);
 
-    if (!changed || changed === owned) {
+    if (!owned || !changed || changed === owned) {
       return this;
     }
 
     const closed = this.withOwned(changed);
+
+    // A later close of one already closed only says when it last closed.
+    if (!owned.open && !merged) {
+      return closed;
+    }
+
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
     return closed.pullRequestsSettled
@@ -1764,12 +1771,17 @@ export class Task extends EventRecorder {
     });
   }
 
-  pullRequestReopened(url: PullRequestUrl): Task {
+  pullRequestReopened(url: PullRequestUrl, stateAt: Date | null): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
-    const changed = owned?.reopened();
+    const changed = owned?.reopened(stateAt);
 
-    if (!changed || changed === owned) {
+    if (!owned || !changed || changed === owned) {
       return this;
+    }
+
+    // The close it followed is still to come: the task keeps the time to know that close by.
+    if (!owned.settled) {
+      return this.withOwned(changed);
     }
 
     const reopened = this.withOwned(changed).with({
