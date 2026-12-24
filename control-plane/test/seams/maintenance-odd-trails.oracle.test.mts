@@ -101,7 +101,7 @@ oracleProperty({
     statement:
       'Whatever a trail holds, its attempt is digested the same way every time, the digest can be read back as it was saved, and each failed call is counted once.',
     authority:
-      "The generated tests it replaces: 'digests any attempt without throwing, within the caps, the same way every time' and 'restores any digest of drawn repeated calls as it was'.",
+      "run-digests.spec.ts: 'names a call with no tool name the unnamed tool, and keeps it'. That every trail can be digested, and the digest read back as it was, is the code's own rule. The generated tests it replaces: 'digests any attempt without throwing, within the caps, the same way every time' and 'restores any digest of drawn repeated calls as it was'.",
     limits:
       'At most two odd calls at once, and fewer kinds of failure than the digest keeps. What each value turns into is in run-digests.spec.ts.',
   },

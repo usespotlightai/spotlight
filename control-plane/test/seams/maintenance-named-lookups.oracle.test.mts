@@ -56,6 +56,15 @@ const LOOKUPS = [
     telling: true,
   },
   { kind: 'read', target: 'src/a.ts', shown: 'src/a.ts', telling: true },
+  // One plain word, and a path with signs of a pattern: only a search needs more than that.
+  { kind: 'read', target: 'Dockerfile', shown: 'Dockerfile', telling: true },
+  {
+    kind: 'read',
+    target: 'app/[id]/page.tsx',
+    shown: 'app/[id]/page.tsx',
+    telling: true,
+  },
+  { kind: 'read', target: '123456', shown: '123456', telling: false },
   { kind: 'read', target: 'a.ts', shown: 'a.ts', telling: false },
   {
     kind: 'read',
@@ -111,7 +120,7 @@ oracleProperty({
   id: 'maintenance-named-lookups',
   law: {
     statement:
-      'A text names a search when it holds the searched words, in any case and with any spaces between them, not inside a longer word. It names a read file when it holds its path, not as part of a longer one. A lookup of under six characters, of one plain word, without a letter or with a pattern is never named.',
+      'A text names a search when it holds the searched words, in any case and with any spaces between them, not inside a longer word. It names a read file when it holds its path, not as part of a longer one. A lookup of under six characters or without a letter is never named, and neither is a search for one plain word or for a pattern.',
     authority:
       "wasted-lookups.spec.ts: 'names a path at a path boundary, whatever the workspace or task folder before it', 'does not name a longer path, another folder or another case', 'names the searched text as a whole word, in any case', 'matches no search for one plain word or for text without a letter'. The generated test it replaces: 'names a specific key wherever it stands between separators'.",
     limits:

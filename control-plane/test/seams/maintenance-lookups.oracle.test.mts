@@ -123,7 +123,7 @@ oracleProperty({
     authority:
       "early-reads.spec.ts: 'counts an edit that failed as no change' and 'counts an edit, a delete or a move outside the workspace as no change'. wasted-lookups.spec.ts: 'pairs a search with the first later call whose kept output names it, with the calls and cost from the search to that call'. early-reads.ts: 'without the reads of team guidance, which agents must read first'. wasted-lookups.ts: 'a test, a build, a diff or git status names what the agent already found'. The generated test it replaces: 'never changes for anything the agent does after its first change, and never counts a read in more calls than it made'.",
     limits:
-      'One file and one word, and searches that show nothing. The caps, costs and an output that led to the later call are in the two spec files.',
+      'At most four calls; the generated test drew longer attempts. One file and one word, and searches that show nothing. The caps, costs and an output that led to the later call are in the two spec files.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/early-reads.ts#earlyReadsOf',

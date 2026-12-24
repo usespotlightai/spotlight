@@ -151,7 +151,7 @@ oracleProperty({
   id: 'maintenance-config-fixes',
   law: {
     statement:
-      'A config fix is changed once, for each of its files, a run since the merge shows a part that file feeds changed. Until then it is unchanged when a run began three days after the merge or later and its config is known, naming the parts not seen changed, and else it waits. Another part never counts. A fix with a file that could feed anything, or whose files are not known, is compared by the whole config.',
+      'A config fix is changed once, for each of its files, a run since the merge shows a part that file feeds changed. Until then it is unchanged when a run began three days after the merge or later and its config is known, naming the parts not seen changed, and else it waits. Another part never counts. A fix with a file that could feed anything, or whose files are not known, is compared by the whole config. Nothing is known without a config from before the merge to compare with: its fingerprint is enough for the whole config, not for the parts.',
     authority:
       "config-fix.ts, on ConfigFixOutcome: 'a run since the merge used another config', 'no run before the merge has a config to compare with', 'no run used another config yet, and no run that began once the time was up shows the config', 'a run that began once the time was up still uses the config from before the merge'; on configFixFeedsOf: 'for each file, the parts it can change, of which the runs must show at least one changed'; and 'Each feed is compared on its own'.",
     limits:

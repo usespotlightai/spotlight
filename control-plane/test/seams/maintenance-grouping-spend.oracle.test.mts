@@ -66,7 +66,7 @@ oracleProperty({
   id: 'maintenance-grouping-spend',
   law: {
     statement:
-      'A session is reserved only while what is spent and $0.25 for each reserved session stay under the cap. Once priced, it counts what it cost in dollars, or $0.25 without a price in dollars. A refused step changes nothing.',
+      'A session is reserved only while what is spent and $0.25 for each reserved session stay under the cap. Once priced, it counts what it cost in dollars, or $0.25 without a price in dollars. A refused step changes nothing. A task that is refused may try again on the first of the next month once the cap is spent, and in ten minutes while it is not.',
     authority:
       "grouping-spend.aggregate.ts: 'reserves a session only while spent and reserved stay under the monthly cap', 'settles only a session it reserved', 'counts only a cost of zero or more', and 'next month once the cap is spent, else once reserved sessions may have settled'. The $0.25 is a twentieth of the cap per line, in the same file.",
     limits:

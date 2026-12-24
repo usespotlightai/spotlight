@@ -42,7 +42,7 @@ oracleProperty({
     authority:
       "That each path is whole and in the workspace is the code's own rule. The generated test it replaces: 'never reads outside the workspace, nor a path it did not resolve, whatever the command'.",
     limits:
-      'What such a command does read is not told. For whole commands, maintenance-shell-reads tells it.',
+      'At most three words and an ending; the generated test drew longer commands. What such a command does read is not told. For whole commands, maintenance-shell-reads tells it.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/shell-lookups.ts#shellLookupsOf',

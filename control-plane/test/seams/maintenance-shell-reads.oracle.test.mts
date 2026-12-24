@@ -2,10 +2,7 @@
 //
 //   cd docs && cat a.md; cd .. ; cat a.md  // → docs/a.md, then a.md
 //   cd "$X" && cat a.md                    // → nothing: nobody knows where that is
-import {
-  SHELL_STARTS_IN,
-  shellLookupsOf,
-} from '@maintenance/domain/services/shell-lookups';
+import { shellLookupsOf } from '@maintenance/domain/services/shell-lookups';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
@@ -56,7 +53,9 @@ const NAMES = Object.keys(COMMANDS);
 
 const commandOf = (name: string): Command => COMMANDS[name] ?? {};
 
-const STARTS = [SHELL_STARTS_IN, REPO, null] as const;
+const STARTS = ['/workspace', REPO, null] as const;
+
+const BETWEEN = { 'a new line': '\n', 'a ;': '; ' } as const;
 
 oracleProperty({
   id: 'maintenance-shell-reads',
@@ -66,7 +65,7 @@ oracleProperty({
     authority:
       "shell-lookups.spec.ts: 'reads every file that cat, head, tail, less, nl and wc print, from the folder the shell stands in', 'finds no read and no search in a status, a test, an echo or a heredoc'. shell-lookups.ts: 'an agent’s shell keeps its folder from one command to the next'. The generated test it replaces: 'never reads outside the workspace, nor a path it did not resolve, whatever the command'.",
     limits:
-      'Commands in a row, with ; or a new line between them. The options of each program and the searches are in shell-lookups.spec.ts.',
+      'At most three commands in a row, with a new line between them, or two with a ;. The options of each program and the searches are in shell-lookups.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/shell-lookups.ts#shellLookupsOf',
@@ -74,11 +73,18 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/shell-lookups.ts#resolvedIn',
     'src/contexts/maintenance/domain/services/shell-lookups.ts#filesIn',
   ],
-  histories: sequences(NAMES, 3).flatMap((names) =>
-    STARTS.map((folder) => ({ folder, names })),
-  ),
-  label: ({ folder, names }) =>
-    `from ${folder ?? 'nobody knows where'}: ${names.join('; ').replaceAll('\n', ' ⏎ ') || 'nothing'}`,
+  histories: [
+    ...sequences(NAMES, 3).map((names) => ({
+      names,
+      between: 'a new line' as const,
+    })),
+    // Only a new line ends the text of a heredoc.
+    ...sequences(NAMES, 2)
+      .filter((names) => names.length === 2 && !names[0].includes('<<'))
+      .map((names) => ({ names, between: 'a ;' as const })),
+  ].flatMap((each) => STARTS.map((folder) => ({ ...each, folder }))),
+  label: ({ folder, names, between }) =>
+    `from ${folder ?? 'nobody knows where'}${between === 'a ;' ? ', on one line' : ''}: ${names.join('; ').replaceAll('\n', ' ⏎ ') || 'nothing'}`,
   resolve: (history) => history,
   model: ({ folder, names }) => {
     let at: Folder = folder;
@@ -93,8 +99,8 @@ oracleProperty({
 
     return { reads: [...new Set(reads)], folder: at };
   },
-  driver: noting(({ folder, names }, observe) => {
-    const walked = shellLookupsOf(names.join('\n'), folder);
+  driver: noting(({ folder, names, between }, observe) => {
+    const walked = shellLookupsOf(names.join(BETWEEN[between]), folder);
 
     observe('reads', { reads: walked.lookups.reads, folder: walked.folder });
   }),

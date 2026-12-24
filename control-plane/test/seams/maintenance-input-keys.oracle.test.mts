@@ -2,13 +2,13 @@
 //
 //   cat /tmp/x1 and cat /tmp/x2  // → the same
 //   kill 48211 and kill 50377    // → two calls
-import { DIGEST_LIMITS } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { inputKeyOf } from '@maintenance/domain/services/call-input-keys';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 
-const LONG = 'x'.repeat(DIGEST_LIMITS.inputKey);
+const LONGEST_KEY = 300;
+const LONG = 'x'.repeat(LONGEST_KEY);
 
 // Each command, and what it asks for: two commands that ask for the same are one call repeated.
 const COMMANDS = {
@@ -86,7 +86,7 @@ oracleProperty({
   id: 'maintenance-input-keys',
   law: {
     statement:
-      'Two calls have one key exactly when they differ only in spaces, a time, a numbered temp path, the order of fields or what describes a shell command. A key is never longer than its limit, and an input that was cut has none.',
+      'Two calls have one key exactly when they differ only in spaces, a time, a numbered temp path, the order of fields or what describes a shell command. A key is never longer than 300 characters, and an input that was cut has none.',
     authority:
       "call-input-keys.spec.ts: 'joins inputs that differ only in timestamps, times of day or numbered temp paths', 'joins JSON inputs that differ only in key order', 'leaves out the description of a shell call only', 'keeps different reads apart: other files, offsets, commits, run ids, uuids and numbers' and 'gives an input cut at the trail limit no key, so it joins no other call'.",
     limits:
@@ -136,9 +136,7 @@ oracleProperty({
     observe('same', keys[0] === keys[1]);
     observe(
       'within the limit',
-      keys.every(
-        (each) => each !== null && each.length <= DIGEST_LIMITS.inputKey,
-      ),
+      keys.every((each) => each !== null && each.length <= LONGEST_KEY),
     );
     observe('cut', keyOf(forms[0], first, true));
   }),
