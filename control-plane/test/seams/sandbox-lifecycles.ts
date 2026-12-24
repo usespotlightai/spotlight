@@ -124,7 +124,7 @@ type Bare =
   | 'unreported'
   | 'purge';
 
-export type Act =
+type Act =
   | { readonly does: Bare }
   | { readonly does: 'place'; readonly fits: 'fitting' | 'misfit' }
   | {
