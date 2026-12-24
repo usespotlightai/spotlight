@@ -236,7 +236,7 @@ describe('logger config', () => {
         err: Object.freeze(
           new DrizzleQueryError(
             'select $1',
-            [SESSION_TOKEN],
+            [`stored stack\n    at ${SESSION_TOKEN}`],
             new Error('no connection'),
           ),
         ),

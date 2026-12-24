@@ -109,16 +109,19 @@ const readable = (value: unknown, key: string): string | null => {
 
 const isStackFrame = (line: string): boolean => /^\s+at /.test(line);
 
-// What can be read of an error that cannot be serialized. Its message stays out when it may spell the parameters of a query.
+// What can be read of an error that cannot be serialized. Its message and its stack, which begins with the message, stay out when they may spell the parameters of a query.
 const unreadableError = (value: unknown): Record<string, string> => {
   const message = readable(value, 'message');
-  const isShown = message !== null && !message.includes(FAILED_QUERY);
-  const frames = readable(value, 'stack')?.split('\n').filter(isStackFrame);
+  const stack = readable(value, 'stack') ?? '';
+  const isShown =
+    message !== null &&
+    !message.includes(FAILED_QUERY) &&
+    !stack.includes(FAILED_QUERY);
 
   return {
     type: readable(value, 'name') ?? 'Error',
     message: isShown ? message : 'An error that cannot be read',
-    stack: frames?.join('\n') ?? '',
+    stack: isShown ? stack.split('\n').filter(isStackFrame).join('\n') : '',
   };
 };
 

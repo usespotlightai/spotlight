@@ -3,7 +3,7 @@
 //
 // It refuses another join, table or lock than the outbox uses, a write to a row that another server has locked (Postgres would wait), and every
 // statement after one that failed until a savepoint is rolled back. It does not check the types and lengths of values, the constraints of the
-// tables, or the columns that a select asks for, it has no limit on the number of parameters, and it knows no deadlock and no broken snapshot.
+// tables, or the columns that a select asks for, it starts each inserted delivery at the defaults of the table whatever the insert says, it has no limit on the number of parameters, and it knows no deadlock and no broken snapshot.
 //
 // It takes these for granted of Postgres: a transaction is seen whole once it commits, or not at all; a row that a transaction
 // has locked is skipped by a claim until that transaction ends; a savepoint undoes only what came after it.
