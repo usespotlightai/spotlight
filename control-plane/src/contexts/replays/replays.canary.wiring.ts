@@ -159,6 +159,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       JUDGES,
+      TRANSACTION,
     ],
     useFactory: (
       canaries: DrizzleCanaryRepository,
@@ -174,6 +175,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       judges: JudgesPort,
+      transaction: TransactionPort,
     ) =>
       new StartCanary(
         canaries,
@@ -189,6 +191,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         judges,
+        transaction,
       ),
   },
   {

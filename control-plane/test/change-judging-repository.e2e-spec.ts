@@ -2,9 +2,20 @@ import { randomUUID } from 'node:crypto';
 
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
-import { JUDGE, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import {
+  aReplay,
+  JUDGE,
+  later,
+  NOW,
+  replayedAs,
+  STATION,
+} from '@replays/domain/replays.fake-spec';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleChangeJudgingRepository } from '@replays/infrastructure/persistence/drizzle/repositories/change-judging.repository';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -64,5 +75,64 @@ describe('the pending judgings among those asked for', () => {
       attempt: 1,
     });
     expect(await judgings.pendingOf([])).toEqual([]);
+  });
+});
+
+describe('the second judgings of a line whose verdict is out', () => {
+  it('counts those asked for since, and no first judging, judged run or other line', async () => {
+    const context = new DrizzleContext(database.db);
+    const replay = replayedAs(
+      aReplay({ id: randomUUID(), count: 3 }),
+      () => 'completed',
+      1,
+      'USD',
+      undefined,
+      () => RunId.of(randomUUID()),
+    );
+    const [asked, judged, askedBefore] = replay.entries.map((each) =>
+      present(each.run),
+    );
+
+    await new DrizzleReplayRepository(
+      context,
+      { dispatch: async () => {} },
+      new DrizzleReplayOutcomes(context),
+    ).add(replay);
+
+    const first = (run: RunId | undefined) =>
+      ChangeJudging.requested({ ...askOf(present(run)), judgedBy: null })
+        .leaseJob(NOW)
+        .recordJudgment(
+          {
+            judged: true,
+            claimResults: JUDGE.claims.map(() => true),
+            inapplicable: [],
+            reasons: [],
+            guidance: null,
+            reference: true,
+            question: 'change',
+            model: 'judge/model',
+          },
+          NOW,
+        );
+
+    await judgings.add(first(asked));
+    await judgings.add(first(asked).requeued(NOW));
+    await judgings.add(
+      first(judged)
+        .requeued(NOW)
+        .leaseJob(NOW)
+        .failed(JudgingFailure.of('judge-changed', NOW)),
+    );
+    await judgings.add(first(askedBefore).requeued(later(-1)));
+
+    const { lineId } = STATION;
+    const out = await judgings.secondJudgingsOut(lineId, later(-1));
+
+    expect(out).toEqual([{ runId: asked, searchId: null }]);
+    expect(await judgings.secondJudgingsOut(lineId, later(-2))).toHaveLength(2);
+    expect(
+      await judgings.secondJudgingsOut(LineId.of('line_other'), later(-2)),
+    ).toEqual([]);
   });
 });

@@ -365,13 +365,20 @@ const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
       anOutboxRecord(),
     );
 
-  // A verdict delivered in the background may record the reading at the same moment; delivery tries again, as here.
-  await recording().catch(async (error: unknown) => {
-    if (!(error instanceof StationCalibrationVersionConflictError)) {
-      throw error;
+  // Verdicts delivered in the background may record the reading at the same moment; delivery tries again, as here.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await recording();
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof StationCalibrationVersionConflictError) ||
+        attempt === 5
+      ) {
+        throw error;
+      }
     }
-    await recording();
-  });
+  }
 };
 
 beforeAll(async () => {
