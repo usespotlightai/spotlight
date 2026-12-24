@@ -2,6 +2,7 @@
 //
 //   one request changes ws_1 and ws_2, another ws_1    // → each once, on its channel, with the number the log gave it
 //   the log cannot number the second    // → it is published all the same, without a number
+//   a request whose changes have numbers    // → it is told the last of them on each channel
 //   the log numbers later what was left of it    // → it is published again, with its number
 import type {
   ChangeNotice,
@@ -10,6 +11,7 @@ import type {
 } from '@platform/live/change-notices';
 import type { LiveChannel, LiveMessage } from '@platform/live/live-feed.port';
 import { LiveNotices } from '@platform/live/live-notices';
+import { LiveWrites } from '@platform/live/live-writes';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, orders, saying, seen } from './histories';
@@ -44,6 +46,9 @@ const CHANGING = [0, 1, 3] as const;
 
 type Request = (typeof CHANGING)[number];
 
+const isChanging = (request: number): request is Request =>
+  CHANGING.some((each) => each === request);
+
 interface History {
   // The order in which the log numbers them, and that in which it answers.
   readonly numbered: readonly Request[];
@@ -75,11 +80,11 @@ oracleProperty({
   id: 'live-notices',
   law: {
     statement:
-      'Every live change is published once, on its own channel, with what it is about and the sequence that the log gave it. When the log cannot number the changes of a request, they are published without a sequence, and once more with one when what was left is numbered. A channel that the feed refuses does not hold up the others. A request without changes asks the log for nothing.',
+      'Every live change is published once, on its own channel, with what it is about and the sequence that the log gave it. When the log cannot number the changes of a request, they are published without a sequence, and once more with one when what was left is numbered. Each request is told the last sequence of its own changes on each channel, and nothing when the log could not number them. A channel that the feed refuses does not hold up the others. A request without changes asks the log for nothing.',
     authority:
-      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'publishes every notice once on its channel, with the sequence the log gave it or none when numbering failed'. That what was left is published once it is numbered is what LiveNotices.publishLeft is for, in live-notices.ts. That a refused channel does not hold up the others is the code's own, in live-notices.ts.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'publishes every notice once on its channel, with the sequence the log gave it or none when numbering failed'. That a request is told its sequences is from live-writes.spec.ts: 'gives the last sequence of each channel a write published on'. That what was left is published once it is numbered is what LiveNotices.publishLeft is for, in live-notices.ts. That a refused channel does not hold up the others is the code's own, in live-notices.ts.",
     limits:
-      'Up to three requests at a time. What is left when is for the log and the worker to say. How many it says it published, and which it asks the log for, is not said. The order in which they are published is not said.',
+      'Up to three requests at a time. What is left when is for the log and the worker to say. How many it says it published is in live-notices.spec.ts, and which it asks the log for is not said. The order in which they are published is not said.',
   },
   owns: [
     'src/platform/live/live-notices.ts#LiveNotices.publish',
@@ -103,10 +108,12 @@ oracleProperty({
     `numbered ${numbered.join()}, answered ${answered.join()}, failing ${unnumbered.join() || 'none'}, refusing ${refused ?? 'none'}`,
   model: ({ numbered, unnumbered, refused }) => {
     const last = new Map<LiveChannel, number>();
+    const told = new Map<Request, readonly string[] | null>();
 
     const published = byTopic(
-      numbered.flatMap((request) =>
-        REQUESTS[request].map(({ channel, topic, ids }) => {
+      numbered.flatMap((request) => {
+        const own = new Map<LiveChannel, number>();
+        const messages = REQUESTS[request].map(({ channel, topic, ids }) => {
           if (unnumbered.includes(request)) {
             return {
               channel,
@@ -116,6 +123,7 @@ oracleProperty({
 
           const sequence = (last.get(channel) ?? 0) + 1;
           last.set(channel, sequence);
+          own.set(channel, sequence);
 
           return {
             channel,
@@ -124,8 +132,17 @@ oracleProperty({
               data: { topic, ids, channel, sequence },
             },
           };
-        }),
-      ),
+        });
+
+        told.set(
+          request,
+          own.size === 0
+            ? null
+            : [...own].map(([channel, at]) => `${channel}@${at}`).sort(),
+        );
+
+        return messages;
+      }),
     ).filter(({ channel }) => channel !== refused);
     const left = unnumbered.flatMap((request) =>
       REQUESTS[request].map(({ channel, topic, ids }) => {
@@ -143,6 +160,9 @@ oracleProperty({
     );
 
     return {
+      told: REQUESTS.map((_, request) =>
+        isChanging(request) ? (told.get(request) ?? null) : null,
+      ),
       published,
       left: byTopic(left.filter(({ channel }) => channel !== refused)),
     };
@@ -204,8 +224,16 @@ oracleProperty({
         QUIET,
       );
 
+      const writes: Promise<readonly SequencedNotice[]>[][] = [];
+
       for (const each of REQUESTS) {
-        notices.publish(await notices.hold(each));
+        const held = await notices.hold(each);
+        const write: Promise<readonly SequencedNotice[]>[] = [];
+
+        writes.push(write);
+        LiveWrites.within(write, () => {
+          notices.publish(held);
+        });
       }
 
       await settled();
@@ -230,7 +258,15 @@ oracleProperty({
         await settled();
       }
 
+      const headers = await Promise.all(
+        writes.map((write) => LiveWrites.headerOf(write)),
+      );
+
       observe('asked', asked);
+      observe(
+        'told',
+        headers.map((each) => each?.split(',').sort() ?? null),
+      );
       observe('published', byTopic(published));
       published.length = 0;
       await notices.publishLeft(new Date(0), 100);
@@ -252,6 +288,12 @@ oracleProperty({
       expected.published,
     ) ??
     differs(
+      'told',
+      'each request the last sequences of its own changes',
+      seen(observations, 'told'),
+      expected.told,
+    ) ??
+    differs(
       'left',
       'what was left once more, with its number',
       seen(observations, 'left'),
@@ -270,6 +312,12 @@ oracleProperty({
       law: 'each change once, with its number',
       history: { enumerated: 0 },
       corrupt: saying('published', []),
+    },
+    {
+      name: 'no request is told its sequences',
+      law: 'each request the last sequences of its own changes',
+      history: { enumerated: 0 },
+      corrupt: saying('told', [null, null, null, null]),
     },
     {
       name: 'something is left that was not',
