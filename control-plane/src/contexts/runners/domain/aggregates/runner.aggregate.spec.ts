@@ -259,6 +259,13 @@ describe('Runner', () => {
     ]);
   });
 
+  it('keeps the one end of a runner that ended with no work and is then released', () => {
+    const released = aRunner().ended(later(1)).release(later(2));
+
+    expect(released.isDiscarded).toBe(true);
+    expect(released.pullEvents()).toHaveLength(1);
+  });
+
   it('records no second end when an ended runner is released', () => {
     const ended = aRunner().claim(RUN, later(1)).ended(later(2));
 
