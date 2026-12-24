@@ -461,6 +461,7 @@ export class StackCheck extends EventRecorder {
 
     return failed.skipped(
       'skip',
+      null,
       {
         status: 'skipped',
         skip: provisionFailed(failure, provisioning.attempts),
@@ -488,6 +489,7 @@ export class StackCheck extends EventRecorder {
 
     return this.droppingReservation(stage).skipped(
       'expire',
+      null,
       {
         status: 'skipped',
         skip: queueTimeout(),
@@ -519,7 +521,9 @@ export class StackCheck extends EventRecorder {
         assignment: stage.assignment.withoutReservation().released(),
       },
     });
-    released.record(new LeasedStackCheckDeleted(this.id));
+    released.record(
+      new LeasedStackCheckDeleted(this.id, stage.assignment.claim.claimedBy),
+    );
 
     return released;
   }
@@ -573,6 +577,7 @@ export class StackCheck extends EventRecorder {
       : [];
 
     return this.checked(
+      by,
       {
         status: 'checked',
         skip: null,
@@ -591,6 +596,7 @@ export class StackCheck extends EventRecorder {
 
     return this.skipped(
       'skip',
+      by,
       {
         status: 'skipped',
         skip: reason,
@@ -650,6 +656,7 @@ export class StackCheck extends EventRecorder {
         this.trial,
         this.stack,
         now,
+        null,
       ),
     );
 
@@ -686,6 +693,7 @@ export class StackCheck extends EventRecorder {
   }
 
   private checked(
+    by: RunnerId,
     outcome: CheckOutcome<'checked'>,
     history: RunnerHistory,
     now: Date,
@@ -711,8 +719,8 @@ export class StackCheck extends EventRecorder {
 
     completed.record(
       redraft
-        ? new StackCheckLayersFailed(this.id, this.runId)
-        : this.checkedEvent(outcome.whole?.passed ?? null, now),
+        ? new StackCheckLayersFailed(this.id, this.runId, by)
+        : this.checkedEvent(outcome.whole?.passed ?? null, by, now),
     );
 
     return completed;
@@ -720,6 +728,7 @@ export class StackCheck extends EventRecorder {
 
   private skipped(
     event: 'skip' | 'expire',
+    by: RunnerId | null,
     outcome: CheckOutcome<'skipped'>,
     history: RunnerHistory,
     now: Date,
@@ -733,12 +742,16 @@ export class StackCheck extends EventRecorder {
       waitingSince: now,
     });
 
-    completed.record(this.checkedEvent(null, now));
+    completed.record(this.checkedEvent(null, by, now));
 
     return completed;
   }
 
-  private checkedEvent(passed: boolean | null, now: Date): StackChecked {
+  private checkedEvent(
+    passed: boolean | null,
+    by: RunnerId | null,
+    now: Date,
+  ): StackChecked {
     return new StackChecked(
       this.id,
       this.runId,
@@ -748,6 +761,7 @@ export class StackCheck extends EventRecorder {
       this.trial,
       this.stack,
       now,
+      by,
     );
   }
 

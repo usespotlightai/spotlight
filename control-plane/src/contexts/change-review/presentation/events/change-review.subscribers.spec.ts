@@ -427,17 +427,38 @@ describe('change review receiving a stack’s check end', () => {
           startedAt: new Date('2026-10-02T09:00:00.000Z'),
         }),
         new Date('2026-10-02T09:30:00.000Z'),
+        RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),
     );
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
       new Date('2026-10-02T09:30:00.000Z'),
     );
   });
 
   it('releases the runner of a stack whose layers failed their check', async () => {
+    const { subscriber, released } = releasing();
+
+    await subscriber.handle(
+      new StackCheckLayersFailed(
+        StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunId.of('run_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+      undefined,
+    );
+  });
+
+  it('releases every runner of the stack when the event was recorded before it kept the runner', async () => {
     const { subscriber, released } = releasing();
 
     await subscriber.handle(
@@ -450,6 +471,7 @@ describe('change review receiving a stack’s check end', () => {
 
     expect(released).toHaveBeenCalledWith(
       ChangeStackId.of('stack_1'),
+      null,
       undefined,
     );
   });
@@ -484,11 +506,15 @@ describe('change review receiving that a check was deleted while a runner leased
     await subscriber.handle(
       new LeasedStackCheckDeleted(
         StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),
     );
 
-    expect(released).toHaveBeenCalledWith(ChangeStackId.of('stack_1'));
+    expect(released).toHaveBeenCalledWith(
+      ChangeStackId.of('stack_1'),
+      RunnerId.of('pooled_1'),
+    );
   });
 });
 
@@ -624,11 +650,22 @@ describe('change review receiving a push to a pull request', () => {
     );
 
     await subscriber.handle(
-      new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+      new PushDiffLeaseReleased(
+        PushDiffId.of('diff_1'),
+        RunnerId.of('pooled_1'),
+      ),
+      anOutboxRecord(),
+    );
+    await subscriber.handle(
+      new PushDiffLeaseReleased(PushDiffId.of('diff_2')),
       anOutboxRecord(),
     );
 
-    expect(diffReleased).toHaveBeenCalledWith(PushDiffId.of('diff_1'));
+    expect(diffReleased.mock.calls).toEqual([
+      [PushDiffId.of('diff_1'), RunnerId.of('pooled_1')],
+      // Recorded before the event kept the runner.
+      [PushDiffId.of('diff_2'), null],
+    ]);
   });
 
   it('releases the runner reserved for a push diff that no longer waits', async () => {

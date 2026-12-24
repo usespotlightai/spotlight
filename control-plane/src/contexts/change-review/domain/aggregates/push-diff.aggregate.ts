@@ -268,6 +268,7 @@ export class PushDiff extends EventRecorder {
     const outcome = outcomeOf(settlement);
 
     return this.leaseReleased(
+      runner,
       this.with(
         outcome.event === 'fail'
           ? {
@@ -293,6 +294,7 @@ export class PushDiff extends EventRecorder {
 
     if (released.claim.exhausted) {
       return this.leaseReleased(
+        runner,
         this.with({
           kind: PUSH_DIFF_LIFECYCLE.next('fail', stage.kind),
           history: released.history,
@@ -302,6 +304,7 @@ export class PushDiff extends EventRecorder {
     }
 
     const requeued = this.leaseReleased(
+      runner,
       this.with({ ...stage, assignment: released }),
     );
     requeued.record(new PushDiffRequeued(this.id, this.workspaceId));
@@ -375,7 +378,9 @@ export class PushDiff extends EventRecorder {
     });
     deleted.recordReservationDropped(assignment.reservation);
 
-    return leased ? this.leaseReleased(deleted) : deleted;
+    return leased
+      ? this.leaseReleased(assignment.claim.claimedBy, deleted)
+      : deleted;
   }
 
   isReservedAt(now: Date): boolean {
@@ -468,8 +473,8 @@ export class PushDiff extends EventRecorder {
     }
   }
 
-  private leaseReleased(next: PushDiff): PushDiff {
-    next.record(new PushDiffLeaseReleased(this.id));
+  private leaseReleased(runner: RunnerId | null, next: PushDiff): PushDiff {
+    next.record(new PushDiffLeaseReleased(this.id, runner));
 
     return next;
   }

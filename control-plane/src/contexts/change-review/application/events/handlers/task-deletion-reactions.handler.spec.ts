@@ -205,7 +205,10 @@ describe('TaskDeletionReactions', () => {
 
     const removed = optionalItems(deleted.diffs.remove.mock.calls)[0]?.[0];
     expect(removed?.pullEvents()).toContainEqual(
-      new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+      new PushDiffLeaseReleased(
+        PushDiffId.of('diff_1'),
+        RunnerId.of('pooled_1'),
+      ),
     );
   });
 
@@ -258,6 +261,7 @@ describe('TaskDeletionReactions', () => {
     expect(deleted.checks.removed[0]?.pullEvents()).toEqual([
       new LeasedStackCheckDeleted(
         StackCheckId.first(ChangeStackId.of('stack_1')),
+        RunnerId.of('runner_1'),
       ),
     ]);
   });

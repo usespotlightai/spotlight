@@ -120,6 +120,7 @@ export const changeReviewSubscribers = (
     (event) =>
       runners.checkReleased(
         event.checkId.stackId,
+        event.runner ?? null,
         'at' in event ? event.at : undefined,
       ),
     { callsOut: true },
@@ -127,13 +128,14 @@ export const changeReviewSubscribers = (
   subscribing<LeasedStackCheckDeleted>(
     'change-review.release-runner-of-deleted-check',
     ['stack-check.leased-check-deleted'],
-    (event) => runners.checkReleased(event.checkId.stackId),
+    (event) =>
+      runners.checkReleased(event.checkId.stackId, event.runner ?? null),
     { callsOut: true },
   ),
   subscribing<PushDiffLeaseReleased>(
     'change-review.release-runner-of-push-diff',
     ['push-diff.lease-released'],
-    (event) => runners.diffReleased(event.diffId),
+    (event) => runners.diffReleased(event.diffId, event.runner ?? null),
     { callsOut: true },
   ),
   subscribing<PushDiffRecorded>(

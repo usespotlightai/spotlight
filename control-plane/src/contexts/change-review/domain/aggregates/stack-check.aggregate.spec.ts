@@ -468,7 +468,9 @@ describe('StackCheck', () => {
     );
 
     expect(checked.redrafting).toBe(true);
-    expect(kinds(checked)).toEqual(['stack-check.layers-failed']);
+    expect(checked.pullEvents()).toMatchObject([
+      { kind: 'stack-check.layers-failed', runner: RUNNER },
+    ]);
   });
 
   it('takes the redrafted layers and waits to be checked afresh', () => {
@@ -507,6 +509,33 @@ describe('StackCheck', () => {
 
     expect(checked.statusAt(LATER)).toBe('checked');
     expect(kinds(checked)).toEqual(['stack-check.checked']);
+  });
+
+  it('names the runner that checked it or gave it up, and none where nobody finished', () => {
+    const passed = checking().recordResult(
+      RUNNER,
+      planned(),
+      [step(WHOLE_STEP, true), step('c1.l1', true)],
+      LATER,
+    );
+    const skipped = checking().skip(
+      RUNNER,
+      skipOf('setup-failed', null),
+      LATER,
+    );
+    const expired = waiting().expireWait(
+      new Date(LATER.getTime() + WAITING_LIMIT_MS + 1),
+    );
+
+    expect(passed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+    expect(skipped.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+    expect(expired.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: null },
+    ]);
   });
 
   it('redrafts at most once', () => {
@@ -1290,6 +1319,7 @@ describe('StackCheck', () => {
       expect(deleted.pullEvents()).toEqual([
         new LeasedStackCheckDeleted(
           StackCheckId.first(ChangeStackId.of('stack-1')),
+          RUNNER,
         ),
       ]);
     });
