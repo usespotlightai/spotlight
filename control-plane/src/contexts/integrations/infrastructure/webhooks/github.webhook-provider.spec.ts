@@ -801,6 +801,47 @@ describe('GitHubWebhookProvider', () => {
     expect(read.mock.calls.filter(([text]) => text === body)).toHaveLength(1);
   });
 
+  it('says what a converted text was as it was written, and nothing of another', async () => {
+    const reviewComment = {
+      path: null,
+      from: null,
+      to: null,
+      id: 'IC_2',
+    };
+    const activity = {
+      ...MERGED,
+      activity: 'commented' as const,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: '<p>Faster <em>retries</em>.</p>',
+      },
+    };
+    const [commented, , mentioned] = (
+      await providerOver([
+        {
+          ...activity,
+          reviewComment: { ...reviewComment, body: '@spotlight <b>look</b>' },
+        },
+      ]).provider.read(DELIVERED)
+    ).happenings;
+
+    expect(commented?.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description: null,
+    });
+    expect(mentioned?.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description:
+        'Review https://github.com/acme/api/pull/7\n\n<p>Faster <em>retries</em>.</p>',
+    });
+    expect(
+      await readOne({
+        ...activity,
+        reviewComment: { ...reviewComment, body: 'Look' },
+      }),
+    ).not.toHaveProperty('written');
+  });
+
   it('asks for a review with the text as written where it cannot be converted', async () => {
     const reviewRequest = await readOne({
       ...OPENED,

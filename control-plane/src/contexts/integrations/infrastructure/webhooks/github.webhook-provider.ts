@@ -269,12 +269,45 @@ const happenedFrom = (
   });
 };
 
-const happenedIn = (event: PullRequestActivity): readonly Happened[] =>
-  PullRequestHappenings.of(factsOf(event)).flatMap((happening) => {
+const writtenIn = (
+  happened: Happened,
+  sent: Happened | null,
+): Pick<Happened, 'written'> => {
+  const written = {
+    message: sent?.message?.body ?? null,
+    description: sent?.opens?.description ?? null,
+  };
+
+  return written.message === (happened.message?.body ?? null) &&
+    written.description === (happened.opens?.description ?? null)
+    ? {}
+    : { written };
+};
+
+const happenedIn = (
+  event: PullRequestActivity,
+  sent: PullRequestActivity,
+): readonly Happened[] => {
+  const facts = factsOf(event);
+  // Whom the comment mentions decides what happened, so both are asked about the same comment.
+  const asSent = PullRequestHappenings.of({
+    ...factsOf(sent),
+    comment: facts.comment,
+  });
+
+  return PullRequestHappenings.of(facts).flatMap((happening, at) => {
     const happened = happenedFrom(event, happening);
 
-    return happened ? [happened] : [];
+    return happened
+      ? [
+          {
+            ...happened,
+            ...writtenIn(happened, happenedFrom(sent, asSent[at])),
+          },
+        ]
+      : [];
   });
+};
 
 export class GitHubWebhookProvider
   implements WebhookProviderPort, GitHubHappeningsPort
@@ -315,11 +348,13 @@ export class GitHubWebhookProvider
   }
 
   async read(delivered: Delivered): Promise<WebhookReading> {
-    const activity = await this.asMarkdown(
-      await this.github.activityIn(delivered),
-    );
+    const sent = await this.github.activityIn(delivered);
+    const activity = await this.asMarkdown(sent);
 
-    return { happenings: activity.flatMap(happenedIn), unread: 0 };
+    return {
+      happenings: activity.flatMap((each, at) => happenedIn(each, sent[at])),
+      unread: 0,
+    };
   }
 
   // One delivery repeats a text, as for each label a pull request opened with, so each is converted once.

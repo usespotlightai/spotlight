@@ -32,6 +32,12 @@ interface MessagePayload {
   readonly pullRequest?: string | null;
 }
 
+/** The texts as their sender wrote them, where they are passed on converted. */
+export interface WrittenTexts {
+  readonly message: string | null;
+  readonly description: string | null;
+}
+
 interface CorrelationKeysPayload {
   readonly branch: string | null;
   readonly marks: readonly TaskMark[];
@@ -80,6 +86,8 @@ export interface Happened {
   readonly happening: string;
   readonly summary: string;
   readonly answers: boolean;
+  // Names the happening at each try, since a text can come out converted at one and as it was written at another.
+  readonly written?: WrittenTexts;
   // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
   readonly continuesChat?: boolean;
   readonly state: HappeningState;
