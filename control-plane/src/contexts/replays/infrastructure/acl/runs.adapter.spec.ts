@@ -151,7 +151,7 @@ describe('Runs (Replays ACL)', () => {
     expect(enqueued[0]?.workingCopy?.key).toBe('replays/search-run_search');
     expect(enqueued[0]?.placement.labelGroups).toEqual([['gpu']]);
     expect(await runsWith([], false).enqueueSearch(order)).toEqual({
-      outcome: 'harness-unavailable',
+      outcome: 'harness-unknown',
     });
   });
 });

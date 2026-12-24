@@ -289,11 +289,6 @@ export class ProvisionWork {
       this.clock.now(),
     );
 
-    // Hosts send runs through their own egress, so runs that inject secrets are read too where hosts serve, to note why they wait. Each offer still fits them only with an egress.
-    const withEgress =
-      pools.some((offered) => offered.egress) ||
-      hostOffers.some((offered) => offered.egress);
-
     const inputs = canonicalJson({
       queue: queue.fingerprint,
       pools,
@@ -335,18 +330,16 @@ export class ProvisionWork {
               {
                 after: from,
                 max: PAGE,
-                withSecrets: withEgress,
                 avoiding: held.map((each) => WorkingCopyKey.parse(each)),
               },
             );
 
             return {
               read: queued.waiting.length,
-              found: ClaimOrder.provisionable(
-                queued,
-                this.clock.now(),
-                withEgress,
-              ).map((run) => this.provisionableRun(run)),
+              // Runs that inject secrets are read also where nothing has an egress, to note why they wait. Each offer still fits them only with an egress.
+              found: ClaimOrder.provisionable(queued, this.clock.now()).map(
+                (run) => this.provisionableRun(run),
+              ),
               next: ClaimOrder.cursorAfter(queued.waiting),
             };
           },
@@ -469,7 +462,10 @@ export class ProvisionWork {
       {
         ...provisionable.ids,
         labels: provisionable.placement.requiredLabels,
-        needs: provisionable.needs,
+        needs: {
+          ...provisionable.needs,
+          harness: provisionable.needs.harness?.value,
+        },
         reason,
       },
       'Did not provision a runner',
@@ -485,7 +481,11 @@ export class ProvisionWork {
         runId: queued.id.value,
       },
       placement: queued.placement,
-      needs: { secrets: queued.injectsSecrets, reviewWork: false },
+      needs: {
+        secrets: queued.injectsSecrets,
+        reviewWork: false,
+        harness: queued.harness,
+      },
       on: (pool, last) => this.runOn(queued, pool, last),
       run: { id: queued.id, queuedAt: queued.queuedAt },
     };
@@ -500,7 +500,7 @@ export class ProvisionWork {
         workId: waiting.work.id.value,
       },
       placement: waiting.placement,
-      needs: { secrets: false, reviewWork: true },
+      needs: { secrets: false, reviewWork: true, harness: null },
       on: (pool, last) => this.reviewWorkOn(waiting, pool, last),
       run: null,
     };

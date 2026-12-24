@@ -32,6 +32,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'hosts-offline',
   'image-unavailable',
   'no-default-image',
+  'harness-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
@@ -67,7 +68,7 @@ export interface RunWaitFact {
   readonly image: RunnerImage | null;
   // Until when its harness's model account is held at a usage limit, or for a rejected credential; set for usage-limit and rejected-credential.
   readonly until: Date | null;
-  // The held harness, so that a person can retry it; set for usage-limit and rejected-credential (R11-P3-91).
+  // The held harness, so that a person can retry it, for usage-limit and rejected-credential (R11-P3-91); the run's harness, which no online host has in the run's image, for harness-unavailable.
   readonly harness: HarnessId | null;
 }
 
@@ -98,6 +99,7 @@ export interface RunFacts {
   readonly spent: RunTimeSpentFact;
   readonly started: boolean;
   readonly askedAPerson: boolean;
+  // A cancelled run counts as failed too. Its failure is then the time-out of the attempt it waited to retry, or null.
   readonly failed: boolean;
   readonly failure: string | null;
   readonly exitCode: number | null;

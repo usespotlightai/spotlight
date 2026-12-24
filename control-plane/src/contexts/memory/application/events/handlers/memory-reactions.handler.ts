@@ -3,6 +3,7 @@ import type { MemoryReviewRequested } from '@memory/domain/events/memory-review-
 import type { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -29,6 +30,7 @@ export class MemoryReactions {
   constructor(
     private readonly reviews: ReviewsPort,
     private readonly sets: MemoryProposalSetRepository,
+    private readonly memorySets: MemorySetRepository,
     private readonly retirements: MemoryRetirementRepository,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
@@ -64,12 +66,24 @@ export class MemoryReactions {
     const stood = event.stood.map((each) => MemoryName.of(each));
     const gone = event.gone.map((each) => MemoryName.of(each));
 
-    for (const set of await this.sets.writtenTo(event.id)) {
+    const memorySet = await this.memorySets.withId(event.id);
+    const source = memorySet?.source ?? null;
+    const folder =
+      memorySet && source
+        ? { workspaceId: memorySet.workspaceId, source }
+        : null;
+
+    for (const set of await this.sets.writtenTo(event.id, folder)) {
       await this.transaction.inTransaction(async () => {
         const locked = await this.sets.forTaskLocked(set.taskId);
 
         if (locked) {
-          const next = locked.applied({ setId: event.id, stood, gone, at });
+          const next = locked.applied({
+            set: { id: event.id, source },
+            stood,
+            gone,
+            at,
+          });
 
           if (next !== locked) {
             await this.sets.save(next);

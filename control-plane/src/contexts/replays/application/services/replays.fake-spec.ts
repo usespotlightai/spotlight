@@ -80,7 +80,7 @@ import {
   ReplayRunDecision,
   type ReplayRunOwner,
 } from '@replays/domain/aggregates/replay-run-decision.aggregate';
-import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
@@ -831,7 +831,7 @@ export class InMemoryReplays {
       if (set.isDeleted) {
         this.sets.delete(set.id.value);
       } else {
-        this.sets.set(set.id.value, set);
+        this.sets.set(set.id.value, savedAgain(set));
       }
     },
   };
@@ -993,13 +993,30 @@ export class InMemoryReplays {
       [...this.searches.values()].find(
         (each) => each.holdsStation && each.station.stationId.equals(stationId),
       ) ?? null,
-    activeOfLine: async (lineId) =>
-      [...this.searches.values()].filter(
-        (each) => each.holdsStation && each.station.lineId.equals(lineId),
-      ),
     activeOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
         (each) => each.holdsStation && each.station.teamId.equals(teamId),
+      ),
+    runningReplays: async (scope) =>
+      [...this.searches.values()].filter((each) => {
+        if (!each.runsReplays) {
+          return false;
+        }
+        if ('teamId' in scope) {
+          return each.teamId.equals(scope.teamId);
+        }
+        if ('lineId' in scope) {
+          return each.station.lineId.equals(scope.lineId);
+        }
+
+        return 'stationId' in scope
+          ? each.station.stationId.equals(scope.stationId)
+          : each.setId.equals(scope.setId);
+      }),
+    awaitingReplaysOfTeam: async (teamId) =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.unendedReplays.length > 0 && each.station.teamId.equals(teamId),
       ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
@@ -1157,6 +1174,21 @@ export class FakeStationConfigCandidates implements StationConfigCandidatesPort 
     liveDependsOn: { harnessProfile: null, skills: [], tools: [] },
   });
 }
+
+// As the database reads it back: each save raises the version.
+const savedAgain = (set: ReplaySet): ReplaySet =>
+  ReplaySet.rehydrate({
+    id: set.id,
+    station: set.station,
+    entries: set.entries,
+    createdAt: set.createdAt,
+    refreshedAt: set.refreshedAt,
+    lastRefresh: set.lastRefresh,
+    failedRefreshes: set.failedRefreshes,
+    stationGoneAt: set.stationGoneAt,
+    dropped: set.dropped,
+    version: set.version + 1,
+  });
 
 class FakeTrialableRuns implements TrialableRunsPort {
   readonly replayables = new Map<string, RunReplayability>();
@@ -1875,6 +1907,16 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
       (each) =>
         each.station.lineId.equals(lineId) &&
         each.current === 'merged' &&
+        each.revert === null &&
+        (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
+    );
+  }
+
+  async mergedNotTaken(since: Date): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.current === 'merged' &&
+        each.appliedAt === null &&
         each.revert === null &&
         (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
     );

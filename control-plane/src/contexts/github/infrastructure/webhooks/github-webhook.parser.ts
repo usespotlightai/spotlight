@@ -6,6 +6,7 @@ import type {
   PullRequestActivity,
   PullRequestDetails,
   PullRequestReviewComment,
+  PullRequestSpeaker,
 } from '@github/application/dto/pull-request-activity.dto';
 import type {
   ParsedDelivery,
@@ -74,6 +75,7 @@ interface Payload {
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly private?: unknown;
     readonly id?: unknown;
     readonly full_name?: unknown;
     readonly html_url?: unknown;
@@ -141,6 +143,7 @@ interface CommentPayload {
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
   readonly commit_id?: unknown;
+  readonly updated_at?: unknown;
 }
 
 interface ReviewComment {
@@ -219,6 +222,19 @@ const reviewCommentOf = (
       }
     : null;
 
+const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
+  const spoken = payload.comment ?? payload.review;
+
+  return spoken
+    ? {
+        login: text(spoken.user?.login),
+        outside: AuthorAssociation.of(text(spoken.author_association))
+          .isOutside,
+        repositoryIsPrivate: payload.repository?.private === true,
+      }
+    : null;
+};
+
 const branchOf = (pull: Pull | undefined): string | null =>
   repositoryBranchOf(
     {
@@ -278,6 +294,10 @@ const checkSuiteBranchOf = (payload: Payload): string | null => {
   );
 };
 
+// GitHub names no time of completion: a completed suite last changed as it completed.
+const suiteCompletedAt = (payload: Payload): Date | null =>
+  writtenAt(payload.check_suite?.updated_at);
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
@@ -289,6 +309,7 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
         repository,
         base: nonEmpty(base) ? base : null,
         head: commit(payload.check_suite?.head_sha),
+        completedAt: suiteCompletedAt(payload),
       }
     : null;
 };
@@ -306,7 +327,7 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   const id = at(suite?.id);
   const pullRequest = checkSuitePullRequestOf(payload);
   const head = commit(suite?.head_sha);
-  const completedAt = writtenAt(suite?.updated_at);
+  const completedAt = suiteCompletedAt(payload);
 
   if (
     payload.action !== 'completed' ||
@@ -394,6 +415,7 @@ const pullRequestActivity = (
       detailsOf(payload.issue, mergedIn(payload)),
     reviewComment:
       reviewCommentOf(payload.comment) ?? reviewCommentOf(payload.review),
+    speaker: speakerOf(payload),
     ignoredAsBot: ignoredAsBot(activity, sentByBot(payload)),
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
@@ -574,6 +596,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        updatedAt: writtenAt(comment.updated_at),
         commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),

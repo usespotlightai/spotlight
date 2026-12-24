@@ -3405,9 +3405,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
+   * Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3425,7 +3425,7 @@ export type RunWaitingResponseDto = {
    */
   until: string | null;
   /**
-   * The held harness, which a retry lets start its next run; set for usage-limit and rejected-credential
+   * The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable
    */
   harness: string | null;
 };
@@ -3919,6 +3919,10 @@ export type InboxNoticeResponseDto = {
    * True when the person can open it again: it is resolved, and the person acts on the tasks of its team
    */
   reopenable: boolean;
+  /**
+   * True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing
+   */
+  ongoing: boolean;
 };
 
 export type InboxRunResponseDto = {
@@ -5602,9 +5606,9 @@ export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
   /**
-   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day.
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took that change since.
    */
-  waitsFor: 'team' | 'canary' | 'retry';
+  waitsFor: 'team' | 'canary' | 'retry' | 'apply' | 'applied';
   /**
    * The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request
    */
@@ -11468,7 +11472,10 @@ export type RunningSearchResponseDto = {
   searchId: string;
   lineId: string;
   stationId: string;
-  state: 'seeding' | 'searching' | 'holding-out' | 'waiting';
+  /**
+   * finished: it could not decide on its own tasks, and waits for new ones to prove its candidates on, or replays them
+   */
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished';
   /**
    * What started it: a schedule, an alert, or a person’s request
    */
@@ -12176,7 +12183,7 @@ export type CalibrationWaitingResponseDto = {
   /**
    * Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said
    */
-  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held
    */
@@ -12194,7 +12201,7 @@ export type CalibrationWaitingResponseDto = {
    */
   until: string | null;
   /**
-   * The held harness; set for usage-limit and rejected-credential
+   * The held harness, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable
    */
   harness: string | null;
 };
@@ -24728,7 +24735,7 @@ export type ListInsightsTracesData = {
      */
     dismissedTool?: string;
     /**
-     * Only runs that failed where the run’s last call to this MCP server failed
+     * Only runs that ended failed where the run’s last call to this MCP server failed
      */
     failedAfter?: string;
     /**
@@ -24784,7 +24791,7 @@ export type ListInsightsTracesData = {
      */
     harness?: string;
     /**
-     * Only runs that ended this way
+     * Only runs that ended this way; failed also lists those that timed out and then ended exhausted or cancelled. Runs left out of their station’s numbers, such as refused ones, are listed too
      */
     outcome?: 'completed' | 'failed' | 'stopped' | 'exhausted' | 'cancelled' | 'superseded';
     /**
@@ -26582,7 +26589,7 @@ export type StopSearchError = StopSearchErrors[keyof StopSearchErrors];
 
 export type StopSearchResponses = {
   /**
-   * The search stopped; it reads as stopped, with stop reason requested
+   * The search stopped, with stop reason requested. One that had finished and waits for new tasks, or replays them, stays finished and proposes nothing.
    */
   204: void;
 };

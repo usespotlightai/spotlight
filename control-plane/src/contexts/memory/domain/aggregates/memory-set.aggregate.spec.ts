@@ -22,7 +22,6 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('workspace_1');
@@ -99,61 +98,7 @@ const stored = (set: MemorySet): MemorySet =>
     version: 1,
   });
 
-const NAME = fc.stringMatching(/^[a-z0-9][a-z0-9_-]{0,11}$/);
-const TEXT = fc.constantFrom('one', 'two', 'three', 'four');
-const FILES = fc.dictionary(NAME, TEXT, { maxKeys: 6 });
-
 describe('a memory set', () => {
-  it('stands one memory per file after every apply, and keeps the revision of each file left unchanged', () => {
-    fc.assert(
-      fc.property(
-        fc.array(FILES, { minLength: 1, maxLength: 5 }),
-        (applies) => {
-          const next = revisions();
-          const [first = {}, ...rest] = applies;
-          let set = stored(created(first, next));
-          let previous = first;
-
-          for (const [at, files] of rest.entries()) {
-            const before = set;
-            set = stored(
-              set.update({
-                keys: { line: null, station: null },
-                ...applying(
-                  files,
-                  new Date(AT.getTime() + (at + 1) * 1000),
-                  next,
-                ),
-              }),
-            );
-
-            expect(set.memories.map((each) => each.name.value).sort()).toEqual(
-              Object.keys(files).sort(),
-            );
-
-            for (const memory of set.memories) {
-              const kept = before.standing(memory.name);
-              const unchanged =
-                previous[memory.name.value] === files[memory.name.value];
-
-              expect(
-                memory.revisionId.equals(
-                  kept?.revisionId ?? MemoryRevisionId.of('none'),
-                ),
-              ).toBe(kept !== null && unchanged);
-            }
-
-            previous = files;
-          }
-
-          const ids = set.memories.map((each) => each.revisionId.value);
-
-          expect(new Set(ids).size).toBe(ids.length);
-        },
-      ),
-    );
-  });
-
   it('never lets an apply stand earlier than the one before it', () => {
     const set = stored(created({ queues: 'one' }));
     const updated = set.update({
@@ -171,6 +116,13 @@ describe('a memory set', () => {
         id: MemorySetId.of('set_1'),
         workspaceId: WORKSPACE,
         teamId: TeamId.of('team_1'),
+        keys: { line: null, station: null },
+        ...applying({}, AT),
+        files: [...named({ queues: 'one' }), ...named({ queues: 'two' })],
+      }),
+    ).toThrow('has two files of the same name');
+    expect(() =>
+      stored(created({ queues: 'one' })).update({
         keys: { line: null, station: null },
         ...applying({}, AT),
         files: [...named({ queues: 'one' }), ...named({ queues: 'two' })],

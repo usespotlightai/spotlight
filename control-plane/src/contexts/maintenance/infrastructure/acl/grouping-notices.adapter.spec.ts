@@ -44,3 +44,61 @@ describe('the notice of grouping held by the cap (DOP-57)', () => {
     ]);
   });
 });
+
+describe('the notice that Spotlight can’t read a repository', () => {
+  it('is raised again from the latest refusal on, and ends when the last repository was read', async () => {
+    const created: NoticeOf[] = [];
+    const resolved: Parameters<NoticesPort['resolve']>[0][] = [];
+    const notices = new GroupingNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+        resolve: async (each) => {
+          resolved.push(each);
+        },
+      }),
+    );
+    const teamId = TeamId.of('team_1');
+    const refusedAt = new Date('2026-12-23T10:00:00.000Z');
+    const at = new Date('2026-12-23T12:00:00.000Z');
+
+    await notices.causesUnreadable({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId,
+      refusedAt,
+    });
+    await notices.causesReadable(teamId, at);
+
+    expect(created).toEqual([
+      expect.objectContaining({
+        headline:
+          'Spotlight can’t read some of the team’s repositories on GitHub, so send-backs after the base moved count against the agent.',
+        autoResolve: false,
+        cameBackAt: refusedAt,
+      }),
+    ]);
+    expect(resolved).toEqual([
+      { teamId, form: 'advice', subject: created[0]?.subject, endedAt: at },
+    ]);
+  });
+});
+
+describe('the notice that Spotlight can’t read some send-backs', () => {
+  it('says at least one point, since a notice without one is refused', async () => {
+    const created: NoticeOf[] = [];
+
+    await new GroupingNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+      }),
+    ).causesStuck({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+    });
+
+    expect(created[0]?.points).toHaveLength(1);
+  });
+});

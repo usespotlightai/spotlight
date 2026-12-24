@@ -194,7 +194,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'inverted-port', at: `${INSIGHTS_PORTS}/run-endings.port.ts` },
     ],
     consumers: ['replays', 'insights'],
-    names: ['outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    names: ['causeReadOf', 'outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
     rederivedIn: [],
   },
   'conflict-only-send-back': {
@@ -451,8 +451,57 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: 'downstream',
-    names: ['runEndingCauseOf'],
-    rederivedIn: [],
+    names: ['runEndingCauseOf', 'endedOnlyByCancel'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/value-objects/run-end.vo.ts',
+        how: 'RunEnd.ran asks for the time-out by name instead of asking Runs whether only a cancellation ended the run.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/insights/domain/value-objects/run-ending.ts',
+        how: 'TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, which Runs does not publish.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql.ts',
+        how: 'timedOut tells from the stored ending and failure which runs timed out, by the endings run-ending.ts lists, as RunFact.timedOut does for one run, since a query cannot call it.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/work/domain/services/trialability.ts',
+        how: 'BEFORE_ITS_WORK lists the failures of a run whose agent did no work, which Runs does not publish. runSentBackAt does not ask it, so a run that was never provisioned still counts as sent back.',
+        tracked: 'fix queue',
+      },
+    ],
+  },
+  'sent-back-run': {
+    question: "Which run did a person's send-back send back?",
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/services/run-sent-back.ts',
+      symbol: 'runSentBackAt',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/work/application/ports/sent-back-runs.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/task-acted-on.integration-event.ts`,
+      },
+    ],
+    // Maintenance hears the same event for what the person did, and doesn't ask which run it was.
+    consumers: ['insights', 'maintenance'],
+    names: ['runSentBackAt'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/aggregates/run-record.aggregate.ts',
+        how: 'RunRecord.creditedWithActionAt: an action that names no run counts for the last run Insights heard the end of there. Work names the run of each message since #1496, so this is left for the actions that are no message, and for events from before it.',
+        tracked: 'fix queue',
+      },
+    ],
   },
   'run-wait': {
     question:

@@ -35,6 +35,7 @@ import type {
   TaskFailureSummaryResponseDto,
 } from '@/lib/api';
 import type { TargetStation } from '@/lib/chat';
+import { formatHarness } from '@/lib/harness-name';
 import { formatShortDuration, spentIn } from '@/lib/inbox';
 import {
   PULL_REQUEST_FILTER_KEYS,
@@ -660,11 +661,6 @@ export const formatPerson = (
     people.find((each) => each.personId === personId)?.name ?? 'A former member'
   );
 };
-
-export const formatHarness = (
-  harnesses: readonly HarnessResponseDto[] | undefined,
-  harness: string,
-): string => harnesses?.find((each) => each.id === harness)?.name ?? harness;
 
 const HARNESS_DEFAULT = 'Harness default';
 

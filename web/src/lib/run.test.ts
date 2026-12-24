@@ -12,6 +12,7 @@ import {
   shownProgress,
   underway,
   waitReason,
+  waitWordsOf,
   waitsOnPerson,
 } from '@/lib/run';
 import { partial } from '@/test/partial';
@@ -303,6 +304,17 @@ describe('waitReason', () => {
     ).toMatch(/store that the run’s working copy is in/);
   });
 
+  it('names an egress among what a pool can lack when no pool can take the run', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-pool-matches' },
+      }),
+    ).toBe(
+      'No pool can take this run. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.',
+    );
+  });
+
   it('names the image that no online host can start (R11-P2-54)', () => {
     expect(
       waitReason({
@@ -321,7 +333,9 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'image-unavailable' },
       }),
-    ).toMatch(/Only the hosts of a pull pool or a trust/);
+    ).toBe(
+      'The hosts of a pull pool or a trust can take this run. It starts when one of them does.',
+    );
   });
 
   it('says that no online host has a default image ready, and what to do if it stays so', () => {
@@ -333,6 +347,44 @@ describe('waitReason', () => {
     ).toBe(
       'This run uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.',
     );
+  });
+
+  it('names the agent that no online host has in the image, and what to do', () => {
+    const lacking = {
+      state: 'queued',
+      waiting: { ...waiting, reason: 'harness-unavailable', harness: 'codex' },
+    } as const;
+
+    expect(waitReason(lacking, [{ id: 'codex', name: 'Codex' }])).toBe(
+      'No online host has Codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
+    );
+    expect(waitReason(lacking)).toBe(
+      'No online host has codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
+    );
+  });
+
+  it('leaves the station’s agent out for work that cannot start over', () => {
+    const lacking = {
+      reason: 'harness-unavailable',
+      image: null,
+      harness: 'codex',
+    } as const;
+
+    expect(waitWordsOf(lacking, 'chat')).toBe(
+      'No online host has codex in the image that this chat uses. Add it to that image, or start a host that has it.',
+    );
+    expect(waitWordsOf(lacking, 'judging run')).toBe(
+      'No online host has codex in the image that this judging run uses. Add it to that image, or start a host that has it.',
+    );
+  });
+
+  it('says nothing for a reason that a newer control plane gives', () => {
+    const newer = Object.assign(
+      { reason: 'hosts-pull', image: null, harness: null } as const,
+      { reason: 'a-newer-reason' },
+    );
+
+    expect(waitWordsOf(newer, 'run')).toBeNull();
   });
 
   it('leaves a run that waits for offline hosts to the line that names them', () => {

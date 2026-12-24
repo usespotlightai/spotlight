@@ -19,6 +19,7 @@ const MERGED: PullRequestActivity = {
   labelledWithOpening: false,
   details: null,
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -42,6 +43,7 @@ const OPENED: PullRequestActivity = {
     merged: false,
   },
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -241,7 +243,7 @@ describe('GitHubWebhookProvider', () => {
     );
   });
 
-  it('names no close it does not know the time of, nor anything but a close', async () => {
+  it('names no close it does not know the time of, nor a review', async () => {
     const occurrencesOf = async (activity: PullRequestActivity) =>
       (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
         (each) => each.occurrence,
@@ -255,6 +257,51 @@ describe('GitHubWebhookProvider', () => {
         closedAt: null,
       }),
     ).not.toContainEqual(expect.any(String));
+  });
+
+  it('names one failure of a check suite the same whatever GitHub answers about it, and its next failure apart', async () => {
+    const failing = (
+      completedAt: string,
+      log: string,
+    ): PullRequestActivity => ({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        completedAt: new Date(completedAt),
+      },
+      failedChecks: [
+        {
+          name: 'api / test',
+          step: 'Test',
+          summary: null,
+          log,
+          tests: [],
+          failures: [],
+          tested: 'head',
+          cause: 'code',
+        },
+      ],
+    });
+    const occurrencesOf = async (activity: PullRequestActivity) =>
+      (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
+        (each) => each.occurrence,
+      );
+    const first = await occurrencesOf(failing('2026-11-30T22:59:00Z', 'one'));
+
+    expect(first).toEqual([
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-task',
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-review',
+    ]);
+    expect(await occurrencesOf(failing('2026-11-30T22:59:00Z', 'two'))).toEqual(
+      first,
+    );
+    expect(
+      await occurrencesOf(failing('2026-11-30T23:10:00Z', 'one')),
+    ).not.toEqual(first);
   });
 
   it('raises a close without a merge whose webhook never came', () => {
@@ -322,6 +369,7 @@ describe('GitHubWebhookProvider', () => {
             repository: 'acme/api',
             base: 'main',
             head: null,
+            completedAt: null,
           },
           failedChecks: [
             {

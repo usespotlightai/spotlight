@@ -10911,6 +10911,7 @@
               "hosts-offline",
               "image-unavailable",
               "no-default-image",
+              "harness-unavailable",
               "no-pool-has-room",
               "platform-pool-not-allowed",
               "no-pool-keeps-its-working-copies",
@@ -10919,7 +10920,7 @@
               "rejected-credential"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
+            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
           },
           "since": {
             "type": "string",
@@ -10952,7 +10953,7 @@
             "type": "string",
             "nullable": true,
             "example": "claude-code",
-            "description": "The held harness, which a retry lets start its next run; set for usage-limit and rejected-credential"
+            "description": "The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable"
           }
         },
         "required": [
@@ -12096,6 +12097,11 @@
             "type": "boolean",
             "example": false,
             "description": "True when the person can open it again: it is resolved, and the person acts on the tasks of its team"
+          },
+          "ongoing": {
+            "type": "boolean",
+            "example": false,
+            "description": "True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing"
           }
         },
         "required": [
@@ -12114,7 +12120,8 @@
           "resolved",
           "section",
           "resolvable",
-          "reopenable"
+          "reopenable",
+          "ongoing"
         ]
       },
       "InboxRunResponseDto": {
@@ -16129,9 +16136,11 @@
             "enum": [
               "team",
               "canary",
-              "retry"
+              "retry",
+              "apply",
+              "applied"
             ],
-            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took that change since."
           },
           "handOver": {
             "nullable": true,

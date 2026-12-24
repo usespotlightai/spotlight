@@ -6,7 +6,7 @@ import { NestedGroupRow } from '@/components/shared/nested-table/NestedGroupRow'
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
 import type { HarnessResponseDto } from '@/lib/api';
-import { formatHarness } from '@/lib/insights';
+import { formatHarness } from '@/lib/harness-name';
 import {
   type AgentConfigOutcome,
   AGENT_CONFIG_HEADINGS,

@@ -227,7 +227,7 @@ export class CalibratedStation {
     await new StopReplaysOfChangedJudge(
       this.memory.replayRepository,
       {
-        activeOfTeam: async () => [],
+        runningReplays: async () => [],
         locked: async () => null,
         save: async () => {},
       },

@@ -79,6 +79,7 @@ describe('GitHubWebhookParser', () => {
         labelledWithOpening: false,
         details: null,
         reviewComment: null,
+        speaker: null,
         ignoredAsBot: false,
         sentByBot: false,
         checkSuite: null,
@@ -142,6 +143,38 @@ describe('GitHubWebhookParser', () => {
         ).toMatchObject({
           pullRequest: 'https://github.com/acme/api/pull/7',
           branch,
+        });
+      },
+    );
+
+    it.each([
+      ['public', { private: false }, 'NONE', true],
+      ['public', { private: false }, 'MEMBER', false],
+      ['private', { private: true }, 'NONE', true],
+      ['unsaid', {}, 'NONE', true],
+    ])(
+      'says who commented on a %s repository, and whether they are outside it (%o, %s)',
+      (visibility, repository, association, outside) => {
+        expect(
+          activity('issue_comment', {
+            action: 'created',
+            repository: { full_name: 'acme/api', ...repository },
+            issue: {
+              pull_request: { html_url: 'https://github.com/acme/api/pull/7' },
+            },
+            comment: {
+              body: 'Do it differently',
+              user: { login: 'octocat' },
+              author_association: association,
+            },
+          }),
+        ).toMatchObject({
+          activity: 'commented',
+          speaker: {
+            login: 'octocat',
+            outside,
+            repositoryIsPrivate: visibility === 'private',
+          },
         });
       },
     );
@@ -487,6 +520,22 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ activity: 'commented' });
     });
 
+    it.each(['edited', 'dismissed'])(
+      'says nothing of a review requesting changes that is %s',
+      (action) => {
+        expect(
+          activity('pull_request_review', {
+            action,
+            pull_request: pull(),
+            review: {
+              state: 'changes_requested',
+              body: 'Handle the empty list.',
+            },
+          }),
+        ).toBeNull();
+      },
+    );
+
     it('reads a submitted review, its state, who wrote it and when', () => {
       expect(
         eventsOf('pull_request_review', {
@@ -690,10 +739,17 @@ describe('GitHubWebhookParser', () => {
             id: 42,
             conclusion: 'failure',
             head_branch: 'spotlight/task_1',
+            updated_at: '2026-11-30T22:59:00Z',
           },
           repository: { full_name: 'acme/api' },
         }),
-      ).toMatchObject({ checkSuite: { id: 42, repository: 'acme/api' } });
+      ).toMatchObject({
+        checkSuite: {
+          id: 42,
+          repository: 'acme/api',
+          completedAt: new Date('2026-11-30T22:59:00Z'),
+        },
+      });
     });
 
     it('reads a failing check suite on a branch a bot pushed as news, not as its own', () => {
@@ -1322,6 +1378,7 @@ describe('GitHubWebhookParser', () => {
       user: { login: 'octocat' },
       author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
+      updated_at: '2026-09-16T09:30:00Z',
       commit_id: 'abc1234def',
     };
 
@@ -1345,6 +1402,7 @@ describe('GitHubWebhookParser', () => {
             outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
+            updatedAt: new Date('2026-09-16T09:30:00Z'),
             commitId: 'abc1234def',
           },
           snapshot: null,

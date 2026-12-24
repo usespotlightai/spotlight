@@ -34,7 +34,7 @@ export class RunWaitingResponseDto {
     enum: RUN_WAIT_REASON_NAMES,
     example: 'no-pool-has-room',
     description:
-      'Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)',
+      'Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)',
   })
   readonly reason: string;
 
@@ -75,7 +75,7 @@ export class RunWaitingResponseDto {
     nullable: true,
     example: 'claude-code',
     description:
-      'The held harness, which a retry lets start its next run; set for usage-limit and rejected-credential',
+      'The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable',
   })
   readonly harness: string | null;
 

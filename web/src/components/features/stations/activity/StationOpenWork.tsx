@@ -9,6 +9,7 @@ import {
 import { StopRunning } from '@/components/features/stations/activity/StopRunning';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
@@ -142,6 +143,8 @@ function OpenWorkRow({
   stationId: string;
   onStopped: (note: string | null) => void;
 }) {
+  const { data: harnesses } = useHarnesses();
+
   switch (work.kind) {
     case 'search':
       return (
@@ -168,7 +171,7 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={calibrationTitleOf(work.calibration)}
           detail={calibrationDetailOf(work.calibration)}
-          notes={nonNull(calibrationWaitOf(work.calibration))}
+          notes={nonNull(calibrationWaitOf(work.calibration, harnesses))}
           action={
             <StopRunning
               target={{

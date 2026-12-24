@@ -29,6 +29,7 @@ import { EgressId } from '@runners/domain/value-objects/egress-id.vo';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -307,7 +308,13 @@ describe('RunnerPools', () => {
         (await pools.offersIn([WORKSPACE])).hostOffers.map(
           (each) => each.defaultImages,
         ),
-      ).toEqual([[], [{ state: 'ready' }, { state: 'unknown' }]]);
+      ).toEqual([
+        [],
+        [
+          { state: 'ready', harnesses: [HarnessId.of('claude-code')] },
+          { state: 'unknown' },
+        ],
+      ]);
     });
 
     it('counts a pull pool with no host as quiet, as nothing can take its work', async () => {
@@ -378,7 +385,11 @@ describe('RunnerPools', () => {
 
     it('is none while the pool waits out a 429, and back after', async () => {
       const { pools, fullPools } = pooling(null, { pool: aPushPool() });
-      fullPools.noteFull(POOL_ID.value, NOW, 10_000);
+      fullPools.noteFull(POOL_ID.value, {
+        calledAt: NOW,
+        answeredAt: NOW,
+        retryAfterMs: 10_000,
+      });
 
       await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBe(0);
       await expect(

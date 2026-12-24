@@ -273,6 +273,10 @@ import {
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
 import {
+  REPOSITORY_REFUSALS,
+  type RepositoryRefusalsRepository,
+} from '@maintenance/domain/repositories/repository-refusals.repository';
+import {
   REVIEWS_TO_REREAD,
   type ReviewsToRereadRepository,
 } from '@maintenance/domain/repositories/reviews-to-reread.repository';
@@ -339,6 +343,7 @@ import {
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzleLessonRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/lesson.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
+import { DrizzleRepositoryRefusalsRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/repository-refusals.repository';
 import { DrizzleRunDigestRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/run-digest.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
 import { DrizzleUsageDetectionScheduleRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/usage-detection-schedule.repository';
@@ -780,6 +785,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
   { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
+  {
+    provide: REPOSITORY_REFUSALS,
+    useClass: DrizzleRepositoryRefusalsRepository,
+  },
   { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
   { provide: LESSONS, useClass: DrizzleLessonRepository },
   {
@@ -1146,6 +1155,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TASK_GROUPINGS,
       WORK,
       BaseMovedCauses,
+      REPOSITORY_REFUSALS,
       GROUPING_NOTICES,
       CLOCK,
       TRANSACTION,
@@ -1157,6 +1167,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       groupings: TaskGroupingRepository,
       work: WorkPort,
       causes: BaseMovedCauses,
+      refusals: RepositoryRefusalsRepository,
       notices: GroupingNoticesPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1168,6 +1179,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         groupings,
         work,
         causes,
+        refusals,
         notices,
         clock,
         transaction,
@@ -1452,6 +1464,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
+      REPOSITORY_REFUSALS,
       RUN_DIGESTS,
       LESSONS,
       CLOCK,
@@ -1463,6 +1476,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
+      refusals: RepositoryRefusalsRepository,
       digests: RunDigestRepository,
       lessons: LessonRepository,
       clock: ClockPort,
@@ -1474,6 +1488,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         patterns,
         groupings,
         spends,
+        refusals,
         digests,
         lessons,
         clock,

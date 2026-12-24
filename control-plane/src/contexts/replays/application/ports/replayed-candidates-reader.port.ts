@@ -16,6 +16,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import type { GateStop } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
@@ -57,6 +58,8 @@ export interface ReplayedSearchRow extends ScoredSearch {
   readonly current: SearchState;
   readonly objective: SearchObjective;
   readonly stopReason: SearchStopReason | null;
+  // Why its gate on new tasks was stopped, after it finished.
+  readonly gateStoppedFor: GateStop | null;
   readonly pick: SearchPick | null;
   readonly proposals: readonly ReplayedProposalRow[];
   readonly split: HeldOutSplit;

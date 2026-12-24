@@ -1,5 +1,6 @@
 import type {
   MemoryProposal,
+  SendingSet,
   WrittenMemory,
 } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
@@ -44,6 +45,7 @@ interface DraftedFiles {
     readonly proposal: MemoryProposalId;
     readonly setId: MemorySetId;
     readonly name: MemoryName;
+    readonly folder: string;
   }[];
 }
 
@@ -354,6 +356,7 @@ export class MemoryProposalSet
         const at: WrittenMemory = {
           setId: written.setId,
           name: written.name,
+          folder: written.folder,
           repository: each.pullRequest.repository,
           pullRequest: each.pullRequest.url,
         };
@@ -499,9 +502,12 @@ export class MemoryProposalSet
     }).redrafting();
   }
 
-  /** Settles the proposals an apply brought in: written keys that now stand, or forgotten ones that went. */
+  /**
+   * Settles the proposals an apply brought in: names written into its folder that now stand, or forgotten ones that
+   * went. One already merged stops keeping its name, which the memory set now holds.
+   */
   applied(input: {
-    setId: MemorySetId;
+    set: SendingSet;
     stood: readonly MemoryName[];
     gone: readonly MemoryName[];
     at: Date;
@@ -509,12 +515,13 @@ export class MemoryProposalSet
     const settled = this.proposals
       .filter(
         (each) =>
-          each.state === 'opened' &&
+          each.awaitsApply &&
+          each.writtenIn(input.set) &&
           (each.forgets ? input.gone : input.stood).some((name) =>
-            each.writtenTo(input.setId, name),
+            each.written?.name.equals(name),
           ),
       )
-      .map((each) => each.merged(input.at));
+      .map((each) => each.applied(input.at));
 
     return settled.length === 0 ? this : this.decided(settled);
   }
