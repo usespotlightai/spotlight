@@ -4,6 +4,7 @@
 //   … the search starts; its ceiling is raised; the search ends; a search asks   // → the growth goes on, and the search waits
 //   a search asks; one task fails; a search asks      // → the search goes, with a caveat
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { aSearch, aSet, BY, NOW } from '@replays/domain/replays.fake-spec';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
@@ -350,7 +351,10 @@ class Growing extends CalibratedStation {
       return null;
     }
 
-    return (await this.replay(this.open)).isPaused ? 'paused' : 'goes on';
+    // As the turn that starts its next runs finds it: one whose ceiling does not hold another run pauses again.
+    return (await this.replay(this.open)).ceilingReachedAt(NOW).isPaused
+      ? 'paused'
+      : 'goes on';
   }
 
   // Spotlight looks at the growth, as it does at each paused calibration.
@@ -360,6 +364,15 @@ class Growing extends CalibratedStation {
     if (growth?.isPaused === true && growth.isResumable) {
       await this.calibrations.takeUp(growth, this.set, BY);
     }
+  }
+
+  // The ceiling that the station page asks for, which holds the rest and no more; plenty while the page asks for none.
+  private async raiseOf(growth: Replay): Promise<number> {
+    const asked = await this.calibrations.pauseOf(this.set);
+
+    return asked?.pause.kind === 'ceiling' && asked.replayId.equals(growth.id)
+      ? asked.pause.raiseTo.amount
+      : growth.ceiling.amount * 10;
   }
 
   private async pausesInFull(): Promise<void> {
@@ -395,7 +408,7 @@ class Growing extends CalibratedStation {
       await this.comesIn(open);
       this.open = null;
     } else if (step === 'its ceiling is raised') {
-      this.writes(growth.ceiling.amount * 10);
+      this.writes(await this.raiseOf(growth));
       await this.looks();
     } else {
       if (step === 'a person stops it') {
@@ -417,11 +430,11 @@ oracleProperty({
   id: 'calibration-growths',
   law: {
     statement:
-      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. None starts either while a calibration of all the tasks of the set is paused at its ceiling, unless that is one of an older config. A search goes past a paused growth only when that is stuck: it waits while a last run of the growth is out, and once its ceiling is raised, when the search that asks takes the growth up. While a search holds the station a growth stays paused, raised or not, so what the search goes by does not change. After that, the next look or the next search that asks takes a raised growth up. What a growth read counts with the reading once it ends, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live: then it is refused.',
+      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. None starts either while a calibration of all the tasks of the set is paused at its ceiling, unless that is one of an older config. A search goes past a paused growth only when that is stuck: it waits while a last run of the growth is out, and once its ceiling is raised, when the search that asks takes the growth up. While a search holds the station a growth stays paused, raised or not, so what the search goes by does not change. After that, the next look or the next search that asks takes a raised growth up. The raise that the station page asks for is enough: the growth then starts its next run. What a growth read counts with the reading once it ends, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live: then it is refused.',
     authority:
       "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat' and 'A calibration of the set paused at its ceiling, of all its tasks or a growth, still goes on once its budget allows, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.' calibration-status.ts: 'a calibration stuck at its ceiling may never go on, so the search does not wait behind it either'. The specs 'waits for a raised growth that nothing looked at yet, and takes it up rather than let the next search go', 'waits for a paused growth whose last run is still out, as it finishes without a raise', 'keeps a growth raised during a search paused, and the reading of the search as it is' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
     limits:
-      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one judge and a ceiling that the line writes. A search holds the station from its start to its end and reads nothing itself. One that waits for new failing runs does not hold its station, so a raised growth resumes then and its reading can change; that is not covered. A person can stop a growth during a search, and what that growth read then counts at once. Judging that is still out, paid or held at the ceiling, is in plain tests. A paused calibration of all the tasks stays paused to the end of the history, and one of an older judge is in a plain test. Which readings are off live is written by hand for these counts; the bar itself is in plain tests.',
+      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one judge and a ceiling that the line writes. A search holds the station from its start to its end and reads nothing itself. One that waits for new failing runs does not hold its station, so a raised growth resumes then and its reading can change; that is not covered. A person can stop a growth during a search, and what that growth read then counts at once. A stop while the last run is out is not covered. Judging that is still out, paid or held at the ceiling, is in plain tests; a judge session asked for before the ceiling was met can still end a growth that a search went past, and nothing here covers that. A calibration of all the tasks that is raised between the gate and the start of a search is not covered either. The judge is priced or unpriced as the station leaves it, and only the price of the runs is tried. A paused calibration of all the tasks stays paused to the end of the history, and one of an older judge is in a plain test. Which readings are off live is written by hand for these counts; the bar itself is in plain tests.',
   },
   owns: [
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.grow',
@@ -431,6 +444,7 @@ oracleProperty({
     'src/contexts/replays/domain/services/replay-calibration.ts#growthHeld',
     'src/contexts/replays/domain/services/replay-calibration.ts#holdsGrowth',
     'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.isStuck',
+    'src/contexts/replays/domain/services/calibration-resume.ts#calibrationResumeOf',
   ],
   histories: historiesFrom(START, 6),
   label: (history) => history.join('; '),

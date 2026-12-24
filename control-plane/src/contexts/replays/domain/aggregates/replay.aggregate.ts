@@ -1136,7 +1136,8 @@ export class Replay extends EventRecorder {
   /**
    * Whether a paused calibration goes no further until a person or the month changes its budget. It is not stuck while
    * runs are still out, while its ceiling still pays for judging them, or once its budget allows the rest. Judging that
-   * its ceiling holds does not go on.
+   * its ceiling holds does not go on. One exception is not seen here: a judge session asked for before the ceiling was
+   * met may still end, and so finish a calibration that counts as stuck.
    */
   isStuck(resume: Pick<CalibrationResume, 'kind'>, spentSoFar: Money): boolean {
     return (
