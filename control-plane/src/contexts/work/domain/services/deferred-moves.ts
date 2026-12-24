@@ -17,18 +17,28 @@ export const moveDue = (
 ): DeferredMove | null =>
   hasUnsettledPullRequest && move?.lapsesWithOpenPullRequest ? null : move;
 
-// Whether the close that settles the last pull request of a task makes the move that waited for it. The line's rule for that close decides, not the one for an earlier close: where it leads elsewhere, or keeps the task, the happening of the close says what comes next. A close without a merge that no rule takes goes to a person.
-export const releasesHeldMove = (
-  held: DeferredMove,
-  last: {
-    readonly line: LineMap;
-    readonly at: StationId;
-    readonly merged: boolean;
-  },
+interface LastClose {
+  readonly line: LineMap;
+  readonly at: StationId;
+  readonly merged: boolean;
+}
+
+// Whether a close says where the task goes: by a rule of its line, or, without one, by the person asked about a close that did not merge.
+export const decides = (close: LastClose): boolean =>
+  !close.merged ||
+  close.line.reactionTo(closeHappening(close.merged), close.at) !== null;
+
+// Whether the close that settles the last pull request of a task makes the move that waited for it. The line's rule for that close decides, not the one for an earlier close: where it leads elsewhere, or keeps the task, the happening of the close says what comes next.
+export const releasesMoveTo = (
+  waiting: StationId | null,
+  last: LastClose,
 ): boolean =>
-  last.line
-    .reactionTo(closeHappening(last.merged), last.at)
-    ?.to.equals(held.to) ?? last.merged;
+  !decides(last) ||
+  (waiting !== null &&
+    (last.line
+      .reactionTo(closeHappening(last.merged), last.at)
+      ?.to.equals(waiting) ??
+      false));
 
 const drops = (note: DeferralFacts): boolean =>
   note.kind === 'passed' || (note.kind === 'asked' && note.approval === null);

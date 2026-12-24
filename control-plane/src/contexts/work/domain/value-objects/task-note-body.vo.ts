@@ -108,6 +108,15 @@ export class TaskNoteBody {
     );
   }
 
+  static closeOf(close: {
+    readonly url: PullRequestUrl;
+    readonly merged: boolean;
+  }): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(close.url)} was ${close.merged ? 'merged' : 'closed without being merged'}.`,
+    );
+  }
+
   static closedBesideOpenPullRequest(closed: PullRequestUrl): TaskNoteBody {
     return TaskNoteBody.of(
       `Pull request ${shortNameOf(closed)} was closed without being merged. The task has another open pull request, so it stays here.`,
@@ -168,6 +177,19 @@ export class TaskNoteBody {
   static movedWhenPullRequestsClosed(to: StationName): TaskNoteBody {
     return TaskNoteBody.of(
       `Moved to ${to.value} when the last pull request of the task closed.`,
+    );
+  }
+
+  static notMovedAsBlocked(
+    to: StationName,
+    anchor: Anchor | null,
+  ): TaskNoteBody {
+    const stays = `Not moved to ${to.value}: the task is blocked.`;
+
+    return TaskNoteBody.of(
+      anchor
+        ? `${stays}\n\n${TaskNoteBody.receivedHappening('', anchor).value}`
+        : stays,
     );
   }
 

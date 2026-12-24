@@ -1,5 +1,5 @@
 // Where a task with three pull requests goes as they close. Each close arrives twice: as a happening that its line reacts
-// to, and as the close itself, in any order.
+// to, and as the close itself, in any order. The last one closed decides, not the last one told.
 //
 //   docs merges, web merges, api closes last and the line keeps it here  // → stays, and a person is asked
 //   api closes, docs merges, web merges last                             // → moved once, to where a merge leads
@@ -50,7 +50,7 @@ const stationAt = (
     kind,
   });
 
-type Destination = 'implementation' | 'code-review' | 'completed';
+type Destination = 'backlog' | 'implementation' | 'code-review' | 'completed';
 
 interface Rules {
   // Where the line leads a close without a merge, and a merge. Null: it has no rule for it.
@@ -64,6 +64,7 @@ const RULES = {
   'no rule for closes': { closed: null, merged: 'completed' },
   'closes complete': { closed: 'completed', merged: 'completed' },
   'no rule for merges': { closed: 'code-review', merged: null },
+  'closes lead to Backlog': { closed: 'backlog', merged: 'completed' },
 } as const satisfies Record<string, Rules>;
 
 type Ruled = keyof typeof RULES;
@@ -141,15 +142,91 @@ const historyOf = (ruled: Ruled, ...arrivals: readonly Arrival[]): number =>
     (each) => each.ruled === ruled && each.arrivals.join() === arrivals.join(),
   );
 
+interface Message {
+  readonly kind: 'happening' | 'closed' | 'reopened';
+  readonly name: Name;
+  readonly merges: boolean;
+  readonly minute: number;
+}
+
+const owning = (line: LineMap, names: readonly Name[]): Task => {
+  let ids = 0;
+
+  return Task.rehydrate({
+    ...Task.add({
+      line,
+      at: StationId.of('implementation'),
+      title: TaskTitle.of('Retry uploads'),
+      rank: TaskRank.of('i'),
+      now: NOW,
+      newId: () => {
+        ids += 1;
+
+        return `task_${ids}`;
+      },
+    }),
+    ownedPullRequests: names.map((each) =>
+      OwnedPullRequest.of(urlOf(each), NOW),
+    ),
+  });
+};
+
+const heardOf = (
+  task: Task,
+  line: LineMap,
+  { kind, name, merges, minute }: Message,
+): Task => {
+  const url = urlOf(name);
+  const at = new Date(NOW.getTime() + minute * 60_000);
+
+  switch (kind) {
+    case 'closed':
+      return task.pullRequestClosed(
+        url,
+        at,
+        { line, ranksAtHeldMove: [] },
+        merges,
+      );
+    case 'reopened':
+      return task.pullRequestReopened(url, at);
+    case 'happening':
+      return (
+        task.reactTo(
+          ReactionFor.happened({
+            task,
+            line,
+            payload: {
+              happening: merges ? MERGED : CLOSED,
+              summary: `${name} closed.`,
+              answers: false,
+              state: 'raised',
+              closedPullRequest: url,
+              closedUnmerged: !merges,
+              closedAt: at,
+            },
+            anchor: null,
+          }),
+          {
+            at,
+            voice: Voice.world(),
+            attachments: [],
+            ranksAtDestination: [],
+            members: TeamMembers.of([]),
+          },
+        ) ?? task
+      );
+  }
+};
+
 oracleProperty({
   id: 'work-moves-on-close',
   law: {
     statement:
-      'The close that settles the last pull request of a task decides where the task goes. A pull request is done with through its close, or through its happening where the line has a rule for it or it closed without a merge. While another is not, the task holds the move of the latest happening that leads elsewhere, and a close that keeps the task here drops that move. As the last happening comes, the task goes where the line leads it. Where the line keeps it here for a close without a merge, or has no rule for one, a person is asked. As the last close comes before its happening, the held move is made if the line leads that close to the same station, or has no rule for a merge. Otherwise it is dropped, and the happening decides. The note of a move names the happening that asked for it. A happening of a pull request heard before moves the task no further.',
+      'The close that settles the last pull request of a task decides where the task goes. A pull request is done with through its close, or through its happening where the line has a rule for it or it closed without a merge. While another is not, the task holds the move of the latest happening that leads elsewhere, and a close that keeps the task here drops that move. The last close is the one that came last, not the one told last. As its happening comes, or that of an earlier one after it, the task goes where the line leads the last close. The happening of an earlier close that comes before it moves the task only if the line leads both to the same station. Where the line keeps the task here for a close without a merge, or has no rule for one, a person is asked, and so where its happening moves the task to Backlog. As a close comes before its happening, the held move is made if the line leads the last close to the same station, or has no rule for a merge. Otherwise it is dropped, and the happening decides. The note of a move names the happening that asked for it. A happening of a pull request heard before moves the task no further.',
     authority:
-      "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'drops the held move with the last close event when the line leads that close elsewhere, and its happening decides', 'asks a person when the last pull request closes unmerged and %s', 'moves once when a close event comes before both happenings', 'routes a repeated happening of a held close no further', and 'moves once with three pull requests when a close event releases the hold before a late happening'. For the note: 'keeps the happening of a move it holds until the last pull request closes and the line makes it for that happening'.",
+      "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'drops the held move with the last close event when the line leads that close elsewhere, and its happening decides', 'asks a person when the last pull request closes unmerged and %s', 'moves once, for the last close, when its close event comes before both happenings', 'routes a repeated happening of a held close no further', 'moves once with three pull requests when a close event releases the hold before a late happening', 'lets the last close decide where closes %s, in whatever order they are told' and 'lets the last close decide although it is told first, where closes %s'. For the note: 'keeps the happening of a move it holds until the last pull request closes and the line makes it for that happening'.",
     limits:
-      'No run works on the task, and nothing reopens; work-closes-during-a-run has those. A happening that comes after all pull requests are done with is taken as the last one, also when it is of an earlier close: so the late happening of an earlier merge can complete a task after a person was asked. When the last close comes and its happening never does, the task stays and nobody is asked.',
+      'No run works on the task, no person moves it, and nothing reopens: the next oracle and work-closes-during-a-run have reopens. The pull requests close in the order in which each is first heard of, never at the same time, and both messages say when. When the last close comes and its happening never does, the task stays and nobody is asked. A person who moves the task between the two messages of a close clears the hold, and the happening then acts from the new station: it can move the task again.',
   },
   owns: [
     'src/contexts/work/domain/services/reaction-for.ts#happened',
@@ -168,14 +245,17 @@ oracleProperty({
     const been: Destination[] = ['implementation'];
     const done = new Set<Name>();
     const heard = new Set<Name>();
+    const closedIn: Name[] = [];
     let held: { readonly to: Destination; readonly by: Name } | null = null;
     let asked = false;
     const because: { why: string; happening: string }[] = [];
-    const goes = (to: Destination, by: Name) => {
+    const leads = (name: Name) =>
+      name === 'api' ? rules.closed : rules.merged;
+    const goes = (to: Destination, by: Name, why = `${by} closed.`) => {
       if (been[been.length - 1] !== to) {
         been.push(to);
         because.push({
-          why: `${by} closed.`,
+          why,
           happening: (by === 'api' ? CLOSED : MERGED).value,
         });
         asked = false;
@@ -189,8 +269,18 @@ oracleProperty({
     for (const arrival of arrivals) {
       const { kind, name } = ARRIVALS[arrival];
       const merged = name !== 'api';
-      const to = merged ? rules.merged : rules.closed;
+      const to = leads(name);
       const before = held;
+
+      if (!closedIn.includes(name)) {
+        closedIn.push(name);
+      }
+
+      // A merge with no rule for it says nothing, so the one before it decides.
+      const last =
+        [...closedIn]
+          .reverse()
+          .find((each) => each === 'api' || leads(each) !== null) ?? name;
 
       if (been.includes('completed')) {
         break;
@@ -201,27 +291,59 @@ oracleProperty({
         done.add(name);
         if (settles) {
           held = null;
-          if (before && (to === null ? merged : to === before.to)) {
+          if (
+            before &&
+            (leads(last) === null ? last !== 'api' : leads(last) === before.to)
+          ) {
             goes(before.to, before.by);
           }
         }
         continue;
       }
-      // With no rule for it, the happening of a merge says nothing. One that a rule takes counts once.
-      if (to === null ? merged : heard.has(name)) {
+      // With no rule for it, the happening of a merge says nothing. Any other counts once.
+      if ((to === null && merged) || heard.has(name)) {
         continue;
       }
+
+      const late = heard.has(last);
+
       heard.add(name);
       done.add(name);
       held = null;
+
+      const settled = done.size === NAMES.length;
+
+      if (settled && leads(last) !== to) {
+        if (!late) {
+          continue;
+        }
+
+        const lead = leads(last);
+
+        if (lead === null || lead === 'implementation') {
+          asked ||= last === 'api';
+          for (const each of NAMES) {
+            heard.add(each);
+          }
+        } else {
+          goes(
+            lead,
+            last,
+            `Pull request ${last}#7 was ${last === 'api' ? 'closed without being merged' : 'merged'}.`,
+          );
+          asked = lead === 'backlog';
+        }
+        continue;
+      }
       if (to === null) {
         asked = true;
-      } else if (done.size < NAMES.length) {
+      } else if (!settled) {
         held = to === 'implementation' ? null : { to, by: name };
       } else if (to === 'implementation') {
         asked ||= !merged;
       } else {
         goes(to, name);
+        asked = to === 'backlog';
       }
     }
 
@@ -229,60 +351,21 @@ oracleProperty({
   },
   driver: noting(({ ruled, arrivals }, observe) => {
     const line = lineWith(RULES[ruled]);
-    let ids = 0;
-    let task = Task.rehydrate({
-      ...Task.add({
-        line,
-        at: StationId.of('implementation'),
-        title: TaskTitle.of('Retry uploads'),
-        rank: TaskRank.of('i'),
-        now: NOW,
-        newId: () => {
-          ids += 1;
-
-          return `task_${ids}`;
-        },
-      }),
-      ownedPullRequests: NAMES.map((each) =>
-        OwnedPullRequest.of(urlOf(each), NOW),
-      ),
-    });
+    let task = owning(line, NAMES);
     const been = [task.stationId.value];
+    const closedIn: Name[] = [];
 
     for (const arrival of arrivals) {
       const { kind, name } = ARRIVALS[arrival];
-      const url = urlOf(name);
-
-      task =
-        kind === 'closed'
-          ? task.pullRequestClosed(
-              url,
-              NOW,
-              { line, ranksAtHeldMove: [] },
-              name !== 'api',
-            )
-          : (task.reactTo(
-              ReactionFor.happened({
-                task,
-                line,
-                payload: {
-                  happening: name === 'api' ? CLOSED : MERGED,
-                  summary: `${name} closed.`,
-                  answers: false,
-                  state: 'raised',
-                  closedPullRequest: url,
-                  closedUnmerged: name === 'api',
-                },
-                anchor: null,
-              }),
-              {
-                at: NOW,
-                voice: Voice.world(),
-                attachments: [],
-                ranksAtDestination: [],
-                members: TeamMembers.of([]),
-              },
-            ) ?? task);
+      if (!closedIn.includes(name)) {
+        closedIn.push(name);
+      }
+      task = heardOf(task, line, {
+        kind,
+        name,
+        merges: name !== 'api',
+        minute: closedIn.indexOf(name) + 1,
+      });
       if (been[been.length - 1] !== task.stationId.value) {
         been.push(task.stationId.value);
       }
@@ -339,6 +422,266 @@ oracleProperty({
         asked: false,
         because: [{ why: 'docs closed.', happening: MERGED.value }],
       }),
+    },
+  ],
+});
+
+// Api closes, reopens and closes again, for good or with a merge, and docs closes once in between. Every message comes
+// once, but a pending turn holds the happenings back, or GitHub sends some out of order.
+//
+//   api closes; api reopens; the first close is told; api merges  // → completed
+//   api merges; docs closes; both are recorded, then told         // → a person is asked
+
+const CLOSES_LEAD = [
+  'closes lead to Backlog',
+  'closes stay here',
+  'no rule for closes',
+  'closes complete',
+] as const satisfies readonly Ruled[];
+
+const closeOf = (
+  name: Name,
+  minute: number,
+  merges: boolean,
+): readonly Message[] =>
+  (['closed', 'happening'] as const).map((kind) => ({
+    kind,
+    name,
+    merges,
+    minute,
+  }));
+
+const byTime = (messages: readonly Message[]): readonly Message[] =>
+  [...messages].sort((one, other) => one.minute - other.minute);
+
+const reopening = (merges: boolean): readonly Message[] => [
+  ...closeOf('api', 1, false),
+  { kind: 'reopened', name: 'api', merges: false, minute: 2 },
+  ...closeOf('api', 3, merges),
+];
+
+const EITHER = [false, true] as const;
+
+const STORIES: readonly (readonly Message[])[] = EITHER.flatMap((merges) => [
+  reopening(merges),
+  ...EITHER.flatMap((docsMerges) => [
+    ...[2, 3].map((minute) => [
+      ...closeOf('docs', minute, docsMerges),
+      ...closeOf('api', 2, merges),
+    ]),
+    ...[0.5, 1.5, 2.5, 3, 4].map((minute) => [
+      ...reopening(merges),
+      ...closeOf('docs', minute, docsMerges),
+    ]),
+  ]),
+]).map(byTime);
+
+// Each order that swaps neighbours at most so many times.
+const swapped = (
+  messages: readonly Message[],
+  swaps: number,
+): readonly (readonly Message[])[] =>
+  messages.length === 0
+    ? [[]]
+    : messages.flatMap((each, index) =>
+        index > swaps
+          ? []
+          : swapped(
+              messages.filter((_, at) => at !== index),
+              swaps - index,
+            ).map((rest) => [each, ...rest]),
+      );
+
+const interleaved = (
+  one: readonly Message[],
+  other: readonly Message[],
+): readonly (readonly Message[])[] =>
+  one.length === 0 || other.length === 0
+    ? [[...one, ...other]]
+    : [
+        ...interleaved(one.slice(1), other).map((each) => [
+          ...one.slice(0, 1),
+          ...each,
+        ]),
+        ...interleaved(one, other.slice(1)).map((each) => [
+          ...other.slice(0, 1),
+          ...each,
+        ]),
+      ];
+
+const saidOf = ({ kind, name, merges, minute }: Message): string => {
+  switch (kind) {
+    case 'reopened':
+      return `${name} reopened at ${minute}`;
+    case 'closed':
+      return `${name} ${merges ? 'merged' : 'closed'} at ${minute}`;
+    case 'happening':
+      return `told that ${name} ${merges ? 'merged' : 'closed'} at ${minute}`;
+  }
+};
+
+const HEARD = [
+  ...new Map(
+    STORIES.flatMap((story) => [
+      ...swapped(story, story.length > 5 ? 5 : 10),
+      ...interleaved(
+        story.filter(({ kind }) => kind !== 'happening'),
+        story.filter(({ kind }) => kind === 'happening'),
+      ),
+    ]).map((each) => [each.map(saidOf).join('; '), each]),
+  ).values(),
+].flatMap((messages) => CLOSES_LEAD.map((ruled) => ({ ruled, messages })));
+
+// What is known of a pull request after some of the messages: a merge is the end of it, else what came last.
+const knownOf = (heard: readonly Message[], name: Name): Message | null =>
+  heard
+    .filter((each) => each.name === name)
+    .reduce<Message | null>(
+      (last, each) =>
+        !last || each.merges || (!last.merges && each.minute > last.minute)
+          ? each
+          : last,
+      null,
+    );
+
+const lastClosed = (
+  heard: readonly Message[],
+  names: readonly Name[],
+): Message | null => {
+  const closes = names.flatMap((name) => {
+    const known = knownOf(heard, name);
+
+    return known && known.kind !== 'reopened' ? [known] : [];
+  });
+
+  // Of two at the same minute, the one that did not merge.
+  return closes.length < names.length
+    ? null
+    : ([...closes].sort(
+        (one, other) =>
+          other.minute - one.minute ||
+          Number(one.merges) - Number(other.merges),
+      )[0] ?? null);
+};
+
+const namesIn = (messages: readonly Message[]): readonly Name[] =>
+  NAMES.filter((name) => messages.some((each) => each.name === name));
+
+// How many messages come before the first after which no pull request is known to be open.
+const whileOpen = (messages: readonly Message[]): number =>
+  messages.findIndex(
+    (_, index) =>
+      lastClosed(messages.slice(0, index + 1), namesIn(messages)) !== null,
+  );
+
+const theSame = (one: Message, other: Message): boolean =>
+  one.name === other.name && one.minute === other.minute;
+
+oracleProperty({
+  id: 'work-last-close-decides',
+  law: {
+    statement:
+      'Once all messages came, in whatever order, the task is where the line leads the pull request that closed last, and a person is asked if that one closed without a merge and leaves the task where it was. A happening of a close from before a reopen that is known says nothing. A task that completed stays so: it completes as soon as no pull request is known to be open, and the last close known is a merge and was told. As long as one is known to be open, or nothing is known of it, the task stays and nobody is asked, unless the line has no rule for a close.',
+    authority:
+      "reaction-for.spec.ts: 'completes the task when a pull request merges that reopened before its close was told', 'completes the task when a merge is told before the reopen, or without one', 'lets the last close decide where closes %s, in whatever order they are told', 'lets the last close decide although it is told first, where closes %s', 'takes the close without a merge for the last one when both have the same time' and 'keeps what a second close said when the reopen before it is recorded late'.",
+    limits:
+      'One pull request that reopens once, and at most one other, which closes once. Stories of up to five messages come in every order; one of seven in each order of at most five swaps of neighbours, and with its happenings held back for any time. Every message comes, once, and says when. No run works on the task, and nobody else moves it. Which notes the task keeps is not checked, nor whether a person is asked where the task goes to Backlog: as the last close is recorded before its happening, a move to Backlog that waited is made without a question.',
+  },
+  owns: [
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
+    'src/contexts/work/domain/services/reaction-for.ts#decidedBy',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.laterCloseThatDecides',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestReopened',
+    'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.hasRouted',
+    'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.leftBehind',
+    'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.lastClose',
+  ],
+  histories: HEARD,
+  label: ({ ruled, messages }) =>
+    `${ruled}: ${messages.map(saidOf).join('; ')}`,
+  model: ({ ruled, messages }) => {
+    const rules: Rules = RULES[ruled];
+    const names = namesIn(messages);
+    const known = messages.map((_, index) => {
+      const heard = messages.slice(0, index + 1);
+
+      return { heard, last: lastClosed(heard, names) };
+    });
+    const completes = known.some(
+      ({ heard, last }) =>
+        last?.merges === true &&
+        heard.some((each) => each.kind === 'happening' && theSame(each, last)),
+    );
+    const station = completes
+      ? 'completed'
+      : (rules.closed ?? 'implementation');
+
+    return {
+      station,
+      asked: station === 'implementation' ? true : null,
+    };
+  },
+  driver: noting(({ ruled, messages }, observe) => {
+    const line = lineWith(RULES[ruled]);
+    let task = owning(line, namesIn(messages));
+    const acted: boolean[] = [];
+
+    for (const message of messages) {
+      task = Task.rehydrate({ ...heardOf(task, line, message) });
+      acted.push(
+        task.awaitingReview || task.stationId.value !== 'implementation',
+      );
+    }
+
+    observe(
+      'acts while one is open',
+      RULES[ruled].closed !== null &&
+        acted.slice(0, whileOpen(messages)).includes(true),
+    );
+    observe('end', {
+      station: task.stationId.value,
+      asked:
+        task.stationId.value === 'implementation' ? task.awaitingReview : null,
+    });
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'end',
+      'the last close decides',
+      seen(observations, 'end'),
+      expected,
+    ) ??
+    differs(
+      'acts while one is open',
+      'nothing happens while one is open',
+      seen(observations, 'acts while one is open'),
+      false,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'the task stays and nobody is asked',
+      law: 'the last close decides',
+      history: { enumerated: 0 },
+      corrupt: saying('end', { station: 'implementation', asked: false }),
+    },
+    {
+      name: 'the task moves while a pull request is open',
+      law: 'nothing happens while one is open',
+      history: {
+        enumerated: HEARD.findIndex(
+          ({ ruled, messages }) =>
+            ruled === 'closes stay here' && messages.length === 7,
+        ),
+      },
+      corrupt: saying('acts while one is open', true),
     },
   ],
 });

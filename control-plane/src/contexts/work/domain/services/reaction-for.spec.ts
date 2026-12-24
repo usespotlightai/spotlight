@@ -10,6 +10,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -837,10 +838,14 @@ describe('ReactionFor.happened with a close that releases a held move', () => {
       { line, ranksAtHeldMove: [] },
     );
 
-    expect(released.routedCloseOf(DOCS)).toBe(true);
-    expect(released.pullRequestReopened(DOCS, null).routedCloseOf(DOCS)).toBe(
-      false,
+    expect(released.hasRouted({ url: DOCS, merged: false, at: null })).toBe(
+      true,
     );
+    expect(
+      released
+        .pullRequestReopened(DOCS, null)
+        .hasRouted({ url: DOCS, merged: false, at: null }),
+    ).toBe(false);
   });
 });
 
@@ -865,6 +870,9 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
       }),
     ],
   });
+  // Docs closes after api.
+  const closedAtOf = (url: PullRequestUrl) =>
+    new Date(NOW.getTime() + (url.equals(DOCS) ? 60_000 : 0));
   const closedUnmergedOf = (url: PullRequestUrl): HappeningPayload => ({
     ...payloadOf(CLOSED, 'The pull request was closed.'),
     closedPullRequest: url,
@@ -875,7 +883,17 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
     (payload: HappeningPayload): Arrival =>
     (task) =>
       task.reactTo(
-        ReactionFor.happened({ task, line: ORDERED, payload, anchor: null }),
+        ReactionFor.happened({
+          task,
+          line: ORDERED,
+          payload: {
+            ...payload,
+            closedAt: payload.closedPullRequest
+              ? closedAtOf(payload.closedPullRequest)
+              : null,
+          },
+          anchor: null,
+        }),
         ON,
       ) ?? task;
   const closes =
@@ -883,7 +901,7 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
     (task) =>
       task.pullRequestClosed(
         url,
-        NOW,
+        closedAtOf(url),
         { line: ORDERED, ranksAtHeldMove: [] },
         merged,
       );
@@ -1012,10 +1030,10 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
     expect(held).toEqual(['station_2', null]);
   });
 
-  it('moves once when a close event comes before both happenings', () => {
+  it('moves once, for the last close, when its close event comes before both happenings', () => {
     const { stations, held } = walk(openedTwo(), [cB, hA, hB]);
 
-    expect(stations).toEqual(['station_1', 'station_2', 'station_2']);
+    expect(stations).toEqual(['station_1', 'station_1', 'station_3']);
     expect(held).toEqual([null, null, null]);
   });
 
@@ -1542,13 +1560,19 @@ describe('ReactionFor.happened where the close of the last pull request decides'
       readonly byABot?: boolean;
       readonly order?: readonly ('happening' | 'close')[];
     },
-  ): Task =>
-    (close.order ?? ['happening', 'close']).reduce(
+  ): Task => {
+    // Each closes after the ones told before.
+    const at = new Date(
+      NOW.getTime() +
+        task.ownedPullRequests.filter((each) => each.settled).length * 60_000,
+    );
+
+    return (close.order ?? ['happening', 'close']).reduce(
       (each, message) =>
         message === 'close'
           ? each.pullRequestClosed(
               url,
-              NOW,
+              at,
               { line, ranksAtHeldMove: [] },
               close.merged,
             )
@@ -1557,8 +1581,9 @@ describe('ReactionFor.happened where the close of the last pull request decides'
                 task: each,
                 line,
                 payload: close.merged
-                  ? mergedOf(url)
+                  ? { ...mergedOf(url), closedAt: at }
                   : {
+                      closedAt: at,
                       ...payloadOf(
                         CLOSED,
                         'The pull request was closed without being merged.',
@@ -1573,6 +1598,7 @@ describe('ReactionFor.happened where the close of the last pull request decides'
             ) ?? each),
       task,
     );
+  };
   const said = (task: Task) =>
     task.notes.map((each) => each.body.value).join('\n---\n');
   const QUESTION =
@@ -1747,5 +1773,403 @@ describe('ReactionFor.happened where the close of the last pull request decides'
     );
 
     expect(after.stationId.value).toBe('station_2');
+  });
+});
+
+describe('ReactionFor.happened where closes are recorded before their happenings are told', () => {
+  const WEB = PullRequestUrl.of('https://github.com/acme/web/pull/5');
+  const after = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+  const owning = (task: Task, ...urls: PullRequestUrl[]) =>
+    Task.rehydrate({
+      ...task,
+      ownedPullRequests: urls.map((each) => OwnedPullRequest.of(each, NOW)),
+    });
+  type Told = (task: Task) => Task;
+  const on = (line: LineMap) => {
+    const happens =
+      (
+        url: PullRequestUrl,
+        merges: boolean,
+        minute: number | null,
+        anchor: Anchor | null = null,
+      ): Told =>
+      (task) =>
+        task.reactTo(
+          ReactionFor.happened({
+            task,
+            line,
+            payload: {
+              ...payloadOf(
+                merges ? MERGED : CLOSED,
+                merges
+                  ? 'The pull request was merged.'
+                  : 'The pull request was closed without being merged.',
+              ),
+              closedPullRequest: url,
+              closedUnmerged: !merges,
+              closedAt: minute === null ? null : after(minute),
+            },
+            anchor,
+          }),
+          ON,
+        ) ?? task;
+    const recorded =
+      (url: PullRequestUrl, merges: boolean, minute: number): Told =>
+      (task) =>
+        task.pullRequestClosed(
+          url,
+          after(minute),
+          { line, ranksAtHeldMove: [] },
+          merges,
+        );
+    const reopened =
+      (url: PullRequestUrl, minute: number): Told =>
+      (task) =>
+        task.pullRequestReopened(url, after(minute));
+
+    return { happens, recorded, reopened };
+  };
+  const told = (task: Task, ...steps: Told[]) =>
+    steps.reduce((each, step) => Task.rehydrate({ ...step(each) }), task);
+  const lastNote = (task: Task) =>
+    task.notes[task.notes.length - 1]?.body.value;
+
+  const CLOSES_LEAD = [
+    ['stay here', 'station_1', 'station_1'],
+    ['have no rule', null, 'station_1'],
+    ['lead to Backlog', 'station_0', 'station_0'],
+  ] as const;
+
+  describe.each(CLOSES_LEAD)('and closes %s', (_, closed, station) => {
+    const line = lineRuling(closed);
+    const { happens, recorded, reopened } = on(line);
+    const one = () => owning(taskAt('station_1'), API);
+
+    it('completes the task when a pull request merges that reopened before its close was told', () => {
+      const open = told(
+        one(),
+        recorded(API, false, 1),
+        reopened(API, 2),
+        happens(API, false, 1),
+      );
+
+      expect(open.stationId.value).toBe('station_1');
+      expect(open.awaitingReview).toBe(false);
+      expect(open.keepsUnsettledPullRequestBeside(DOCS)).toBe(true);
+
+      for (const merge of [
+        [happens(API, true, 3), recorded(API, true, 3)],
+        [recorded(API, true, 3), happens(API, true, 3)],
+      ]) {
+        expect(told(open, ...merge).stationId.value).toBe('station_3');
+      }
+    });
+
+    it('completes the task when such a merge comes and nothing says when the close was', () => {
+      const merges = told(
+        one(),
+        recorded(API, false, 1),
+        reopened(API, 2),
+        happens(API, false, null),
+        happens(API, true, null),
+      );
+
+      expect(merges.stationId.value).toBe('station_3');
+    });
+
+    it('completes the task when a merge is told before the reopen, or without one', () => {
+      const closes = told(
+        one(),
+        happens(API, false, 1),
+        recorded(API, false, 1),
+      );
+
+      expect(closes.stationId.value).toBe(station);
+      expect(closes.awaitingReview).toBe(true);
+
+      const merges = told(closes, happens(API, true, 3));
+
+      expect(merges.stationId.value).toBe('station_3');
+      expect(merges.awaitingReview).toBe(false);
+      expect(
+        told(merges, reopened(API, 2), recorded(API, true, 3)).stationId.value,
+      ).toBe('station_3');
+    });
+
+    it('counts a repeated merge once, and an earlier close after it not at all', () => {
+      const waits = told(
+        owning(taskAt('station_1'), API, DOCS),
+        happens(API, false, 1),
+        recorded(API, false, 1),
+        happens(API, true, 3),
+      );
+
+      expect(waits.moveHeldTo?.value).toBe('station_3');
+
+      const decided = told(waits, happens(DOCS, false, 4));
+      const again = told(
+        decided,
+        happens(API, true, 3),
+        happens(API, false, 1),
+      );
+
+      expect(decided.stationId.value).toBe(station);
+      expect(again.stationId.value).toBe(station);
+      expect(again.moveHeldTo).toBeNull();
+      expect(again.awaitingReview).toBe(true);
+    });
+  });
+
+  it('takes a close from before the kind was kept for what its record says', () => {
+    const { happens } = on(lineRuling('station_1'));
+    const kept = (closedAt: Date | null, merges: boolean) =>
+      Task.rehydrate({
+        ...taskAt('station_1'),
+        ownedPullRequests: [
+          OwnedPullRequest.of(API, NOW, closedAt, true, merges),
+        ],
+      });
+
+    expect(
+      told(kept(after(1), false), happens(API, true, 3)).stationId.value,
+    ).toBe('station_3');
+    expect(
+      told(kept(after(3), true), happens(API, true, 3)).stationId.value,
+    ).toBe('station_1');
+    expect(told(kept(null, false), happens(API, true, 3)).stationId.value).toBe(
+      'station_1',
+    );
+  });
+
+  describe('and one merges before the last one closes unmerged', () => {
+    const two = () => owning(taskAt('station_1'), API, DOCS);
+
+    it.each(CLOSES_LEAD)(
+      'lets the last close decide where closes %s, in whatever order they are told',
+      (_, closed, station) => {
+        const { happens, recorded } = on(lineRuling(closed));
+        const both = told(
+          two(),
+          recorded(API, true, 1),
+          recorded(DOCS, false, 2),
+        );
+        const first = told(both, happens(API, true, 1));
+
+        expect(first.stationId.value).toBe('station_1');
+        expect(first.awaitingReview).toBe(false);
+        expect(lastNote(first)).toBe('The pull request was merged.');
+
+        for (const end of [
+          told(first, happens(DOCS, false, 2)),
+          told(both, happens(DOCS, false, 2), happens(API, true, 1)),
+        ]) {
+          expect(end.stationId.value).toBe(station);
+          expect(end.awaitingReview).toBe(true);
+        }
+      },
+    );
+
+    it('knows the order by what the happening says while its own close is not recorded', () => {
+      const { happens, recorded } = on(lineRuling('station_1'));
+      const end = told(
+        two(),
+        recorded(DOCS, false, 2),
+        happens(API, true, 1),
+        happens(DOCS, false, 2),
+      );
+
+      expect(end.stationId.value).toBe('station_1');
+      expect(end.awaitingReview).toBe(true);
+    });
+
+    it('takes the close without a merge for the last one when both have the same time', () => {
+      const { happens, recorded } = on(lineRuling('station_1'));
+      const both = told(
+        two(),
+        recorded(API, true, 1),
+        recorded(DOCS, false, 1),
+      );
+
+      for (const end of [
+        told(both, happens(API, true, 1), happens(DOCS, false, 1)),
+        told(both, happens(DOCS, false, 1), happens(API, true, 1)),
+      ]) {
+        expect(end.stationId.value).toBe('station_1');
+        expect(end.awaitingReview).toBe(true);
+      }
+    });
+  });
+
+  it.each(CLOSES_LEAD)(
+    'lets the last close decide although it is told first, where closes %s',
+    (_, closed, station) => {
+      const { happens, recorded } = on(lineRuling(closed));
+      const two = owning(taskAt('station_1'), API, DOCS);
+      const asked = told(
+        two,
+        happens(DOCS, false, 2),
+        happens(API, true, 1),
+        recorded(DOCS, false, 2),
+        recorded(API, true, 1),
+      );
+
+      expect(asked.stationId.value).toBe(station);
+      expect(asked.awaitingReview).toBe(true);
+      expect(lastNote(asked)).toContain(
+        'Pull request docs#3 was closed without being merged.',
+      );
+
+      const merges = told(
+        two,
+        happens(DOCS, true, 2),
+        happens(API, false, 1),
+        recorded(DOCS, true, 2),
+        recorded(API, false, 1),
+      );
+
+      expect(merges.stationId.value).toBe('station_3');
+      expect(merges.awaitingReview).toBe(false);
+    },
+  );
+
+  it('completes the task for a merge that says no time, although another closed after its earlier close', () => {
+    const { happens, recorded } = on(lineRuling(null));
+    const end = told(
+      owning(taskAt('station_1'), API, DOCS),
+      recorded(API, false, 1),
+      recorded(DOCS, false, 2),
+      happens(API, true, null),
+    );
+
+    expect(end.stationId.value).toBe('station_3');
+  });
+
+  it('makes the move of the last close, told first, as an earlier one is recorded', () => {
+    const { happens, recorded } = on(lineRuling('station_0'));
+    const end = told(
+      owning(taskAt('station_1'), API, DOCS),
+      happens(DOCS, true, 2),
+      recorded(API, false, 1),
+    );
+
+    expect(end.stationId.value).toBe('station_3');
+  });
+
+  it('keeps what a second close said when the reopen before it is recorded late', () => {
+    const { happens, recorded, reopened } = on(lineRuling('station_0'));
+    const end = told(
+      owning(taskAt('station_1'), API, DOCS),
+      happens(API, false, 1),
+      recorded(API, false, 1),
+      happens(API, false, 3),
+      reopened(API, 2),
+      happens(DOCS, true, 2.5),
+      recorded(DOCS, true, 2.5),
+      recorded(API, false, 3),
+    );
+
+    expect(end.stationId.value).toBe('station_0');
+    expect(end.awaitingReview).toBe(true);
+  });
+
+  it('completes the task for the last merge, asking nobody about an earlier close', () => {
+    const { happens, recorded } = on(lineRuling('station_1'));
+    const both = told(
+      owning(taskAt('station_1'), API, DOCS),
+      recorded(API, false, 1),
+      recorded(DOCS, true, 2),
+    );
+    const first = told(both, happens(API, false, 1));
+
+    expect(first.awaitingReview).toBe(false);
+    expect(told(first, happens(DOCS, true, 2)).stationId.value).toBe(
+      'station_3',
+    );
+  });
+
+  it('moves at once for an earlier close when the line leads the last one to the same station', () => {
+    const { happens, recorded } = on(lineRuling('station_3'));
+    const end = told(
+      owning(taskAt('station_1'), API, DOCS),
+      recorded(API, true, 1),
+      recorded(DOCS, false, 2),
+      happens(API, true, 1),
+    );
+
+    expect(end.stationId.value).toBe('station_3');
+  });
+
+  describe('and another task blocks the move', () => {
+    const NOT_MOVED = 'Not moved to Code Review: the task is blocked.';
+    const line = lineRuling('station_2');
+    const { happens, recorded } = on(line);
+    const blocked = (...urls: PullRequestUrl[]) =>
+      Task.rehydrate({
+        ...owning(taskAt('station_0'), ...urls),
+        blockedBy: [TaskId.of('task_2')],
+      });
+
+    it.each([
+      ['its happening', [happens(DOCS, false, 2), recorded(DOCS, false, 2)]],
+      ['its close', [recorded(DOCS, false, 2), happens(DOCS, false, 2)]],
+    ] as const)(
+      'says that it did not move when the last close comes with %s first',
+      (_, [first, second]) => {
+        const waits = told(
+          blocked(API, DOCS),
+          happens(API, false, 1),
+          recorded(API, false, 1),
+        );
+        const stays = told(waits, first);
+
+        expect(waits.moveHeldTo?.value).toBe('station_2');
+        expect(stays.stationId.value).toBe('station_0');
+        expect(stays.moveHeldTo).toBeNull();
+        expect(lastNote(stays)).toBe(NOT_MOVED);
+
+        const end = told(stays, second);
+
+        expect(end.stationId.value).toBe('station_0');
+        expect(
+          end.notes.filter((each) => each.body.value === NOT_MOVED),
+        ).toHaveLength(1);
+      },
+    );
+
+    it('keeps what was written on the pull request', () => {
+      const end = told(
+        blocked(API),
+        happens(API, false, 1, Anchor.of({ body: 'Not needed any more.' })),
+      );
+
+      expect(lastNote(end)).toBe(`${NOT_MOVED}\n\nNot needed any more.`);
+      expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
+    });
+  });
+
+  it('is done with a merge that keeps the task here while an approval waits', () => {
+    const line = lineMapOf({
+      id: LineId.of('line_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('delivery'),
+      name: LineName.of('Delivery'),
+      stations: LINE.stations,
+      reactions: [
+        Reaction.of({
+          happening: MERGED,
+          from: null,
+          to: StationId.of('station_1'),
+        }),
+      ],
+    });
+    const { happens } = on(line);
+    const end = told(
+      owning(approving('station_1'), API),
+      happens(API, true, 1, Anchor.of({ body: 'Merged.' })),
+    );
+
+    expect(end.decisionPending).toBe(true);
+    expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
   });
 });

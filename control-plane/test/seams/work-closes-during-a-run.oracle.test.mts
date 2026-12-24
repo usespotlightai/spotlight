@@ -219,9 +219,9 @@ oracleProperty({
     statement:
       'The close that settles the last pull request of a task decides. A merge that leaves none open completes the task at once, and its run lets go of it. A close without a merge that leaves none open does what the line says of it. Where that is Backlog, the task stays with its run, and moves to Backlog as the run ends without passing it on, if none is open then. Where that is Completed, the close of a person completes the task at once; the close of a bot does so only if a completion waited for it. Where the line keeps the task here, or has no rule, the task stays with its run, and a completion that waited is dropped. A close that leaves another open moves nothing: a completion waits for the last one, unless a pull request opens again or a later close leads elsewhere. What the run passes on wins, and a task that stays is finished there if the run is done.',
     authority:
-      "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note' 'completes the task at once when a person closes its pull request' and 'drops a completion that waited when the last pull request closes unmerged during a run and the line leads that to %s'.",
+      "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note', 'completes the task at once when a person closes its pull request' and 'drops a completion that waited when the last pull request closes unmerged during a run and the line leads that to %s'.",
     limits:
-      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, and no person holds the task. A person makes each merge. The notes that the task keeps are not checked. What arrives after the run ends is not checked.',
+      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, and no person holds the task. A person makes each merge. The notes that the task keeps are not checked. What arrives after the run ends is not checked. A person who moves the task between the two messages of a close clears the hold, and the happening then acts from the new station.',
   },
   owns: [
     'src/contexts/work/domain/services/reaction-for.ts#happened',
@@ -349,6 +349,7 @@ oracleProperty({
                   state: 'raised',
                   closedPullRequest: url,
                   closedUnmerged: step.kind === 'closes',
+                  closedAt: at,
                   closedByBot: step.kind === 'closes' && step.by === 'a bot',
                 },
                 anchor: null,
