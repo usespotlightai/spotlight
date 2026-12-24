@@ -80,7 +80,7 @@ import {
   ReplayRunDecision,
   type ReplayRunOwner,
 } from '@replays/domain/aggregates/replay-run-decision.aggregate';
-import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
@@ -831,7 +831,7 @@ export class InMemoryReplays {
       if (set.isDeleted) {
         this.sets.delete(set.id.value);
       } else {
-        this.sets.set(set.id.value, set);
+        this.sets.set(set.id.value, savedAgain(set));
       }
     },
   };
@@ -1166,6 +1166,21 @@ export class FakeStationConfigCandidates implements StationConfigCandidatesPort 
     liveDependsOn: { harnessProfile: null, skills: [], tools: [] },
   });
 }
+
+// As the database reads it back: each save raises the version.
+const savedAgain = (set: ReplaySet): ReplaySet =>
+  ReplaySet.rehydrate({
+    id: set.id,
+    station: set.station,
+    entries: set.entries,
+    createdAt: set.createdAt,
+    refreshedAt: set.refreshedAt,
+    lastRefresh: set.lastRefresh,
+    failedRefreshes: set.failedRefreshes,
+    stationGoneAt: set.stationGoneAt,
+    dropped: set.dropped,
+    version: set.version + 1,
+  });
 
 class FakeTrialableRuns implements TrialableRunsPort {
   readonly replayables = new Map<string, RunReplayability>();

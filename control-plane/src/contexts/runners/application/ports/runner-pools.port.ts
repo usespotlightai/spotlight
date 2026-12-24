@@ -46,6 +46,8 @@ export interface HostOfferAtWork extends OfferAtWork {
   readonly quiet: QuietHostsAtWork | null;
   // The images that its online hosts report but none of them can start, so that work for such an image says why it waits (R11-P2-54).
   readonly unstartable: readonly RunnerImage[];
+  // The images that one of its online hosts can start, so that work for one of them waits its turn.
+  readonly startable: readonly RunnerImage[];
   // The default image of each of its online hosts.
   readonly defaultImages: readonly DefaultImageAtWork[];
 }

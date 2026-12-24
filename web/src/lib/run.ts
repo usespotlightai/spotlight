@@ -117,7 +117,7 @@ const WAIT_REASONS: Readonly<
   >
 > = {
   'hosts-pull': (what) =>
-    `Only the hosts of a pull pool or a trust can take this ${what}. It starts when one of these hosts takes it.`,
+    `The hosts of a pull pool or a trust can take this ${what}. It starts when one of them does.`,
   'no-pool-has-room': (what) =>
     `The pools that can take this ${what} are full. It starts when one of them has space.`,
   'platform-pool-not-allowed': (what) =>
@@ -128,7 +128,7 @@ const WAIT_REASONS: Readonly<
   'no-pool-matches': (what) =>
     what === 'judging run'
       ? 'No pool or host can take this judging run. Connect one.'
-      : `No pool can take this ${what}. Add a pool that has the labels and the image that the run needs.`,
+      : `No pool can take this ${what}. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.`,
   'no-default-image': (what) =>
     `This ${what} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.`,
 };
