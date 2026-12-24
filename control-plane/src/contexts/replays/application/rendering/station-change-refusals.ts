@@ -1,4 +1,5 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
+import { ROOM_RETURNS } from '@replays/application/rendering/room-returns.text';
 import {
   discordanceSaid,
   judgeLooserThanTeam,
@@ -99,6 +100,8 @@ export interface MonthRoom {
   readonly sizedFrom: Money | null;
   // A canary month Spotlight sizes is capped by the line's search month, so raising or setting monthly_ceiling makes room.
   readonly canaryMonth?: CanaryMonth['kind'];
+  // Whether the search fits once the second judgings under way have their verdicts.
+  readonly awaitsVerdicts?: boolean;
 }
 
 // What replaying a pattern's tasks first, in pairs, would cost the seed, and the search ceiling whose seed share pays for it.
@@ -389,6 +392,10 @@ export const calibrationStartRefusal = (
         ? `A calibration needs about ${money(refusal.needed)}, over the ${money(refusal.ceiling)} replay_check ceiling.`
         : `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays the set’s ${refusal.tasks} tasks twice and judges each run twice, which needs about ${money(refusal.needed)} with room for dearer runs${judgingPart(refusal.judging)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.${judgingUnpriced(refusal.judging)}`;
     case 'over-month':
+      if (refusal.awaitsVerdicts) {
+        return `Judging a calibration needs about ${money(refusal.needed)}, more than the ${money(refusal.left)} left of the line’s search month while it keeps room for judging replays a second time. ${ROOM_RETURNS} Please start the calibration again then.`;
+      }
+
       return `Judging a calibration needs about ${money(refusal.needed)}, more than the ${money(refusal.left)} left of the line’s monthly_ceiling this month; raise monthly_ceiling or wait for the next month.`;
   }
 };
@@ -460,6 +467,10 @@ const monthlyCeiling = (
   // No month's reset helps a search whose smallest plan is more than the whole month (R11-P3-31).
   if (!planned.isWithin(room.ceiling)) {
     return `No month at ${money(room.ceiling)} ${setting} holds this search's smallest plan of ${money(planned)}; ${verb} ${setting} to at least ${money(planned)}.`;
+  }
+
+  if (room.awaitsVerdicts) {
+    return `This search needs ${money(planned)}, but the month has ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} left while it keeps room for judging replays a second time. ${ROOM_RETURNS} Please ask for the search again then.`;
   }
 
   return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}.`;

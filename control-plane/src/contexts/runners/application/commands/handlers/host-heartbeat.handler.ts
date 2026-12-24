@@ -76,6 +76,7 @@ export class HostHeartbeatHandler implements CommandHandlerPort<
                 sandboxes,
                 at,
               }),
+        (unknown) => this.sandboxes.canAddHost(unknown),
         (known, changed) => this.saved(known, changed, at),
       );
 

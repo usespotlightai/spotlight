@@ -7,6 +7,7 @@ import type { RunnerHostRepository } from '@runners/domain/repositories/runner-h
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -19,6 +20,7 @@ export class DeregisterHostHandler implements CommandHandlerPort<
     private readonly hosts: RunnerHostRepository,
     private readonly sandboxes: SandboxUpkeepPort,
     private readonly logger: LoggerPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async execute(command: DeregisterHostCommand): Promise<HostDeregisteredDto> {
@@ -40,7 +42,7 @@ export class DeregisterHostHandler implements CommandHandlerPort<
         this.hosts,
         HostId.of(command.hostId),
         (known) => known.admits(source, authenticated.workspaceId),
-        (known) => this.drainWarmOn(known.id),
+        (known) => this.endSandboxesOn(known.id),
       );
 
       return { outcome: 'deregistered' };
@@ -49,15 +51,30 @@ export class DeregisterHostHandler implements CommandHandlerPort<
     }
   }
 
-  // The host is gone, whether its warm sandboxes drained or not.
-  private async drainWarmOn(hostId: HostId): Promise<void> {
+  // The warm sandboxes drain first, so that they do not count as lost.
+  private async endSandboxesOn(hostId: HostId): Promise<void> {
+    await this.orLogged(
+      hostId,
+      'Draining the warm sandboxes of a host that signed off',
+      () => this.sandboxes.drainWarmOn(hostId),
+    );
+    await this.orLogged(
+      hostId,
+      'Ending the sandboxes of a host that signed off',
+      () => this.sandboxes.loseAllOn(hostId, this.clock.now()),
+    );
+  }
+
+  // A host signs off only once, so Spotlight removes it whether its sandboxes ended or not.
+  private async orLogged(
+    hostId: HostId,
+    doing: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
     try {
-      await this.sandboxes.drainWarmOn(hostId);
+      await work();
     } catch (error) {
-      this.logger.error(
-        { err: error, hostId: hostId.value },
-        'Draining the warm sandboxes of a host that signed off',
-      );
+      this.logger.error({ err: error, hostId: hostId.value }, doing);
     }
   }
 }

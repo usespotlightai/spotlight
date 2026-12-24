@@ -109,6 +109,7 @@ const NO_SPENDING = {
   canaryExtra: Money.none('USD'),
   judgeProposals: Money.none('USD'),
   calibrationJudging: Money.none('USD'),
+  secondJudgings: Money.none('USD'),
 };
 
 const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>
@@ -738,7 +739,7 @@ describe('StationChangeTests', () => {
       iterations: 3,
     });
     // A search admitted but not started yet holds a dollar of the month, as admission counts it.
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({
         lineId: STATION.lineId,
         workspaceId: STATION.workspaceId,
@@ -764,6 +765,30 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
 
+    memory.budgets.clear();
+
+    // What second judgings hold returns with their verdicts, so no ceiling is to be raised: found by readiness, or only when the search is let in.
+    const holding = {
+      secondJudgingsOut: async () =>
+        Array.from({ length: 20 }, (_, at) => ({
+          runId: RunId.of(`judged_${at}`),
+          searchId: null,
+        })),
+    };
+    const none = memory.judgings;
+    const awaitsVerdicts = {
+      code: 'monthly-ceiling',
+      reason: `This search needs ${needs.toFixed(2)} USD, but the month has ${(needs - 3).toFixed(2)} USD of ${needs.toFixed(2)} USD left while it keeps room for judging replays a second time. The part of that room that judging does not use comes back once the verdicts are in, within 2 days. Please ask for the search again then.`,
+    };
+
+    memory.judgings = holding;
+    expect(await asked()).toMatchObject(awaitsVerdicts);
+    memory.judgings = none;
+    memory.beforeMonthLock = async () => {
+      memory.judgings = holding;
+    };
+    expect(await asked()).toMatchObject(awaitsVerdicts);
+    memory.judgings = none;
     memory.budgets.clear();
 
     // With the month spent, the refusal still names the smallest plan, not the line's 10 USD setting.

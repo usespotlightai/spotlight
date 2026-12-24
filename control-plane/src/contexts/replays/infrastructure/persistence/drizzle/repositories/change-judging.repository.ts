@@ -2,15 +2,24 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
-import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type {
+  ChangeJudgingRepository,
+  SecondJudgingOut,
+} from '@replays/domain/repositories/change-judging.repository';
 import {
   isJudgingAttempt,
   type JudgingAttempt,
+  SECOND_JUDGING,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { RunJudging } from '@replays/domain/value-objects/run-judging';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
-import { changeJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
+import {
+  changeJudging,
+  replay,
+  replayEntry,
+} from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -18,11 +27,12 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lte, or } from 'drizzle-orm';
 
 type Row = typeof changeJudging.$inferSelect;
 
@@ -201,6 +211,30 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
       );
 
     return rows.map(toChangeJudging);
+  }
+
+  async secondJudgingsOut(
+    lineId: LineId,
+    askedAfter: Date,
+  ): Promise<readonly SecondJudgingOut[]> {
+    const rows = await this.context.db
+      .select({ runId: changeJudging.runId, searchId: replay.searchId })
+      .from(changeJudging)
+      .innerJoin(replayEntry, eq(replayEntry.runId, changeJudging.runId))
+      .innerJoin(replay, eq(replay.id, replayEntry.replayId))
+      .where(
+        and(
+          eq(changeJudging.pending, true),
+          eq(changeJudging.attempt, SECOND_JUDGING),
+          gt(changeJudging.queuedAt, askedAfter),
+          eq(replay.lineId, lineId.value),
+        ),
+      );
+
+    return rows.map((each) => ({
+      runId: RunId.of(each.runId),
+      searchId: each.searchId === null ? null : SearchId.of(each.searchId),
+    }));
   }
 
   async ofTeam(teamId: TeamId): Promise<readonly ChangeJudging[]> {
