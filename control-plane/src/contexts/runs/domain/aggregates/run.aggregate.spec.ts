@@ -1364,7 +1364,7 @@ describe('Run', () => {
 
       expect(
         waiting.map(
-          (each) => each.cancel('The task moved on.', noon).run.endedBy,
+          (each) => each.cancel('The task moved on.', noon).run.endFailure,
         ),
       ).toEqual(waiting.map((each) => cancelledOf(each)?.endedInItsWork));
       expect(waiting.map((each) => cancelledOf(each)?.endedInItsWork)).toEqual([

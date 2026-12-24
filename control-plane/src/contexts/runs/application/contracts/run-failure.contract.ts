@@ -18,6 +18,6 @@ export const runEndingCauseOf = (
   ending: RunEndingContract,
 ): RunEndingCauseContract | null => RunFailure.causeOfEnding(ending);
 
-/** Whether the agent of a run that ended so worked: a cancelled run's did only if it waited to try again after its own work failed. */
-export const ranBeforeItEnded = (ending: RunEndingContract): boolean =>
-  runEndingCauseOf(ending) !== 'cancelled';
+/** Whether a cancellation is all that ended a run: one that waited to try again after its last attempt timed out ended by the time-out. It says nothing of whether the agent worked. */
+export const endedOnlyByCancel = (ending: RunEndingContract): boolean =>
+  runEndingCauseOf(ending) === 'cancelled';

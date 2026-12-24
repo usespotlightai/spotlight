@@ -451,11 +451,21 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: 'downstream',
-    names: ['runEndingCauseOf', 'ranBeforeItEnded'],
+    names: ['runEndingCauseOf', 'endedOnlyByCancel'],
     rederivedIn: [
       {
         at: 'contexts/insights/domain/value-objects/run-end.vo.ts',
-        how: 'RunEnd.ran asks for the time-out by name, as the queries over its stored ends do, instead of asking Runs whether a cancelled run ran.',
+        how: 'RunEnd.ran asks for the time-out by name instead of asking Runs whether only a cancellation ended the run.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql.ts',
+        how: 'timedOut tells from the stored ending and failure which runs timed out, as RunFact.timedOut does for one run, since a query cannot call it.',
+        tracked: 'fix queue',
+      },
+      {
+        at: 'contexts/work/domain/services/trialability.ts',
+        how: 'BEFORE_ITS_WORK lists the failures of a run whose agent did no work, which Runs does not publish. runSentBackAt does not ask it, so a run that was never provisioned still counts as sent back.',
         tracked: 'fix queue',
       },
     ],
@@ -472,8 +482,13 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
         kind: 'port',
         at: 'contexts/work/application/ports/sent-back-runs.port.ts',
       },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/task-acted-on.integration-event.ts`,
+      },
     ],
-    consumers: ['insights'],
+    // Maintenance hears the same event for what the person did, and doesn't ask which run it was.
+    consumers: ['insights', 'maintenance'],
     names: ['runSentBackAt'],
     rederivedIn: [
       {

@@ -1813,7 +1813,7 @@ export class Run extends EventRecorder {
   }
 
   // The failure its end names, as its events say it. A run is cancelled only on the queue, where the failure is of the attempt it waited to retry.
-  get endedBy(): RunFailureCode | null {
+  get endFailure(): RunFailureCode | null {
     return this.state === 'cancelled'
       ? this.endedInItsWork
       : (this.outcome?.failure?.code ?? null);

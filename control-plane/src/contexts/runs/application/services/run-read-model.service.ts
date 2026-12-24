@@ -88,7 +88,7 @@ const factsOf = (
     started: run.hasStarted,
     askedAPerson: run.askedAPerson,
     failed: run.outcome?.failed ?? false,
-    failure: run.endedBy,
+    failure: run.endFailure,
     exitCode: run.outcome?.exitCode.value ?? null,
     image: run.ranIn?.value ?? null,
     ranOn: run.ranOn?.parts ?? null,

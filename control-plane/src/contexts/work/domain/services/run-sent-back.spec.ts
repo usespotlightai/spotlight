@@ -3,10 +3,10 @@ import { runSentBackAt } from '@work/domain/services/run-sent-back';
 import { describe, expect, it } from 'vitest';
 
 const at = (hour: number) => new Date(Date.UTC(2026, 8, 30, hour));
-const run = (name: string, hour: number, ran = true) => ({
+const run = (name: string, hour: number, onlyCancelled = false) => ({
   runId: RunId.of(name),
   endedAt: at(hour),
-  ran,
+  onlyCancelled,
 });
 
 describe('runSentBackAt', () => {
@@ -17,9 +17,9 @@ describe('runSentBackAt', () => {
     expect(runSentBackAt(runs, at(11))?.runId.value).toBe('run_2');
   });
 
-  it('passes over a run that was cancelled before its agent worked', () => {
+  it('passes over a run that only a cancellation ended', () => {
     expect(
-      runSentBackAt([run('run_1', 9), run('run_2', 11, false)], at(12))?.runId
+      runSentBackAt([run('run_1', 9), run('run_2', 11, true)], at(12))?.runId
         .value,
     ).toBe('run_1');
   });

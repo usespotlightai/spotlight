@@ -95,12 +95,12 @@ const ENDED = [
   ...NAMES.map((name) => ({
     runId: RunId.of(name),
     endedAt: at(RUNS[name].ends),
-    ran: true,
+    onlyCancelled: false,
   })),
   {
     runId: RunId.of('run 4'),
     endedAt: new Date(Date.UTC(2026, 8, 30, 11, 30)),
-    ran: false,
+    onlyCancelled: true,
   },
 ];
 
