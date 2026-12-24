@@ -569,6 +569,13 @@ export class Search extends EventRecorder {
     return this.state.aim;
   }
 
+  // The pattern its replays are scored on: none without an aim, or where a canary proves the change.
+  get scoredPattern(): PatternAim | null {
+    const { aim } = this.state;
+
+    return aim?.provesOnCanary === false ? aim : null;
+  }
+
   get gate(): SearchGate | null {
     return this.state.gate;
   }
@@ -621,9 +628,7 @@ export class Search extends EventRecorder {
     return (
       this.state.stage.kind === 'seeding' &&
       this.state.seed.replay.hasEnded &&
-      this.state.aim !== null &&
-      !this.state.aim.provesOnCanary &&
-      this.state.aim.reproduction === null
+      this.scoredPattern?.reproduction === null
     );
   }
 

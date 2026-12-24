@@ -76,10 +76,6 @@ const NO_PATTERN_READ: PatternRead = {
   finished: [],
 };
 
-// Proposing for a canary scores no run on the pattern.
-const scoresOnPattern = (search: Search): boolean =>
-  search.aim !== null && !search.aim.provesOnCanary;
-
 // The candidates' replays that finished, which the search has not recorded.
 const unrecordedOf = (
   search: Search,
@@ -225,6 +221,7 @@ export class RecordSearchProgress {
           (replayId) => {
             const improved = improvements.get(replayId.value);
 
+            // None is kept for a replay that did not finish, which improved nothing.
             return improved === undefined ? false : improved;
           },
           this.clock.now(),
@@ -255,7 +252,7 @@ export class RecordSearchProgress {
 
     for (const replayId of unrecorded) {
       const scored =
-        !scoresOnPattern(search) ||
+        search.scoredPattern === null ||
         (read.drops !== null &&
           read.finished.some((each) => each.equals(replayId)));
 
@@ -284,7 +281,7 @@ export class RecordSearchProgress {
     standard: Awaited<ReturnType<SetHealths['standardAt']>>,
   ): Promise<boolean> {
     const { minGain, threshold } = standard;
-    const cut = scoresOnPattern(search)
+    const cut = search.scoredPattern
       ? this.cutPattern(search, replayId, drops)
       : improvedOnBestBefore(search, replayId, outcomes, minGain);
 
@@ -348,13 +345,9 @@ export class RecordSearchProgress {
     wants: PatternWants,
   ): Promise<PatternRead> {
     const seen = await this.searches.find(searchId);
+    const aim = seen?.scoredPattern ?? null;
 
-    if (
-      !seen ||
-      seen.aim === null ||
-      seen.aim.provesOnCanary ||
-      (!wants.seed && wants.drops === false)
-    ) {
+    if (!seen || !aim || (!wants.seed && wants.drops === false)) {
       return NO_PATTERN_READ;
     }
 
@@ -368,8 +361,8 @@ export class RecordSearchProgress {
       seed !== null &&
       !seed.entries.some((each) => each.hasEnded && each.claimMarking) &&
       (seed.endedAt !== null ||
-        (seen.aim.gate !== 'conditional' &&
-          patternTasksReplayed(seen.aim, seed.entries)));
+        (aim.gate !== 'conditional' &&
+          patternTasksReplayed(aim, seed.entries)));
 
     const readsDrops =
       wants.drops === true ||
@@ -378,7 +371,7 @@ export class RecordSearchProgress {
 
     return {
       seedRuns:
-        wants.seed && seen.aim.reproduction === null && known
+        wants.seed && aim.reproduction === null && known
           ? await this.signalled.of(seen, seed)
           : null,
       seedUnstarted: unstartedTasksOf(seed),
