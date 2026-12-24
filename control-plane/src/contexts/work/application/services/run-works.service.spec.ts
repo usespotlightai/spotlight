@@ -146,6 +146,7 @@ describe('RunWorks, handing a runner the messages sent to its run', () => {
       dispatches: dispatchesOf(aTaskDispatch(RUN, TASK, BUILD)),
       task: {
         pendingFor: () => [note(2, 'Use the staging queue.', [SCREENSHOT])],
+        tells: (each) => each.body,
       },
     }).pendingFor('run_1', 'runner_1');
 

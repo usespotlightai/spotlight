@@ -3,6 +3,7 @@
 //
 //   run 1 high, run 2 low, run 3 low             // → resolved, for a rule over 2 runs
 //   run 1 high, run 2 low, run 3 low, run 2 low  // → the same: run 2 counted before
+//   run 1 high, run 5 high, run 5 low            // → still open: run 5 was corrected, which is no new run
 import { StationAlertState } from '@insights/domain/aggregates/station-alert-state.aggregate';
 import { AlertId } from '@insights/domain/value-objects/alert-id.vo';
 import { AlertRule } from '@insights/domain/value-objects/alert-rule.vo';
@@ -31,13 +32,16 @@ const STATION = {
   stationId: StationId.of('station_1'),
 };
 
-// Every run reads the same way each time: see the limits.
+// A run reads the other way once it is corrected.
 const READINGS = {
   'run 1 high': { run: 'run 1', high: true },
   'run 2 low': { run: 'run 2', high: false },
   'run 3 low': { run: 'run 3', high: false },
   'run 4 low': { run: 'run 4', high: false },
   'run 5 high': { run: 'run 5', high: true },
+  'run 1 low': { run: 'run 1', high: false },
+  'run 2 high': { run: 'run 2', high: true },
+  'run 5 low': { run: 'run 5', high: false },
   'too few runs': null,
   'rule removed': null,
 } as const;
@@ -48,6 +52,9 @@ const CHECKS = [
   'run 3 low',
   'run 4 low',
   'run 5 high',
+  'run 1 low',
+  'run 2 high',
+  'run 5 low',
   'too few runs',
   'rule removed',
 ] as const;
@@ -68,7 +75,9 @@ interface Expected {
 // An alert resolves after as many low runs as its rule compares, and can reopen until twice as many.
 const expectedOf = (over: number, checks: readonly Check[]): Expected => {
   const told: string[] = [];
-  const low = new Set<string>();
+  // The runs read since it fired, and how many of them count towards resolving it.
+  const known = new Set<string>();
+  let low = 0;
   const firedOn: string[] = [];
   const readAt: string[] = [];
   let alerts = 0;
@@ -78,11 +87,11 @@ const expectedOf = (over: number, checks: readonly Check[]): Expected => {
 
   for (const check of checks) {
     const reading = READINGS[check];
-    const counted = reading !== null && low.has(reading.run);
+    const counted = reading !== null && known.has(reading.run);
 
     if (
       reading?.high === true
-        ? !open || low.size > 0
+        ? !open || low > 0 || !counted
         : reading
           ? (open || cooling) && !counted
           : check === 'rule removed' && open
@@ -101,22 +110,25 @@ const expectedOf = (over: number, checks: readonly Check[]): Expected => {
           readAt.pop();
         } else {
           alerts += 1;
+          known.clear();
           firedOn.push(reading.run);
         }
         readAt.push(reading.run);
       }
       open = true;
       cooling = false;
-      low.clear();
+      known.add(reading.run);
+      low = 0;
     }
-    if (reading?.high === false && (open || cooling)) {
-      low.add(reading.run);
-      if (open && low.size >= over) {
+    if (reading?.high === false && (open || cooling) && !counted) {
+      known.add(reading.run);
+      low += 1;
+      if (open && low >= over) {
         told.push('station-alert.resolved');
         open = false;
         cooling = true;
       }
-      cooling = cooling && low.size < over * 2;
+      cooling = cooling && low < over * 2;
     }
   }
 
@@ -127,11 +139,11 @@ oracleProperty({
   id: 'insights-station-alerts',
   law: {
     statement:
-      'An alert fires on the first high reading, resolves once as many different runs read low as its rule compares, and reopens on a high reading until twice as many did. A run counts once however often it is read. An alert whose rule is removed resolves at once and does not reopen. It names the run it fired on and that run’s task, and shows what it read when it fired or last reopened. A check that tells nothing new changes nothing.',
+      'An alert fires on the first high reading, resolves once as many different runs read low as its rule compares, and reopens on a high reading until twice as many did. A run counts once however often it is read, and one that read high does not count when it is corrected to read low. An alert whose rule is removed resolves at once and does not reopen. It names the run it fired on and that run’s task, and shows what it read when it fired or last reopened. A check that tells nothing new changes nothing.',
     authority:
-      "station-alert-state.aggregate.spec.ts: 'resolves only once the reading has stayed clear for as many further measured runs as it compares', 'counts a measured run once however often it is read', 'reopens the alert it last resolved when the station crosses again soon after, rather than firing another', 'fires a new alert once the station has stayed clear past its cooldown runs', and 'resolves at once an alert whose rule the station no longer sets, and fires anew if it comes back', 'fires an alert on the newest measured run whose reading meets a condition', and 'resolves with the task the alert fired on'.",
+      "Decided on 2026-12-23: a run that read high while the alert was open never counts towards resolving it, even once corrected. station-alert-state.aggregate.spec.ts: 'resolves only once the reading has stayed clear for as many further measured runs as it compares', 'counts a measured run once however often it is read', 'reopens the alert it last resolved when the station crosses again soon after, rather than firing another', 'fires a new alert once the station has stayed clear past its cooldown runs', and 'resolves at once an alert whose rule the station no longer sets, and fires anew if it comes back', 'fires an alert on the newest measured run whose reading meets a condition', and 'resolves with the task the alert fired on'.",
     limits:
-      'Not a run that reads high and later low, which no source decides. Not edited thresholds, several rules, or how a reading is measured.',
+      'Not more runs than an alert remembers. Not edited thresholds, several rules, or how a reading is measured.',
   },
   owns: [
     'src/contexts/insights/domain/aggregates/station-alert-state.aggregate.ts#StationAlertState.check',
@@ -272,7 +284,7 @@ oracleProperty({
     statement:
       'While an alert is open, a reading that is high against an edited threshold judges the alert by it: the alert then shows the new threshold and that reading. A reading that is low leaves the threshold and the reading it shows as they were. One that reopens shows the threshold and the reading it reopened on.',
     authority:
-      "station-alert-state.aggregate.spec.ts: 'keeps an alert open, judged by the new threshold, when its threshold changes and the station still crosses it', 'resolves an alert once its edited threshold has stayed uncrossed long enough', and 'changes only the alerts it fired, resolved or re-judged'.",
+      "station-alert-state.aggregate.spec.ts: 'keeps an alert open, judged by the new threshold, when its threshold changes and the station still crosses it', 'resolves an alert once its edited threshold has stayed uncrossed long enough', and 'changes only the alerts that read something new'.",
     limits: 'Not a rule edited to compare another number of runs.',
   },
   owns: [
