@@ -273,10 +273,11 @@ export const oldestOfCommonest = <
     ),
   );
 
-// A full set gives up its oldest runs of its most common outcome for newer
-// runs of a short one, while that evens the set out, so runs people send
-// back still reach a set full of accepted ones. Re-pinned and added runs
-// count towards the balance but are never given up.
+// A full set gives up its oldest runs of its most common outcome for the
+// newest runs it lacks of a short one, even if older than those given up,
+// while that evens the set out, so runs people send back still reach a set
+// full of accepted ones. Re-pinned and added runs count towards the balance
+// but are never given up.
 const tradedFor = (
   kept: readonly Tradable[],
   stayingOutcomes: readonly OriginalOutcome[],

@@ -625,6 +625,26 @@ describe('refreshOf', () => {
     expect(removed(changes)).toEqual([...accepted].reverse().slice(0, 3));
   });
 
+  it('gives up a run for one people sent back though that one is older', () => {
+    const accepted = runsNamed('accepted', REPLAY_SET_SIZE);
+    const changes = refreshing(
+      setOf(accepted.map((run) => entry(run, daysAgo(1)))),
+      [
+        recent('sent_newer', 'task_newer', daysAgo(40)),
+        recent('sent_older', 'task_older', daysAgo(50)),
+      ],
+      outcomesOf({
+        ...Object.fromEntries(accepted.map((run) => [run, 'accepted'])),
+        sent_newer: 'sent-back',
+        sent_older: 'sent-back',
+      }),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['sent_newer', 'sent_older']);
+    expect(removed(changes)).toEqual(['accepted_0', 'accepted_1']);
+  });
+
   it('stops giving up runs once that would no longer even the set out', () => {
     const accepted = runsNamed('accepted', 16);
     const sentBack = runsNamed('kept_sent', 14);
