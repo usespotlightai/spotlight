@@ -215,4 +215,17 @@ describe('ChangeJudging', () => {
       waiting.wake(judgedOnce(null).requeued(NOW).leaseJob(NOW).round, at),
     ).toBe(waiting);
   });
+
+  it('names the round whose session it waits on, and none before it asked for one or while it is held', () => {
+    const leased = requested().leaseJob(NOW);
+    const waiting = leased.waitJob(NOW);
+    const later = new Date(NOW.getTime() + 60_000);
+
+    expect(requested().awaitedRound(NOW)).toBeNull();
+    expect(leased.awaitedRound(NOW)).toBeNull();
+    expect(leased.holdJob(NOW).awaitedRound(NOW)).toBeNull();
+    expect(waiting.awaitedRound(NOW)).toEqual(leased.round);
+    expect(waiting.awaitedRound(later)).toEqual(leased.round);
+    expect(waiting.leaseJob(later).awaitedRound(later)).toEqual(leased.round);
+  });
 });

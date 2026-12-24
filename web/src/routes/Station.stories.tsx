@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 
 import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
+import {
+  calibrateAt,
+  CALIBRATION_WAITING,
+} from '@/mocks/world/station-running-replays';
 import {
   awaitAcceptedRunsAt,
   holdReplaysAt,
@@ -19,6 +23,7 @@ type StationArgs = {
   readonly canary: 'none' | keyof typeof CANARIES;
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
+  readonly calibration: 'seeded' | 'waiting';
 };
 
 const KEPT_RUNS = { few: 3, none: 0 } as const;
@@ -39,6 +44,7 @@ const meta = {
       canary: 'none',
       runs: 'seeded',
       replays: 'seeded',
+      calibration: 'seeded',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -65,8 +71,12 @@ const meta = {
         seeded: 'As seeded',
         none: 'No run to replay',
       }),
+      calibration: choice('Calibration', {
+        seeded: 'As seeded',
+        waiting: 'Running, and its judging can’t start',
+      }),
     },
-    world: ({ canary, runs, replays, station }) => {
+    world: ({ canary, runs, replays, calibration, station }) => {
       if (replays === 'none') {
         holdReplaysAt(station);
       }
@@ -75,6 +85,9 @@ const meta = {
       }
       if (runs === 'few') {
         awaitAcceptedRunsAt(station);
+      }
+      if (calibration === 'waiting') {
+        calibrateAt(station, CALIBRATION_WAITING);
       }
       const shown = canaryOf(canary);
       if (shown) {
@@ -132,6 +145,21 @@ export const ActivityCanaryRunning: Story = {
 export const ActivityCanaryCostlier: Story = {
   args: { tab: 'activity', canary: 'costlier' },
   play: shows(/cost more over live than its limit allows/),
+};
+
+export const ActivityCalibrationWaiting: Story = {
+  args: { tab: 'activity', calibration: 'waiting' },
+  play: async ({ canvas, userEvent }) => {
+    const open = within(
+      await canvas.findByRole('list', { name: 'Open at this station' }),
+    );
+    // The patterns the station waits on come first and fill the short list.
+    await userEvent.click(canvas.getByRole('button', { name: /^Show all/ }));
+    await expect(open.getByText('Calibrating the station')).toBeVisible();
+    await expect(
+      open.getByText(/No pool or host can take this judging run\./),
+    ).toBeVisible();
+  },
 };
 
 export const ActivityNotSearchable: Story = {
