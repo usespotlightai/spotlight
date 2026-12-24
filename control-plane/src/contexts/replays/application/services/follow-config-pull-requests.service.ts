@@ -46,8 +46,8 @@ export interface RevertedPullRequest extends HostPullRequestEvent {
   readonly reason: string | null;
 }
 
-// How long after a merge Spotlight watches for an apply that brings back the config from before it.
-const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
+// How long after a merge Spotlight watches for its station to take the config, and for an apply that brings back the one from before it.
+export const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
 
 const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
   event.pullRequest.number === null
@@ -148,6 +148,17 @@ export class FollowConfigPullRequests {
     }
   }
 
+  // Whether its station has the config of a merged pull request now.
+  async liveSeen(pullRequest: ConfigPullRequest): Promise<ConfigPullRequest> {
+    const { lineId, stationId } = pullRequest.station;
+    const live = await this.configs.live(lineId, stationId);
+
+    return pullRequest.liveSeen(
+      await this.liveComparisonOf(pullRequest, live),
+      this.clock.now(),
+    );
+  }
+
   check(id: ConfigPullRequestId): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
@@ -238,18 +249,6 @@ export class FollowConfigPullRequests {
         }
       });
     }
-  }
-
-  private async liveSeen(
-    pullRequest: ConfigPullRequest,
-  ): Promise<ConfigPullRequest> {
-    const { lineId, stationId } = pullRequest.station;
-    const live = await this.configs.live(lineId, stationId);
-
-    return pullRequest.liveSeen(
-      await this.liveComparisonOf(pullRequest, live),
-      this.clock.now(),
-    );
   }
 
   private async changed(

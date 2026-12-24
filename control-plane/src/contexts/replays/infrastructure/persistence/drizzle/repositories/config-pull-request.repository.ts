@@ -441,6 +441,17 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
   }
 
+  mergedNotTaken(since: Date): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.appliedAt),
+        isNull(configPullRequest.revertedAt),
+        gte(configPullRequest.mergedAt, since),
+      ),
+    );
+  }
+
   async add(added: ConfigPullRequest): Promise<void> {
     await this.context.inTransaction(async () => {
       await this.context.db

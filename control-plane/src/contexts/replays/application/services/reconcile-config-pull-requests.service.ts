@@ -1,4 +1,8 @@
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import {
+  type FollowConfigPullRequests,
+  REVERT_WATCHED_FOR_MS,
+} from '@replays/application/services/follow-config-pull-requests.service';
 import type { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
@@ -12,8 +16,14 @@ const CHECK_EVERY_MS = 6 * 60 * 60_000;
 
 const CHECKED_PER_TICK = 20;
 
+// Spotlight takes the moment it sees the station with a merged config as when the station took it.
+const LIVE_CHECKED_EVERY_MS = 60 * 60_000;
+
 export class ReconcileConfigPullRequests implements PendingJobsPort {
   readonly name = 'Reconciling config pull requests with GitHub';
+
+  // Each instance keeps its own hour: seeing a config live twice changes nothing.
+  #liveCheckedAt: Date | null = null;
 
   constructor(
     private readonly pullRequests: ConfigPullRequestRepository,
@@ -22,6 +32,7 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
     private readonly proposed: Pick<StartProposedCanaries, 'mergedLater'>,
+    private readonly follow: Pick<FollowConfigPullRequests, 'liveSeen'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -37,6 +48,44 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
           'A config pull request could not be reconciled with GitHub',
         ),
       );
+    }
+
+    await this.takenByStations(now);
+  }
+
+  // A station may have taken a merged config while Spotlight did not know of the merge yet, or could not read the station's config.
+  private async takenByStations(now: Date): Promise<void> {
+    if (
+      this.#liveCheckedAt &&
+      now.getTime() - this.#liveCheckedAt.getTime() < LIVE_CHECKED_EVERY_MS
+    ) {
+      return;
+    }
+
+    this.#liveCheckedAt = now;
+
+    for (const pullRequest of await this.pullRequests.mergedNotTaken(
+      new Date(now.getTime() - REVERT_WATCHED_FOR_MS),
+    )) {
+      const next = await this.liveSeen(pullRequest);
+
+      if (next !== pullRequest) {
+        await this.saved(next);
+      }
+    }
+  }
+
+  private async liveSeen(
+    merged: ConfigPullRequest,
+  ): Promise<ConfigPullRequest> {
+    try {
+      return await this.follow.liveSeen(merged);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, pullRequestId: merged.id.value },
+        'Could not tell whether a station has a merged config; Spotlight looks again within the hour',
+      );
+      return merged;
     }
   }
 
@@ -56,11 +105,13 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
       return;
     }
 
+    const closed = claimed.recordHostClose({
+      merged: status.state === 'merged',
+      at: status.closedAt ?? this.clock.now(),
+    });
+
     await this.saved(
-      claimed.recordHostClose({
-        merged: status.state === 'merged',
-        at: status.closedAt ?? this.clock.now(),
-      }),
+      closed.current === 'merged' ? await this.liveSeen(closed) : closed,
     );
   }
 
