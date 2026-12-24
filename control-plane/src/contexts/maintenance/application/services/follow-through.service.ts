@@ -623,8 +623,8 @@ export class FollowThrough implements PendingJobsPort {
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
-    // While a search is asked for, the station is that one's; its filing drops this change, and its refusal gives the station back.
-    if (!mergedAt || pattern.filingBlock(now) === 'search-asked') {
+    // While a search is asked for, also by an ask that was cut off, the station is that one's; its filing drops this change, and its refusal gives the station back.
+    if (!mergedAt || pattern.searchClaimedAt !== null) {
       return pattern;
     }
 

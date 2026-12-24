@@ -1789,6 +1789,7 @@ describe('following maintenance through', () => {
         (station: StationId, progress: SearchProgress) =>
         (asked: StationId): SearchProgress =>
           asked.equals(station) ? progress : { state: 'gone' };
+      const OLD_CONFIG = { agentFingerprint: 'config_old', config: null };
       const waiting: SearchProgress = {
         state: 'waiting',
         reason: 'Waiting for new tasks',
@@ -1849,6 +1850,38 @@ describe('following maintenance through', () => {
 
         await service.processDue();
 
+        expect(saved).toEqual([]);
+      });
+
+      it('waits with the verdict on its change while another search is asked for, also when that ask was cut off', async () => {
+        const unappliedAt = new Date(MERGED_AT.getTime() + 4 * DAY_MS);
+        const asked = kept()
+          .configChangeMerged({
+            pullRequest: URL,
+            files: null,
+            mergedAt: MERGED_AT,
+            basedOn: null,
+            fingerprint: null,
+            liveSince: null,
+          })
+          .stationConfigRead(
+            {
+              before: OLD_CONFIG,
+              since: [{ ...OLD_CONFIG, beganAt: unappliedAt }],
+            },
+            unappliedAt,
+          )
+          .claimedForSearch(new Date(MERGED_AT.getTime() + 5 * DAY_MS));
+        const { service, saved, counted } = following({
+          patterns: [asked],
+          progress: knownAt(BUILD, merged()),
+          now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
+          runs: [100, 100],
+        });
+
+        await service.processDue();
+
+        expect(counted).toEqual([]);
         expect(saved).toEqual([]);
       });
 
