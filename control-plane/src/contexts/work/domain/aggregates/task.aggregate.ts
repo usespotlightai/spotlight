@@ -4213,6 +4213,21 @@ export class Task extends EventRecorder {
     );
   }
 
+  // Its completion may be heard later, and then changes nothing.
+  completedBlockerDeleted(
+    blocker: TaskId,
+    line: LineMap,
+    ranksAtRelease: readonly TaskRank[],
+    at: Date,
+  ): Task {
+    return this.blockerCompleted(
+      blocker,
+      line,
+      ranksAtRelease,
+      at,
+    ).blockerDeleted(blocker, line, at);
+  }
+
   blockerDeleted(
     blocker: TaskId,
     line: LineMap,
@@ -4286,11 +4301,17 @@ export class Task extends EventRecorder {
     );
   }
 
-  deleted(): Task {
+  deleted(line: LineMap): Task {
     const gone = this.with({ currentRunId: null }).detachRun(this.currentRunId);
 
     gone.record(
-      new TaskDeleted(this.id, this.workspaceId, this.title, this.stationId),
+      new TaskDeleted(
+        this.id,
+        this.workspaceId,
+        this.title,
+        this.stationId,
+        this.completedOn(line),
+      ),
     );
 
     return gone;

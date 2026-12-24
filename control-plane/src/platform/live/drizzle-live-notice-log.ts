@@ -36,6 +36,28 @@ interface ChangesRow extends Record<string, unknown> {
   readonly notices: readonly Pick<ChangeNotice, 'topic' | 'ids'>[];
 }
 
+type PendingRow = Omit<HeldNotice, 'channel'> & { readonly channel: string };
+
+const heldOf = (rows: readonly PendingRow[]): readonly HeldNotice[] =>
+  rows.flatMap(({ channel, ...row }) =>
+    isLiveChannel(channel) ? [{ ...row, channel }] : [],
+  );
+
+const byChannelOf = (
+  held: readonly HeldNotice[],
+): ReadonlyMap<LiveChannel, readonly HeldNotice[]> => {
+  const byChannel = new Map<LiveChannel, HeldNotice[]>();
+
+  for (const notice of held) {
+    byChannel.set(notice.channel, [
+      ...(byChannel.get(notice.channel) ?? []),
+      notice,
+    ]);
+  }
+
+  return byChannel;
+};
+
 @Injectable()
 export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
   constructor(
@@ -60,35 +82,15 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
         ids: livePendingNotice.ids,
       });
 
-    return rows.flatMap(({ channel, ...row }) =>
-      isLiveChannel(channel) ? [{ ...row, channel }] : [],
-    );
+    return heldOf(rows);
   }
 
   async append(
     held: readonly HeldNotice[],
   ): Promise<readonly SequencedNotice[]> {
-    const byChannel = new Map<LiveChannel, HeldNotice[]>();
-
-    for (const notice of held) {
-      byChannel.set(notice.channel, [
-        ...(byChannel.get(notice.channel) ?? []),
-        notice,
-      ]);
-    }
-
     const sequenced = await Promise.all(
-      [...byChannel].map(([channel, each]) =>
-        this.numbered(
-          channel,
-          each.map((notice) => notice.id),
-        ).catch((error: unknown) => {
-          this.logger.warn({ err: error, channel }, 'Numbering live changes');
-          return each.map(({ id: _id, ...notice }) => ({
-            ...notice,
-            sequence: null,
-          }));
-        }),
+      [...byChannelOf(held)].map(([channel, each]) =>
+        this.numberedOrBare(channel, each),
       ),
     );
 
@@ -100,32 +102,21 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
     limit: number,
   ): Promise<readonly SequencedNotice[]> {
     const left = await this.context.db
-      .select({ channel: livePendingNotice.channel, id: livePendingNotice.id })
+      .select({
+        id: livePendingNotice.id,
+        channel: livePendingNotice.channel,
+        topic: livePendingNotice.topic,
+        ids: livePendingNotice.ids,
+      })
       .from(livePendingNotice)
       .where(lt(livePendingNotice.recordedAt, before))
       .orderBy(asc(livePendingNotice.id))
       .limit(limit);
-    const byChannel = new Map<string, number[]>();
-
-    for (const { channel, id } of left) {
-      byChannel.set(channel, [...(byChannel.get(channel) ?? []), id]);
-    }
 
     const sequenced: SequencedNotice[] = [];
 
-    for (const [channel, ids] of byChannel) {
-      if (!isLiveChannel(channel)) {
-        continue;
-      }
-
-      try {
-        sequenced.push(...(await this.numbered(channel, ids)));
-      } catch (error) {
-        this.logger.warn(
-          { err: error, channel },
-          'Numbering left live changes',
-        );
-      }
+    for (const [channel, each] of byChannelOf(heldOf(left))) {
+      sequenced.push(...(await this.numberedOrBare(channel, each)));
     }
 
     return sequenced;
@@ -241,6 +232,24 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
     `);
 
     return result.rowCount ?? 0;
+  }
+
+  private async numberedOrBare(
+    channel: LiveChannel,
+    held: readonly HeldNotice[],
+  ): Promise<readonly SequencedNotice[]> {
+    try {
+      return await this.numbered(
+        channel,
+        held.map((notice) => notice.id),
+      );
+    } catch (error) {
+      this.logger.warn({ err: error, channel }, 'Numbering live changes');
+      return held.map(({ id: _id, ...notice }) => ({
+        ...notice,
+        sequence: null,
+      }));
+    }
   }
 
   // Takes the waiting rows before the channel's counter, always in that order, so two writers cannot deadlock.

@@ -1,0 +1,534 @@
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import {
+  START,
+  TEAM_ID,
+  PEOPLE,
+  TEAM,
+  actingAs,
+  LINEAR,
+  LINE,
+  stationAt,
+  askingApproval,
+  connectionOf,
+  openFrom,
+  opened,
+  loadable,
+} from '@work/domain/aggregates/delivery-tasks.fake-spec';
+import { Task } from '@work/domain/aggregates/task.aggregate';
+import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
+import { describe, expect, it } from 'vitest';
+
+describe('a task held by one person whose turn asks another person', () => {
+  const heldByMaya = (): Task =>
+    opened('implementation')
+      .assignRun(RunId.of('run_line'), LINE)
+      .heldOnMessage(
+        null,
+        {
+          id: HoldId.of('hold_1'),
+          members: TEAM,
+          line: LINE,
+          currentRunStarted: true,
+          at: START,
+        },
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Use a bounded queue.'),
+          at: START,
+          voice: Voice.person(PEOPLE.maya),
+        },
+        stationAt('implementation').id,
+        actingAs(PEOPLE.maya),
+      )
+      .assignRun(RunId.of('run_turn'), LINE);
+
+  it('stays loadable when the turn asks the person who opened the task to connect', () => {
+    const asked = heldByMaya().askToConnect(
+      RunId.of('run_turn'),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Connect Linear.'),
+        at: START,
+        voice: Voice.station(RunId.of('run_turn')),
+      },
+      connectionOf(PEOPLE.leon),
+    ).task;
+
+    expect(loadable(asked)).toBe(true);
+  });
+
+  it('stays loadable when the turn asks that person to approve a tool call', () => {
+    const asked = askingApproval(
+      heldByMaya(),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    );
+
+    expect(loadable(asked)).toBe(true);
+  });
+
+  it('shows the ask to the person it names, and only while it is open', () => {
+    const asked = askingApproval(
+      heldByMaya(),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    );
+    const approved = asked.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Go ahead.'),
+        at: START,
+        voice: Voice.person(PEOPLE.leon),
+      },
+      'approved',
+    );
+
+    expect(
+      asked.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('asked');
+    expect(
+      asked.conversationStandingOf({
+        person: PEOPLE.maya,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('assignee');
+    expect(
+      approved.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('following');
+  });
+
+  it('lets the person asked connect, and stays with its holder', () => {
+    const connected = heldByMaya()
+      .askToConnect(
+        RunId.of('run_turn'),
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Connect Linear.'),
+          at: START,
+          voice: Voice.station(RunId.of('run_turn')),
+        },
+        connectionOf(PEOPLE.leon),
+      )
+      .task.connectionMade(TEAM_ID, LINEAR, PEOPLE.leon, {
+        line: LINE,
+        at: START,
+      });
+
+    expect(connected?.assignee).toEqual(PEOPLE.maya);
+    expect(connected && loadable(connected)).toBe(true);
+  });
+
+  it('lets the person asked approve the tool call, and stays with its holder', () => {
+    const asked = askingApproval(
+      heldByMaya(),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    );
+    const approved = asked.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Go ahead.'),
+        at: START,
+        voice: Voice.person(PEOPLE.leon),
+      },
+      'approved',
+    );
+    const approval = approved.approvalFor(
+      ApprovalSubject.toolCall(
+        ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({ body: 'x' })),
+      ),
+    )?.approval;
+
+    expect(approval?.grantedFor(PEOPLE.leon)).toBe(true);
+    expect(approved.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(approved)).toBe(true);
+  });
+
+  it('takes a further answer from a person on the team once the person asked has decided, and stays with its holder', () => {
+    const asked = askingApproval(
+      heldByMaya(),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    );
+    const words = {
+      line: LINE,
+      body: TaskNoteBody.of('Also drain the queue.'),
+      at: START,
+      voice: Voice.person(PEOPLE.leon),
+    };
+    const approved = asked.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      { ...words, body: TaskNoteBody.of('Go ahead.') },
+      'approved',
+    );
+
+    const answered = approved.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(approved),
+      words,
+    );
+
+    expect(answered.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(answered)).toBe(true);
+  });
+
+  it('leaves the decision to the person the ask names, though a person on the team drives the task', () => {
+    const asked = askingApproval(
+      heldByMaya(),
+      RunId.of('run_turn'),
+      PEOPLE.maya,
+      START,
+    );
+
+    expect(() =>
+      asked.answerAs(
+        actingAs(PEOPLE.leon),
+        openFrom(asked),
+        {
+          line: LINE,
+          body: TaskNoteBody.of('Go ahead.'),
+          at: START,
+          voice: Voice.person(PEOPLE.leon),
+        },
+        'approved',
+      ),
+    ).toThrow(InvalidApprovalAnswerError);
+  });
+
+  it('takes a further answer from a person on the team once the person asked has connected, and stays with its holder', () => {
+    const asked = heldByMaya().askToConnect(
+      RunId.of('run_turn'),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Connect Linear.'),
+        at: START,
+        voice: Voice.station(RunId.of('run_turn')),
+      },
+      connectionOf(PEOPLE.leon),
+    ).task;
+    const connected = asked.connectionMade(TEAM_ID, LINEAR, PEOPLE.leon, {
+      line: LINE,
+      at: START,
+    });
+
+    if (!connected?.openConversation) {
+      throw new Error('the connection closed the conversation');
+    }
+
+    const answered = connected.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(connected),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Done.'),
+        at: START,
+        voice: Voice.person(PEOPLE.leon),
+      },
+    );
+
+    expect(answered.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(answered)).toBe(true);
+  });
+
+  it('lets the person asked still approve after the task moves to someone else, when it is not on hold', () => {
+    const asked = askingApproval(
+      opened('implementation').assignRun(RunId.of('run_turn'), LINE),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    );
+    const moved = asked.assign(PEOPLE.maya, TEAM);
+    const approved = moved.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(moved),
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Go ahead.'),
+        at: START,
+        voice: Voice.person(PEOPLE.leon),
+      },
+      'approved',
+    );
+
+    expect(asked.assignee).toEqual(PEOPLE.leon);
+    expect(
+      moved.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('asked');
+    expect(approved.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(approved)).toBe(true);
+  });
+});
+
+describe('a turn that asks again after a question was answered in words', () => {
+  const run = RunId.of('run_turn');
+  const said = (body: string, voice: Voice) => ({
+    line: LINE,
+    body: TaskNoteBody.of(body),
+    at: START,
+    voice,
+  });
+  const answeredInWords = (task: Task, by: UserId): Task => {
+    const asked = task.putToAPerson(
+      run,
+      said('Which queue?', Voice.station(run)),
+    );
+
+    return asked.answerAs(
+      actingAs(by),
+      openFrom(asked),
+      said('The main one.', Voice.person(by)),
+    );
+  };
+  const held = (): Task =>
+    answeredInWords(
+      opened('implementation')
+        .assignRun(RunId.of('run_line'), LINE)
+        .heldOnMessage(
+          null,
+          {
+            id: HoldId.of('hold_1'),
+            members: TEAM,
+            line: LINE,
+            currentRunStarted: true,
+            at: START,
+          },
+          said('Use a bounded queue.', Voice.person(PEOPLE.maya)),
+          stationAt('implementation').id,
+          actingAs(PEOPLE.maya),
+        )
+        .assignRun(run, LINE),
+      PEOPLE.maya,
+    );
+
+  it('lets the person the new approval names give it, on a task held by another person', () => {
+    const asked = askingApproval(held(), run, PEOPLE.leon, START);
+    const approved = asked.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      said('Go ahead.', Voice.person(PEOPLE.leon)),
+      'approved',
+    );
+
+    expect(
+      asked.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('asked');
+    expect(approved.openAsk?.approval?.status).toBe('approved');
+    expect(approved.assignee).toEqual(PEOPLE.maya);
+    expect(loadable(approved)).toBe(true);
+  });
+
+  it('lets the assignee give a new approval that names them', () => {
+    const asked = askingApproval(
+      answeredInWords(
+        opened('implementation').assignRun(run, LINE),
+        PEOPLE.leon,
+      ),
+      run,
+      PEOPLE.leon,
+      START,
+    );
+    const approved = asked.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(asked),
+      said('Go ahead.', Voice.person(PEOPLE.leon)),
+      'approved',
+    );
+
+    expect(approved.openAsk?.approval?.status).toBe('approved');
+  });
+
+  it('refuses a decision on an older approval once the turn asks for a newer one', () => {
+    const first = askingApproval(
+      opened('implementation').assignRun(run, LINE),
+      run,
+      PEOPLE.leon,
+      START,
+    );
+    const older = first.openAsk?.position ?? NotePosition.of(0);
+    const second = askingApproval(
+      first.answerAs(
+        actingAs(PEOPLE.leon),
+        openFrom(first),
+        said('Not that issue.', Voice.person(PEOPLE.leon)),
+      ),
+      run,
+      PEOPLE.leon,
+      START,
+    );
+    const decide = (at: NotePosition) =>
+      second.answerAs(
+        actingAs(PEOPLE.leon),
+        openFrom(second),
+        said('Go ahead.', Voice.person(PEOPLE.leon)),
+        'approved',
+        null,
+        at,
+      );
+
+    expect(() => decide(older)).toThrow(InvalidApprovalAnswerError);
+    expect(
+      decide(second.openAsk?.position ?? NotePosition.of(0)).openAsk?.approval
+        ?.status,
+    ).toBe('approved');
+    expect(first.openAsk?.approval?.open).toBe(true);
+  });
+
+  it('tells the run what a newer approval runs with, as the person changed it', () => {
+    const asked = askingApproval(held(), run, PEOPLE.leon, START);
+
+    expect(
+      asked.changesAt(openFrom(asked), 'approved', { body: 'y' })?.inputs
+        .values,
+    ).toEqual({ body: 'y' });
+  });
+
+  it('counts a newer connection ask as asked already, and only for that connection', () => {
+    const asking = held().askToConnect(
+      run,
+      said('Connect Linear.', Voice.station(run)),
+      connectionOf(PEOPLE.leon),
+    ).task;
+    const again = (of: UserId) =>
+      asking.askToConnect(
+        run,
+        said('Connect Linear.', Voice.station(run)),
+        connectionOf(of),
+      ).asked;
+
+    expect(again(PEOPLE.leon)).toBe(true);
+    expect(again(PEOPLE.maya)).toBe(false);
+  });
+
+  it('answers a new connection ask once the person it names connects', () => {
+    const asked = held().askToConnect(
+      run,
+      said('Connect Linear.', Voice.station(run)),
+      connectionOf(PEOPLE.leon),
+    ).task;
+    const connected = asked.connectionMade(TEAM_ID, LINEAR, PEOPLE.leon, {
+      line: LINE,
+      at: START,
+    });
+
+    expect(
+      asked.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('asked');
+    expect(connected?.openAsk?.connectionAsk?.met).toBe(true);
+    expect(connected?.awaitingReview).toBe(false);
+    expect(connected?.assignee).toEqual(PEOPLE.maya);
+  });
+});
+
+describe('a task unassigned while its turn asks a person on its team', () => {
+  const asked = (): Task =>
+    askingApproval(
+      opened('implementation').assignRun(RunId.of('run_turn'), LINE),
+      RunId.of('run_turn'),
+      PEOPLE.leon,
+      START,
+    ).unassign();
+  const note = (body: string) => ({
+    line: LINE,
+    body: TaskNoteBody.of(body),
+    at: START,
+    voice: Voice.person(PEOPLE.leon),
+  });
+
+  it('gives the person asked the team standing, so they may resolve it', () => {
+    const task = asked();
+
+    expect(task.assignee).toBeNull();
+    expect(
+      task.conversationStandingOf({
+        person: PEOPLE.leon,
+        team: TeamStanding.of({
+          seesTeam: true,
+          actsOnTeam: true,
+          memberOfTeam: true,
+        }),
+      }),
+    ).toBe('team');
+  });
+
+  it('assigns the person asked when they resolve it', () => {
+    const task = asked();
+    const resolved = task.resolveAs(
+      actingAs(PEOPLE.leon),
+      openFrom(task),
+      note('Not needed.'),
+    );
+
+    expect(resolved.assignee).toEqual(PEOPLE.leon);
+    expect(resolved.openConversation).toBeNull();
+  });
+
+  it('assigns the person asked when they answer in words', () => {
+    const task = asked();
+    const answered = task.answerAs(
+      actingAs(PEOPLE.leon),
+      openFrom(task),
+      note('Use the staging key.'),
+    );
+
+    expect(answered.assignee).toEqual(PEOPLE.leon);
+    expect(loadable(answered)).toBe(true);
+  });
+});
