@@ -16129,9 +16129,10 @@
             "enum": [
               "team",
               "canary",
-              "retry"
+              "retry",
+              "apply"
             ],
-            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it."
           },
           "handOver": {
             "nullable": true,

@@ -1691,7 +1691,7 @@ describe('following maintenance through', () => {
         path: 'teams/core/delivery.tf',
         mergedAt: MERGED_AT,
         basedOn: null,
-        fingerprint: null,
+        fingerprint: 'config_fix',
         appliedAt,
         revert: revert && { at: MERGED_AT, ...revert },
       },
@@ -1804,7 +1804,7 @@ describe('following maintenance through', () => {
         async (_how, pattern) => {
           const { service, saved, counted } = following({
             patterns: [pattern()],
-            progress: knownAt(BUILD, merged()),
+            progress: knownAt(BUILD, merged(null, MERGED_AT)),
             now: MERGED_AT,
           });
 
@@ -1818,7 +1818,7 @@ describe('following maintenance through', () => {
 
           const judged = following({
             patterns: [fixed],
-            progress: knownAt(BUILD, merged()),
+            progress: knownAt(BUILD, merged(null, MERGED_AT)),
             now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
             runs: [100, 100],
           });
@@ -1894,8 +1894,8 @@ describe('following maintenance through', () => {
                 files: null,
                 mergedAt: MERGED_AT,
                 basedOn: null,
-                fingerprint: null,
-                takenAt: null,
+                fingerprint: 'config_fix',
+                takenAt: MERGED_AT,
               }),
             ),
           { state: 'waiting', reason: 'Waiting for new tasks' },
@@ -1924,8 +1924,8 @@ describe('following maintenance through', () => {
             files: null,
             mergedAt: MERGED_AT,
             basedOn: null,
-            fingerprint: null,
-            takenAt: null,
+            fingerprint: 'config_fix',
+            takenAt: MERGED_AT,
           })
           .stationConfigRead(
             {
@@ -1957,8 +1957,8 @@ describe('following maintenance through', () => {
               files: null,
               mergedAt: MERGED_AT,
               basedOn: null,
-              fingerprint: null,
-              takenAt: null,
+              fingerprint: 'config_fix',
+              takenAt: MERGED_AT,
             })
             .stationConfigRead(
               {
@@ -2256,8 +2256,8 @@ describe('following maintenance through', () => {
         files: null,
         mergedAt: MERGED_AT,
         basedOn: null,
-        fingerprint: null,
-        takenAt: null,
+        fingerprint: 'config_fix',
+        takenAt: MERGED_AT,
       });
       const early = following({
         patterns: [fixing],
@@ -2388,6 +2388,163 @@ describe('following maintenance through', () => {
       });
     });
 
+    describe('a change Spotlight has not seen the station take 28 days after the merge', () => {
+      const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+      const untaken = (fingerprint: string | null = 'config_fix') =>
+        aSearchedPattern('pattern_untaken', FIXED_AT)
+          .configChangeMerged({
+            pullRequest: URL,
+            files: null,
+            mergedAt: MERGED_AT,
+            basedOn: null,
+            fingerprint,
+            takenAt: null,
+          })
+          .stationConfigRead({ before: null, since: [] }, MERGED_AT)
+          .joined(
+            memberOf(
+              'since_the_merge',
+              'task_9',
+              new Date(MERGED_AT.getTime() + DAY_MS),
+            ),
+            true,
+          );
+      const swept = async (input: {
+        pattern: Pattern;
+        runs: readonly number[];
+        now?: Date;
+        takenAt?: Date;
+      }) => {
+        input.pattern.pullEvents();
+
+        const run = following({
+          patterns: [input.pattern],
+          progress: merged(null, input.takenAt ?? null),
+          now: input.now ?? due,
+          runs: input.runs,
+        });
+
+        await run.service.processDue();
+
+        const last = itemAt(run.saved, run.saved.length - 1) ?? input.pattern;
+
+        return {
+          ...run,
+          last,
+          events: last.pullEvents().map((each) => each.kind),
+        };
+      };
+
+      it('goes back to the team with that, not as opened again, when the station ran since the merge', async () => {
+        const { last, windows, events } = await swept({
+          pattern: untaken(),
+          runs: [12],
+        });
+        const reason =
+          'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+        expect(windows).toEqual([{ from: MERGED_AT, to: due }]);
+        expect(last).toMatchObject({
+          state: 'surfaced',
+          searchFix: { verdict: { kind: 'not-exercised', take: 'not-seen' } },
+          searchEnd: { at: due, reason, waitsFor: 'apply' },
+        });
+        expect(events).toContain('pattern.surfaced');
+        expect(events).not.toContain('pattern.reopened');
+        expect(events).not.toContain('pattern.change-worse');
+        expect(last.searchesAutomatically(LATER)).toBe(false);
+      });
+
+      it('stays fixing while the station ran nothing, and goes back once it runs without the change', async () => {
+        const quiet = await swept({ pattern: untaken(), runs: [0] });
+
+        expect(quiet.last).toMatchObject({
+          state: 'fixing',
+          searchFix: { verdict: { take: 'not-seen' } },
+        });
+
+        const later = new Date(due.getTime() + 40 * DAY_MS);
+        const ran = await swept({
+          pattern: quiet.last,
+          runs: [1],
+          now: later,
+        });
+
+        expect(ran.last).toMatchObject({
+          state: 'surfaced',
+          searchEnd: { at: later, waitsFor: 'apply' },
+        });
+      });
+
+      it('records a take seen later without judging it, and counts quiet days and corrections from it', async () => {
+        const { last } = await swept({ pattern: untaken(), runs: [0] });
+        const takenAt = new Date(due.getTime() + DAY_MS);
+        const taken = await swept({
+          pattern: last,
+          runs: [5],
+          now: new Date(takenAt.getTime() + DAY_MS),
+          takenAt,
+        });
+
+        expect(taken.last).toMatchObject({
+          state: 'fixing',
+          searchFix: { takenAt, verdict: { take: 'not-seen' } },
+        });
+
+        const quietAt = new Date(takenAt.getTime() + RESOLVED_AFTER_MS);
+
+        expect(taken.last.quiet(new Date(quietAt.getTime() - 1)).state).toBe(
+          'fixing',
+        );
+        expect(taken.last.quiet(quietAt).state).toBe('resolved');
+        expect(
+          taken.last.joined(
+            memberOf(
+              'since_the_take',
+              'task_9',
+              new Date(takenAt.getTime() + 1),
+            ),
+            true,
+          ).state,
+        ).toBe('surfaced');
+      });
+
+      it('is the same when the station took it only after the 28 days', async () => {
+        const { last } = await swept({
+          pattern: untaken(),
+          runs: [5],
+          now: new Date(due.getTime() + 2 * DAY_MS),
+          takenAt: new Date(due.getTime() + DAY_MS),
+        });
+
+        expect(last).toMatchObject({
+          state: 'fixing',
+          searchFix: { verdict: { kind: 'not-exercised', take: 'not-seen' } },
+        });
+      });
+
+      it('says only that it cannot tell for a change whose config it did not keep, however its runs went', async () => {
+        const early = await swept({
+          pattern: untaken(null),
+          runs: [3, 100, 125],
+          now: new Date(due.getTime() - 1),
+        });
+
+        expect(early.saved).toEqual([]);
+
+        const { last, counted } = await swept({
+          pattern: untaken(null),
+          runs: [3, 100],
+        });
+
+        expect(counted).toEqual([]);
+        expect(last.searchFix?.verdict).toMatchObject({
+          kind: 'unmeasured',
+          take: 'not-known',
+        });
+      });
+    });
+
     describe('while the window runs (DOP-23)', () => {
       const NOW = new Date(MERGED_AT.getTime() + 10 * DAY_MS);
       const fixing = () =>
@@ -2396,8 +2553,8 @@ describe('following maintenance through', () => {
           files: null,
           mergedAt: MERGED_AT,
           basedOn: null,
-          fingerprint: null,
-          takenAt: null,
+          fingerprint: 'config_fix',
+          takenAt: MERGED_AT,
         });
 
       it('judges a decisive drop on the hourly sweep, on runs old enough to have been corrected', async () => {
@@ -2495,7 +2652,7 @@ describe('following maintenance through', () => {
           '<tool_use_error>Unknown skill: api-contract-check</tool_use_error>';
         const searchedUsage = (
           error: string | null = MISSING,
-          takenAt: Date | null = null,
+          takenAt: Date = MERGED_AT,
         ) =>
           Pattern.ofFinding({
             id: PatternId.of('pattern_usage'),
@@ -2532,7 +2689,7 @@ describe('following maintenance through', () => {
               files: null,
               mergedAt: MERGED_AT,
               basedOn: null,
-              fingerprint: takenAt && 'config_fix',
+              fingerprint: 'config_fix',
               takenAt: takenAt,
             });
         const before = {
@@ -2802,7 +2959,7 @@ describe('following maintenance through', () => {
       });
 
       describe('a change whose pattern Spotlight cannot count per run, as a removed skill (DOP-44)', () => {
-        const unused = (takenAt: Date | null = null) =>
+        const unused = (takenAt: Date | null = MERGED_AT) =>
           Pattern.ofFinding({
             id: PatternId.of('pattern_unused_skill'),
             workspaceId: WorkspaceId.of('ws_1'),
@@ -2838,7 +2995,7 @@ describe('following maintenance through', () => {
               files: null,
               mergedAt: MERGED_AT,
               basedOn: null,
-              fingerprint: takenAt && 'config_fix',
+              fingerprint: 'config_fix',
               takenAt: takenAt,
             });
 
@@ -2998,6 +3155,66 @@ describe('following maintenance through', () => {
           },
         );
 
+        it('checks nothing when Spotlight never saw the station take the change, and leaves it to the team once the station ran', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [
+              unused(null).stationConfigRead(
+                { before: null, since: [] },
+                MERGED_AT,
+              ),
+            ],
+            progress: merged(),
+            now: due,
+            runs: [12],
+            outcome: { kind: 'measuring' },
+          });
+
+          await service.processDue();
+
+          expect(itemAt(saved, saved.length - 1)).toMatchObject({
+            state: 'surfaced',
+            searchFix: {
+              verdict: {
+                kind: 'not-exercised',
+                counts: 'station-outcome',
+                take: 'not-seen',
+              },
+            },
+            searchEnd: {
+              reason:
+                'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so the harm watch checked nothing.',
+              waitsFor: 'apply',
+            },
+          });
+        });
+
+        it('takes Insights’ outcome as seeing the take, since it measures only runs on the change', async () => {
+          const { service, saved } = following({
+            patterns: [unused(null)],
+            progress: merged(),
+            now: NOW,
+            outcome: {
+              kind: 'measured',
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: true,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
+            },
+          });
+
+          await service.processDue();
+
+          expect(itemAt(saved, saved.length - 1)).toMatchObject({
+            awaitsTake: false,
+            searchFix: { takenAt: NOW, verdict: { kind: 'worse' } },
+          });
+        });
+
         it('says no run tried the change when none came after the station took it', async () => {
           const takenAt = new Date(MERGED_AT.getTime() + 3 * DAY_MS);
           const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
@@ -3033,8 +3250,8 @@ describe('following maintenance through', () => {
           files: null,
           mergedAt: MERGED_AT,
           basedOn: null,
-          fingerprint: null,
-          takenAt: null,
+          fingerprint: 'config_fix',
+          takenAt: MERGED_AT,
         });
       const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
       const { service, saved } = following({

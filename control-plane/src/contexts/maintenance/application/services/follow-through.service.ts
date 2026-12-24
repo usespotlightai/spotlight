@@ -26,6 +26,7 @@ import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
+  untakenVerdictOf,
   earlyChangeVerdictOf,
   earlyWindowsOf,
   harmVerdictOf,
@@ -60,11 +61,17 @@ const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
 
-// The window after its search's change, from when the station took it. Empty while the station took it only after the window ended.
+// The window after its search's change, from when the station took it. Empty when Spotlight did not see that, or only after the window ended.
 const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
-  const since = pattern.changeCountsSince ?? until;
+  const since = pattern.fixRunsSince ?? until;
 
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
+};
+
+const tookBefore = (pattern: Pattern, ends: Date): boolean => {
+  const since = pattern.fixRunsSince;
+
+  return since !== null && since.getTime() < ends.getTime();
 };
 
 const hasMerged = (progress: SearchProgress): boolean =>
@@ -269,8 +276,9 @@ export class FollowThrough implements PendingJobsPort {
           now,
         )
       ).quiet(now);
+      const left = await this.untakenLeft(next, now);
 
-      if (next !== pattern) {
+      if (left !== pattern) {
         await this.savedUnlessChanged(next);
       }
     }
@@ -647,7 +655,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end.
+  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end. Nothing to judge when Spotlight did not see the station take it by then.
   private async changeJudged(due: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = due.searchFix?.mergedAt;
 
@@ -664,10 +672,23 @@ export class FollowThrough implements PendingJobsPort {
       return this.harmJudged(pattern, mergedAt, ends, now);
     }
 
+    if (pattern.takeUnknown) {
+      return now.getTime() < ends.getTime()
+        ? pattern
+        : pattern.changeJudged(untakenVerdictOf('not-known', now, false));
+    }
+
     if (now.getTime() < ends.getTime()) {
       return pattern.evidence.source === 'usage'
         ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
+    }
+
+    if (!tookBefore(pattern, ends)) {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf('not-seen', now, false)),
+        now,
+      );
     }
 
     const windows = [
@@ -708,6 +729,23 @@ export class FollowThrough implements PendingJobsPort {
         pattern.recurrenceBasis,
       ),
     );
+  }
+
+  // Back to the team once its station ran without the change for longer than Spotlight waits to see it taken. A station that ran nothing since the merge may still take it.
+  private async untakenLeft(pattern: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = pattern.searchFix?.mergedAt;
+
+    if (!mergedAt || !pattern.missedItsTake) {
+      return pattern;
+    }
+
+    const runs = firstOf(
+      await this.runCounts.atStation(pattern.searchedStation, [
+        { from: mergedAt, to: now },
+      ]),
+    );
+
+    return (runs ?? 0) > 0 ? pattern.changeLeftUntaken(now) : pattern;
   }
 
   // Whether its station took the merged change by now, also once the pattern is back with the team, whose search is not followed: its change still gets a verdict.
@@ -778,11 +816,26 @@ export class FollowThrough implements PendingJobsPort {
       pullRequest: fix.pullRequest,
     });
     const ended = now.getTime() >= ends.getTime();
+
+    if (
+      ended &&
+      outcome.kind === 'measuring' &&
+      !pattern.takeUnknown &&
+      !tookBefore(pattern, ends)
+    ) {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf('not-seen', now, true)),
+        now,
+      );
+    }
+
     const ranAfter =
       ended && outcome.kind === 'measuring'
         ? ((
             await this.runCounts.atStation(pattern.searchedStation, [
-              afterChangeOf(pattern, ends),
+              pattern.takeUnknown
+                ? { from: mergedAt, to: ends }
+                : afterChangeOf(pattern, ends),
             ])
           )[0] ?? 0) > 0
         : true;

@@ -3,13 +3,17 @@
 //   fixed on day 10, corrected on day 12                                  // → open again
 //   fixed by a config change on day 10, corrected on day 12, seen taken by the station on day 12, judged inconclusive // → stays fixing
 //   fixed by a config change on day 10 that Spotlight never saw the station take // → stays fixing
+//   the same, judged not seen taken, its station ran without it // → back with the team, not opened again
 //   fixed by a config change on day 10, corrected on day 12, judged helped // → resolved from day 42, not 40
 import {
   Pattern,
   type PatternMember,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { memberOf } from '@maintenance/domain/aggregates/pattern.fake-spec';
-import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
+import {
+  type ChangeVerdict,
+  untakenVerdictOf,
+} from '@maintenance/domain/services/config-change-verdict';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -50,7 +54,13 @@ const JUDGED = {
 type Corrected = keyof typeof CORRECTED;
 type Looked = keyof typeof LOOKED;
 type Judged = keyof typeof JUDGED;
-type Step = Corrected | Looked | Judged | 'seen taken on day 12';
+type Step =
+  | Corrected
+  | Looked
+  | Judged
+  | 'seen taken on day 12'
+  | 'judged not seen taken'
+  | 'its station ran without it';
 
 const isCorrected = (step: Step): step is Corrected => step in CORRECTED;
 const isLooked = (step: Step): step is Looked => step in LOOKED;
@@ -74,6 +84,8 @@ const CONFIG_CHANGE = [
 const KNOWN_CONFIG_CHANGE = [
   ...CONFIG_CHANGE,
   'seen taken on day 12',
+  'judged not seen taken',
+  'its station ran without it',
 ] as const satisfies readonly Step[];
 
 const FIXES = [
@@ -101,13 +113,14 @@ const STEPS: Readonly<Record<Fix, readonly Step[]>> = {
 
 const isJudged = (step: Step): step is Judged => step in JUDGED;
 
-// Spotlight judges a change of a known config only once it saw the station take it.
+// Spotlight compares a change of a known config only once it saw the station take it, and judges it not seen taken only while it did not.
 const happens = (fix: Fix, steps: readonly Step[]): boolean =>
   fix !== 'search' ||
-  steps.every(
-    (step, at) =>
-      !isJudged(step) || steps.slice(0, at).includes('seen taken on day 12'),
-  );
+  steps.every((step, at) => {
+    const taken = steps.slice(0, at).includes('seen taken on day 12');
+
+    return isJudged(step) ? taken : step !== 'judged not seen taken' || !taken;
+  });
 
 const patternOf = (
   id: string,
@@ -178,8 +191,16 @@ const stepped = (pattern: Pattern, step: Step, at: number): Pattern => {
       : pattern.joined(member, true);
   }
 
-  if (!isJudged(step)) {
+  if (step === 'seen taken on day 12') {
     return pattern.configChangeTaken(CHANGE, day(TAKEN_ON));
+  }
+
+  if (step === 'judged not seen taken') {
+    return pattern.changeJudged(untakenVerdictOf('not-seen', day(38), false));
+  }
+
+  if (!isJudged(step)) {
+    return pattern.changeLeftUntaken(day(39));
   }
 
   return pattern.changeJudged({
@@ -201,11 +222,11 @@ oracleProperty({
   id: 'maintenance-fix-recurrences',
   law: {
     statement:
-      'A fixed pattern opens again, once, for a correction made after its fix, resolved or not, and only keeps one made before or as it was fixed. A config change fixes from when the station took it, so a correction made before that is only kept, also when Spotlight sees the take after it heard of the correction, and while it saw none the pattern neither opens again nor resolves; Spotlight counts from the merge when it does not know the config. After a merged config change of its search it leaves a correction made after to the before and after verdict: worse opens it again, helped does not, and an inconclusive one does when it was corrected since. Once judged, the next correction opens it again. It resolves 30 days after its fix, for a config change its merge or the take, or after its last correction, whichever is latest.',
+      'A fixed pattern opens again, once, for a correction made after its fix, resolved or not, and only keeps one made before or as it was fixed. A config change fixes from when the station took it, so a correction made before that is only kept, also when Spotlight sees the take after it heard of the correction, and while it saw none the pattern neither opens again nor resolves. Judged not seen taken, it goes back to the team once its station ran without the change, which is no opening again; while the station ran nothing it stays, and a take seen after that counts as one seen before, without another verdict. Spotlight counts from the merge when it does not know the config. After a merged config change of its search it leaves a correction made after to the before and after verdict: worse opens it again, helped does not, and an inconclusive one does when it was corrected since. Once judged, the next correction opens it again. It resolves 30 days after its fix, for a config change its merge or the take, or after its last correction, whichever is latest.',
     authority:
-      "pattern.aggregate.spec.ts: 'only adds a correction made before its fix, and reopens for one made after', 'stays fixing for corrections made before its fix, and reopens for one made after', 'resolves after 30 quiet days of fixing', 'resolves only after 30 days without a correction, counting one its verdict left it fixing on', 'leaves a recurrence after the merge to the before/after verdict, and opens again on one that is not helped (DOP-25)', 'does not resolve by quiet days, which count from the take when it comes after the merge', 'takes a correction as evidence and not as the fix failing' and 'keeps a correction from between the merge and the station taking the change as evidence, and opens again on one from after'.",
+      "pattern.aggregate.spec.ts: 'only adds a correction made before its fix, and reopens for one made after', 'stays fixing for corrections made before its fix, and reopens for one made after', 'resolves after 30 quiet days of fixing', 'resolves only after 30 days without a correction, counting one its verdict left it fixing on', 'leaves a recurrence after the merge to the before/after verdict, and opens again on one that is not helped (DOP-25)', 'does not resolve by quiet days, which count from the take when it comes after the merge', 'takes a correction as evidence and not as the fix failing', 'goes back to the team, which has to apply the change, once it was judged not to be seen taken' and 'keeps a correction from between the merge and the station taking the change as evidence, and opens again on one from after'.",
     limits:
-      'Of the verdicts only helped, worse and inconclusive on the pattern itself are here: not no-effect, not-exercised, unmeasured or one on the station’s corrected runs, nor a change that only removed skills no run used, which is watched for harm instead. No run shows which config the station had before the change, so its config is not checked. Nothing files the pattern again once it opened. A verdict on a change of a known config comes only after the take is seen; what comes of one never taken is not here.',
+      'Of the verdicts only helped, worse and inconclusive on the pattern itself are here: not no-effect, not-exercised, unmeasured or one on the station’s corrected runs, nor a change that only removed skills no run used, which is watched for harm instead. No run shows which config the station had before the change, so its config is not checked. Nothing files the pattern again once it opened. A verdict on a change of a known config comes only after the take is seen and that it was not seen taken only before; whether the station ran is told to the pattern.',
   },
   owns: [
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.joined',
@@ -215,6 +236,8 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.reopensOn',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.correctsAfterFix',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.isAfterFix',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.configChangeTaken',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.changeLeftUntaken',
   ],
   histories: FIXES.flatMap((fix): readonly History[] =>
     sequences<Step>(STEPS[fix], 4)
@@ -228,6 +251,8 @@ oracleProperty({
     // Null until Spotlight knows that the fix is at work.
     let worksFrom = fix === 'search' ? null : FIXED_ON;
     let awaitsVerdict = TYPES[fix] === 'station';
+    let notTaken = false;
+    let reopened = 0;
     let last = FIXED_ON;
     let corrections = 3;
 
@@ -237,10 +262,16 @@ oracleProperty({
 
         corrections += 1;
         last = Math.max(last, made);
-        state =
-          worksFrom !== null && made > worksFrom && !awaitsVerdict
-            ? 'surfaced'
-            : state;
+
+        if (
+          state !== 'surfaced' &&
+          worksFrom !== null &&
+          made > worksFrom &&
+          !awaitsVerdict
+        ) {
+          state = 'surfaced';
+          reopened = 1;
+        }
       } else if (isLooked(step)) {
         state =
           state === 'fixing' &&
@@ -249,23 +280,45 @@ oracleProperty({
             ? 'resolved'
             : state;
       } else if (step === 'seen taken on day 12') {
+        if (
+          state !== 'surfaced' &&
+          worksFrom === null &&
+          !awaitsVerdict &&
+          last > TAKEN_ON
+        ) {
+          state = 'surfaced';
+          reopened = 1;
+        }
+
         worksFrom = TAKEN_ON;
-      } else if (awaitsVerdict) {
+      } else if (step === 'judged not seen taken') {
+        notTaken ||= awaitsVerdict;
         awaitsVerdict = false;
+      } else if (step === 'its station ran without it') {
         state =
-          step === 'judged worse' ||
-          (step === 'judged inconclusive' &&
-            worksFrom !== null &&
-            last > worksFrom)
+          state === 'fixing' && notTaken && worksFrom === null
             ? 'surfaced'
             : state;
+      } else if (awaitsVerdict) {
+        awaitsVerdict = false;
+
+        if (
+          state !== 'surfaced' &&
+          (step === 'judged worse' ||
+            (step === 'judged inconclusive' &&
+              worksFrom !== null &&
+              last > worksFrom))
+        ) {
+          state = 'surfaced';
+          reopened = 1;
+        }
       }
     }
 
     return {
       state,
       corrections,
-      reopened: state === 'surfaced' ? 1 : 0,
+      reopened,
       goesSomewhere: state !== 'surfaced',
     };
   },

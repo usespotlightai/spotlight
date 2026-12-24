@@ -1360,6 +1360,27 @@ describe('PatternReview', () => {
     ).toBeInTheDocument();
   });
 
+  it('says that the station was not seen taking the change of its search, and asks to apply it', () => {
+    const reason =
+      'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: { ...SEARCH_END, reason, waitsFor: 'apply' },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        `${reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
   it('says that a merged fix did not change the station, and offers filing again only as a secondary action', () => {
     showing(
       pattern({

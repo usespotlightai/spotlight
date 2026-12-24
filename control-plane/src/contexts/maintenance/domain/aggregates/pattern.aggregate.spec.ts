@@ -14,7 +14,10 @@ import {
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
-import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
+import {
+  CHANGE_VERDICT_WINDOW_MS,
+  untakenVerdictOf,
+} from '@maintenance/domain/services/config-change-verdict';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import {
   type FindingProse,
@@ -3614,11 +3617,10 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
     it('waits for the take, which no other change can bring', () => {
       expect(waiting().awaitsTake).toBe(true);
-      expect(waiting().changeCountsSince).toBeNull();
+      expect(waiting().fixRunsSince).toBeNull();
       expect(waiting().configChangeTaken(CONFIG_CHANGE, at(9))).toMatchObject({
         awaitsTake: false,
         fixRunsSince: at(9),
-        changeCountsSince: at(9),
       });
       expect(
         waiting().configChangeTaken(
@@ -3665,6 +3667,48 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       ).toBe('resolved');
     });
 
+    it('goes back to the team, which has to apply the change, once it was judged not to be seen taken', () => {
+      const judged = waiting().changeJudged(
+        untakenVerdictOf('not-seen', at(31), false),
+      );
+
+      expect(waiting().changeLeftUntaken(at(31)).state).toBe('fixing');
+      expect(judged.missedItsTake).toBe(true);
+      expect(judged.joined(member('task_3', at(32)), true).state).toBe(
+        'fixing',
+      );
+
+      const left = judged.changeLeftUntaken(at(32));
+
+      expect(left).toMatchObject({
+        state: 'surfaced',
+        searchEnd: { at: at(32), waitsFor: 'apply' },
+        history: { filed: 1, merged: 1, closed: 0 },
+      });
+      expect(left.searchFix).toEqual(judged.searchFix);
+      expect(
+        left.configChangeTaken(CONFIG_CHANGE, at(33)).searchFix?.takenAt,
+      ).toEqual(at(33));
+      expect(left.searchResumed(at(40), at(3))).toBe(left);
+      expect(Pattern.rehydrate(fieldsOf(left)).searchEnd).toEqual(
+        left.searchEnd,
+      );
+    });
+
+    it('opens again on a correction from after a take that Spotlight saw only after it heard of the correction', () => {
+      const corrected = waiting()
+        .changeJudged(untakenVerdictOf('not-seen', at(31), false))
+        .joined(member('task_3', at(34)), true);
+
+      expect(corrected.state).toBe('fixing');
+      expect(corrected.configChangeTaken(CONFIG_CHANGE, at(33)).state).toBe(
+        'surfaced',
+      );
+      expect(corrected.configChangeTaken(CONFIG_CHANGE, at(35)).state).toBe(
+        'fixing',
+      );
+    });
+
     it('goes on counting from what Spotlight knew, when its change was judged before Spotlight kept takes', () => {
       const judged = waiting().changeJudged(INCONCLUSIVE);
       const { searchFix } = judged;
@@ -3680,6 +3724,19 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
       expect(old).toMatchObject({ awaitsTake: false, fixRunsSince: at(4) });
       expect(old.joined(member('task_3', at(5)), true).state).toBe('surfaced');
+
+      const helped = Pattern.rehydrate({
+        ...fieldsOf(waiting().joined(member('task_3', at(5)), true)),
+        searchFix: {
+          ...searchFix,
+          liveSince: at(4),
+          verdict: { ...INCONCLUSIVE, kind: 'helped' },
+        },
+      });
+
+      expect(helped.configChangeTaken(CONFIG_CHANGE, at(4)).state).toBe(
+        'fixing',
+      );
     });
   });
 
@@ -4423,6 +4480,30 @@ describe('a pattern that goes to the station search of its link (R9)', () => {
     expect(() =>
       Pattern.rehydrate({ ...fieldsOf(ended), searchedWith: null }),
     ).toThrow(InconsistentStateError);
+  });
+
+  it('is not filed to a task by itself while the merged change of the search it joined only has to be applied', () => {
+    const joined = call().searchJoined(searching(), NOW);
+
+    expect(
+      joined.searchEnded('No candidate beat the config.', NOW)
+        .filesAutomatically,
+    ).toBe(true);
+
+    const left = joined
+      .configChangeMerged({
+        pullRequest: CONFIG_CHANGE,
+        files: null,
+        mergedAt: NOW,
+        basedOn: null,
+        fingerprint: 'config_fix',
+        takenAt: null,
+      })
+      .changeJudged(untakenVerdictOf('not-seen', at(28), false))
+      .changeLeftUntaken(at(28));
+
+    expect(left.state).toBe('surfaced');
+    expect(left.filesAutomatically).toBe(false);
   });
 
   it('drops the search it followed once it is filed to a task', () => {

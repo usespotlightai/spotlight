@@ -182,7 +182,12 @@ const waitsForOf = (row: Row): SearchEndWaitsFor => {
     return 'canary';
   }
 
-  return row.searchEndRetries ? 'retry' : 'team';
+  if (row.searchEndRetries) {
+    return 'retry';
+  }
+
+  // A search that ended without a change leaves none on the pattern.
+  return nonEmpty(row.searchFixPullRequest) ? 'apply' : 'team';
 };
 
 const stageOf = (row: Row): PatternStage => {

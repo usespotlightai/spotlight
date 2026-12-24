@@ -48,6 +48,7 @@ import type { AddressedCorrections } from '@maintenance/domain/services/addresse
 import {
   changeOutcomeOf,
   type Recurrences,
+  untakenWords,
 } from '@maintenance/domain/services/config-change-verdict';
 import { correctionRatesOf } from '@maintenance/domain/services/correction-rate';
 import { filingBlockOf } from '@maintenance/domain/services/filing-block';
@@ -329,7 +330,7 @@ const changeVerdictViewOf = (
     before,
     after,
     afterDays,
-    says: says[outcome],
+    says: untakenWords(verdict) ?? says[outcome],
   };
 };
 

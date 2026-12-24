@@ -332,13 +332,17 @@ export const searchRouteOf = (pattern: Pattern): string | null =>
     ? SEARCH_ROUTE
     : null;
 
-// Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
+// Why the last station search of a waiting pattern ended without a config change, or that the station did not take its change in time, or null. Searching again with nothing changed is likely to end the same way.
 // A search Spotlight retries or sends to a canary names its own next step in its reason, so only one left to the team asks for a change by hand.
 export const searchEndedOf = (pattern: Pattern): string | null => {
   const end = pattern.state === 'surfaced' ? pattern.searchEnd : null;
 
   if (end === null) {
     return null;
+  }
+
+  if (end.waitsFor === 'apply') {
+    return `${end.reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`;
   }
 
   const said = `The last search of the station ended without a config change: ${end.reason}`;

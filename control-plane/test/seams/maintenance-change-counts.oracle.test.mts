@@ -2,7 +2,12 @@
 //
 //   merged on day 10, taken on day 13, corrected on days 11 and 14, judged on day 40 // → 1 correction in the runs of days 13 to 38
 //   the same, looked at on day 25                                                    // → 1 in the runs of days 13 to 18
+//   merged on day 10, taken on day 41 or never, judged on day 45                     // → nothing compared
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  RoutesPort,
+  SearchProgress,
+} from '@maintenance/application/ports/routes.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -21,6 +26,7 @@ const DAY_MS = 24 * 60 * 60_000;
 const START = Date.parse('2026-09-01T10:00:00.000Z');
 const day = (days: number): Date => new Date(START + days * DAY_MS);
 
+const CHANGE = PullRequestUrl.of('https://github.com/acme/config/pull/1');
 const MERGED_ON = 10;
 const WINDOW_DAYS = 28;
 // A run counts as corrected or not only once a person had a week to correct it.
@@ -40,6 +46,7 @@ const TAKEN = {
   'taken on day 13': 13,
   'taken on day 20': 20,
   'taken on day 41': 41,
+  'never taken': null,
 } as const;
 const TAKEN_NAMES = [
   'of an unknown config',
@@ -47,6 +54,7 @@ const TAKEN_NAMES = [
   'taken on day 13',
   'taken on day 20',
   'taken on day 41',
+  'never taken',
 ] as const satisfies readonly (keyof typeof TAKEN)[];
 
 type Taken = (typeof TAKEN_NAMES)[number];
@@ -65,7 +73,7 @@ interface History {
 }
 
 const HISTORIES = TAKEN_NAMES.flatMap((taken): readonly History[] =>
-  LOOKED.filter((looked) => looked >= (TAKEN[taken] ?? 0)).flatMap((looked) =>
+  LOOKED.flatMap((looked) =>
     sequences<Corrected>(
       CORRECTED.filter((each) => each <= looked),
       3,
@@ -74,8 +82,6 @@ const HISTORIES = TAKEN_NAMES.flatMap((taken): readonly History[] =>
 );
 
 const mergedOf = (taken: Taken): Pattern => {
-  const takenOn = TAKEN[taken];
-
   return Array.from({ length: CORRECTED_BEFORE - 3 }, (_, nth) =>
     memberOf(`before_${nth}`, `task_${nth}`, day(9)),
   )
@@ -84,12 +90,12 @@ const mergedOf = (taken: Taken): Pattern => {
       aSearchedPattern('pattern_1', day(9)),
     )
     .configChangeMerged({
-      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/1'),
+      pullRequest: CHANGE,
       files: null,
       mergedAt: day(MERGED_ON),
       basedOn: null,
-      fingerprint: takenOn === null ? null : 'config_fix',
-      takenAt: takenOn === null ? null : day(takenOn),
+      fingerprint: taken === 'of an unknown config' ? null : 'config_fix',
+      takenAt: null,
     });
 };
 
@@ -99,6 +105,26 @@ const MERGED: Readonly<Record<Taken, Pattern>> = {
   'taken on day 13': mergedOf('taken on day 13'),
   'taken on day 20': mergedOf('taken on day 20'),
   'taken on day 41': mergedOf('taken on day 41'),
+  'never taken': mergedOf('never taken'),
+};
+
+const progressOn = (taken: Taken, looked: Looked): SearchProgress => {
+  const takenOn = TAKEN[taken];
+
+  return {
+    state: 'proposed',
+    pullRequest: {
+      state: 'merged',
+      url: CHANGE,
+      repository: 'acme/config',
+      path: 'delivery.tf',
+      mergedAt: day(MERGED_ON),
+      basedOn: null,
+      fingerprint: null,
+      appliedAt: takenOn === null || takenOn > looked ? null : day(takenOn),
+      revert: null,
+    },
+  };
 };
 
 const stationRuns = partial<RunCountsPort>({
@@ -117,17 +143,18 @@ oracleProperty({
   id: 'maintenance-change-counts',
   law: {
     statement:
-      'The verdict on the merged config change of a pattern’s search compares its corrections and its station’s runs of the four weeks before the merge with those since the station took the change, until four weeks after the merge. Neither a correction nor a run from between the merge and then counts on either side, at the end of the four weeks or for an early verdict that it helped. Spotlight counts from the merge when it does not know the config. Before the four weeks are over it counts only runs that had a week to be corrected.',
+      'The verdict on the merged config change of a pattern’s search compares its corrections and its station’s runs of the four weeks before the merge with those since the station took the change, until four weeks after the merge. Neither a correction nor a run from between the merge and then counts on either side, at the end of the four weeks or for an early verdict that it helped. A change Spotlight has not seen taken by then, or whose config it does not know, is never compared: it waits, and at the end of the four weeks the verdict says which of the two it was. Before the four weeks are over it counts only runs that had a week to be corrected.',
     authority:
-      "follow-through.service.spec.ts: 'records on its sweep a before/after verdict once four weeks passed since the merge, from the pattern’s corrections per run of its station', 'judges a decisive drop on the hourly sweep, on runs old enough to have been corrected' and 'counts neither corrections nor runs from before the station took the change'. CORRECTION_LAG_MS: 'a run counts as corrected or not this long after it'.",
+      "follow-through.service.spec.ts: 'records on its sweep a before/after verdict once four weeks passed since the merge, from the pattern’s corrections per run of its station', 'judges a decisive drop on the hourly sweep, on runs old enough to have been corrected', 'counts neither corrections nor runs from before the station took the change', 'is the same when the station took it only after the 28 days' and 'says only that it cannot tell for a change whose config it did not keep, however its runs went'. CORRECTION_LAG_MS: 'a run counts as corrected or not this long after it'.",
     limits:
-      'Most runs before the merge were corrected and few after it were, so an early look always finds that the change helped once enough runs count; what the counts say is in the unit tests of the verdict, and what a verdict does to the pattern in the oracle of fix recurrences. The station always took the change before Spotlight looks: until Spotlight sees that, it counts from when it heard of the merge. An early verdict that the change made it worse counts also the runs of the week before the station took it, and no history has one. The four weeks run from the merge, so a change taken late has a short time after it, and one taken after them has no run to count. Nothing happens at the very moment the station takes the change. Only a pattern of corrections: a usage pattern’s runs are read by its signal.',
+      'Most runs before the merge were corrected and few after it were, so an early look always finds that the change helped once enough runs count; what the counts say is in the unit tests of the verdict, and what a verdict does to the pattern in the oracle of fix recurrences. Spotlight looks once, and learns then of a take from before: one it sees only after its verdict is in the oracle of fix recurrences, as is what comes of a pattern whose change was not compared. An early verdict that the change made it worse counts also the runs of the week before the station took it, and no history has one. The four weeks run from the merge, so a change taken late has a short time after it. Nothing happens at the very moment the station takes the change. Only a pattern of corrections: a usage pattern’s runs are read by its signal.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.changeJudged',
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.changeJudgedEarly',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.recurrencesBetween',
-    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.changeCountsSince',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixRunsSince',
+    'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.takeFollowed',
   ],
   histories: HISTORIES,
   label: ({ taken, corrected, looked }) =>
@@ -136,7 +163,18 @@ oracleProperty({
   model: ({ taken, corrected, looked }) => {
     const ends = MERGED_ON + WINDOW_DAYS;
     const over = looked >= ends;
-    const since = TAKEN[taken] ?? MERGED_ON;
+    const since = TAKEN[taken];
+
+    if (since === null || since > looked || since >= ends) {
+      return over
+        ? {
+            before: null,
+            after: null,
+            take: taken === 'of an unknown config' ? 'not-known' : 'not-seen',
+          }
+        : null;
+    }
+
     const until = over ? ends : looked;
     const runs = runsBetween(
       since,
@@ -157,6 +195,7 @@ oracleProperty({
               .length,
             runs,
           },
+          take: null,
         };
   },
   driver: noting(async ({ taken, corrected, looked }, observe) => {
@@ -180,7 +219,9 @@ oracleProperty({
       partial({}),
       partial({}),
       partial({}),
-      partial({}),
+      partial<RoutesPort>({
+        progress: async () => progressOn(taken, looked),
+      }),
       partial({}),
       partial<LinesPort>({ all: async () => [] }),
       partial({}),
@@ -198,7 +239,11 @@ oracleProperty({
 
     observe(
       'verdict',
-      verdict && { before: verdict.before, after: verdict.after },
+      verdict && {
+        before: verdict.before,
+        after: verdict.after,
+        take: verdict.take ?? null,
+      },
     );
   }),
   check: (_history, observations, expected): Verdict =>
@@ -224,6 +269,7 @@ oracleProperty({
       corrupt: saying('verdict', {
         before: { count: 0, runs: 0 },
         after: { count: 0, runs: 0 },
+        take: null,
       }),
     },
   ],
