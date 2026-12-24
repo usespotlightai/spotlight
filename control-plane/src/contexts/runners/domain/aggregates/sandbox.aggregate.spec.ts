@@ -1,6 +1,9 @@
+import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
+  aHostReport,
   aPullPool,
+  aSandboxReport,
   aTrust,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
@@ -198,6 +201,51 @@ describe('Sandbox', () => {
       ).toEqual(missed);
       const known = started();
       expect(known.foundOn(back)).toBe(known);
+    });
+
+    it('does not count the host of another workspace as its own, though that has the same id', () => {
+      const elsewhere = RunnerHost.fromHeartbeat({
+        id: HOST,
+        workspaceId: WorkspaceId.of('ws_2'),
+        source: reporting.source,
+        bootId: reporting.bootId,
+        report: aHostReport(),
+        sandboxes: aSandboxReport(['sandbox_1']),
+        at: after(1_000),
+      });
+      const waiting = started().withoutHost(true, missed);
+
+      expect(waiting.foundOn(elsewhere)).toBe(waiting);
+      expect(started().isLiveOn(elsewhere, after(1_000))).toBe(false);
+      expect(started().strandedOn(elsewhere, after(1_000)).current).toBe(
+        'gone',
+      );
+    });
+
+    it('cannot have missed its host before one started it or once it is gone', () => {
+      const requested = Sandbox.request({
+        id: SandboxId.of('sandbox_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        key: SandboxKey.of('task-task_1'),
+        at: STARTED_AT,
+      });
+
+      for (const sandbox of [requested, started().droppedBy(HOST, NOW)]) {
+        expect(() =>
+          Sandbox.rehydrate({
+            id: sandbox.id,
+            workspaceId: sandbox.workspaceId,
+            key: sandbox.key,
+            stage: sandbox.stage,
+            leases: sandbox.leases,
+            idleSince: sandbox.idleSince,
+            hostMissedSince: missed,
+            startedAt: sandbox.startedAt,
+            base: sandbox.base,
+            version: 0,
+          }),
+        ).toThrow(InconsistentStateError);
+      }
     });
 
     it('is left alone before a host starts it and once it is gone, and then has no such time', () => {

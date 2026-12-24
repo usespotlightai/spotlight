@@ -230,6 +230,14 @@ describe('toSandbox', () => {
     });
   });
 
+  it('reads and writes since when Spotlight misses the host', () => {
+    const row = aRow({ hostMissedSince: GONE_AT });
+    const sandbox = toSandbox(row);
+
+    expect(sandbox.hostMissedSince).toEqual(GONE_AT);
+    expect(toSandboxRow(sandbox)).toEqual(row);
+  });
+
   it('reads and writes the store and base the sandbox opened its working copy with', () => {
     const row = aRow({
       workingCopyStore: 's3://team-a',

@@ -18,8 +18,8 @@ import type {
   StartedSandbox,
   StartedWarmSandbox,
 } from '@runners/application/ports/sandboxes.port';
+import type { HostSources } from '@runners/application/services/host-sources.service';
 import { reviseSandbox } from '@runners/application/services/sandbox-revisions';
-import type { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
@@ -86,7 +86,7 @@ export class Sandboxes
     private readonly tokens: TokenIssuer,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
-    private readonly sources: Pick<SourceWorkingCopies, 'of' | 'exists'>,
+    private readonly sources: Pick<HostSources, 'of' | 'exists'>,
   ) {}
 
   async holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox> {
@@ -902,9 +902,9 @@ export class Sandboxes
     }
   }
 
-  private hostOf(sandbox: Sandbox): Promise<RunnerHost | null> {
-    return sandbox.hostId
-      ? this.hosts.find(sandbox.hostId)
-      : Promise.resolve(null);
+  private async hostOf(sandbox: Sandbox): Promise<RunnerHost | null> {
+    const host = sandbox.hostId ? await this.hosts.find(sandbox.hostId) : null;
+
+    return host && sandbox.isHostedBy(host) ? host : null;
   }
 }

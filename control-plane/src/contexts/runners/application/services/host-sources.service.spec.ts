@@ -1,4 +1,4 @@
-import { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
+import { HostSources } from '@runners/application/services/host-sources.service';
 import {
   aPullPool,
   aTrust,
@@ -6,15 +6,15 @@ import {
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { describe, expect, it } from 'vitest';
 
-describe('SourceWorkingCopies', () => {
+describe('HostSources', () => {
   it('tells whether the pool or the trust that a host came in through still exists', async () => {
     const pool = aPullPool();
     const trust = aTrust();
-    const kept = new SourceWorkingCopies(
+    const kept = new HostSources(
       { find: async (id) => (id.equals(pool.id) ? pool : null) },
       { find: async (id) => (id.equals(trust.id) ? trust : null) },
     );
-    const deleted = new SourceWorkingCopies(
+    const deleted = new HostSources(
       { find: async () => null },
       { find: async () => null },
     );

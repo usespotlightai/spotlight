@@ -7,7 +7,7 @@ import type { CredentialSource } from '@runners/domain/value-objects/credential-
 import type { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 
 // Loads the pool or trust a host came in through, for the store its new sandbox opens a working copy with, and to tell whether a person deleted it.
-export class SourceWorkingCopies {
+export class HostSources {
   constructor(
     private readonly pools: Pick<RunnerPoolRepository, 'find'>,
     private readonly trusts: Pick<RunnerTrustRepository, 'find'>,

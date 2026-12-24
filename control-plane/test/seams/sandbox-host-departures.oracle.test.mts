@@ -10,8 +10,8 @@ import {
   HostHeartbeatCommand,
 } from '@runners/application/commands/host.commands';
 import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
+import { HostSources } from '@runners/application/services/host-sources.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
-import { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import {
   aHost,
   aPullPool,
@@ -328,7 +328,7 @@ const walked = async ({
     sandboxTokens(),
     clock,
     logger,
-    new SourceWorkingCopies(
+    new HostSources(
       partial<RunnerPoolRepository>({
         find: async () => (poolExists ? aPullPool() : null),
       }),
@@ -451,9 +451,9 @@ oracleProperty({
     statement:
       'When a host signs off, Spotlight forgets it and ends the sandbox on it at once, whoever holds it. A warm one drains first, so that it does not count as lost. A host that an admin deletes just goes: its sandbox ends at the next sweep, unless a run works in it or an archive of it is being saved. Then the host has 90 seconds from the first sweep that missed it to come back, whatever the run or the archive still reports. If it does, the sandbox lives on, and a later deletion starts a new 90 seconds. When the pool of the host is deleted too, the sandbox ends at the next sweep, whoever holds it. When such a host says that it stops, Spotlight takes it back only while a run works in a sandbox on it, or an archive of one is being saved, so that these can finish. Otherwise a report that a host stops brings no host back, so neither does one that arrives after the sign-off. The sweep also ends the sandbox of a host that is silent for 90 seconds. A sandbox is lost at most once.',
     authority:
-      "deregister-host.handler.spec.ts: 'ends the sandboxes of a host after it drained the warm ones, and before it removes the host'. host-heartbeat.handler.spec.ts: 'takes a deleted host back when it says that it stops while a run works on it, so that the run can finish' and 'does not bring back a host whose report that it stops arrives after it left'. host-arrivals.spec.ts. sandbox.aggregate.spec.ts: 'has 90 seconds from the first time it was missed while a run works in it, whatever still reports', 'is lost when its host is silent past the online window, and kept while the host is online' and 'drains when its host stops, so that it does not count as lost'. source-working-copies.service.spec.ts.",
+      "deregister-host.handler.spec.ts: 'ends the sandboxes of a host after it drained the warm ones, and before it removes the host'. host-heartbeat.handler.spec.ts: 'takes a deleted host back when it says that it stops while a run works on it, so that the run can finish' and 'does not bring back a host whose report that it stops arrives after it left'. host-arrivals.spec.ts. sandbox.aggregate.spec.ts: 'has 90 seconds from the first time it was missed while a run works in it, whatever still reports', 'is lost when its host is silent past the online window, and kept while the host is online' and 'drains when its host stops, so that it does not count as lost'. host-sources.service.spec.ts.",
     limits:
-      "One host with one sandbox, one run and one archive of it, at most four steps, and some longer histories. A known gap: when no report of a deleted host arrives before it signs off, the sign-off finds no host and ends nothing. A sandbox that a run or an archive holds then stays for the 90 seconds, and a report that arrives in that time can bring the host back; it then counts as online for 90 seconds and stays listed as offline for up to a day. A run on a deleted host is lost when its host needs longer than the 90 seconds to come back. Sweeps come every 30 seconds, so up to two and a half minutes can pass between the deletion and the end; the token of the sandbox works until then. A deleted trust is covered by source-working-copies.service.spec.ts. The rule covers only reports that say that the host stops: an ordinary one that is still being handled when the host signs off can add it again too. The host is deleted in the store, not by an admin's command. That the run itself goes on with its next attempt is decided by its own lease in the Runs context, not here. No two steps happen at once: host-heartbeat.handler.spec.ts has a report that meets a sign-off. The store and the queries are those of the fakes.",
+      "One host with one sandbox, one run and one archive of it, at most four steps, and some longer histories. A known gap: when no report of a deleted host arrives before it signs off, the sign-off finds no host and ends nothing. A sandbox that a run or an archive holds then stays for the 90 seconds, and a report that arrives in that time can bring the host back; it then counts as online for 90 seconds and stays listed as offline for up to a day. A run on a deleted host is lost when its host needs longer than the 90 seconds to come back. Sweeps come every 30 seconds, so up to two and a half minutes can pass between the deletion and the end; the token of the sandbox works until then. A deleted trust is covered by host-sources.service.spec.ts. The rule covers only reports that say that the host stops: an ordinary one that is still being handled when the host signs off can add it again too. The host is deleted in the store, not by an admin's command. That the run itself goes on with its next attempt is decided by its own lease in the Runs context, not here. No two steps happen at once: host-heartbeat.handler.spec.ts has a report that meets a sign-off. The store and the queries are those of the fakes.",
   },
   owns: [
     'src/contexts/runners/application/commands/handlers/deregister-host.handler.ts#DeregisterHostHandler.execute',
@@ -463,8 +463,9 @@ oracleProperty({
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.worksOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.withoutHost',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.foundOn',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.isHostedBy',
     'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.foundOn',
-    'src/contexts/runners/application/services/source-working-copies.service.ts#SourceWorkingCopies.exists',
+    'src/contexts/runners/application/services/host-sources.service.ts#HostSources.exists',
   ],
   histories: HISTORIES,
   label: ({ holder, steps }) => `${holder}: ${steps.join('; ')}`,

@@ -762,6 +762,10 @@ describe('sandboxes (e2e)', () => {
         .set({ hostMissedSince: new Date(Date.now() - ms) })
         .where(eq(schema.sandbox.id, claimed.sandboxId));
 
+    afterEach(() =>
+      db.delete(schema.runnerHost).where(eq(schema.runnerHost.id, HOST)),
+    );
+
     it('survives the sweeps before the host is back, and the run finishes', async () => {
       expect(await swept()).toBe('open');
       expect(await missedSince()).toBeInstanceOf(Date);
@@ -778,6 +782,19 @@ describe('sandboxes (e2e)', () => {
       await eventually(async () =>
         (await sandboxRow(claimed.sandboxId))?.idleSince ? true : null,
       );
+    });
+
+    it('misses the host while only another workspace has one with its id', async () => {
+      await heartbeat([claimed.sandboxId]).expect(200);
+      await db
+        .update(schema.runnerHost)
+        .set({ workspaceId: 'ws_elsewhere' })
+        .where(eq(schema.runnerHost.id, HOST));
+
+      expect(await swept()).toBe('open');
+      expect(await missedSince()).toBeInstanceOf(Date);
+      await missedFor(90_000);
+      expect(await swept()).toBe('gone');
     });
 
     it('forgets at a sweep that it missed the host when that is back', async () => {

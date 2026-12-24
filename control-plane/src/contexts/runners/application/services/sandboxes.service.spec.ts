@@ -2,6 +2,8 @@ import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
+  aHostReport,
+  aSandboxReport,
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
@@ -626,6 +628,30 @@ describe('Sandboxes', () => {
         throw new SandboxVersionConflictError('sandbox_1');
       });
     };
+
+    it('does not know a host of another workspace either, though it has the same id', async () => {
+      const served = missing(placed('sandbox_1'));
+      const now = later(2_000);
+      const elsewhere = RunnerHost.fromHeartbeat({
+        id: HostId.of(HOST),
+        workspaceId: WorkspaceId.of('ws_elsewhere'),
+        source: aHost().source,
+        bootId: aHost().bootId,
+        report: aHostReport(),
+        sandboxes: aSandboxReport(['sandbox_1']),
+        at: now,
+      });
+      served.hosts.set(HOST, elsewhere);
+
+      await served.service.drainIdle(now);
+      await served.service.foundOn(elsewhere);
+
+      expect(served.stored.get('sandbox_1')).toMatchObject({
+        current: 'open',
+        hostMissedSince: now,
+      });
+      await expect(served.service.readyOn('sandbox_1')).resolves.toBeNull();
+    });
 
     it('decides again when a run let go of it meanwhile', async () => {
       const served = missing(placed('sandbox_1'));

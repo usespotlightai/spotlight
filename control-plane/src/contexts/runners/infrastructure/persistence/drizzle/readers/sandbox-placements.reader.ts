@@ -49,7 +49,13 @@ export class DrizzleSandboxPlacements implements SandboxPlacementsPort {
     const rows = await this.context.db
       .select({ id: sandbox.id })
       .from(sandbox)
-      .leftJoin(runnerHost, eq(runnerHost.id, sandbox.hostId))
+      .leftJoin(
+        runnerHost,
+        and(
+          eq(runnerHost.id, sandbox.hostId),
+          eq(runnerHost.workspaceId, sandbox.workspaceId),
+        ),
+      )
       .where(
         and(
           inArray(sandbox.state, [...LIVE_SANDBOX_STATES]),

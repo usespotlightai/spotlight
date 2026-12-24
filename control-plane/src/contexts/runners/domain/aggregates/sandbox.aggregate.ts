@@ -273,6 +273,16 @@ export class Sandbox extends EventRecorder {
       );
     }
 
+    if (
+      state.hostMissedSince !== null &&
+      (stage.placement === null || stage.kind === 'gone')
+    ) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'misses its host while no host started it, or once it is gone',
+      );
+    }
+
     if (occupied === (state.idleSince !== null)) {
       throw new InconsistentStateError(
         'sandbox',
@@ -565,9 +575,17 @@ export class Sandbox extends EventRecorder {
     return this.hostId?.equals(hostId) ?? false;
   }
 
+  // A machine that now reports for another workspace keeps its id, but is not the host of this sandbox any more.
+  isHostedBy(host: RunnerHost): boolean {
+    return this.isOn(host.id) && host.belongsTo(this.state.workspaceId);
+  }
+
   isLiveOn(host: RunnerHost | null, now: Date): boolean {
     return (
-      this.isLive && host !== null && this.isOn(host.id) && host.isOnlineAt(now)
+      this.isLive &&
+      host !== null &&
+      this.isHostedBy(host) &&
+      host.isOnlineAt(now)
     );
   }
 
@@ -641,11 +659,7 @@ export class Sandbox extends EventRecorder {
 
   // A run works in it on that host, or an archive of it is being saved there.
   worksOn(host: RunnerHost, now: Date): boolean {
-    return (
-      this.isOn(host.id) &&
-      host.belongsTo(this.state.workspaceId) &&
-      this.worksAt(now)
-    );
+    return this.isHostedBy(host) && this.worksAt(now);
   }
 
   private worksAt(now: Date): boolean {
@@ -999,7 +1013,7 @@ export class Sandbox extends EventRecorder {
   }
 
   foundOn(host: RunnerHost): Sandbox {
-    return this.state.hostMissedSince !== null && this.isOn(host.id)
+    return this.state.hostMissedSince !== null && this.isHostedBy(host)
       ? this.with({ hostMissedSince: null })
       : this;
   }
