@@ -31,6 +31,13 @@ export class RebuildRunDigestsResponseDto {
   readonly undigestible: number;
 
   @ApiProperty({
+    example: 0,
+    description:
+      'How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them, and tries them again at the next call or start',
+  })
+  readonly failed: number;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     description:
@@ -43,6 +50,7 @@ export class RebuildRunDigestsResponseDto {
     this.digested = from.digested;
     this.unreadable = from.unreadable;
     this.undigestible = from.undigestible;
+    this.failed = from.failed;
     this.next = from.next;
   }
 }

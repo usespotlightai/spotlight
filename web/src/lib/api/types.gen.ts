@@ -6803,6 +6803,10 @@ export type RebuildRunDigestsResponseDto = {
    */
   undigestible: number;
   /**
+   * How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them, and tries them again at the next call or start
+   */
+  failed: number;
+  /**
    * Pass as `after` to digest the next run attempts; null after the last
    */
   next: string | null;
