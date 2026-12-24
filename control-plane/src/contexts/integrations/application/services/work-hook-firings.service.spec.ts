@@ -319,6 +319,22 @@ describe('WorkHookFirings.workOne', () => {
     expect(last()?.failure).toEqual(HookFailure.errored('a bug'));
   });
 
+  it('ends a firing also when Spotlight fails with something that has no text', async () => {
+    const { hooked, last } = setUp(
+      [hookNamed('audit', ['a'])],
+      () => {
+        throw Object.create(null);
+      },
+      { stored: stored() },
+    );
+
+    await expect(hooked.workOne()).resolves.toBe(true);
+
+    expect(last()?.failure).toEqual(
+      HookFailure.errored('An error that cannot be read'),
+    );
+  });
+
   it('fails the firing at once on a failure that allows no retry', async () => {
     const { hooked, last } = setUp(
       [hookNamed('audit', ['a'])],
