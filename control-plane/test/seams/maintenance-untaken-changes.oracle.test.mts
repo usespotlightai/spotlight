@@ -66,7 +66,7 @@ oracleProperty({
   id: 'maintenance-untaken-changes',
   law: {
     statement:
-      'A pattern whose merged config change Spotlight did not see its station take within four weeks is judged so once, at the first look after them. It goes back to the team, which has to apply the change, at the first look that finds a run at the station since the merge, also when an earlier look found none; until then it stays being fixed. Once the station is seen to take the change after all, the team no longer has to apply it, and a pattern still being fixed resolves 30 days after that. Once a person reverted the change, the pattern is with the team because of that and nothing else, wherever it was. A look that finds nothing new saves nothing.',
+      'A pattern whose merged config change Spotlight did not see its station take within four weeks is judged so once, at the first look after them. It goes back to the team, which has to apply the change, at the first look that finds a run at the station since the merge, also when an earlier look found none; until then it stays being fixed. Once the station is seen to take the change after all, the team no longer has to apply it, and a pattern still being fixed resolves 30 days after that. Once a person reverted the change, the pattern is with the team because of that and nothing else, wherever it was. A look that finds nothing new does not save the pattern as it was.',
     authority:
       "follow-through.service.spec.ts: 'goes back to the team with that, not as opened again, when the station ran since the merge', 'stays fixing while the station ran nothing, and goes back once it runs without the change', 'is not saved again by a sweep that finds nothing new', 'no longer asks to apply the change once Spotlight sees the station take it after all', 'says that a person reverted the change, and not to apply it, once they did', 'records a take seen later without judging it, and counts quiet days and corrections from it' and 'is the same when the station took it only after the 28 days'.",
     limits:
@@ -86,10 +86,16 @@ oracleProperty({
   model: ({ ran, taken, reverted, looked }) => {
     let state = 'being fixed';
     let unseen: boolean | null = null;
+    let judgedOn: number | null = null;
 
     for (const now of looked) {
       if (by(reverted, now)) {
-        return { state: 'reverted', unseen: null, needless: 0 };
+        return {
+          state: 'reverted',
+          unseen: null,
+          judgedOn: null,
+          needless: 0,
+        };
       }
 
       const known = by(taken, now);
@@ -106,6 +112,7 @@ oracleProperty({
         state = 'resolved';
       }
       if (now >= WINDOW_DAYS) {
+        judgedOn ??= now;
         unseen ??= !(known && taken !== null && taken < WINDOW_DAYS);
       }
       if (state === 'being fixed' && unseen && !known && by(ran, now)) {
@@ -113,7 +120,7 @@ oracleProperty({
       }
     }
 
-    return { state, unseen, needless: 0 };
+    return { state, unseen, judgedOn, needless: 0 };
   },
   driver: noting(async ({ ran, taken, reverted, looked }, observe) => {
     let now = day(0);
@@ -210,6 +217,7 @@ oracleProperty({
                 ? 'with the team'
                 : 'reverted',
       unseen: verdict && verdict.take === 'not-seen',
+      judgedOn: verdict && dayOf(verdict.at),
       needless,
     });
   }),
@@ -236,6 +244,7 @@ oracleProperty({
       corrupt: saying('pattern', {
         state: 'to apply',
         unseen: true,
+        judgedOn: 28,
         needless: 0,
       }),
     },

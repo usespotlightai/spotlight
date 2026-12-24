@@ -145,7 +145,6 @@ export interface PatternDismissal {
 // Team: the team changes the config by hand or dismisses it. Canary: replay cannot prove a fix, so a canary on live tasks has to.
 // Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took it since.
 // Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
-// Apply: its change merged, but the station did not take it in time, which a person has to apply.
 export type SearchEndWaitsFor =
   | 'team'
   | 'canary'

@@ -391,7 +391,7 @@ interface ComparedMeasure {
   readonly runsAfter: number;
 }
 
-/** Insights' outcome of a merged change at the station (change-outcome): unseen (no run took the change yet), still measuring the runs since one took it, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
+/** Insights' outcome of a merged change at the station (change-outcome): unseen (no run took the change yet, or Insights has not linked it), still measuring the runs since one took it, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
 export type StationOutcome =
   | { readonly kind: 'unseen' | 'measuring' | 'uncompared' }
   | {
