@@ -1613,6 +1613,19 @@ describe('StationChangeTests', () => {
       expect(searches().map((each) => each.isActive)).toEqual([true]);
     });
 
+    it('stays when a raised growth would resume beside a reading that tracks live, also where calibrations only warn', async () => {
+      standard = CalibrationStandard.of({ refuses: false });
+      await pausedGrowth(100, []);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
     it('stays when its own seed read near the bar with tasks unread, as the pattern’s search would first grow that reading', async () => {
       await read(100);
       await memory.searchRepository.add(scheduled(true));
