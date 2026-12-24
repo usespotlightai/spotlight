@@ -1587,7 +1587,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.foundAgain(finding).surfaced('comeBack', now)
+          ? this.closedTaskLeft().foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }

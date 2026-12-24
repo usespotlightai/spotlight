@@ -3435,6 +3435,23 @@ describe('a usage pattern whose evidence names the station config', () => {
     );
   });
 
+  it('takes the type of its evidence once it comes back from the dismissal its closed pull requests brought', () => {
+    const closed = typedAsCode(toolPattern())
+      .filed(TASK_ROUTE, NOW)
+      .followed([{ merged: false, closed: true }], at(1));
+    const over = at(1 + DISMISSED_FOR_MS / DAY_MS);
+    const back = closed.measured(toolFinding(MISSING, over), over, true);
+
+    expect(closed.measured(toolFinding(MISSING, at(2)), at(2), true).type).toBe(
+      'codebase',
+    );
+    expect([back.state, back.type, back.filesTo]).toEqual([
+      'surfaced',
+      'station',
+      'search',
+    ]);
+  });
+
   it('keeps why the station refused a search Spotlight asked for while it waits, and is asked again when the station said it may take it (R11-P3-27)', () => {
     const retryAt = new Date(NOW.getTime() + 60 * 60 * 1000);
     const refused = toolPattern()
