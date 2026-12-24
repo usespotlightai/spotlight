@@ -4043,6 +4043,26 @@ describe('a pattern search that gates on new tasks', () => {
     expect(ended.gate?.spentTasks).toEqual([]);
   });
 
+  it('runs no replay once stopped, though its gate still waited for tasks or replayed them', () => {
+    const ids = ['gate_seed', 'gate_one'];
+    const tasks = [1, 2, 3].map(gateTask);
+    const waited = waiting().gateTasksFound(tasks.slice(0, 2));
+    const probed = waited.gateProbed(
+      tasks.slice(0, 2),
+      ReplayId.of('gate_probe'),
+    );
+    const replaying = waiting()
+      .gateTasksFound(tasks)
+      .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY));
+
+    expect(probed.current).toBe('waiting');
+    expect(replaying.current).toBe('holding-out');
+    for (const each of [waited, probed, replaying]) {
+      expect(each.runsReplays).toBe(true);
+      expect(each.turnOff(later(5)).runsReplays).toBe(false);
+    }
+  });
+
   it('does not end its wait while its probe is still to be read, as it may need no more tasks', () => {
     const tasks = [1, 2].map(gateTask);
     const unread = waiting()

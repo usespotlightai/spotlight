@@ -594,7 +594,11 @@ export class Search extends EventRecorder {
 
   // It still runs replays: while it searches, or a finished search's reopened gate.
   get runsReplays(): boolean {
-    return this.isActive || this.state.gate?.isPending === true;
+    return (
+      this.isActive ||
+      (this.state.stage.kind === 'finished' &&
+        this.state.gate?.isPending === true)
+    );
   }
 
   // What a waiting search keeps of the line's month for its gate replays, or an ended one for a seed it keeps.
@@ -2753,7 +2757,7 @@ export class Search extends EventRecorder {
     return withdrawn;
   }
 
-  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.
+  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops. One that finished and gates again on new tasks goes on, and may then compare runs that two judges marked.
   judgeChanged(at: Date): Search {
     return this.isActive ? this.cutShort('judge-changed', at) : this;
   }

@@ -266,6 +266,50 @@ describe('a search’s replays held for want of the team’s judge', () => {
     expect([...memory.replays.keys()]).toEqual([replay(RUNGS[0]).value]);
   });
 
+  it('starts none of a search that was stopped while it waited for gate tasks', async () => {
+    const tasks = set.entries.slice(0, 2).map((each, at) => ({
+      taskId: TaskId.of(`task_new_${at}`),
+      runId: each.runId,
+      at: later(10 + at),
+    }));
+    const search = reproduced(costly, { needed: 3, waitDays: 21 });
+    const stopped = Search.rehydrate({
+      id: search.id,
+      station: search.station,
+      setId: search.setId,
+      agent: search.agent,
+      budget: search.budget,
+      objective: search.objective,
+      aim: search.aim,
+      gate: search.gate?.frozenAt(later(5)) ?? null,
+      split: search.split,
+      calibrates: search.calibrates,
+      seed: search.seed,
+      iterations: [],
+      stage: {
+        kind: 'waiting',
+        stopReason: 'iterations-spent',
+        heldOut: [],
+        dropped: [],
+      },
+      asks: search.asks,
+      trigger: search.trigger,
+      startedAt: search.startedAt,
+      version: 0,
+      judgeSpends: [],
+    })
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .turnOff(later(20));
+
+    expect(stopped.unendedReplays).toHaveLength(1);
+
+    await kept(stopped);
+    await starting().judgeChanged(set.station.teamId);
+
+    expect(memory.replays.size).toBe(0);
+  });
+
   it('starts the replay of a search that waits for gate tasks, which holds no station', async () => {
     const tasks = set.entries.slice(0, 2).map((each, at) => ({
       taskId: TaskId.of(`task_new_${at}`),
