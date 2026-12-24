@@ -13,7 +13,6 @@ import (
 	"usespotlight.ai/data-plane/console"
 	"usespotlight.ai/data-plane/flagset"
 	"usespotlight.ai/data-plane/host/internal/config"
-	"usespotlight.ai/data-plane/host/internal/install"
 )
 
 func restart(version string, args []string) error {
@@ -33,7 +32,7 @@ func restart(version string, args []string) error {
 		return err
 	}
 	if pid == 0 {
-		return install.Start(os.Stdout)
+		return here().Start(os.Stdout)
 	}
 
 	return restartHost(os.Stdout, cfg, pid, *now)
@@ -73,7 +72,7 @@ func logs(args []string) error {
 		return fmt.Errorf("%s", logsHelp.Synopsis())
 	}
 
-	read, err := install.Logs(*follow, *lines)
+	read, err := here().Logs(*follow, *lines)
 	if err != nil {
 		return err
 	}
@@ -98,8 +97,8 @@ func uninstall(version string, args []string) error {
 	}
 
 	cfg, _ := config.Load(version)
-	if _, installed := install.Installed(); installed {
-		if err := install.Uninstall(os.Stdout); err != nil {
+	if _, installed := here().Installed(); installed {
+		if err := here().Uninstall(os.Stdout); err != nil {
 			return err
 		}
 	} else {

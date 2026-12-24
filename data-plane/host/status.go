@@ -14,7 +14,6 @@ import (
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/flagset"
 	"usespotlight.ai/data-plane/host/internal/config"
-	"usespotlight.ai/data-plane/host/internal/install"
 	"usespotlight.ai/data-plane/host/internal/pool"
 	"usespotlight.ai/data-plane/host/internal/sandbox/docker"
 )
@@ -103,7 +102,7 @@ func inspected(ctx context.Context, version string, reach bool) report {
 
 	cfg, invalid := config.Load(version)
 	r.Name, r.Sandboxes.Capacity = cfg.Name, cfg.Capacity
-	if unit, installed := install.Installed(); installed {
+	if unit, installed := here().Installed(); installed {
 		r.Service.Unit, r.Service.Installed = unit, true
 	}
 	if r.Service.Process, err = config.Serving(cfg.State); err != nil {

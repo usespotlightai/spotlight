@@ -169,6 +169,7 @@ var stopHelp = help.Command{
 	Path:    "host stop",
 	Summary: "Stop the service.",
 	Usage:   []string{"spotlight host stop"},
+	Notes:   []string{"Running sandboxes stop too. Saving a large workspace may take up to 4 minutes."},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 
@@ -183,7 +184,7 @@ var restartHelp = help.Command{
 	Path:    "host restart",
 	Summary: "Restart the service when its running sandboxes finish.",
 	Usage:   []string{"spotlight host restart [--now]"},
-	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop."}},
+	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop, and saving a large workspace may take up to 4 minutes."}},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 

@@ -175,7 +175,7 @@ func TestAStopOvertakesAHandoverOnlyUntilTheSandboxesAreLetGo(t *testing.T) {
 			h.pool = pool
 			h.handOver("updated")
 			h.letGo(tc.letGo)
-			h.reportStopping(stopped)
+			h.reportStopping(stopped, stopped, nil)
 
 			if says := len(pool.sent) == 1 && pool.sent[0].Stopping; says != tc.says || (!tc.says && len(pool.sent) > 0) {
 				t.Errorf("reported %+v", pool.sent)
