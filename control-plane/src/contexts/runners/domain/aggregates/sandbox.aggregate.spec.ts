@@ -897,6 +897,10 @@ describe('Sandbox', () => {
       expect(() => sandbox.drain()).toThrow(InconsistentStateError);
     });
 
+    it('is not warm, so it fits no offer for a warm sandbox', () => {
+      expect(requested().warmFits(RunnerOffer.none())).toBe(false);
+    });
+
     it('takes no run before a host starts it', () => {
       expect(() => requested().holdRun(RunId.of('run_1'), later(1))).toThrow(
         InconsistentStateError,
