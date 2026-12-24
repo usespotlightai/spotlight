@@ -290,6 +290,26 @@ describe('RunnerPools', () => {
       ).toEqual([{ hosts: ['dev-host'], since: minutesAfter(0) }, null]);
     });
 
+    it('says the default image of each online host, and nothing of one that is offline', async () => {
+      const trust = aTrust();
+      const { pools } = pooling(null, {
+        provisioning: [aPullPool()],
+        trusts: [trust],
+        hosts: [
+          aNamedHost('dev-host'),
+          aNamedHost('gh-host', { through: trust, lastAt: 30 }),
+          aNamedHost('ci-host', { through: trust, lastAt: 30, images: [] }),
+        ],
+        now: minutesAfter(30),
+      });
+
+      expect(
+        (await pools.offersIn([WORKSPACE])).hostOffers.map(
+          (each) => each.defaultImages,
+        ),
+      ).toEqual([[], [{ state: 'ready' }, { state: 'unknown' }]]);
+    });
+
     it('counts a pull pool with no host as quiet, as nothing can take its work', async () => {
       const { pools } = pooling(null, { provisioning: [aPullPool()] });
 

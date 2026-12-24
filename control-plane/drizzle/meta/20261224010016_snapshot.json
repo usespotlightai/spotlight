@@ -1,6 +1,6 @@
 {
-  "id": "ea845b4c-3071-4887-95fc-76b94e3779fc",
-  "prevId": "cb952bcb-3de4-4427-8820-61460229eb38",
+  "id": "5c75dcc3-4213-459a-8c3a-1bfb4458b0e9",
+  "prevId": "78cd2380-e041-470b-82cd-ffea687b2c6d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14860,12 +14860,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "state_at": {
-          "name": "state_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "closed_because": {
           "name": "closed_because",
           "type": "config_pull_request_close_reason",
@@ -27918,6 +27912,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",

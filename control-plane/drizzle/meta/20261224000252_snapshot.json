@@ -1,5 +1,5 @@
 {
-  "id": "cb952bcb-3de4-4427-8820-61460229eb38",
+  "id": "78cd2380-e041-470b-82cd-ffea687b2c6d",
   "prevId": "2886ceac-c022-4e06-8c9e-8c3934321779",
   "version": "7",
   "dialect": "postgresql",
@@ -3357,12 +3357,6 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "state_at": {
-          "name": "state_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -26363,12 +26357,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "state_at": {
-          "name": "state_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -27912,6 +27900,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",
