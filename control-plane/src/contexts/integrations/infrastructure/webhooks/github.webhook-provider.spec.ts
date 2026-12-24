@@ -474,9 +474,9 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('marks what a bot did as Spotlight’s own', async () => {
-    expect(await readOne({ ...MERGED, ignoredAsBot: true })).toMatchObject({
-      ourOwn: true,
-    });
+    expect(
+      await readOne({ ...MERGED, activity: 'commented', ignoredAsBot: true }),
+    ).toMatchObject({ ourOwn: true });
   });
 
   it('fails on activity it should have understood and could not', async () => {

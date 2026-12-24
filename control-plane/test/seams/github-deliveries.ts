@@ -172,6 +172,12 @@ const COMMON = {
   sender: { login: 'ada', type: 'User' },
 };
 
+// The same activity, by a bot: Spotlight itself, or another one.
+export const byABot = ({ event, payload }: Webhook): Webhook => ({
+  event,
+  payload: { ...payload, sender: { login: 'spotlight[bot]', type: 'Bot' } },
+});
+
 export const pullRequestEvent = (
   action: string,
   over: object = {},
@@ -493,6 +499,13 @@ export class SpotlightHearing {
   // How often each task was told each thing, as its notes say.
   get told(): Record<Listener, Partial<Record<Told, number>>> {
     return { own: this.toldTo(OWN_ID), review: this.toldTo(REVIEW_ID) };
+  }
+
+  get reviewCompleted(): boolean {
+    return (
+      this.#tasks.get(REVIEW_ID)?.stationId.equals(REVIEW_LINE.completed.id) ??
+      false
+    );
   }
 
   get tasks(): number {

@@ -756,6 +756,40 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ ignoredAsBot: true });
     });
 
+    it.each([
+      ['merged', true],
+      ['closed-unmerged', false],
+    ])(
+      'hears a pull request that a bot %s, since a close happens once and answers nobody',
+      (kind, merged) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({ merged }),
+            sender: { type: 'Bot' },
+          }),
+        ).toMatchObject({
+          activity: kind,
+          ignoredAsBot: false,
+          sentByBot: true,
+        });
+      },
+    );
+
+    it('still ignores a review in which a bot requests changes', () => {
+      expect(
+        activity('pull_request_review', {
+          action: 'submitted',
+          pull_request: pull(),
+          review: {
+            state: 'changes_requested',
+            body: 'Handle the empty list.',
+            user: { type: 'Bot' },
+          },
+        }),
+      ).toMatchObject({ activity: 'changes-requested', ignoredAsBot: true });
+    });
+
     it('says nothing of an event it was not told to read', () => {
       expect(activity('push', { pull_request: pull() })).toBeNull();
       expect(parser.parse(delivered(undefined, {})).events).toEqual([]);

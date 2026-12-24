@@ -7,9 +7,12 @@ export type PullRequestActivityKind =
   | 'changes-requested'
   | 'checks-failed';
 
+// A bot, Spotlight too, that only comments or asks for changes is not answered, so that no two answer each other without end. What happens once starts no such loop.
 const FROM_ANY_SENDER: readonly PullRequestActivityKind[] = [
   'opened',
   'labelled',
+  'merged',
+  'closed-unmerged',
   'checks-failed',
 ];
 
