@@ -102,18 +102,19 @@ describe('HostSlotHolders', () => {
     const elsewhere = working('elsewhere', undefined, OTHER_HOST);
     const claim = aRunner({ id: 'claim' });
     const run = working('run');
-    const provisioned = working('provisioned', undefined, null);
-    const held = HostSlotHolders.on(
-      HOST_ID,
-      [elsewhere, claim, run, provisioned],
-      [],
-      NOW,
-    );
+    const held = HostSlotHolders.on(HOST_ID, [elsewhere, claim, run], [], NOW);
 
     expect(held.taken).toBe(1);
     expect(held.hides(claim)).toBe(true);
     expect(held.hides(run)).toBe(false);
     expect(held.hides(elsewhere)).toBe(false);
+  });
+
+  it('gives a provisioned runner with no host no slot, and does not hide it', () => {
+    const provisioned = working('provisioned', undefined, null);
+    const held = HostSlotHolders.on(HOST_ID, [provisioned], [], NOW);
+
+    expect(held.taken).toBe(0);
     expect(held.hides(provisioned)).toBe(false);
   });
 });

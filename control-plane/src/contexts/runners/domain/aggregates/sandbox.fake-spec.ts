@@ -152,7 +152,7 @@ export const storedSandboxes = (
       if (stored.has(added.id.value) || keyTaken) {
         throw new SandboxVersionConflictError(added.id.value);
       }
-      stored.set(added.id.value, storedAs(added));
+      stored.set(added.id.value, storedAs(savedAs(added, added.version)));
     }),
     save: vi.fn(async (saved: Sandbox) => {
       if (stored.get(saved.id.value)?.version !== saved.version) {

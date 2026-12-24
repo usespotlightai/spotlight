@@ -211,7 +211,7 @@ describe('DeleteHostHandler', () => {
     expect(stored.size).toBe(0);
   });
 
-  it('says so when the outage cannot be ended for another reason', async () => {
+  it('fails when the outage cannot be ended, unless a sweep ended it already', async () => {
     const devHost = aNamedHost('dev-host');
     const { forget, remove } = forgetting(undefined, {
       known: [devHost],

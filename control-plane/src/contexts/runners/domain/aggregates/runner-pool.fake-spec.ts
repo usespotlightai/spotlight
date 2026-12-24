@@ -265,6 +265,20 @@ interface StoredHosts {
   readonly hosts: Mocked<RunnerHostRepository>;
 }
 
+const hostSavedAs = (host: RunnerHost, version: number): RunnerHost =>
+  RunnerHost.rehydrate({
+    id: host.id,
+    workspaceId: host.workspaceId,
+    source: host.source,
+    bootId: host.bootId,
+    report: host.report,
+    sandboxes: host.sandboxes,
+    firstHeartbeatAt: host.firstHeartbeatAt,
+    onlineSince: host.onlineSince,
+    lastHeartbeatAt: host.lastHeartbeatAt,
+    version,
+  });
+
 export const storedHosts = (...known: RunnerHost[]): StoredHosts => {
   const stored = new Map(known.map((host) => [host.id.value, host]));
   const hosts = {
@@ -273,27 +287,13 @@ export const storedHosts = (...known: RunnerHost[]): StoredHosts => {
       if (stored.has(host.id.value)) {
         throw new RunnerHostVersionConflictError(host.id.value);
       }
-      stored.set(host.id.value, host);
+      stored.set(host.id.value, hostSavedAs(host, host.version));
     }),
     save: vi.fn(async (host: RunnerHost) => {
       if (stored.get(host.id.value)?.version !== host.version) {
         throw new RunnerHostVersionConflictError(host.id.value);
       }
-      stored.set(
-        host.id.value,
-        RunnerHost.rehydrate({
-          id: host.id,
-          workspaceId: host.workspaceId,
-          source: host.source,
-          bootId: host.bootId,
-          report: host.report,
-          sandboxes: host.sandboxes,
-          firstHeartbeatAt: host.firstHeartbeatAt,
-          onlineSince: host.onlineSince,
-          lastHeartbeatAt: host.lastHeartbeatAt,
-          version: host.version + 1,
-        }),
-      );
+      stored.set(host.id.value, hostSavedAs(host, host.version + 1));
     }),
     remove: vi.fn(async (host: RunnerHost) => {
       if (stored.get(host.id.value)?.version !== host.version) {
