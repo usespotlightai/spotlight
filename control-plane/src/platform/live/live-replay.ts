@@ -58,14 +58,14 @@ export const sinceOf = (
   for (const value of values.flatMap((each) => each.split(','))) {
     const at = value.lastIndexOf('@');
     const channel = value.slice(0, at).trim();
-    const digits = value.slice(at + 1).trim();
-    const sequence = Number(digits);
+    const written = value.slice(at + 1).trim();
+    const sequence = Number(written);
 
     if (
       at > 0 &&
       isLiveChannel(channel) &&
       watched.has(channel) &&
-      nonEmpty(digits) &&
+      nonEmpty(written) &&
       Number.isSafeInteger(sequence) &&
       sequence >= 0
     ) {

@@ -1,4 +1,5 @@
 import { cut } from '@shared-kernel/domain/cut';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 
 const MAX_FAILED_TESTS = 10;
 
@@ -9,21 +10,6 @@ const MAX_LINE = 200;
 const MAX_TAIL_LINES = 10;
 
 const MESSAGE_LINES = 3;
-
-const ESCAPE = String.fromCharCode(27);
-
-const BELL = String.fromCharCode(7);
-
-// The forms of ECMA-48. A string, such as the address of a link, ends in a bell or in an escape and a backslash; one that does
-// not end on its line loses only its first two characters, so that no text goes with it.
-const ESCAPE_CODES = new RegExp(
-  [
-    `${ESCAPE}[\\]PX^_][^${BELL}${ESCAPE}\\r\\n]*(?:${BELL}|${ESCAPE}\\\\)`,
-    `${ESCAPE}\\[[0-?]*[ -/]*[@-~]?`,
-    `${ESCAPE}[ -/]*[0-~]?`,
-  ].join('|'),
-  'g',
-);
 
 export type CheckFailure =
   | {
@@ -66,8 +52,7 @@ const FRAME = /^\s*(?:\d+\s*)?\|/;
 const SEPARATOR = /^\s*[⎯─-]{3,}/;
 
 const plainOf = (output: string): string[] =>
-  output
-    .replace(ESCAPE_CODES, '')
+  withoutEscapeCodes(output)
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((each) => each.replace(/\s+$/, ''));

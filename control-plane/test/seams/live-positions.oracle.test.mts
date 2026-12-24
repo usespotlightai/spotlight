@@ -1,7 +1,7 @@
 // What Spotlight reads of the positions that a browser sends when it connects again.
 //
 //   since=workspace:ws_1@12,person:user_1@3    // → 12 and 3
-//   since=workspace:ws_1@    // no sequence → nothing, so that it fetches everything
+//   since=workspace:ws_1@    // no sequence → nothing
 //   since=workspace:ws_9@4    // not a channel of theirs → nothing
 import type { LiveChannel } from '@platform/live/live-feed.port';
 import { sinceOf } from '@platform/live/live-replay';
@@ -88,7 +88,7 @@ oracleProperty({
     statement:
       'Every position given on a channel that the person watches is read as it was given, however the positions are ordered and spread over the values. Anything else is passed over, and does not spoil the others: a channel they do not watch, a sequence that is not a whole number from 0 on or is left out, or no position at all.',
     authority:
-      "live-replay.spec.ts, at sinceOf: 'reads the sequences of watched channels and drops the rest'.",
+      "live-replay.spec.ts, at sinceOf: 'reads the sequences of watched channels and drops the rest' and 'reads no position where nothing follows the @, and keeps an earlier one'.",
     limits:
       'One position for each channel. How a number that is not in plain digits is read is not said.',
   },

@@ -512,6 +512,14 @@ describe('GitHubCheckRuns', () => {
       );
     });
 
+    it('keeps the text of a terminal link and not its address', async () => {
+      expect(
+        await logged(
+          'see \u001b]8;;https://ci.example.com/1\u0007the report\u001b]8;;\u0007',
+        ),
+      ).toBe('see the report');
+    });
+
     it('is the same for the checks tool on a pull request', async () => {
       vi.stubGlobal('fetch', async (url: string) =>
         url.endsWith('/logs')

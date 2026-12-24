@@ -230,5 +230,9 @@ describe('the failure a check output shows', () => {
     );
 
     expect(failure).toMatchObject({ tests: ['src/a.test.ts > reads it'] });
+    expect(checkFailureOf(`${ESC}]8;;https://ci.example.com/1 cut`)).toEqual({
+      kind: 'unshown',
+      tail: ['8;;https://ci.example.com/1 cut'],
+    });
   });
 });

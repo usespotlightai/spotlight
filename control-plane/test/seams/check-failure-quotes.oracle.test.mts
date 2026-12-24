@@ -204,11 +204,14 @@ oracleProperty({
     statement:
       'Of the output of a check that failed, Spotlight names the first 10 failed tests, each once: those with a line of their own, or else those that are only listed. It quotes at most 30 lines with them. Of an output that shows no failure it quotes the last 10 lines that say something. Whatever it quotes is a line of the output without colours and other escape codes, and of a link only the text, with its spaces made one, and cut if it is longer than 200 characters.',
     authority:
-      "check-failure.spec.ts: 'names only the listed failed tests when the runner prints no failure headers', 'keeps the last 10 lines when the output shows no failure', 'names two long tests that read the same once cut only once' and 'shows no failure for a passing run that logs an error'. MAX_FAILED_TESTS, MAX_FAILURE_LINES, MAX_TAIL_LINES and MAX_LINE in check-failure.ts are the numbers.",
+      "check-failure.spec.ts: 'names only the listed failed tests when the runner prints no failure headers', 'keeps the last 10 lines when the output shows no failure', 'names two long tests that read the same once cut only once', 'shows no failure for a passing run that logs an error' and 'keeps the text of a terminal link, and drops its address and every other escape code'. MAX_FAILED_TESTS, MAX_FAILURE_LINES, MAX_TAIL_LINES and MAX_LINE in check-failure.ts are the numbers.",
     limits:
-      'Outputs as vitest and the TypeScript compiler write them; check-failure.spec.ts has the other runners, and which lines say why. The escape codes are colours, links and one or two of each other form in ECMA-48, each whole and on one line: what is left of a code that was cut off is not said.',
+      'Outputs as vitest and the TypeScript compiler write them; check-failure.spec.ts has the other runners, and which lines say why. The escape codes are colours, links, a character set, a key, a curly underline, a saved and restored cursor, a title and a device string, each whole and on one line. No other code is checked, and what is left of a code that was cut off is not said.',
   },
-  owns: ['src/shared-kernel/domain/services/check-failure.ts#checkFailureOf'],
+  owns: [
+    'src/shared-kernel/domain/services/check-failure.ts#checkFailureOf',
+    'src/shared-kernel/domain/services/escape-codes.ts#withoutEscapeCodes',
+  ],
   histories: sequences(NAMES, 3),
   label: (names) => names.join(', then ') || 'nothing',
   resolve: (names): readonly Block[] => names.map((name) => BLOCKS[name]),
