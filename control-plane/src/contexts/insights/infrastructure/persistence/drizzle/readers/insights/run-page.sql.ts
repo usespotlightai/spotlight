@@ -129,7 +129,7 @@ const toolsWhere = (filter: RunFilter): (SQL | undefined)[] => {
   ];
 };
 
-// Failed lists what Insights counts as failed, so a run that timed out and then ended exhausted or cancelled is listed under both.
+// Failed also lists a run that timed out and then ended exhausted or cancelled, so that one is listed under both. Unlike a station's numbers, no outcome leaves out the runs that ended outside their station's work.
 const outcomeWhere = (outcome: RunEnding | null): SQL | undefined => {
   if (outcome === null) {
     return undefined;

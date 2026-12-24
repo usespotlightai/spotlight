@@ -1381,7 +1381,7 @@ describe('the runs Insights counts as failed (e2e)', () => {
 
   const ended = async (seed: {
     readonly outcome: 'failed' | 'exhausted' | 'cancelled';
-    readonly failure: 'exited' | 'timed-out' | 'runner-lost' | null;
+    readonly failure: 'exited' | 'timed-out' | 'runner-lost' | 'refused' | null;
   }) => {
     const runId = RunId.of(randomUUID());
     const task = TaskId.of(randomUUID());
@@ -1394,11 +1394,15 @@ describe('the runs Insights counts as failed (e2e)', () => {
       state: seed.outcome === 'cancelled' ? 'cancelled' : 'failed',
       spec: SPEC,
       createdAt: ago(100),
-      ranIn: RAN_IN,
-      startedAt: ago(99),
-      firstStartedAt: ago(99),
-      queuedMs: MINUTE,
-      runningMs: 9 * MINUTE,
+      ...(seed.failure === 'refused'
+        ? {}
+        : {
+            ranIn: RAN_IN,
+            startedAt: ago(99),
+            firstStartedAt: ago(99),
+            queuedMs: MINUTE,
+            runningMs: 9 * MINUTE,
+          }),
       endedAt: ago(90),
       failure: seed.outcome === 'cancelled' ? 'cancelled' : seed.failure,
     });
@@ -1436,19 +1440,20 @@ describe('the runs Insights counts as failed (e2e)', () => {
     }, 60_000);
   };
 
-  it('lists under Failed exactly the runs the Failed number counts, and those that timed out under how they ended too', async () => {
+  it('lists under Failed the runs that timed out too, as the Failed number counts them, and a refused one that the number leaves out', async () => {
     await ended({ outcome: 'failed', failure: 'exited' });
     await ended({ outcome: 'exhausted', failure: 'timed-out' });
     await ended({ outcome: 'cancelled', failure: 'timed-out' });
     await ended({ outcome: 'exhausted', failure: 'runner-lost' });
     await ended({ outcome: 'cancelled', failure: null });
+    await ended({ outcome: 'failed', failure: 'refused' });
 
     const stations = bodyOf<InsightsStationsResponseDto>(
       await asOtherOwner('stations', 'period=7d'),
     );
 
     expect(stations.team.failed).toBe(3);
-    expect(await listed('failed')).toBe(stations.team.failed);
+    expect(await listed('failed')).toBe(4);
     expect(await listed('exhausted')).toBe(2);
     expect(await listed('cancelled')).toBe(2);
   }, 120_000);

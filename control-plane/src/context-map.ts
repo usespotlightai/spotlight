@@ -459,8 +459,13 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
         tracked: 'fix queue',
       },
       {
+        at: 'contexts/insights/domain/value-objects/run-ending.ts',
+        how: 'TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, instead of asking Runs.',
+        tracked: 'fix queue',
+      },
+      {
         at: 'contexts/insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql.ts',
-        how: 'timedOut tells from the stored ending and failure which runs timed out, as RunFact.timedOut does for one run, since a query cannot call it.',
+        how: 'timedOut tells from the stored ending and failure which runs timed out, by the endings run-ending.ts lists, as RunFact.timedOut does for one run, since a query cannot call it.',
         tracked: 'fix queue',
       },
       {

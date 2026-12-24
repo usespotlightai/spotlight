@@ -1,4 +1,5 @@
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
+import { RUN_ENDINGS } from '@insights/domain/value-objects/run-ending';
 import { MemoryReference } from '@insights/domain/value-objects/run-memories.vo';
 import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import {
@@ -108,7 +109,7 @@ describe('RunFact', () => {
     ['cancelled', true],
     ['superseded', false],
   ] as const)(
-    'counts a run that timed out and ended %s as failed, and then as one that ran: %s',
+    'a run that timed out and ended %s counts as failed: %s',
     (ending, counted) => {
       const fact = factOf(
         endedRecord('run_1', { ending, failure: 'timed-out' }),
@@ -116,6 +117,20 @@ describe('RunFact', () => {
 
       expect(fact.timedOut).toBe(counted);
       expect(fact.failed).toBe(counted);
+    },
+  );
+
+  it.each(
+    RUN_ENDINGS.flatMap((ending) =>
+      ([null, 'exited', 'runner-lost', 'timed-out'] as const).map(
+        (failure) => [ending, failure] as const,
+      ),
+    ),
+  )(
+    'counts a run as failed only if it ran: ended %s, failure %s',
+    (ending, failure) => {
+      const fact = factOf(endedRecord('run_1', { ending, failure }));
+
       expect(fact.ran || !fact.failed).toBe(true);
     },
   );

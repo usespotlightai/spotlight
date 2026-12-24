@@ -13,7 +13,7 @@ export type RunEnding = (typeof RUN_ENDINGS)[number];
 
 export const TIMED_OUT: RunFailureCode = 'timed-out';
 
-// How a run that timed out can end: failed, exhausted if that was its last try, or cancelled while it waited to retry. The SQL readers count by the same list.
+// The endings with which a run that timed out counts as timed out: failed, exhausted if that was its last try, or cancelled while it waited to retry. One that a later run superseded does not count.
 export const TIMED_OUT_ENDINGS: readonly RunEnding[] = [
   'failed',
   'exhausted',
