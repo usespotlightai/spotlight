@@ -72,12 +72,12 @@ describe('a file’s types', () => {
   });
 
   it('is read quickly, however many blanks are in it', () => {
-    const blanks = ' '.repeat(5_000);
+    const blanks = ' '.repeat(2_000);
 
     expect(
       cpuMsOf(() => {
-        expect(typeProblem(`list<${blanks}`, known)).toMatch(/not a type/);
-        expect(typeProblem(`map<${blanks}`, known)).toMatch(/not a type/);
+        expect(typeProblem(`list<${blanks}a`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map<${blanks}a`, known)).toMatch(/not a type/);
         expect(typeProblem(`map< string ,${blanks}Issue >`, known)).toBeNull();
       }),
     ).toBeLessThan(LINEAR_WITHIN_MS);

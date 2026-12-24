@@ -103,7 +103,7 @@ describe('the output of a call, as a trail keeps it', () => {
   });
 
   it('finds the failures in a line with many arrows quickly', () => {
-    const line = ' > a'.repeat(20_000);
+    const line = ' > a'.repeat(60_000);
 
     expect(
       cpuMsOf(() => {
