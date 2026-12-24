@@ -3,6 +3,7 @@
 //   another run of the same key is claimed at the same time   // → one of the two gets a sandbox, the other waits
 //   word that its attempt before left comes late, or twice    // → it keeps the sandbox of this attempt
 //   the idle sandbox it enters drains just before             // → it is refused, and nothing holds it
+//   another run of its task works on a host that went offline  // → it gets a sandbox of its own, and that one closes
 import { reviseSandbox } from '@runners/application/services/sandbox-revisions';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import {
@@ -43,9 +44,14 @@ const STARTS = [
   'an idle sandbox of its task on a host that went offline',
   'a warm sandbox of its line on its host',
   'the sandbox of its attempt before, on a host that went offline',
+  'the sandbox another run of its task works in, on a host that went offline',
+  'the sandbox another run of its task works in, on another host',
 ] as const;
 
 type Start = (typeof STARTS)[number];
+
+const WORKED_IN_ELSEWHERE: Start =
+  'the sandbox another run of its task works in, on another host';
 
 const HAPPENINGS = [
   'nothing else',
@@ -133,7 +139,6 @@ const HISTORIES: readonly History[] = STARTS.flatMap((start) =>
 const at = (ms: number): Date =>
   new Date(Date.parse('2026-12-24T10:00:00Z') + ms);
 
-const LEFT_AT = at(0);
 const CLAIMED_AT = at(200);
 const MUCH_LATER = at(GRACE_MS + 60_000);
 const IDLE_SINCE = at(-GRACE_MS);
@@ -146,6 +151,11 @@ const FIRST = SandboxId.of('sandbox_first');
 
 const RUN = 'run_1';
 const RIVAL = 'run_2';
+// The run that works in the sandbox of the task before Spotlight picks one.
+const BEFORE = 'run_3';
+
+const ATTEMPT_BEFORE = 1;
+const ATTEMPT = 2;
 
 const runOn = (runId: string, key: string, host: HostId) => ({
   workspaceId: WORKSPACE.value,
@@ -154,6 +164,7 @@ const runOn = (runId: string, key: string, host: HostId) => ({
   lineFingerprint: 'fingerprint_1',
   hostId: host.value,
   runId,
+  attempt: ATTEMPT,
 });
 
 const firstOf = (start: Start): Sandbox | null => {
@@ -164,6 +175,7 @@ const firstOf = (start: Start): Sandbox | null => {
       key: TASK.value,
       hostId,
       runId,
+      attempt: ATTEMPT_BEFORE,
       at: at(-GRACE_MS - 60_000),
     });
 
@@ -188,6 +200,10 @@ const firstOf = (start: Start): Sandbox | null => {
       );
     case 'the sandbox of its attempt before, on a host that went offline':
       return onHost(OFFLINE, RUN);
+    case 'the sandbox another run of its task works in, on a host that went offline':
+      return onHost(OFFLINE, BEFORE);
+    case 'the sandbox another run of its task works in, on another host':
+      return onHost(OTHER, BEFORE);
   }
 };
 
@@ -232,7 +248,7 @@ const run = async (
   );
   const { stored: machines, hosts } = storedHosts(
     aHost({ at: at(-1_000), sandboxes: [FIRST.value] }),
-    aHost({ id: OTHER, at: at(-1_000) }),
+    aHost({ id: OTHER, at: at(-1_000), sandboxes: [FIRST.value] }),
     aHost({ id: OFFLINE, at: at(-GRACE_MS), sandboxes: [FIRST.value] }),
   );
   const clock = { now: CLAIMED_AT };
@@ -416,8 +432,8 @@ const run = async (
     now: () => clock.now,
     sleep: nothing,
   });
-  // The run of this attempt was free from then on; its new sandbox may be older than this word of it.
-  const hears = (): Promise<void> => leases.runLeft(RunId.of(RUN), LEFT_AT);
+  const hears = (): Promise<void> =>
+    leases.runLeft(RunId.of(RUN), ATTEMPT_BEFORE);
   const happenings: readonly (readonly [number, () => Promise<void>])[] = [
     [heard, hears],
     [begins, other.begin],
@@ -504,6 +520,12 @@ const run = async (
   observe('sharing', shared);
   observe('the run', outcomeOf(RUN, got, HOST_ID));
   observe(
+    'the run before',
+    start === WORKED_IN_ELSEWHERE
+      ? outcomeOf(BEFORE, FIRST.value, OTHER)
+      : 'none',
+  );
+  observe(
     'the other run',
     rival.asked
       ? outcomeOf(
@@ -513,12 +535,29 @@ const run = async (
         )
       : 'none',
   );
-  observe('nobody got one', rival.asked && got === null && rival.got === null);
+  observe(
+    'nobody got one',
+    rival.asked &&
+      got === null &&
+      rival.got === null &&
+      start !== WORKED_IN_ELSEWHERE,
+  );
+
+  // Word that this attempt left frees what it holds, whatever the clock of the server that hears it says.
+  clock.now = at(-GRACE_MS);
+  await leases.runLeft(RunId.of(RUN), ATTEMPT);
+  observe('after it left', holding(RUN));
 };
 
 const WORKS = 'works in its sandbox';
 
+const STARTS_OVER: Happening = 'the task starts over';
+
 const refusing = (start: Start): readonly Happening[] => {
+  if (start === WORKED_IN_ELSEWHERE) {
+    return HAPPENINGS;
+  }
+
   if (start === 'an idle sandbox of its task on its host') {
     return TAKING.idle;
   }
@@ -528,8 +567,11 @@ const refusing = (start: Start): readonly Happening[] => {
     : HINDERING;
 };
 
+// Another run that works for the task on a host that is there keeps every other run waiting, until the task starts over.
 const endingsOf = ({ start, happening }: History): readonly string[] => [
-  WORKS,
+  ...(start === WORKED_IN_ELSEWHERE && happening !== STARTS_OVER
+    ? []
+    : [WORKS]),
   ...(refusing(start).includes(happening) ? ['refused'] : []),
   ...(ENDING.includes(happening) ? ['its sandbox closed'] : []),
 ];
@@ -541,11 +583,11 @@ oracleProperty({
   id: 'sandbox-for-run',
   law: {
     statement:
-      'A task has at most one open sandbox, and a sandbox at most one run, whatever happens at the same time. A run that gets a sandbox is held by that one alone, on the host that claimed it, and keeps it for as long as it works: no other run, clean-up, finished task, stopping host or late word of its attempt before takes it away. Only a lost host or a task that starts over does. A run that is refused holds none. Of two runs that want the same one at once, one gets it.',
+      'A task has at most one open sandbox, and a sandbox at most one run, whatever happens at the same time. A run that gets a sandbox is held by that one alone, on the host that claimed it, and keeps it for as long as it works: no other run, clean-up, finished task, stopping host or late word of its attempt before takes it away. Only three things do: its host is lost, its task starts over, or its host is offline when another run of the task asks for a sandbox. While its host is there, that other run waits. A run that is refused holds none. Word that an attempt left frees what that attempt holds, whatever the clocks of the servers say. Of two runs that want the same one at once, one gets it.',
     authority:
-      "sandboxes.service.spec.ts: 'starts a sandbox for a run on the host that claimed it, held by the run', 'keeps one open sandbox per key: the next run drains the sandbox before it', 'leaves the sandbox of a key to the run that works in it, until its host is offline' and 'keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left'. claim-host-work.handler.spec.ts: 'puts the run back and releases the runner when the sandbox for the claimed run cannot be held'.",
+      "sandboxes.service.spec.ts: 'starts a sandbox for a run on the host that claimed it, held by the run', 'leaves the sandbox of a key to the run that works in it, until its host is offline' and 'keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left'. claim-host-work.handler.spec.ts: 'puts the run back and releases the runner when the sandbox for the claimed run cannot be held'.",
     limits:
-      'One run, one other happening whose first write can wait, and the late word. Two runs of one task at once are possible only for runs whose requester takes several at a time; tasks and chats take one. A lease holds the time it was taken, not the attempt: when the clocks of two servers differ by more than the time from the end of one attempt to the claim of the next, late word can still end the newer hold. A run on a host that stops keeps its sandbox: whether it ends in time is for the host. Not here: a sandbox drained because its image is older or its place does not fit, a run that ends before its sandbox is held, and whether a refused run goes back to the queue, which claim-host-work.handler.spec.ts has. The stores are those of the fakes.',
+      'One run, one other happening whose first write can wait, and the late word. Two runs of one task at once are possible only for runs whose requester takes several at a time; tasks and chats take one. A hold taken by a server from before holds knew their attempt, or saved by one since, is not here: any word that an attempt of its run left frees it, as it did before. Whether a host is offline goes by the clock of the server that asks. A run on a host that stops keeps its sandbox: whether it ends in time is for the host. Not here: a sandbox drained because its image is older or its place does not fit, a run that ends before its sandbox is held, and whether a refused run goes back to the queue, which claim-host-work.handler.spec.ts has. The stores are those of the fakes.',
   },
   owns: [
     'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.holdForRun',
@@ -561,7 +603,7 @@ oracleProperty({
   resolve: (history) => history,
   model: endingsOf,
   driver: noting(run),
-  check: (_history, observations, expected): Verdict =>
+  check: (history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
       'sharing',
@@ -586,6 +628,22 @@ oracleProperty({
       'so does the other run',
       outside(seen(observations, 'the other run'), ['none', WORKS, 'refused']),
       'as allowed',
+    ) ??
+    differs(
+      'the run before',
+      'so does the run that works there already',
+      outside(seen(observations, 'the run before'), [
+        'none',
+        WORKS,
+        ...(history.happening === STARTS_OVER ? ['its sandbox closed'] : []),
+      ]),
+      'as allowed',
+    ) ??
+    differs(
+      'after it left',
+      'word that this attempt left frees its sandbox',
+      seen(observations, 'after it left'),
+      [],
     ) ??
     differs(
       'nobody got one',
@@ -624,6 +682,18 @@ oracleProperty({
       law: 'so does the other run',
       history: { enumerated: 1 },
       corrupt: saying('the other run', 'its sandbox closed'),
+    },
+    {
+      name: 'the run that works there already loses its sandbox',
+      law: 'so does the run that works there already',
+      history: { enumerated: 1 },
+      corrupt: saying('the run before', 'its sandbox closed'),
+    },
+    {
+      name: 'the sandbox stays held for good',
+      law: 'word that this attempt left frees its sandbox',
+      history: { enumerated: 1 },
+      corrupt: saying('after it left', [FIRST.value]),
     },
     {
       name: 'both runs are refused',
