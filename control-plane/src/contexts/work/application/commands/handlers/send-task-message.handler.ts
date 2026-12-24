@@ -1,6 +1,7 @@
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
   SendTaskMessageCommand,
@@ -54,12 +55,16 @@ export class SendTaskMessageHandler implements CommandHandlerPort<
             body: command.body,
             coAuthors: command.coAuthors,
             draftGeneration: command.draftGeneration,
+            messageId: command.messageId,
+            after: command.after,
             attachments,
           },
           {
             taskId: task.id,
             runId: null,
             stationId: null,
+            seenAt:
+              command.seenAt === null ? null : StationId.of(command.seenAt),
             named: command.taskId,
           },
         ),

@@ -354,7 +354,7 @@ describe('LineBoard', () => {
 
     expect(added).toHaveBeenCalledWith({
       teamId: 'team_1',
-      lineId: 'line_1',
+      line,
       stationId: 'station_2',
       task: { title: 'Write the spec', description: '', attachments: [] },
     });

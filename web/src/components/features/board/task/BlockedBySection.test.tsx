@@ -66,6 +66,7 @@ describe('BlockedBySection', () => {
       blockedBy: [
         { id: 'task_1', title: 'Web 1/4', teamId: 'team_1', station: null },
       ],
+      was: [],
     });
   });
 
@@ -115,6 +116,7 @@ describe('BlockedBySection', () => {
       teamId: 'team_1',
       taskId: 'task_2',
       blockedBy: [second],
+      was: [first.id, second.id],
     });
   });
 

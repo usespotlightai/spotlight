@@ -4,9 +4,9 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
-import { taskKeys } from '@/hooks/api/useTasks';
 import { acceptProposal } from '@/lib/api';
 import { type Chat, decidedIn } from '@/lib/chat';
 import { refreshAfterWrite } from '@/lib/live-writes';

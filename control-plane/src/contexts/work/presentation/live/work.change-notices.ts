@@ -4,11 +4,20 @@ import {
   changedIn,
   noticing,
 } from '@platform/live/change-notices';
+import {
+  CHAT_TOPIC,
+  INBOX_TOPIC,
+  RUN_TOPIC,
+  TASK_TOPIC,
+} from '@platform/live/live-topics';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import type { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
+import type { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
 import type { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import type { ChatMessagesAcknowledged } from '@work/domain/events/chat-messages-acknowledged.event';
 import type { ChatPullRequestOpened } from '@work/domain/events/chat-pull-request-opened.event';
+import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
+import type { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import type { ChatRunNotStarted } from '@work/domain/events/chat-run-not-started.event';
@@ -18,10 +27,12 @@ import type { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import type { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import type { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import type { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
+import type { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import type { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import type { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
 import type { InboxRequestResolved } from '@work/domain/events/inbox-request-resolved.event';
+import type { LineResumed } from '@work/domain/events/line-resumed.event';
 import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
 import type { NoticeReopened } from '@work/domain/events/notice-reopened.event';
 import type { NoticeResolved } from '@work/domain/events/notice-resolved.event';
@@ -41,15 +52,18 @@ import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
 import type { TaskBaseMoved } from '@work/domain/events/task-base-moved.event';
 import type { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
+import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskConversationRead } from '@work/domain/events/task-conversation-read.event';
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskDraftSent } from '@work/domain/events/task-draft-sent.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
 import type { TaskFinished } from '@work/domain/events/task-finished.event';
+import type { TaskHeld } from '@work/domain/events/task-held.event';
 import type { TaskMarkReleased } from '@work/domain/events/task-mark-released.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskMoved } from '@work/domain/events/task-moved.event';
+import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskNoted } from '@work/domain/events/task-noted.event';
 import type { TaskNotesAcknowledged } from '@work/domain/events/task-notes-acknowledged.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
@@ -67,6 +81,8 @@ import type { TaskReordered } from '@work/domain/events/task-reordered.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import type { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
+import type { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.event';
+import type { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import type { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import type { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
@@ -74,6 +90,9 @@ import type { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.even
 type ChatEvent =
   | ChatDeleted
   | ChatHeardFromTask
+  | ChatMarkedRead
+  | ChatReopened
+  | ChatResolved
   | ChatPullRequestOpened
   | ChatMessagesAcknowledged
   | ProposalAcceptanceFailed
@@ -87,14 +106,20 @@ type ChatEvent =
   | ChatStarted
   | TaskProposed;
 
+type LinkEvent = TaskBlockersChanged | TaskDeleted;
+
 type TaskEvent =
+  | LineResumed
+  | TaskCompleted
+  | TaskHeld
+  | TaskNotedForChat
   | InboxRequestResolved
+  | InboxRequestAsksChanged
   | InboxRequestMarkedRead
   | TaskNoted
   | TaskReordered
   | TaskPullRequestClosed
   | TaskBaseMoved
-  | TaskBlockersChanged
   | TaskPullRequestReopened
   | TaskConversationRead
   | TaskNotesAcknowledged
@@ -113,7 +138,6 @@ type TaskEvent =
   | TaskAsked
   | TaskAssigned
   | TaskConversationReopened
-  | TaskDeleted
   | TaskFailed
   | TaskFinished
   | TaskMarked
@@ -129,7 +153,9 @@ type TaskEvent =
   | PullRequestOpened
   | PullRequestReviewTaken
   | TaskRunAssigned
-  | TaskRunDetached;
+  | TaskRunDetached
+  | TaskRunNotStarted
+  | TaskRunStartDropped;
 
 type DispatchEvent =
   | DispatchBriefed
@@ -143,6 +169,9 @@ type InboxEvent = NoticeRaised | NoticeReopened | NoticeResolved;
 const CHAT_KINDS = [
   'chat.deleted',
   'chat.heard-from-task',
+  'chat.marked-read',
+  'chat.reopened',
+  'chat.resolved',
   'chat.messages-acknowledged',
   'chat.proposal-acceptance-failed',
   'chat.proposal-became-task',
@@ -159,16 +188,18 @@ const CHAT_KINDS = [
 
 const TASK_KINDS = [
   'inbox-request.resolved',
+  'inbox-request.asks-changed',
   'inbox-request.marked-read',
   'task.noted',
   'task.reordered',
   'task.pull-request-closed',
   'task.base-moved',
-  'task.blockers-changed',
   'task.pull-request-reopened',
   'task.conversation-read',
   'task.notes-acknowledged',
   'task.run-ended',
+  'task.run-not-started',
+  'task.run-start-dropped',
   'task.session-kept',
   'task.started-over',
   'task.draft-sent',
@@ -183,12 +214,14 @@ const TASK_KINDS = [
   'task.asked',
   'task.assigned',
   'task.conversation-reopened',
-  'task.deleted',
+  'task.completed',
   'task.failed',
   'task.finished',
+  'task.held',
   'task.marked',
   'task.moved',
   'task.opened',
+  'task.noted-for-chat',
   'task.passed',
   'task.proposed-by-run',
   'task.proposal-acceptance-failed',
@@ -198,6 +231,7 @@ const TASK_KINDS = [
   'task.proposals-replaced',
   'task.pull-request-opened',
   'task.pull-request-review-taken',
+  'task.resumed',
   'task.run-assigned',
   'task.run-detached',
 ];
@@ -214,33 +248,48 @@ const INBOX_KINDS = ['notice.resolved', 'notice.raised', 'notice.reopened'];
 
 export const WORK_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
   noticing<ChatEvent>('work.chat-changed', CHAT_KINDS, (event) =>
-    changedFor(event.startedBy.value, 'chat', { chatId: event.chatId.value }),
+    changedFor(event.startedBy.value, CHAT_TOPIC, {
+      chatId: event.chatId.value,
+    }),
   ),
   noticing<ChatMessageSent>(
     'work.chat-message-sent',
     ['chat.message-sent'],
     (event) =>
-      changedFor(event.by.value, 'chat', { chatId: event.chatId.value }),
+      changedFor(event.by.value, CHAT_TOPIC, { chatId: event.chatId.value }),
   ),
   noticing<ProposalAccepted>(
     'work.proposal-accepted',
     ['proposal.accepted'],
     (event) =>
       event.origin.kind === 'chat'
-        ? changedFor(event.acceptedBy.value, 'chat', {
+        ? changedFor(event.acceptedBy.value, CHAT_TOPIC, {
             chatId: event.origin.chatId.value,
           })
-        : changedIn(event.workspaceId.value, 'task', {
+        : changedIn(event.workspaceId.value, TASK_TOPIC, {
             taskId: event.origin.taskId.value,
           }),
   ),
   noticing<TaskEvent>('work.task-changed', TASK_KINDS, (event) =>
-    changedIn(event.workspaceId.value, 'task', { taskId: event.taskId.value }),
+    changedIn(event.workspaceId.value, TASK_TOPIC, {
+      taskId: event.taskId.value,
+    }),
+  ),
+  noticing<LinkEvent>(
+    'work.task-links-changed',
+    ['task.blockers-changed', 'task.deleted'],
+    (event) =>
+      changedIn(event.workspaceId.value, TASK_TOPIC, {
+        taskId: event.taskId.value,
+        links: 'changed',
+      }),
   ),
   noticing<DispatchEvent>('work.dispatch-changed', DISPATCH_KINDS, (event) =>
-    changedIn(event.workspaceId.value, 'run', { runId: event.runId.value }),
+    changedIn(event.workspaceId.value, RUN_TOPIC, { runId: event.runId.value }),
   ),
   noticing<InboxEvent>('work.inbox-changed', INBOX_KINDS, (event) =>
-    changedIn(event.workspaceId.value, 'inbox', {}),
+    changedIn(event.workspaceId.value, INBOX_TOPIC, {
+      noticeId: event.noticeId.value,
+    }),
   ),
 ];

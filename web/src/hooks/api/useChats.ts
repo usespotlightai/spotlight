@@ -1,10 +1,18 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import type { SharedQuery } from '@/hooks/api/sharedQuery';
-import { usePagedList, type PagedList } from '@/hooks/api/usePagedList';
-import { listChats, type ChatSummaryResponseDto } from '@/lib/api';
-import { liveStaleTime, useLivePoll } from '@/lib/live';
-import { required } from '@/lib/required';
+import type { PagedList } from '@/hooks/api/usePagedList';
+import { useSyncedList } from '@/hooks/api/useSyncedList';
+import {
+  type ChatSummaryResponseDto,
+  listChats,
+  readChatChanges,
+} from '@/lib/api';
+import {
+  inTextOrder,
+  type SyncedList,
+  syncedListKeys,
+} from '@/lib/synced-list';
 
 export const chatKeys = {
   all: ['chats'] as const,
@@ -40,24 +48,38 @@ export const searchedChatsQuery = (
 
 const POLL_MS = 10_000;
 
+const chatList = (teamId: string): SyncedList<ChatSummaryResponseDto> => ({
+  recordsKey: syncedListKeys.one('chats', teamId),
+  idOf: (chat) => chat.id,
+  inOrder: (a, b) =>
+    inTextOrder(b.updatedAt, a.updatedAt) || inTextOrder(b.id, a.id),
+  readChanges: async (since, { signal }) => {
+    const { data } = await readChatChanges({
+      path: { teamId },
+      query: { since },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+  readPage: async (before, { signal }) => {
+    const { data } = await listChats({
+      path: { teamId },
+      query: { before },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+});
+
 export function useChats(
   teamId: string | undefined,
 ): PagedList<ChatSummaryResponseDto> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return usePagedList({
+  return useSyncedList({
     queryKey: chatKeys.forTeam(teamId),
     enabled: Boolean(teamId),
-    pollMs: livePollMs,
-    staleTime: liveStaleTime,
-    keyOf: (chat) => chat.id,
-    fetchPage: async (before?: string) => {
-      const { data } = await listChats({
-        path: { teamId: required(teamId) },
-        query: { before },
-        throwOnError: true,
-      });
-      return data;
-    },
+    pollMs: POLL_MS,
+    list: chatList(teamId ?? ''),
   });
 }

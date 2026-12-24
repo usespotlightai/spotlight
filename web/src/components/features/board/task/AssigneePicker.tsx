@@ -168,7 +168,12 @@ export function AssigneePicker({
   const label = assignee ? `Assigned to ${assignee.name}` : 'Assign this task';
 
   const assign = (person: Person | null) =>
-    mutate({ teamId, taskId: task.id, assignee: person });
+    mutate({
+      teamId,
+      taskId: task.id,
+      assignee: person,
+      was: assignee?.id ?? null,
+    });
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

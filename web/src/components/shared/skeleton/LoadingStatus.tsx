@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { useStaysOffline } from '@/hooks/useStaysOffline';
+
 type LoadingStatusProps = {
   label: string;
   slot?: string;
@@ -13,6 +15,16 @@ export function LoadingStatus({
   className,
   children,
 }: LoadingStatusProps) {
+  if (useStaysOffline()) {
+    return (
+      <div role="status" data-slot={slot} className="px-4 py-6">
+        <p className="text-muted-foreground text-sm">
+          Not loaded yet. You are offline.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div
       role="status"

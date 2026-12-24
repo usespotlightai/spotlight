@@ -15,6 +15,7 @@ import type { LineResuming } from '@work/application/services/line-resuming.serv
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { AgentEffects } from '@work/domain/services/agent-effects';
 import { Placement } from '@work/domain/services/placement';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
@@ -66,6 +67,14 @@ export class MoveTaskHandler implements CommandHandlerPort<
 
       if (!station) {
         throw new UnknownStationError(command.stationId);
+      }
+
+      if (command.onlyWithoutAgent) {
+        AgentEffects.assertNoneOnLeaving(
+          task,
+          await this.tasks.linkedTo(task.workspaceId, task.id),
+          station,
+        );
       }
 
       const others = (await this.placements.placementsAt(stationId)).filter(

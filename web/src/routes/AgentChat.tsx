@@ -20,6 +20,8 @@ import { useChatRefresh } from '@/hooks/api/useChatRefresh';
 import { useMarkChatReadOnView } from '@/hooks/api/useMarkChatReadOnView';
 import type { RunJournals } from '@/hooks/api/useRunJournals';
 import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
+import { useInboxWrites } from '@/hooks/useInboxWrites';
+import { withMessagesOnTheirWay } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
@@ -87,11 +89,14 @@ function RepliesLost({ journal }: { journal: RunJournals }) {
 export function AgentChat() {
   const { slug, teamId, chatId } = useParams();
   const thread = useChat(teamId, chatId);
-  const chat = thread.data;
+  const onTheirWay = useInboxWrites().flatMap((each) =>
+    each.kind === 'chat-message' && each.chatId === chatId ? [each] : [],
+  );
+  const chat = thread.data && withMessagesOnTheirWay(thread.data, onTheirWay);
   const journal = useChatJournal(teamId, chatId, [chat?.runId]);
 
   useChatRefresh(chatId, chat);
-  useMarkChatReadOnView(slug, teamId, chat);
+  useMarkChatReadOnView(slug, teamId, thread.data);
 
   const [openedId, setOpenedId] = useState<string>();
   if (chat && !loading(journal) && openedId !== chat.id) {

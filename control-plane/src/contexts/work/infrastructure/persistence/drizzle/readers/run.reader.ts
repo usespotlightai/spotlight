@@ -81,6 +81,7 @@ import {
   and,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -236,6 +237,29 @@ export class DrizzleRunReader implements RunReaderPort {
       key: row.cursorAt,
       id: row.id,
     }));
+  }
+
+  async listForTeamTasks(
+    teamId: TeamId,
+    taskIds: readonly TaskId[],
+    atMost: number,
+  ): Promise<TeamRunSummary[] | null> {
+    if (taskIds.length === 0) {
+      return [];
+    }
+
+    const found = await this.taskRunsWhere(
+      and(
+        eq(dispatch.teamId, teamId.value),
+        inArray(
+          dispatch.taskId,
+          taskIds.map((each) => each.value),
+        ),
+      ),
+      atMost + 1,
+    );
+
+    return found.length > atMost ? null : found;
   }
 
   async findForTeam(
