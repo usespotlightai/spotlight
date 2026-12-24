@@ -56,12 +56,8 @@ const putsInStationConfig = (note: string): boolean => {
     .map((match) => placeBefore(note, match.index))
     .filter((at) => isPlaced(note, at))
     .some((at) => {
-      for (
-        let turn = turns[next];
-        turn !== undefined && turn.index < at;
-        turn = turns[next]
-      ) {
-        denied = turn.groups?.denied !== undefined;
+      while (next < turns.length && turns[next].index < at) {
+        denied = turns[next].groups?.denied !== undefined;
         next += 1;
       }
 
