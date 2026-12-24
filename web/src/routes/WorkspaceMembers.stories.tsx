@@ -270,9 +270,11 @@ export const ChangingARoleFails: Story = {
   play: async ({ canvas, userEvent }) => {
     await makeMayaAdmin(screen, userEvent);
     await showsFailure();
-    await expect(
-      within(rowOf(canvas.getByText('Maya Chen'))).getByText('Member'),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        within(rowOf(canvas.getByText('Maya Chen'))).getByText('Member'),
+      ).toBeVisible(),
+    );
   },
 };
 
@@ -306,8 +308,9 @@ export const SuspendingFails: Story = {
   play: async ({ canvas, userEvent }) => {
     await suspend(screen, userEvent);
     await showsFailure();
+    // The dialog stays open and hides the page behind it from roles.
     await expect(
-      canvas.queryByRole('heading', { name: /^Suspended/ }),
+      canvas.queryByRole('heading', { name: /^Suspended/, hidden: true }),
     ).toBeNull();
   },
 };
@@ -411,9 +414,11 @@ export const InvitingIsNoLongerAllowed: Story = {
     await expect(
       within(dialog).getByRole('textbox', { name: 'Email addresses' }),
     ).toHaveValue('ada@acme.dev');
-    await expect(
-      within(dialog).getByRole('button', { name: 'Send invites' }),
-    ).toBeEnabled();
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Send invites' }),
+      ).toBeEnabled(),
+    );
   },
 };
 
@@ -433,9 +438,9 @@ export const InvitingAgainStartsAfresh: Story = {
     await userEvent.click(done);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await expect(
-      within(canvas.getByRole('list', { name: 'Pending invites' })).getByText(
-        'ada@acme.dev',
-      ),
+      await within(
+        canvas.getByRole('list', { name: 'Pending invites' }),
+      ).findByText('ada@acme.dev'),
     ).toBeVisible();
 
     await openInvite(screen, userEvent);
