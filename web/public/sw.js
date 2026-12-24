@@ -98,13 +98,13 @@ const storeFiles = async (paths) => {
 const dropFilesOutside = async (...lists) => {
   const files = await caches.open(FILES_CACHE);
 
-  for (const request of await files.keys()) {
+  const outside = (await files.keys()).filter((request) => {
     const path = new URL(request.url).pathname;
 
-    if (isBuilt(path) && !lists.some((each) => each.all.has(path))) {
-      await files.delete(request);
-    }
-  }
+    return isBuilt(path) && !lists.some((each) => each.all.has(path));
+  });
+
+  await Promise.all(outside.map((request) => files.delete(request)));
 };
 
 const isSameBuild = (one, other) =>
@@ -119,9 +119,11 @@ const keepOnlyTwoBuilds = async (shells, list, listed) => {
     await stored(shells, LAST_LIST_URL, last);
   }
 
-  const before = await shells.match(LAST_LIST_URL);
+  const [before] = await Promise.all([
+    shells.match(LAST_LIST_URL),
+    stored(shells, LIST_URL, listed),
+  ]);
 
-  await stored(shells, LIST_URL, listed);
   await dropFilesOutside(list, ...(before ? [await listIn(before)] : []));
 };
 
@@ -131,8 +133,10 @@ const refreshApp = async ({ complete, replaced = () => undefined }) => {
     fetched(SHELL_URL),
     fetched(LIST_URL),
   ]);
-  const page = await response.clone().text();
-  const list = await listIn(listed.clone());
+  const [page, list] = await Promise.all([
+    response.clone().text(),
+    listIn(listed.clone()),
+  ]);
   const start = [...new Set(page.match(/\/assets\/[^"'\s>]+/g) ?? [])];
 
   if (!start.every((path) => list.all.has(path))) {
