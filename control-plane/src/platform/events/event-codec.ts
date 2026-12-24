@@ -20,6 +20,14 @@ const isDomainEvent = (value: unknown): value is DomainEvent =>
   'kind' in value &&
   typeof value.kind === 'string';
 
+// The payload names a type that this instance does not register. An instance of another version may.
+export class UnknownEventTypeError extends Error {
+  constructor(name: string) {
+    super(`No event type is registered as ${name}`);
+    this.name = 'UnknownEventTypeError';
+  }
+}
+
 export class EventCodec {
   constructor(private readonly types: PayloadTypes) {}
 
@@ -122,7 +130,7 @@ export class EventCodec {
     const type = this.types.named(typeName);
 
     if (!type) {
-      throw new Error(`No event type is registered as ${typeName}`);
+      throw new UnknownEventTypeError(typeName);
     }
 
     return Object.assign(Object.create(type.prototype), fields);
