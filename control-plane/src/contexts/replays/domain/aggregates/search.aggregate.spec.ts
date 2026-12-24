@@ -4043,6 +4043,26 @@ describe('a pattern search that gates on new tasks', () => {
     expect(ended.gate?.spentTasks).toEqual([]);
   });
 
+  it('does not end its wait while its probe is still to be read, as it may need no more tasks', () => {
+    const tasks = [1, 2].map(gateTask);
+    const unread = waiting()
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .recordReplayEndState(
+        ReplayId.of('gate_probe'),
+        'finished',
+        charged(1),
+        later(DAY),
+        searchRunIds(),
+        true,
+      );
+
+    expect(unread.gateTimedOut(later(30 * DAY))).toBe(unread);
+    expect(
+      unread.gateProbeRead(false).gateTimedOut(later(30 * DAY)).current,
+    ).toBe('finished');
+  });
+
   it('probes only fewer tasks than the sign test needs, and only once', () => {
     const tasks = [1, 2].map(gateTask);
 
