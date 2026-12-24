@@ -725,7 +725,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
       return run ? task.dropUnstartedRun(run) : task;
     }
     case 'delete':
-      return task.deleted();
+      return task.deleted(LINE);
   }
 };
 

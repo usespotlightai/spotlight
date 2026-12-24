@@ -20,7 +20,7 @@ export class StopReplaysOfChangedJudge {
     >,
     private readonly searches: Pick<
       SearchRepository,
-      'activeOfTeam' | 'locked' | 'save'
+      'unendedOfTeam' | 'locked' | 'save'
     >,
     private readonly judges: JudgesPort,
     private readonly transaction: TransactionPort,
@@ -37,7 +37,7 @@ export class StopReplaysOfChangedJudge {
     const judge = reading.judge.identity;
 
     // A search ranks every candidate against its seed: one the old judge scored ranks nothing the new one judges.
-    for (const search of await this.searches.activeOfTeam(teamId)) {
+    for (const search of await this.searches.unendedOfTeam(teamId)) {
       const seed = await this.replays.find(search.seed.replay.replayId);
 
       if (seed && seed.judgedBy !== judge) {

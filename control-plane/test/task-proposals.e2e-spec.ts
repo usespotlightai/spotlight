@@ -451,7 +451,7 @@ describe('proposals of a task, against Postgres (e2e)', () => {
     const task = await proposing();
 
     await proposalSets.save(proposed(startedFor(task), 'Back off'));
-    await tasks.remove((await tasks.find(task.id))?.deleted() ?? task);
+    await tasks.remove((await tasks.find(task.id))?.deleted(line) ?? task);
     await new DeleteTaskProposals(proposalSets).on(
       new TaskDeleted(task.id, task.workspaceId),
     );
