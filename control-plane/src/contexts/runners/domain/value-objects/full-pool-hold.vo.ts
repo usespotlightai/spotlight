@@ -10,7 +10,7 @@ export interface FullAnswer {
   readonly retryAfterMs: number | null;
 }
 
-// Until when Spotlight leaves a push pool alone after its provision URL answered 429. A call made before the last 429 came was made together with the call that got it.
+// Until when Spotlight leaves a push pool alone after its provision URL answered 429. A call made before the last 429 came counts as made together with the call that got it.
 export class FullPoolHold {
   private constructor(
     private readonly lastAnsweredAt: Date,

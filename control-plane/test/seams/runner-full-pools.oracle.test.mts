@@ -288,7 +288,7 @@ oracleProperty({
     authority:
       "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait'.",
     limits:
-      'One pool with no run limit, on one instance. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
+      'One pool with no run limit, on one instance. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. A 429 that comes between the look at the wait and the call still lets that one call through: no history has it. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
   },
   owns: [
     'src/contexts/runners/application/services/runners.service.ts#Runners.provision',
