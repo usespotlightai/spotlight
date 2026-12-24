@@ -63,7 +63,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { and, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
@@ -232,6 +232,22 @@ const anOpenPullRequest = async (prompt: string) => {
   github.statuses.set(number, { state: 'open', closedAt: null });
 
   return { id, number, proposing: validated.fingerprint.value };
+};
+
+const agentPromptAtBuild = async (): Promise<string | null> =>
+  firstOf(
+    await db
+      .select({ agentPrompt: schema.station.agentPrompt })
+      .from(schema.station)
+      .where(eq(schema.station.id, BUILD)),
+  )?.agentPrompt ?? null;
+
+// A change to the live config that no line event tells of.
+const setAgentPrompt = async (agentPrompt: string | null): Promise<void> => {
+  await db
+    .update(schema.station)
+    .set({ agentPrompt })
+    .where(eq(schema.station.id, BUILD));
 };
 
 const started = async (pullRequestId: string): Promise<CanaryRead> => {
@@ -583,20 +599,11 @@ describe('a canary', () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, then rest.');
     const canary = await started(pullRequest.id);
-    const agentPrompt =
-      firstOf(
-        await db
-          .select({ agentPrompt: schema.station.agentPrompt })
-          .from(schema.station)
-          .where(eq(schema.station.id, BUILD)),
-      )?.agentPrompt ?? null;
+    const agentPrompt = await agentPromptAtBuild();
 
     expect((await variantAtBuild())?.id).toBe(canary.canaryId);
 
-    await db
-      .update(schema.station)
-      .set({ agentPrompt: 'Build it, as the team now says.' })
-      .where(eq(schema.station.id, BUILD));
+    await setAgentPrompt('Build it, as the team now says.');
     await app.get(ReadCanaries).lineChanged(LineId.of(DELIVERY));
 
     expect(await canaryRead(canary.canaryId)).toMatchObject({
@@ -618,10 +625,37 @@ describe('a canary', () => {
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
 
-    await db
-      .update(schema.station)
-      .set({ agentPrompt })
-      .where(eq(schema.station.id, BUILD));
+    await setAgentPrompt(agentPrompt);
+  });
+
+  it('stops a canary whose station’s live config changed while it started, once it hears of the start (R11-P2-95)', async () => {
+    await canaryOn({ share: 0.3 });
+    const pullRequest = await anOpenPullRequest('Build it, then look again.');
+    const stations = app.get<CanaryStationsPort>(CANARY_STATIONS);
+    const open = stations.open.bind(stations);
+    const changing = vi
+      .spyOn(stations, 'open')
+      .mockImplementationOnce(async (variant) => {
+        const opened = await open(variant);
+
+        await setAgentPrompt('Build it, as the team says meanwhile.');
+        return opened;
+      });
+    const before = await agentPromptAtBuild();
+
+    try {
+      const canary = await started(pullRequest.id);
+
+      await eventually(
+        async () =>
+          (await canaryRead(canary.canaryId)).ending === 'live-changed',
+        WITHIN,
+      );
+      await eventually(async () => (await variantAtBuild()) === null, WITHIN);
+    } finally {
+      changing.mockRestore();
+      await setAgentPrompt(before);
+    }
   });
 
   it('refuses to start where the station’s own volume cannot decide within the window, and says how long it would need', async () => {

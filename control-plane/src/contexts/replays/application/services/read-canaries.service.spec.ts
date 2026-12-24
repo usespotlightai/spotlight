@@ -14,14 +14,21 @@ import type {
   RunSettlement,
   RunSettlementsPort,
 } from '@replays/application/ports/run-settlements.port';
+import {
+  canaryOf,
+  InMemoryCanaries,
+  NEW_LIVE,
+  OLD_LIVE,
+  readAs,
+} from '@replays/application/services/canaries.fake-spec';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import type {
   LiveConfig,
   StationConfigs,
 } from '@replays/application/services/station-configs.service';
-import {
+import type {
   Canary,
-  type CanaryPlan,
+  CanaryPlan,
 } from '@replays/domain/aggregates/canary.aggregate';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -30,7 +37,6 @@ import type { CanaryRepository } from '@replays/domain/repositories/canary.repos
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
-import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
@@ -223,121 +229,8 @@ describe('ReadCanaries on a line change', () => {
 });
 
 describe('ReadCanaries when a canary changes between its load and its save', () => {
-  const OLD_LIVE = StationFingerprint.of('c'.repeat(64));
-  const NEW_LIVE = StationFingerprint.of('d'.repeat(64));
-  const STARTED = new Date('2026-12-10T12:00:00Z');
-  const ENDS = new Date('2026-12-24T12:00:00Z');
-
-  const canaryOf = (
-    id: string,
-    over: { basedOn?: StationFingerprint; stationId?: string } = {},
-  ): Canary =>
-    Canary.start({
-      id: CanaryId.of(id),
-      station: {
-        workspaceId: WorkspaceId.of('ws_1'),
-        teamId: TeamId.of('team_1'),
-        lineId: LineId.of('line_1'),
-        stationId: StationId.of(over.stationId ?? `station_${id}`),
-      },
-      pullRequestId: ConfigPullRequestId.of(`pr_${id}`),
-      searchId: SearchId.of('search_1'),
-      candidateId: CandidateId.of('candidate_1'),
-      basedOn: over.basedOn ?? OLD_LIVE,
-      proposing: StationFingerprint.of('e'.repeat(64)),
-      commit: 'commit_1',
-      plan: {
-        aim: 'no-worse',
-        share: 0.3,
-        margin: 0.05,
-        harmMargin: 0.05,
-        alpha: 0.05,
-        decidableBy: ENDS,
-        endsAt: ENDS,
-        onPass: 'merge',
-        ceiling: 10,
-        currency: 'USD',
-      },
-      approval: { by: 'review', login: 'octocat' },
-      at: STARTED,
-    });
-
-  const passed = (canary: Canary): Canary =>
-    canary.read(
-      {
-        live: { runs: 40, settled: 30, costed: 30, spent: 30 },
-        variant: { runs: 30, settled: 25, costed: 25, spent: 25 },
-        extraCost: 0,
-        extraCostAtLeast: 0,
-        guards: [],
-        patternFrom: null,
-        decision: { kind: 'pass', confidence: 'high' },
-      },
-      NOW,
-    );
-
-  // Saves by version, as the database does.
-  const storeOf = (...canaries: readonly Canary[]) => {
-    const rows = new Map(canaries.map((each) => [each.id.value, each]));
-    const at = (id: string): Canary => {
-      const row = rows.get(id);
-
-      if (!row) {
-        throw new Error(`no canary ${id}`);
-      }
-      return row;
-    };
-    const store = {
-      running: async () => [...rows.values()].filter((each) => each.isRunning),
-      find: async (id: CanaryId) => rows.get(id.value) ?? null,
-      save: async (saved: Canary) => {
-        if (rows.get(saved.id.value)?.version !== saved.version) {
-          throw new CanaryVersionConflictError(saved.id.value);
-        }
-
-        rows.set(
-          saved.id.value,
-          Canary.rehydrate({
-            id: saved.id,
-            station: saved.station,
-            pullRequestId: saved.pullRequestId,
-            searchId: saved.searchId,
-            candidateId: saved.candidateId,
-            basedOn: saved.basedOn,
-            proposing: saved.proposing,
-            commit: saved.commit,
-            plan: saved.plan,
-            approval: saved.approval,
-            startedAt: saved.startedAt,
-            state: saved.current,
-            end: saved.end,
-            reading: saved.reading,
-            readAt: saved.readAt,
-            version: saved.version + 1,
-          }),
-        );
-      },
-    };
-
-    return {
-      ...store,
-      at,
-      add: (canary: Canary) => rows.set(canary.id.value, canary),
-      remove: (id: string) => rows.delete(id),
-      // Another writer saves the canary as it is, so its version moves on.
-      touch: (id: string) => store.save(at(id)),
-      endings: () =>
-        Object.fromEntries(
-          [...rows.values()].map((each) => [
-            each.id.value,
-            each.end?.because ?? each.current,
-          ]),
-        ),
-    };
-  };
-
   const readerOf = (
-    store: ReturnType<typeof storeOf>,
+    store: InMemoryCanaries,
     over: {
       live?: (stationId: StationId) => Promise<StationFingerprint>;
       runs?: () => Promise<readonly CanaryRunRef[]>;
@@ -348,9 +241,9 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     const warned: unknown[] = [];
     const reader = new ReadCanaries(
       partial<CanaryRepository>({
-        running: store.running,
-        find: store.find,
-        save: over.save ?? store.save,
+        running: () => store.running(),
+        find: (id) => store.find(id),
+        save: over.save ?? ((canary) => store.save(canary)),
       }),
       partial<ConfigPullRequestRepository>({
         find: async () => partial<ConfigPullRequest>({ current: 'opened' }),
@@ -402,7 +295,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   const LINE = LineId.of('line_1');
 
   it('still stops at once a canary that a timed read saved in between (R11-P2-95)', async () => {
-    const store = storeOf(canaryOf('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
     const timedRead = once(() => store.touch('one'));
     const { reader, warned } = readerOf(store, {
       live: async () => {
@@ -418,10 +311,14 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('leaves a canary that ended by itself in between, and the one started anew on the new live config', async () => {
-    const store = storeOf(canaryOf('one', { stationId: 'station_1' }));
+    const store = new InMemoryCanaries(
+      canaryOf('one', { stationId: 'station_1' }),
+    );
     const endedAndStartedAnew = once(async () => {
-      await store.save(passed(store.at('one')));
-      store.add(
+      await store.save(
+        readAs(store.at('one'), { kind: 'pass', confidence: 'high' }),
+      );
+      await store.add(
         canaryOf('anew', { stationId: 'station_1', basedOn: NEW_LIVE }),
       );
     });
@@ -439,7 +336,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('decides again from the live config as it is now: one changed back stops nothing', async () => {
-    const store = storeOf(canaryOf('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
     let live = NEW_LIVE;
     const { reader } = readerOf(store, {
       live: async () => {
@@ -459,8 +356,8 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('leaves alone a canary deleted in between', async () => {
-    const store = storeOf(canaryOf('one'));
-    const deleted = once(() => store.remove('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
+    const deleted = once(() => store.save(store.at('one').delete()));
     const { reader, warned } = readerOf(store, {
       live: async () => {
         await deleted();
@@ -475,7 +372,11 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('stops the other canaries of the line when one cannot be saved, and logs why', async () => {
-    const store = storeOf(canaryOf('one'), canaryOf('two'), canaryOf('three'));
+    const store = new InMemoryCanaries(
+      canaryOf('one'),
+      canaryOf('two'),
+      canaryOf('three'),
+    );
     const down = new Error('the database is down');
     const { reader, warned } = readerOf(store, {
       save: async (canary) => {
@@ -504,7 +405,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('does not write a canary back to running when a timed read meets its stop', async () => {
-    const store = storeOf(canaryOf('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
     let live = OLD_LIVE;
     const stopping = readerOf(store, { live: async () => live });
     const stoppedMeanwhile = once(async () => {
@@ -543,7 +444,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     'does not $verdict on a live config that changed while its runs were read, and stops instead (R11-P2-95)',
     async ({ ending, sentBack }) => {
       const endedOn = async (changed: StationFingerprint) => {
-        const store = storeOf(canaryOf('one'));
+        const store = new InMemoryCanaries(canaryOf('one'));
         let live = OLD_LIVE;
         const { reader, warned } = readerOf(store, {
           live: async () => live,
@@ -569,7 +470,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   );
 
   it('compares no runs of a canary its timed read stops', async () => {
-    const store = storeOf(canaryOf('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
     let compared = 0;
     const { reader, warned } = readerOf(store, {
       runs: async () => {
@@ -587,7 +488,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('reads the canary as it is stored now when a timed read no longer has a reason to stop it', async () => {
-    const store = storeOf(canaryOf('one'));
+    const store = new InMemoryCanaries(canaryOf('one'));
     let live = NEW_LIVE;
     const { reader } = readerOf(store, {
       live: async () => {
@@ -608,7 +509,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
   });
 
   it('reads the other canaries when one cannot be saved, and logs why', async () => {
-    const store = storeOf(canaryOf('one'), canaryOf('two'));
+    const store = new InMemoryCanaries(canaryOf('one'), canaryOf('two'));
     const down = new Error('the database is down');
     const { reader, warned } = readerOf(store, {
       live: async () => OLD_LIVE,
@@ -625,5 +526,38 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     expect(store.at('one').readAt).toBeNull();
     expect(store.at('two').readAt).toEqual(NOW);
     expect(warned).toEqual([{ err: down, canaryId: 'one' }]);
+  });
+
+  it('stops a canary added after the event of the live change it started before, once it hears of the start (R11-P2-95)', async () => {
+    const store = new InMemoryCanaries();
+    const { reader } = readerOf(store);
+
+    await reader.lineChanged(LINE);
+    await store.add(canaryOf('one'));
+    await reader.started(CanaryId.of('one'));
+
+    expect(store.endings()).toEqual({ one: 'live-changed' });
+  });
+
+  it('leaves a started canary on the live config it is compared with, and one that is gone', async () => {
+    const store = new InMemoryCanaries(canaryOf('one'));
+    const { reader } = readerOf(store, { live: async () => OLD_LIVE });
+
+    await reader.started(CanaryId.of('one'));
+    await reader.started(CanaryId.of('gone'));
+
+    expect(store.endings()).toEqual({ one: 'running' });
+  });
+
+  it('fails when a started canary could not be stopped, so its event is delivered again', async () => {
+    const store = new InMemoryCanaries(canaryOf('one'));
+    const down = new Error('the database is down');
+    const { reader } = readerOf(store, {
+      save: async () => {
+        throw down;
+      },
+    });
+
+    await expect(reader.started(CanaryId.of('one'))).rejects.toBe(down);
   });
 });

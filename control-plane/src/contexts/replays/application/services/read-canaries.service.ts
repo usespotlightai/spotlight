@@ -22,6 +22,7 @@ import {
   canaryReadingOf,
   type PatternSource,
 } from '@replays/domain/services/canary-reading';
+import type { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -70,6 +71,15 @@ export class ReadCanaries implements PendingJobsPort {
           this.warned(error, canary),
         );
       }
+    }
+  }
+
+  // A live config that changed while a canary started may have been told of before the canary was there to stop, so it is looked at again once it is.
+  async started(id: CanaryId): Promise<void> {
+    const canary = await this.canaries.find(id);
+
+    if (canary) {
+      await this.cutShort(canary);
     }
   }
 
