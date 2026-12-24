@@ -110,7 +110,7 @@ const columnsOf = (written: Pattern) => {
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
-    // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there.
+    // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there. An instance from before this drops the task when it saves the pattern: it then stays dismissed at a late merge, as before.
     routeTaskId: written.fixedIn?.value ?? written.closedTask?.value ?? null,
     routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,

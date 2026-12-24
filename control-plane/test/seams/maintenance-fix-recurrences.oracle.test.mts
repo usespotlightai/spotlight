@@ -184,6 +184,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.changeJudged',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.reopensOn',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.correctsAfterFix',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.isAfterFix',
   ],
   histories: FIXES.flatMap((fix): readonly History[] =>
     sequences<Step>(TYPES[fix] === 'station' ? CONFIG_CHANGE : ANY_FIX, 4).map(

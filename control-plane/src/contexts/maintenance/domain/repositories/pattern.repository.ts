@@ -34,7 +34,7 @@ export interface PatternRepository {
   // The sweeps below act on each pattern they get, so they skip one that does not load.
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;
-  // Patterns dismissed because the pull requests of their task all closed, until their dismissal ends.
+  // Patterns dismissed because the pull requests of their task all closed, until their dismissal ends: a merge heard later still fixes the pattern, but one Spotlight missed is no longer looked for.
   closedInTasks(now: Date): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
   followingSearches(
