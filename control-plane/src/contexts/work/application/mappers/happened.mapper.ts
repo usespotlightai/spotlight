@@ -90,6 +90,7 @@ export const HappenedMapper = {
           ? PullRequestUrl.of(happened.closedPullRequest)
           : null,
         closedUnmerged: happened.closedUnmerged ?? false,
+        closedByBot: happened.closedByBot ?? false,
       },
       correlationKeys,
       anchor: happened.message ? Anchor.of(happened.message) : null,

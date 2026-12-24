@@ -322,9 +322,16 @@ export class TaskNote {
   }
 
   toldOn(line: LineMap | null): TaskNoteBody {
-    const to = this.deferredMove ? line?.stationAt(this.deferredMove.to) : null;
+    const move = this.deferredMove;
+    const to = move ? line?.stationAt(move.to) : null;
 
-    return to ? TaskNoteBody.deferredMove(to.name, this.body) : this.body;
+    return move && to
+      ? TaskNoteBody.deferredMove(
+          to.name,
+          this.body,
+          move.lapsesWithOpenPullRequest,
+        )
+      : this.body;
   }
 
   acknowledge(at: Date): TaskNote {
