@@ -24728,7 +24728,7 @@ export type ListInsightsTracesData = {
      */
     dismissedTool?: string;
     /**
-     * Only runs that failed where the run’s last call to this MCP server failed
+     * Only runs that ended failed where the run’s last call to this MCP server failed
      */
     failedAfter?: string;
     /**
@@ -24784,7 +24784,7 @@ export type ListInsightsTracesData = {
      */
     harness?: string;
     /**
-     * Only runs that ended this way
+     * Only runs that ended this way; failed also lists those that timed out and then ended exhausted or cancelled. Runs left out of their station’s numbers, such as refused ones, are listed too
      */
     outcome?: 'completed' | 'failed' | 'stopped' | 'exhausted' | 'cancelled' | 'superseded';
     /**
