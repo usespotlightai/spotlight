@@ -1,7 +1,7 @@
 // What a line is after its config was changed again and again, by people who may not have seen each other's changes.
 //
 //   drop Testing, with a task at Testing                         // → refused, naming Testing; the line is as it was
-//   rename Testing, made against an older version               // → refused, naming the version the line has now
+//   drop Testing, made against an older version                 // → refused, naming the version the line has now
 //   drop Testing, then bring it back                            // → a new station, which has none of the old one's tasks
 import { teamAccess } from '@identity/application/ports/workspace-access.fake-spec';
 import { DeleteLineCommand } from '@lines/application/commands/delete-line.command';
@@ -67,7 +67,7 @@ const CONFIGS = {
 
 type Config = keyof typeof CONFIGS;
 
-// The work stations each of them lays out, in their order, by key and name. None where it is not a config a line can have.
+// The work stations each of them lays out, by key and name, in their order, in which each passes to the next and the last one ends. None where it is not a config a line can have.
 const LAID_OUT: Readonly<
   Record<Config, readonly (readonly [key: string, name: string])[] | null>
 > = {
@@ -149,6 +149,7 @@ type Laid = readonly (readonly [key: string, name: string, before: number])[];
 interface Live {
   readonly version: number;
   readonly stations: Laid;
+  readonly routes: readonly string[];
 }
 
 interface Expected {
@@ -157,6 +158,22 @@ interface Expected {
   readonly told: readonly string[];
   readonly released: readonly string[];
 }
+
+const routesOf = (stations: Laid): readonly string[] => {
+  const names = [
+    'backlog 0',
+    ...stations.map(([key, , before]) => `${key} ${before}`),
+  ];
+
+  return names.map((name, at) =>
+    at + 1 < names.length ? `${name} to ${names[at + 1]}` : `${name} ends`,
+  );
+};
+
+const FIRST: Laid = [
+  ['build', 'Build', 0],
+  ['testing', 'Testing', 0],
+];
 
 const toldOf = (kind: string, version: number, stations: Laid | null) =>
   `${kind} ${version}: ${(stations ?? []).map((each) => each.join(' ')).join(', ')}`;
@@ -169,10 +186,8 @@ const model = (steps: readonly Step[]): Expected => {
   ]);
   const first: Live = {
     version: 0,
-    stations: [
-      ['build', 'Build', 0],
-      ['testing', 'Testing', 0],
-    ],
+    stations: FIRST,
+    routes: routesOf(FIRST),
   };
   const answers: string[] = [];
   const lives: (Live | null)[] = [];
@@ -215,7 +230,11 @@ const model = (steps: readonly Step[]): Expected => {
       ([key]) => !layout.some(([kept]) => kept === key),
     );
 
-    released.push(...dropped.map(([key, , before]) => `${key} ${before}`));
+    const gone = dropped.map(([key, , before]) => `${key} ${before}`);
+
+    released.push(
+      ...(to === null ? ['backlog 0', ...gone, 'completed 0'] : gone),
+    );
 
     if (to === null) {
       line.live = null;
@@ -224,18 +243,21 @@ const model = (steps: readonly Step[]): Expected => {
       return 'deleted';
     }
 
+    const stations: Laid = layout.map(([key, name]) => {
+      const kept = read.stations.find((each) => each[0] === key);
+      const before = kept ? kept[2] : (made.get(key) ?? 0);
+
+      if (!kept) {
+        made.set(key, before + 1);
+      }
+
+      return [key, name, before];
+    });
+
     line.live = {
       version: read.version + 1,
-      stations: layout.map(([key, name]) => {
-        const kept = read.stations.find((each) => each[0] === key);
-        const before = kept ? kept[2] : (made.get(key) ?? 0);
-
-        if (!kept) {
-          made.set(key, before + 1);
-        }
-
-        return [key, name, before];
-      }),
+      stations,
+      routes: routesOf(stations),
     };
     told.push(toldOf('updated', line.live.version, line.live.stations));
 
@@ -421,12 +443,22 @@ const driver = async (
         Number((names.get(id.value) ?? '? NaN').split(' ')[1]),
       ]);
 
+  const nameOf = ({ value }: { readonly value: string }) =>
+    names.get(value) ?? value;
+
   observe('answers', answers);
   observe(
     'lives',
     read.map(
       (each) =>
-        each && { version: each.version, stations: laid(each.stations) },
+        each && {
+          version: each.version,
+          stations: laid(each.stations),
+          routes: each.stations.flatMap(({ id, routes }) => [
+            ...routes.stations.map((to) => `${nameOf(id)} to ${nameOf(to)}`),
+            ...(routes.ends ? [`${nameOf(id)} ends`] : []),
+          ]),
+        },
     ),
   );
   observe(
@@ -447,9 +479,7 @@ const driver = async (
   );
   observe(
     'released',
-    lines.released
-      .map((id) => names.get(id) ?? id)
-      .filter((each) => /^(build|testing) /u.test(each)),
+    lines.released.map((id) => names.get(id) ?? id),
   );
   observe('homeless', homeless);
 };
@@ -458,11 +488,11 @@ oracleProperty({
   id: 'lines-config-changes',
   law: {
     statement:
-      'A line is always as the last change that was taken left it. A change is taken only against the version the line has when it is saved, and only when it leaves every station that has tasks. One that is refused changes nothing, and says why: where the config is wrong, the version the line has now, or the stations with tasks and how many. Each change that is taken is told once, under the next version, with the stations the line has from then on. A station that a config still describes stays the one it was, also under another name and in another place, and one that comes back after it was dropped is a new one. The stations a change drops, and no others, are released.',
+      'A line is always as the last change that was taken left it. A change is taken only against the version the line has when it is saved, and only when it leaves every station that has tasks. One that is refused changes nothing, and says why: where the config is wrong, the version the line has now, the stations with tasks and how many, or that the line is gone. Each change that is taken is told once, under the next version, with the stations the line has from then on. A station that a config still describes stays the one it was, also under another name and in another place, and one that comes back after it was dropped is a new one. The stations a change drops, and no others, are released.',
     authority:
-      "line-resource.handlers.spec.ts: 'names the current version to a change made against another' and 'rejects a change that would strand work, as the line being in use'. apply-lines.service.spec.ts: 'changes nothing where the plan would strand somebody’s work' and 'releases the stations it drops, and nothing it keeps'. reconcile-line.spec.ts: 'leaves a renamed station the same station it was', 'leaves a station the same station when the line is reordered' and 'gives a station nobody had before an identity of its own'. line-reconcile.e2e-spec.ts: 'says where a definition is wrong, and changes nothing'.",
+      "line-resource.handlers.spec.ts: 'names the current version to a change made against another' and 'rejects a change that would strand work, as the line being in use'. apply-lines.service.spec.ts: 'changes nothing where the plan would strand somebody’s work' and 'releases the stations it drops, and nothing it keeps'. reconcile-line.spec.ts: 'leaves a renamed station the same station it was', 'leaves a station the same station when the line is reordered' and 'gives a station nobody had before an identity of its own'. line-reconcile.e2e-spec.ts: 'says where a definition is wrong, and changes nothing'. line.aggregate.spec.ts: 'says it was updated when laid out again' and 'is deleted once no task is on it, and says so'.",
     limits:
-      'One line of a team, of which Build stays in every config, with up to four steps and tasks at Testing only. The lines are in memory, and save over the version they were read at as the database does. A task cannot come between the count and the save here: that the stations are locked meanwhile is in work-integrity.e2e-spec.ts, and so is that Work takes over the stations of the newest change, however late it hears of the others. Of a change that is both overtaken and in use, it says that the line is in use. A change made from an older commit is taken when it names the version of now.',
+      'One line of a team, of which Build stays in every config, with up to four steps and tasks at Testing only. The lines are in memory, and save over the version they were read at as the database does. A task cannot come between the count and the save here: that the stations are locked meanwhile is in work-integrity.e2e-spec.ts, and so is that Work takes over the stations of the newest change, however late it hears of the others. Of a change that is both overtaken and in use, it says that the line is in use. A change made from an older commit is taken when it names the version of now. Of the line it compares the version, and the work stations with their identity, key, name, order and routes: no prompt or other setting of a station, no reaction, and not the name, role or repositories of the line. The only invalid config is a route to nowhere. Left out are the refusals for want of permission, for a denied catalog item, for a role another line has, and for a changed key. That a failed transaction leaves nothing behind is the work of the lines in memory here. The outbox and its listeners are not covered: only that the change is told, not that anyone hears it.',
   },
   owns: [
     'src/contexts/lines/application/commands/handlers/update-line.handler.ts#UpdateLineHandler.execute',
@@ -470,10 +500,12 @@ oracleProperty({
     'src/contexts/lines/application/services/apply-lines.service.ts#ApplyLines.reconcile',
     'src/contexts/lines/application/services/apply-lines.service.ts#ApplyLines.delete',
     'src/contexts/lines/domain/services/reconcile-line.ts#reconcileLine',
+    'src/contexts/lines/domain/services/reconcile-line.ts#assemble',
     'src/contexts/lines/domain/aggregates/line.aggregate.ts#Line.update',
     'src/contexts/lines/domain/aggregates/line.aggregate.ts#Line.delete',
     'src/contexts/lines/domain/aggregates/line.aggregate.ts#Line.assertVersion',
     'src/contexts/lines/domain/aggregates/line.aggregate.ts#Line.removedIn',
+    'src/contexts/lines/domain/aggregates/line.aggregate.ts#Line.guardNothingStranded',
   ],
   histories: sequences(STEPS, 4),
   label: (steps) => steps.join('; ') || 'nothing',

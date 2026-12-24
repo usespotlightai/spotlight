@@ -68,11 +68,7 @@ export class LinesInMemory
       throw new LineAlreadyExistsError(added.key.value);
     }
 
-    const role = added.role;
-
-    if (role && ofItsTeam.some((each) => each.role?.equals(role))) {
-      throw new LineRoleTakenError({ line: added.key, role, others: [] });
-    }
+    this.guardRole(added);
 
     this.#lines = [...this.#lines, storedAs(added, added.version)];
     this.told = [...this.told, ...added.pullEvents()];
@@ -85,6 +81,10 @@ export class LinesInMemory
       throw new LineVersionConflictError(saved.id.value);
     }
 
+    if (!saved.isDeleted) {
+      this.guardRole(saved);
+    }
+
     this.#lines = this.#lines.flatMap((each) =>
       each !== stored
         ? [each]
@@ -93,6 +93,22 @@ export class LinesInMemory
           : [storedAs(saved, saved.version + 1)],
     );
     this.told = [...this.told, ...saved.pullEvents()];
+  }
+
+  private guardRole(line: Line): void {
+    const role = line.role;
+
+    if (
+      role &&
+      this.#lines.some(
+        (each) =>
+          !each.equals(line) &&
+          each.teamId.equals(line.teamId) &&
+          each.role?.equals(role),
+      )
+    ) {
+      throw new LineRoleTakenError({ line: line.key, role, others: [] });
+    }
   }
 
   async find(id: LineId): Promise<Line | null> {
