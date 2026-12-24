@@ -198,6 +198,8 @@ const performed = async (runId: string, each: Action): Promise<void> => {
       await new RunLeases(
         runs,
         partial<LoggerPort>({ error: () => {} }),
+        { report: () => {} },
+        { isOutage: () => false },
       ).expireLeases(clock.now());
       return;
     case 'stop':

@@ -195,6 +195,7 @@ const provisioning = (
   liveKeys: readonly string[] = [],
   hostOffers: readonly HostOfferAtWork[] = [],
 ) => {
+  const reports = { report: vi.fn() };
   const logger = {
     debug: vi.fn(),
     info: vi.fn(),
@@ -360,11 +361,16 @@ const provisioning = (
       partial<HeldHarnessKeys>({
         of: async () => heldKeys.map((each) => SecretName.of(each)),
       }),
+      reports,
+      { isOutage: (error) => error instanceof Outage },
     ),
+    reports,
     logger,
     waits,
   };
 };
+
+class Outage extends Error {}
 
 describe('ProvisionWork', () => {
   afterEach(() => {
@@ -1819,7 +1825,7 @@ describe('ProvisionWork', () => {
     });
 
     it('still provisions the work of every workspace when an expired reservation cannot be ended', async () => {
-      const { provisioner, checks, logger, run } = provisioning(
+      const { provisioner, checks, logger, reports, run } = provisioning(
         [waiting('run_1', ['gpu'])],
         [aPool('burst', ['gpu'])],
         {},
@@ -1833,7 +1839,11 @@ describe('ProvisionWork', () => {
           })),
         },
       );
-      checks.failed.mockRejectedValueOnce(new Error('the row is refused'));
+      const refused = new Error('the row is refused');
+      checks.failed
+        .mockRejectedValueOnce(refused)
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(refused);
 
       await provisioner.due();
 
@@ -1843,6 +1853,36 @@ describe('ProvisionWork', () => {
         expect.any(String),
       );
       expect(run('run_1').reservation?.pool.value).toBe('pool_burst');
+
+      // Tried at each tick, and reported once.
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledTimes(4);
+      expect(reports.report).toHaveBeenCalledOnce();
+    });
+
+    it('stops while the database is down, which is no failure of one reservation', async () => {
+      const { provisioner, checks, logger, reports } = provisioning(
+        [waiting('run_1', ['gpu'])],
+        [aPool('burst', ['gpu'])],
+        {},
+        LATER,
+        0,
+        {
+          expired: ['stack_1', 'stack_2'].map((id) => ({
+            work: checkWork(id),
+            runner: RunnerId.of('pooled_9'),
+            until: LATER,
+          })),
+        },
+      );
+      checks.failed.mockRejectedValue(new Outage('the database is down'));
+
+      await expect(provisioner.due()).rejects.toThrow('the database is down');
+
+      expect(checks.failed).toHaveBeenCalledOnce();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(reports.report).not.toHaveBeenCalled();
     });
 
     it('says that Spotlight refused the egress of a check reservation nobody claimed in time', async () => {

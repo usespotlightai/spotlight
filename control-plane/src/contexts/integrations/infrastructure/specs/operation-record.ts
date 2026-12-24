@@ -1,4 +1,5 @@
 import type { OperationCall } from '@integrations/domain/value-objects/spec-operation.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import {
   INPUT_NAME,
   slugify,
@@ -46,7 +47,7 @@ export const toolWordsOf = (upstream: string): string =>
 export const describedAs = (text: unknown, otherwise: string): string => {
   const trimmed = typeof text === 'string' ? text.trim() : '';
 
-  return (trimmed === '' ? otherwise : trimmed).slice(0, MAX_DESCRIPTION);
+  return startOf(trimmed === '' ? otherwise : trimmed, MAX_DESCRIPTION);
 };
 
 export const firstByName = (

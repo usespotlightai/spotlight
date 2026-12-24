@@ -1,5 +1,9 @@
+import {
+  isDatabaseOutage,
+  unavailabilityReason,
+} from '@platform/persistence/drizzle/violations';
 import { StorableClient } from '@platform/persistence/storable-client';
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const NUL = String.fromCharCode(0);
@@ -38,5 +42,36 @@ describe('a client that sends only what Postgres stores', () => {
       undefined,
       undefined,
     );
+  });
+
+  // Nothing listens on port 1.
+  const unreachable = () => new StorableClient({ host: '127.0.0.1', port: 1 });
+
+  it('has a database it cannot reach known as an outage, outside a query as well', async () => {
+    const failure = await unreachable()
+      .connect()
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(failure).toMatchObject({ code: 'ECONNREFUSED' });
+    expect(isDatabaseOutage(failure)).toBe(true);
+    expect(unavailabilityReason(failure)).toBe('ECONNREFUSED');
+  });
+
+  it('has it known in a pool, which waits for the client in a callback', async () => {
+    const pool = new Pool({
+      Client: StorableClient,
+      host: '127.0.0.1',
+      port: 1,
+    });
+    const failure = await pool.connect().then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(isDatabaseOutage(failure)).toBe(true);
+    await pool.end();
   });
 });

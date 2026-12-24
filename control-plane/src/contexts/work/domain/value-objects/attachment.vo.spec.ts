@@ -21,6 +21,13 @@ describe('Attachment', () => {
     expect(file({ name: 'C:\\Users\\ada\\queue.png' }).name).toBe('queue.png');
   });
 
+  it('keeps the end of a long name, and no half of an emoji', () => {
+    expect(file({ name: `🚀${'a'.repeat(199)}` }).name).toBe('a'.repeat(199));
+    expect(file({ name: `🚀${'a'.repeat(198)}` }).name).toBe(
+      `🚀${'a'.repeat(198)}`,
+    );
+  });
+
   it('drops what a directory name cannot contain, leading dots included', () => {
     expect(file({ name: '.\u0000hidden\u001f.log' }).name).toBe('hidden.log');
   });

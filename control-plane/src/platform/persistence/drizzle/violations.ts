@@ -60,7 +60,20 @@ const CONNECTION_LOSS_MESSAGES = new Set([
   POOL_TIMEOUT_MESSAGE,
   'Connection terminated unexpectedly',
   'Connection terminated due to connection timeout',
+  // A connection lost inside a transaction: the rollback that follows fails so, and hides why it was lost.
+  'Client has encountered a connection error and is not queryable',
+  'Client was closed and is not queryable',
 ]);
+
+// A disk that is full, memory that ran out, a database that only reads. Whatever is written meets them, though a single large query can cause the first two as well, so they are no unavailable database to report as one.
+const REFUSING_SQLSTATES = new Set(['53100', '53200', '25006']);
+
+// What failed to connect, as the error itself says only that something could not be reached.
+const failedToConnect = new WeakSet();
+
+export const noteFailedConnection = (error: Error): void => {
+  failedToConnect.add(error);
+};
 
 const UNREACHABLE_CODES = new Set([
   'EAI_AGAIN',
@@ -100,7 +113,9 @@ const textOf = (value: unknown): string | null =>
 
 export const unavailabilityReason = (error: unknown): string | null => {
   const links = [...causeChain(error)];
-  const query = links.findIndex((each) => each instanceof DrizzleQueryError);
+  const database = links.findIndex(
+    (each) => each instanceof DrizzleQueryError || failedToConnect.has(each),
+  );
 
   for (const [at, each] of links.entries()) {
     const code = textOf(each.code);
@@ -115,8 +130,8 @@ export const unavailabilityReason = (error: unknown): string | null => {
     }
 
     if (
-      query !== -1 &&
-      at > query &&
+      database !== -1 &&
+      at >= database &&
       code !== null &&
       UNREACHABLE_CODES.has(code)
     ) {
@@ -126,3 +141,12 @@ export const unavailabilityReason = (error: unknown): string | null => {
 
   return null;
 };
+
+/** Whether the database, and not the work itself, is why it failed. */
+export const isDatabaseOutage = (error: unknown): boolean =>
+  unavailabilityReason(error) !== null ||
+  [...causeChain(error)].some(
+    (each) =>
+      failedToConnect.has(each) ||
+      REFUSING_SQLSTATES.has(textOf(each.code) ?? ''),
+  );

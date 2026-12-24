@@ -33,7 +33,7 @@ export class RebuildRunDigestsResponseDto {
   @ApiProperty({
     example: 0,
     description:
-      'How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them, and tries them again at the next call or start',
+      'How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them. Following `next` does not try them again: call again from the start, or leave it to Spotlight, which tries them at its next start',
   })
   readonly failed: number;
 

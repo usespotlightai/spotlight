@@ -46,8 +46,13 @@ import { ProvisionPlan } from '@runs/domain/services/provision-plan';
 import type { WaitReason } from '@runs/domain/value-objects/run-waiting';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type {
+  ErrorAbout,
+  ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
 import { OncePer } from '@shared-kernel/application/services/once-per';
 import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -65,6 +70,8 @@ const PAGE = 200;
 const MAX_PAGES = 10;
 
 const NOTED_FOR_MS = 10 * 60_000;
+
+const REPORTED_EVERY_MS = 60 * 60_000;
 
 type Provisioned = 'done' | 'try-another';
 
@@ -158,6 +165,8 @@ export class ProvisionWork {
 
   readonly #settled = new SettledQueues();
 
+  readonly #reported = new OncePer(REPORTED_EVERY_MS);
+
   constructor(
     private readonly runs: RunRepository,
     private readonly awaitingRuns: AwaitingProvisionPort,
@@ -171,6 +180,8 @@ export class ProvisionWork {
     private readonly logger: LoggerPort,
     private readonly waits: RunWaitsPort,
     private readonly harnessKeys: HeldHarnessKeys,
+    private readonly reports: ErrorReportsPort,
+    private readonly outages: OutagesPort,
   ) {}
 
   async due(): Promise<void> {
@@ -423,41 +434,64 @@ export class ProvisionWork {
       const { reservation } = run;
 
       if (reservation && run.reservationExpiredAt(now)) {
-        await this.onItsOwn({ runId: run.id.value }, async () =>
-          this.failures.failed(
-            run.id,
-            reservation.runner,
-            await this.expiry(reservation.runner, reservation.until),
-            now,
-          ),
+        await this.onItsOwn(
+          run.id.value,
+          { runId: run.id.value, workspaceId: run.workspaceId.value },
+          now,
+          async () =>
+            this.failures.failed(
+              run.id,
+              reservation.runner,
+              await this.expiry(reservation.runner, reservation.until),
+              now,
+            ),
         );
       }
     }
 
     for (const expired of await this.reviewWork.expired(now)) {
-      await this.onItsOwn({ reviewWorkId: expired.work.id.value }, async () =>
-        this.reviewWork.failed(
-          expired.work,
-          expired.runner,
-          await this.expiry(expired.runner, expired.until),
-          now,
-        ),
+      await this.onItsOwn(
+        expired.work.id.value,
+        { reviewWorkId: expired.work.id.value },
+        now,
+        async () =>
+          this.reviewWork.failed(
+            expired.work,
+            expired.runner,
+            await this.expiry(expired.runner, expired.until),
+            now,
+          ),
       );
     }
   }
 
-  // A reservation that cannot be ended must not keep the work of every workspace from its runners. It is tried again at the next tick.
+  // A reservation that cannot be ended must not keep the work of every workspace from its runners. It is tried again at the next tick. An outage would stop them all.
   private async onItsOwn(
-    ids: Readonly<Record<string, string>>,
+    key: string,
+    ids: Omit<ErrorAbout, 'source'> & { readonly reviewWorkId?: string },
+    now: Date,
     ending: () => Promise<unknown>,
   ): Promise<void> {
     try {
       await ending();
     } catch (error) {
+      if (this.outages.isOutage(error)) {
+        throw error;
+      }
+
       this.logger.error(
         { ...ids, err: error },
         'Could not end an expired reservation, and goes on with the others',
       );
+
+      if (this.#reported.due(key, now)) {
+        const { reviewWorkId: _, ...about } = ids;
+
+        this.reports.report(error, {
+          source: 'Ending expired reservations',
+          ...about,
+        });
+      }
     }
   }
 

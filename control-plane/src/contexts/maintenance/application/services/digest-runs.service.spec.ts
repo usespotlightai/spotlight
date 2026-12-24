@@ -1,3 +1,4 @@
+import { DigestingStoppedError } from '@maintenance/application/errors/digesting-stopped.error';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import {
@@ -345,9 +346,12 @@ describe('digesting run attempts', () => {
       down: ['run_1:1'],
     });
 
-    await expect(digesting.page({ after: null, limit: 10 })).rejects.toThrow(
-      'the database is down',
-    );
+    await expect(
+      digesting.page({ after: null, limit: 10 }),
+    ).rejects.toMatchObject({
+      attempt: { runId: RunId.of('run_1'), attempt: 1 },
+      cause: new Outage('the database is down'),
+    });
     await expect(digesting.usageRecorded(RunId.of('run_1'), 1)).rejects.toThrow(
       'the database is down',
     );
@@ -386,7 +390,26 @@ describe('digesting run attempts', () => {
 
     await expect(
       digesting.triedAgain({ runId: RunId.of('run_1'), attempt: 1 }),
-    ).rejects.toThrow('the database is down');
+    ).rejects.toBeInstanceOf(DigestingStoppedError);
+  });
+
+  it('leaves out the attempts that wait to be tried again', async () => {
+    const { added, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+      ],
+      down: ['run_1:1'],
+    });
+
+    expect(
+      await digesting.page({
+        after: null,
+        limit: 10,
+        except: [{ runId: RunId.of('run_1'), attempt: 1 }],
+      }),
+    ).toMatchObject({ digested: 1, failed: [] });
+    expect([...added.keys()]).toEqual(['run_2:1']);
   });
 
   it('reads an unreadable or undigestible attempt again at the current shape, and saves only a changed outcome', async () => {

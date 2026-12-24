@@ -266,6 +266,8 @@ const walked = async ({
       },
     },
     partial<HeldHarnessKeys>({ of: async () => [] }),
+    { report: () => undefined },
+    { isOutage: () => false },
   );
   const readModel = new RunReadModel(
     partial<RunFactsReaderPort>({

@@ -1,3 +1,4 @@
+import { DigestingStoppedError } from '@maintenance/application/errors/digesting-stopped.error';
 import type {
   RecordedAttemptsPage,
   RunTrailsPort,
@@ -94,6 +95,8 @@ export class DigestRuns {
     readonly after: string | null;
     readonly limit: number;
     readonly until?: Date;
+    // Attempts left out, as they wait to be tried again.
+    readonly except?: readonly RunAttempt[];
   }): Promise<DigestedPage> {
     const since = new Date(
       this.clock.now().getTime() - RUN_DIGEST_RETENTION_MS,
@@ -112,8 +115,17 @@ export class DigestRuns {
       none: 0,
     };
     const failed: RunAttempt[] = [];
+    const except = new Set(
+      (input.except ?? []).map((each) =>
+        runDigestKeyOf(each.runId, each.attempt),
+      ),
+    );
 
     for (const attempt of page.attempts) {
+      if (except.has(runDigestKeyOf(attempt.runId, attempt.attempt))) {
+        continue;
+      }
+
       const known = stored.get(runDigestKeyOf(attempt.runId, attempt.attempt));
 
       if (known && isCurrentDigest(known, this.shape)) {
@@ -140,7 +152,7 @@ export class DigestRuns {
 
   private failedAlone(error: unknown, { runId, attempt }: RunAttempt): void {
     if (this.outages.isOutage(error)) {
-      throw error;
+      throw new DigestingStoppedError({ runId, attempt }, error);
     }
 
     this.logger.error(

@@ -31,8 +31,13 @@ describe('a JSON value Postgres stores', () => {
     expect(JSON.parse(storableJson({ text }))).toEqual({ text });
   });
 
-  it('replaces a NUL behind a backslash', () => {
-    expect(JSON.parse(storableJson(`\\${NUL}`))).toBe('\\\uFFFD');
+  it.each([1, 2, 3])('replaces a NUL behind %i backslashes', (count) => {
+    const before = '\\'.repeat(count);
+
+    expect(JSON.parse(storableJson(`${before}${NUL}${NUL}`))).toBe(
+      `${before}\uFFFD\uFFFD`,
+    );
+    expect(JSON.parse(storableJson(`${before}u0000`))).toBe(`${before}u0000`);
   });
 
   it('keeps null, numbers and texts at the top', () => {

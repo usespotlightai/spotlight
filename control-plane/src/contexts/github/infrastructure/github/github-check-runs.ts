@@ -16,6 +16,7 @@ import {
   call,
   sending,
 } from '@github/infrastructure/github/github.rest';
+import { startOf } from '@shared-kernel/domain/cut';
 import { endOf } from '@shared-kernel/domain/end-of';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
@@ -155,7 +156,7 @@ const checkOf = ({
   ...check
 }: SuiteFailedCheckDto): FailedCheckDto => check;
 
-const startOf = (run: CheckRun, job: JobRead | null): CheckRunStart => {
+const checkStartOf = (run: CheckRun, job: JobRead | null): CheckRunStart => {
   if (run.conclusion === STARTUP_FAILURE) {
     return { kind: 'not-started' };
   }
@@ -416,7 +417,7 @@ export class GitHubCheckRuns implements CheckRunsPort {
       tests: log?.tests ?? [],
       failures: log?.failures ?? [],
       tested,
-      start: startOf(run, job),
+      start: checkStartOf(run, job),
       workflowRun: job?.workflowRun ?? null,
     };
   }
@@ -544,8 +545,8 @@ export class GitHubCheckRuns implements CheckRunsPort {
           status: 'completed',
           conclusion: check.conclusion,
           output: {
-            title: check.title.slice(0, MAX_TITLE),
-            summary: check.summary.slice(0, MAX_SUMMARY),
+            title: startOf(check.title, MAX_TITLE),
+            summary: startOf(check.summary, MAX_SUMMARY),
           },
         }),
       ),
