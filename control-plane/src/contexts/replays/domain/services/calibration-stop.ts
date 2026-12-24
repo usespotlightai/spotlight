@@ -112,11 +112,12 @@ export const calibrationOutcomeOf = (
   reading: EnoughReading | null,
   stoppedBecause: ReplayStopCause | null = null,
 ): CalibrationOutcome => {
-  if (reading !== null && reading.measuredAt >= endedAt) {
-    return 'read';
+  // What it judged before then may count towards a reading of the judge before, which is not the station's any more.
+  if (stoppedBecause === 'judge-changed') {
+    return 'judge-changed';
   }
 
-  return stoppedBecause === 'judge-changed'
-    ? 'judge-changed'
+  return reading !== null && reading.measuredAt >= endedAt
+    ? 'read'
     : (stop?.kind ?? 'unread');
 };
