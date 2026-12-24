@@ -1376,6 +1376,17 @@ describe('following maintenance through', () => {
         ['fixing', null],
       ]);
     });
+
+    it('has the corrections of the task grouped, as when the end is heard', async () => {
+      const ended = sweeping([MERGED]);
+      const open = sweeping([MERGED, OPEN]);
+
+      await ended.following.processDue();
+      await open.following.processDue();
+
+      expect(ended.decided).toEqual(['fix_pattern_missed']);
+      expect(open.decided).toEqual([]);
+    });
   });
 
   it('keeps sweeping fixing patterns and other filed ones when reading one completed task fails', async () => {
