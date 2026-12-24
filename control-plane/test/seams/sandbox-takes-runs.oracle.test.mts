@@ -40,6 +40,7 @@ oracleProperty({
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.statusOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.statusFrom',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.warmFits',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.warmFitsOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.rehydrate',
   ],
   histories: historiesOf(TAKING_RUNS),

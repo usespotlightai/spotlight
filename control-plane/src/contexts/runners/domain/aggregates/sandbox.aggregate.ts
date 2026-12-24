@@ -674,7 +674,7 @@ export class Sandbox extends EventRecorder {
     if (!this.warmFitsOn(host, offer, at)) {
       throw new InconsistentStateError(
         'sandbox',
-        'is not a requested warm sandbox for a placement the host offers, or builds a base for another pool',
+        'is not a requested warm sandbox for a placement the host offers, or builds a base for another pool, or the host stops',
       );
     }
 

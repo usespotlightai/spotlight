@@ -124,6 +124,12 @@ describe('a sandbox that builds a base', () => {
     expect(placed().isOn(HOST)).toBe(true);
   });
 
+  it('starts on no host that stops', () => {
+    const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+    expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+  });
+
   it('fetches the line’s repositories only once placed, and only while it builds', () => {
     expect(requested().fetchesForBaseAt(later(MINUTE))).toBe(false);
     expect(placed().fetchesForBaseAt(later(MINUTE))).toBe(true);
