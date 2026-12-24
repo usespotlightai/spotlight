@@ -333,8 +333,12 @@ const pullRequests: PullRequestPort = {
       throw github.failing;
     }
 
+    const closedAt = new Date();
+
     github.closed.push(at);
-    github.statuses.set(at.number, { state: 'closed', closedAt: new Date() });
+    github.statuses.set(at.number, { state: 'closed', closedAt });
+
+    return closedAt;
   },
   merge: async (at, head) => {
     if (github.failing) {
