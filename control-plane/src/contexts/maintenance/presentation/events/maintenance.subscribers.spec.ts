@@ -60,6 +60,7 @@ const COMMENT: ReviewCommentReceivedIntegrationEvent = {
   byBot: false,
   outside: false,
   writtenAt: '2026-11-20T10:00:00.000Z',
+  updatedAt: '2026-11-20T10:00:00.000Z',
   commitId: 'abc1234',
 };
 

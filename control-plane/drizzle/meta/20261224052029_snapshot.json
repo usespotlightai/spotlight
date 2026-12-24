@@ -1,6 +1,6 @@
 {
-  "id": "60cdaa2a-bf6b-46e5-ab53-8897da34db32",
-  "prevId": "6b6cbfda-6e38-44ec-b268-514e400ad70b",
+  "id": "f3a70fb6-0def-4121-ab2e-874391bfbbab",
+  "prevId": "a466e6ad-cb46-4883-b525-d395f2c59e7b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2212,6 +2212,18 @@
         "edited_at": {
           "name": "edited_at",
           "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_on_github_at": {
+          "name": "changed_on_github_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answers_on_github": {
+          "name": "answers_on_github",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -12031,6 +12043,12 @@
         "search_fix_based_on": {
           "name": "search_fix_based_on",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_taken_at": {
+          "name": "search_fix_taken_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },
