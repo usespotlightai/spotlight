@@ -145,8 +145,8 @@ export class ConfigRepository implements ConfigRepositoryPort {
   async closed(
     workspaceId: WorkspaceId,
     pullRequest: ConfigPullRequestAt,
-  ): Promise<void> {
-    await withRepositoryErrors(() =>
+  ): Promise<Date | null> {
+    return withRepositoryErrors(() =>
       this.pullRequests.close({ workspaceId, ...pullRequest }),
     );
   }

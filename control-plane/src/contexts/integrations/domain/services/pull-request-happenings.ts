@@ -117,7 +117,7 @@ const failedSuiteOccurrenceOf = (
     ? `check-suite-failure\n${id}\n${completedAt.toISOString()}\n${to}`
     : null;
 
-const closes = (activity: ActivityKind): boolean =>
+export const closes = (activity: ActivityKind): boolean =>
   activity === 'merged' || activity === 'closed-unmerged';
 
 const occurrenceOf = (

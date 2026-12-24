@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import type { INestApplication } from '@nestjs/common';
+import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SystemClock } from '@platform/time/system-clock';
@@ -9,6 +10,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -464,8 +466,16 @@ describe('maintenance from hand-off bounces', () => {
       'The branch does not merge into main any more.',
     ];
 
-    for (const [index, note] of notes.entries()) {
-      const task = await addedTask(tasks, agents.team);
+    const passedBackOn: { task: Task; note: string | null }[] = [];
+
+    for (const note of notes) {
+      passedBackOn.push({ task: await addedTask(tasks, agents.team), note });
+    }
+
+    // Insights projects a task's runs again once it hears the task was opened, and drops the ones written below, which have no run record.
+    await app.get(EventDelivery).drain();
+
+    for (const [index, { task, note }] of passedBackOn.entries()) {
       const at = now - (5 - index) * DAY_MS;
       await ranAt({
         on: agents,

@@ -80,7 +80,8 @@ export interface PullRequestPort {
   // GitHub answers null while it still computes whether the pull request merges.
   mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto>;
 
-  close(at: PullRequestAt): Promise<void>;
+  // The time GitHub says it closed.
+  close(at: PullRequestAt): Promise<Date | null>;
 
   // Squash-merges it at that head commit, as Spotlight's own change: GitHub refuses one whose head moved, or that its branch rules or reviews hold back.
   merge(at: PullRequestAt, head: string): Promise<void>;

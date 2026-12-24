@@ -14,6 +14,7 @@ import type {
   WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
 import {
+  closes,
   type PullRequestActivityFacts,
   type PullRequestHappening,
   PullRequestHappenings,
@@ -206,9 +207,6 @@ const reviewRequested = (
       : {}),
   };
 };
-
-const closes = (activity: ReportedActivity): boolean =>
-  activity === 'merged' || activity === 'closed-unmerged';
 
 const correlationOf = (
   happening: ReportedHappening,
