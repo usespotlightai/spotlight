@@ -97,7 +97,7 @@ const fixedBy = (fix: Fix): Pattern => {
         mergedAt: day(MERGED_ON),
         basedOn: 'config_found',
         fingerprint,
-        liveSince: day(MERGED_ON),
+        takenAt: day(MERGED_ON),
       })
     : waiting
         .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, day(1))
@@ -116,7 +116,7 @@ const stepped =
     }
 
     if (isTaken(step)) {
-      return pattern.configChangeLive(CHANGE, day(TAKEN[step]));
+      return pattern.configChangeTaken(CHANGE, day(TAKEN[step]));
     }
 
     if (step === 'settled') {
@@ -154,7 +154,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.measured',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.measuresAfterFix',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.isAfterFix',
-    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.configChangeLive',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.configChangeTaken',
   ],
   histories: FIX_NAMES.flatMap((fix): readonly History[] =>
     sequences<Step>(STEPS, fix === 'a config change' ? 4 : 3).map((steps) => ({

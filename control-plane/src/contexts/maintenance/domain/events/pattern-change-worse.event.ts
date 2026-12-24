@@ -22,5 +22,7 @@ export class PatternChangeWorse implements DomainEvent {
       | 'station-outcome' = 'pattern',
     // An early verdict's whole days after the merge; absent or null, the whole window.
     readonly afterDays?: number | null,
+    // The station took the change on a later day than it merged, so after counts since then.
+    readonly sinceTake?: boolean,
   ) {}
 }

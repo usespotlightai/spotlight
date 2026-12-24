@@ -18,6 +18,7 @@ import { noLinking } from '@maintenance/application/services/pattern-linking.fak
 import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
+  SEARCH_CLAIM_MS,
   ON_STATION_SUCCESS,
   Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -1272,7 +1273,7 @@ describe('filing station patterns to searches by itself', () => {
         mergedAt: NOW,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       })
       .changeJudged({
         kind: 'worse',
@@ -1835,6 +1836,25 @@ describe('the station of a search while a pattern’s corrections move (R8-22)',
       expect(stored.get(ended.id.value)?.searchedStation).toEqual(BUILD.id);
     },
   );
+
+  it('is not kept from an ask that was cut off, once the station refuses the next one', async () => {
+    const cutOff = toReview(
+      searched(atBuild()).searchEnded('No change was better', NOW),
+    ).claimedForSearch(NOW);
+    const { service, stored, clock } = searchFiling({
+      patterns: [cutOff],
+      refusal: 'Not now',
+    });
+
+    clock.at = new Date(NOW.getTime() + SEARCH_CLAIM_MS);
+
+    await expect(service.file(cutOff.id, UserId.of('user_1'))).rejects.toThrow(
+      'Not now',
+    );
+
+    expect(cutOff.keptSearchStation).toEqual(REVIEW.id);
+    expect(stored.get(cutOff.id.value)?.keptSearchStation).toBeNull();
+  });
 
   it('leaves out a linked pattern whose corrections moved to another station meanwhile, and asks its own search there at the next filling', async () => {
     const lead = aToolCallPattern({
