@@ -532,7 +532,10 @@ describe('following maintenance through', () => {
         mergedAt: Date;
       }[] = [],
     ) => {
-      const filed = aFiledPattern('pattern_config', FIXED_AT);
+      const filed = aFiledPattern(
+        'pattern_config',
+        new Date(FIXED_AT.getTime() - 10 * 24 * 60 * 60 * 1000),
+      );
       const saved: Pattern[] = [];
       const asked: string[][] = [];
       const givingUp: boolean[] = [];
@@ -610,6 +613,22 @@ describe('following maintenance through', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         pullRequest: PULL_REQUEST,
         merged: false,
+        closedAt: null,
+        recordedAt: FIXED_AT,
+      });
+
+      expect(saved.map((each) => each.configFix?.mergedAt)).toEqual([mergedAt]);
+    });
+
+    it('counts a fix from when GitHub closed its pull request, not from when Spotlight recorded that', async () => {
+      const mergedAt = new Date(FIXED_AT.getTime() - 60 * 60 * 1000);
+      const { following, saved } = merging([SKILL_FILE]);
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: true,
+        closedAt: mergedAt,
         recordedAt: FIXED_AT,
       });
 
@@ -623,6 +642,7 @@ describe('following maintenance through', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         pullRequest: PULL_REQUEST,
         merged: true,
+        closedAt: null,
         recordedAt: FIXED_AT,
       });
 
@@ -647,6 +667,7 @@ describe('following maintenance through', () => {
           workspaceId: WorkspaceId.of('ws_1'),
           pullRequest: PULL_REQUEST,
           merged: true,
+          closedAt: null,
           recordedAt,
         });
 
@@ -669,6 +690,7 @@ describe('following maintenance through', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         pullRequest: PULL_REQUEST,
         merged: true,
+        closedAt: null,
         recordedAt: FIXED_AT,
       });
 
@@ -2653,6 +2675,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
       workspaceId: WorkspaceId.of('ws_1'),
       pullRequest: 'https://github.com/acme/api/pull/170',
       merged: true,
+      closedAt: null,
       recordedAt: FIXED_AT,
     });
 

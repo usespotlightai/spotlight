@@ -515,6 +515,7 @@ describe('maintenance from checks that fail after hand-over', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     const fixing = await linePattern();

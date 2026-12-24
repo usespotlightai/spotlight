@@ -625,6 +625,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     expect((await linePattern()).state).toBe('fixing');

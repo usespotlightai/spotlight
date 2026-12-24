@@ -81,6 +81,8 @@ export class FollowThrough implements PendingJobsPort {
     workspaceId: WorkspaceId;
     pullRequest: string;
     merged: boolean;
+    // When GitHub closed it, as the sweep reads it from the task; null when GitHub did not say.
+    closedAt: Date | null;
     // When the outbox recorded that the pull request closed.
     recordedAt: Date;
   }): Promise<void> {
@@ -103,7 +105,7 @@ export class FollowThrough implements PendingJobsPort {
         url: input.pullRequest,
         merged: input.merged,
         closed: true,
-        mergedAt: input.merged ? input.recordedAt : null,
+        mergedAt: input.merged ? (input.closedAt ?? input.recordedAt) : null,
       },
     ];
 

@@ -213,7 +213,7 @@ oracleProperty({
     authority:
       "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
     limits:
-      'One task and at most two pull requests, none opened again: a pattern dismissed when its last pull request closed stays dismissed if that one is opened again and merged. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files.',
+      'One task and at most two pull requests, none opened again: a pattern dismissed when its last pull request closed stays dismissed if that one is opened again and merged. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files. GitHub always says when a pull request closed, and the task keeps that same time: a close without one counts from when Spotlight recorded it, and no history has the two times apart.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.closed',
@@ -396,7 +396,8 @@ oracleProperty({
           workspaceId: WORKSPACE,
           pullRequest: URLS[HEARD[step]],
           merged: ends[HEARD[step]] === 'merged',
-          recordedAt: ENDED_AT[HEARD[step]],
+          closedAt: ENDED_AT[HEARD[step]],
+          recordedAt: now,
         });
       } else if (step === 'a is reverted') {
         await following.reverted({
