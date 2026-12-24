@@ -5,10 +5,21 @@ import {
 } from '@tanstack/react-query';
 
 import type { SharedQuery } from '@/hooks/api/sharedQuery';
-import { type PagedList, usePagedList } from '@/hooks/api/usePagedList';
-import { listTeamRuns, readTeamRun, type TeamRunResponseDto } from '@/lib/api';
+import type { PagedList } from '@/hooks/api/usePagedList';
+import { useSyncedList } from '@/hooks/api/useSyncedList';
+import {
+  listTeamRuns,
+  readRunChanges,
+  readTeamRun,
+  type TeamRunResponseDto,
+} from '@/lib/api';
 import { liveStaleTime, useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
+import {
+  inTextOrder,
+  type SyncedList,
+  syncedListKeys,
+} from '@/lib/synced-list';
 
 export const teamRunKeys = {
   all: ['runs'] as const,
@@ -41,25 +52,39 @@ export const searchedTeamRunsQuery = (
 
 const POLL_MS = 10_000;
 
+const runList = (teamId: string): SyncedList<TeamRunResponseDto> => ({
+  recordsKey: syncedListKeys.one('runs', teamId),
+  idOf: (run) => run.id,
+  inOrder: (a, b) =>
+    inTextOrder(b.startedAt, a.startedAt) || inTextOrder(b.id, a.id),
+  readChanges: async (since, { signal }) => {
+    const { data } = await readRunChanges({
+      path: { teamId },
+      query: { since },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+  readPage: async (before, { signal }) => {
+    const { data } = await listTeamRuns({
+      path: { teamId },
+      query: { before },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+});
+
 export function useTeamRuns(
   teamId: string | undefined,
 ): PagedList<TeamRunResponseDto> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return usePagedList({
+  return useSyncedList({
     queryKey: teamRunKeys.forTeam(teamId),
     enabled: Boolean(teamId),
-    pollMs: livePollMs,
-    staleTime: liveStaleTime,
-    keyOf: (run) => run.id,
-    fetchPage: async (before?: string) => {
-      const { data } = await listTeamRuns({
-        path: { teamId: required(teamId) },
-        query: { before },
-        throwOnError: true,
-      });
-      return data;
-    },
+    pollMs: POLL_MS,
+    list: runList(teamId ?? ''),
   });
 }
 

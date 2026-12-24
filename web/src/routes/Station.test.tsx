@@ -1401,6 +1401,15 @@ describe('Station', () => {
           spent: { amount: 4.53, currency: 'USD' },
           ceiling: { amount: 6, currency: 'USD' },
           pausedAt: null,
+          waiting: {
+            work: 'judging',
+            reason: 'no-pool-matches',
+            since: '2026-12-03T00:20:00.000Z',
+            quiet: null,
+            image: null,
+            until: null,
+            harness: null,
+          },
         },
       });
 
@@ -1415,6 +1424,9 @@ describe('Station', () => {
       ).toBeInTheDocument();
       expect(open.getByText('Calibrating the station')).toBeInTheDocument();
       expect(open.getByText(/\$4\.53 of \$6\.00 spent$/)).toBeInTheDocument();
+      expect(
+        open.getByText(/No pool or host can take this judging run\./),
+      ).toBeInTheDocument();
     });
 
     it('shows what a running search and check plan to replay, and whether the live config shows the pattern (R7-5)', () => {
@@ -1482,6 +1494,7 @@ describe('Station', () => {
           spent: { amount: 4.53, currency: 'USD' },
           ceiling: { amount: 6, currency: 'USD' },
           pausedAt: null,
+          waiting: null,
         },
       });
 

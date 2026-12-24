@@ -13501,6 +13501,53 @@
         ]
       }
     },
+    "/workspaces/{slug}/inbox/changes": {
+      "get": {
+        "operationId": "readInboxChanges",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxChangesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "The open inbox entries that changed since a position, or every open entry",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
     "/workspaces/{slug}/inbox/{itemId}": {
       "get": {
         "operationId": "readInboxItem",
@@ -13640,7 +13687,7 @@
             "description": "No such conversation for this caller"
           },
           "409": {
-            "description": "Another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
+            "description": "Somebody wrote after the note that the sender saw last, another person is the assignee of the task and the caller is a member of the team who follows it, or only a conversation waiting on a tool call can be approved or rejected, only the ask it waits on now can be decided, and only an approved tool call can be changed, naming exactly the inputs it was called with"
           }
         },
         "summary": "Answer what a conversation is waiting on, and let it carry on. On a task with no assignee, the first member of the team who answers becomes its assignee",
@@ -14411,6 +14458,53 @@
         ]
       }
     },
+    "/teams/{teamId}/board-changes": {
+      "get": {
+        "operationId": "readBoardChanges",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "The `position` of the last answer. Without it, or when the changes since then are not known, the answer is the whole board",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardChangesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          }
+        },
+        "summary": "The tasks on the team’s board that changed since a position, or every task on the board",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}": {
       "get": {
         "operationId": "readTask",
@@ -14475,6 +14569,15 @@
             "schema": {
               "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
               "type": "string"
+            }
+          },
+          {
+            "name": "onlyWithoutAgent",
+            "required": false,
+            "in": "query",
+            "description": "True to refuse the request with 422 when it would stop an agent or start one. Use it for a request that waited for a connection",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -14561,6 +14664,53 @@
           }
         },
         "summary": "The runs of the team, across its stations, newest first",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/teams/{teamId}/run-changes": {
+      "get": {
+        "operationId": "readRunChanges",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunChangesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          }
+        },
+        "summary": "The runs of the team that changed since a position, or the first page of its runs",
         "tags": [
           "tasks"
         ]
@@ -14750,7 +14900,7 @@
             "description": "No such run for this caller"
           },
           "409": {
-            "description": "The task has moved on from that station, or the message answers a question that another person is the assignee of"
+            "description": "The task has moved on from that station, somebody wrote after the note that the sender saw last, a late message would stop the run, or the message answers a question that another person is the assignee of"
           }
         },
         "summary": "Send a message to the agent of a run",
@@ -15427,6 +15577,9 @@
           "404": {
             "description": "No such station for this caller"
           },
+          "409": {
+            "description": "A task with this id was added already"
+          },
           "422": {
             "description": "Invalid title or description"
           }
@@ -15561,6 +15714,9 @@
           },
           "404": {
             "description": "No such task for this caller"
+          },
+          "409": {
+            "description": "The task has another assignee than the expected one"
           }
         },
         "summary": "Assign a task to a team member, or clear its assignee",
@@ -15627,7 +15783,7 @@
             "description": "No such task for this caller, or a blocking task on a team the caller does not see"
           },
           "409": {
-            "description": "The task has left Backlog, or a blocking task already waits for it"
+            "description": "The task has left Backlog, a blocking task already waits for it, or the blocking tasks are not the expected ones"
           },
           "422": {
             "description": "The task would wait for itself"
@@ -15732,7 +15888,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendMessageRequestDto"
+                "$ref": "#/components/schemas/SendTaskMessageRequestDto"
               }
             }
           }
@@ -15758,7 +15914,7 @@
             "description": "No such task for this caller"
           },
           "409": {
-            "description": "The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
+            "description": "Somebody wrote after the note that the sender saw last, the task is at another station than the sender saw, the message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
           }
         },
         "summary": "Send a message to a task at the station it stands at",
@@ -15993,6 +16149,53 @@
           }
         },
         "summary": "Start planning with the team’s agent",
+        "tags": [
+          "chats"
+        ]
+      }
+    },
+    "/teams/{teamId}/chats/changes": {
+      "get": {
+        "operationId": "readChatChanges",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "The `position` of the last answer. Without it, or when the changes since then are not known, the answer starts the list again",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatChangesResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          }
+        },
+        "summary": "The caller’s chats that changed since a position, or the first page of them",
         "tags": [
           "chats"
         ]
@@ -38468,6 +38671,89 @@
           "stoppableByYou"
         ]
       },
+      "OpenInboxEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "What the entry is about. The inbox holds at most one open entry about each subject",
+            "example": "task:0d9c1f0e-52a1-4a57-8c1e-6f0b8b1c2d3e"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The open entries are in this order, latest first"
+          },
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboxItemResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/InboxNoticeResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/InboxRunResponseDto"
+              },
+              {
+                "$ref": "#/components/schemas/InboxChatResponseDto"
+              }
+            ],
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "task": "#/components/schemas/InboxItemResponseDto",
+                "notice": "#/components/schemas/InboxNoticeResponseDto",
+                "run": "#/components/schemas/InboxRunResponseDto",
+                "chat": "#/components/schemas/InboxChatResponseDto"
+              }
+            }
+          }
+        },
+        "required": [
+          "subject",
+          "at",
+          "entry"
+        ]
+      },
+      "InboxChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "whole": {
+            "type": "boolean",
+            "description": "True when the list starts again. The caller then drops every item it holds"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenInboxEntryResponseDto"
+            }
+          },
+          "removed": {
+            "description": "The changed items that are not on the list",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "When `whole` is true: pass as `before` to the list to read its next page; null on the last"
+          },
+          "position": {
+            "type": "string",
+            "description": "The value to give as `since` in the next request"
+          }
+        },
+        "required": [
+          "whole",
+          "items",
+          "removed",
+          "next",
+          "position"
+        ]
+      },
       "FoldedVisitResponseDto": {
         "type": "object",
         "properties": {
@@ -38818,6 +39104,16 @@
       "AnswerInboxItemRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
+          "after": {
+            "type": "number",
+            "minimum": -1,
+            "description": "The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it."
+          },
           "body": {
             "type": "string",
             "example": "Drain the queue before retrying, and cap it at 500.",
@@ -39566,6 +39862,55 @@
           "next"
         ]
       },
+      "BoardTaskResponseDto": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "string",
+            "example": "i5",
+            "description": "Where the task stands on the board, in text order"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskResponseDto"
+          }
+        },
+        "required": [
+          "rank",
+          "task"
+        ]
+      },
+      "BoardChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "whole": {
+            "type": "boolean",
+            "description": "True when `tasks` is every task on the board. The caller then drops every task it holds"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTaskResponseDto"
+            }
+          },
+          "removed": {
+            "description": "The changed tasks that are not on the board",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "position": {
+            "type": "string",
+            "description": "The value to give as `since` in the next request"
+          }
+        },
+        "required": [
+          "whole",
+          "tasks",
+          "removed",
+          "position"
+        ]
+      },
       "RunRanOnResponseDto": {
         "type": "object",
         "properties": {
@@ -39841,6 +40186,44 @@
         "required": [
           "items",
           "next"
+        ]
+      },
+      "RunChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "whole": {
+            "type": "boolean",
+            "description": "True when the list starts again. The caller then drops every item it holds"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamRunResponseDto"
+            }
+          },
+          "removed": {
+            "description": "The changed items that are not on the list",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "When `whole` is true: pass as `before` to the list to read its next page; null on the last"
+          },
+          "position": {
+            "type": "string",
+            "description": "The value to give as `since` in the next request"
+          }
+        },
+        "required": [
+          "whole",
+          "items",
+          "removed",
+          "next",
+          "position"
         ]
       },
       "RunConfigChangeResponseDto": {
@@ -40233,6 +40616,16 @@
       "SendMessageRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
+          "after": {
+            "type": "number",
+            "minimum": -1,
+            "description": "The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it."
+          },
           "body": {
             "type": "string",
             "example": "Cap the retries at 500 while you are in there.",
@@ -40899,6 +41292,12 @@
       "AddTaskRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
+            "format": "uuid",
+            "description": "The id of the new task. With it, the same request sent again adds no second task: Spotlight answers 409. Left out, Spotlight makes one."
+          },
           "title": {
             "type": "string",
             "example": "Fix the queue",
@@ -40930,6 +41329,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "onlyWithoutAgent": {
+            "type": "boolean",
+            "description": "True to refuse the request with 422 when it would start or stop an agent. Use it for a request that waited for a connection"
           }
         },
         "required": [
@@ -40960,6 +41363,10 @@
             "example": "The pull request conflicts with main. Rebase it and run the tests.",
             "nullable": true,
             "description": "Why the person moves the task. It goes on the task, so the next run reads it."
+          },
+          "onlyWithoutAgent": {
+            "type": "boolean",
+            "description": "True to refuse the request with 422 when it would start or stop an agent. Use it for a request that waited for a connection"
           }
         },
         "required": [
@@ -40975,6 +41382,11 @@
             "example": "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13",
             "nullable": true,
             "description": "The team member to assign it to, or null to leave it unclaimed"
+          },
+          "expectedAssigneeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The assignee the change was based on, or null for none. When someone else changed it since, Spotlight answers 409. Left out for no check."
           }
         },
         "required": [
@@ -40989,6 +41401,13 @@
               "a17c4e02-9b3d-4f61-8e5a-0c2d7b9f4a13"
             ],
             "description": "The tasks this task waits for, all of them. An empty list clears them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedBlockedBy": {
+            "description": "The tasks it waited for when the change was made. When someone else changed them since, Spotlight answers 409. Left out for no check.",
             "type": "array",
             "items": {
               "type": "string"
@@ -41048,6 +41467,54 @@
         },
         "required": [
           "next"
+        ]
+      },
+      "SendTaskMessageRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
+          "after": {
+            "type": "number",
+            "minimum": -1,
+            "description": "The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it."
+          },
+          "body": {
+            "type": "string",
+            "example": "Cap the retries at 500 while you are in there.",
+            "description": "Goes to the agent when its current turn ends. May be empty where files are attached."
+          },
+          "attachments": {
+            "description": "Uploads to attach, by the id each was granted",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coAuthors": {
+            "description": "The other people who wrote the shared draft with the sender, by user id",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "draftGeneration": {
+            "type": "number",
+            "nullable": true,
+            "example": 0,
+            "description": "The generation of the shared draft this sends. A second send of the same generation is refused, so the draft goes only once"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "0e2785ec-520b-4b30-8678-56cbd4061a3b",
+            "description": "The id of the station where the sender saw the task. The message is refused when the task is at another station."
+          }
+        },
+        "required": [
+          "body"
         ]
       },
       "ChatTargetStationResponseDto": {
@@ -41539,9 +42006,52 @@
           "messages"
         ]
       },
+      "ChatChangesResponseDto": {
+        "type": "object",
+        "properties": {
+          "whole": {
+            "type": "boolean",
+            "description": "True when the list starts again. The caller then drops every item it holds"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatSummaryResponseDto"
+            }
+          },
+          "removed": {
+            "description": "The changed items that are not on the list",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "When `whole` is true: pass as `before` to the list to read its next page; null on the last"
+          },
+          "position": {
+            "type": "string",
+            "description": "The value to give as `since` in the next request"
+          }
+        },
+        "required": [
+          "whole",
+          "items",
+          "removed",
+          "next",
+          "position"
+        ]
+      },
       "SendChatMessageRequestDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An id that the sender makes for this message. A message with an id that was already taken is not added again."
+          },
           "body": {
             "type": "string",
             "example": "Split it into two tasks.",
@@ -57108,6 +57618,96 @@
           "ladder"
         ]
       },
+      "CalibrationQuietHostsResponseDto": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "example": [
+              "dev-host"
+            ],
+            "description": "The hosts that could take the run, none of which reports in; empty when none is left",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "nullable": true,
+            "description": "When Spotlight last heard from one of them; null when none is left to hear from"
+          }
+        },
+        "required": [
+          "hosts",
+          "since"
+        ]
+      },
+      "CalibrationWaitingResponseDto": {
+        "type": "object",
+        "properties": {
+          "work": {
+            "type": "string",
+            "enum": [
+              "judging",
+              "replay"
+            ],
+            "description": "What the runs that wait do: judge a run (judging), or replay a task (replay)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "hosts-offline",
+              "image-unavailable",
+              "no-default-image",
+              "platform-pool-not-allowed",
+              "no-pool-keeps-its-working-copies",
+              "no-pool-matches",
+              "usage-limit",
+              "rejected-credential"
+            ],
+            "example": "no-pool-matches",
+            "description": "Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said"
+          },
+          "since": {
+            "type": "string",
+            "description": "Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held"
+          },
+          "quiet": {
+            "nullable": true,
+            "description": "The offline hosts they wait for; set for hosts-offline",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationQuietHostsResponseDto"
+              }
+            ]
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "The image that no online host can start; set for image-unavailable"
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "description": "When they may start again; set for usage-limit and rejected-credential"
+          },
+          "harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "The held harness; set for usage-limit and rejected-credential"
+          }
+        },
+        "required": [
+          "work",
+          "reason",
+          "since",
+          "quiet",
+          "image",
+          "until",
+          "harness"
+        ]
+      },
       "RunningCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -57137,6 +57737,16 @@
             "type": "string",
             "nullable": true,
             "description": "Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays"
+          },
+          "waiting": {
+            "nullable": true,
+            "description": "What keeps its queued runs from starting; null while its work goes on or waits its turn, and while it is paused at its ceiling. Judging is left out while the team has no judge that can judge. Judging still open after the calibration finished is not said here",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationWaitingResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -57144,7 +57754,8 @@
           "startedAt",
           "spent",
           "ceiling",
-          "pausedAt"
+          "pausedAt",
+          "waiting"
         ]
       },
       "CalibrationRatesResponseDto": {

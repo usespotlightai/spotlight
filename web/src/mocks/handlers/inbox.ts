@@ -12,7 +12,7 @@ import type {
 import { nonEmpty } from '@/lib/non-empty';
 import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
-import { pageOf } from '@/mocks/paging';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
 import {
   type InboxConversation,
@@ -236,6 +236,23 @@ const conversationHandlers = [
         : { items: shown, next: null },
     );
   }),
+
+  api.get('/workspaces/:slug/inbox/changes', ({ params }) =>
+    isOurs(params)
+      ? json(
+          wholeList({
+            items: listed(inboxStore().entries, false).map(
+              (entry, place, { length }) => ({
+                subject: `${entry.kind}:${entry.id}`,
+                at: new Date(length - place).toISOString(),
+                entry,
+              }),
+            ),
+            next: null,
+          }),
+        )
+      : notFound(),
+  ),
 
   api.get('/workspaces/:slug/inbox/:itemId', ({ params }) => {
     const group = groupOfItem(inboxStore().entries, param(params, 'itemId'));

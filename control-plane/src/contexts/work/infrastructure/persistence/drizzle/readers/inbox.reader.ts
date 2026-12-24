@@ -27,15 +27,18 @@ import type { PageRequest } from '@work/application/dto/page.dto';
 import { RunReadingMapper } from '@work/application/mappers/run-reading.mapper';
 import { RunWaitingMapper } from '@work/application/mappers/run-waiting.mapper';
 import type { AttachmentSummary } from '@work/application/ports/attachment-reader.port';
-import type {
-  InboxChatSummary,
-  InboxEntrySummary,
-  InboxItemView,
-  InboxNote,
-  InboxNoticeSummary,
-  InboxReaderPort,
-  InboxRunSummary,
-  InboxScope,
+import {
+  INBOX_SUBJECT,
+  type InboxChatSummary,
+  type InboxEntrySummary,
+  type InboxItemView,
+  type InboxNote,
+  type InboxNoticeSummary,
+  type InboxReaderPort,
+  type InboxRunSummary,
+  type InboxScope,
+  type InboxSubjects,
+  type OpenInboxEntry,
 } from '@work/application/ports/inbox-reader.port';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
 import {
@@ -183,6 +186,25 @@ interface Gathered {
   readonly keyed: readonly Keyed[];
   readonly floor: string | null;
 }
+
+const subjectOf = (entry: InboxEntrySummary): string => {
+  if (entry.kind === 'chat' || entry.kind === 'notice') {
+    return INBOX_SUBJECT[entry.kind](entry.id);
+  }
+
+  return INBOX_SUBJECT.task(entry.taskId);
+};
+
+const among = (
+  column: AnyPgColumn,
+  ids: readonly string[] | undefined,
+): SQL | undefined => {
+  if (ids === undefined) {
+    return undefined;
+  }
+
+  return ids.length === 0 ? sql`false` : inArray(column, [...ids]);
+};
 
 const entryKey = (entry: InboxEntrySummary): string =>
   `${entry.kind}:${entry.id}`;
@@ -877,20 +899,32 @@ export class DrizzleInboxReader implements InboxReaderPort {
   ) {}
 
   async open(scope: InboxScope): Promise<InboxEntrySummary[]> {
+    return (await this.openAbout(scope, null)).map((each) => each.entry);
+  }
+
+  async openAbout(
+    scope: InboxScope,
+    subjects: InboxSubjects | null,
+  ): Promise<OpenInboxEntry[]> {
     const { workspaceId, viewer: userId } = scope;
+    const listed =
+      and(listable, among(task.id, subjects?.taskIds)) ?? sql`false`;
 
     const [tasks, notices, chats] = await Promise.all([
-      this.tasksIn(scope, { tasks: listable, requests: listable }),
+      this.tasksIn(scope, { tasks: listed, requests: listed }),
       noticesWhere(
         this.db,
         workspaceId,
         userId,
-        isNull(notice.resolvedAt),
+        and(isNull(notice.resolvedAt), among(notice.id, subjects?.noticeIds)),
         null,
       ),
-      chatsWhere(this.db, scope, chatUnresolvedWhere, null).then(
-        async (rows) => ({ rows, items: await this.chatItems(rows) }),
-      ),
+      chatsWhere(
+        this.db,
+        scope,
+        and(chatUnresolvedWhere, among(chat.id, subjects?.chatIds)),
+        null,
+      ).then(async (rows) => ({ rows, items: await this.chatItems(rows) })),
     ]);
     const chatEntries = chats.items;
     const items: Ranked[] = [
@@ -922,8 +956,15 @@ export class DrizzleInboxReader implements InboxReaderPort {
     ];
 
     return items
-      .sort((one, other) => rankingTime(other) - rankingTime(one))
-      .map((each) => each.entry);
+      .map((ranked) => ({
+        subject: subjectOf(ranked.entry),
+        at: new Date(rankingTime(ranked)),
+        entry: ranked.entry,
+      }))
+      .sort(
+        (one, other) =>
+          +other.at - +one.at || (one.subject < other.subject ? -1 : 1),
+      );
   }
 
   async resolved(

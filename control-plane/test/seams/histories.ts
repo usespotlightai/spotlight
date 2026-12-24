@@ -43,7 +43,7 @@ export const sequences = <T>(
         ),
       ];
 
-type Observe = (checkpoint: string, value: unknown) => void;
+export type Observe = (checkpoint: string, value: unknown) => void;
 
 // A failure is something the driver saw, not one of the oracle: the check compares it with none.
 export const noting =
