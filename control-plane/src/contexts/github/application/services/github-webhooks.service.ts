@@ -27,6 +27,7 @@ import {
   failedOnInfrastructure,
 } from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
+import { heardOnlyFromMembers } from '@github/domain/services/pull-request-activity-policy';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -84,6 +85,10 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     const read = await Promise.all(
       activities.map(async (activity) => {
+        if (await this.isFromAStranger(delivery, activity)) {
+          return null;
+        }
+
         const checked = await this.withFailedChecks(delivery, activity);
 
         return checked && this.withAuthorBelonging(delivery, checked);
@@ -91,6 +96,46 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     );
 
     return read.filter((each) => each !== null);
+  }
+
+  private async isFromAStranger(
+    delivery: GitHubDelivery,
+    activity: PullRequestActivity,
+  ): Promise<boolean> {
+    const { speaker, details, pullRequest, sentByBot } = activity;
+
+    if (
+      !speaker?.outside ||
+      sentByBot ||
+      !heardOnlyFromMembers(
+        activity.activity,
+        speaker.login,
+        details?.author ?? null,
+      )
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (
+      workspaceId &&
+      !(await this.outside(workspaceId, {
+        pullRequest,
+        login: speaker.login,
+        byBot: false,
+        outside: true,
+      }))
+    ) {
+      return false;
+    }
+
+    this.logger.info(
+      { workspaceId: workspaceId?.value, pullRequest, login: speaker.login },
+      'Passed over a comment of somebody outside the repository',
+    );
+
+    return true;
   }
 
   private async withAuthorBelonging(

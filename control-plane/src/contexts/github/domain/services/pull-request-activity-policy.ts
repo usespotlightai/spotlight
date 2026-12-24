@@ -28,3 +28,17 @@ export const labelledWithOpening = (
   openedAt !== null &&
   labelledAt !== null &&
   labelledAt.getTime() - openedAt.getTime() <= LABELLED_WITH_OPENING_MS;
+
+const SPOKEN: readonly PullRequestActivityKind[] = [
+  'commented',
+  'changes-requested',
+];
+
+// Anyone can comment on a public repository, and the words reach an agent. Who opened the pull request may speak on it.
+export const heardOnlyFromMembers = (
+  activity: PullRequestActivityKind,
+  speaker: string | null,
+  author: string | null,
+): boolean =>
+  SPOKEN.includes(activity) &&
+  (speaker === null || speaker.toLowerCase() !== author?.toLowerCase());

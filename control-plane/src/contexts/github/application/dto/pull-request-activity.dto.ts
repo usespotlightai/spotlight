@@ -18,6 +18,13 @@ export interface PullRequestReviewComment {
   readonly id: string | null;
 }
 
+/** Who wrote a comment or a review. */
+export interface PullRequestSpeaker {
+  readonly login: string | null;
+  // GitHub's author_association on a public repository. Whoever can comment on a private one has access to it.
+  readonly outside: boolean;
+}
+
 export interface PullRequestDetails {
   readonly title: string;
   readonly body: string | null;
@@ -62,6 +69,7 @@ export interface PullRequestActivity {
   readonly labelledWithOpening: boolean;
   readonly details: PullRequestDetails | null;
   readonly reviewComment: PullRequestReviewComment | null;
+  readonly speaker: PullRequestSpeaker | null;
   readonly ignoredAsBot: boolean;
   readonly sentByBot: boolean;
   readonly checkSuite: CheckSuite | null;

@@ -1,3 +1,4 @@
+import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type {
   CheckRunsPort,
@@ -59,6 +60,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     labelledWithOpening: false,
     details: null,
     reviewComment: null,
+    speaker: null,
     ignoredAsBot: false,
     sentByBot: false,
     checkSuite: null,
@@ -593,6 +595,70 @@ describe('GitHubWebhooks', () => {
       await service.activityIn(DELIVERY);
 
       expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hearing who comments on a public repository', () => {
+    const said = (over: Partial<PullRequestActivity> = {}): ParsedDelivery => ({
+      installation: '158876513',
+      events: [
+        {
+          kind: 'pull-request-activity',
+          activity: {
+            ...MERGED.activity,
+            activity: 'commented',
+            details: {
+              title: 'Add a filter',
+              body: null,
+              author: 'spotlight[bot]',
+              authorAssociation: 'COLLABORATOR',
+              draft: false,
+              merged: false,
+            },
+            speaker: { login: 'stranger', outside: true },
+            ...over,
+          },
+        },
+      ],
+    });
+
+    it.each(['commented', 'changes-requested'] as const)(
+      'passes over what a stranger said (%s)',
+      async (activity) => {
+        const { service, logger } = hooks(said({ activity }), {
+          roleOf: async () => 'read',
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(logger.info).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('hears a member whose membership the webhook does not show', async () => {
+      const { service, collaborators } = hooks(said(), {
+        roleOf: async () => 'write',
+      });
+
+      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(collaborators.roleOf).toHaveBeenCalledWith(
+        WORKSPACE,
+        expect.objectContaining({ value: 'acme/api' }),
+        'stranger',
+      );
+    });
+
+    it.each([
+      ['a member', { speaker: { login: 'octocat', outside: false } }],
+      ['a bot, which is told apart later', { sentByBot: true }],
+      [
+        'whoever opened the pull request',
+        { speaker: { login: 'Spotlight[bot]', outside: true } },
+      ],
+    ])('hears %s without asking GitHub', async (_who, over) => {
+      const { service, collaborators } = hooks(said(over));
+
+      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(collaborators.roleOf).not.toHaveBeenCalled();
     });
   });
 
