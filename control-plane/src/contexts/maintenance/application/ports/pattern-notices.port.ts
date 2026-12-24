@@ -66,6 +66,8 @@ export interface RevertSuggestion {
     | undefined;
   // Absent when the verdict read the whole window.
   readonly afterDays: number | null | undefined;
+  // Whether after counts since the station took the change, on a later day than the merge.
+  readonly sinceTake: boolean | undefined;
 }
 
 export interface PatternNoticesPort {
