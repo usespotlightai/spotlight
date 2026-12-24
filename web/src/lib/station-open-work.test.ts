@@ -516,6 +516,6 @@ describe('an ended calibration', () => {
         outcome: 'judge-changed',
         rates: null,
       }),
-    ).toBe("Calibration stopped with no reading: the team's judge changed");
+    ).toBe("Calibration stopped: the team's judge changed");
   });
 });
