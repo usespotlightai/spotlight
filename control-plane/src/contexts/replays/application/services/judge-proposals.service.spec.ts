@@ -1,6 +1,10 @@
 import type { StationTheme } from '@replays/application/ports/station-themes.port';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
-import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
+import {
+  changeJudgingRequestsFor,
+  InMemoryChangeJudgings,
+  judgedOnce,
+} from '@replays/application/services/judgings.fake-spec';
 import {
   calibrationsFor,
   CLOCK,
@@ -106,6 +110,7 @@ const liveReplay = () => {
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
+let judgings: InMemoryChangeJudgings;
 let themes: readonly StationTheme[];
 
 const verdictOf = (met: boolean, reason = 'The note names no signal.') =>
@@ -142,7 +147,7 @@ const proposals = (
     months,
     pullRequests,
     memory.searchRepository,
-    new InMemoryChangeJudgings(),
+    judgings,
     suppliers.lines,
     {
       notify: async () => {},
@@ -168,6 +173,7 @@ const proposals = (
       clearAtLine: async () => {},
       clearOfTeam: async () => {},
     },
+    changeJudgingRequestsFor(judgings),
   );
 
 // The judge's verdict on the own work of first runs people sent back: it passes those named.
@@ -196,6 +202,8 @@ const ownWorkJudged = async (
 beforeEach(async () => {
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
+  judgings = new InMemoryChangeJudgings(memory.replayRepository);
+  memory.judgings = judgings;
   pullRequests = new InMemoryConfigPullRequests();
   themes = [];
   withAcceptedChanges(suppliers.insights, SET);
@@ -598,9 +606,28 @@ describe('JudgeProposals checks the month with nothing else committing to it', (
 
   beforeEach(async () => {
     suppliers.lines.search = POLICY;
-    await memory.replayRepository.add(
-      replayedAs(liveReplay(), () => 'completed'),
-    );
+    const replay = replayedAs(liveReplay(), () => 'completed');
+
+    await memory.replayRepository.add(replay);
+    for (const { run } of replay.entries) {
+      await judgedOnce(judgings, {
+        run: present(run),
+        workspaceId: STATION.workspaceId,
+        teamId: STATION.teamId,
+        criteria: LIVE.scoring.judge,
+      });
+    }
+  });
+
+  it('holds what judging the newest reading twice is expected to cost from the moment it is asked for', async () => {
+    const committed = async () =>
+      (await memory.months().of(STATION.lineId, POLICY, NOW)).tally.search;
+
+    expect(await committed()).toEqual(Money.none('USD'));
+
+    await proposals(memory.months(), unstable).processDue();
+
+    expect(await committed()).toEqual(Money.of(3.6, 'USD'));
   });
 
   it('judges the newest reading twice when the month holds it', async () => {

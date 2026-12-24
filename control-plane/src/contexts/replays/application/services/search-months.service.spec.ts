@@ -1,15 +1,25 @@
+import {
+  changeJudgingRequestsFor,
+  InMemoryChangeJudgings,
+  judgedOnce,
+} from '@replays/application/services/judgings.fake-spec';
 import { InMemoryReplays } from '@replays/application/services/replays.fake-spec';
 import {
   ADMISSION_LEASE_MS,
   LineSearchBudget,
 } from '@replays/domain/aggregates/line-search-budget.aggregate';
-import { later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { JUDGE, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
@@ -87,5 +97,87 @@ describe('SearchMonths', () => {
     );
 
     expect(await locked()).toEqual(usd(30));
+  });
+
+  describe('second judgings whose verdicts are out', () => {
+    const DAY = 24 * 60 * 60_000;
+
+    // One run of each replay is judged a second time, asked for at NOW.
+    const asking = async (replays: ReadonlyMap<string, string | null>) => {
+      const memory = new InMemoryReplays();
+      const judgings = new InMemoryChangeJudgings({
+        ranAs: async (run) => {
+          const search = replays.get(run.value);
+
+          return search === undefined
+            ? null
+            : partial<Replay>({
+                station: STATION,
+                searchId: search === null ? null : SearchId.of(search),
+              });
+        },
+      });
+
+      memory.judgings = judgings;
+      for (const each of replays.keys()) {
+        const run = RunId.of(each);
+
+        await judgedOnce(judgings, {
+          run,
+          workspaceId: STATION.workspaceId,
+          teamId: STATION.teamId,
+          criteria: JUDGE,
+        });
+        await changeJudgingRequestsFor(judgings).requeue(run);
+      }
+
+      return memory;
+    };
+
+    const heldAt = async (memory: InMemoryReplays, at: Date) =>
+      (await memory.months().of(STATION.lineId, POLICY, at)).tally.search;
+
+    it('hold their estimate for two days at most', async () => {
+      const memory = await asking(
+        new Map([
+          ['run_1', null],
+          ['run_2', null],
+        ]),
+      );
+
+      expect(await heldAt(memory, NOW)).toEqual(usd(0.3));
+      expect(await heldAt(memory, later(2 * DAY - 1))).toEqual(usd(0.3));
+      expect(await heldAt(memory, later(2 * DAY))).toEqual(usd(0));
+      expect(
+        (await memory.months().of(STATION.lineId, POLICY, NOW)).onceJudged
+          .search,
+      ).toEqual(usd(0));
+    });
+
+    it('are paid for by the search their replay is part of while it holds its station', async () => {
+      const memory = await asking(new Map([['run_1', 'search_1']]));
+      const searchThat = (holdsStation: boolean) =>
+        memory.searches.set(
+          'search_1',
+          partial<Search>({
+            id: SearchId.of('search_1'),
+            station: STATION,
+            startedAt: NOW,
+            holdsStation,
+            spent: usd(1),
+            budget: SearchBudget.of({
+              iterations: 1,
+              perIteration: 1,
+              ceiling: usd(10),
+            }),
+            spendPool: 'search',
+          }),
+        );
+
+      searchThat(true);
+      expect(await heldAt(memory, NOW)).toEqual(usd(10));
+      searchThat(false);
+      expect(await heldAt(memory, NOW)).toEqual(usd(1.15));
+    });
   });
 });

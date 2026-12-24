@@ -109,6 +109,7 @@ const NO_SPENDING = {
   canaryExtra: Money.none('USD'),
   judgeProposals: Money.none('USD'),
   calibrationJudging: Money.none('USD'),
+  secondJudgings: Money.none('USD'),
 };
 
 const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>

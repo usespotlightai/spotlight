@@ -14,6 +14,7 @@ import {
 } from '@replays/application/rendering/judge-proposal-body';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
+import type { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import type {
   SearchMonth,
@@ -75,6 +76,10 @@ import {
   themeRefOf,
 } from '@replays/domain/services/judge-draft';
 import {
+  MARKS_AWAITED_FOR_MS,
+  marksEstimateOf,
+} from '@replays/domain/services/judge-marks';
+import {
   judgedTwiceOf,
   selfAgreementWith,
 } from '@replays/domain/services/judge-self-agreement';
@@ -116,15 +121,9 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
-// What one judge session marking a run is expected to cost: about the 90th percentile of change judgings.
-const MARK_ESTIMATE = 0.15;
-
 const SWEEP_MS = 60 * 60_000;
 
 const DAY_MS = 24 * 60 * 60_000;
-
-// A proposal whose marks have not all come back by then is read as unjudged.
-const PROVING_FOR_MS = 2 * DAY_MS;
 
 // The advice that a proposal is held stays until the hold ends.
 const HELD_ABOUT = 'judge-claims-held';
@@ -230,6 +229,7 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly enabled: boolean,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
     private readonly waits: JudgeBudgetWaitRepository,
+    private readonly requests: Pick<RequestChangeJudging, 'requeue'>,
   ) {}
 
   // Hourly, so a pattern that surfaced or a pull request that closed is seen.
@@ -798,7 +798,7 @@ export class JudgeProposals implements PendingJobsPort {
       (plan.tightened.length > 0
         ? toMark.filter((each) => each.judgedTwice).length
         : 0);
-    const estimate = Money.of(sessions * MARK_ESTIMATE, policy.currency);
+    const estimate = marksEstimateOf(sessions, policy.currency);
     const started = JudgeProposal.start({
       id: JudgeProposalId.of(this.ids.generate()),
       station,
@@ -902,7 +902,7 @@ export class JudgeProposals implements PendingJobsPort {
 
         return this.replays.find(replayId);
       },
-      (replay) => {
+      async (replay) => {
         const runs = toRejudge(replay);
 
         refused = null;
@@ -911,10 +911,10 @@ export class JudgeProposals implements PendingJobsPort {
           return replay;
         }
 
-        const estimate = Money.of(runs * MARK_ESTIMATE, policy.currency);
+        const estimate = marksEstimateOf(runs, policy.currency);
 
         if (fitsMonth(ceilings, month.tally, 'search', estimate)) {
-          return replay.rejudgingRequested();
+          return this.rejudgingAsked(replay);
         }
 
         refused = waitOn('judged-twice', set, estimate, month, now);
@@ -932,13 +932,26 @@ export class JudgeProposals implements PendingJobsPort {
     }
   }
 
+  // Asked for with the replay's change, so the month holds each second judging from then on; the event that asks for it finds it asked.
+  private async rejudgingAsked(replay: Replay): Promise<Replay> {
+    const requested = replay.rejudgingRequested();
+
+    for (const { run, wantsRejudging } of replay.entries) {
+      if (run && wantsRejudging) {
+        await this.requests.requeue(run);
+      }
+    }
+
+    return requested;
+  }
+
   // A proposal still proving concludes once its marks are in, or as unjudged once it waited too long for them.
   private async settled(proving: JudgeProposal): Promise<void> {
     if (proving.allMarked) {
       await this.concluded(proving);
     } else if (
       this.clock.now().getTime() - proving.createdAt.getTime() >=
-      PROVING_FOR_MS
+      MARKS_AWAITED_FOR_MS
     ) {
       await this.saved(proving.declinedAs('unjudged', null, this.clock.now()));
     }

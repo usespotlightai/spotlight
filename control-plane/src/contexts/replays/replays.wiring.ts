@@ -735,6 +735,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalSpends,
       DrizzleReplayJudgeSpends,
       DrizzleLineSearchBudgetRepository,
+      DrizzleChangeJudgingRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -745,6 +746,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposalSpends: DrizzleJudgeProposalSpends,
       replaySpends: DrizzleReplayJudgeSpends,
       budgets: DrizzleLineSearchBudgetRepository,
+      judgings: DrizzleChangeJudgingRepository,
     ) =>
       new SearchMonths(
         searches,
@@ -755,6 +757,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposalSpends,
         replaySpends,
         budgets,
+        judgings,
       ),
   },
   {
@@ -1695,6 +1698,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ENV,
       DrizzleOwnWorkJudgmentRepository,
       DrizzleJudgeBudgetWaits,
+      RequestChangeJudging,
     ],
     useFactory: (
       proposals: DrizzleJudgeProposalRepository,
@@ -1719,6 +1723,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       env: Env,
       ownWork: DrizzleOwnWorkJudgmentRepository,
       waits: DrizzleJudgeBudgetWaits,
+      requests: RequestChangeJudging,
     ) =>
       new JudgeProposals(
         proposals,
@@ -1743,6 +1748,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
         ownWork,
         waits,
+        requests,
       ),
   },
   {

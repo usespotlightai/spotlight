@@ -109,6 +109,7 @@ describe('PendingSearchSteps', () => {
           canaryExtra: Money.none('USD'),
           judgeProposals: Money.none('USD'),
           calibrationJudging: Money.none('USD'),
+          secondJudgings: Money.none('USD'),
         },
       ),
     );

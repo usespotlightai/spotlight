@@ -100,14 +100,11 @@ const starting = (
     partial<SearchMonths>({
       of: async () => ({
         ceilings: monthCeilingsOf(policy, Money.none('USD')),
-        spending: {
-          searches: [],
-          judged: new Map(),
-          canaryExtra: Money.none('USD'),
-          judgeProposals: Money.none('USD'),
-          calibrationJudging: Money.none('USD'),
-        },
         tally: {
+          search: Money.none('USD'),
+          canary: Money.of(canaryCommitted, 'USD'),
+        },
+        onceJudged: {
           search: Money.none('USD'),
           canary: Money.of(canaryCommitted, 'USD'),
         },
@@ -125,13 +122,18 @@ const approved = (lockedCommitted: number) => {
   const opened: string[] = [];
   const closed: string[] = [];
   const kept: Canary[] = [];
-  const monthOf = (committed: number) => ({
-    ceilings: monthCeilingsOf(POLICY, Money.none('USD')),
-    tally: {
+  const monthOf = (committed: number) => {
+    const tally = {
       search: Money.none('USD'),
       canary: Money.of(committed, 'USD'),
-    },
-  });
+    };
+
+    return {
+      ceilings: monthCeilingsOf(POLICY, Money.none('USD')),
+      tally,
+      onceJudged: tally,
+    };
+  };
   const start = new StartCanary(
     partial<CanaryRepository>({
       runningAt: async () => null,

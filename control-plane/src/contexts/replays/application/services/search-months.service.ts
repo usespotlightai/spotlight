@@ -1,6 +1,7 @@
 import type { LiveSpendPort } from '@replays/application/ports/live-spend.port';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type {
   JudgeProposalRepository,
   JudgeProposalSpendRepository,
@@ -9,6 +10,7 @@ import type { LineSearchBudgetRepository } from '@replays/domain/repositories/li
 import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { MARKS_AWAITED_FOR_MS } from '@replays/domain/services/judge-marks';
 import {
   type MonthCeilings,
   monthCeilingsOf,
@@ -16,6 +18,7 @@ import {
   monthSpendingOf,
   type MonthTally,
   monthTallyOf,
+  withoutSecondJudgings,
 } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -30,6 +33,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface SearchMonth {
   readonly ceilings: MonthCeilings;
   readonly tally: MonthTally;
+  // The tally once the second judgings under way have their verdicts.
+  readonly onceJudged: MonthTally;
 }
 
 // What a line may spend on searches and canaries this month, and what it committed so far, judging its stations' calibrations outside a search included.
@@ -43,6 +48,10 @@ export class SearchMonths {
     private readonly proposalSpends: JudgeProposalSpendRepository,
     private readonly replaySpends: ReplayJudgeSpendRepository,
     private readonly budgets: Pick<LineSearchBudgetRepository, 'of' | 'opened'>,
+    private readonly judgings: Pick<
+      ChangeJudgingRepository,
+      'secondJudgingsOut'
+    >,
   ) {}
 
   // A search admitted but not started yet holds its ceiling here too, as when the next one is admitted.
@@ -55,12 +64,7 @@ export class SearchMonths {
     const spending = await this.spendingOf(lineId, at, policy.currency);
     const budget = await this.budgets.of(lineId, monthStartOf(at));
 
-    return {
-      ceilings,
-      tally: budget
-        ? budget.committedAt(spending, at, policy.currency)
-        : monthTallyOf(spending, policy.currency),
-    };
+    return this.monthOf(ceilings, budget, spending, at);
   }
 
   // The month as nothing else can commit to it until the transaction this runs in ends: whoever starts what the month pays for checks it here and saves it in that transaction, as a search is admitted. Its ceilings are read before.
@@ -84,7 +88,26 @@ export class SearchMonths {
     );
     const spending = await this.spendingOf(line.lineId, at, currency);
 
-    return { ceilings, tally: budget.committedAt(spending, at, currency) };
+    return this.monthOf(ceilings, budget, spending, at);
+  }
+
+  private monthOf(
+    ceilings: MonthCeilings,
+    budget: LineSearchBudget | null,
+    spending: MonthSpending,
+    at: Date,
+  ): SearchMonth {
+    const { currency } = ceilings.search;
+    const tallyOf = (committed: MonthSpending): MonthTally =>
+      budget
+        ? budget.committedAt(committed, at, currency)
+        : monthTallyOf(committed, currency);
+
+    return {
+      ceilings,
+      tally: tallyOf(spending),
+      onceJudged: tallyOf(withoutSecondJudgings(spending)),
+    };
   }
 
   // Sizing reads the line's live spend, so callers that lock the month read it first.
@@ -141,7 +164,29 @@ export class SearchMonths {
             Money.none(each.estimate.currency),
           ),
       })),
+      secondJudgingsOut: await this.secondJudgingsOut(lineId, at),
       currency,
     });
+  }
+
+  // The second judgings asked for within the time their verdicts are awaited; a search that holds its station pays for those of its replays from the ceiling it holds.
+  private async secondJudgingsOut(lineId: LineId, at: Date): Promise<number> {
+    const out = await this.judgings.secondJudgingsOut(
+      lineId,
+      new Date(at.getTime() - MARKS_AWAITED_FOR_MS),
+    );
+    const holding = new Map<string, boolean>();
+
+    for (const { searchId } of out) {
+      if (searchId && !holding.has(searchId.value)) {
+        const search = await this.searches.find(searchId);
+
+        holding.set(searchId.value, search?.holdsStation === true);
+      }
+    }
+
+    return out.filter(
+      ({ searchId }) => !searchId || !holding.get(searchId.value),
+    ).length;
   }
 }

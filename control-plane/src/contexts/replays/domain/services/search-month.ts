@@ -1,6 +1,7 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { ReplayJudgeSpend } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpend } from '@replays/domain/repositories/search-judge-spend.repository';
+import { marksEstimateOf } from '@replays/domain/services/judge-marks';
 import { canaryMonthCeilingOf } from '@replays/domain/services/sized-ceilings';
 import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -75,6 +76,8 @@ export interface MonthSpending {
   readonly judgeProposals: Money;
   // What judging its stations' calibrations outside a search cost this month (DOP-77).
   readonly calibrationJudging: Money;
+  // What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.
+  readonly secondJudgings: Money;
 }
 
 // A judge proposal that proves its claims holds its estimate until it spends past it; a concluded one counts what it cost.
@@ -110,6 +113,8 @@ export const monthSpendingOf = (input: {
   readonly canaries: readonly Canary[];
   readonly proposals?: readonly SpendingProposal[];
   readonly replayJudgeSpends?: readonly ReplayJudgeSpend[];
+  // How many second judgings no search's own ceiling holds have their verdict out.
+  readonly secondJudgingsOut?: number;
   readonly currency: string;
 }): MonthSpending => {
   const { currency } = input;
@@ -143,6 +148,7 @@ export const monthSpendingOf = (input: {
       (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
+    secondJudgings: marksEstimateOf(input.secondJudgingsOut ?? 0, currency),
   };
 };
 
@@ -188,13 +194,25 @@ export const monthTallyOf = (
   return {
     search: of('search').plus(
       inCurrency(
-        [spending.judgeProposals, spending.calibrationJudging],
+        [
+          spending.judgeProposals,
+          spending.calibrationJudging,
+          spending.secondJudgings,
+        ],
         currency,
       ),
     ),
     canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
   };
 };
+
+// The month without what second judgings hold: that room comes back within days, not with the next month.
+export const withoutSecondJudgings = (
+  spending: MonthSpending,
+): MonthSpending => ({
+  ...spending,
+  secondJudgings: Money.none(spending.secondJudgings.currency),
+});
 
 export const fitsMonth = (
   ceilings: MonthCeilings,

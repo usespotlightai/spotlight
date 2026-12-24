@@ -107,6 +107,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type {
   JudgeProposalRepository,
@@ -543,6 +544,11 @@ export class InMemoryReplays {
       ),
   };
 
+  // The change judgings the month reads, none until a test sets them.
+  judgings: Pick<ChangeJudgingRepository, 'secondJudgingsOut'> = {
+    secondJudgingsOut: async () => [],
+  };
+
   months(): SearchMonths {
     return new SearchMonths(
       this.searchRepository,
@@ -563,6 +569,10 @@ export class InMemoryReplays {
       this.proposalSpendRepository,
       this.replaySpendRepository,
       this.budgetRepository,
+      {
+        secondJudgingsOut: (lineId, askedAfter) =>
+          this.judgings.secondJudgingsOut(lineId, askedAfter),
+      },
     );
   }
 

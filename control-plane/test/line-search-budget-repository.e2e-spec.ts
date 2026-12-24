@@ -23,6 +23,7 @@ const NOTHING = {
   canaryExtra: usd(0),
   judgeProposals: usd(0),
   calibrationJudging: usd(0),
+  secondJudgings: usd(0),
 };
 
 const CEILINGS = {
