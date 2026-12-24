@@ -118,7 +118,8 @@ oracleProperty({
       'A task leaves its station once all its pull requests are done with, each through its happening or its close, whichever comes first. Until then it holds the move of the latest happening. It moves where the happening that completes them leads, or else where the held one does, and its note names that happening. A happening of a pull request heard before moves it no further.',
     authority:
       "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'releases the held move with the last close event when a happening never arrives', 'moves once when a close event comes before both happenings', 'routes a repeated happening of a held close no further', and 'moves once with three pull requests when a close event releases the hold before a late happening'. For the note: 'keeps the happening of a move it holds until the last pull request closes and the line makes it for that happening'.",
-    limits: 'No run works on the task, and nothing reopens.',
+    limits:
+      'No run works on the task, and nothing reopens; work-closes-during-a-run has those.',
   },
   owns: [
     'src/contexts/work/domain/services/reaction-for.ts#ReactionFor',
