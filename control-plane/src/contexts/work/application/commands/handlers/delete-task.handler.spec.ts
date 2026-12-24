@@ -71,6 +71,7 @@ const tasks = (found: Task | null = existing()) =>
     add: vi.fn(),
     save: vi.fn(),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn<TaskRepository['remove']>(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => []),

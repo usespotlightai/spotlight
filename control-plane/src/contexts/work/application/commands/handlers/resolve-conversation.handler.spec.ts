@@ -112,6 +112,7 @@ const tasks = (found: Task) =>
       saved = each;
     }),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => [found]),

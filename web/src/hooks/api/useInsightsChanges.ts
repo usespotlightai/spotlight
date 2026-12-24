@@ -4,6 +4,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { readInsightsChanges } from '@/lib/api';
 import type { InsightsPeriod } from '@/lib/insights';
 import type { InsightsChanges } from '@/lib/insights-changes';
@@ -15,10 +16,13 @@ const insightsChangesKeys = {
     ['insights', 'changes', teamId ?? null, period] as const,
 };
 
-const insightsChangesQuery = (
+export const insightsChangesQuery = (
   teamId: string | undefined,
   period: InsightsPeriod,
-) =>
+): SharedQuery<
+  InsightsChanges,
+  ReturnType<typeof insightsChangesKeys.forTeam>
+> =>
   queryOptions({
     queryKey: insightsChangesKeys.forTeam(teamId, period),
     enabled: Boolean(teamId),

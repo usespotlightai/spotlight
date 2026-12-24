@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
+import { insightsPages } from '@/hooks/api/aheadInsights';
 import {
   inboxPages,
   type Loading,
@@ -79,7 +80,11 @@ const tasksOf = async (
   return tasks.map((task) => ({ teamId, task }));
 };
 
-type Loads = { readonly inbox: LoadAhead; readonly tasks: LoadAhead };
+type Loads = {
+  readonly inbox: LoadAhead;
+  readonly tasks: LoadAhead;
+  readonly insights: LoadAhead;
+};
 
 const loadRound = async (
   loading: Loading,
@@ -103,6 +108,7 @@ const loadRound = async (
   ).flat();
 
   await load.tasks(taskPages(loading, tasks), stopped);
+  await load.insights(insightsPages(client, teamIds), stopped);
 };
 
 export function useLoadAhead(
@@ -128,6 +134,7 @@ export function useLoadAhead(
     const load = {
       inbox: createLoadAhead(client, `${slug} inbox`),
       tasks: createLoadAhead(client, `${slug} tasks`),
+      insights: createLoadAhead(client, `${slug} insights`),
     };
     const teamIds = teamKey.split(' ').filter(nonEmpty);
     let next: ReturnType<typeof setTimeout>;

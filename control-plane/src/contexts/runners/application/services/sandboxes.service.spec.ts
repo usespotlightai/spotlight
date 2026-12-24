@@ -243,6 +243,32 @@ describe('Sandboxes', () => {
     expect(stored.get('sandbox_2')?.current).toBe('draining');
   });
 
+  it('keeps the open sandbox of a key whose work goes on when its run lets go, and leaves one that drains', async () => {
+    const { stored, service } = serving({
+      known: [
+        placed('sandbox_1').retire(STARTED_AT),
+        placed('sandbox_2', { key: 'task-task_2', runId: 'run_2' }).drain(),
+        placed('sandbox_3', { key: 'chat-chat_1', runId: 'run_3' }).retire(
+          STARTED_AT,
+        ),
+      ],
+      now: later(5_000),
+    });
+
+    await service.keepOpen(WORKSPACE.value, 'task-task_1');
+    await service.keepOpen(WORKSPACE.value, 'task-task_2');
+    await service.keepOpen(WORKSPACE.value, 'task-task_9');
+    await service.keepOpen('ws_2', 'chat-chat_1');
+
+    expect(stored.get('sandbox_1')?.isRetiring).toBe(false);
+    expect(stored.get('sandbox_2')?.current).toBe('draining');
+    expect(stored.get('sandbox_3')?.isRetiring).toBe(true);
+
+    await service.releaseRun('run_1', later(6_000));
+
+    expect(stored.get('sandbox_1')?.current).toBe('open');
+  });
+
   it('replaces the open sandbox of a key at once, also while a run holds it, so it takes no next run', async () => {
     const { stored, service } = serving({
       known: [

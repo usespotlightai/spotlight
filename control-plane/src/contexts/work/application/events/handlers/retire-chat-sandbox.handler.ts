@@ -10,14 +10,16 @@ export class RetireChatSandbox {
     private readonly sandboxes: SandboxRetirementPort,
   ) {}
 
+  // Goes by the chat as it is now, whatever the order of the events. The chat does not know whether it was resolved by a person or by being read, so when its run ends and is heard only after the reading, its sandbox is retired as well.
   async on(event: { chatId: ChatId; workspaceId: WorkspaceId }): Promise<void> {
-    const chat = await this.chats.find(event.chatId);
+    const chat = await this.chats.findUnchanging(event.chatId);
+    const workspaceId = event.workspaceId.value;
+    const key = WorkRequesters.chatWorkingCopyKey(event.chatId);
 
     if (!chat || chat.keepsNoLiveWorkingCopy) {
-      await this.sandboxes.retire(
-        event.workspaceId.value,
-        WorkRequesters.chatWorkingCopyKey(event.chatId),
-      );
+      await this.sandboxes.retire(workspaceId, key);
+    } else {
+      await this.sandboxes.keepOpen(workspaceId, key);
     }
   }
 }
