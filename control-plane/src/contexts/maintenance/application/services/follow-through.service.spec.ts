@@ -1867,6 +1867,24 @@ describe('following maintenance through', () => {
           { state: 'searching' },
         ],
         [
+          'whose search still goes on, before one whose change merged',
+          (pattern: Pattern) => pattern,
+          merged(),
+          { state: 'searching' },
+        ],
+        [
+          'whose change merged, before one whose search ended',
+          (pattern: Pattern) => pattern,
+          {
+            state: 'ended',
+            reason: 'No change was better',
+            waitsFor: 'team',
+            comparedOn: null,
+            handOver: null,
+          },
+          merged(),
+        ],
+        [
           'whose search proposed the change that merged',
           (pattern: Pattern) =>
             searchedBeforeStationsWereKept(
@@ -1927,6 +1945,39 @@ describe('following maintenance through', () => {
 
         expect(counted).toEqual([]);
         expect(saved).toEqual([]);
+      });
+
+      it('finds the station of its merged change again, once it is back with the team, after an ask that was cut off lost it', async () => {
+        const unappliedAt = new Date(MERGED_AT.getTime() + 4 * DAY_MS);
+        const lost = searchedBeforeStationsWereKept(
+          kept()
+            .configChangeMerged({
+              pullRequest: URL,
+              files: null,
+              mergedAt: MERGED_AT,
+              basedOn: null,
+              fingerprint: null,
+              liveSince: null,
+            })
+            .stationConfigRead(
+              {
+                before: OLD_CONFIG,
+                since: [{ ...OLD_CONFIG, beganAt: unappliedAt }],
+              },
+              unappliedAt,
+            ),
+        );
+        const { service, counted } = following({
+          patterns: [lost],
+          progress: knownAt(BUILD, merged()),
+          now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
+          runs: [100, 100],
+        });
+
+        await service.processDue();
+
+        expect(lost.state).toBe('surfaced');
+        expect(counted).toEqual([BUILD.value]);
       });
 
       it('stays as it is when no station of the pattern knows it', async () => {

@@ -67,6 +67,9 @@ const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
 };
 
+const hasMerged = (progress: SearchProgress): boolean =>
+  progress.state === 'proposed' && progress.pullRequest.state === 'merged';
+
 const isOver = (progress: SearchProgress): boolean =>
   progress.state === 'ended' ||
   (progress.state === 'proposed' && progress.pullRequest.state === 'closed');
@@ -549,7 +552,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all its stations are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search has not ended goes first.
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all its stations are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search still goes on goes first, then one whose change merged.
   private async progressOf(
     pattern: Pattern,
   ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
@@ -573,7 +576,11 @@ export class FollowThrough implements PendingJobsPort {
 
       const found =
         pattern.searchFix === null
-          ? (known.find(({ progress }) => !isOver(progress)) ?? firstOf(known))
+          ? (known.find(
+              ({ progress }) => !isOver(progress) && !hasMerged(progress),
+            ) ??
+            known.find(({ progress }) => hasMerged(progress)) ??
+            firstOf(known))
           : known.find(({ progress }) => proposedFixOf(progress, pattern));
 
       return found
@@ -641,13 +648,17 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end.
-  private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
-    const mergedAt = pattern.searchFix?.mergedAt;
+  private async changeJudged(due: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = due.searchFix?.mergedAt;
 
     // While a search is asked for, also by an ask that was cut off, the station is that one's; its filing drops this change, and its refusal gives the station back.
-    if (!mergedAt || pattern.searchClaimedAt !== null) {
-      return pattern;
+    if (!mergedAt || due.searchClaimedAt !== null) {
+      return due;
     }
+
+    const pattern = due.missesSearchStation
+      ? (await this.progressOf(due)).pattern
+      : due;
 
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 

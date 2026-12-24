@@ -1437,12 +1437,12 @@ export class Pattern extends EventRecorder {
       : this.mainStation;
   }
 
-  // It follows a search from before Spotlight kept the station that search began at. An end that does not say what the search compared on may be one of the pattern itself, whose corrections moved to another station: it left that search.
+  // It follows a search, or keeps the merged change of one, whose station Spotlight did not keep, or lost when an ask was cut off. An end that does not say what the search compared on may be one of the pattern itself, whose corrections moved to another station: it left that search.
   get missesSearchStation(): boolean {
     return (
       this.keptSearchStation === null &&
       (this.awaitsConfigChange ||
-        (this.route?.kind === 'search' && this.s.searchFix !== null) ||
+        this.s.searchFix !== null ||
         (this.searchEnd !== null && this.searchEnd.comparedOn !== null))
     );
   }
