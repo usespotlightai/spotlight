@@ -133,15 +133,44 @@ const BUDGET = SearchBudget.of({
   judgingPart: usd(KEPT),
 });
 
+const HISTORIES = [
+  ...sequences(SEARCHING, 4).filter(
+    (each) =>
+      each.length > 0 &&
+      each.filter((event) => event === 'the month turns').length < 2,
+  ),
+  ...sequences(JUDGING_TWICE, 4).filter((each) =>
+    each.some((event) => event.endsWith('is judged twice')),
+  ),
+].map((each): readonly Event[] => [...BEFORE, ...each]);
+
+const KEPT_OUT_BY_A_JUDGING: readonly Event[] = [
+  ...BEFORE,
+  'a calibration is judged twice',
+  'another search asks',
+];
+
+const isKeptOutByAJudging = (history: readonly Event[]): boolean =>
+  history.join() === KEPT_OUT_BY_A_JUDGING.join();
+
+// What is told after each event of that history: the judging holds 3 on top of the running search's 10, and the search kept out would fit without it.
+const toldThen = (held: number, soon: boolean): ReturnType<typeof saying> =>
+  saying('after each', [
+    { letIn: true, soon: null, committed: CEILING },
+    { letIn: null, soon: null, committed: CEILING },
+    { letIn: null, soon: null, committed: CEILING + held },
+    { letIn: false, soon, committed: CEILING + held },
+  ]);
+
 oracleProperty({
   id: 'search-month-commitments',
   law: {
     statement:
       'A search is let in only when its ceiling fits what is left of its line’s month. The month counts the searches let in or started in it. One let in but not started holds its ceiling for a quarter of an hour, unless it is given up before. A running one holds its whole ceiling, and more once judging it costs more than was kept for that, or once it spent more in all. An ended one counts what it spent on runs and on judging. A judging reported twice counts once. Judging runs a second time holds 0.15 a run from when it is asked for until its verdicts are in, for two days at most, on top of what is spent; for the runs of a running search, that search’s own ceiling holds it. A search kept out is told whether it would fit without what second judgings hold. What anyone reads as committed is the same figure, whatever the order, also after the ceiling was raised or lowered and after the month turned.',
     authority:
-      "search-month.ts, above committedBy: 'A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.' line-search-budget.aggregate.ts, at admit: 'Admits a search whose ceiling fits what is left of its pool this month, counting admitted searches not started yet at their ceilings.' line-search-budget.aggregate.spec.ts: 'counts an admission whose search has not started yet while its lease runs' and 'drops an admission whose search never started once its lease ends'. search-month.ts, at secondJudgings: 'What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.' search-months.service.ts: 'a search that holds its station pays for those of its replays from the ceiling it holds.' judge-marks.ts: 'Judge sessions whose verdicts have not all come back by then are no longer waited for.' record-judge-spend.service.ts: 'so that its ceiling and its line's month see each once'.",
+      "search-month.ts, above committedBy: 'A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.' line-search-budget.aggregate.ts, at admit: 'Admits a search whose ceiling fits what is left of its pool this month, counting admitted searches not started yet at their ceilings.' line-search-budget.aggregate.spec.ts: 'counts an admission whose search has not started yet while its lease runs' and 'drops an admission whose search never started once its lease ends'. search-month.ts, at secondJudgings: 'What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.' search-month.ts, at isPaidByItsSearch: 'A search holding its station pays for them from the ceiling it holds, as committedBy counts it.' judge-marks.ts: 'Judge sessions whose verdicts have not all come back by then are no longer waited for.' record-judge-spend.service.ts: 'so that its ceiling and its line's month see each once'.",
     limits:
-      'One line with a written ceiling, one currency and the search pool only, with searches that all have the same ceiling. No canary or judge proposal spends beside them, a calibration only by being judged twice, and no search waits for gate tasks. Second judgings are followed only beside searches that start and end, and all verdicts of one come in together. The searches are stand-ins that say what they spent; the steps of an admission are those of StartSearch, one at a time, so two at the very same moment are left to the lock of the database.',
+      'One line with a written ceiling, one currency and the search pool only, with searches that all have the same ceiling. No canary or judge proposal spends beside them, a calibration only by being judged twice, and no search waits for gate tasks. Second judgings are followed only beside searches that start and end, and all verdicts of one come in together, at the same moment as what they cost: between a verdict and its cost the month may count neither. The searches are stand-ins that say what they spent; the steps of an admission are those of StartSearch, one at a time, so two at the very same moment are left to the lock of the database.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/line-search-budget.aggregate.ts#LineSearchBudget.admit',
@@ -151,19 +180,11 @@ oracleProperty({
     'src/contexts/replays/domain/services/search-month.ts#fitsMonth',
     'src/contexts/replays/application/services/search-months.service.ts#SearchMonths.of',
     'src/contexts/replays/application/services/search-months.service.ts#SearchMonths.spendingOf',
+    'src/contexts/replays/domain/services/search-month.ts#monthSpendingOf',
     'src/contexts/replays/application/services/record-judge-spend.service.ts#RecordJudgeSpend.spent',
     'src/contexts/replays/application/services/pending-search-steps.service.ts#PendingSearchSteps.admissionWithdrawn',
   ],
-  histories: [
-    ...sequences(SEARCHING, 4).filter(
-      (each) =>
-        each.length > 0 &&
-        each.filter((event) => event === 'the month turns').length < 2,
-    ),
-    ...sequences(JUDGING_TWICE, 4).filter((each) =>
-      each.some((event) => event.endsWith('is judged twice')),
-    ),
-  ].map((each): readonly Event[] => [...BEFORE, ...each]),
+  histories: HISTORIES,
   label: (history) => history.slice(BEFORE.length).join(', then '),
   model: (history): readonly After[] => {
     const searches: Told[] = [];
@@ -585,6 +606,18 @@ oracleProperty({
       corrupt: saying('after each', [
         { letIn: true, soon: null, committed: 0 },
       ]),
+    },
+    {
+      name: 'the month holds nothing of a second judging',
+      law: 'whether each search was let in, and what the month committed after each event',
+      history: { enumerated: HISTORIES.findIndex(isKeptOutByAJudging) },
+      corrupt: toldThen(0, true),
+    },
+    {
+      name: 'a search only a second judging keeps out is told to wait for the next month',
+      law: 'whether each search was let in, and what the month committed after each event',
+      history: { enumerated: HISTORIES.findIndex(isKeptOutByAJudging) },
+      corrupt: toldThen(HELD, false),
     },
   ],
 });
