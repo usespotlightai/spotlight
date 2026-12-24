@@ -123,7 +123,7 @@ oracleProperty({
     statement:
       'The team’s notice about repositories Spotlight can’t read is raised when GitHub refuses a repository it did not refuse before, unless it is open already. It stays open until the last refused repository was read, or a person resolves it. One that a person reopens after that stays open until the last of another refusal was read. A pull request or task that is gone changes nothing.',
     authority:
-      "Decided on 2026-12-23: resolve the notice only when every refused repository has since been read; a refusal after that raises the same notice again, once. A person may dismiss it, and a new refusal brings it back. grouping-notices.port.ts: 'One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.'",
+      "Decided on 2026-12-23: resolve the notice only when every refused repository has since been read; a refusal after that raises the same notice again, once. A person may dismiss it, and a new refusal brings it back. grouping-notices.port.ts: 'One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.' notice.aggregate.spec.ts: 'stays open when a person reopened it after its cause ended, until the person or a later end resolves it'.",
     limits:
       'One team with two repositories, and one send-back read each hour. GitHub failing in a way it may recover from stops the pass, which read-outside-causes.service.spec.ts covers.',
   },
