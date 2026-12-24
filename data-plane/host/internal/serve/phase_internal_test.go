@@ -1,22 +1,26 @@
 package serve
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"sync"
 	"testing"
+
+	"usespotlight.ai/data-plane/protocol"
 )
 
 func TestTheHostTakesOnlyItsEvents(t *testing.T) {
 	legal := map[hostPhase]map[hostEvent]hostPhase{
-		hostServing:     {claimingEnded: hostStopping, restartAsked: hostRestarting, handedOver: hostHandingOver, refused: hostAbandoned},
-		hostStopping:    {restartAsked: hostRestarting, handedOver: hostHandingOver, refused: hostAbandoned},
-		hostRestarting:  {handedOver: hostHandingOver, refused: hostAbandoned},
-		hostHandingOver: {refused: hostAbandoned},
+		hostServing:     {claimingEnded: hostStopping, restartAsked: hostRestarting, handedOver: hostHandingOver, stopAsked: hostEnding, refused: hostAbandoned},
+		hostStopping:    {restartAsked: hostRestarting, handedOver: hostHandingOver, stopAsked: hostEnding, refused: hostAbandoned},
+		hostRestarting:  {handedOver: hostHandingOver, stopAsked: hostEnding, refused: hostAbandoned},
+		hostHandingOver: {sandboxesLetGo: hostHandedOver, stopAsked: hostEnding, refused: hostAbandoned},
+		hostEnding:      {refused: hostAbandoned},
 	}
 
-	for _, from := range []hostPhase{hostServing, hostStopping, hostRestarting, hostHandingOver, hostAbandoned} {
-		for _, event := range []hostEvent{claimingEnded, restartAsked, handedOver, refused} {
+	for _, from := range []hostPhase{hostServing, hostStopping, hostRestarting, hostHandingOver, hostHandedOver, hostEnding, hostAbandoned} {
+		for _, event := range []hostEvent{claimingEnded, restartAsked, handedOver, sandboxesLetGo, stopAsked, refused} {
 			next, err := nextHost(from, event)
 			want, ok := legal[from][event]
 			switch {
@@ -35,6 +39,8 @@ func TestWhatEachHostPhaseMeans(t *testing.T) {
 		hostStopping:    {false, false, false, true},
 		hostRestarting:  {false, true, false, true},
 		hostHandingOver: {false, true, true, false},
+		hostHandedOver:  {false, true, true, false},
+		hostEnding:      {false, false, false, true},
 		hostAbandoned:   {false, false, false, true},
 	} {
 		got := [4]bool{phase.claims(), phase.restarts(), phase.handsOver(), phase.stops()}
@@ -138,6 +144,46 @@ func TestAHostHandsOverOnce(t *testing.T) {
 
 	if !closed(h.handover) || h.current() != hostHandingOver || h.heartbeat().Stopping {
 		t.Errorf("the host is %s", h.current())
+	}
+}
+
+type reports struct {
+	Pool
+	sent []protocol.HostHeartbeat
+}
+
+func (r *reports) Heartbeat(_ context.Context, beat protocol.HostHeartbeat) (protocol.HeartbeatResponse, error) {
+	r.sent = append(r.sent, beat)
+	return protocol.HeartbeatResponse{}, nil
+}
+
+func TestAStopOvertakesAHandoverOnlyUntilTheSandboxesAreLetGo(t *testing.T) {
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	for _, tc := range []struct {
+		name  string
+		letGo context.Context
+		says  bool
+		is    hostPhase
+	}{
+		{"told to stop first", stopped, true, hostEnding},
+		{"let the sandboxes go first", context.Background(), false, hostHandedOver},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, pool := bare(), &reports{}
+			h.pool = pool
+			h.handOver("updated")
+			h.letGo(tc.letGo)
+			h.reportStopping(stopped)
+
+			if says := len(pool.sent) == 1 && pool.sent[0].Stopping; says != tc.says || (!tc.says && len(pool.sent) > 0) {
+				t.Errorf("reported %+v", pool.sent)
+			}
+			if h.current() != tc.is || h.current().restarts() == tc.says {
+				t.Errorf("the host is %s", h.current())
+			}
+		})
 	}
 }
 

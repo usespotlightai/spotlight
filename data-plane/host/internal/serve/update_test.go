@@ -408,35 +408,50 @@ func TestAnUpdateLetsTheRunItDeliversTakeItsAssignmentBeforeItRestarts(t *testin
 	}
 }
 
-func TestAHostStoppedWhileItHandsOverDoesNotSayItStops(t *testing.T) {
+// Until the handover replaces the process, a stop wins: the host stops its sandboxes like any other, also the ones that
+// were ready for the restarted host. An earlier version of this test wanted the handover to win.
+func TestAStopDuringTheHandoverWins(t *testing.T) {
 	engine, pool, binary := harnessed(), newPool(), &updates{}
 	engine.keepsFile = true
 	opts := updating(t, binary, false)
+	opts.Capacity = 2
 	opts.LeaseEvery = 5 * time.Millisecond
 	cancel, stopped := serving(t, opts, engine, pool)
 
 	pool.work <- inSandbox("runner_1", "sandbox_a")
-	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
-	id := engine.workSandboxes()[0]
+	pool.work <- assignment("runner_9")
+	eventually(t, "two sandboxes", func() bool { return len(engine.workSandboxes()) == 2 })
+	ids := engine.workSandboxes()
 	pool.into <- reused("runner_2", "sandbox_a")
-	eventually(t, "the next run delivered", func() bool { return slices.Contains(engine.signalled(id), "SIGUSR1") })
+	eventually(t, "the next run delivered", func() bool {
+		return slices.Contains(engine.signalled(ids[0]), "SIGUSR1") || slices.Contains(engine.signalled(ids[1]), "SIGUSR1")
+	})
 
-	// The handover waits for the runner to take its assignment, and the stop comes meanwhile.
+	// The handover waits for the runner of sandbox_a to take its assignment, and the stop comes meanwhile.
 	beats := len(pool.heartbeatsSent())
 	binary.mu.Lock()
 	binary.replaced = true
 	binary.mu.Unlock()
 	eventually(t, "the heartbeat of the handover", func() bool { return len(pool.heartbeatsSent()) > beats })
+	time.Sleep(50 * time.Millisecond)
+	if reports := pool.stoppingReports(); len(reports) != 0 {
+		t.Errorf("a handover said %d times that the host stops", len(reports))
+	}
 	cancel()
 
-	if err := stopped(); !errors.Is(err, serve.ErrRestart) {
-		t.Fatalf("stopped with %v", err)
+	if err := stopped(); err != nil {
+		t.Fatalf("a stopped host ended with %v, so it would start again", err)
 	}
-	if reports := pool.stoppingReports(); len(reports) != 0 {
-		t.Errorf("said %d times that it stops, so Spotlight would drain sandboxes the restarted host takes over", len(reports))
+	for _, id := range ids {
+		if !slices.Contains(engine.stopped, id) || !engine.wasDestroyed(id) {
+			t.Errorf("left the sandbox %s running with no host", id)
+		}
 	}
-	if off, _ := pool.signedOff(); off {
-		t.Error("the handover signed the host off")
+	if reports := pool.stoppingReports(); len(reports) == 0 {
+		t.Error("never said that it stops")
+	}
+	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
 	}
 }
 

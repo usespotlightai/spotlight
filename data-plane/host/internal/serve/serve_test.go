@@ -724,6 +724,8 @@ type pool struct {
 	heartbeats   []protocol.HostHeartbeat
 	drain        []string
 	deregistered bool
+	// signingOff, when set, sees the sign-off before the control plane has it.
+	signingOff func(ctx context.Context)
 	// stopping, when set, takes the place of the control plane's answer to a report that the host stops.
 	stopping func(ctx context.Context) error
 	// afterwards counts the reports that arrived once the host had signed off.
@@ -986,7 +988,10 @@ func (p *pool) reportedSandboxes() []string {
 	return ids
 }
 
-func (p *pool) Deregister(context.Context) error {
+func (p *pool) Deregister(ctx context.Context) error {
+	if p.signingOff != nil {
+		p.signingOff(ctx)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.deregistered = true
@@ -1350,7 +1355,10 @@ func TestAHostThatWaitsToRestartSaysItStopsAgainWhenItIsStopped(t *testing.T) {
 
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Errorf("a stopped host ended with %v, so it would start again", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the host did not stop")
 	}
@@ -1359,6 +1367,49 @@ func TestAHostThatWaitsToRestartSaysItStopsAgainWhenItIsStopped(t *testing.T) {
 	}
 	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
 		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+	}
+}
+
+func TestAHostStoppedWhileItSignsOffToRestartDoesNotStartAgain(t *testing.T) {
+	pool := newPool()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pool.signingOff = func(context.Context) { cancel() }
+	host := serve.New(options(t), pool, harnessed(), nil, quiet)
+	done := make(chan error, 1)
+	go func() { done <- host.Serve(ctx) }()
+	eventually(t, "the host serves", func() bool { return len(pool.heartbeatsSent()) > 0 })
+
+	host.Restart()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("a stopped host ended with %v, so it would start again", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host did not stop")
+	}
+}
+
+// docker stop kills a host after ten seconds.
+func TestAnIdleHostHasGoneWithinTenSecondsWhenSpotlightDoesNotAnswer(t *testing.T) {
+	pool := newPool()
+	pool.stopping = func(context.Context) error {
+		time.Sleep(300 * time.Millisecond)
+		return context.DeadlineExceeded
+	}
+	var until time.Time
+	pool.signingOff = func(ctx context.Context) { until, _ = ctx.Deadline() }
+	cancel, stopped := serving(t, options(t), harnessed(), pool)
+	eventually(t, "the host serves", func() bool { return len(pool.heartbeatsSent()) > 0 })
+
+	told := time.Now()
+	cancel()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if goodbye := until.Sub(told); goodbye <= 5*time.Second || goodbye > 9500*time.Millisecond {
+		t.Errorf("the goodbye may take %s", goodbye)
 	}
 }
 

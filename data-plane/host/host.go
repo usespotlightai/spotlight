@@ -168,7 +168,12 @@ func run(version string) error {
 		}
 	}()
 
-	if err := host.Serve(ctx); errors.Is(err, serve.ErrRestart) {
+	err = host.Serve(ctx)
+	if errors.Is(err, serve.ErrRestart) && ctx.Err() != nil {
+		log.Warn("the host stops instead of restarting; sandboxes it let go for the restart run on until a host starts here again")
+		return nil
+	}
+	if errors.Is(err, serve.ErrRestart) {
 		log.Info("host restarts", "binary", binary.Path)
 		release()
 		return syscall.Exec(binary.Path, append([]string{binary.Path}, os.Args[1:]...), os.Environ())

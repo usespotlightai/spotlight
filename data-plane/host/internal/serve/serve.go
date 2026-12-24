@@ -46,8 +46,10 @@ const (
 	EgressCABundleDir = "/etc/spotlight/trust"
 	EgressAlias       = "egress"
 
-	heartbeatEvery  = 20 * time.Second
-	stoppingWait    = 5 * time.Second
+	heartbeatEvery = 20 * time.Second
+	stoppingWait   = 5 * time.Second
+	// goodbyeWait limits the last report and the sign-off together: docker stop kills a host after ten seconds.
+	goodbyeWait     = 9 * time.Second
 	readyBeat       = 90 * time.Second
 	refreshEvery    = time.Minute
 	imageGrace      = 15 * time.Minute
@@ -196,6 +198,7 @@ type Host struct {
 	reloaded         chan struct{}
 	loops            sync.WaitGroup
 	sandboxes        sync.WaitGroup
+	departure        *departure
 	responding       sync.WaitGroup
 	refreshes        sync.WaitGroup
 	workspace        string
@@ -248,6 +251,7 @@ func New(opts Options, pool Pool, engine sandbox.Engine, mirrors *mirror.Mirrors
 		repositories: map[string]bool{},
 		networks:     map[string]int{},
 		handover:     make(chan struct{}),
+		departure:    newDeparture(),
 	}
 	h.live.Store(new(settingsOf(opts)))
 
@@ -350,20 +354,38 @@ func (h *Host) Serve(ctx context.Context) error {
 
 	<-claiming.Done()
 	h.loops.Wait()
+	finished := make(chan struct{})
+	var departing sync.WaitGroup
+	departing.Go(func() {
+		select {
+		case <-h.handover:
+		case <-finished:
+			return
+		}
+		h.departure.allReady(ctx)
+		h.responding.Wait()
+		h.refreshes.Wait()
+		h.letGo(ctx)
+	})
 	h.sandboxes.Wait()
+	close(finished)
+	departing.Wait()
 	h.responding.Wait()
 	h.refreshes.Wait()
+	h.letGo(ctx)
+
+	goodbye, cancel := context.WithTimeout(context.WithoutCancel(ctx), goodbyeWait)
+	defer cancel()
 	stopBeating()
 	reporting.Wait()
 
 	if !h.current().handsOver() {
-		deregistering, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		if err := h.pool.Deregister(deregistering); err != nil {
+		if err := h.pool.Deregister(goodbye); err != nil {
 			h.log.Warn("could not deregister", "error", err)
 		}
 	}
 
+	h.stopIfAsked(ctx)
 	if failure == nil && h.current().restarts() {
 		return ErrRestart
 	}
@@ -570,7 +592,7 @@ func (h *Host) report(serving, beating, claiming context.Context, stop func(erro
 // reportStopping tells the control plane at once that the host stops, as its sandboxes may take minutes to. Serve waits
 // for it before it signs off: a report that arrives later would bring the host back.
 func (h *Host) reportStopping(serving context.Context) {
-	h.claimingEnded()
+	h.stopIfAsked(serving)
 	if h.current().handsOver() {
 		return
 	}
@@ -697,7 +719,7 @@ func (h *Host) claim(ctx, serving context.Context, image string) error {
 		}
 
 		backoff = retryFloor
-		h.sandboxes.Go(func() {
+		h.holdSandbox(func() {
 			defer h.slots.give()
 			h.sandbox(telemetry.WithTrace(serving, trace), ctx, image, *assignment)
 		})
@@ -1075,8 +1097,20 @@ func (h *Host) supervise(
 		case err := <-broken:
 			log.Warn("the sandbox stops, because a run could not be delivered into it", "error", err)
 		default:
-			log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
-			return ended{kept: true}
+			h.departure.count(0, 1)
+			defer h.departure.count(0, -1)
+			select {
+			case <-h.departure.decided:
+			case code := <-exited:
+				return finished(code)
+			case <-holding.draining():
+			case <-ctx.Done():
+			}
+			if h.current() == hostHandedOver {
+				log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
+				return ended{kept: true}
+			}
+			log.Info("the host does not hand over after all, so the sandbox stops")
 		}
 	}
 	close(gone)
