@@ -5,9 +5,13 @@ import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.v
 export const SANDBOX_UPKEEP = Symbol('SANDBOX_UPKEEP');
 
 export interface SandboxUpkeepPort {
+  canAddHost(host: RunnerHost): Promise<boolean>;
+
   toDrainOn(host: RunnerHost): Promise<readonly string[]>;
 
   drainWarmOn(hostId: HostId): Promise<void>;
+
+  loseAllOn(hostId: HostId, at: Date): Promise<void>;
 
   droppedBy(hostId: HostId, sandboxId: SandboxId, at: Date): Promise<void>;
 

@@ -74,6 +74,8 @@ type fakeEngine struct {
 	egressMute     bool
 	egressFails    bool
 	callMute       bool
+	// stopHangs keeps each stop of a sandbox waiting until it is closed.
+	stopHangs chan struct{}
 
 	put       map[string]map[string]sandbox.File
 	signals   map[string][]string
@@ -399,6 +401,11 @@ func (e *fakeEngine) Stop(_ context.Context, id string, grace time.Duration) err
 		e.graces = map[string]time.Duration{}
 	}
 	e.graces[id] = grace
+	if hangs := e.stopHangs; hangs != nil {
+		e.mu.Unlock()
+		<-hangs
+		e.mu.Lock()
+	}
 	select {
 	case e.exits[id] <- 143:
 	default:
@@ -717,6 +724,12 @@ type pool struct {
 	heartbeats   []protocol.HostHeartbeat
 	drain        []string
 	deregistered bool
+	// signingOff, when set, sees the sign-off before the control plane has it.
+	signingOff func(ctx context.Context)
+	// stopping, when set, takes the place of the control plane's answer to a report that the host stops.
+	stopping func(ctx context.Context) error
+	// afterwards counts the reports that arrived once the host had signed off.
+	afterwards int
 
 	calls       chan protocol.HostCall
 	revokeCalls chan struct{}
@@ -919,9 +932,24 @@ func (p *pool) responded(id string) (protocol.HostCallResponse, bool) {
 	return response, ok
 }
 
-func (p *pool) Heartbeat(_ context.Context, heartbeat protocol.HostHeartbeat) (protocol.HeartbeatResponse, error) {
+func (p *pool) Heartbeat(ctx context.Context, heartbeat protocol.HostHeartbeat) (protocol.HeartbeatResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return protocol.HeartbeatResponse{}, err
+	}
+	p.mu.Lock()
+	stopping := p.stopping
+	p.mu.Unlock()
+	if heartbeat.Stopping && stopping != nil {
+		if err := stopping(ctx); err != nil {
+			return protocol.HeartbeatResponse{}, err
+		}
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.deregistered {
+		p.afterwards++
+	}
 	if p.inUse {
 		return protocol.HeartbeatResponse{}, fmt.Errorf("send a heartbeat: %w",
 			&control.ResponseError{Status: 409, Reason: "host-in-use", Err: errors.New("in use")})
@@ -942,6 +970,16 @@ func (p *pool) heartbeatsSent() []protocol.HostHeartbeat {
 	return slices.Clone(p.heartbeats)
 }
 
+func (p *pool) stoppingReports() []protocol.HostHeartbeat {
+	return slices.DeleteFunc(p.heartbeatsSent(), func(beat protocol.HostHeartbeat) bool { return !beat.Stopping })
+}
+
+func (p *pool) signedOff() (bool, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.deregistered, p.afterwards
+}
+
 func (p *pool) reportedSandboxes() []string {
 	var ids []string
 	for _, each := range p.lastHeartbeat().Sandboxes {
@@ -950,7 +988,10 @@ func (p *pool) reportedSandboxes() []string {
 	return ids
 }
 
-func (p *pool) Deregister(context.Context) error {
+func (p *pool) Deregister(ctx context.Context) error {
+	if p.signingOff != nil {
+		p.signingOff(ctx)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.deregistered = true
@@ -1211,6 +1252,164 @@ func TestStoppingTheHostStopsAndDestroysItsSandboxes(t *testing.T) {
 	}
 	if !pool.deregistered {
 		t.Error("never deregistered")
+	}
+}
+
+func TestAStoppedHostSaysSoAtOnceWhileItsSandboxesStillStop(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	engine.stopHangs = make(chan struct{})
+	release := sync.OnceFunc(func() { close(engine.stopHangs) })
+	cancel, stopped := serving(t, options(t), engine, pool)
+	t.Cleanup(release)
+
+	pool.work <- inSandbox("runner_1", "sandbox_a")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+
+	cancel()
+	eventually(t, "the host says it stops", func() bool { return len(pool.stoppingReports()) > 0 })
+	if beat := pool.stoppingReports()[0]; len(beat.Sandboxes) != 1 || beat.Sandboxes[0].ID != "sandbox_a" {
+		t.Errorf("it reported the sandboxes %+v while sandbox_a still stops", beat.Sandboxes)
+	}
+	if off, _ := pool.signedOff(); off {
+		t.Error("the host signed off before its sandbox had stopped")
+	}
+
+	release()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+	}
+	if reports := pool.stoppingReports(); len(reports) != 1 {
+		t.Errorf("said %d times that it stops", len(reports))
+	}
+}
+
+func TestAReportOfTheStopThatHangsHoldsUpOnlyTheSignOff(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		answer error
+	}{
+		{name: "it arrives late"},
+		{name: "it is given up", answer: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, pool := harnessed(), newPool()
+			answered, limits := make(chan struct{}), make(chan time.Duration, 1)
+			answer := sync.OnceFunc(func() { close(answered) })
+			pool.stopping = func(ctx context.Context) error {
+				limit := time.Duration(0)
+				if deadline, ok := ctx.Deadline(); ok {
+					limit = time.Until(deadline)
+				}
+				limits <- limit
+				<-answered
+				return tc.answer
+			}
+			cancel, stopped := serving(t, options(t), engine, pool)
+			t.Cleanup(answer)
+
+			pool.work <- assignment("runner_1")
+			eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+			id := engine.workSandboxes()[0]
+
+			cancel()
+			select {
+			case limit := <-limits:
+				if limit <= 0 || limit > 5*time.Second {
+					t.Errorf("the report may take %s", limit)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("the host never said that it stops")
+			}
+			eventually(t, "the sandbox gone though the report hangs", func() bool { return engine.wasDestroyed(id) })
+			time.Sleep(50 * time.Millisecond)
+			if off, _ := pool.signedOff(); off {
+				t.Error("the host signed off while its report was still on its way, which would bring it back")
+			}
+
+			answer()
+			if err := stopped(); err != nil {
+				t.Fatalf("serve: %v", err)
+			}
+			if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+				t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+			}
+		})
+	}
+}
+
+func TestAHostThatWaitsToRestartSaysItStopsAgainWhenItIsStopped(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	host := serve.New(options(t), pool, engine, nil, quiet)
+	done := make(chan error, 1)
+	go func() { done <- host.Serve(ctx) }()
+
+	pool.work <- assignment("runner_1")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+	host.Restart()
+	eventually(t, "the host says it restarts", func() bool { return len(pool.stoppingReports()) == 1 })
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("a stopped host ended with %v, so it would start again", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host did not stop")
+	}
+	if reports := pool.stoppingReports(); len(reports) != 2 {
+		t.Errorf("said %d times that it stops", len(reports))
+	}
+	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+	}
+}
+
+func TestAHostStoppedWhileItSignsOffToRestartDoesNotStartAgain(t *testing.T) {
+	pool := newPool()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pool.signingOff = func(context.Context) { cancel() }
+	host := serve.New(options(t), pool, harnessed(), nil, quiet)
+	done := make(chan error, 1)
+	go func() { done <- host.Serve(ctx) }()
+	eventually(t, "the host serves", func() bool { return len(pool.heartbeatsSent()) > 0 })
+
+	host.Restart()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("a stopped host ended with %v, so it would start again", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host did not stop")
+	}
+}
+
+// docker stop kills a host after ten seconds.
+func TestAnIdleHostHasGoneWithinTenSecondsWhenSpotlightDoesNotAnswer(t *testing.T) {
+	pool := newPool()
+	pool.stopping = func(context.Context) error {
+		time.Sleep(1200 * time.Millisecond)
+		return context.DeadlineExceeded
+	}
+	var until time.Time
+	pool.signingOff = func(ctx context.Context) { until, _ = ctx.Deadline() }
+	cancel, stopped := serving(t, options(t), harnessed(), pool)
+	eventually(t, "the host serves", func() bool { return len(pool.heartbeatsSent()) > 0 })
+
+	told := time.Now()
+	cancel()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if goodbye := until.Sub(told); goodbye <= 5*time.Second || goodbye > 9500*time.Millisecond {
+		t.Errorf("the goodbye may take %s", goodbye)
 	}
 }
 
