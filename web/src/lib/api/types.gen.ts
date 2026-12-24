@@ -2833,6 +2833,31 @@ export type WorkspacePlatformPoolResponseDto = {
   allowsReviewWork: boolean;
 };
 
+export type EndedPlatformRunnerResponseDto = {
+  /**
+   * The runnerId of its runners.runner-ended.v1 event
+   */
+  runnerId: string;
+  workspaceId: string;
+  startedAt: string;
+  /**
+   * When it claimed work, or null when it claimed none
+   */
+  claimedAt: string | null;
+  endedAt: string;
+};
+
+export type EndedPlatformRunnerPageResponseDto = {
+  /**
+   * In the order they ended
+   */
+  items: Array<EndedPlatformRunnerResponseDto>;
+  /**
+   * Pass as `after` to read the next page; null on the last
+   */
+  next: string | null;
+};
+
 export type ListeningPortRequestDto = {
   /**
    * The TCP port that listens
@@ -20033,6 +20058,55 @@ export type SetWorkspacePlatformPoolResponses = {
 };
 
 export type SetWorkspacePlatformPoolResponse = SetWorkspacePlatformPoolResponses[keyof SetWorkspacePlatformPoolResponses];
+
+export type ListEndedPlatformRunnersData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * At most this many, 50 by default, up to 200
+     */
+    limit?: number;
+    /**
+     * The `next` cursor of the page before
+     */
+    after?: string;
+    /**
+     * Only the runners that ended before this time, as an ISO 8601 time
+     */
+    until: string;
+    /**
+     * Only the runners that ended at or after this time, as an ISO 8601 time
+     */
+    since: string;
+  };
+  url: '/admin/ended-platform-runners';
+};
+
+export type ListEndedPlatformRunnersErrors = {
+  /**
+   * No since or until as an ISO 8601 time, or a page limit that is not a whole number above 0
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+  /**
+   * A page cursor that this list did not give
+   */
+  422: unknown;
+};
+
+export type ListEndedPlatformRunnersResponses = {
+  200: EndedPlatformRunnerPageResponseDto;
+};
+
+export type ListEndedPlatformRunnersResponse = ListEndedPlatformRunnersResponses[keyof ListEndedPlatformRunnersResponses];
 
 export type ReportSandboxPortsData = {
   body: SandboxPortsRequestDto;

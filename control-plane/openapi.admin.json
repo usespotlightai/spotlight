@@ -365,6 +365,85 @@
         ]
       }
     },
+    "/admin/ended-platform-runners": {
+      "get": {
+        "description": "Spotlight sends runners.runner-ended.v1 to the event webhook once for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent.",
+        "operationId": "listEndedPlatformRunners",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, 50 by default, up to 200",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "The `next` cursor of the page before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended before this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-23T00:00:00Z",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended at or after this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-22T00:00:00Z",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndedPlatformRunnerPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No since or until as an ISO 8601 time, or a page limit that is not a whole number above 0"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          },
+          "422": {
+            "description": "A page cursor that this list did not give"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the ended runners of the platform pools of every workspace, in the order they ended",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/run-digests/rebuild": {
       "post": {
         "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
@@ -831,6 +910,62 @@
           "enabled",
           "allowsSecrets",
           "allowsReviewWork"
+        ]
+      },
+      "EndedPlatformRunnerResponseDto": {
+        "type": "object",
+        "properties": {
+          "runnerId": {
+            "type": "string",
+            "example": "0d6f1c1e-4b57-4c0e-9a55-6d2f8f3f1a10",
+            "description": "The runnerId of its runners.runner-ended.v1 event"
+          },
+          "workspaceId": {
+            "type": "string",
+            "example": "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57"
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:00:00.000Z"
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-22T09:00:12.000Z",
+            "description": "When it claimed work, or null when it claimed none"
+          },
+          "endedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:14:30.000Z"
+          }
+        },
+        "required": [
+          "runnerId",
+          "workspaceId",
+          "startedAt",
+          "claimedAt",
+          "endedAt"
+        ]
+      },
+      "EndedPlatformRunnerPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "In the order they ended",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedPlatformRunnerResponseDto"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after` to read the next page; null on the last"
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ]
       },
       "UsageSweepResponseDto": {

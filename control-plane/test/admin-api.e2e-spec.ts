@@ -94,6 +94,7 @@ describe('admin API (e2e)', () => {
       () => http().get('/api/admin/workspaces'),
       () => http().get(`/api/admin/workspaces/${acme.id}`),
       () => http().get(`/api/admin/workspaces/${acme.id}/members`),
+      () => http().get('/api/admin/ended-platform-runners'),
       () =>
         http()
           .post('/api/admin/event-webhook/redeliver')
@@ -133,6 +134,80 @@ describe('admin API (e2e)', () => {
     await admin('wrong-admin-token-0123456789abcdefghij')
       .get('/api/admin/workspaces')
       .expect(401);
+  });
+
+  it('lists the ended runners of the platform pools in the order they ended, page by page, and only those', async () => {
+    const minute = (at: number) => new Date(Date.UTC(2026, 11, 22, 9, at));
+    const ended = (
+      minutes: number | null,
+      given: { platform?: boolean; workspaceId?: string } = {},
+    ) => ({
+      id: randomUUID(),
+      workspaceId: given.workspaceId ?? acme.id,
+      poolId: randomUUID(),
+      platform: given.platform ?? true,
+      tokenHash: randomUUID(),
+      claimBy: minute(5),
+      startedAt: minute(0),
+      endedAt: minutes === null ? null : minute(minutes),
+    });
+    const second = ended(20, { workspaceId: globex.id });
+    const first = ended(10);
+    const together = [ended(30), ended(30)].sort((one, other) =>
+      one.id < other.id ? -1 : 1,
+    );
+
+    await db
+      .insert(schema.runner)
+      .values([
+        second,
+        first,
+        ...together,
+        ended(null),
+        ended(15, { platform: false }),
+        ended(40),
+      ]);
+
+    const seen: { runnerId: string; workspaceId: string; endedAt: string }[] =
+      [];
+    let next: string | null = null;
+
+    do {
+      const page: {
+        items: typeof seen;
+        next: string | null;
+      } = bodyOf(
+        await admin()
+          .get('/api/admin/ended-platform-runners')
+          .query({
+            since: minute(10).toISOString(),
+            until: minute(40).toISOString(),
+            limit: 1,
+            ...(next === null ? {} : { after: next }),
+          })
+          .expect(200),
+      );
+
+      seen.push(...page.items);
+      next = page.next;
+    } while (next !== null);
+
+    expect(seen.map((each) => each.runnerId)).toEqual(
+      [first, second, ...together].map((each) => each.id),
+    );
+    expect(seen[1]).toEqual({
+      runnerId: second.id,
+      workspaceId: globex.id,
+      startedAt: minute(0).toISOString(),
+      claimedAt: null,
+      endedAt: minute(20).toISOString(),
+    });
+
+    await admin().get('/api/admin/ended-platform-runners').expect(400);
+    await admin()
+      .get('/api/admin/ended-platform-runners')
+      .query({ since: minute(0).toISOString(), until: 'tomorrow' })
+      .expect(400);
   });
 
   it('never takes the admin token on a route that is not an admin route', async () => {

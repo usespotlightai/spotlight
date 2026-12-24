@@ -221,6 +221,9 @@ export const runner = pgTable(
     index('runner_workspace_active_idx')
       .on(table.workspaceId)
       .where(sql`${table.endedAt} is null`),
+    index('runner_platform_ended_idx')
+      .on(table.endedAt, table.id)
+      .where(sql`${table.platform}`),
     check(
       'runner_whole_work',
       sql`(${table.workKind} is null) = (${table.workId} is null)`,
