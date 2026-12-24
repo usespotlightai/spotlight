@@ -3636,6 +3636,23 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ).toBe('surfaced');
   });
 
+  it('resolves only after 30 days without a correction, counting one its verdict left it fixing on', () => {
+    const helped = merged()
+      .stationConfigRead({ before: null, since: [] }, at(4))
+      .joined(member('task_3', at(20)), true)
+      .changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 30, runs: 40 },
+        after: { count: 1, runs: 40 },
+        pValue: null,
+        at: at(31),
+      });
+
+    expect(helped.quiet(at(49)).state).toBe('fixing');
+    expect(helped.quiet(at(50)).state).toBe('resolved');
+  });
+
   it('reopens on a worse verdict with the verdict’s own events, marked so lessons learn from the verdict alone (DOP-25)', () => {
     const recurred = merged().joined(member('task_3', at(4)), true);
     recurred.pullEvents();

@@ -2835,7 +2835,10 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
+      // A correction after the fix that waits for the verdict on its change ends the quiet days too.
+      now.getTime() -
+        Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
+        RESOLVED_AFTER_MS
     ) {
       return this;
     }
