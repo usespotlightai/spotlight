@@ -1,5 +1,7 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineAlreadyExistsError } from '@lines/domain/exceptions/line-already-exists.error';
+import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import {
   BUILT_IN_LINES,
@@ -7,6 +9,7 @@ import {
   type TeamOrigin,
 } from '@lines/domain/services/built-in-lines';
 import { keyTaken } from '@lines/domain/services/line-keys';
+import { roleTaken } from '@lines/domain/services/line-roles';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -24,19 +27,27 @@ export interface SeededTeam {
 export class SeedLines {
   constructor(
     private readonly lines: LineRepository,
+    private readonly teams: TeamDirectoryPort,
     private readonly ids: IdGeneratorPort,
     private readonly harness: HarnessId,
   ) {}
 
   async seed(team: SeededTeam): Promise<void> {
-    if (!getsBuiltInLines(team.origin)) {
+    // A team can be deleted before its creation is heard. Nothing would delete its lines after that.
+    if (
+      !getsBuiltInLines(team.origin) ||
+      !(await this.teams.find(team.teamId))
+    ) {
       return;
     }
 
     const existing = await this.lines.ofTeam(team.teamId);
 
     for (const opening of BUILT_IN_LINES) {
-      if (keyTaken(existing, opening.key)) {
+      if (
+        keyTaken(existing, opening.key) ||
+        roleTaken(existing, opening.role)
+      ) {
         continue;
       }
 
@@ -52,7 +63,10 @@ export class SeedLines {
           }),
         );
       } catch (error) {
-        if (!(error instanceof LineAlreadyExistsError)) {
+        if (!(
+          error instanceof LineAlreadyExistsError ||
+          error instanceof LineRoleTakenError
+        )) {
           throw error;
         }
       }

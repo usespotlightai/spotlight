@@ -262,6 +262,7 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       LINES_CONTENT_HASH,
       MEMBER_LOOKUP,
       DrizzleAppliedCommits,
+      TEAM_DIRECTORY,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -276,12 +277,13 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       hash: ContentHashPort,
       directory: MemberLookupPort,
       ledger: DrizzleAppliedCommits,
+      teams: TeamDirectoryPort,
     ) => {
       types.register('lines', LINES_PAYLOAD_TYPES);
       mappers.register(linesEventMappers(hash));
       subscribers.register(
         linesSubscribers({
-          seeding: new SeedLines(lines, ids, seedingHarness.harness),
+          seeding: new SeedLines(lines, teams, ids, seedingHarness.harness),
           deleting: new DeleteTeamLines(lines, applying, transaction, logger),
           clearing: new ClearDefaultAssignees(lines, directory, logger),
           ledger,
