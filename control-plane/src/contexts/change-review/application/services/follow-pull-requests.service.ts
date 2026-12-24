@@ -18,12 +18,14 @@ export interface ClosedPullRequest {
   readonly repository: Repository;
   readonly merge: { readonly commit: string } | null;
   readonly closedAt: Date | null;
+  // Its place among the closes and reopenings of the pull request, as the GitHub context tells it.
+  readonly stateAt: Date | null;
 }
 
 export interface ReopenedPullRequest {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: PullRequestUrl;
-  readonly reopenedAt: Date | null;
+  readonly stateAt: Date | null;
 }
 
 // Keeps the decisions of a task in step with its pull requests: they merge with one, are withdrawn with one that closes unmerged, and come back when it reopens.
@@ -48,13 +50,18 @@ export class FollowPullRequests {
               at,
             }),
           )
-        : set.closedUnmerged(closed.pullRequest, at, task),
+        : set.closedUnmerged(
+            closed.pullRequest,
+            at,
+            task,
+            closed.stateAt ?? at,
+          ),
     );
   }
 
   reopened(reopened: ReopenedPullRequest): Promise<void> {
     return this.changed(reopened, (set) =>
-      set.reopened(reopened.pullRequest, reopened.reopenedAt),
+      set.reopened(reopened.pullRequest, reopened.stateAt),
     );
   }
 

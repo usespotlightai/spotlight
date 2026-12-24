@@ -32,6 +32,7 @@ const MERGED: ClosedPullRequest = {
   repository: Repository.of('acme/api'),
   merge: { commit: 'c'.repeat(40) },
   closedAt: CLOSED_AT,
+  stateAt: null,
 };
 
 const DOCS_PULL = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
@@ -257,7 +258,7 @@ describe('applying a pull request close to the decisions of its task', () => {
     await service.reopened({
       workspaceId: MERGED.workspaceId,
       pullRequest: MERGED.pullRequest,
-      reopenedAt: null,
+      stateAt: null,
     });
 
     expect(stored()?.decisions).toEqual(before);

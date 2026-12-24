@@ -92,6 +92,13 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+// An event of an older version doesn't say its place in the order, so GitHub's time stands in.
+const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
+  const at = event.stateAt ?? event.reopenedAt;
+
+  return nonEmpty(at) ? new Date(at) : null;
+};
+
 export const changeReviewSubscribers = (
   reactions: ChangeStackReactions,
   poster: StickyCommentPosterPort,
@@ -225,6 +232,7 @@ export const changeReviewSubscribers = (
         repository: Repository.of(event.repository),
         merge: event.merged ? { commit: event.mergeCommit } : null,
         closedAt: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
   ),
   subscribing<PullRequestReopenedIntegrationEvent>(
@@ -234,9 +242,7 @@ export const changeReviewSubscribers = (
       pullRequests.reopened({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: PullRequestUrl.of(event.pullRequest),
-        reopenedAt: nonEmpty(event.reopenedAt)
-          ? new Date(event.reopenedAt)
-          : null,
+        stateAt: orderOf(event),
       }),
   ),
   subscribing<ChangeStackCompleted>(

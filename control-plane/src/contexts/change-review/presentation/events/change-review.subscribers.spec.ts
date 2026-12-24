@@ -331,6 +331,7 @@ describe('change review receiving a pull request close', () => {
       merged: true,
       mergeCommit: 'c'.repeat(40),
       closedAt: '2026-09-21T09:30:00.000Z',
+      stateAt: '2026-09-21T09:30:00.001Z',
     };
 
     await subscriber?.handle(merged, anOutboxRecord());
@@ -341,6 +342,7 @@ describe('change review receiving a pull request close', () => {
       repository: Repository.of('acme/api'),
       merge: { commit: 'c'.repeat(40) },
       closedAt: new Date('2026-09-21T09:30:00.000Z'),
+      stateAt: new Date('2026-09-21T09:30:00.001Z'),
     });
   });
 });
