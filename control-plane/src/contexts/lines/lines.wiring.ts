@@ -283,7 +283,13 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       mappers.register(linesEventMappers(hash));
       subscribers.register(
         linesSubscribers({
-          seeding: new SeedLines(lines, teams, ids, seedingHarness.harness),
+          seeding: new SeedLines(
+            lines,
+            teams,
+            ids,
+            seedingHarness.harness,
+            logger,
+          ),
           deleting: new DeleteTeamLines(lines, applying, transaction, logger),
           clearing: new ClearDefaultAssignees(lines, directory, logger),
           ledger,

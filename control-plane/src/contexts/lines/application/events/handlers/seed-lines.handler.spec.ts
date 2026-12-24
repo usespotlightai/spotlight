@@ -8,6 +8,7 @@ import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.err
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -31,6 +32,7 @@ const created: SeededTeam = {
 const seeding = (existing: Line[] = [], over: { teamGone?: boolean } = {}) => {
   const seeded: Line[] = [...existing];
   const add = vi.fn(async (line: Line) => void seeded.push(line));
+  const info = vi.fn();
   const seeder = new SeedLines(
     partial<LineRepository>({
       add,
@@ -51,9 +53,10 @@ const seeding = (existing: Line[] = [], over: { teamGone?: boolean } = {}) => {
     }),
     ids(),
     HarnessId.of('claude-code'),
+    partial<LoggerPort>({ info }),
   );
 
-  return { seeder, seeded, add };
+  return { seeder, seeded, add, info };
 };
 
 const [DELIVERY] = BUILT_IN_LINES;
@@ -118,6 +121,23 @@ describe('SeedLines', () => {
       'review',
     ]);
     expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a line it left out once, and none when it is told again of lines it opened', async () => {
+    const leaving = seeding([shipping()]);
+    const opening = seeding();
+
+    await leaving.seeder.seed(created);
+    await opening.seeder.seed(created);
+    await opening.seeder.seed(created);
+
+    expect(leaving.info.mock.calls).toEqual([
+      [
+        { teamId: 'team_1', line: 'delivery', role: 'delivery' },
+        expect.any(String),
+      ],
+    ]);
+    expect(opening.info).not.toHaveBeenCalled();
   });
 
   it('opens the others where a line takes the role in the meantime', async () => {

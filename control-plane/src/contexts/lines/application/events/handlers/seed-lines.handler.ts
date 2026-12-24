@@ -6,11 +6,13 @@ import type { LineRepository } from '@lines/domain/repositories/line.repository'
 import {
   BUILT_IN_LINES,
   getsBuiltInLines,
+  type LineOpening,
   type TeamOrigin,
 } from '@lines/domain/services/built-in-lines';
 import { keyTaken } from '@lines/domain/services/line-keys';
 import { roleTaken } from '@lines/domain/services/line-roles';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -30,10 +32,11 @@ export class SeedLines {
     private readonly teams: TeamDirectoryPort,
     private readonly ids: IdGeneratorPort,
     private readonly harness: HarnessId,
+    private readonly logger: LoggerPort,
   ) {}
 
   async seed(team: SeededTeam): Promise<void> {
-    // A team can be deleted before its creation is heard. Nothing would delete its lines after that.
+    // The deletion of a team can be heard before its creation, and then nothing would delete the lines opened here.
     if (
       !getsBuiltInLines(team.origin) ||
       !(await this.teams.find(team.teamId))
@@ -69,6 +72,23 @@ export class SeedLines {
         )) {
           throw error;
         }
+      }
+    }
+
+    await this.logLeftOut(team);
+  }
+
+  private async logLeftOut({ teamId }: SeededTeam): Promise<void> {
+    const lines = await this.lines.ofTeam(teamId);
+    const isOpen = ({ key, role }: Pick<LineOpening, 'key' | 'role'>) =>
+      lines.some((each) => each.key.equals(key) && roleTaken([each], role));
+
+    for (const { key, role } of BUILT_IN_LINES) {
+      if (!isOpen({ key, role })) {
+        this.logger.info(
+          { teamId: teamId.value, line: key.value, role: role?.value ?? null },
+          'Left out a built-in line, because the team has a line with its key or role',
+        );
       }
     }
   }
