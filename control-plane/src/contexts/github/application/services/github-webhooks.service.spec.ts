@@ -47,6 +47,7 @@ const COMMENT = {
   outside: false,
   byBot: false,
   writtenAt: new Date('2026-09-16T09:00:00Z'),
+  updatedAt: new Date('2026-09-16T09:00:00Z'),
   commitId: 'abc1234',
 };
 
@@ -290,7 +291,13 @@ describe('GitHubWebhooks', () => {
             ...MERGED.activity,
             activity: 'checks-failed',
             pullRequest: null,
-            checkSuite: { id: 42, repository: 'acme/api', base: null, head },
+            checkSuite: {
+              id: 42,
+              repository: 'acme/api',
+              base: null,
+              head,
+              completedAt: null,
+            },
           },
         },
       ],
@@ -347,6 +354,7 @@ describe('GitHubWebhooks', () => {
           repository: 'acme/api',
           base: 'main',
           head: null,
+          completedAt: null,
         },
       },
     };
@@ -432,6 +440,7 @@ describe('GitHubWebhooks', () => {
                 repository: 'acme/api',
                 base: null,
                 head: null,
+                completedAt: null,
               },
             },
           },
@@ -1298,6 +1307,7 @@ describe('GitHubWebhooks', () => {
             body: COMMENT.body,
             outside: false,
             writtenAt: COMMENT.writtenAt,
+            updatedAt: COMMENT.updatedAt,
             commitId: COMMENT.commitId,
           },
         },

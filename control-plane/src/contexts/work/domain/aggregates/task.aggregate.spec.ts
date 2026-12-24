@@ -22,6 +22,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
+import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
@@ -1854,8 +1855,27 @@ describe('Task, what it is doing', () => {
       ).toEqual([RUN]);
     });
 
+    it('says when it is deleted whether it was completed', () => {
+      const saidCompleted = (task: Task) =>
+        task
+          .deleted(LINE)
+          .pullEvents()
+          .flatMap((each) =>
+            each instanceof TaskDeleted ? [each.completed] : [],
+          );
+
+      expect(saidCompleted(added())).toEqual([false]);
+      expect(
+        saidCompleted(
+          added().moveTo(LINE, LINE.completed.id, TaskRank.of('m'), newNote, {
+            mover: UserId.of('user_1'),
+          }),
+        ),
+      ).toEqual([true]);
+    });
+
     it('detaches its current run when deleted', () => {
-      const gone = assigned().deleted();
+      const gone = assigned().deleted(LINE);
 
       expect(gone.currentRunId).toBeNull();
       expect(detached(gone)).toEqual([RUN]);
@@ -1872,7 +1892,7 @@ describe('Task, what it is doing', () => {
           ),
         ),
       ).toEqual([]);
-      expect(detached(added().deleted())).toEqual([]);
+      expect(detached(added().deleted(LINE))).toEqual([]);
     });
 
     it('detaches nothing when its current run passes it on', () => {
