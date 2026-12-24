@@ -8,6 +8,7 @@ import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import {
   draftedName,
   draftsOf,
+  holderOf,
   placementsOf,
   type SharedFolders,
 } from '@memory/domain/services/memory-drafting';
@@ -35,7 +36,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
-import { noting, orders, saying, seen } from './histories';
+import { noting, saying, seen, sequences } from './histories';
 
 const NOW = new Date(Date.UTC(2026, 11, 1, 9));
 const WORKSPACE = WorkspaceId.of('ws_1');
@@ -82,10 +83,12 @@ const WANTED = [
   'for the line, another',
   'for the station',
   'for another line',
+  'for another station of the line',
   'drafted before in the line as uploads-retry',
   'drafted before in the line, which sent another folder',
   'drafted before in the line, its folder not noted',
   'to forget queues of the line',
+  'to forget drains of the line, gone since',
 ] as const;
 
 type Wanted = (typeof WANTED)[number];
@@ -97,6 +100,8 @@ const COULD_TAKE: Readonly<Partial<Record<Wanted, readonly Level[]>>> = {
   'for the line, another': ['line', 'team'],
   'for the station': ['station', 'line', 'team'],
   'for another line': ['team'],
+  'for another station of the line': ['line', 'team'],
+  'to forget drains of the line, gone since': [],
 };
 
 // What else is in the folder of the line, or on its way there, besides what this task drafts.
@@ -153,11 +158,19 @@ const NAMED_BEFORE: readonly Wanted[] = [
   'drafted before in the line, its folder not noted',
 ];
 
+// These meet one other memory, with nothing else in the folder or on its way.
+const PLAIN_ONLY: readonly Wanted[] = [
+  'for another station of the line',
+  'to forget drains of the line, gone since',
+];
+
 // One of them could not have got that name while something else had it, the other one included.
 const canBe = ({ has, wanted, elsewhere, shared }: History): boolean =>
   wanted.filter((each) => NAMED_BEFORE.includes(each)).length <=
     (ELSEWHERE[elsewhere] === 'uploads-retry' ? 0 : 1) &&
   (!shared || (has.line !== 'none' && has.station !== 'none')) &&
+  (!wanted.some((each) => PLAIN_ONLY.includes(each)) ||
+    (wanted.length <= 2 && elsewhere === 'nothing' && !shared)) &&
   // Three memories meet the plain cases, two meet them all.
   (wanted.length <= 2 ||
     elsewhere === 'nothing' ||
@@ -171,9 +184,10 @@ const setAt = (
   has: Exclude<Has, 'none'>,
   id: string = level,
   teamId = TEAM,
-  { path, holds }: { readonly path: string; readonly holds: string } = PLACES[
-    level
-  ],
+  {
+    path,
+    holds,
+  }: { readonly path: string | null; readonly holds: string } = PLACES[level],
 ): MemorySet => {
   const { keys, repository } = PLACES[level];
 
@@ -182,7 +196,7 @@ const setAt = (
     workspaceId: WORKSPACE,
     teamId,
     keys,
-    source: MemorySetSource.of({ repository, path }),
+    source: path === null ? null : MemorySetSource.of({ repository, path }),
     files: [
       {
         name: MemoryName.of(holds),
@@ -217,10 +231,21 @@ const SCOPES: Readonly<
   'for the line, another': { lineId: LINE },
   'for the station': { lineId: LINE, stationId: STATION },
   'for another line': { lineId: LineId.of('line_2') },
+  'for another station of the line': {
+    lineId: LINE,
+    stationId: StationId.of('station_2'),
+  },
   'drafted before in the line as uploads-retry': { lineId: LINE },
   'drafted before in the line, which sent another folder': { lineId: LINE },
   'drafted before in the line, its folder not noted': { lineId: LINE },
   'to forget queues of the line': { lineId: LINE },
+  'to forget drains of the line, gone since': { lineId: LINE },
+};
+
+// The key of each that is to be forgotten.
+const FORGETS: Readonly<Partial<Record<Wanted, string>>> = {
+  'to forget queues of the line': 'delivery/queues',
+  'to forget drains of the line, gone since': 'delivery/drains',
 };
 
 // The folder of each that was drafted before, or null where it was not noted.
@@ -239,12 +264,13 @@ const proposalOf = (wanted: Wanted): MemoryProposal => {
     steps: [1],
     notes: [],
   });
+  const forgets = FORGETS[wanted];
   const proposal = (
-    wanted === 'to forget queues of the line'
+    forgets !== undefined
       ? MemoryProposal.forgetting({
           id,
           forgotten: {
-            key: MemoryKey.parse('delivery/queues'),
+            key: MemoryKey.parse(forgets),
             body: MemoryBody.of('Something.'),
             scope,
           },
@@ -380,11 +406,11 @@ oracleProperty({
   id: 'memory-drafts',
   law: {
     statement:
-      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file while its set sends that folder. Once the set moved to another folder, it is named there as a new one is. One whose folder was not noted keeps its name in the folder its set sends now. One to forget has its file deleted. A folder has one file for each name, whichever sets send it. So a new memory gets no name that a set of that folder holds, nor one that a pull request of any task adds there: while it is open, and once it merged until an apply brought it in. It takes the next free number. A name that was applied and then removed is free again, and one of the folder a set sent before takes nothing in the folder it sends now. One whose folder was not noted counts for its own set, in its own repository. One pull request for each repository holds the files. A memory that no such set takes is written nowhere.",
+      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file while its set sends that folder. Once the set moved to another folder, it is named there as a new one is. One whose folder was not noted keeps its name in the folder its set sends now. One to forget has its file deleted, in the set of its own team and place that holds it. When none holds it any more there is nothing to delete. Each file is noted with its set, its name and its folder. A folder has one file for each name, whichever sets send it. So a new memory gets no name that a set of that folder holds, nor one that a pull request of any task adds there: while it is open, and once it merged until an apply brought it in. It takes the next free number. A name that was applied and then removed is free again, and one of the folder a set sent before takes nothing in the folder it sends now. One whose folder was not noted counts for its own set, in its own repository. One pull request for each repository holds the files. A memory that no such set takes is written nowhere.",
     authority:
-      "memory-drafting.ts, at placementsOf: 'A proposal written before keeps its name while its memory set sends the folder it was written into. A new one, or one whose set moved to another folder, is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal with no writable set is unwritable: it waits to be copied by hand.' At targetOf: 'The memory set a new memory is written to: the most specific writable one where its scope applies.' At draftsOf: 'Groups the writable placements into one pull request per repository.' Two memories in one file would lose one of them.",
+      "memory-drafting.ts, at placementsOf: 'A proposal written before keeps its name while its memory set sends the folder it was written into. A new one, or one whose set moved to another folder, is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal with no writable set is unwritable: it waits to be copied by hand.' At targetOf: 'The memory set a new memory is written to: the most specific writable one where its scope applies.' At draftsOf: 'Groups the writable placements into one pull request per repository.' At holderOf: 'The memory set that holds the memory a proposal forgets, and its name there.' WrittenMemory in memory-proposal.entity.ts: 'Where a proposal was written: a file of the folder a memory set sent, in the pull request of its repository.' Two memories in one file would lose one of them.",
     limits:
-      'Up to two memories of one task meet every case. Three meet those with nothing else in the folder or on its way, shared or not, and those where another open pull request adds uploads-retry-2 and the folder is not shared. Only the set of the line moves, and once. An open pull request is not redrafted by the move itself, only at the next drafting of its task, so it can still merge into a folder that no set sends. One this task drafted before with its folder not noted is always in the repository its set sends. What a deleted task had merged is not covered: today its names are free at once, before the apply. Which apply lets go of a name is in the next law, and names are in the last.',
+      'Up to two memories of one task meet every case. Three meet those with nothing else in the folder or on its way, shared or not, and those where another open pull request adds uploads-retry-2 and the folder is not shared. One for another station, and one to forget that is gone, meet one other memory and only that plain case. Only the set of the line moves, and once. An open pull request is not redrafted by the move itself, only at the next drafting of its task, so it can still merge into a folder that no set sends. One this task drafted before with its folder not noted is always in the repository its set sends. What a deleted task had merged is not covered: today its names are free at once, before the apply. Which apply lets go of a name is in the next law, and names are in the last.',
   },
   owns: [
     'src/contexts/memory/domain/services/memory-drafting.ts#placementsOf',
@@ -400,8 +426,8 @@ oracleProperty({
     'src/contexts/memory/domain/services/memory-drafting.ts#writableSource',
     'src/contexts/memory/domain/value-objects/memory-set-source.vo.ts#MemorySetSource.fileOf',
   ],
-  histories: orders(WANTED)
-    .filter((each) => each.length <= 3)
+  histories: sequences(WANTED, 3)
+    .filter((each) => new Set(each).size === each.length)
     .flatMap((wanted) =>
       HAS.flatMap((team) =>
         HAS.flatMap((line) =>
@@ -438,6 +464,12 @@ oracleProperty({
     };
     const drafts = new Map<string, unknown[]>();
     const nowhere: Wanted[] = [];
+    // Only what is to be forgotten is looked up, also where Spotlight may not write.
+    const heldBy = wanted.map((each) =>
+      each === 'to forget queues of the line' && has.line !== 'none'
+        ? 'line: queues'
+        : null,
+    );
 
     for (const each of wanted) {
       const could = COULD_TAKE[each] ?? ['line'];
@@ -466,18 +498,27 @@ oracleProperty({
         ...(drafts.get(repository) ?? []),
         {
           memory: each,
+          set: level,
+          name,
+          folder,
           file: `${folder}/${name}.md`,
           deletes: each === 'to forget queues of the line',
         },
       ]);
     }
 
-    return { drafts: Object.fromEntries(drafts), nowhere };
+    return { drafts: Object.fromEntries(drafts), nowhere, heldBy };
   },
   driver: noting(({ has, wanted, elsewhere, shared }, observe) => {
     const sets = [
       // Another team's, and one that was deleted, which nothing may be written to.
       setAt('team', 'writable', 'of another team', TeamId.of('team_2')),
+      setAt('line', 'writable', "another team's line", TeamId.of('team_2')),
+      // One that sends no folder.
+      setAt('station', 'read only', 'no folder', TeamId.of('team_2'), {
+        path: null,
+        holds: 'pipelines',
+      }),
       setAt('station', 'writable', 'deleted').delete(
         NOW,
         ChangeActor.spotlight(WORKSPACE),
@@ -495,11 +536,8 @@ oracleProperty({
             ];
       }),
     ];
-    const placements = placementsOf(
-      wanted.map(proposalOf),
-      sets,
-      sharedWith(elsewhere),
-    );
+    const proposals = wanted.map(proposalOf);
+    const placements = placementsOf(proposals, sets, sharedWith(elsewhere));
     const drafts = draftsOf(placements);
 
     observe(
@@ -510,8 +548,11 @@ oracleProperty({
       drafts: Object.fromEntries(
         drafts.map((each) => [
           each.repository.value,
-          each.files.map(({ proposal, path, deletes }) => ({
+          each.files.map(({ proposal, set, name, folder, path, deletes }) => ({
             memory: proposal.id.value,
+            set: set.id.value,
+            name: name.value,
+            folder,
             file: path,
             deletes,
           })),
@@ -520,6 +561,11 @@ oracleProperty({
       nowhere: placements.flatMap((each) =>
         each.kind === 'unwritable' ? [each.proposal.id.value] : [],
       ),
+      heldBy: proposals.map((each) => {
+        const held = holderOf(each, sets);
+
+        return held && `${held.set.id.value}: ${held.name.value}`;
+      }),
     });
   }),
   check: (_history, observations, expected): Verdict =>

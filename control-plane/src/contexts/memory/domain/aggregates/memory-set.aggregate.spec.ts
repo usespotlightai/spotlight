@@ -121,6 +121,13 @@ describe('a memory set', () => {
         files: [...named({ queues: 'one' }), ...named({ queues: 'two' })],
       }),
     ).toThrow('has two files of the same name');
+    expect(() =>
+      stored(created({ queues: 'one' })).update({
+        keys: { line: null, station: null },
+        ...applying({}, AT),
+        files: [...named({ queues: 'one' }), ...named({ queues: 'two' })],
+      }),
+    ).toThrow('has two files of the same name');
   });
 
   it('names a line and station that exist, and a station only on its line', () => {
