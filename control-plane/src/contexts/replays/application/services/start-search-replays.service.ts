@@ -85,6 +85,13 @@ export class StartSearchReplays {
         return;
       }
 
+      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(search.teamId));
+
+      if (!judge) {
+        return;
+      }
+
       const set = await this.sets.locked(search.setId);
       const candidate = await this.candidates.find(terms.candidateId);
 
@@ -105,13 +112,6 @@ export class StartSearchReplays {
             await this.uncorrected.among(set.runs),
           )
         : [];
-
-      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
-      const judge = judgeIfSet(await this.judges.of(set.station.teamId));
-
-      if (!judge) {
-        return;
-      }
 
       await this.replays.add(
         Replay.start({
