@@ -2,11 +2,16 @@
 //
 //   its connection drops, a change, it connects    // → it is sent the change
 //   its connection drops, a change, the log is swept, it connects    // → it is told to fetch everything
+//   its connection drops, a change whose server dies, it connects, the worker numbers it    // → it hears the change then
 import type { MessageEvent } from '@nestjs/common';
+import { Instance } from '@platform/cluster/instance';
 import { fieldOf } from '@platform/json/field-of';
+import type { HeldNotice } from '@platform/live/change-notices';
+import { LeftNoticesWorker } from '@platform/live/left-notices.worker';
 import type { LiveChannel } from '@platform/live/live-feed.port';
 import { LiveNotices } from '@platform/live/live-notices';
 import { LiveStreams } from '@platform/live/live-streams';
+import { Leadership } from '@platform/redis/leadership';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { Subscription } from 'rxjs';
 
@@ -23,11 +28,20 @@ const ONE: LiveChannel = 'workspace:ws_1';
 const TWO: LiveChannel = 'person:user_1';
 const WATCHED = [ONE, TWO] as const;
 
+// The worker leaves a change of the last 5 seconds to the server that made it.
+const LEFT_BEHIND_MS = 5_001;
+
 const STEPS = [
   'a change',
   'a change, late',
   'a change, twice',
   'a change, lost',
+  'a change, not numbered',
+  'a change, and its server dies',
+  'a change, numbered slowly',
+  'the slow number comes',
+  'the worker numbers what was left',
+  'the worker fails',
   'the late one arrives',
   'the feed says it lost some',
   'its connection drops',
@@ -42,6 +56,8 @@ type Step = (typeof STEPS)[number];
 interface Standing {
   readonly late: number;
   readonly lost: boolean;
+  readonly left: boolean;
+  readonly slow: number;
   readonly connected: boolean;
   readonly asked: number;
 }
@@ -52,6 +68,18 @@ const NEXT: Readonly<Record<Step, (from: Standing) => Standing | null>> = {
   'a change, late': (from) => ({ ...from, late: from.late + 1 }),
   'a change, twice': (from) => (from.connected ? from : null),
   'a change, lost': (from) => ({ ...from, lost: true }),
+  'a change, not numbered': (from) => ({ ...from, left: true }),
+  'a change, and its server dies': (from) => ({ ...from, left: true }),
+  'a change, numbered slowly': (from) => ({
+    ...from,
+    left: true,
+    slow: from.slow + 1,
+  }),
+  'the slow number comes': (from) =>
+    from.slow > 0 ? { ...from, slow: from.slow - 1 } : null,
+  'the worker numbers what was left': (from) =>
+    from.left ? { ...from, left: false } : null,
+  'the worker fails': (from) => (from.left ? from : null),
   'the late one arrives': (from) =>
     from.late > 0 ? { ...from, late: from.late - 1 } : null,
   'the feed says it lost some': (from) =>
@@ -75,7 +103,14 @@ const NEXT: Readonly<Record<Step, (from: Standing) => Standing | null>> = {
 const walks = (
   most: number,
   of: readonly Step[] = STEPS,
-  from: Standing = { late: 0, lost: false, connected: true, asked: 0 },
+  from: Standing = {
+    late: 0,
+    lost: false,
+    left: false,
+    slow: 0,
+    connected: true,
+    asked: 0,
+  },
 ): (readonly Step[])[] =>
   most === 0
     ? [[]]
@@ -228,6 +263,12 @@ const driver = async (
   const feed = new SlowFeed();
   const notices = new LiveNotices(feed, log, QUIET);
   const streams = new LiveStreams(feed, log, () => 0, QUIET);
+  const worker = new LeftNoticesWorker(
+    notices,
+    new Leadership(null, new Instance('http://10.0.0.2:3000'), QUIET),
+    { now: () => new Date(log.now), sleep: async () => undefined },
+    QUIET,
+  );
   let changes = 0;
   const browser = new Browser(streams, log, () => changes);
   // It stays connected, whatever happens to the first.
@@ -235,19 +276,35 @@ const driver = async (
   const browsers = [browser, other];
 
   // What happens to the change happens on the first channel only.
-  const publish = (way: Way): void => {
+  const written = (): Promise<readonly HeldNotice[]> => {
     changes += 1;
-    feed.ways = { [ONE]: way };
-    notices.publish(
-      WATCHED.map((channel, id) => ({
-        id,
+
+    return notices.hold(
+      WATCHED.map((channel) => ({
         channel,
         topic: `change ${changes}`,
         ids: {},
       })),
     );
   };
+  const publish = async (way: Way): Promise<void> => {
+    feed.ways = { [ONE]: way };
+    notices.publish(await written());
+    await settled();
+  };
+  const work = async (): Promise<void> => {
+    log.now += LEFT_BEHIND_MS;
+    await worker.tick();
+  };
   const quiet = async (): Promise<void> => {
+    await settled();
+
+    while (log.isAskedToNumber()) {
+      log.number();
+      await settled();
+    }
+
+    await work();
     await settled();
 
     while (log.isAsked() || feed.isLate() || feed.owesResync) {
@@ -264,8 +321,7 @@ const driver = async (
   };
 
   try {
-    publish('at once');
-    await settled();
+    await publish('at once');
     browser.connect();
     other.connect();
     await quiet();
@@ -273,16 +329,40 @@ const driver = async (
     for (const step of steps) {
       switch (step) {
         case 'a change':
-          publish('at once');
+          await publish('at once');
           break;
         case 'a change, late':
-          publish('late');
+          await publish('late');
           break;
         case 'a change, twice':
-          publish('twice');
+          await publish('twice');
           break;
         case 'a change, lost':
-          publish('lost');
+          await publish('lost');
+          break;
+        case 'a change, not numbered':
+          log.refused = [ONE];
+          await publish('at once');
+          log.refused = [];
+          break;
+        case 'a change, and its server dies':
+          await written();
+          break;
+        case 'a change, numbered slowly':
+          log.isSlow = true;
+          await publish('at once');
+          log.isSlow = false;
+          break;
+        case 'the slow number comes':
+          log.number();
+          break;
+        case 'the worker numbers what was left':
+          await work();
+          break;
+        case 'the worker fails':
+          log.refused = [ONE];
+          await work();
+          log.refused = [];
           break;
         case 'the late one arrives':
           feed.arrive();
@@ -362,16 +442,18 @@ oracleProperty({
   id: 'live-clients',
   law: {
     statement:
-      'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept, as long as the browser connects again when it hears of a gap or that the feed lost some. It also has the last sequence of each channel then, or fetched everything at or after it.',
+      'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept. It holds too when a change was not numbered at once, because the log failed or was slow or the server died: the browser may come back at any moment, and has the change once the worker has numbered what was left. All that is so as long as the browser connects again when it hears of a gap or that the feed lost some. It also has the last sequence of each channel then, or fetched everything at or after it.',
     authority:
-      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for. For a change that is numbered later: left-notices.worker.spec.ts, and live-sequence-races.e2e-spec.ts: 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
     limits:
-      'Up to four steps, or five of connecting with late or with lost changes. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. A change that the log could not number is not covered: a browser that was not connected then never hears of it.',
+      'Up to four steps, or five of connecting with late, with lost or with left changes. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. One worker, which leads. A change that was numbered but never told to those connected, as when the server or the worker dies in between or never gets the answer of the log, is not covered: they learn of it from the next change on its channel, or when they connect again.',
   },
   owns: [
     'src/platform/live/live-streams.ts#LiveStreams.open',
     'src/platform/live/live-replay.ts#replayOf',
     'src/platform/live/live-notices.ts#LiveNotices.publish',
+    'src/platform/live/live-notices.ts#LiveNotices.publishLeft',
+    'src/platform/live/left-notices.worker.ts#LeftNoticesWorker.sweep',
   ],
   histories: [
     ...walks(4),
@@ -379,6 +461,17 @@ oracleProperty({
       [
         ...walks(5, [...CONNECTING, 'a change, late', 'the late one arrives']),
         ...walks(5, [...CONNECTING, 'a change, lost']),
+        ...walks(5, [
+          'its connection drops',
+          'it connects',
+          'the log answers',
+          'the log is swept',
+          'a change, not numbered',
+          'a change, and its server dies',
+          'a change, numbered slowly',
+          'the slow number comes',
+          'the worker numbers what was left',
+        ]),
       ]
         .filter((steps) => steps.length > 4 && steps.includes('it connects'))
         .map((steps) => [steps.join(), steps]),
