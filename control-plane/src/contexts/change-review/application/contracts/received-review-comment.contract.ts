@@ -1,3 +1,4 @@
+import type { GitHubAction } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewSide } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -12,7 +13,7 @@ type ReceivedPlace =
 
 export interface ReceivedReviewComment {
   readonly workspaceId: WorkspaceId;
-  readonly action: 'created' | 'edited' | 'deleted';
+  readonly action: GitHubAction;
   readonly pullRequest: string;
   readonly comment: {
     readonly id: number;

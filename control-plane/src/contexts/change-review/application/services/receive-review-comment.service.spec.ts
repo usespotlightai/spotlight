@@ -243,28 +243,13 @@ describe('ReceiveReviewComment', () => {
     expect([...comments.values()].map((each) => each.body)).toEqual(['Second']);
   });
 
-  it('threads a reply, and what was answered to it, once it hears of the comment it answers', async () => {
+  it('has a reply wait for the comment it answers while that one is unknown', async () => {
     const { service, comments } = receiving();
-    const ada = UserId.of('user_ada');
 
     await service.receive(noticed({ id: 301, inReplyToId: 300 }));
-    const early = comments.get('comment_new_1');
-    const answer = early?.replied({
-      id: ReviewCommentId.of('comment_mine'),
-      body: 'Good point',
-      author: ReviewAuthor.person(ada, AuthorName.of('Ada')),
-      now: NOW,
-    });
 
-    if (!answer) {
-      throw new Error('the reply is stored');
-    }
-    comments.set('comment_mine', answer);
-
-    await service.receive(noticed());
-
-    expect(comments.get('comment_new_1')?.replyTo?.value).toBe('comment_new_2');
-    expect(comments.get('comment_mine')?.replyTo?.value).toBe('comment_new_2');
+    expect(comments.get('comment_new_1')?.replyTo).toBeNull();
+    expect(comments.get('comment_new_1')?.answersOnGitHub).toBe(300);
   });
 
   it.each(['edited', 'deleted'] as const)(

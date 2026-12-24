@@ -1,5 +1,6 @@
 import { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
+import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
 import { NotYourReviewCommentError } from '@change-review/domain/exceptions/not-your-review-comment.error';
@@ -13,6 +14,7 @@ import type { ReviewAuthor } from '@change-review/domain/value-objects/review-au
 import type { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import type { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -22,6 +24,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const MAX_REVIEW_COMMENT = 65_000;
 
 const MAX_PENDING_OWN_EDITS = 5;
+
+// What happened on GitHub to a comment there.
+export type GitHubAction = 'created' | 'edited' | 'deleted';
 
 export interface OnGitHub {
   readonly id: number;
@@ -130,6 +135,7 @@ export class ReviewComment extends EventRecorder {
     );
   }
 
+  // Its creation may still be to come, so one first heard of by its edit or its deletion starts edited or deleted.
   static receive(input: {
     id: ReviewCommentId;
     workspaceId: WorkspaceId;
@@ -141,7 +147,7 @@ export class ReviewComment extends EventRecorder {
     answersOnGitHub?: number | null;
     github: OnGitHub;
     at: Date;
-    editedAt?: Date | null;
+    heardBy?: { readonly action: GitHubAction; readonly at: Date };
     changedOnGitHubAt?: Date | null;
   }): ReviewComment {
     if (input.author.inSpotlight) {
@@ -150,7 +156,7 @@ export class ReviewComment extends EventRecorder {
       );
     }
 
-    return new ReviewComment(
+    const received = new ReviewComment(
       input.id,
       input.workspaceId,
       input.taskId,
@@ -161,11 +167,17 @@ export class ReviewComment extends EventRecorder {
       { kind: 'posted', reviewId: null, github: copyOf(input.github) },
       [],
       input.at,
-      input.editedAt ?? null,
+      input.heardBy?.action === 'edited' ? input.heardBy.at : null,
       input.changedOnGitHubAt ?? null,
       input.inReplyTo ? null : (input.answersOnGitHub ?? null),
       0,
     );
+
+    received.recordKnownOnGitHub();
+
+    return input.heardBy?.action === 'deleted'
+      ? received.deletedOnGitHub()
+      : received;
   }
 
   static rehydrate(input: {
@@ -184,6 +196,13 @@ export class ReviewComment extends EventRecorder {
     answersOnGitHub: number | null;
     version: number;
   }): ReviewComment {
+    if (input.replyTo !== null && input.answersOnGitHub !== null) {
+      throw new InconsistentStateError(
+        'review comment',
+        'is in a thread and still waits for the comment it answers',
+      );
+    }
+
     return new ReviewComment(
       input.id,
       input.workspaceId,
@@ -343,7 +362,19 @@ export class ReviewComment extends EventRecorder {
     return this.sentBody !== null;
   }
 
-  isOwnPostedCopy(anchor: ReviewAnchor, body: string): boolean {
+  // Whether what GitHub tells of is the copy of this comment that Spotlight posted. An edited copy no longer says what Spotlight sent, so its place alone has to do.
+  isCopiedBy(told: {
+    action: GitHubAction;
+    anchor: ReviewAnchor;
+    body: string;
+    answers: boolean;
+  }): boolean {
+    return told.action === 'created'
+      ? this.isOwnPostedCopy(told.anchor, told.body)
+      : this.mayBeCopiedAt(told.anchor, told.answers);
+  }
+
+  private isOwnPostedCopy(anchor: ReviewAnchor, body: string): boolean {
     return (
       this.sentBody !== null &&
       this.anchor.samePlaceAs(anchor) &&
@@ -352,7 +383,7 @@ export class ReviewComment extends EventRecorder {
   }
 
   // Whether a comment or an answer on GitHub at this place may be the copy of this one: Spotlight posted or is posting it, and does not know its number there.
-  mayBeCopiedAt(anchor: ReviewAnchor, answers: boolean): boolean {
+  private mayBeCopiedAt(anchor: ReviewAnchor, answers: boolean): boolean {
     // GitHub keeps what a posted review says of a whole file in the review itself.
     const inReviewItself =
       this.state === 'posted' &&
@@ -369,12 +400,39 @@ export class ReviewComment extends EventRecorder {
     );
   }
 
-  // Now that Spotlight has heard of the comment it answers.
+  // Whether it answered that comment on GitHub before Spotlight knew that one there.
+  awaits(answered: ReviewComment): boolean {
+    return (
+      this.answersOnGitHub !== null &&
+      this.answersOnGitHub === answered.github?.id &&
+      this.taskId.equals(answered.taskId) &&
+      !answered.threadRoot.equals(this.id)
+    );
+  }
+
+  // Now that Spotlight knows the comment it answers.
   threadedUnder(answered: ReviewComment): ReviewComment {
+    if (!this.awaits(answered)) {
+      throw new InvalidReviewError(
+        'comment can only join the thread of the comment it answers',
+      );
+    }
+
     return this.with({
       replyTo: answered.threadRoot,
       answersOnGitHub: null,
     });
+  }
+
+  // An answer to a comment that has joined a thread since is in that thread too.
+  movedWith(answered: ReviewComment): ReviewComment {
+    if (!this.replyTo?.equals(answered.id)) {
+      throw new InvalidReviewError(
+        'comment can only move with the comment it answers',
+      );
+    }
+
+    return this.with({ replyTo: answered.threadRoot });
   }
 
   belongsTo(reviewId: ReviewId): boolean {
@@ -408,6 +466,7 @@ export class ReviewComment extends EventRecorder {
       });
 
       if (github) {
+        posted.recordKnownOnGitHub();
         posted.record(
           new ReviewCommentDeleted(
             this.id,
@@ -434,6 +493,9 @@ export class ReviewComment extends EventRecorder {
       },
     });
 
+    if (github) {
+      posted.recordKnownOnGitHub();
+    }
     if (edited) {
       posted.record(
         new ReviewCommentEdited(this.id, this.workspaceId, this.taskId, true),
@@ -621,6 +683,12 @@ export class ReviewComment extends EventRecorder {
       },
       pendingOwnEdits: [],
     });
+  }
+
+  private recordKnownOnGitHub(): void {
+    this.record(
+      new ReviewCommentKnownOnGitHub(this.id, this.workspaceId, this.taskId),
+    );
   }
 
   private get copy(): GitHubCopy | null {

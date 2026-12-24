@@ -3,17 +3,17 @@
 //   deleted, created            // → deleted
 //   edited to B, created as A   // → B
 //   reply, the comment it answers  // → one thread
+//   both at the same time, unseen by each other  // → one thread
 import type { ReceivedReviewComment } from '@change-review/application/contracts/received-review-comment.contract';
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
-import type { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
-import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
+import { reviewCommentsInMemory } from './review-comments-in-memory';
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 8, 30, hour));
 
@@ -30,6 +30,19 @@ const EVENTS = {
 } as const;
 
 type Heard = keyof typeof EVENTS;
+
+// Two handled at the same time, neither seeing the other. The first one commits first.
+const AT_ONCE = {
+  'answered as it is written': ['answered', 'written'],
+  'written as it is answered': ['written', 'answered'],
+} as const satisfies Record<string, readonly Heard[]>;
+
+type Step = Heard | keyof typeof AT_ONCE;
+
+const isAtOnce = (step: Step): step is keyof typeof AT_ONCE => step in AT_ONCE;
+
+const heardIn = (step: Step): readonly Heard[] =>
+  isAtOnce(step) ? AT_ONCE[step] : [step];
 
 // What Spotlight keeps of where each is and who wrote it.
 const placeOf = (id: number) => ({
@@ -48,7 +61,9 @@ const NAMES = [
   'edited to C',
   'deleted',
   'answered',
-] as const satisfies readonly Heard[];
+  'answered as it is written',
+  'written as it is answered',
+] as const satisfies readonly Step[];
 
 const receivedAs = (name: Heard): ReceivedReviewComment => {
   const { id, action, body, hour } = EVENTS[name];
@@ -78,23 +93,25 @@ oracleProperty({
   id: 'change-review-received-comments',
   law: {
     statement:
-      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited once an edit is heard. A reply is in the thread of the comment it answers.',
+      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited once an edit is heard. A reply is in the thread of the comment it answers, also when Spotlight hears of both at the same time.',
     authority:
-      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'.",
+      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'. review-reactions.handler.spec.ts: 'threads an early answer and the replies to it, told of its answer'.",
     limits:
-      'Events handled one at a time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order.',
+      'At most two events at the same time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order.',
   },
   owns: [
     'src/contexts/change-review/application/services/receive-review-comment.service.ts#ReceiveReviewComment.receive',
     'src/contexts/change-review/application/services/receive-review-comment.service.ts#ReceiveReviewComment.received',
+    'src/contexts/change-review/application/events/handlers/review-reactions.handler.ts#ReviewReactions.onKnownOnGitHub',
     'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.receive',
     'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.editedOnGitHub',
     'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.deletedOnGitHub',
   ],
   histories: sequences(NAMES, 5),
-  label: (names) => names.join('; ') || 'nothing',
-  resolve: (names) => names,
-  model: (names) => {
+  label: (steps) => steps.join('; ') || 'nothing',
+  resolve: (steps) => steps.map(heardIn),
+  model: (steps) => {
+    const names = steps.flat();
     const has = (name: Heard) => names.includes(name);
     const ofRoot = names.filter((each) => each !== 'answered');
     // What is said of a comment that was deleted no longer shows.
@@ -135,12 +152,9 @@ oracleProperty({
         : [],
     };
   },
-  driver: noting(async (names, observe) => {
-    const stored = new Map<string, ReviewComment>();
-    const keep = async (comment: ReviewComment) => {
-      stored.set(comment.id.value, comment);
-    };
-    let generated = 0;
+  driver: noting(async (steps, observe) => {
+    const clock = { now: () => at(12), sleep: async () => undefined };
+    const comments = reviewCommentsInMemory(clock);
     const receiving = new ReceiveReviewComment(
       partial<WorkPort>({
         taskWithPullRequest: async (workspaceId, pullRequest) => ({
@@ -154,30 +168,22 @@ oracleProperty({
           currentRunId: null,
         }),
       }),
-      partial<ReviewCommentRepository>({
-        add: keep,
-        save: keep,
-        onGitHub: async (_workspaceId, id) =>
-          [...stored.values()].find((each) => each.github?.id === id) ?? null,
-        ofTask: async () => [...stored.values()],
-      }),
+      comments.repository,
       { inTransaction: (work) => work() },
-      {
-        generate: () => {
-          generated += 1;
-
-          return `comment_${generated}`;
-        },
-      },
-      { now: () => at(12), sleep: async () => undefined },
+      comments.ids,
+      clock,
     );
 
-    for (const name of names) {
-      await receiving.receive(receivedAs(name));
+    for (const names of steps) {
+      await comments.overlapping(
+        ...names.map((name) => () => receiving.receive(receivedAs(name))),
+      );
     }
 
+    const stored = comments.all();
+
     const keptOf = (id: number) =>
-      [...stored.values()]
+      stored
         .filter((each) => each.github?.id === id)
         .map((kept) => ({
           state: kept.state,
@@ -192,7 +198,8 @@ oracleProperty({
           line: kept.anchor.lines?.line,
           url: kept.github?.url,
           author: kept.author.login,
-          thread: stored.get(kept.threadRoot.value)?.github?.id,
+          thread: stored.find((each) => each.id.equals(kept.threadRoot))?.github
+            ?.id,
         }));
 
     observe('comments', { root: keptOf(ROOT), reply: keptOf(REPLY) });
