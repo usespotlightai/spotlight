@@ -1538,8 +1538,15 @@
     {
       "idx": 219,
       "version": "7",
-      "when": 1798091841344,
-      "tag": "20261224055721_harness_unavailable",
+      "when": 1798080691563,
+      "tag": "20261224025131_repository_refusals",
+      "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1798094335746,
+      "tag": "20261224063855_harness_unavailable",
       "breakpoints": true
     }
   ]

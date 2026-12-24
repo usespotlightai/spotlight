@@ -35,6 +35,11 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const DUE_PER_TICK = 20;
 
+// How often a refresh reads the station's runs again because the set changed while it read them.
+const MOST_READINGS = 3;
+
+type RefreshAttempt = 'refreshed' | 'not-refreshed' | 'changed-meanwhile';
+
 export class RefreshReplaySets implements PendingJobsPort {
   readonly name = 'RefreshReplaySets';
 
@@ -213,21 +218,42 @@ export class RefreshReplaySets implements PendingJobsPort {
     return pinned;
   }
 
+  // Whether it refreshed the set. One that changes each time it reads waits for its next refresh.
   private async refresh(
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[] = [],
   ): Promise<boolean> {
+    for (let reading = 1; reading <= MOST_READINGS; reading += 1) {
+      const attempt = await this.attemptRefresh(setId, due, patternTasks);
+
+      if (attempt !== 'changed-meanwhile') {
+        return attempt === 'refreshed';
+      }
+    }
+
+    return false;
+  }
+
+  private async attemptRefresh(
+    setId: ReplaySetId,
+    due: RefreshCutoff | null,
+    patternTasks: readonly TaskId[],
+  ): Promise<RefreshAttempt> {
     const seen = await this.sets.find(setId);
 
     if (!seen || seen.isAtGoneStation || (await this.usage.of(seen.id)).inUse) {
-      return false;
+      return 'not-refreshed';
     }
 
     const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
+    );
+    const seenHeld = await this.trialableRuns.runSummaries(
+      seen.workspaceId,
+      seen.runs,
     );
     const seenPatternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
@@ -255,13 +281,21 @@ export class RefreshReplaySets implements PendingJobsPort {
     };
     const correctedAtTheirAsk = await this.askedRuns.among([
       ...seenRecent,
+      ...seenHeld,
       ...seenPatternRuns,
     ]);
-    const recent = replayableUpToTheirAsk(
-      seenRecent,
-      correctedAtTheirAsk,
-      originals.outcomes,
-    );
+    const stationRuns = {
+      recent: replayableUpToTheirAsk(
+        seenRecent,
+        correctedAtTheirAsk,
+        originals.outcomes,
+      ),
+      held: replayableUpToTheirAsk(
+        seenHeld,
+        correctedAtTheirAsk,
+        originals.outcomes,
+      ),
+    };
     const patternRuns = replayableUpToTheirAsk(
       seenPatternRuns,
       correctedAtTheirAsk,
@@ -280,12 +314,16 @@ export class RefreshReplaySets implements PendingJobsPort {
           set.isAtGoneStation ||
           (due !== null && !isDueForRefresh(set, due))
         ) {
-          return false;
+          return 'not-refreshed';
+        }
+        // Another refresh or a drop changed the set after this one read it, so what it read may be out of date.
+        if (set.version !== seen.version) {
+          return 'changed-meanwhile';
         }
 
         const at = this.clock.now();
 
-        const changes = refreshOf(set, recent, originals, at, taskCaused);
+        const changes = refreshOf(set, stationRuns, originals, at, taskCaused);
 
         await this.sets.save(
           set
@@ -295,7 +333,7 @@ export class RefreshReplaySets implements PendingJobsPort {
                 : withPatternTasks({
                     set,
                     changes,
-                    recent,
+                    runs: stationRuns,
                     newestFirst: patternRuns,
                     tasks: patternTasks,
                     taskCaused,
@@ -308,11 +346,11 @@ export class RefreshReplaySets implements PendingJobsPort {
             .askedAs(pinned),
         );
 
-        return true;
+        return 'refreshed';
       });
     } catch (error) {
       if (error instanceof ReplaySetInUseError) {
-        return false;
+        return 'not-refreshed';
       }
       throw error;
     }

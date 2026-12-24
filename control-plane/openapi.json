@@ -20744,7 +20744,7 @@
             "name": "failedAfter",
             "required": false,
             "in": "query",
-            "description": "Only runs that failed where the run’s last call to this MCP server failed",
+            "description": "Only runs that ended failed where the run’s last call to this MCP server failed",
             "schema": {
               "type": "string"
             }
@@ -20870,7 +20870,7 @@
             "name": "outcome",
             "required": false,
             "in": "query",
-            "description": "Only runs that ended this way",
+            "description": "Only runs that ended this way; failed also lists those that timed out and then ended exhausted or cancelled. Runs left out of their station’s numbers, such as refused ones, are listed too",
             "schema": {
               "enum": [
                 "completed",
@@ -38499,6 +38499,11 @@
             "type": "boolean",
             "example": false,
             "description": "True when the person can open it again: it is resolved, and the person acts on the tasks of its team"
+          },
+          "ongoing": {
+            "type": "boolean",
+            "example": false,
+            "description": "True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing"
           }
         },
         "required": [
@@ -38517,7 +38522,8 @@
           "resolved",
           "section",
           "resolvable",
-          "reopenable"
+          "reopenable",
+          "ongoing"
         ]
       },
       "InboxRunResponseDto": {
