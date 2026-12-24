@@ -105,6 +105,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   linkedAt: null,
   separatedFrom: [],
   searchedWith: null,
+  searchedStation: null,
   merges: [],
   version: 0,
   ...over,
@@ -231,6 +232,24 @@ describe('toPattern', () => {
     expect(merged.searchFix?.mergedAt).toEqual(FIXING);
     expect(waiting.awaitsConfigChange).toBe(true);
     expect(waiting.fixingSince).toBeNull();
+  });
+
+  it('reads the station its search began at, and none for a search from before Spotlight kept it', () => {
+    const search = {
+      state: 'fixing',
+      route: 'search',
+      fixingAt: null,
+      filedTaskId: null,
+    } as const;
+    const kept = toPattern(
+      aRow({ ...search, searchedStation: 'station_other' }),
+      [MEMBER],
+    );
+    const old = toPattern(aRow(search), [MEMBER]);
+
+    expect(kept.searchedStation.value).toBe('station_other');
+    expect(old.keptSearchStation).toBeNull();
+    expect(old.searchedStation).toEqual(old.mainStation);
   });
 
   it('rejects a checked config fix while a pattern waits for the config change of its search', () => {

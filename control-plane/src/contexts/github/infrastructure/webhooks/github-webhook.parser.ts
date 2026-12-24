@@ -6,6 +6,7 @@ import type {
   PullRequestActivity,
   PullRequestDetails,
   PullRequestReviewComment,
+  PullRequestSpeaker,
 } from '@github/application/dto/pull-request-activity.dto';
 import type {
   ParsedDelivery,
@@ -75,6 +76,7 @@ interface Payload {
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly private?: unknown;
     readonly id?: unknown;
     readonly full_name?: unknown;
     readonly html_url?: unknown;
@@ -220,6 +222,19 @@ const reviewCommentOf = (
         id: text(comment.node_id),
       }
     : null;
+
+const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
+  const spoken = payload.comment ?? payload.review;
+
+  return spoken
+    ? {
+        login: text(spoken.user?.login),
+        outside: AuthorAssociation.of(text(spoken.author_association))
+          .isOutside,
+        repositoryIsPrivate: payload.repository?.private === true,
+      }
+    : null;
+};
 
 const branchOf = (pull: Pull | undefined): string | null =>
   repositoryBranchOf(
@@ -404,6 +419,7 @@ const pullRequestActivity = (
       detailsOf(payload.issue, mergedIn(payload)),
     reviewComment:
       reviewCommentOf(payload.comment) ?? reviewCommentOf(payload.review),
+    speaker: speakerOf(payload),
     ignoredAsBot: ignoredAsBot(activity, sentByBot(payload)),
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),

@@ -11,6 +11,7 @@ export const CALIBRATION_WAIT_REASONS = [
   'hosts-offline',
   'image-unavailable',
   'no-default-image',
+  'harness-unavailable',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
@@ -31,8 +32,9 @@ export interface StuckRun {
     readonly since: Date | null;
   } | null;
   readonly image: RunnerImage | null;
-  // Until when its harness is held, and which harness.
+  // Until when its harness is held.
   readonly until: Date | null;
+  // The harness that is held, or that no online host has in the run's image.
   readonly harness: HarnessId | null;
 }
 

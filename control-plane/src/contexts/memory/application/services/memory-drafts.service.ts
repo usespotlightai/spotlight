@@ -20,6 +20,7 @@ import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { PlaceKeys } from '@memory/domain/value-objects/memory-set-place.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 /** What the drafts of one team's proposals are written against: its key, memory sets and lines. */
@@ -49,18 +50,33 @@ const hclPlaceOf = (teamKey: string, keys: PlaceKeys): HclPlace => ({
   station: keys.station,
 });
 
+/** The folder a proposal's file is in: the one it was written into, and once applied the one its memory set sends. */
+const folderOf = (
+  { stage, written }: MemoryProposal,
+  set: MemorySet,
+): MemorySetSource | null =>
+  !written ||
+  written.folder === null ||
+  (stage.kind === 'merged' && stage.applied)
+    ? set.source
+    : MemorySetSource.of({
+        repository: written.repository.value,
+        path: written.folder,
+      });
+
 const draftIn = (
   set: MemorySet,
   name: MemoryName,
   text: string,
   teamKey: string,
+  source = set.source,
 ): MemoryDraftDto => ({
   key: set.keyOf(name).value,
-  folder: set.source && {
-    repository: set.source.repository.value,
-    path: set.source.path,
+  folder: source && {
+    repository: source.repository.value,
+    path: source.path,
   },
-  file: set.source?.fileOf(name.value) ?? null,
+  file: source?.fileOf(name.value) ?? null,
   text,
   hcl: memoryHcl(
     hclPlaceOf(teamKey, { line: set.place.line, station: set.place.station }),
@@ -104,7 +120,10 @@ export class MemoryDrafts {
     );
   }
 
-  /** Where a proposal is written or would be, and what to copy when Spotlight cannot write it. */
+  /**
+   * Where a proposal is written, or where the next drafting would write one that is not, and what to copy when
+   * Spotlight cannot write it.
+   */
   draftOf(
     proposal: MemoryProposal,
     team: DraftingTeam,
@@ -114,17 +133,23 @@ export class MemoryDrafts {
       ? ''
       : MemoryFile.render({ body: proposal.body, scope: proposal.scope });
 
-    if (placement?.kind === 'writable') {
-      return draftIn(placement.set, placement.name, text, team.key);
-    }
-
     const { written } = proposal;
     const writtenSet = written
       ? team.sets.find((each) => each.id.equals(written.setId))
       : undefined;
 
     if (written && writtenSet) {
-      return draftIn(writtenSet, written.name, text, team.key);
+      return draftIn(
+        writtenSet,
+        written.name,
+        text,
+        team.key,
+        folderOf(proposal, writtenSet),
+      );
+    }
+
+    if (placement?.kind === 'writable') {
+      return draftIn(placement.set, placement.name, text, team.key);
     }
 
     const held = holderOf(proposal, team.sets);
@@ -140,10 +165,11 @@ export class MemoryDrafts {
     if (target) {
       return draftIn(
         target,
-        draftedName(
-          proposal.body.value,
-          new Set(target.memories.map((each) => each.name.value)),
-        ),
+        written?.name ??
+          draftedName(
+            proposal.body.value,
+            new Set(target.memories.map((each) => each.name.value)),
+          ),
         text,
         team.key,
       );
@@ -151,7 +177,9 @@ export class MemoryDrafts {
 
     const keys = placeKeysOf(proposal, team.lines);
     const name =
-      proposal.forgets?.key.name ?? draftedName(proposal.body.value, new Set());
+      proposal.forgets?.key.name ??
+      written?.name ??
+      draftedName(proposal.body.value, new Set());
 
     return {
       key: MemoryKey.of({ ...keys, name }).value,

@@ -182,11 +182,21 @@ export class NoticeSearchResults {
       return;
     }
 
+    const stoppedFor =
+      (await this.searches.find(event.searchId))?.gateStoppedFor ?? null;
+
     await this.toRequesters(
       event.searchId,
       null,
       (stationName, lines, summary) =>
-        SearchResultWording.declined(stationName, event.reason, lines, summary),
+        stoppedFor
+          ? SearchResultWording.stopped(stationName, stoppedFor, lines, summary)
+          : SearchResultWording.declined(
+              stationName,
+              event.reason,
+              lines,
+              summary,
+            ),
     );
   }
 
@@ -234,7 +244,11 @@ export class NoticeSearchResults {
       event.reason === 'superseded'
         ? null
         : await this.searches.find(event.searchId);
-    const fixes = search ? await this.findings.stallFixesOf(search) : [];
+    // Nor does one whose gate was stopped advise, as no other stopped search does.
+    const fixes =
+      search?.gateStoppedFor === null
+        ? await this.findings.stallFixesOf(search)
+        : [];
 
     if (!search || fixes.length === 0) {
       return;

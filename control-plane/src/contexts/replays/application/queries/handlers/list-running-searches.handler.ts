@@ -38,12 +38,9 @@ export class ListRunningSearchesHandler implements QueryHandlerPort<
   async execute(query: ListRunningSearchesQuery): Promise<RunningSearchesDto> {
     try {
       const access = await this.access.forTeam(query.teamId, query.principal);
-      const running = [
-        ...(await this.searches.activeOfTeam(access.teamId)),
-        ...(await this.searches.waiting()).filter((each) =>
-          each.teamId.equals(access.teamId),
-        ),
-      ].filter((each) => access.sees(each.station));
+      const running = (
+        await this.searches.runningReplays({ teamId: access.teamId })
+      ).filter((each) => access.sees(each.station));
       const listed: RunningSearchDto[] = [];
 
       for (const search of running) {

@@ -27,6 +27,7 @@ import {
   failedOnInfrastructure,
 } from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
+import { requiresMembership } from '@github/domain/services/pull-request-activity-policy';
 import {
   isLatest,
   replacedBy,
@@ -88,6 +89,10 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     const read = await Promise.all(
       activities.map(async (activity) => {
+        if (await this.isOutsideComment(delivery, activity)) {
+          return null;
+        }
+
         if (
           (await this.ranOnForkBranch(delivery, activity)) ||
           (await this.ranOnReplacedCommit(delivery, activity))
@@ -112,6 +117,41 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     );
 
     return read.filter((each) => each !== null);
+  }
+
+  private async isOutsideComment(
+    delivery: GitHubDelivery,
+    activity: PullRequestActivity,
+  ): Promise<boolean> {
+    const { speaker, details, pullRequest, sentByBot } = activity;
+
+    if (
+      !speaker?.outside ||
+      sentByBot ||
+      !requiresMembership(activity.activity, speaker, details?.author ?? null)
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (
+      workspaceId &&
+      !(await this.belonging.outside(
+        workspaceId,
+        { pullRequest, login: speaker.login, byBot: false, outside: true },
+        'retry',
+      ))
+    ) {
+      return false;
+    }
+
+    this.logger.info(
+      { workspaceId: workspaceId?.value, pullRequest, login: speaker.login },
+      'Passed over a comment or review of somebody outside the repository',
+    );
+
+    return true;
   }
 
   // GitHub lists no pull request for a suite that ran for a fork, and names the fork's branch like one of the repository.

@@ -29,6 +29,7 @@ import { EgressId } from '@runners/domain/value-objects/egress-id.vo';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -307,7 +308,13 @@ describe('RunnerPools', () => {
         (await pools.offersIn([WORKSPACE])).hostOffers.map(
           (each) => each.defaultImages,
         ),
-      ).toEqual([[], [{ state: 'ready' }, { state: 'unknown' }]]);
+      ).toEqual([
+        [],
+        [
+          { state: 'ready', harnesses: [HarnessId.of('claude-code')] },
+          { state: 'unknown' },
+        ],
+      ]);
     });
 
     it('counts a pull pool with no host as quiet, as nothing can take its work', async () => {

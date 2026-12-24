@@ -79,6 +79,7 @@ const aSearch = (shape: Shape): Search => {
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
     waitsForPullRequest: shape.waitsForPullRequest ?? false,
+    gateStoppedFor: null,
     endedAt: shape.endedAt ?? null,
     pick: shape.pick ?? null,
     stopReason: shape.stopReason ?? null,
@@ -722,8 +723,7 @@ describe('withdrawing station search requests', () => {
     const requests = new StationSearchRequests(
       partial<StationChangeTests>({}),
       partial<SearchRepository>({
-        activeAtStation: async () => active,
-        waiting: async () => [],
+        runningReplays: async () => (active ? [active] : []),
         locked: async () => active,
         save: async (search) => {
           saved.push(search);

@@ -78,6 +78,8 @@ interface SearchClaim {
   readonly at: Date;
   readonly source: ConfigSource | null;
   readonly again: SearchAgain | null;
+  // The station of the pattern's search before this one, kept when this one does not come about.
+  readonly searchedBefore: StationId | null;
 }
 
 export interface TaskEdit {
@@ -286,7 +288,7 @@ export class PatternFiling {
           (each) =>
             !('lineId' in at) ||
             at.stationId === null ||
-            each.searchedStation.equals(at.stationId),
+            each.mainStation.equals(at.stationId),
         )
       ) {
         await this.fillSlots(lineId);
@@ -637,7 +639,7 @@ export class PatternFiling {
           finding,
           source,
           pattern.fixRevert,
-          await this.lessons.forPattern(pattern, pattern.searchedStation),
+          await this.lessons.forPattern(pattern, pattern.mainStation),
           linked,
         ),
         agentCommands: [
@@ -658,7 +660,7 @@ export class PatternFiling {
         await this.taskNamesOf(corrections),
         source,
         addressed,
-        await this.lessons.forPattern(pattern, pattern.searchedStation),
+        await this.lessons.forPattern(pattern, pattern.mainStation),
         linked,
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
@@ -704,6 +706,7 @@ export class PatternFiling {
       at: now,
       source: line.source,
       again,
+      searchedBefore: pattern.keptSearchStation,
     };
   }
 
@@ -743,6 +746,7 @@ export class PatternFiling {
           claim.at,
           outcome,
           this.clock.now(),
+          claim.searchedBefore,
         );
 
         if (refused && refused !== locked?.pattern) {
@@ -759,7 +763,11 @@ export class PatternFiling {
   private async searchFailed(claim: SearchClaim): Promise<void> {
     await this.transaction.inTransaction(async () => {
       const locked = await this.locked(claim.pattern.id);
-      const failed = locked?.pattern.searchFailed(claim.at, this.clock.now());
+      const failed = locked?.pattern.searchFailed(
+        claim.at,
+        this.clock.now(),
+        claim.searchedBefore,
+      );
 
       if (failed && failed !== locked?.pattern) {
         await this.patterns.save(failed);
@@ -812,7 +820,7 @@ export class PatternFiling {
       .map((each) => ({ runId: each.runId, taskId: each.taskId }));
   }
 
-  // The patterns linked to it that its search was asked for go to that search with it, those that still wait.
+  // The patterns linked to it that its search was asked for go to that search with it, those that still wait and whose corrections did not move to another station meanwhile. One left out is linked and filed on its own from the next filling on.
   private filedToSearch(claim: SearchClaim): Promise<Pattern> {
     return this.transaction.inTransaction(async () => {
       const { pattern: current, onLine } = await this.lockedOrUnknown(
@@ -824,7 +832,10 @@ export class PatternFiling {
       await this.patterns.save(filed);
 
       for (const each of followersFiledWith(current, onLine, now)) {
-        if (claim.linked.some((asked) => asked.id.equals(each.id))) {
+        if (
+          claim.linked.some((asked) => asked.id.equals(each.id)) &&
+          each.canJoinSearchOf(filed)
+        ) {
           await this.patterns.save(each.searchJoined(filed, now));
         }
       }
@@ -837,7 +848,10 @@ export class PatternFiling {
     return this.transaction.inTransaction(async () => {
       const locked = await this.locked(claim.pattern.id);
 
-      const released = locked?.pattern.claimReleased(claim.at);
+      const released = locked?.pattern.claimReleased(
+        claim.at,
+        claim.searchedBefore,
+      );
 
       if (released && released !== locked?.pattern) {
         await this.patterns.save(released);

@@ -11,6 +11,7 @@ import { isProvisionableAt } from '@runs/domain/value-objects/run-waiting';
 import type { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -41,6 +42,7 @@ export interface AwaitingRun {
   readonly provisioning: Provisioning;
   readonly tags: RunTags;
   readonly placement: RunnerPlacement;
+  readonly harness: HarnessId;
   readonly injectsSecrets: boolean;
   readonly exclusive: boolean;
   readonly requester: RunRequester;

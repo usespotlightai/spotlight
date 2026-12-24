@@ -250,16 +250,28 @@ export class MemoryProposal {
     return this.body.equals(other.body);
   }
 
-  /** Written for this memory set, or for another that sent the same folder. */
+  /**
+   * Written into the folder this memory set sends now, whichever set sent it then. A set that moved to another folder
+   * no longer sends what was written for it before. Only where a folder is not known, as the set sends none or
+   * Spotlight had not noted it, does it go by the set it was written for, and by the repository when there is one.
+   */
   writtenIn(set: SendingSet): boolean {
     const { written } = this;
 
+    if (!written) {
+      return false;
+    }
+
+    const { source } = set;
+    const forSet = written.setId.equals(set.id);
+
+    if (!source) {
+      return forSet;
+    }
+
     return (
-      written !== null &&
-      (written.setId.equals(set.id) ||
-        (set.source !== null &&
-          written.folder === set.source.path &&
-          written.repository.equals(set.source.repository)))
+      written.repository.equals(source.repository) &&
+      (written.folder === null ? forSet : written.folder === source.path)
     );
   }
 

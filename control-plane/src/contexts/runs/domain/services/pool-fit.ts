@@ -1,3 +1,4 @@
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -21,6 +22,8 @@ export interface WorkNeeds {
   readonly secrets: boolean;
   // It is a check or a diff.
   readonly reviewWork: boolean;
+  // The harness it runs. Null for a check or a diff, which runs none.
+  readonly harness: HarnessId | null;
 }
 
 export const poolCouldTake = (

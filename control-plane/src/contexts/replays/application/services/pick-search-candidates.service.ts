@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type {
   LinesPort,
   StationView,
@@ -46,9 +47,11 @@ import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-r
 import {
   DEFAULT_GATE_TASKS,
   DEFAULT_GATE_WAIT_DAYS,
+  type GateStop,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
+import { searchesAreOff } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -98,6 +101,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     private readonly lines: LinesPort,
     private readonly thresholds: SearchThresholds,
     private readonly configs: StationConfigs,
+    private readonly judges: JudgesPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -303,6 +307,10 @@ export class PickSearchCandidates implements PendingJobsPort {
     if (!picks(seen)) {
       return null;
     }
+    // A decline from before stays as it was said while its gate may not reopen, so nothing is scored for it.
+    if (round === 'unproven' && (await this.stoppedMeanwhile(seen)) !== null) {
+      return seen.pick;
+    }
 
     const standard = await this.healths.standardAt(seen.station);
     const found = await this.candidates.findMany([
@@ -424,10 +432,24 @@ export class PickSearchCandidates implements PendingJobsPort {
       );
 
       if (route !== null && 'kind' in route) {
-        await this.searches.save(
-          search.gateReopened(gateTerms, kept, this.clock.now()),
-        );
-        return null;
+        const now = this.clock.now();
+        const why = await this.stoppedMeanwhile(search);
+
+        // Also when it was stopped since it was scored.
+        if (why !== null && round === 'unproven') {
+          return search.pick;
+        }
+
+        const reopened = search.gateReopened(gateTerms, kept, now);
+        const saved =
+          why === 'turned-off'
+            ? reopened.turnOff(now)
+            : why === 'judge-changed'
+              ? reopened.judgeChanged(now)
+              : reopened;
+
+        await this.searches.save(saved);
+        return saved.pick;
       }
       // Looked at once: a decline that stays one is said as the pick reads it now, so it is not looked at again.
       if (round === 'unproven') {
@@ -464,6 +486,25 @@ export class PickSearchCandidates implements PendingJobsPort {
       await this.searches.save(picked);
       return picked.pick;
     });
+  }
+
+  // Turning searches off and setting another judge stop only searches that run replays. This one ran none between its end and its pick, so it may have been passed over.
+  private async stoppedMeanwhile(
+    search: Search,
+  ): Promise<Extract<GateStop, 'turned-off' | 'judge-changed'> | null> {
+    const { lineId, stationId } = search.station;
+    const settings = await this.lines.stationSettings(lineId, stationId);
+
+    if (searchesAreOff(settings)) {
+      return 'turned-off';
+    }
+
+    const reading = await this.judges.of(search.teamId);
+    const seed = await this.replays.find(search.seed.replay.replayId);
+
+    return reading.status === 'set' && seed?.wasJudgedByAnother(reading.judge)
+      ? 'judge-changed'
+      : null;
   }
 
   // Gate (a) on new tasks: how many it waits for, and for how long, as the line sets them.

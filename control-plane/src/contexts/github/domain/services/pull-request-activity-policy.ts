@@ -45,3 +45,24 @@ export const labelledWithOpening = (
   openedAt !== null &&
   labelledAt !== null &&
   labelledAt.getTime() - openedAt.getTime() <= LABELLED_WITH_OPENING_MS;
+
+const COMMENT_ACTIVITIES: readonly PullRequestActivityKind[] = [
+  'commented',
+  'changes-requested',
+];
+
+export interface Commenter {
+  readonly login: string | null;
+  readonly repositoryIsPrivate: boolean;
+}
+
+// Anyone can comment on a public repository, and the words reach an agent. Who opened the pull request may comment on it.
+export const requiresMembership = (
+  activity: PullRequestActivityKind,
+  commenter: Commenter,
+  author: string | null,
+): boolean =>
+  COMMENT_ACTIVITIES.includes(activity) &&
+  !commenter.repositoryIsPrivate &&
+  (commenter.login === null ||
+    commenter.login.toLowerCase() !== author?.toLowerCase());
