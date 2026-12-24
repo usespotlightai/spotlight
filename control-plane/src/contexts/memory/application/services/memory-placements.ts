@@ -45,8 +45,9 @@ export interface PlacementRepositories {
 }
 
 /**
- * Where a set's proposals are written: what a drafting writes, then any others shown with them, placed against what
- * other memory sets and other tasks have in the same folders.
+ * Where a set's proposals are written: what a drafting writes, then any others shown with them that were never
+ * written, placed against what other memory sets and other tasks have in the same folders. What is in a pull request
+ * already goes first, so one whose memory set moved is named before a memory accepted since, as its preview said.
  */
 export const placementsIn = async (
   repositories: PlacementRepositories,
@@ -56,10 +57,9 @@ export const placementsIn = async (
 ): Promise<readonly MemoryPlacement[]> =>
   placementsOf(
     [
-      ...set.toWrite,
-      ...shown.filter(
-        (each) => !set.toWrite.some((one) => one.id.equals(each.id)),
-      ),
+      ...set.toWrite.filter((each) => each.written !== null),
+      ...set.toWrite.filter((each) => each.written === null),
+      ...shown.filter((each) => !each.toWrite && each.written === null),
     ],
     memorySets,
     await sharedFolders(repositories, set, memorySets),

@@ -137,7 +137,11 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
     return { state: 'searching' };
   }
 
-  const { pick, stopReason } = search;
+  const { pick, stopReason, gateStoppedFor } = search;
+
+  if (gateStoppedFor !== null) {
+    return ended({ kind: 'stopped', reason: gateStoppedFor, aim: search.aim });
+  }
 
   if (pick?.outcome === 'picked') {
     return {

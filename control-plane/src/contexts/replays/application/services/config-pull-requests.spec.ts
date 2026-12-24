@@ -6,6 +6,7 @@ import type {
   ConfigPullRequestStatus,
   ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
   CeilingRaiseEdit,
   StationSourceEdit,
@@ -286,6 +287,7 @@ const picking = () =>
       calibrationsFor(memory, suppliers),
     ),
     suppliers.configs,
+    judgesReading(),
     IDS,
     clock,
     TRANSACTION,

@@ -13,7 +13,7 @@ export const RUNS = Symbol('REPLAYS_RUNS');
 export type RunEnqueueing =
   | { readonly outcome: 'enqueued' }
   | { readonly outcome: 'refused' }
-  | { readonly outcome: 'harness-unavailable' };
+  | { readonly outcome: 'harness-unknown' };
 
 export type QueuedRunCancellation =
   | { readonly outcome: 'cancelled'; readonly started: boolean }

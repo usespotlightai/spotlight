@@ -3,7 +3,9 @@ import type { SearchRunDispatching } from '@replays/application/services/search-
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import type { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -12,6 +14,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class CancelSearch {
   constructor(
+    private readonly searches: Pick<SearchRepository, 'find'>,
     private readonly replays: ReplayRepository,
     private readonly searchRuns: SearchRunDispatching,
     private readonly clock: ClockPort,
@@ -20,6 +23,15 @@ export class CancelSearch {
 
   ended(event: SearchEnded): Promise<void> {
     return this.cancelled(event.runToCancel, event.stopping);
+  }
+
+  // A gate that was stopped may still have replays to cancel.
+  async gateSettled(event: SearchGateSettled): Promise<void> {
+    const search = await this.searches.find(event.searchId);
+
+    if (search) {
+      await this.leftOver(search, await this.replays.ofSearch(search.id));
+    }
   }
 
   async cancelled(

@@ -6,6 +6,7 @@ import type {
   StationRunningReplaysResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import type { NamedHarness } from '@/lib/harness-name';
 import { spentIn } from '@/lib/inbox';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import { waitWordsOf } from '@/lib/run';
@@ -183,9 +184,10 @@ const WAITING_WORK: Record<
 };
 
 // Why a calibration's queued runs cannot start; null while its work goes on or waits its turn.
-export const calibrationWaitOf = ({
-  waiting,
-}: RunningCalibration): string | null => {
+export const calibrationWaitOf = (
+  { waiting }: RunningCalibration,
+  harnesses?: readonly NamedHarness[],
+): string | null => {
   if (!waiting) {
     return null;
   }
@@ -203,7 +205,7 @@ export const calibrationWaitOf = ({
     return `${paused} No ${what} starts while it is paused.`;
   }
 
-  const words = waitWordsOf(waiting, what);
+  const words = waitWordsOf(waiting, what, harnesses);
 
   return words === null
     ? null

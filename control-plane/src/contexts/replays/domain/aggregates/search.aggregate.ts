@@ -89,6 +89,7 @@ import type {
 } from '@replays/domain/value-objects/search-budget.vo';
 import {
   GATE_REPEATS,
+  type GateStop,
   type GateTask,
   SearchGate,
 } from '@replays/domain/value-objects/search-gate.vo';
@@ -601,11 +602,20 @@ export class Search extends EventRecorder {
 
   // It still runs replays: while it searches, or a finished search's reopened gate.
   get runsReplays(): boolean {
+    return this.isActive || this.gatesAgain;
+  }
+
+  // It finished, and its reopened gate waits for new tasks or replays them.
+  private get gatesAgain(): boolean {
     return (
-      this.isActive ||
-      (this.state.stage.kind === 'finished' &&
-        this.state.gate?.isPending === true)
+      this.state.stage.kind === 'finished' &&
+      this.state.gate?.isPending === true
     );
+  }
+
+  // Why the gate of this finished search was stopped before it could decide; null unless it was.
+  get gateStoppedFor(): GateStop | null {
+    return this.state.gate?.stoppedFor ?? null;
   }
 
   // What a waiting search keeps of the line's month for its gate replays, or an ended one for a seed it keeps.
@@ -874,12 +884,29 @@ export class Search extends EventRecorder {
       : this.state.iterations.length + 1;
   }
 
+  // An ask waits until an iteration of the agent took it up; all that wait share the next one.
+  private get asksWait(): boolean {
+    return this.state.asks.some(
+      (each) => this.agentIterationsFor(each).length === 0,
+    );
+  }
+
+  // While an ask waits, a request joins one planned already, or leaves the ask an iteration after its own. It counts iterations, not money: the ask may still find the ceiling reached.
+  private get leavesAsksAnIteration(): boolean {
+    return (
+      !this.asksWait ||
+      this.hasRequests ||
+      this.requestIteration < this.state.budget.iterations
+    );
+  }
+
   // A search that aims at a pattern answers only its own ask.
   get takesRequests(): boolean {
     return (
       this.state.aim === null &&
       isStillSearching(this.state.stage.kind) &&
       this.requestIteration <= this.state.budget.iterations &&
+      this.leavesAsksAnIteration &&
       this.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
@@ -902,6 +929,13 @@ export class Search extends EventRecorder {
     return this.hasRequests && !this.lastIteration?.awaitsRequests
       ? next + 1
       : next;
+  }
+
+  // The look into why it stalled that ended it: none when it went on after one, for what a person asked meanwhile.
+  get endingReflection(): SearchIteration | null {
+    const last = this.lastIteration;
+
+    return last?.reflects && last.endedSearch ? last : null;
   }
 
   get heldOut(): readonly HeldOutReplay[] {
@@ -2320,6 +2354,7 @@ export class Search extends EventRecorder {
       this.state.stage.kind === 'finished' &&
       gate !== null &&
       gate.isClosed &&
+      gate.stoppedFor === null &&
       !gate.hasReplayed
     );
   }
@@ -2404,16 +2439,31 @@ export class Search extends EventRecorder {
     return this;
   }
 
+  // Stops it while it runs. One that finished and gates again stays finished: its gate closes and it declines, as a part of its replays proves nothing.
+  private stoppedFor(why: GateStop, at: Date): Search {
+    if (this.isActive) {
+      return this.cutShort(why, at);
+    }
+
+    const { gate } = this.state;
+
+    return gate && this.gatesAgain
+      ? this.with({ gate: gate.stopped(why) })
+          .picked({ outcome: 'declined', reason: 'inconclusive' }, at)
+          .gateSettled()
+      : this;
+  }
+
   turnOff(at: Date): Search {
-    return this.isActive ? this.cutShort('turned-off', at) : this;
+    return this.stoppedFor('turned-off', at);
   }
 
   stop(at: Date, by: ChangeActor): Search {
-    if (!this.isActive) {
+    if (!this.runsReplays) {
       throw new SearchEndedError(this.id.value);
     }
 
-    const stopped = this.cutShort('requested', at);
+    const stopped = this.stoppedFor('requested', at);
 
     stopped.record(
       new SearchStopRequested(
@@ -2452,7 +2502,7 @@ export class Search extends EventRecorder {
   withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
     const asked = [...this.requested, ...this.state.asks];
 
-    return this.isActive &&
+    return this.runsReplays &&
       this.state.trigger === 'request' &&
       asked.length > 0 &&
       asked.every((each) => names.includes(each.name.value))
@@ -2767,13 +2817,13 @@ export class Search extends EventRecorder {
     return withdrawn;
   }
 
-  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops. One that finished and gates again on new tasks goes on, and may then compare runs that two judges marked.
+  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.
   judgeChanged(at: Date): Search {
-    return this.isActive ? this.cutShort('judge-changed', at) : this;
+    return this.stoppedFor('judge-changed', at);
   }
 
   stationLeft(at: Date): Search {
-    return this.isActive ? this.cutShort('station-gone', at) : this;
+    return this.stoppedFor('station-gone', at);
   }
 
   delete(): Search {
@@ -2885,6 +2935,9 @@ export class Search extends EventRecorder {
     if (this.hasRequests) {
       return this.wantingIteration(runIds, 'propose');
     }
+    if (this.asksWait && this.affordsIteration) {
+      return this.wantingIteration(runIds, 'propose');
+    }
     if (this.stalls) {
       return this.roomToReflect
         ? this.wantingIteration(runIds, 'reflect')
@@ -2940,7 +2993,7 @@ export class Search extends EventRecorder {
     const next =
       this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
-        : this.hasRequests
+        : this.hasRequests || (this.asksWait && this.affordsIteration)
           ? this.wantingIteration(runIds, 'propose')
           : stalledAs
             ? this.ranItsCourse('stalled', at)

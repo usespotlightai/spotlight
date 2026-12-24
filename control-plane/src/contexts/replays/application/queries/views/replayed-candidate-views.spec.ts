@@ -150,7 +150,10 @@ describe('replayedCandidatesView', () => {
   });
 
   it('says how the search judged its candidates, telling an inconclusive search from a decline', () => {
-    const judged = (pick: SearchPick): ReplayedSearchRow => {
+    const judged = (
+      pick: SearchPick,
+      gateStoppedFor: ReplayedSearchRow['gateStoppedFor'] = null,
+    ): ReplayedSearchRow => {
       const { search } = world;
 
       return {
@@ -162,6 +165,7 @@ describe('replayedCandidatesView', () => {
         objective: search.objective,
         aim: search.aim,
         stopReason: 'ceiling-reached',
+        gateStoppedFor,
         pick,
         proposals: search.proposals,
         split: search.split,
@@ -200,6 +204,15 @@ describe('replayedCandidatesView', () => {
       compared: null,
       needed: null,
     });
+
+    // Its gate on new tasks was stopped: it judged nothing.
+    expect(
+      candidateNamed('terse', {
+        searches: [
+          judged({ outcome: 'declined', reason: 'inconclusive' }, 'requested'),
+        ],
+      }).search?.verdict,
+    ).toBeNull();
 
     const terse = world.search.proposals.find(
       (each) => each.name.value === 'terse',

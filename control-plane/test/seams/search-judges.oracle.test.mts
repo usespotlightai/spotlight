@@ -2,6 +2,7 @@
 //
 //   its replay is planned while no judge is set, then the judge is set  // → the replay starts
 //   another judge is set while the search waits for new tasks           // → the search ends
+//   the same after it finished undecided                                // → it gates no more
 import {
   A_JUDGE,
   A_JUDGE_PROFILE,
@@ -16,6 +17,7 @@ import { StartSearchReplays } from '@replays/application/services/start-search-r
 import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { later, NOW } from '@replays/domain/replays.fake-spec';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -66,6 +68,9 @@ const FIRST_ON_NEW = replayNamed('on new tasks');
 const probing = (search: Search): Search =>
   search.gateTasksFound(NEW_TASKS).gateProbed(NEW_TASKS, FIRST_ON_NEW);
 
+const FINISHED_UNDECIDED =
+  'the live config on new tasks, after it finished undecided';
+
 // What the search has yet to replay, with the search as it then is.
 const REPLAYS: Readonly<
   Record<string, { readonly search: () => Search; readonly replay: ReplayId }>
@@ -91,7 +96,7 @@ const REPLAYS: Readonly<
     search: () => probing(waitingForTasks(PATTERN, GATE)),
     replay: FIRST_ON_NEW,
   },
-  'the live config on new tasks, after it finished undecided': {
+  [FINISHED_UNDECIDED]: {
     search: () =>
       probing(
         waitingForTasks(PATTERN, GATE)
@@ -101,8 +106,6 @@ const REPLAYS: Readonly<
     replay: FIRST_ON_NEW,
   },
 };
-
-const FINISHED = 'the live config on new tasks, after it finished undecided';
 
 interface History {
   readonly replays: string;
@@ -114,7 +117,10 @@ interface History {
 }
 
 interface After {
-  readonly search: 'goes on' | 'ended for its judge';
+  readonly search:
+    | 'goes on'
+    | 'ended for its judge'
+    | 'finished, and gates no more';
   readonly replay: 'runs' | 'does not run';
   readonly starts: number;
 }
@@ -130,11 +136,11 @@ oracleProperty({
   id: 'search-judges',
   law: {
     statement:
-      'A replay that a search planned starts once the team has a judge: at once, or when a judge is set again after it was taken away. It starts once, wherever the search is by then, also while it waits for new tasks or after it finished undecided, but never after the search was stopped. Taking the judge away stops nothing. When another judge is set than the one that judged the live config for the search, the search ends for that and its replays stop, also while it waits for new tasks. When nothing was judged for it yet, it goes on with the new one.',
+      'A replay that a search planned starts once the team has a judge: at once, or when a judge is set again after it was taken away. It starts once, wherever the search is by then, also while it waits for new tasks or after it finished undecided, but never after the search was stopped. Taking the judge away stops nothing. When another judge is set than the one that judged the live config for the search, the search ends for that and its replays stop, also while it waits for new tasks. One that finished undecided stays finished, but gates no more for that reason. When nothing was judged for it yet, it goes on with the new one.',
     authority:
-      "start-search-replays.service.ts: 'A replay held for want of a judge starts once the team's judge is set.' and 'Held judging holds the start rather than failing it: it starts once the team's judge is set again.' stop-replays-of-changed-judge.service.ts, at StopReplaysOfChangedJudge: 'a search whose seed it judged ends. Judging merely held, with no judge set, waits for the judge instead.' search.aggregate.ts, at judgeChanged: 'The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.'",
+      "start-search-replays.service.ts: 'A replay held for want of a judge starts once the team's judge is set.' and 'Held judging holds the start rather than failing it: it starts once the team's judge is set again.' stop-replays-of-changed-judge.service.ts, at StopReplaysOfChangedJudge: 'a search whose seed it judged ends, or its gate, when it finished and gates again. Judging merely held, with no judge set, waits for the judge instead.' search.aggregate.ts, at judgeChanged: 'The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.' At stoppedFor: 'One that finished and gates again stays finished: its gate closes and it declines, as a part of its replays proves nothing.'",
     limits:
-      'One replay to come, and up to four pieces of news. A search that finished undecided and waits for new tasks again is known to go on when another judge is set, and may then compare runs that two judges marked: no other judge is set for it here. That a look at the search starts a held replay too is in search-flow.spec.ts.',
+      'One replay to come, and up to four pieces of news. That a look at the search starts a held replay too is in search-flow.spec.ts.',
   },
   owns: [
     'src/contexts/replays/application/services/start-search-replays.service.ts#StartSearchReplays.planned',
@@ -143,23 +149,18 @@ oracleProperty({
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.judgeChanged',
     'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.plannedReplay',
   ],
-  histories: Object.keys(REPLAYS)
-    .flatMap((replays) =>
-      sequences(NEWS, 4).flatMap((news) =>
-        [true, false].flatMap((startsFirst) =>
-          [true, false].map((endsBetween): History => ({
-            replays,
-            news,
-            startsFirst,
-            endsBetween,
-          })),
-        ),
+  histories: Object.keys(REPLAYS).flatMap((replays) =>
+    sequences(NEWS, 4).flatMap((news) =>
+      [true, false].flatMap((startsFirst) =>
+        [true, false].map((endsBetween): History => ({
+          replays,
+          news,
+          startsFirst,
+          endsBetween,
+        })),
       ),
-    )
-    .filter(
-      ({ replays, news }) =>
-        replays !== FINISHED || !news.includes('another judge is set'),
     ),
+  ),
   label: ({ replays, news, startsFirst, endsBetween }) =>
     `${replays}: ${news.join('; ') || 'no news'}; ${startsFirst ? 'starts' : 'stops'} first; its end heard ${endsBetween ? 'between' : 'after'}`,
   model: ({ replays, news, startsFirst }): readonly After[] => {
@@ -203,7 +204,11 @@ oracleProperty({
       }
 
       return {
-        search: over ? 'ended for its judge' : 'goes on',
+        search: !over
+          ? 'goes on'
+          : replays === FINISHED_UNDECIDED
+            ? 'finished, and gates no more'
+            : 'ended for its judge',
         replay: runs ? 'runs' : 'does not run',
         starts: count,
       };
@@ -245,6 +250,7 @@ oracleProperty({
       CLOCK,
     );
     const cancelling = new CancelSearch(
+      memory.searchRepository,
       memory.replayRepository,
       kept.suppliers.dispatch,
       CLOCK,
@@ -254,6 +260,9 @@ oracleProperty({
       for (const event of memory.events.splice(0)) {
         if (event instanceof SearchEnded) {
           await cancelling.ended(event);
+        }
+        if (event instanceof SearchGateSettled) {
+          await cancelling.gateSettled(event);
         }
       }
     };
@@ -304,7 +313,10 @@ oracleProperty({
         search:
           search().stopReason === 'judge-changed'
             ? 'ended for its judge'
-            : 'goes on',
+            : search().gateStoppedFor === 'judge-changed' &&
+                search().current === 'finished'
+              ? 'finished, and gates no more'
+              : 'goes on',
         replay:
           memory.replays.get(replay.value)?.isDispatching === true
             ? 'runs'

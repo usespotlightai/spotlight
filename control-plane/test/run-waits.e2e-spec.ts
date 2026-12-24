@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { and, eq } from 'drizzle-orm';
@@ -260,6 +261,32 @@ describe('why a queued run waits', () => {
       image: null,
       until: null,
       harness: null,
+    });
+  });
+
+  it('keeps that no online host has the harness of the run, and names that harness', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'harness-unavailable',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'harness-unavailable',
+      since: NOTED_AT,
+      quiet: null,
+      image: null,
+      until: null,
+      harness: HarnessId.of('dev'),
     });
   });
 

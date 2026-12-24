@@ -226,6 +226,29 @@ describe('a running calibration', () => {
     );
   });
 
+  it('names the agent that no online host has for its judging or its replays', () => {
+    const lacking = {
+      ...WAITING,
+      reason: 'harness-unavailable',
+      harness: 'codex',
+    } as const;
+    const agents = [{ id: 'codex', name: 'Codex' }];
+
+    expect(
+      calibrationWaitOf({ ...CALIBRATION, waiting: lacking }, agents),
+    ).toMatch(
+      /^Waiting since .+\. No online host has Codex in the image that this judging run uses\. Add it to that image, or start a host that has it\.$/,
+    );
+    expect(
+      calibrationWaitOf(
+        { ...CALIBRATION, waiting: { ...lacking, work: 'replay' } },
+        agents,
+      ),
+    ).toMatch(
+      /in the image that this replay run uses\. Add it to that image, or start a host that has it\.$/,
+    );
+  });
+
   it('says that a usage limit or a rejected credential pauses its judging', () => {
     expect(
       calibrationWaitOf({

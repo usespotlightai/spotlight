@@ -35,6 +35,7 @@ describe('a waiting run', () => {
       state: 'queued' as const,
       claimableFrom: null,
       reserved: false,
+      harness: HarnessId.of('claude-code'),
       provisioning: Provisioning.rehydrate(0, null),
       injectsSecrets: false,
     };
@@ -96,6 +97,7 @@ describe('a waiting run', () => {
       state: 'queued' as const,
       queuedAt: EARLIER,
       reserved: false,
+      harness: HarnessId.of('claude-code'),
       provisioning: Provisioning.none(),
     };
 
@@ -113,6 +115,37 @@ describe('a waiting run', () => {
     expect(currentWait({ ...facts, state: 'claimed' }, NOW, wait)).toBeNull();
   });
 
+  it('names the harness of a run that waits for a host that has it', () => {
+    const codex = HarnessId.of('codex');
+
+    expect(
+      currentWait(
+        {
+          state: 'queued',
+          queuedAt: EARLIER,
+          reserved: false,
+          harness: codex,
+          provisioning: Provisioning.none(),
+        },
+        NOW,
+        {
+          reason: 'harness-unavailable',
+          quiet: null,
+          since: NOW,
+          image: null,
+          queuedAt: EARLIER,
+        },
+      ),
+    ).toEqual({
+      reason: 'harness-unavailable',
+      quiet: null,
+      image: null,
+      since: NOW,
+      until: null,
+      harness: codex,
+    });
+  });
+
   it('says no earlier reason while a failed provision backs off, and says it again once that is over', () => {
     const wait = {
       reason: 'no-pool-has-room' as const,
@@ -125,6 +158,7 @@ describe('a waiting run', () => {
       state: 'queued' as const,
       queuedAt: EARLIER,
       reserved: false,
+      harness: HarnessId.of('claude-code'),
       provisioning: Provisioning.rehydrate(1, LATER),
     };
 
@@ -144,6 +178,7 @@ describe('a waiting run', () => {
       state: 'queued' as const,
       queuedAt: EARLIER,
       reserved: true,
+      harness: HarnessId.of('claude-code'),
       provisioning: Provisioning.none(),
     };
     const held = {

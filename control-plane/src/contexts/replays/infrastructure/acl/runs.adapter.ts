@@ -147,7 +147,7 @@ export class Runs implements RunsPort {
     );
 
     if (!command) {
-      return { outcome: 'harness-unavailable' };
+      return { outcome: 'harness-unknown' };
     }
 
     return enqueueingOf(

@@ -1,5 +1,5 @@
 {
-  "id": "d3f999ca-b66f-42e5-ab64-461114835c68",
+  "id": "184fd629-2be6-4450-8d6b-bed412f462f2",
   "prevId": "3f8403e5-c172-47d5-96bb-b6313537bad2",
   "version": "7",
   "dialect": "postgresql",
@@ -12121,12 +12121,6 @@
         "search_fix_based_on": {
           "name": "search_fix_based_on",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "search_fix_taken_at": {
-          "name": "search_fix_taken_at",
-          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -28236,6 +28230,7 @@
         "hosts-offline",
         "image-unavailable",
         "no-default-image",
+        "harness-unavailable",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",

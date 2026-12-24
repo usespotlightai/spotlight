@@ -10,6 +10,11 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 
 export const DEFAULT_CATASTROPHE_MARGIN = 0.25;
 
+// A station still there whose searches are turned off, or that writes none.
+export const searchesAreOff = (
+  station: { readonly search: SearchPolicy | null } | null,
+): boolean => station !== null && station.search?.enabled !== true;
+
 export class SearchPolicy {
   private constructor(
     readonly enabled: boolean,
