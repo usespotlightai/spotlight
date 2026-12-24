@@ -827,6 +827,32 @@ describe('Runners', () => {
       expect(fullPools.holds(request.poolId, after(11_000))).toBe(false);
     });
 
+    it('keeps the wait and the count of a full pool when a call to it fails', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const full = (ms: number) => ({
+        calledAt: after(ms),
+        answeredAt: after(ms),
+        retryAfterMs: null,
+      });
+      const { service, called, fullPools } = running(aPushPool(), {
+        answer: { outcome: 'http-error', detail: 'It answered 500.' },
+        answeredAt: after(6_000),
+      });
+
+      const calledBefore = service.provision(request, STARTED_AT);
+      fullPools.noteFull(request.poolId, full(1_000));
+      await calledBefore;
+
+      expect(fullPools.holds(request.poolId, after(5_999))).toBe(true);
+      expect(fullPools.holds(request.poolId, after(6_000))).toBe(false);
+
+      await service.provision(request, after(6_000));
+      fullPools.noteFull(request.poolId, full(7_000));
+
+      expect(called).toHaveLength(2);
+      expect(fullPools.holds(request.poolId, after(16_999))).toBe(true);
+    });
+
     it('does not call a pool that answered another call 429 since it was chosen, and keeps its wait', async () => {
       const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
       const { service, called, added, fullPools } = running(aPushPool(), {
