@@ -12781,7 +12781,7 @@
     },
     "/admin/ended-platform-runners": {
       "get": {
-        "description": "Spotlight sends runners.runner-ended.v1 to the event webhook once for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent.",
+        "description": "Spotlight sends runners.runner-ended.v1 to the event webhook once for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent. A runner that stopped sending heartbeats is listed only once its work ends, at the time Spotlight last heard from it. That time can be in a window that you already read, so read recent windows again.",
         "operationId": "listEndedPlatformRunners",
         "parameters": [
           {
@@ -35939,7 +35939,8 @@
           },
           "endedAt": {
             "type": "string",
-            "example": "2026-12-22T09:14:30.000Z"
+            "example": "2026-12-22T09:14:30.000Z",
+            "description": "The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it"
           }
         },
         "required": [

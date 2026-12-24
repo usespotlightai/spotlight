@@ -2844,6 +2844,9 @@ export type EndedPlatformRunnerResponseDto = {
    * When it claimed work, or null when it claimed none
    */
   claimedAt: string | null;
+  /**
+   * The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it
+   */
   endedAt: string;
 };
 

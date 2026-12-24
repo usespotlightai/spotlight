@@ -23,7 +23,11 @@ export class EndedPlatformRunnerResponseDto {
   })
   readonly claimedAt: string | null;
 
-  @ApiProperty({ example: '2026-12-22T09:14:30.000Z' })
+  @ApiProperty({
+    example: '2026-12-22T09:14:30.000Z',
+    description:
+      'The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it',
+  })
   readonly endedAt: string;
 
   constructor(runner: EndedPlatformRunnerDto) {

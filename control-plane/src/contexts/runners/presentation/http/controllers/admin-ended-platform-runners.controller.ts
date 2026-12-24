@@ -41,7 +41,7 @@ export class AdminEndedPlatformRunnersController {
     summary:
       'List the ended runners of the platform pools of every workspace, in the order they ended',
     description:
-      'Spotlight sends runners.runner-ended.v1 to the event webhook once for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent.',
+      'Spotlight sends runners.runner-ended.v1 to the event webhook once for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent. A runner that stopped sending heartbeats is listed only once its work ends, at the time Spotlight last heard from it. That time can be in a window that you already read, so read recent windows again.',
   })
   @ApiQuery({
     name: 'since',
