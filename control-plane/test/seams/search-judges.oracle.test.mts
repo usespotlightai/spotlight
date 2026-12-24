@@ -133,7 +133,8 @@ oracleProperty({
       'A replay that a search planned starts once the team has a judge: at once, or when a judge is set again after it was taken away. It starts once, wherever the search is by then, also while it waits for new tasks or after it finished undecided, but never after the search was stopped. Taking the judge away stops nothing. When another judge is set than the one that judged the live config for the search, the search ends for that and its replays stop, also while it waits for new tasks. One that finished undecided stays finished, but gates no more for that reason. When nothing was judged for it yet, it goes on with the new one.',
     authority:
       "start-search-replays.service.ts: 'A replay held for want of a judge starts once the team's judge is set.' and 'Held judging holds the start rather than failing it: it starts once the team's judge is set again.' stop-replays-of-changed-judge.service.ts, at StopReplaysOfChangedJudge: 'a search whose seed it judged ends, or its gate, when it finished and gates again. Judging merely held, with no judge set, waits for the judge instead.' search.aggregate.ts, at judgeChanged: 'The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.' At stoppedFor: 'One that finished and gates again stays finished: its gate closes and it declines, as a part of its replays proves nothing.'",
-    limits: 'One replay to come, and up to four pieces of news.',
+    limits:
+      'One replay to come, and up to four pieces of news. That a look at the search starts a held replay too is in search-flow.spec.ts.',
   },
   owns: [
     'src/contexts/replays/application/services/start-search-replays.service.ts#StartSearchReplays.planned',

@@ -8,6 +8,7 @@ import {
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
+import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
 import type {
   SearchRepository,
   SearchScope,
@@ -483,7 +484,7 @@ export class DrizzleSearchRepository implements SearchRepository {
         and(
           withinScope(scope),
           or(
-            notInArray(replaySearch.state, ['finished', 'stopped']),
+            notInArray(replaySearch.state, [...SEARCH_LIFECYCLE.terminal]),
             unpickedGate,
           ),
         ),
