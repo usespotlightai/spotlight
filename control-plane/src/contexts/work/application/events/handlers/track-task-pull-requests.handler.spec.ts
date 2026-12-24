@@ -108,14 +108,14 @@ describe('TrackTaskPullRequests', () => {
     const owner = holding('code-review', API, DOCS);
     const { handler, saved } = tracking([owner]);
 
-    await handler.closed(WORKSPACE, API, CLOSED_AT, false);
+    await handler.closed(WORKSPACE, API, CLOSED_AT, false, CLOSED_AT);
 
     expect(saved[0]?.stationId.equals(owner.stationId)).toBe(true);
     expect(saved[0]?.moveHeldTo).toEqual(owner.moveHeldTo);
 
     const { handler: last, saved: moved } = tracking(saved);
 
-    await last.closed(WORKSPACE, DOCS, CLOSED_AT, false);
+    await last.closed(WORKSPACE, DOCS, CLOSED_AT, false, CLOSED_AT);
 
     expect(moved[0]?.stationId).toEqual(owner.moveHeldTo);
     expect(moved[0]?.moveHeldTo).toBeNull();
@@ -126,7 +126,7 @@ describe('TrackTaskPullRequests', () => {
     const owner = owning(API, DOCS);
     const { handler, saved } = tracking([owner]);
 
-    await handler.closed(WORKSPACE, API, CLOSED_AT, true);
+    await handler.closed(WORKSPACE, API, CLOSED_AT, true, CLOSED_AT);
 
     expect(saved).toHaveLength(1);
     expect(saved[0]?.openPullRequests).toEqual([DOCS]);
@@ -141,7 +141,7 @@ describe('TrackTaskPullRequests', () => {
     const owner = owning(API).releaseMark(Mark.pullRequest(API));
     const { handler, saved } = tracking([owner]);
 
-    await handler.closed(WORKSPACE, API, null, false);
+    await handler.closed(WORKSPACE, API, null, false, null);
 
     expect(saved[0]?.id.equals(owner.id)).toBe(true);
     expect(saved[0]?.openPullRequests).toEqual([]);
@@ -151,7 +151,7 @@ describe('TrackTaskPullRequests', () => {
     const owner = owning(API).pullRequestClosed(API, NOW, NOTHING_HELD);
     const { handler, saved } = tracking([owner]);
 
-    await handler.reopened(WORKSPACE, API, NOW);
+    await handler.reopened(WORKSPACE, API, new Date(NOW.getTime() + 1));
 
     expect(saved[0]?.openPullRequests).toEqual([API]);
   });
@@ -165,7 +165,7 @@ describe('TrackTaskPullRequests', () => {
     const reopened = present(saved[0]);
     const { handler: second, saved: savedLater } = tracking([reopened]);
 
-    await second.closed(WORKSPACE, API, NOW, false);
+    await second.closed(WORKSPACE, API, NOW, false, NOW);
 
     expect(reopened.openPullRequests).toEqual([API]);
     expect(savedLater).toEqual([]);
@@ -175,8 +175,8 @@ describe('TrackTaskPullRequests', () => {
     const closed = owning(API).pullRequestClosed(API, NOW, NOTHING_HELD);
     const { handler, saved } = tracking([closed]);
 
-    await handler.closed(WORKSPACE, API, NOW, false);
-    await handler.closed(WORKSPACE, DOCS, NOW, false);
+    await handler.closed(WORKSPACE, API, NOW, false, NOW);
+    await handler.closed(WORKSPACE, DOCS, NOW, false, NOW);
 
     expect(saved).toEqual([]);
   });

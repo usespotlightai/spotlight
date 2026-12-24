@@ -39,7 +39,14 @@ jobs:
       - name: Staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
 
+      - name: Mount a read-only disk for the tests
+        run: |
+          sudo mkdir -p /mnt/read-only
+          sudo mount -t tmpfs -o ro tmpfs /mnt/read-only
+
       - name: Tests with the race detector
+        env:
+          SPOTLIGHT_TEST_READ_ONLY_DIR: /mnt/read-only
         run: go test -race ./...
 
       - name: Known vulnerabilities

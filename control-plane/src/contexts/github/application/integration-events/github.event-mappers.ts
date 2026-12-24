@@ -134,6 +134,7 @@ export const GITHUB_EVENT_MAPPERS = [
       repository: event.repository.value,
       gitHubId: event.gitHubId,
       closedAt: event.closedAt?.toISOString() ?? null,
+      stateAt: event.stateAt.toISOString(),
       ...(event.reconciled ? { reconciled: true } : {}),
       ...(event.merge
         ? { merged: true, mergeCommit: event.merge.commit }
@@ -149,6 +150,7 @@ export const GITHUB_EVENT_MAPPERS = [
       repository: event.repository.value,
       gitHubId: event.gitHubId,
       reopenedAt: event.reopenedAt?.toISOString() ?? null,
+      stateAt: event.stateAt.toISOString(),
     }),
   ),
   mapping<PullRequestConflicted>(

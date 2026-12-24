@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 export class OwnedPullRequest {
@@ -7,7 +8,8 @@ export class OwnedPullRequest {
     readonly closedAt: Date | null,
     readonly closeRouted: boolean,
     readonly merged: boolean,
-    readonly reopenedAt: Date | null,
+    // When it last closed, merged or reopened, in the order the GitHub context gives them.
+    readonly stateAt: Date | null,
   ) {}
 
   static of(
@@ -16,15 +18,22 @@ export class OwnedPullRequest {
     closedAt: Date | null = null,
     closeRouted = false,
     merged = false,
-    reopenedAt: Date | null = null,
+    stateAt: Date | null = closedAt,
   ): OwnedPullRequest {
+    if (merged && !closedAt) {
+      throw new InconsistentStateError(
+        'owned pull request',
+        'merged, yet never closed',
+      );
+    }
+
     return new OwnedPullRequest(
       url,
       openedAt,
       closedAt,
       closeRouted,
       merged,
-      reopenedAt,
+      stateAt,
     );
   }
 
@@ -36,46 +45,45 @@ export class OwnedPullRequest {
     return this.closedAt !== null || this.closeRouted;
   }
 
-  // A task can hear of a reopen late, twice or before the close it followed. One of a merged pull request, or older than its last close or reopen, is over. One in the second of the close came after it, as only a closed pull request reopens.
-  reopened(at: Date | null): OwnedPullRequest {
-    if (this.merged || (at !== null && this.knowsLaterThan(at))) {
+  // A task can hear of closes, merges and reopens late or twice. Only one later than the last it knows of says something new. A merge is always the last.
+  reopened(stateAt: Date | null): OwnedPullRequest {
+    if (
+      this.merged ||
+      !this.isNews(stateAt) ||
+      (stateAt === null && !this.settled)
+    ) {
       return this;
     }
 
-    return at === null && !this.settled
-      ? this
-      : this.with({
-          closedAt: null,
-          closeRouted: false,
-          reopenedAt: at ?? this.reopenedAt,
-        });
+    return this.with({
+      closedAt: null,
+      closeRouted: false,
+      merged: false,
+      stateAt: stateAt ?? this.stateAt,
+    });
   }
 
-  // A merge after a close means it was reopened in between, though the task did not hear of it. A close that is not a merge is over once the pull request reopened or closed again since.
-  closed(at: Date, merged: boolean): OwnedPullRequest {
-    if (this.merged || (!merged && this.leftBehind(at))) {
+  closed(at: Date, merged: boolean, stateAt: Date = at): OwnedPullRequest {
+    if (this.merged || (!merged && !this.isNews(stateAt))) {
       return this;
     }
 
-    return this.with({ closedAt: at, merged });
+    return this.with({
+      closedAt: at,
+      merged,
+      stateAt: this.isNews(stateAt) ? stateAt : this.stateAt,
+    });
   }
 
   routedClose(): OwnedPullRequest {
     return this.closeRouted ? this : this.with({ closeRouted: true });
   }
 
-  private knowsLaterThan(reopened: Date): boolean {
+  private isNews(stateAt: Date | null): boolean {
     return (
-      (this.closedAt !== null &&
-        this.closedAt.getTime() > reopened.getTime()) ||
-      (this.reopenedAt !== null &&
-        this.reopenedAt.getTime() >= reopened.getTime())
-    );
-  }
-
-  private leftBehind(close: Date): boolean {
-    return [this.closedAt, this.reopenedAt].some(
-      (each) => each !== null && each.getTime() >= close.getTime(),
+      stateAt === null ||
+      this.stateAt === null ||
+      stateAt.getTime() > this.stateAt.getTime()
     );
   }
 
@@ -83,7 +91,7 @@ export class OwnedPullRequest {
     readonly closedAt?: Date | null;
     readonly closeRouted?: boolean;
     readonly merged?: boolean;
-    readonly reopenedAt?: Date | null;
+    readonly stateAt?: Date | null;
   }): OwnedPullRequest {
     return new OwnedPullRequest(
       this.url,
@@ -91,7 +99,7 @@ export class OwnedPullRequest {
       change.closedAt === undefined ? this.closedAt : change.closedAt,
       change.closeRouted ?? this.closeRouted,
       change.merged ?? this.merged,
-      change.reopenedAt === undefined ? this.reopenedAt : change.reopenedAt,
+      change.stateAt === undefined ? this.stateAt : change.stateAt,
     );
   }
 }

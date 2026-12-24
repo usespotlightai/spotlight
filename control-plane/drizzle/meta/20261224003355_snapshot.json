@@ -1,6 +1,6 @@
 {
-  "id": "2affd3da-c60d-43c1-963b-429fa281e654",
-  "prevId": "a8e8704d-57e3-4b5f-8724-3eb95c279bfc",
+  "id": "cb952bcb-3de4-4427-8820-61460229eb38",
+  "prevId": "2886ceac-c022-4e06-8c9e-8c3934321779",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3357,6 +3357,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -14850,12 +14856,6 @@
         },
         "checked_at": {
           "name": "checked_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reopened_at": {
-          "name": "reopened_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -26364,8 +26364,8 @@
           "notNull": true,
           "default": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -28064,7 +28064,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {
