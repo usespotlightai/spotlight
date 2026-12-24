@@ -204,7 +204,6 @@ const readiness = () =>
     suppliers.dispatch,
     calibrationsFor(memory, suppliers, standard),
     memory.months(),
-    memory.budgetRepository,
     { sha256 },
     IDS,
     clock,

@@ -14,7 +14,6 @@ import type {
 } from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
-import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -47,7 +46,6 @@ import {
   type HealthRefusal,
   healthRefusalsOf,
   monthRecheckAfter,
-  monthStartOf,
   refusedRecheckAfter,
   type SetSkipReason,
   setVerdict,
@@ -141,7 +139,6 @@ export class CheckSearchReadiness {
     private readonly searchRuns: SearchRunDispatching,
     private readonly calibrations: ReplayCalibrations,
     private readonly months: SearchMonths,
-    private readonly budgets: LineSearchBudgetRepository,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -396,16 +393,7 @@ export class CheckSearchReadiness {
     const pool = poolOf(aim);
     const now = this.clock.now();
     const { lineId } = set.station;
-    const {
-      ceilings,
-      spending,
-      tally: started,
-    } = await this.months.of(lineId, policy, now);
-    // Admission counts searches admitted but not started yet, so sizing does too.
-    const budget = await this.budgets.of(lineId, monthStartOf(now));
-    const tally = budget
-      ? budget.committedAt(spending, now, policy.currency)
-      : started;
+    const { ceilings, tally } = await this.months.of(lineId, policy, now);
 
     return {
       room: {
