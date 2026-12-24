@@ -3,6 +3,7 @@
 //   a merged, b closed; each heard before the task has the other's end  // → fixing since a merged, at the next sweep
 //   a closed, opened again and merged                                   // → dismissed, then fixing since it merged
 //   a merged and reverted; the revert is heard first                    // → waits for the team
+//   a merged, corrected, b closed; Spotlight hears of the merge last    // → waits for the team
 import type {
   LinesPort,
   MaintainedLine,
@@ -14,7 +15,10 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import {
+  aFiledPattern,
+  memberOf,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -64,20 +68,37 @@ const AGAIN = {
   'the task keeps a merged after all': 'merged',
 } as const;
 
+// When each correction was made, half an hour after a pull request ended; Spotlight takes it in at any time.
+const CORRECTED = {
+  'corrected after a': new Date(ENDED_AT.a.getTime() + HOUR_MS / 2),
+  'corrected after b': new Date(ENDED_AT.b.getTime() + HOUR_MS / 2),
+  'corrected after a again': new Date(
+    ENDED_AT['a again'].getTime() + HOUR_MS / 2,
+  ),
+} as const;
+
 type Kept = keyof typeof KEPT;
 type Heard = keyof typeof HEARD;
 type Again = keyof typeof AGAIN;
+type Corrected = keyof typeof CORRECTED;
 type Extra =
   | 'a is reverted'
   | 'the task is dismissed'
   | 'the task completes'
   | 'a person dismisses it'
   | 'a sweep';
-type Step = Kept | Heard | Again | 'a is heard merged after all' | Extra;
+type Step =
+  | Kept
+  | Heard
+  | Again
+  | Corrected
+  | 'a is heard merged after all'
+  | Extra;
 
 const isKept = (step: Step): step is Kept => step in KEPT;
 const isHeard = (step: Step): step is Heard => step in HEARD;
 const isAgain = (step: Step): step is Again => step in AGAIN;
+const isCorrected = (step: Step): step is Corrected => step in CORRECTED;
 
 interface History {
   readonly ends: Ends;
@@ -159,6 +180,9 @@ const HISTORIES: readonly History[] = ENDS.flatMap((ends) =>
               'the task completes',
               'a sweep',
               'a is heard',
+              'corrected after a',
+              'corrected after b',
+              'corrected after a again',
             ])
         ).map((all) => ({ ends, known, again, steps: all })),
       ),
@@ -224,6 +248,16 @@ const settled = (
     : { ...at('dismissed'), closedUnmerged: true };
 };
 
+// A correction made after the fix sends it back to the team, whichever of the two Spotlight takes in first.
+const corrected = (place: Place, corrections: readonly Date[]): Place => {
+  const { fixedAt } = place;
+
+  return fixedAt !== null &&
+    corrections.some((each) => each.getTime() > fixedAt.getTime())
+    ? at('surfaced')
+    : place;
+};
+
 // The station runs every hour, on the config of the last merge before the run. Newest first, as asked.
 const configChecksOf = (history: History): StationConfigChecks => {
   const promptAt = (beganAt: Date): string =>
@@ -279,11 +313,11 @@ oracleProperty({
   id: 'maintenance-filed-fixes',
   law: {
     statement:
-      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, none dismissed so of which one merged, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
+      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. A correction made after the fix sends it back to the team too, even when Spotlight took it in before it followed the fix; one made before leaves it as it is. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, none dismissed so of which one merged, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
     authority:
-      "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'is fixed after all when a pull request of its task merges once all had closed', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
+      "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'is fixed after all when a pull request of its task merges once all had closed', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it', 'opens again on a correction made after its fix merged, though Spotlight followed the merge only later' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
     limits:
-      'One task and at most two pull requests, only one opened again, once. The pattern does not come back while it is dismissed. A revert heard before the late merge it undoes leaves the pattern dismissed. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files.',
+      'One task and at most two pull requests, only one opened again, once. The pattern does not come back while it is dismissed. A revert heard before the late merge it undoes leaves the pattern dismissed. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files. GitHub always says when a pull request closed, and the task keeps that same time: a close without one counts from when Spotlight recorded it, and no history has the two times apart. At most one correction comes after a pull request ended.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.closed',
@@ -311,6 +345,7 @@ oracleProperty({
     let place = FILED;
     let completedAt: Date | null = null;
     let now = HEARD_FROM;
+    const corrections: Date[] = [];
 
     if (known) {
       task.set('a', 'open');
@@ -346,6 +381,8 @@ oracleProperty({
             completedAt,
           );
         }
+      } else if (isCorrected(step)) {
+        corrections.push(CORRECTED[step]);
       } else if (step === 'a is reverted') {
         if (
           task.has('a') &&
@@ -368,9 +405,11 @@ oracleProperty({
       } else {
         place = settled(history, place, task, completedAt);
       }
+
+      place = corrected(place, corrections);
     }
 
-    place = settled(history, place, task, completedAt);
+    place = corrected(settled(history, place, task, completedAt), corrections);
 
     return {
       state: place.state,
@@ -491,7 +530,8 @@ oracleProperty({
           workspaceId: WORKSPACE,
           pullRequest: URLS[HEARD[step]],
           merged: ends[HEARD[step]] === 'merged',
-          recordedAt: ENDED_AT[HEARD[step]],
+          closedAt: ENDED_AT[HEARD[step]],
+          recordedAt: now,
         });
       } else if (isAgain(step)) {
         task.set('a', AGAIN[step]);
@@ -500,13 +540,20 @@ oracleProperty({
           workspaceId: WORKSPACE,
           pullRequest: URLS.a,
           merged: true,
-          recordedAt: ENDED_AT['a again'],
+          closedAt: ENDED_AT['a again'],
+          recordedAt: now,
         });
       } else if (step === 'a person dismisses it') {
         if (pattern.state === 'filed') {
           pattern = pattern.dismissed(UserId.of('user_1'), now);
           freed += freedBy(pattern);
         }
+      } else if (isCorrected(step)) {
+        pattern = pattern.joined(
+          memberOf(`later_${nth}`, 'task_9', CORRECTED[step]),
+          true,
+        );
+        freed += freedBy(pattern);
       } else if (step === 'a is reverted') {
         await following.reverted({
           workspaceId: WORKSPACE,

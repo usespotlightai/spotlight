@@ -2539,7 +2539,18 @@ export class Pattern extends EventRecorder {
             : null,
       },
       history: { ...history, merged: history.merged + 1 },
-    });
+    }).reopenedWhenCorrected();
+  }
+
+  // Corrections it took in before Spotlight followed the merge, made after the fix, open it again as they would have then.
+  private reopenedWhenCorrected(): Pattern {
+    const corrected = this.members
+      .filter((each) => this.reopensOn(each))
+      .map((each) => each.at.getTime());
+
+    return corrected.length > 0
+      ? this.reopened(new Date(Math.min(...corrected)))
+      : this;
   }
 
   // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.

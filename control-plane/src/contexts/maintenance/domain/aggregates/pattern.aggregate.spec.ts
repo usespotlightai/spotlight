@@ -941,6 +941,21 @@ describe('a pattern from corrections', () => {
     expect(followed.configFix?.mergedAt).toEqual(at(3));
   });
 
+  it('opens again on a correction made after its fix merged, though Spotlight followed the merge only later', () => {
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const followed = (corrected: Date) =>
+      filed
+        .joined(member('task_9', corrected), true)
+        .followed([{ merged: true, closed: true, mergedAt: at(3) }], at(20));
+    const again = followed(at(5));
+
+    expect([again.state, again.surfacedAt]).toEqual(['surfaced', at(5)]);
+    expect(again.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened' }),
+    );
+    expect(followed(at(3)).state).toBe('fixing');
+  });
+
   it('watches a fix made without a pull request once its task completed, and frees its slot', () => {
     const filed = surfaced().filed(TASK_ROUTE, NOW);
     const fixing = filed.taskCompleted([], at(1), null);

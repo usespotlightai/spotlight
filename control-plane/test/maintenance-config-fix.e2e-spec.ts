@@ -380,6 +380,7 @@ const mergedFix = async (
     workspaceId: team.workspaceId,
     pullRequest,
     merged: true,
+    closedAt: null,
     recordedAt: new Date(),
   });
 
