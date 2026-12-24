@@ -322,6 +322,8 @@ export const taskPullRequest = pgTable(
     openedAt: timestamptz('opened_at').notNull(),
     closedAt: timestamptz('closed_at'),
     closeRouted: boolean('close_routed').notNull().default(false),
+    routedMerged: boolean('routed_merged'),
+    routedAt: timestamptz('routed_at'),
     merged: boolean('merged').notNull().default(false),
     stateAt: timestamptz('state_at'),
   },

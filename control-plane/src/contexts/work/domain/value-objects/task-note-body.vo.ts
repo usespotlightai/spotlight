@@ -56,6 +56,11 @@ export const DECISION_WORDS: Readonly<Record<ApprovalDecision, string>> = {
   dismissed: 'Dismissed.',
 };
 
+const shortNameOf = (url: PullRequestUrl): string =>
+  url.repository && url.number !== null
+    ? `${url.repository.name}#${url.number}`
+    : url.value;
+
 export class TaskNoteBody {
   private static readonly TURNS_ARE_OVER =
     "The rules for people's turns no longer apply.";
@@ -91,6 +96,30 @@ export class TaskNoteBody {
   static closedUnmerged(account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
       `${account.value}\n\nThe line does not move the task for this. To continue, reopen the pull request, send the task back to a station, or complete the task.`,
+    );
+  }
+
+  static closedUnmergedBesideMerged(
+    closed: PullRequestUrl,
+    at: StationName,
+  ): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(closed)} was closed without being merged. Another pull request of this task was merged. The task stays at ${at.value}. To continue, reopen the pull request, send the task to a station, or complete the task if the rest is not needed.`,
+    );
+  }
+
+  static closeOf(close: {
+    readonly url: PullRequestUrl;
+    readonly merged: boolean;
+  }): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(close.url)} was ${close.merged ? 'merged' : 'closed without being merged'}.`,
+    );
+  }
+
+  static closedBesideOpenPullRequest(closed: PullRequestUrl): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(closed)} was closed without being merged. The task has another open pull request, so it stays here.`,
     );
   }
 
@@ -141,13 +170,26 @@ export class TaskNoteBody {
 
   static heldMove(to: StationName, account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
-      `The task has another open pull request. It moves to ${to.value} when its last pull request closes.\n\n${account.value}`,
+      `The task has another open pull request, so it does not move to ${to.value} yet. When the last one merges or closes, the line decides.\n\n${account.value}`,
     );
   }
 
   static movedWhenPullRequestsClosed(to: StationName): TaskNoteBody {
     return TaskNoteBody.of(
       `Moved to ${to.value} when the last pull request of the task closed.`,
+    );
+  }
+
+  static notMovedAsBlocked(
+    to: StationName,
+    anchor: Anchor | null,
+  ): TaskNoteBody {
+    const stays = `Not moved to ${to.value}: the task is blocked.`;
+
+    return TaskNoteBody.of(
+      anchor
+        ? `${stays}\n\n${TaskNoteBody.receivedHappening('', anchor).value}`
+        : stays,
     );
   }
 
