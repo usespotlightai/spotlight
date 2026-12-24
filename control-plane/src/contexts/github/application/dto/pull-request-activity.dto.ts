@@ -34,6 +34,8 @@ export interface CheckSuite {
   readonly base: string | null;
   // The commit it ran on.
   readonly head: string | null;
+  // When it completed; a suite that runs again completes again.
+  readonly completedAt: Date | null;
 }
 
 export interface FailedCheck {
