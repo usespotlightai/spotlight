@@ -149,7 +149,25 @@ export const poolChoiceFor = <Pool extends PoolOnOffer>(
   return chosen.filter((offered) => room.hasRoomIn(offered.pool));
 };
 
-// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, the work names no image and none of their online hosts has a default image ready and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
+// What keeps these hosts from the work now. Null while an online one can take it, or while Spotlight can't tell.
+const hostsWait = (
+  wanted: RunnerImage | null,
+  offers: readonly HostOffer[],
+): WaitCause | null => {
+  const imageWait = wanted
+    ? namedImageWait(wanted, offers)
+    : defaultImageWait(offers);
+  const quiet = offers.flatMap((offer) => (offer.quiet ? [offer.quiet] : []));
+
+  return (
+    imageWait ??
+    (quiet.length === offers.length
+      ? WaitCauses.hostsOffline(togetherOf(quiet))
+      : null)
+  );
+};
+
+// Why no pool takes the work now. Where hosts fit it, they pull it. When none of them can take it now, the pools of the workspace's own that fit it are full, or, without such a pool, the reason is what keeps the hosts from it: none that is online can start its image or has a default image ready, or all are offline. Where no host fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
   pools: readonly PoolOnOffer[],
@@ -160,19 +178,15 @@ export const waitReasonFor = (
   const hosts = hostOffers.filter(fits);
 
   if (hosts.length > 0) {
-    const quiet = hosts.flatMap((offer) => (offer.quiet ? [offer.quiet] : []));
-    const ownPoolFits = pools.some((offer) => !offer.platform && fits(offer));
-    const imageWait = placement.image
-      ? namedImageWait(placement.image, hosts)
-      : defaultImageWait(hosts);
+    const hostsCannot = hostsWait(placement.image, hosts);
 
-    if (!ownPoolFits && imageWait) {
-      return imageWait;
+    if (!hostsCannot) {
+      return WaitCauses.of('hosts-pull');
     }
 
-    return quiet.length === hosts.length && !ownPoolFits
-      ? WaitCauses.hostsOffline(togetherOf(quiet))
-      : WaitCauses.of('hosts-pull');
+    return pools.some((offer) => !offer.platform && fits(offer))
+      ? WaitCauses.of('no-pool-has-room')
+      : hostsCannot;
   }
 
   if (pools.some(fits)) {

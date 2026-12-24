@@ -321,7 +321,9 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'image-unavailable' },
       }),
-    ).toMatch(/Only the hosts of a pull pool or a trust/);
+    ).toBe(
+      'The hosts of a pull pool or a trust can take this run. It starts when one of them does.',
+    );
   });
 
   it('says that no online host has a default image ready, and what to do if it stays so', () => {

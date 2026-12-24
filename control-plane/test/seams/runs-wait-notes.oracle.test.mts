@@ -64,11 +64,14 @@ const reasonIn = (world: World, secret: boolean): string | null => {
   if (poolFits && world.pool === 'failing') {
     return null;
   }
-  if (world.host !== 'none') {
-    return world.host === 'online' || poolFits ? 'hosts-pull' : 'hosts-offline';
+  if (world.host === 'online') {
+    return 'hosts-pull';
+  }
+  if (poolFits) {
+    return 'no-pool-has-room';
   }
 
-  return poolFits ? 'no-pool-has-room' : 'no-pool-matches';
+  return world.host === 'offline' ? 'hosts-offline' : 'no-pool-matches';
 };
 
 const expectedOf = ({ secret, hours }: History): readonly (Said | null)[] => {
@@ -282,9 +285,9 @@ oracleProperty({
   id: 'runs-wait-notes',
   law: {
     statement:
-      'Each time Spotlight looks at the queue, a queued run says why it waits now, not why it waited before. A run with a secret counts only a push pool that names an egress, and any host. If a host could take the run, it waits for a host to pull it, or for the offline hosts when no push pool fits it. Otherwise it waits for room in the push pool that fits it, and if none does, it says that no pool matches. While Spotlight waits to provision it again after a failure, it says nothing. It has waited since the reason was first noted, until another reason is.',
+      'Each time Spotlight looks at the queue, a queued run says why it waits now, not why it waited before. A run with a secret counts only a push pool that names an egress, and any host. If an online host could take the run, it waits for a host to pull it. Otherwise it waits for room in the push pool that fits it. If none does, it waits for the offline hosts, and if there are none, it says that no pool matches. While Spotlight waits to provision it again after a failure, it says nothing. It has waited since the reason was first noted, until another reason is.',
     authority:
-      "run-waits.port.ts: 'A run waits since the reason was first noted, until the reason changes or the run is queued again.' pool-choice.spec.ts: 'says no pool matches when no pool or host could take the work at all' and 'says the pools are full when a pool fits the work'. provision-work.service.spec.ts: 'leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches' and 'reads the queue again when the hosts of an offer go quiet'. run-waiting.spec.ts: 'says no earlier reason while a failed provision backs off, and says it again once that is over'.",
+      "run-waits.port.ts: 'A run waits since the reason was first noted, until the reason changes or the run is queued again.' pool-choice.spec.ts: 'says no pool matches when no pool or host could take the work at all', 'says the pools are full when a pool fits the work' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. provision-work.service.spec.ts: 'leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches' and 'reads the queue again when the hosts of an offer go quiet'. run-waiting.spec.ts: 'says no earlier reason while a failed provision backs off, and says it again once that is over'.",
     limits:
       'One run, one push pool and one pull pool with one host, for three hours. A push pool with room always fails to provision, and is tried again an hour later. The ledger is one in memory that keeps the time as the port says; database tests cover the real one. Reservations, claims, harness holds and a run that is queued again are left to plain tests, and so are runs that Spotlight does not read, as when another run of the same requester works or a sandbox holds their key: they keep the last reason.',
   },

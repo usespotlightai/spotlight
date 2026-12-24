@@ -117,7 +117,7 @@ const WAIT_REASONS: Readonly<
   >
 > = {
   'hosts-pull': (what) =>
-    `Only the hosts of a pull pool or a trust can take this ${what}. It starts when one of these hosts takes it.`,
+    `The hosts of a pull pool or a trust can take this ${what}. It starts when one of them does.`,
   'no-pool-has-room': (what) =>
     `The pools that can take this ${what} are full. It starts when one of them has space.`,
   'platform-pool-not-allowed': (what) =>
