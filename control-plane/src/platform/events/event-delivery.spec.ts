@@ -285,6 +285,31 @@ describe('EventDelivery', () => {
     );
   });
 
+  it.each([
+    [
+      'an error whose message is no text',
+      Object.assign(new Error('nobody home'), { message: { code: 7 } }),
+      '[object Object]',
+    ],
+    [
+      'something that has no text at all',
+      Object.create(null),
+      'The subscriber failed without a readable reason',
+    ],
+  ])(
+    'records a failed attempt also when the subscriber throws %s, so the deliveries after it still run',
+    async (_name, thrown: unknown, reason) => {
+      const { delivery, context } = delivering(async () => {
+        throw thrown;
+      });
+
+      expect(await delivery.processDue('contexts')).toBe(1);
+      expect(context.updates).toEqual([
+        expect.objectContaining({ attempts: 1, lastError: reason }),
+      ]);
+    },
+  );
+
   it('dead-letters the delivery in the same transaction on the last attempt, and reports it once it committed', async () => {
     const { delivery, context, reports } = delivering(async () => {
       throw new Error('nobody home');
