@@ -1022,6 +1022,11 @@ export class Sandbox extends EventRecorder {
       : this;
   }
 
+  // A host that stops on purpose takes down the warm sandboxes that wait on it. They drain as soon as it says so: what it drops afterwards is no loss.
+  drainedByStopOf(hostId: HostId): Sandbox {
+    return this.keptForRuns && this.isOn(hostId) ? this.drain() : this;
+  }
+
   drainedWhenPlaced(): Sandbox {
     return this.isPlaced ? this.drain() : this;
   }

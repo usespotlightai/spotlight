@@ -1274,6 +1274,30 @@ describe('Sandbox', () => {
       expect(lost.lostWhileWarm).toBe(false);
     });
 
+    it('drains when its host stops, so that it does not count as lost', () => {
+      const drained = placed().drainedByStopOf(HOST);
+
+      expect(drained.current).toBe('draining');
+      expect(drained.droppedBy(HOST, NOW).lostWhileWarm).toBe(false);
+    });
+
+    it('stays when another host stops, before a host starts it, and once a run adopted it', () => {
+      const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
+      const sandbox = placed();
+      const waiting = requested();
+      const adopted = placed().adoptFor(firstRun, reporting, NOW);
+
+      expect(sandbox.drainedByStopOf(other)).toBe(sandbox);
+      expect(waiting.drainedByStopOf(HOST)).toBe(waiting);
+      expect(adopted.drainedByStopOf(HOST)).toBe(adopted);
+    });
+
+    it('counts as lost while warm when its host goes silent before a run adopts it', () => {
+      expect(
+        placed().strandedOn(reporting, later(10 * 60_000)).lostWhileWarm,
+      ).toBe(true);
+    });
+
     it('counts as lost while warm when its host drops it before a run adopts it', () => {
       expect(placed().droppedBy(HOST, NOW).lostWhileWarm).toBe(true);
       expect(

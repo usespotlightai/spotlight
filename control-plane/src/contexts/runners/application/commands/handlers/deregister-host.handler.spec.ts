@@ -1,6 +1,7 @@
 import { DeregisterHostHandler } from '@runners/application/commands/handlers/deregister-host.handler';
 import { DeregisterHostCommand } from '@runners/application/commands/host.commands';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
+import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
   aHost,
@@ -12,10 +13,12 @@ import {
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
+  const drainWarmOn = vi.fn<SandboxUpkeepPort['drainWarmOn']>(async () => {});
   const { stored, hosts } = storedHosts(aHost({ through: aPullPool() }));
   const handler = new DeregisterHostHandler(
     {
@@ -31,11 +34,13 @@ const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
       ),
     } satisfies RunnerAuthenticatorPort,
     hosts,
+    partial<SandboxUpkeepPort>({ drainWarmOn }),
   );
 
   return {
     stored,
     hosts,
+    drainWarmOn,
     deregister: () =>
       handler.execute(
         new DeregisterHostCommand(
@@ -55,10 +60,22 @@ describe('DeregisterHostHandler', () => {
     expect(stored.size).toBe(0);
   });
 
+  it('drains the warm sandboxes of a host before it removes it, so that none counts as lost', async () => {
+    const { deregister, hosts, drainWarmOn } = deregistering(aPullPool());
+
+    await deregister();
+
+    expect(drainWarmOn).toHaveBeenCalledWith(HOST_ID);
+    expect(drainWarmOn.mock.invocationCallOrder[0]).toBeLessThan(
+      hosts.remove.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it('removes nothing of a host served through another pool or trust, yet lets it deregister', async () => {
-    const { deregister, hosts } = deregistering(aTrust());
+    const { deregister, hosts, drainWarmOn } = deregistering(aTrust());
 
     await expect(deregister()).resolves.toEqual({ outcome: 'deregistered' });
+    expect(drainWarmOn).not.toHaveBeenCalled();
     expect(hosts.remove).not.toHaveBeenCalled();
   });
 

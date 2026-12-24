@@ -267,6 +267,12 @@ describe('a sandbox that builds a base', () => {
     ).toThrow(BaseBuildEndedError);
   });
 
+  it('goes on when its host stops, which ends the build itself', () => {
+    const sandbox = placed();
+
+    expect(sandbox.drainedByStopOf(HOST)).toBe(sandbox);
+  });
+
   it('is never warm for its line once gone', () => {
     expect(placed().lost(later(MINUTE)).lostWhileWarm).toBe(false);
   });

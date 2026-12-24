@@ -755,6 +755,14 @@ export class Sandboxes
       .sort();
   }
 
+  async drainWarmOn(hostId: HostId): Promise<void> {
+    for (const live of await this.sandboxes.liveOn(hostId)) {
+      await reviseSandbox(this.sandboxes, live, (sandbox) =>
+        sandbox.drainedByStopOf(hostId),
+      );
+    }
+  }
+
   async droppedBy(
     hostId: HostId,
     sandboxId: SandboxId,

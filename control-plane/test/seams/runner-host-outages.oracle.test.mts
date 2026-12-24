@@ -395,7 +395,11 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
         ? 'trust'
         : 'pool';
 
-      await new DeregisterHostHandler(authenticator, hosts).execute(
+      await new DeregisterHostHandler(
+        authenticator,
+        hosts,
+        partial<SandboxUpkeepPort>({ drainWarmOn: async () => {} }),
+      ).execute(
         new DeregisterHostCommand(CREDENTIALS[through], idOf('dev-host')),
       );
     },

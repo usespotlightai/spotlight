@@ -1,6 +1,7 @@
 import type { DeregisterHostCommand } from '@runners/application/commands/host.commands';
 import type { HostDeregisteredDto } from '@runners/application/dto/host-heartbeat.dto';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
+import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
 import { deregisterHost } from '@runners/application/services/runner-host-revisions';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
@@ -15,6 +16,7 @@ export class DeregisterHostHandler implements CommandHandlerPort<
   constructor(
     private readonly authenticator: RunnerAuthenticatorPort,
     private readonly hosts: RunnerHostRepository,
+    private readonly sandboxes: SandboxUpkeepPort,
   ) {}
 
   async execute(command: DeregisterHostCommand): Promise<HostDeregisteredDto> {
@@ -32,8 +34,11 @@ export class DeregisterHostHandler implements CommandHandlerPort<
         authenticated.source.id,
       );
 
-      await deregisterHost(this.hosts, HostId.of(command.hostId), (known) =>
-        known.admits(source, authenticated.workspaceId),
+      await deregisterHost(
+        this.hosts,
+        HostId.of(command.hostId),
+        (known) => known.admits(source, authenticated.workspaceId),
+        (known) => this.sandboxes.drainWarmOn(known.id),
       );
 
       return { outcome: 'deregistered' };

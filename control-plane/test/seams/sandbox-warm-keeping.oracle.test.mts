@@ -3,9 +3,14 @@
 //   the line wants two                              // → two, asked of any host
 //   a host starts one; a run takes it               // → a new one is asked for at once
 //   a host starts one; its host loses it            // → one, and no new one of that setup for 15 minutes
+//   a host starts one; its host stops and is back   // → two again, at once
 //   the setup changes                               // → the old ones go, two new ones are asked for at once
+import { HostHeartbeatHandler } from '@runners/application/commands/handlers/host-heartbeat.handler';
+import { HostHeartbeatCommand } from '@runners/application/commands/host.commands';
+import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
   HOST_ID,
@@ -16,6 +21,8 @@ import {
   sandboxTokens,
   storedSandboxes,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
+import type { HostOutageRepository } from '@runners/domain/repositories/host-outage.repository';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
@@ -36,6 +43,7 @@ const STEPS = [
   'a host starts one',
   'a run takes one',
   'its host loses one',
+  'its host stops, and is back at once',
   'the line wants one more',
   'the line wants one fewer',
   'the setup changes, or changes back',
@@ -144,6 +152,10 @@ const expectedOf = (history: History): readonly Outcome[] => {
           lost.set(first.setup, now);
         }
         break;
+      case 'its host stops, and is back at once':
+        warm = warm.filter((each) => each.started === null);
+        stopping = 0;
+        break;
       case 'the line wants one more':
         wanted += 1;
         break;
@@ -211,11 +223,16 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     },
   });
   // Its host is online, and reports every sandbox that it did not lose.
+  let host: RunnerHost | null = null;
+  const hosts = partial<RunnerHostRepository>({
+    find: async () => host ?? aHost({ at: now, sandboxes: [...stored.keys()] }),
+    save: async (saved) => {
+      host = saved;
+    },
+  });
   const service = new Sandboxes(
     sandboxes,
-    partial<RunnerHostRepository>({
-      find: async () => aHost({ at: now, sandboxes: [...stored.keys()] }),
-    }),
+    hosts,
     placements,
     DRAIN_POLICY,
     { generate: () => 'sandbox_other' },
@@ -224,6 +241,63 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     logger,
     { of: async () => null },
   );
+  const heartbeats = new HostHeartbeatHandler(
+    {
+      authenticate: async () => ({
+        source: aHost().source,
+        workspaceId: aHost().workspaceId,
+        offer: RunnerOffer.none(),
+        workingCopies: null,
+      }),
+    },
+    hosts,
+    service,
+    partial<HostOutageRepository>({}),
+    partial<HostOutageLocksPort>({}),
+    clock,
+  );
+  const says = (
+    bootId: string,
+    sandboxIds: readonly string[],
+    stopping: boolean,
+  ) =>
+    heartbeats.execute(
+      new HostHeartbeatCommand(
+        { bearer: 'token', trust: undefined },
+        HOST_ID.value,
+        bootId,
+        {
+          name: 'build-box',
+          release: '0.9.0',
+          containerRuntime: 'docker',
+          capacity: 4,
+          running: [],
+          images: [],
+        },
+        sandboxIds,
+        stopping,
+      ),
+    );
+  // The host says that it stops while it still has its sandboxes, and is back without them before Spotlight hears that it dropped them.
+  const restarts = async (): Promise<void> => {
+    const back = now;
+    host = aHost({
+      at: new Date(back.getTime() - 2_000),
+      sandboxes: [...stored.keys()],
+    });
+    now = new Date(back.getTime() - 1_000);
+    await says('boot_1', [...stored.keys()], true);
+    now = back;
+    await says('boot_2', [], false);
+
+    for (const event of host.pullEvents()) {
+      if (event instanceof HostStoppedReportingSandbox) {
+        await service.droppedBy(event.hostId, event.sandboxId, event.at);
+      }
+    }
+
+    host = null;
+  };
   const lineNow = () =>
     warmLineOf({ warm: wanted, checkouts: [checkoutOf('widgets', setup)] });
   const keeping = new WarmSandboxKeeping(
@@ -281,6 +355,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       const first = warm().find((each) => each.isPlaced);
       return first && service.droppedBy(HOST_ID, first.id, now);
     },
+    'its host stops, and is back at once': restarts,
     'the line wants one more': () => {
       wanted += 1;
     },
@@ -326,11 +401,11 @@ oracleProperty({
   id: 'sandbox-warm-keeping',
   law: {
     statement:
-      'Spotlight keeps as many warm sandboxes as a line wants, all with its setup of now. One that a run takes, that is a day old or that has another setup is replaced at once. A host stops one that is no longer wanted, and one that no host started yet just goes. When there are too many, those that no host started go first, then the youngest. After its host lost one before a run took it, Spotlight asks for no new one with the same setup for that line until more than 15 minutes passed, but still ends those that are no longer wanted. A new setup does not wait. The old one waits again if the line changes back too soon.',
+      'Spotlight keeps as many warm sandboxes as a line wants, all with its setup of now. One that a run takes, that is a day old or that has another setup is replaced at once. A host stops one that is no longer wanted, and one that no host started yet just goes. When there are too many, those that no host started go first, then the youngest. After its host lost one before a run took it, Spotlight asks for no new one with the same setup for that line until more than 15 minutes passed, but still ends those that are no longer wanted. A host that stops on purpose loses none in this sense, however soon it is back: Spotlight asks for new ones at once. A new setup does not wait. The old one waits again if the line changes back too soon.',
     authority:
-      "warm-sandbox-demand.spec.ts: 'requests the warm sandboxes a line is missing, with the line’s current fingerprint', 'retires the extra warm sandboxes, keeping the oldest', 'retires the extra warm sandboxes no host started before the ones a host started', 'replaces a warm sandbox whose line changed its repositories, setups, image or placement' and 'requests none for a line that lost a warm sandbox of its setup unadopted within the back-off' and 'requests the warm sandboxes of a new setup at once after a loss of the setup before it, and waits again when the line changes back'. sandbox.aggregate.spec.ts: 'is gone, and not lost while warm, when no host started it before the warm age' and 'counts as lost while warm when its host drops it before a run adopts it'. .env.example: 'Spotlight then drains it and starts a fresh one.'",
+      "warm-sandbox-demand.spec.ts: 'requests the warm sandboxes a line is missing, with the line’s current fingerprint', 'retires the extra warm sandboxes, keeping the oldest', 'retires the extra warm sandboxes no host started before the ones a host started', 'replaces a warm sandbox whose line changed its repositories, setups, image or placement' and 'requests none for a line that lost a warm sandbox of its setup unadopted within the back-off' and 'requests the warm sandboxes of a new setup at once after a loss of the setup before it, and waits again when the line changes back'. sandbox.aggregate.spec.ts: 'is gone, and not lost while warm, when no host started it before the warm age', 'counts as lost while warm when its host drops it before a run adopts it' and 'drains when its host stops, so that it does not count as lost'. host-heartbeat.handler.spec.ts: 'drains the warm sandboxes of a host that stops before it stores that the host dropped them, so that none counts as lost after a quick restart'. .env.example: 'Spotlight then drains it and starts a fresh one.'",
     limits:
-      'One line that starts with two, and one host that stays online and has room. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. The queries are those of the fakes.',
+      'One line that starts with two, and one host that has room, and is never away except for the restart of a planned stop. A host that says that it stops only by signing off is in deregister-host.handler.spec.ts, and one that goes silent in sandbox.aggregate.spec.ts. A sandbox that breaks just as its host stops counts as stopped, because nothing tells the two apart. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. The queries are those of the fakes.',
   },
   owns: [
     'src/contexts/runs/domain/services/warm-sandbox-demand.ts#WarmSandboxDemands.of',
@@ -339,6 +414,8 @@ oracleProperty({
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.lostSince',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.request',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.retire',
+    'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.drainWarmOn',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.drainedByStopOf',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.lostWhileWarm',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.keptForRuns',
   ],

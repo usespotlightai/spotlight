@@ -38,6 +38,7 @@ export const deregisterHost = async (
   hosts: RunnerHostRepository,
   id: HostId,
   deregisters: (known: RunnerHost) => boolean,
+  beforeRemoval = async (_known: RunnerHost): Promise<void> => {},
 ): Promise<boolean> => {
   for (let attempt = 1; ; attempt++) {
     const known = await hosts.find(id);
@@ -47,6 +48,7 @@ export const deregisterHost = async (
     }
 
     try {
+      await beforeRemoval(known);
       await hosts.remove(known);
       return true;
     } catch (error) {
