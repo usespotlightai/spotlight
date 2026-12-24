@@ -5,6 +5,7 @@
 import { ResumePausedCalibrations } from '@replays/application/services/resume-paused-calibrations.service';
 import { JudgingHeldError } from '@replays/domain/exceptions/judging-held.error';
 import { aSearch, BY } from '@replays/domain/replays.fake-spec';
+import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -67,7 +68,7 @@ type Became =
 interface Said {
   readonly calibration: Became;
   // What the station page says it waits for.
-  readonly waitsFor: 'its ceiling' | null;
+  readonly waitsFor: 'its ceiling' | 'the search' | null;
   // What a plan said right before a person started one, and what the start answered.
   readonly planned?: string;
   readonly answered?: string;
@@ -127,14 +128,17 @@ const becomes = (step: Step, around: Around): Omit<Said, 'waitsFor'> => {
 
 const waitsForOf = (
   calibration: Became,
-  { judge, config, raised }: Around,
-): Said['waitsFor'] =>
-  calibration === 'paused' &&
-  judge === 'its own' &&
-  config === 'its own' &&
-  !raised
-    ? 'its ceiling'
-    : null;
+  { judge, config, raised, searching }: Around,
+): Said['waitsFor'] => {
+  if (calibration !== 'paused' || judge !== 'its own' || config !== 'its own') {
+    return null;
+  }
+  if (!raised) {
+    return 'its ceiling';
+  }
+
+  return searching ? 'the search' : null;
+};
 
 const changes = (around: Around, step: Step): boolean => {
   const now = { ...around, ...CHANGES[step] };
@@ -246,6 +250,11 @@ class Paused extends CalibratedStation {
   }
 }
 
+const WAITS_FOR: Partial<Record<CalibrationPause['kind'], Said['waitsFor']>> = {
+  ceiling: 'its ceiling',
+  search: 'the search',
+};
+
 const becameOf = async (
   station: CalibratedStation,
   id: ReplayId,
@@ -270,9 +279,9 @@ oracleProperty({
   id: 'paused-calibrations',
   law: {
     statement:
-      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. Under its own config, and with no other judge set, it waits while the team has no judge or a search measures the station. A start that is refused for either reason leaves it paused. The station page says that it waits for its ceiling exactly while its ceiling is too low, under its own config and judge, also during a search. A plan says what a start right after it does.',
+      'A calibration paused at its ceiling stays paused until its budget allows the rest, and is then resumed at the next look or start. It ends, for that reason, once a look or a start finds another config at its station or another judge set for its team, or once the change of judge is heard. Under its own config, and with no other judge set, it waits while the team has no judge or a search measures the station. A start that is refused for either reason leaves it paused. The station page says that it waits for its ceiling exactly while its ceiling is too low, under its own config and judge, also during a search. Once its ceiling is high enough, the page says that it waits for the search, while one measures the station. A plan says what a start right after it does.',
     authority:
-      "calibration-resume.ts: 'It stays valid only while the station's config and the team's judge are the ones it started under' and 'The team's judge now, set or not; null when the team has none', 'What the budget of a paused calibration waits for, also while a search measures the station; null when the budget holds nothing back', with the specs 'ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed' and 'waits while judging is held, a search measures the station, or the line has no replay_check'. stop-replays-of-changed-judge.service.ts: 'Judging merely held, with no judge set, waits for the judge instead.' replay-calibrations.service.ts: 'a plan asks the same, so the two cannot disagree'.",
+      "calibration-resume.ts: 'It stays valid only while the station's config and the team's judge are the ones it started under' and 'The team's judge now, set or not; null when the team has none', 'What a paused calibration waits for: its budget, also while a search measures the station, else that search; null when neither holds it back', with the specs 'ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed' and 'waits while judging is held, a search measures the station, or the line has no replay_check'. stop-replays-of-changed-judge.service.ts: 'Judging merely held, with no judge set, waits for the judge instead.' replay-calibrations.service.ts: 'a plan asks the same, so the two cannot disagree'.",
     limits:
       'One calibration of twelve tasks, under a ceiling that the line writes, with no run in flight and its judge unpriced. A ceiling sized from the search month, and its shares, are in plain tests. Where both the config and the judge changed, that a look or a start names the config is the order of the code. The histories end with the step that resumes or ends the calibration. Searches that a change of judge ends, and how often Spotlight looks, are not covered.',
   },
@@ -322,11 +331,7 @@ oracleProperty({
       said.push({
         ...told,
         calibration: await becameOf(station, id),
-        waitsFor: pause
-          ? pause.pause.kind === 'ceiling'
-            ? 'its ceiling'
-            : pause.pause.kind
-          : null,
+        waitsFor: pause && (WAITS_FOR[pause.pause.kind] ?? pause.pause.kind),
       });
     }
 

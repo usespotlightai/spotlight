@@ -1,7 +1,7 @@
 // How a reading near its bar grows on the tasks of its set that it has not read, as searches ask for it.
 //
 //   a search asks; the growth pauses; a search asks   // → one growth, and the search goes with a caveat
-//   … the search starts; its ceiling is raised; the search ends   // → the growth goes on only now
+//   … the search starts; its ceiling is raised; the search ends; a search asks   // → the growth goes on, and the search waits
 //   a search asks; one task fails; a search asks      // → the search goes, with a caveat
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { aSearch, aSet, BY, NOW } from '@replays/domain/replays.fake-spec';
@@ -22,11 +22,14 @@ const STEPS = [
   'one task of it fails',
   'two tasks of it fail',
   'the growth pauses',
+  'the growth pauses while its last run is out',
+  'its last run comes in',
   'its ceiling is raised',
   'a person stops it',
   'a task joins the set',
   'the search starts',
   'the search ends',
+  'Spotlight looks',
   'a calibration of all tasks pauses',
   'a calibration of an older config pauses',
 ] as const;
@@ -45,8 +48,8 @@ interface Reading {
   readonly open: null | {
     readonly tasks: number;
     readonly read: number;
-    readonly state: 'running' | 'paused' | 'resumed';
-    // Its ceiling was raised while a search kept it paused.
+    readonly state: 'running' | 'paused' | 'paused, last run out' | 'resumed';
+    // Its ceiling was raised while it could not go on yet.
     readonly raised: boolean;
   };
   // A person stopped a growth of it.
@@ -92,10 +95,24 @@ const searchOf = (reading: Reading): 'waits' | 'goes' | 'refused' => {
     return 'refused';
   }
   if (reading.open) {
-    return reading.open.state === 'paused' ? 'goes' : 'waits';
+    return reading.open.state === 'paused' && !reading.open.raised
+      ? 'goes'
+      : 'waits';
   }
 
   return mayGrow(reading) ? 'waits' : 'goes';
+};
+
+const isPaused = (state: NonNullable<Reading['open']>['state']): boolean =>
+  state === 'paused' || state === 'paused, last run out';
+
+// Spotlight takes a raised growth up as soon as nothing of it is out and no search holds the station.
+const takenUp = (reading: Reading): Reading => {
+  const { open } = reading;
+
+  return open?.state === 'paused' && open.raised && !reading.searching
+    ? { ...reading, open: { ...open, state: 'resumed', raised: false } }
+    : reading;
 };
 
 const applies = (reading: Reading, step: Step): boolean => {
@@ -106,23 +123,29 @@ const applies = (reading: Reading, step: Step): boolean => {
       return !reading.searching;
     case 'the growth succeeds':
     case 'one task of it fails':
-      return open !== null && open.state !== 'paused';
+      return open !== null && !isPaused(open.state);
     case 'two tasks of it fail':
       return (
-        open !== null && open.state !== 'paused' && open.tasks - open.read > 1
+        open !== null && !isPaused(open.state) && open.tasks - open.read > 1
       );
     case 'the growth pauses':
       return open?.state === 'running' && open.tasks > 1;
+    case 'the growth pauses while its last run is out':
+      return open?.state === 'running';
+    case 'its last run comes in':
+      return open?.state === 'paused, last run out';
     case 'its ceiling is raised':
-      return open?.state === 'paused' && !open.raised;
+      return open !== null && isPaused(open.state) && !open.raised;
     case 'a person stops it':
-      return open !== null;
+      return open !== null && open.state !== 'paused, last run out';
     case 'a task joins the set':
       return reading.tasks + reading.unread < MOST_TASKS;
     case 'the search starts':
       return !reading.searching && searchOf(reading) === 'goes';
     case 'the search ends':
       return reading.searching;
+    case 'Spotlight looks':
+      return open?.raised === true;
     case 'a calibration of all tasks pauses':
     case 'a calibration of an older config pauses':
       return !open && !reading.searching && !reading.full;
@@ -153,7 +176,7 @@ const after = (reading: Reading, step: Step): Reading => {
               raised: false,
             },
           }
-        : reading;
+        : takenUp(reading);
     case 'the growth succeeds':
       return open ? grownBy(reading, open.tasks, 0) : reading;
     case 'one task of it fails':
@@ -164,14 +187,15 @@ const after = (reading: Reading, step: Step): Reading => {
       return open
         ? { ...reading, open: { ...open, read: 1, state: 'paused' } }
         : reading;
+    case 'the growth pauses while its last run is out':
+      return open
+        ? { ...reading, open: { ...open, state: 'paused, last run out' } }
+        : reading;
+    case 'its last run comes in':
+      return open ? grownBy(reading, open.tasks, 0) : reading;
     case 'its ceiling is raised':
       return open
-        ? {
-            ...reading,
-            open: reading.searching
-              ? { ...open, raised: true }
-              : { ...open, state: 'resumed' },
-          }
+        ? takenUp({ ...reading, open: { ...open, raised: true } })
         : reading;
     case 'a person stops it':
       return open ? { ...grownBy(reading, open.read, 0), held: true } : reading;
@@ -180,11 +204,9 @@ const after = (reading: Reading, step: Step): Reading => {
     case 'the search starts':
       return { ...reading, searching: true };
     case 'the search ends':
-      return {
-        ...reading,
-        searching: false,
-        open: open?.raised ? { ...open, state: 'resumed' } : open,
-      };
+      return { ...reading, searching: false };
+    case 'Spotlight looks':
+      return takenUp(reading);
     case 'a calibration of all tasks pauses':
       return { ...reading, full: 'live config' };
     case 'a calibration of an older config pauses':
@@ -226,7 +248,7 @@ const saidOf = (before: Reading, step: Step): Said => {
     standing,
     starts: asks && !before.open && reading.open ? reading.open.tasks : null,
     growth:
-      reading.open && (reading.open.state === 'paused' ? 'paused' : 'goes on'),
+      reading.open && (isPaused(reading.open.state) ? 'paused' : 'goes on'),
     search: asks ? searchOf(before) : null,
   };
 };
@@ -294,7 +316,10 @@ class Growing extends CalibratedStation {
       this.open = started ?? open;
 
       return {
-        starts: started && (await this.replay(started)).originals.length,
+        starts:
+          started && open === null
+            ? (await this.replay(started)).originals.length
+            : null,
         search: gate && GATES[gate.kind],
       };
     }
@@ -305,6 +330,7 @@ class Growing extends CalibratedStation {
       await this.memory.searchRepository.add(aSearch({ set: this.set }));
     } else if (step === 'the search ends') {
       this.memory.searches.clear();
+    } else if (step === 'Spotlight looks') {
       await this.looks();
     } else if (step === 'a calibration of all tasks pauses') {
       await this.pausesInFull();
@@ -331,7 +357,7 @@ class Growing extends CalibratedStation {
   private async looks(): Promise<void> {
     const growth = this.open && (await this.replay(this.open));
 
-    if (growth?.isPaused === true) {
+    if (growth?.isPaused === true && growth.isResumable) {
       await this.calibrations.takeUp(growth, this.set, BY);
     }
   }
@@ -360,6 +386,14 @@ class Growing extends CalibratedStation {
       if (!(await this.replay(open)).isPaused) {
         throw new Error('the growth did not pause');
       }
+    } else if (step === 'the growth pauses while its last run is out') {
+      await this.lastRunOut(open);
+      if (!(await this.replay(open)).isPaused) {
+        throw new Error('the growth did not pause');
+      }
+    } else if (step === 'its last run comes in') {
+      await this.comesIn(open);
+      this.open = null;
     } else if (step === 'its ceiling is raised') {
       this.writes(growth.ceiling.amount * 10);
       await this.looks();
@@ -383,11 +417,11 @@ oracleProperty({
   id: 'calibration-growths',
   law: {
     statement:
-      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. None starts either while a calibration of all the tasks of the set is paused at its ceiling, unless that is one of an older config. A search does not wait behind a paused one: it goes, with what was read. A growth whose ceiling is raised goes on at once, but during a search it stays paused until the search ends, so what the search goes by does not change. What a growth read counts with the reading once it ends, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live: then it is refused.',
+      'When a search asks for a reading near its bar, Spotlight replays the tasks of the set that the reading has not read, each twice, and the search waits. A reading has one growth at a time: while one runs or is paused at its ceiling, no other starts. None starts either while a calibration of all the tasks of the set is paused at its ceiling, unless that is one of an older config. A search goes past a paused growth only when that is stuck: it waits while a last run of the growth is out, and once its ceiling is raised, when the search that asks takes the growth up. While a search holds the station a growth stays paused, raised or not, so what the search goes by does not change. After that, the next look or the next search that asks takes a raised growth up. What a growth read counts with the reading once it ends, also when a person stops it. A reading grows at most twice, and never again once a person stopped a growth. When it can grow no more the search goes, unless the reading is off live: then it is refused.',
     authority:
-      "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat' and 'A calibration of the set paused at its ceiling, of all its tasks or a growth, waits for its budget and then goes on, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.' calibration-status.ts: 'a calibration paused at its ceiling may never go on, so the search does not wait behind it either'. calibration-resume.ts: 'Judging is held, the line has no replay_check, or a search measures the station first.' The specs 'keeps a growth raised during a search paused, and the reading of the search as it is' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
+      "replay-calibration.ts: 'Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat' and 'A calibration of the set paused at its ceiling, of all its tasks or a growth, still goes on once its budget allows, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.' calibration-status.ts: 'a calibration stuck at its ceiling may never go on, so the search does not wait behind it either'. The specs 'waits for a raised growth that nothing looked at yet, and takes it up rather than let the next search go', 'waits for a paused growth whose last run is still out, as it finishes without a raise', 'keeps a growth raised during a search paused, and the reading of the search as it is' and 'grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)'.",
     limits:
-      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one judge and a ceiling that the line writes. A search is only there or not: it reads nothing itself. A person can stop a growth during a search, and what that growth read then counts at once. A paused calibration of all the tasks stays paused to the end of the history, and one of an older judge is in a plain test. Which readings are off live is written by hand for these counts; the bar itself is in plain tests.',
+      'One reading of ten tasks whose success is near its bar, in a set of twelve to fourteen tasks that people accepted, under one judge and a ceiling that the line writes. A search holds the station from its start to its end and reads nothing itself. One that waits for new failing runs does not hold its station, so a raised growth resumes then and its reading can change; that is not covered. A person can stop a growth during a search, and what that growth read then counts at once. Judging that is still out, paid or held at the ceiling, is in plain tests. A paused calibration of all the tasks stays paused to the end of the history, and one of an older judge is in a plain test. Which readings are off live is written by hand for these counts; the bar itself is in plain tests.',
   },
   owns: [
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.grow',
@@ -395,7 +429,8 @@ oracleProperty({
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.replayEnded',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthRunsOf',
     'src/contexts/replays/domain/services/replay-calibration.ts#growthHeld',
-    'src/contexts/replays/domain/services/replay-calibration.ts#growthPaused',
+    'src/contexts/replays/domain/services/replay-calibration.ts#holdsGrowth',
+    'src/contexts/replays/domain/aggregates/replay.aggregate.ts#Replay.isStuck',
   ],
   histories: historiesFrom(START, 6),
   label: (history) => history.join('; '),
