@@ -103,7 +103,7 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   warm = new WarmSandboxes(sandboxes, ids, silent);
   slots = new HostWarmSlots(

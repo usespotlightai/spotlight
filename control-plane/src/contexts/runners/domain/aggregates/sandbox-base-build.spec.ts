@@ -96,6 +96,7 @@ const stateOf = (sandbox: Sandbox) => ({
   stage: sandbox.stage,
   leases: sandbox.leases,
   idleSince: sandbox.idleSince,
+  hostMissedSince: sandbox.hostMissedSince,
   startedAt: sandbox.startedAt,
   base: sandbox.base,
   version: 0,
@@ -218,7 +219,7 @@ describe('a sandbox that builds a base', () => {
     );
     expect(placed().droppedBy(HOST, at).base?.error).toBe(lost);
     expect(placed().unreportedOn(without, at).base?.error).toBe(lost);
-    expect(placed().strandedOn(null, at).base?.error).toBe(lost);
+    expect(placed().withoutHost(true, at).base?.error).toBe(lost);
   });
 
   it('takes a report only from the host it was placed on, once placed', () => {

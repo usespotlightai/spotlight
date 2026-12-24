@@ -9200,7 +9200,7 @@
             "description": "No such host in this workspace"
           }
         },
-        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back",
+        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To keep the host out, delete its pool or trust: its sandboxes then end within about 30 seconds. The host then stops the runs in them, and each gets a next attempt if it has one left. A run that the host does not stop can still report until it ends",
         "tags": [
           "runners"
         ]
@@ -10939,7 +10939,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a runner pool. Runs that its runners already have a lease on continue until they end",
+        "summary": "Delete a runner pool. Runs that its runners already have a lease on continue until they end, except on its hosts: a host stops the runs on it, and each gets a next attempt if it has one left",
         "tags": [
           "runners"
         ],

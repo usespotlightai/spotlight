@@ -250,7 +250,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     sandboxTokens(),
     clock,
     logger,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   const heartbeats = new HostHeartbeatHandler(
     {

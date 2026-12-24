@@ -338,6 +338,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       hosts,
       partial<SandboxUpkeepPort>({
         canAddHost: async (host) => hostCanBeAdded(host, [], now),
+        foundOn: async () => {},
         toDrainOn: async () => [],
         drainWarmOn: async () => {},
       }),

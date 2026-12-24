@@ -146,7 +146,7 @@ const REFUSALS = ['PushDiffStateConflictError', 'PushDiffNotLeasedError'];
 
 const viewed = (diff: PushDiff, now: Date) => ({
   status: diff.status,
-  failed: diff.failure !== null,
+  saysWhy: Boolean(diff.failure),
   holder: diff.beingDiffedBy(A, now)
     ? 'a'
     : diff.beingDiffedBy(B, now)
@@ -321,7 +321,7 @@ const owed = ({ start, steps }: History) => {
     told,
     view: {
       status,
-      failed: status === 'failed',
+      saysWhy: status === 'failed',
       holder: waiting ? holderAt(work, now) : null,
       attempts: work.attempts,
       reserved: work.reserved ? `runner_${work.reserved.by}` : null,
@@ -348,22 +348,55 @@ oracleProperty({
   id: 'change-review-push-diffs',
   law: {
     statement:
-      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs. What a runner has settled stays, a newer push replaces only what no runner is making, and each runner that is let go is told.',
+      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs, and then says why. A reservation still there when it ends is dropped, also after the hour. What a runner has settled stays, a newer push replaces only what no runner is making, and each runner that is let go is told.',
     authority:
-      "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
+      "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. push-diff.aggregate.spec.ts: 'fails with the reason trimmed and cut short once no attempt is left', 'fails, and lets go of the runner whose lease expired' and 'drops a reservation that is still there past the hour'. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
     limits:
       'Three steps while it waits or is claimed and two from every other start, with two runners that fit. Which runners fit, and the wording of a failure, are in push-diff.aggregate.spec.ts; two writers at once in the database tests.',
   },
   owns: [
-    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#*',
-    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#*',
-    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#*',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.claimedFor',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.renewedFor',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.unclaimedBy',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.settledBy',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.failedFor',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.supersededAt',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.expireWait',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.delete',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.reservedFor',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.unreservedFor',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.provisionFailed',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.claimableAt',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.beingDiffedBy',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.provisionableAt',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.waitExpiredAt',
+    'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.rehydrate',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.claimableAt',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.provisionableAt',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.takesProvisionFailureFrom',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.claimedBy',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.reservedFor',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.withoutReservation',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.provisionFailedAt',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.renewed',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.unclaimed',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#RunnerAssignment.released',
+    'src/contexts/change-review/domain/value-objects/runner-assignment.vo.ts#waitExpiredSince',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.isLeasedAt',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#isLeaseActiveAt',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.isLeasedBy',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.exhausted',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.claimed',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.renewed',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.unclaimed',
+    'src/contexts/change-review/domain/value-objects/runner-claim.vo.ts#RunnerClaim.released',
   ],
   histories: (
     [
       'waiting',
       'claimed',
       'reserved',
+      'reserved for more than an hour',
       'on its last attempt',
       'held for an hour',
       'waiting for its fifth runner',

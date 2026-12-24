@@ -319,7 +319,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     sandboxTokens(),
     clock,
     partial<LoggerPort>({ info: () => {} }),
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   const lock = sandboxLock();
   const hooks = {
