@@ -2,8 +2,8 @@
 //
 //   the line wants two                              // → two, asked of any host
 //   a host starts one; a run takes it               // → a new one is asked for at once
-//   a host starts one; its host loses it            // → one, and no new one for 15 minutes
-//   the setup changes                               // → the old ones go, two new ones are asked for
+//   a host starts one; its host loses it            // → one, and no new one of that setup for 15 minutes
+//   the setup changes                               // → the old ones go, two new ones are asked for at once
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
 import {
@@ -85,7 +85,7 @@ const expectedOf = (history: History): readonly Outcome[] => {
   let now = 0;
   let asked = 0;
   let stopping = 0;
-  let lost = -Infinity;
+  const lost = new Map<Setup, number>();
 
   const since = (each: Warm): number => each.started ?? each.asked;
   const oldest = (all: readonly Warm[]): Warm[] =>
@@ -101,7 +101,9 @@ const expectedOf = (history: History): readonly Outcome[] => {
   };
   const keeps = (): void => {
     for (const each of warm.filter((one) => now - since(one) >= DAY)) {
-      lost = each.started === null ? now : lost;
+      if (each.started === null) {
+        lost.set(each.setup, now);
+      }
       stops(each);
     }
 
@@ -115,7 +117,9 @@ const expectedOf = (history: History): readonly Outcome[] => {
       .slice(wanted)
       .forEach(stops);
 
-    while (now - lost > 15 * MINUTE && warm.length < wanted) {
+    const waits = now - (lost.get(setup) ?? -Infinity) <= 15 * MINUTE;
+
+    while (!waits && warm.length < wanted) {
       warm.push({ setup, asked: now, order: ++asked, started: null });
     }
   };
@@ -140,7 +144,7 @@ const expectedOf = (history: History): readonly Outcome[] => {
       case 'its host loses one':
         if (first) {
           goes(first);
-          lost = now;
+          lost.set(first.setup, now);
         }
         break;
       case 'the line wants one more':
@@ -325,17 +329,17 @@ oracleProperty({
   id: 'sandbox-warm-keeping',
   law: {
     statement:
-      'Spotlight keeps as many warm sandboxes as a line wants, all with its setup of now. One that a run takes, that has been on its host for a day or that has another setup is replaced at once. A host stops one that is no longer wanted, and one that no host started yet just goes. When there are too many, those that no host started go first, then the youngest. After one is lost before a run took it, Spotlight asks for no new one of that line until more than 15 minutes passed, but still ends those that are no longer wanted.',
+      'Spotlight keeps as many warm sandboxes as a line wants, all with its setup of now. One that a run takes, that has been on its host for a day or that has another setup is replaced at once. A host stops one that is no longer wanted, and one that no host started yet just goes. When there are too many, those that no host started go first, then the youngest. After one is lost before a run took it, Spotlight asks for no new one with the same setup for that line until more than 15 minutes passed, but still ends those that are no longer wanted. A new setup does not wait. The old one waits again if the line changes back too soon.',
     authority:
-      "warm-sandbox-demand.spec.ts: 'requests the warm sandboxes a line is missing, with the line’s current fingerprint', 'retires the extra warm sandboxes, keeping the oldest', 'retires the extra warm sandboxes no host started before the ones a host started', 'replaces a warm sandbox whose line changed its repositories, setups, image or placement' and 'requests none for a line that lost a warm sandbox unadopted within the back-off'. sandbox.aggregate.spec.ts: 'is lost, still warm, when it never reached a host before the warm age' and 'counts as lost while warm when its host drops it before a run adopts it'. .env.example: 'Spotlight then drains it and starts a fresh one.'",
+      "warm-sandbox-demand.spec.ts: 'requests the warm sandboxes a line is missing, with the line’s current fingerprint', 'retires the extra warm sandboxes, keeping the oldest', 'retires the extra warm sandboxes no host started before the ones a host started', 'replaces a warm sandbox whose line changed its repositories, setups, image or placement' and 'requests none for a line that lost a warm sandbox of its setup unadopted within the back-off' and 'requests the warm sandboxes of a new setup at once after a loss of the setup before it, and waits again when the line changes back'. sandbox.aggregate.spec.ts: 'is lost, still warm, when it never reached a host before the warm age' and 'counts as lost while warm when its host drops it before a run adopts it'. .env.example: 'Spotlight then drains it and starts a fresh one.'",
     limits:
-      'One line that starts with two, and one host that stays online and has room. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. One that no host started for a day counts as lost, so its line gets none for 15 minutes too. A wait after a loss also holds back sandboxes of a new setup. Both are what the code does. The queries are those of the fakes.',
+      'One line that starts with two, and one host that stays online and has room. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. One that no host started for a day counts as lost, so its line gets none for 15 minutes too. That is what the code does. The queries are those of the fakes.',
   },
   owns: [
     'src/contexts/runs/domain/services/warm-sandbox-demand.ts#WarmSandboxDemands.of',
     'src/contexts/runs/application/services/warm-sandbox-keeping.service.ts#WarmSandboxKeeping.keep',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.kept',
-    'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.linesLostSince',
+    'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.lostSince',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.request',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.retire',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.lostWhileWarm',
