@@ -166,6 +166,10 @@ describe('PullRequest', () => {
     });
   });
 
+  it("forgets a branch once GitHub says it is a fork's", () => {
+    expect(opened().updateFrom(snapshotOf({ branch: null })).branch).toBeNull();
+  });
+
   it('records each change once, at the version it will be stored as', () => {
     const changed = opened()
       .recordReview(review(1, 'commented', 9))
@@ -871,6 +875,7 @@ describe('PullRequest', () => {
       body: 'Why not a constant?',
       outside: false,
       writtenAt: at(1),
+      updatedAt: at(1),
       commitId: 'abc1234',
     };
 
@@ -1358,6 +1363,18 @@ describe('PullRequest', () => {
           ).readMergeability(MOVED, LATER),
         ),
       ).toEqual([true]);
+    });
+
+    it('names no branch in a conflict of a pull request from a fork, whatever was stored', () => {
+      const conflict = opened()
+        .readMergeability(
+          MergeabilityRead.of({ ...CONFLICTS, branch: null }),
+          LATER,
+        )
+        .pullEvents()
+        .find((each) => each instanceof PullRequestConflicted);
+
+      expect(conflict).toMatchObject({ branch: null });
     });
 
     it('keeps the base GitHub names, so a push to that branch reads it again', () => {

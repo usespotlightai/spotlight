@@ -144,11 +144,11 @@ import { ReadTaskChangeStackQuery } from '@change-review/application/queries/rea
 import { ReadTaskDecisionsQuery } from '@change-review/application/queries/read-task-decisions.query';
 import { ReadTaskReviewQuery } from '@change-review/application/queries/read-task-review.query';
 import { AgentReviews } from '@change-review/application/services/agent-reviews.service';
-import { ApplyPullRequestClose } from '@change-review/application/services/apply-pull-request-close.service';
 import { ClaimReviewWork } from '@change-review/application/services/claim-review-work.service';
 import { DecisionsForBriefing } from '@change-review/application/services/decisions-for-briefing.service';
 import { DeliverReviews } from '@change-review/application/services/deliver-reviews.service';
 import { ExpireWaitingReviewWork } from '@change-review/application/services/expire-waiting-review-work.service';
+import { FollowPullRequests } from '@change-review/application/services/follow-pull-requests.service';
 import { GenerateChangeStack } from '@change-review/application/services/generate-change-stack.service';
 import { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import { PostChangeStackComment } from '@change-review/application/services/post-change-stack-comment.service';
@@ -631,14 +631,21 @@ const services: Provider[] = [
       new DecisionsForBriefing(decisions),
   },
   {
-    provide: ApplyPullRequestClose,
-    inject: [WORK, DrizzleDecisionSetRepository, TRANSACTION, CLOCK],
+    provide: FollowPullRequests,
+    inject: [
+      WORK,
+      DrizzleDecisionSetRepository,
+      TRANSACTION,
+      ID_GENERATOR,
+      CLOCK,
+    ],
     useFactory: (
       work: WorkPort,
       sets: DrizzleDecisionSetRepository,
       transaction: TransactionPort,
+      ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new ApplyPullRequestClose(work, sets, transaction, clock),
+    ) => new FollowPullRequests(work, sets, transaction, ids, clock),
   },
   {
     provide: WorkAnswerGrades,
@@ -997,6 +1004,7 @@ const handlers: Provider[] = [
     DrizzleDecisionSetRepository,
     TRANSACTION,
     ID_GENERATOR,
+    CLOCK,
   ]),
   ...bindCommandHandler(DisputeDecisionCommand, DisputeDecisionHandler, [
     TeamWorkAccess,
@@ -1069,7 +1077,7 @@ const published: Provider[] = [
       ReceiveReviewComment,
       SignalReviewing,
       StackCheckReactions,
-      ApplyPullRequestClose,
+      FollowPullRequests,
       DecisionReactions,
       REVIEW_WORK_RUNNERS,
       StackPushes,
@@ -1092,7 +1100,7 @@ const published: Provider[] = [
       receiving: ReceiveReviewComment,
       signalling: SignalReviewing,
       checks: StackCheckReactions,
-      pullRequestClose: ApplyPullRequestClose,
+      followPullRequests: FollowPullRequests,
       decisions: DecisionReactions,
       runners: ReviewWorkRunnersPort,
       pushes: StackPushes,
@@ -1112,7 +1120,7 @@ const published: Provider[] = [
           receiving,
           signalling,
           checks,
-          pullRequestClose,
+          followPullRequests,
           decisions,
           runners,
           pushes,

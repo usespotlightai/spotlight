@@ -109,6 +109,7 @@ type LineCommentDetails = {
   readonly body: string;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  readonly updatedAt: Date | null;
   readonly commitId: string | null;
 } & CommentPlace;
 
@@ -178,7 +179,7 @@ interface Props {
   readonly draftPeriods: readonly DraftPeriod[];
   readonly stage: PullRequestStage;
   readonly updatedAt: Date;
-  // When it last closed, merged or reopened, as Spotlight tells other contexts. Each is later than the one before, also in one second of GitHub's, so they needn't work out the order themselves. Null while none was told.
+  // When it last closed, merged or reopened, as Spotlight tells other contexts. Each is later than the one before, also in one second of GitHub's, so they needn't work out the order themselves. Null while it never closed, as far as Spotlight knows.
   readonly stateAt: Date | null;
   readonly reverts: RevertTarget | null;
   // Why this revert reverts, as its description says.
@@ -605,7 +606,7 @@ export class PullRequest extends EventRecorder {
       authorIsBot: nonEmpty(snapshot.author)
         ? snapshot.authorIsBot
         : this.props.authorIsBot,
-      branch: snapshot.branch ?? this.props.branch,
+      branch: snapshot.branch,
       size: snapshot.size ?? this.props.size,
       openedAt: snapshot.openedAt,
       draft: snapshot.draft,
@@ -824,7 +825,7 @@ export class PullRequest extends EventRecorder {
             this.workspaceId,
             this.url,
             this.repository,
-            read.branch ?? this.props.branch,
+            read.branch,
             read.base ?? this.props.base ?? 'its base branch',
             read.baseMoved,
             now,

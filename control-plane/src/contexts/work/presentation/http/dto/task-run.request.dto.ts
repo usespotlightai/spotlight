@@ -1,6 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SendMessageRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'An id that the sender makes for this message. A message with an id that was already taken is not added again.',
+  })
+  readonly id?: string;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: -1,
+    description:
+      'The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it.',
+  })
+  readonly after?: number;
+
   @ApiProperty({
     example: 'Cap the retries at 500 while you are in there.',
     description:
@@ -31,4 +47,14 @@ export class SendMessageRequestDto {
       'The generation of the shared draft this sends. A second send of the same generation is refused, so the draft goes only once',
   })
   readonly draftGeneration?: number | null;
+}
+
+export class SendTaskMessageRequestDto extends SendMessageRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    example: '0e2785ec-520b-4b30-8678-56cbd4061a3b',
+    description:
+      'The id of the station where the sender saw the task. The message is refused when the task is at another station.',
+  })
+  readonly stationId?: string;
 }

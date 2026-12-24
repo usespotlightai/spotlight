@@ -236,6 +236,8 @@ const gitHub = () => {
       if (pull?.state === 'open') {
         pull.state = 'closed';
       }
+
+      return null;
     },
   });
 

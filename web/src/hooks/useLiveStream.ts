@@ -5,13 +5,13 @@ import {
 } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 
+import { taskKeys } from '@/hooks/api/taskQueries';
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { taskMoveKeys } from '@/hooks/api/useTaskMoves';
 import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
 import { taskRunKeys } from '@/hooks/api/useTaskRuns';
-import { taskKeys } from '@/hooks/api/useTasks';
 import { taskServerKeys } from '@/hooks/api/useTaskServers';
 import { taskTraceKeys } from '@/hooks/api/useTaskTrace';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
@@ -41,6 +41,7 @@ import {
   sinceQuery,
 } from '@/lib/live-sequences';
 import type { InboxNotification } from '@/lib/notifications';
+import { syncedListKeys } from '@/lib/synced-list';
 
 export const READY_WAIT_MS = 5_000;
 export const GAP_WAIT_MS = 2_000;
@@ -173,6 +174,7 @@ export function useLiveStream(
     let waitingReady: ReturnType<typeof setTimeout> | undefined;
     let settling: Promise<unknown> = Promise.resolve();
     let stopped = false;
+    let accessChanged = false;
 
     const refreshed = (keys: readonly QueryKey[] | null, upTo: Sequences) => {
       const cache = queryClient.getQueryCache();
@@ -291,6 +293,10 @@ export function useLiveStream(
 
       if (complete) {
         liveSequences.caughtUp(heads);
+
+        if (accessChanged) {
+          refetchEverything();
+        }
       } else if (source.resumed) {
         liveSequences.restarted(heads);
         refetchEverything();
@@ -299,6 +305,7 @@ export function useLiveStream(
         refreshed(LIVE_POLLED, liveSequences.applied());
       }
 
+      accessChanged = false;
       setFresh(true);
     };
 
@@ -330,6 +337,10 @@ export function useLiveStream(
       watchGap();
 
       if (change.topic === 'workspaces') {
+        accessChanged = true;
+        void queryClient.cancelQueries({ queryKey: taskKeys.all });
+        queryClient.removeQueries({ queryKey: syncedListKeys.all });
+        queryClient.removeQueries({ queryKey: taskKeys.all, type: 'inactive' });
         replace();
         return;
       }
