@@ -48,14 +48,22 @@ const aPlatformPool = (
 const REFUSING = { allowsSecrets: false, allowsReviewWork: false };
 
 // What the online hosts of an offer say of their images.
-type HostImages = Pick<HostOffer, 'unstartable' | 'defaultImages'>;
+type HostImages = Pick<
+  HostOffer,
+  'unstartable' | 'startable' | 'defaultImages'
+>;
 
 const READY: HostImages = {
   unstartable: [],
+  startable: [],
   defaultImages: [{ state: 'ready' }],
 };
 
-const NONE_ONLINE: HostImages = { unstartable: [], defaultImages: [] };
+const NONE_ONLINE: HostImages = {
+  unstartable: [],
+  startable: [],
+  defaultImages: [],
+};
 
 const hostsServing = (
   labels: string[],
@@ -327,6 +335,7 @@ describe('waitReasonFor', () => {
     const other = RunnerImage.of('ghcr.io/acme/runner:main');
     const cannot: HostImages = {
       unstartable: [local, other],
+      startable: [],
       defaultImages: [{ state: 'unstartable', image: local }],
     };
 
@@ -352,6 +361,7 @@ describe('waitReasonFor', () => {
     const local = RunnerImage.of('spotlight-runner:local');
     const cannot: HostImages = {
       unstartable: [local],
+      startable: [],
       defaultImages: [{ state: 'unstartable', image: local }],
     };
 
@@ -381,10 +391,41 @@ describe('waitReasonFor', () => {
     ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
   });
 
+  it('names the image also next to hosts that are offline or have not looked at it yet', () => {
+    const next = RunnerImage.of('ghcr.io/acme/runner:next');
+    const cannot = hostsServing(['gpu'], null, {
+      ...READY,
+      unstartable: [next],
+    });
+    const reasonNextTo = (other: HostOffer) =>
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']).in(next),
+        [],
+        [cannot, other],
+        RUN,
+      );
+    const unavailable = {
+      reason: 'image-unavailable',
+      quiet: null,
+      image: next,
+    };
+
+    expect(
+      reasonNextTo(hostsServing(['gpu'], { hosts: [], since: null })),
+    ).toEqual(unavailable);
+    expect(reasonNextTo(hostsServing(['gpu']))).toEqual(unavailable);
+    expect(
+      reasonNextTo(
+        hostsServing(['gpu'], null, { ...READY, startable: [next] }),
+      ),
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
+  });
+
   describe('for work that names no image, while no online host reports a default image', () => {
     const local = RunnerImage.of('spotlight-runner:local');
     const lacking: HostImages = {
       unstartable: [],
+      startable: [],
       defaultImages: [{ state: 'missing' }],
     };
     const quiet = { hosts: ['old-host'], since: QUIET_SINCE };
@@ -444,7 +485,11 @@ describe('waitReasonFor', () => {
         const offerOf = (
           ...defaultImages: HostImages['defaultImages']
         ): HostOffer =>
-          hostsServing(['gpu'], null, { unstartable: [], defaultImages });
+          hostsServing(['gpu'], null, {
+            unstartable: [],
+            startable: [],
+            defaultImages,
+          });
 
         expect(reasonFor([offerOf(one, other)])).toEqual(expected);
         expect(reasonFor([offerOf(one), offerOf(other)])).toEqual(expected);

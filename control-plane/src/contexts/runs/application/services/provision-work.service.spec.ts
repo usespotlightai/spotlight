@@ -131,14 +131,22 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
-type HostImages = Pick<HostOfferAtWork, 'unstartable' | 'defaultImages'>;
+type HostImages = Pick<
+  HostOfferAtWork,
+  'unstartable' | 'startable' | 'defaultImages'
+>;
 
 const READY: HostImages = {
   unstartable: [],
+  startable: [],
   defaultImages: [{ state: 'ready' }],
 };
 
-const NONE_ONLINE: HostImages = { unstartable: [], defaultImages: [] };
+const NONE_ONLINE: HostImages = {
+  unstartable: [],
+  startable: [],
+  defaultImages: [],
+};
 
 const hostsServing = (
   labels: string[] = [],
@@ -1178,6 +1186,7 @@ describe('ProvisionWork', () => {
           { hosts: [], since: null },
           {
             unstartable: [local],
+            startable: [],
             defaultImages: [{ state: 'unstartable', image: local }],
           },
         ),
@@ -1206,6 +1215,7 @@ describe('ProvisionWork', () => {
       [
         hostsServing(['on-premises'], null, {
           unstartable: [],
+          startable: [],
           defaultImages: [{ state: 'missing' }],
         }),
       ],

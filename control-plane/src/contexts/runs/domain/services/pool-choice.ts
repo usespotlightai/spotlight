@@ -33,15 +33,20 @@ export interface HostOffer extends Offer {
   readonly quiet: QuietHosts | null;
   // The images its online hosts report but none of them can start.
   readonly unstartable: readonly RunnerImage[];
+  // The images that one of its online hosts can start.
+  readonly startable: readonly RunnerImage[];
   readonly defaultImages: readonly DefaultImage[];
 }
 
-// Why work that names an image waits for hosts that are up: the image that no online host of any offer can start. Null while one can or Spotlight can't tell.
+// Why work that names an image waits for hosts that are up: the image that an online host reports and no online host can start. The offers that the hosts belong to make no difference, and neither do hosts that are offline or have not looked at the image yet. Null while one can start it, or while none reports it.
 const namedImageWait = (
   wanted: RunnerImage,
   offers: readonly HostOffer[],
 ): WaitCause | null =>
-  offers.every((offer) => offer.unstartable.some((each) => each.equals(wanted)))
+  offers.some((offer) =>
+    offer.unstartable.some((each) => each.equals(wanted)),
+  ) &&
+  !offers.some((offer) => offer.startable.some((each) => each.equals(wanted)))
     ? WaitCauses.imageUnavailable(wanted)
     : null;
 
