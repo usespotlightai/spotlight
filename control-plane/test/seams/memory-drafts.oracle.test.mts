@@ -8,6 +8,7 @@ import {
   draftedName,
   draftsOf,
   placementsOf,
+  type SharedFolders,
 } from '@memory/domain/services/memory-drafting';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
@@ -93,12 +94,54 @@ const COULD_TAKE: Readonly<Partial<Record<Wanted, readonly Level[]>>> = {
   'for another line': ['team'],
 };
 
+// What else is in the folder of the line, or on its way there, besides what this task drafts.
+const ELSEWHERE = {
+  nothing: null,
+  "another task's open pull request adds uploads-retry-2": 'uploads-retry-2',
+  "another task's merged one, not applied yet": 'uploads-retry',
+  'a merged one of this task, not applied yet': 'uploads-retry',
+  'a merged one, applied and removed since': null,
+  "another task's open one, for a set since replaced": 'uploads-retry',
+  "another task's merged one, for a set since replaced": 'uploads-retry',
+  "another team's set of the folder holds uploads-retry": 'uploads-retry',
+} as const;
+
+type Elsewhere = keyof typeof ELSEWHERE;
+
+const ALL_ELSEWHERE: readonly Elsewhere[] = [
+  'nothing',
+  "another task's open pull request adds uploads-retry-2",
+  "another task's merged one, not applied yet",
+  'a merged one of this task, not applied yet',
+  'a merged one, applied and removed since',
+  "another task's open one, for a set since replaced",
+  "another task's merged one, for a set since replaced",
+  "another team's set of the folder holds uploads-retry",
+];
+
 interface History {
   readonly has: Readonly<Record<Level, Has>>;
   readonly wanted: readonly Wanted[];
-  // Another task's open pull request adds uploads-retry-2 to the line.
-  readonly elsewhere: boolean;
+  readonly elsewhere: Elsewhere;
+  // The set of the station sends the folder of the line, not one of its own.
+  readonly shared: boolean;
 }
+
+const folderOf = (level: Level, shared: boolean): string =>
+  PLACES[level === 'station' && shared ? 'line' : level].path;
+
+// The one drafted before as uploads-retry could not have got that name while something else had it.
+const canBe = ({ has, wanted, elsewhere, shared }: History): boolean =>
+  !(
+    wanted.includes('drafted before in the line as uploads-retry') &&
+    ELSEWHERE[elsewhere] === 'uploads-retry'
+  ) &&
+  (!shared || (has.line !== 'none' && has.station !== 'none')) &&
+  // Three memories meet the plain cases, two meet them all.
+  (wanted.length <= 2 ||
+    elsewhere === 'nothing' ||
+    (!shared &&
+      elsewhere === "another task's open pull request adds uploads-retry-2"));
 
 let revision = 0;
 
@@ -107,8 +150,11 @@ const setAt = (
   has: Exclude<Has, 'none'>,
   id: string = level,
   teamId = TEAM,
+  { path, holds }: { readonly path: string; readonly holds: string } = PLACES[
+    level
+  ],
 ): MemorySet => {
-  const { keys, repository, path, holds } = PLACES[level];
+  const { keys, repository } = PLACES[level];
 
   return MemorySet.create({
     id: MemorySetId.of(id),
@@ -189,26 +235,102 @@ const proposalOf = (wanted: Wanted): MemoryProposal => {
     ? proposal.opened({
         setId: MemorySetId.of('line'),
         name: MemoryName.of('uploads-retry'),
+        folder: PLACES.line.path,
         repository: Repository.of(PLACES.line.repository),
         pullRequest: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
       })
     : proposal;
 };
 
-const fileIn = (level: Level, name: string): string =>
-  `${PLACES[level].path}/${name}.md`;
+// One that was written into the folder of the line, in the pull request of this or another task.
+const writtenElsewhere = (
+  task: string,
+  name: string,
+  setId: string,
+): MemoryProposal =>
+  MemoryProposal.remembering({
+    id: MemoryProposalId.of('elsewhere'),
+    body: MemoryBody.of('Uploads retry, as was said before.'),
+    scope: MemoryScope.of({ teamId: TEAM, lineId: LINE }),
+    provenance: MemoryProvenance.of({
+      taskId: TaskId.of(task),
+      runId: RunId.of(`run of ${task}`),
+      steps: [1],
+      notes: [],
+    }),
+    recordedAt: NOW,
+  })
+    .accepted(UserId.of('user_1'), NOW)
+    .opened({
+      setId: MemorySetId.of(setId),
+      name: MemoryName.of(name),
+      folder: PLACES.line.path,
+      repository: Repository.of(PLACES.line.repository),
+      pullRequest: PullRequestUrl.of('https://github.com/acme/api/pull/6'),
+    });
+
+const sharedWith = (elsewhere: Elsewhere): SharedFolders => {
+  const written = (each: MemoryProposal): SharedFolders => ({
+    sets: [],
+    written: [each],
+  });
+
+  switch (elsewhere) {
+    case 'nothing':
+      return { sets: [], written: [] };
+    case "another task's open pull request adds uploads-retry-2":
+      return written(writtenElsewhere('task_2', 'uploads-retry-2', 'line'));
+    case "another task's merged one, not applied yet":
+      return written(
+        writtenElsewhere('task_2', 'uploads-retry', 'line').merged(NOW),
+      );
+    case 'a merged one of this task, not applied yet':
+      return written(
+        writtenElsewhere('task_1', 'uploads-retry', 'line').merged(NOW),
+      );
+    case 'a merged one, applied and removed since':
+      return written(
+        writtenElsewhere('task_2', 'uploads-retry', 'line')
+          .merged(NOW)
+          .applied(NOW),
+      );
+    case "another task's open one, for a set since replaced":
+      return written(
+        writtenElsewhere('task_2', 'uploads-retry', 'line before'),
+      );
+    case "another task's merged one, for a set since replaced":
+      return written(
+        writtenElsewhere('task_2', 'uploads-retry', 'line before').merged(NOW),
+      );
+    case "another team's set of the folder holds uploads-retry":
+      return {
+        sets: [
+          setAt('line', 'read only', 'line of team 2', TeamId.of('team_2'), {
+            path: PLACES.line.path,
+            holds: 'uploads-retry',
+          }),
+        ],
+        written: [],
+      };
+  }
+};
 
 oracleProperty({
   id: 'memory-drafts',
   law: {
     statement:
-      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file, and one to forget has its file deleted. No two memories of a set get one file name, nor the name of a file the set holds or another task is adding: a new one takes the next free number. One pull request for each repository holds them. One that no such set takes is written nowhere.",
+      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file, and one to forget has its file deleted. A folder has one file for each name, whichever sets send it. So a new memory gets no name that a set of that folder holds, nor one that a pull request of any task adds there: while it is open, and once it merged until an apply brought it in. It takes the next free number. A name that was applied and then removed is free again. One pull request for each repository holds the files. A memory that no such set takes is written nowhere.",
     authority:
-      "memory-drafting.ts, at placementsOf: 'A proposal written before keeps its name; a new one is named after its first words, unlike any file of its set, any name another task's open pull request adds there, and any name an earlier proposal here took. A proposal with no writable set is unwritable: it waits to be copied by hand.' At targetOf: 'the most specific writable one where its scope applies.' At draftsOf: 'Groups the writable placements into one pull request per repository.' Two memories in one file would lose one of them.",
-    limits: 'Up to three memories of one task. Names are in the next law.',
+      "memory-drafting.ts, at placementsOf: 'A proposal written before keeps its name; a new one is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal with no writable set is unwritable: it waits to be copied by hand.' At targetOf: 'The memory set a new memory is written to: the most specific writable one where its scope applies.' At draftsOf: 'Groups the writable placements into one pull request per repository.' Two memories in one file would lose one of them.",
+    limits:
+      'Up to three memories of one task, and up to two where the folder is shared or has something merged. Names are in the next law.',
   },
   owns: [
     'src/contexts/memory/domain/services/memory-drafting.ts#placementsOf',
+    'src/contexts/memory/domain/services/memory-drafting.ts#takenIn',
+    'src/contexts/memory/domain/entities/memory-proposal.entity.ts#MemoryProposal.reservesName',
+    'src/contexts/memory/domain/entities/memory-proposal.entity.ts#MemoryProposal.awaitsApply',
+    'src/contexts/memory/domain/entities/memory-proposal.entity.ts#MemoryProposal.writtenIn',
     'src/contexts/memory/domain/services/memory-drafting.ts#draftsOf',
     'src/contexts/memory/domain/services/memory-drafting.ts#targetOf',
     'src/contexts/memory/domain/services/memory-drafting.ts#holderOf',
@@ -223,30 +345,37 @@ oracleProperty({
       HAS.flatMap((team) =>
         HAS.flatMap((line) =>
           HAS.flatMap((station) =>
-            [false, true].map((elsewhere): History => ({
-              has: { team, line, station },
-              wanted,
-              elsewhere,
-            })),
+            [false, true].flatMap((shared) =>
+              ALL_ELSEWHERE.map((elsewhere): History => ({
+                has: { team, line, station },
+                wanted,
+                elsewhere,
+                shared,
+              })),
+            ),
           ),
         ),
       ),
-    ),
-  label: ({ has, wanted, elsewhere }) =>
-    `${LEVELS.map((level) => `${level} ${has[level]}`).join(', ')}: ${wanted.join('; ') || 'nothing'}${elsewhere ? '; another task adds one' : ''}`,
+    )
+    .filter(canBe),
+  label: ({ has, wanted, elsewhere, shared }) =>
+    `${LEVELS.map((level) => `${level} ${has[level]}`).join(', ')}: ${wanted.join('; ') || 'nothing'}; elsewhere ${elsewhere}${shared ? '; the station sends the folder of the line' : ''}`,
   resolve: (history: History) => history,
-  model: ({ has, wanted, elsewhere }) => {
+  model: ({ has, wanted, elsewhere, shared }) => {
     const before = wanted.includes(
       'drafted before in the line as uploads-retry',
     );
-    const taken: Record<Level, string[]> = {
-      team: [PLACES.team.holds],
-      line: [
+    const there = ELSEWHERE[elsewhere];
+    // What is in each folder, or on its way there.
+    const taken: Record<string, string[]> = {
+      [PLACES.team.path]: [PLACES.team.holds],
+      [PLACES.line.path]: [
         PLACES.line.holds,
-        ...(elsewhere ? ['uploads-retry-2'] : []),
+        ...(shared ? [PLACES.station.holds] : []),
+        ...(there ? [there] : []),
         ...(before ? ['uploads-retry'] : []),
       ],
-      station: [PLACES.station.holds],
+      [PLACES.station.path]: [PLACES.station.holds],
     };
     const drafts = new Map<string, unknown[]>();
     const nowhere: Wanted[] = [];
@@ -260,6 +389,7 @@ oracleProperty({
         continue;
       }
 
+      const folder = folderOf(level, shared);
       const name =
         each === 'to forget queues of the line'
           ? 'queues'
@@ -269,15 +399,15 @@ oracleProperty({
                 .map((one) =>
                   one === 'uploads-retry' ? one : `uploads-retry-${one}`,
                 )
-                .filter((one) => !taken[level].includes(one))[0];
+                .filter((one) => !taken[folder].includes(one))[0];
       const { repository } = PLACES[level];
 
-      taken[level].push(name);
+      taken[folder].push(name);
       drafts.set(repository, [
         ...(drafts.get(repository) ?? []),
         {
           memory: each,
-          file: fileIn(level, name),
+          file: `${folder}/${name}.md`,
           deletes: each === 'to forget queues of the line',
         },
       ]);
@@ -285,7 +415,7 @@ oracleProperty({
 
     return { drafts: Object.fromEntries(drafts), nowhere };
   },
-  driver: noting(({ has, wanted, elsewhere }, observe) => {
+  driver: noting(({ has, wanted, elsewhere, shared }, observe) => {
     const sets = [
       // Another team's, and one that was deleted, which nothing may be written to.
       setAt('team', 'writable', 'of another team', TeamId.of('team_2')),
@@ -296,20 +426,20 @@ oracleProperty({
       ...LEVELS.flatMap((level) => {
         const each = has[level];
 
-        return each === 'none' ? [] : [setAt(level, each)];
+        return each === 'none'
+          ? []
+          : [
+              setAt(level, each, level, TEAM, {
+                path: folderOf(level, shared),
+                holds: PLACES[level].holds,
+              }),
+            ];
       }),
     ];
     const placements = placementsOf(
       wanted.map(proposalOf),
       sets,
-      elsewhere
-        ? [
-            {
-              setId: MemorySetId.of('line'),
-              name: MemoryName.of('uploads-retry-2'),
-            },
-          ]
-        : [],
+      sharedWith(elsewhere),
     );
     const drafts = draftsOf(placements);
 
@@ -397,7 +527,7 @@ oracleProperty({
     statement:
       'The file of a new memory is named after its first eight words, in lowercase letters, digits and single dashes, at most 60 characters, or "memory" when that leaves nothing. When the name is taken it gets the first free number from 2 on. It can never name a place outside the folder, or a file that is not markdown.',
     authority:
-      "memory-drafting.ts: LONGEST_DRAFTED_NAME and FALLBACK_NAME, and memory-drafting.spec.ts: 'names a file after the first words of the memory, apart from every name already taken' and 'writes only markdown inside the folder of a writable set, never Terraform'.",
+      "memory-drafting.ts: LONGEST_DRAFTED_NAME and FALLBACK_NAME, and memory-drafting.spec.ts: 'names a file after the first words of the memory, apart from every name already taken'. memory-pull-requests.e2e-spec.ts: 'writes nothing but markdown files inside the folder, never Terraform'.",
     limits: 'The number comes on top of the 60 characters.',
   },
   owns: [

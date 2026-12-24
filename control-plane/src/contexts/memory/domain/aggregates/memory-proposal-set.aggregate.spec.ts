@@ -121,6 +121,7 @@ const writtenOf = (...ids: string[]) =>
     proposal: MemoryProposalId.of(id),
     setId: MemorySetId.of('set_1'),
     name: MemoryName.of(id.replace('_', '-')),
+    folder: 'memory',
   }));
 
 const statesOf = (set: MemoryProposalSet) =>

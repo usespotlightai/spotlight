@@ -325,7 +325,12 @@ const fileOf = (text: string) =>
     paths: [],
   });
 
-const memorySet = (writable: boolean, teamId = TEAM, repository = HANDBOOK) =>
+const memorySet = (
+  writable: boolean,
+  teamId = TEAM,
+  repository = HANDBOOK,
+  holds = 'queues',
+) =>
   MemorySet.create({
     id: MemorySetId.of(`set_${teamId.value}`),
     workspaceId: WORKSPACE,
@@ -336,7 +341,7 @@ const memorySet = (writable: boolean, teamId = TEAM, repository = HANDBOOK) =>
       path: 'memory',
     }),
     writable,
-    files: [{ name: MemoryName.of('queues'), file: fileOf('Queues drain.') }],
+    files: [{ name: MemoryName.of(holds), file: fileOf('Queues drain.') }],
     lines: [],
     revisions: () => MemoryRevisionId.of('revision_1'),
     at: new Date('2026-12-01T00:00:00Z'),
@@ -375,6 +380,8 @@ const drafting = () => {
   const writable = { now: true };
   const reported: unknown[] = [];
   const read: { hook: () => void } = { hook: () => undefined };
+  /** Memory sets of teams that remember nothing here. */
+  const sharing: { now: readonly MemorySet[] } = { now: [] };
   const memorySets = partial<MemorySetRepository>({
     ofTeam: async (teamId) => {
       const found = [
@@ -387,6 +394,8 @@ const drafting = () => {
 
       return found;
     },
+    sending: async ({ source }) =>
+      sharing.now.filter((each) => each.source?.equals(source)),
   });
   const service = new DraftMemoryPullRequests(
     sets.repository,
@@ -415,6 +424,7 @@ const drafting = () => {
     host,
     sets,
     writable,
+    sharing,
     reported,
     read,
     drafts: new MemoryDrafts(
@@ -783,6 +793,37 @@ describe('drafting memory pull requests', () => {
     expect(host.pulls.map((each) => each.title)).toEqual([
       'Remember: uploads-retry-in-the-request.md and 1 more',
     ]);
+  });
+
+  it('writes a memory into another file than one of its task that merged and is not applied yet', async () => {
+    const { host, sets, settle, remember } = drafting();
+
+    await settle();
+    host.merged(1);
+    remember('proposal_2', 'Uploads retry: in the request.');
+    await settle();
+
+    expect(
+      sets.current?.proposals.map((each) => [
+        each.state,
+        each.written?.name.value,
+      ]),
+    ).toEqual([
+      ['merged', 'uploads-retry-in-the-request'],
+      ['opened', 'uploads-retry-in-the-request-2'],
+    ]);
+  });
+
+  it('writes a memory into another file than one that another team’s memory set of the same folder holds', async () => {
+    const { sets, settle, remember, sharing } = drafting();
+
+    sharing.now = [memorySet(true, OTHER_TEAM, HANDBOOK, 'deploys-wait')];
+    remember('proposal_2', 'Deploys wait.');
+    await settle();
+
+    expect(sets.current?.proposals[1]?.written?.name.value).toBe(
+      'deploys-wait-2',
+    );
   });
 
   it('opens no second pull request from a branch whose pull request merged while it drafted, and settles what it held', async () => {

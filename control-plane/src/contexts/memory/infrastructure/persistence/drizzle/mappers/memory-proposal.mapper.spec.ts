@@ -27,6 +27,7 @@ const AT = new Date('2026-12-10T09:00:00Z');
 const WRITTEN = {
   setId: MemorySetId.of('set_1'),
   name: MemoryName.of('queues'),
+  folder: 'memory',
   repository: Repository.of('acme/handbook'),
   pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
 };
@@ -46,6 +47,8 @@ const storedRow = (proposal: MemoryProposal): Row => {
     pullRequestUrl: row.pullRequestUrl ?? null,
     writtenSetId: row.writtenSetId ?? null,
     writtenName: row.writtenName ?? null,
+    writtenFolder: row.writtenFolder ?? null,
+    applied: row.applied ?? false,
     settledAt: row.settledAt ?? null,
     closedById: row.closedById ?? null,
     acceptedById: row.acceptedById ?? null,
@@ -84,7 +87,12 @@ describe('a stored memory proposal', () => {
       () => accepted().unwritableAs(true),
     ],
     ['opened', () => accepted().opened(WRITTEN)],
+    [
+      'opened before its folder was noted',
+      () => accepted().opened({ ...WRITTEN, folder: null }),
+    ],
     ['merged', () => accepted().opened(WRITTEN).merged(AT)],
+    ['merged and applied', () => accepted().opened(WRITTEN).applied(AT)],
     [
       'rejected by a person',
       () => remembering().closed(AT, UserId.of('user_1')),
