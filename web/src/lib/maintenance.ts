@@ -174,7 +174,7 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to merge the memory pull request';
 
-// A station search took it and has changed no config yet: nothing is fixed.
+// A station search took it and has changed no config yet: nothing is fixed, so only then has a fixing pattern no date of its fix.
 const IN_STATION_SEARCH = 'Sent to a station search';
 
 // The config pull request its station search opened, with the words around its link: the server sends it only while the team has not merged it.
@@ -249,7 +249,7 @@ export const stateOf = (pattern: Pattern): string => {
     return pattern.searchBlock.reason;
   }
 
-  return pattern.state === 'fixing' && pattern.route?.kind === 'search'
+  return pattern.state === 'fixing' && pattern.fixingSince === null
     ? IN_STATION_SEARCH
     : STATES[pattern.state];
 };
