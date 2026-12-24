@@ -355,11 +355,12 @@ describe('the changes of a team’s board', () => {
   it('hold a committed change whose notice has no number yet, and again once it has one', async () => {
     const task = await added();
     const start = await changesSince(null);
+    const laterThanTheAppSweeps = Date.now() + 5 * 60_000;
     await db.insert(livePendingNotice).values({
       channel: channel(),
       topic: 'task',
       ids: { taskId: task.id },
-      recordedAt: new Date(Date.now() - 60_000),
+      recordedAt: new Date(laterThanTheAppSweeps),
     });
 
     const early = await changesSince(start.position);
@@ -367,7 +368,9 @@ describe('the changes of a team’s board', () => {
     expect(early.position).toBe(start.position);
 
     expect(
-      await app.get(LiveNotices).publishLeft(new Date(Date.now() - 1_000), 100),
+      await app
+        .get(LiveNotices)
+        .publishLeft(new Date(laterThanTheAppSweeps + 1_000), 100),
     ).toBeGreaterThan(0);
 
     const numbered = await changesSince(start.position);
