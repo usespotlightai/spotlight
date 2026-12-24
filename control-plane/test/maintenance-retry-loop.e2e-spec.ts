@@ -613,6 +613,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     expect((await linePattern()).state).toBe('fixing');

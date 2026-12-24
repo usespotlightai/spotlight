@@ -46,6 +46,11 @@ import {
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
+import {
+  allEnded,
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -287,11 +292,6 @@ export interface PatternHistory {
   readonly merged: number;
   readonly closed: number;
   readonly dismissed: number;
-}
-
-export interface FixPullRequest {
-  readonly merged: boolean;
-  readonly closed: boolean;
 }
 
 const NO_HISTORY: PatternHistory = {
@@ -1220,10 +1220,11 @@ export class Pattern extends EventRecorder {
     return this.waitingForTheTeam?.searchFailedAt ?? null;
   }
 
-  // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
+  // Its inbox notice stays open while it waits for the team, while its search waits on an outside change, or while it settles by how the team works.
   get keepsNoticeOpen(): boolean {
     return (
       this.state === 'surfaced' ||
+      this.waitsOnOutsideChange ||
       (this.state === 'fixing' && this.route?.kind === 'team')
     );
   }
@@ -2480,7 +2481,18 @@ export class Pattern extends EventRecorder {
             : null,
       },
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
-    });
+    }).reopenedWhenCorrected();
+  }
+
+  // Corrections it took in before Spotlight followed the merge, made after the fix, open it again as they would have then.
+  private reopenedWhenCorrected(): Pattern {
+    const corrected = this.members
+      .filter((each) => this.reopensOn(each))
+      .map((each) => each.at.getTime());
+
+    return corrected.length > 0
+      ? this.reopened(new Date(Math.min(...corrected)))
+      : this;
   }
 
   // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.
@@ -2586,20 +2598,23 @@ export class Pattern extends EventRecorder {
     return this.dismissedAt('abandon', null, now);
   }
 
+  // Whether it still counts as filed although every pull request of its task ended.
+  missedEndOf(pullRequests: readonly FixPullRequest[]): boolean {
+    return this.state === 'filed' && allEnded(pullRequests);
+  }
+
+  // Its fix counts from its last merge, not from when Spotlight heard of it: the runs and corrections in between came after the fix.
   followed(
     pullRequests: readonly FixPullRequest[],
     now: Date,
     configFiles: readonly string[] = [],
   ): Pattern {
-    if (
-      pullRequests.length === 0 ||
-      !pullRequests.every((each) => each.merged || each.closed)
-    ) {
+    if (!allEnded(pullRequests)) {
       return this;
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now, configFiles)
+      ? this.merged(lastMergedAt(pullRequests) ?? now, configFiles)
       : this.abandoned(now);
   }
 
@@ -2834,7 +2849,10 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
+      // A correction after the fix that waits for the verdict on its change starts the quiet days again.
+      now.getTime() -
+        Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
+        RESOLVED_AFTER_MS
     ) {
       return this;
     }
@@ -3026,10 +3044,13 @@ export class Pattern extends EventRecorder {
     );
   }
 
+  // A config change fixes nothing until its station took it, which may be long after it merged.
   private measuresAfterFix(finding: UsageFinding): boolean {
-    const since = this.fixingSince;
+    const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
 
-    return since === null || finding.from.getTime() > since.getTime();
+    return [this.fixingSince, liveSince].every(
+      (since) => since === null || finding.from.getTime() > since.getTime(),
+    );
   }
 
   private comesBack(finding: UsageFinding, now: Date): boolean {
