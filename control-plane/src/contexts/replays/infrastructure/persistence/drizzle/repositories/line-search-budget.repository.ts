@@ -43,6 +43,16 @@ const admissionsOf = (budget: LineSearchBudget) =>
     admittedAt: each.admittedAt.toISOString(),
   }));
 
+const rowOf = (budget: LineSearchBudget) => ({
+  lineId: budget.lineId.value,
+  month: budget.month,
+  workspaceId: budget.workspaceId.value,
+  teamId: budget.teamId.value,
+  admissions: admissionsOf(budget),
+  warned: budget.warned,
+  version: budget.version,
+});
+
 @Injectable()
 export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetRepository {
   constructor(
@@ -66,6 +76,29 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
     );
 
     return found ? toBudget(found) : null;
+  }
+
+  async opened(budget: LineSearchBudget): Promise<LineSearchBudget> {
+    const { lineId, month } = budget;
+    const found = await this.locked(lineId, month);
+
+    if (found) {
+      return found;
+    }
+
+    // Another transaction that opens the month right now is waited for, and its row is then the one locked.
+    await this.context.db
+      .insert(lineSearchBudget)
+      .values(rowOf(budget))
+      .onConflictDoNothing();
+
+    const opened = await this.locked(lineId, month);
+
+    if (!opened) {
+      throw new LineSearchBudgetVersionConflictError(lineId);
+    }
+
+    return opened;
   }
 
   async of(lineId: LineId, month: Date): Promise<LineSearchBudget | null> {
@@ -97,15 +130,7 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
     await this.context.inTransaction(async () => {
       const written = await this.context.db
         .insert(lineSearchBudget)
-        .values({
-          lineId: added.lineId.value,
-          month: added.month,
-          workspaceId: added.workspaceId.value,
-          teamId: added.teamId.value,
-          admissions: admissionsOf(added),
-          warned: added.warned,
-          version: added.version,
-        })
+        .values(rowOf(added))
         .onConflictDoNothing()
         .returning({ lineId: lineSearchBudget.lineId });
 

@@ -22,7 +22,6 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import { poolOf } from '@replays/domain/services/search-month';
-import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import {
   type ControlDraw,
@@ -140,21 +139,19 @@ export class StartSearch {
     const ceilings = await this.months.ceilingsOf(lineId, beginning.policy, at);
 
     await this.transaction.inTransaction(async () => {
-      const month = monthStartOf(at);
-      const found = await this.budgets.locked(lineId, month);
-      const spending = await this.months.spendingOf(
-        lineId,
-        at,
-        beginning.policy.currency,
-      );
-      const budget =
-        found ??
+      const budget = await this.budgets.opened(
         LineSearchBudget.open({
           lineId,
           workspaceId: beginning.set.workspaceId,
           teamId: beginning.set.teamId,
           at,
-        });
+        }),
+      );
+      const spending = await this.months.spendingOf(
+        lineId,
+        at,
+        beginning.policy.currency,
+      );
       const admitted = budget.admit(
         {
           searchId: beginning.id,
@@ -167,7 +164,7 @@ export class StartSearch {
         spending,
       );
 
-      await (found ? this.budgets.save(admitted) : this.budgets.add(admitted));
+      await this.budgets.save(admitted);
     });
   }
 

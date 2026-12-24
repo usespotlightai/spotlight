@@ -1,4 +1,5 @@
 import type { LiveSpendPort } from '@replays/application/ports/live-spend.port';
+import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type {
   JudgeProposalRepository,
@@ -21,6 +22,8 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -39,7 +42,7 @@ export class SearchMonths {
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
     private readonly replaySpends: ReplayJudgeSpendRepository,
-    private readonly budgets: Pick<LineSearchBudgetRepository, 'of'>,
+    private readonly budgets: Pick<LineSearchBudgetRepository, 'of' | 'opened'>,
   ) {}
 
   // A search admitted but not started yet holds its ceiling here too, as when the next one is admitted.
@@ -58,6 +61,30 @@ export class SearchMonths {
         ? budget.committedAt(spending, at, policy.currency)
         : monthTallyOf(spending, policy.currency),
     };
+  }
+
+  // The month as nothing else can commit to it until the transaction this runs in ends: whoever starts what the month pays for checks it here and saves it in that transaction, as a search is admitted. Its ceilings are read before.
+  async locked(
+    line: {
+      readonly lineId: LineId;
+      readonly workspaceId: WorkspaceId;
+      readonly teamId: TeamId;
+    },
+    ceilings: MonthCeilings,
+    at: Date,
+  ): Promise<SearchMonth> {
+    const { currency } = ceilings.search;
+    const budget = await this.budgets.opened(
+      LineSearchBudget.open({
+        lineId: line.lineId,
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        at,
+      }),
+    );
+    const spending = await this.spendingOf(line.lineId, at, currency);
+
+    return { ceilings, tally: budget.committedAt(spending, at, currency) };
   }
 
   // Sizing reads the line's live spend, so callers that lock the month read it first.

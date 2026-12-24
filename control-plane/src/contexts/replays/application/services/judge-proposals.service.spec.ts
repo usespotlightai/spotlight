@@ -13,9 +13,12 @@ import {
   TRANSACTION,
   withAcceptedChanges,
 } from '@replays/application/services/replays.fake-spec';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { SetHealths } from '@replays/application/services/set-healths.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
@@ -32,15 +35,19 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import type { JudgeBudgetWait } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -112,7 +119,18 @@ const verdictOf = (met: boolean, reason = 'The note names no signal.') =>
     guidance: null,
   });
 
-const proposals = () =>
+const proposals = (
+  months: Pick<SearchMonths, 'ceilingsOf' | 'locked'> = {
+    ceilingsOf: async () => {
+      throw new Error('A draft reads no month');
+    },
+    locked: async () => {
+      throw new Error('A draft reads no month');
+    },
+  },
+  judgeOf: SetHealths['judgeOf'] = async () => null,
+  waits: JudgeBudgetWait[] = [],
+) =>
   new JudgeProposals(
     memory.proposalRepository,
     memory.setRepository,
@@ -121,11 +139,7 @@ const proposals = () =>
     new UncorrectedRuns(suppliers.insights, suppliers.corrections),
     suppliers.configs,
     { at: async () => themes },
-    {
-      of: async () => {
-        throw new Error('A draft reads no month');
-      },
-    },
+    months,
     pullRequests,
     memory.searchRepository,
     new InMemoryChangeJudgings(),
@@ -141,13 +155,15 @@ const proposals = () =>
     CLOCK,
     TRANSACTION,
     QUIET,
-    { judgeOf: async () => null },
+    { judgeOf },
     true,
     memory.ownWorkRepository,
     {
       atStation: async () => null,
       atLine: async () => [],
-      record: async () => {},
+      record: async (wait) => {
+        waits.push(wait);
+      },
       clearAtStation: async () => {},
       clearAtLine: async () => {},
       clearOfTeam: async () => {},
@@ -524,5 +540,88 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
     await offLiveOnSentBack();
 
     expect(await proposals().declinedClaim(SET)).toBeNull();
+  });
+});
+
+describe('JudgeProposals checks the month with nothing else committing to it', () => {
+  const POLICY = SearchPolicy.of({
+    enabled: true,
+    monthlyCeiling: 50,
+    currency: 'USD',
+    ceiling: 10,
+    periodMilliseconds: 1_000,
+    onAlert: true,
+    cooldownMilliseconds: 1_000,
+    agent: null,
+    iterations: 1,
+    repeats: null,
+    objective: null,
+    requestsPerDay: 3,
+  });
+
+  // The judge disagreed with itself on an older replay, so the 24 runs of the newest are to be judged twice.
+  const unstable: SetHealths['judgeOf'] = async () => ({
+    replayId: ReplayId.of('replay_older'),
+    compared: 24,
+    agreed: 12,
+    pending: 0,
+    agreement: 0.5,
+    unstable: true,
+    readAt: NOW,
+    newer: { replayId: ReplayId.of('replay_live'), at: NOW },
+    earlierConfig: false,
+    measuring: false,
+  });
+
+  const searchAdmitted = async (amount: number) => {
+    const months = memory.months();
+
+    await memory.budgetRepository.add(
+      LineSearchBudget.open({ ...STATION, at: NOW }).admit(
+        {
+          searchId: SearchId.of('search_meanwhile'),
+          ceiling: Money.of(amount, 'USD'),
+          pool: 'search',
+          admittedAt: NOW,
+        },
+        STATION.stationId,
+        monthCeilingsOf(POLICY, Money.none('USD')),
+        await months.spendingOf(STATION.lineId, NOW, 'USD'),
+      ),
+    );
+  };
+
+  const judgedTwice = async () =>
+    (
+      await memory.replayRepository.find(ReplayId.of('replay_live'))
+    )?.entries.filter((each) => each.secondJudging !== null).length;
+
+  beforeEach(async () => {
+    suppliers.lines.search = POLICY;
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+  });
+
+  it('judges the newest reading twice when the month holds it', async () => {
+    memory.beforeMonthLock = () => searchAdmitted(46);
+
+    const waits: JudgeBudgetWait[] = [];
+
+    await proposals(memory.months(), unstable, waits).processDue();
+
+    expect(await judgedTwice()).toBe(24);
+    expect(waits).toEqual([]);
+  });
+
+  it('waits with judging the newest reading twice when a search took the room of the month meanwhile', async () => {
+    memory.beforeMonthLock = () => searchAdmitted(47);
+
+    const waits: JudgeBudgetWait[] = [];
+
+    await proposals(memory.months(), unstable, waits).processDue();
+
+    expect(await judgedTwice()).toBe(0);
+    expect(waits.map((each) => each.kind)).toEqual(['judged-twice']);
   });
 });

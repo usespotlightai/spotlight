@@ -215,7 +215,7 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly configs: Pick<StationConfigs, 'live'>,
     private readonly themes: StationThemesPort,
-    private readonly months: Pick<SearchMonths, 'of'>,
+    private readonly months: Pick<SearchMonths, 'ceilingsOf' | 'locked'>,
     private readonly pullRequests: ConfigPullRequestRepository,
     private readonly searches: SearchRepository,
     private readonly judgings: ChangeJudgingRepository,
@@ -799,17 +799,6 @@ export class JudgeProposals implements PendingJobsPort {
         ? toMark.filter((each) => each.judgedTwice).length
         : 0);
     const estimate = Money.of(sessions * MARK_ESTIMATE, policy.currency);
-    const month = await this.months.of(station.lineId, policy, now);
-
-    if (!fitsMonth(month.ceilings, month.tally, 'search', estimate)) {
-      this.logger.info(
-        { stationId: station.stationId.value },
-        "A judge proposal waits: proving it would pass the line's monthly search ceiling",
-      );
-      waits.push(waitOn('proposal', set, estimate, month, now));
-      return null;
-    }
-
     const started = JudgeProposal.start({
       id: JudgeProposalId.of(this.ids.generate()),
       station,
@@ -834,7 +823,14 @@ export class JudgeProposals implements PendingJobsPort {
       createdAt: now,
     });
 
-    await this.transaction.inTransaction(async () => {
+    const ceilings = await this.months.ceilingsOf(station.lineId, policy, now);
+    const refused = await this.transaction.inTransaction(async () => {
+      const month = await this.months.locked(station, ceilings, now);
+
+      if (!fitsMonth(ceilings, month.tally, 'search', estimate)) {
+        return month;
+      }
+
       await this.proposals.add(started);
 
       for (const { run, reference, referenceStacks } of toMark) {
@@ -861,7 +857,18 @@ export class JudgeProposals implements PendingJobsPort {
           );
         }
       }
+
+      return null;
     });
+
+    if (refused) {
+      this.logger.info(
+        { stationId: station.stationId.value },
+        "A judge proposal waits: proving it would pass the line's monthly search ceiling",
+      );
+      waits.push(waitOn('proposal', set, estimate, refused, now));
+      return null;
+    }
 
     return toMark.length === 0 ? this.concluded(started) : started;
   }
@@ -872,35 +879,57 @@ export class JudgeProposals implements PendingJobsPort {
     policy: SearchPolicy,
     waits: JudgeBudgetWait[],
   ): Promise<void> {
+    const toRejudge = (replay: Replay | null): number =>
+      !replay || replay.isInProgress ? 0 : replay.toRejudge;
+
+    if (toRejudge(await this.replays.find(replayId)) === 0) {
+      return;
+    }
+
     const now = this.clock.now();
-    const replay = await this.replays.find(replayId);
+    const { station } = set;
+    const ceilings = await this.months.ceilingsOf(station.lineId, policy, now);
+    let month = null as SearchMonth | null;
+    let refused = null as JudgeBudgetWait | null;
 
-    if (!replay || replay.isInProgress || replay.toRejudge === 0) {
-      return;
-    }
-
-    const estimate = Money.of(
-      replay.toRejudge * MARK_ESTIMATE,
-      policy.currency,
-    );
-    const month = await this.months.of(set.station.lineId, policy, now);
-
-    if (!fitsMonth(month.ceilings, month.tally, 'search', estimate)) {
-      this.logger.info(
-        { stationId: set.station.stationId.value },
-        "Judging the station's newest reading twice waits: it would pass the line's monthly search ceiling",
-      );
-      waits.push(waitOn('judged-twice', set, estimate, month, now));
-      return;
-    }
-
+    // Read once the month is locked, so that a second judging asked for meanwhile is seen.
     await reviseReplay(
       this.replays,
       this.transaction,
       this.clock,
-      () => this.replays.find(replayId),
-      (found) => (found.isInProgress ? found : found.rejudgingRequested()),
+      async () => {
+        month = await this.months.locked(station, ceilings, now);
+
+        return this.replays.find(replayId);
+      },
+      (replay) => {
+        const runs = toRejudge(replay);
+
+        refused = null;
+
+        if (!month || runs === 0) {
+          return replay;
+        }
+
+        const estimate = Money.of(runs * MARK_ESTIMATE, policy.currency);
+
+        if (fitsMonth(ceilings, month.tally, 'search', estimate)) {
+          return replay.rejudgingRequested();
+        }
+
+        refused = waitOn('judged-twice', set, estimate, month, now);
+
+        return replay;
+      },
     );
+
+    if (refused) {
+      this.logger.info(
+        { stationId: station.stationId.value },
+        "Judging the station's newest reading twice waits: it would pass the line's monthly search ceiling",
+      );
+      waits.push(refused);
+    }
   }
 
   // A proposal still proving concludes once its marks are in, or as unjudged once it waited too long for them.

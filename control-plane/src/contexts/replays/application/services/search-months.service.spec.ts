@@ -5,9 +5,11 @@ import {
 } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
@@ -55,5 +57,35 @@ describe('SearchMonths', () => {
       search: usd(0),
       canary: usd(0),
     });
+  });
+
+  it('opens the month it locks when nothing did before, and keeps what was admitted when something did', async () => {
+    const memory = new InMemoryReplays();
+    const months = memory.months();
+    const ceilings = monthCeilingsOf(POLICY, usd(0));
+    const locked = async () =>
+      (await months.locked(STATION, ceilings, NOW)).tally.search;
+
+    expect(await locked()).toEqual(usd(0));
+
+    const month = present(
+      await memory.budgetRepository.of(STATION.lineId, monthStartOf(NOW)),
+    );
+
+    await memory.budgetRepository.save(
+      month.admit(
+        {
+          searchId: SearchId.of('search_admitted'),
+          ceiling: usd(30),
+          pool: 'search',
+          admittedAt: NOW,
+        },
+        STATION.stationId,
+        ceilings,
+        await months.spendingOf(STATION.lineId, NOW, 'USD'),
+      ),
+    );
+
+    expect(await locked()).toEqual(usd(30));
   });
 });

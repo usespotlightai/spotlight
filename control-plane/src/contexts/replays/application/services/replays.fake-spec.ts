@@ -566,7 +566,23 @@ export class InMemoryReplays {
     );
   }
 
+  // What another process commits just before the next lock on the month is granted.
+  beforeMonthLock: (() => Promise<void>) | null = null;
+
   readonly budgetRepository: LineSearchBudgetRepository = {
+    opened: async (budget) => {
+      const meanwhile = this.beforeMonthLock;
+
+      this.beforeMonthLock = null;
+      await meanwhile?.();
+
+      const key = this.budgetKey(budget);
+      const found = this.budgets.get(key) ?? budget;
+
+      this.budgets.set(key, found);
+
+      return found;
+    },
     locked: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     of: async (lineId, month) =>

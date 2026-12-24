@@ -16,7 +16,6 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { STATION } from '@replays/domain/replays.fake-spec';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
-import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -286,15 +285,12 @@ oracleProperty({
       asked += 1;
 
       const id = SearchId.of(`search_${asked}`);
-      const found = await memory.budgetRepository.locked(
-        lineId,
-        monthStartOf(now),
+      const budget = await memory.budgetRepository.opened(
+        LineSearchBudget.open({ ...STATION, at: now }),
       );
 
       try {
-        const admitted = (
-          found ?? LineSearchBudget.open({ ...STATION, at: now })
-        ).admit(
+        const admitted = budget.admit(
           {
             searchId: id,
             ceiling: BUDGET.ceiling,
@@ -306,9 +302,7 @@ oracleProperty({
           await months.spendingOf(lineId, now, 'USD'),
         );
 
-        await (found
-          ? memory.budgetRepository.save(admitted)
-          : memory.budgetRepository.add(admitted));
+        await memory.budgetRepository.save(admitted);
       } catch (error) {
         if (error instanceof MonthlyCeilingReachedError) {
           return false;
