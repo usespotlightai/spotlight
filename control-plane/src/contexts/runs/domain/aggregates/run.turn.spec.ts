@@ -18,7 +18,10 @@ import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunPolicy } from '@runs/domain/value-objects/run-policy.vo';
-import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import {
+  NO_TOOL_CHANGE,
+  RunSpec,
+} from '@runs/domain/value-objects/run-spec.vo';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -51,7 +54,10 @@ const quiet = (run: Run): Run => {
   return run;
 };
 
-const claimed = (ordering = orderedFor.holdingTurn('task_1', 0)) =>
+const claimed = (
+  ordering = orderedFor.holdingTurn('task_1', 0),
+  owesPullRequest = false,
+) =>
   quiet(
     Run.enqueue({
       id: RUN,
@@ -61,7 +67,7 @@ const claimed = (ordering = orderedFor.holdingTurn('task_1', 0)) =>
       spec: RunSpec.of({
         command: { executable: 'sh', args: [] },
         briefing: 'Fix the queue.',
-        handover: { options: [], noteLimit: 0 },
+        handover: { options: [], noteLimit: 0, owesPullRequest },
         resume: {},
       }),
     }).claim(claimer(RUNNER), NOW),
@@ -282,6 +288,18 @@ describe('the turn of a run that holds it', () => {
       expect(events(run)).toEqual([new RunResumed(RUN, WORKSPACE)]);
     });
 
+    it('goes back on the queue when messages came in after its requester kept the turn, marking no second pause', () => {
+      const run = quiet(kept()).resumed(
+        RunAttempt.of(RUN, 1),
+        'messages',
+        [],
+        later(60_000),
+      );
+
+      expect(run.attempt.number).toBe(2);
+      expect(events(run)).toEqual([new RunResumed(RUN, WORKSPACE)]);
+    });
+
     it('marks the pause it never marked when an answer comes before its requester kept it', () => {
       const pendingRun = pending();
       pendingRun.pullEvents();
@@ -357,6 +375,27 @@ describe('the turn of a run that holds it', () => {
       expect(resume(kept()).state).toBe('queued');
       expect(resume(naming).state).toBe('queued');
       expect(resume(naming).spec.harnessKeys).toEqual([]);
+    });
+
+    it('owes its pull request on its new attempt until it hears that one was opened', () => {
+      const run = claimed(orderedFor.holdingTurn('task_1', 0), true).reportTurn(
+        RUNNER,
+        CLEAN,
+        ASKED,
+        NOW,
+      );
+      const resumed = (...opened: [] | [boolean]) =>
+        run.resumed(
+          run.attempt,
+          'answered',
+          [],
+          later(1_000),
+          NO_TOOL_CHANGE,
+          ...opened,
+        ).spec.owesPullRequest;
+
+      expect(resumed()).toBe(true);
+      expect(resumed(true)).toBe(false);
     });
 
     it('checks out on its new attempt the repositories its line gained, beside the ones it has', () => {
