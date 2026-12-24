@@ -88,7 +88,7 @@ oracleProperty({
     statement:
       'The chance that a candidate is worse than its baseline is the chance that its true rate of success is the lower one, when before the attempts every rate was as likely. So it is one half for equal tallies, the two orders add up to one, and it falls as the candidate succeeds more.',
     authority:
-      "replay-results.property.spec.ts, which this replaces: 'puts a tally against itself at even odds', 'gives the two orders chances that add up to one', 'never makes a candidate likelier worse for succeeding more often'. That every rate is as likely at first is what the code does and no document says.",
+      "replay-results.spec.ts: 'puts the chance within the rounding of the exact chance for every whole tally up to the most repeats', whose exact chance takes every rate as likely before the attempts, and 'takes a judge’s score as that share of a success'. The unit tests it replaces: 'puts a tally against itself at even odds', 'gives the two orders chances that add up to one' and 'never makes a candidate likelier worse for succeeding more often'.",
     limits:
       'Right to 1 in 10,000, up to 12 attempts. The three consequences are checked by the value itself.',
   },
@@ -184,6 +184,7 @@ const SIDES = {
     ...judged(0, 0, 0),
     { passed: true, met: null },
   ],
+  'met 1 claim, 3 times, with no check': times(3, { passed: null, met: 1 }),
   'passed 3 of 3, 1 more still running': [
     ...checked(3, 0),
     { passed: null, met: null, unfinished: 'still running' },
@@ -214,6 +215,7 @@ const ALL: readonly Side[] = [
   'met no claim, 3 times',
   'met 1 claim, 5 times',
   'met 3, 4 and 2 claims',
+  'met 1 claim, 3 times, with no check',
   'met all claims, 3 times, and failed each check',
   'met no claim, and passed 3 of 3, 1 more unjudged',
   'passed 3 of 3, 1 more still running',
@@ -311,7 +313,8 @@ const outcomeOf = (
 const isClear = (candidate: Tally, baseline: Tally): boolean =>
   candidate.trials > 0 &&
   baseline.trials > 0 &&
-  chanceOf(candidate, baseline) > 0.9;
+  // Exactly 90% is noise, and the sum above is a little off.
+  chanceOf(candidate, baseline) > 0.9 + 1e-6;
 
 const passesOf = (attempts: readonly Attempt[]): Tally => ({
   successes: attempts.filter((each) => each.passed === true).length,
