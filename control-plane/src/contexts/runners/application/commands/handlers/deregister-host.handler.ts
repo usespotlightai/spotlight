@@ -8,6 +8,7 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 export class DeregisterHostHandler implements CommandHandlerPort<
   DeregisterHostCommand,
@@ -17,6 +18,7 @@ export class DeregisterHostHandler implements CommandHandlerPort<
     private readonly authenticator: RunnerAuthenticatorPort,
     private readonly hosts: RunnerHostRepository,
     private readonly sandboxes: SandboxUpkeepPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async execute(command: DeregisterHostCommand): Promise<HostDeregisteredDto> {
@@ -38,12 +40,24 @@ export class DeregisterHostHandler implements CommandHandlerPort<
         this.hosts,
         HostId.of(command.hostId),
         (known) => known.admits(source, authenticated.workspaceId),
-        (known) => this.sandboxes.drainWarmOn(known.id),
+        (known) => this.drainWarmOn(known.id),
       );
 
       return { outcome: 'deregistered' };
     } catch (error) {
       rethrowAsApplicationError(error);
+    }
+  }
+
+  // The host is gone, whether its warm sandboxes drained or not.
+  private async drainWarmOn(hostId: HostId): Promise<void> {
+    try {
+      await this.sandboxes.drainWarmOn(hostId);
+    } catch (error) {
+      this.logger.error(
+        { err: error, hostId: hostId.value },
+        'Draining the warm sandboxes of a host that signed off',
+      );
     }
   }
 }

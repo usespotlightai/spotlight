@@ -1155,6 +1155,13 @@ describe('Sandbox', () => {
       expect(placed().isIdle).toBe(true);
     });
 
+    it('starts on no host that stops', () => {
+      const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+      expect(requested().warmFitsOn(reporting, fitting, STARTED_AT)).toBe(true);
+      expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+    });
+
     it('takes a first run once ready, and the run’s key adopts it', () => {
       const adopted = placed().adoptFor(firstRun, reporting, NOW);
 

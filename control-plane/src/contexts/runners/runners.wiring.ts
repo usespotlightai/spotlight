@@ -1110,6 +1110,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     RUNNER_AUTHENTICATOR,
     DrizzleRunnerHostRepository,
     SANDBOX_UPKEEP,
+    LOGGER,
   ]),
   ...bindCommandHandler(DeleteHostCommand, DeleteHostHandler, [
     WORKSPACE_ACCESS,

@@ -13,11 +13,13 @@ import {
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
+  const error = vi.fn();
   const drainWarmOn = vi.fn<SandboxUpkeepPort['drainWarmOn']>(async () => {});
   const { stored, hosts } = storedHosts(aHost({ through: aPullPool() }));
   const handler = new DeregisterHostHandler(
@@ -35,12 +37,14 @@ const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
     } satisfies RunnerAuthenticatorPort,
     hosts,
     partial<SandboxUpkeepPort>({ drainWarmOn }),
+    partial<LoggerPort>({ error }),
   );
 
   return {
     stored,
     hosts,
     drainWarmOn,
+    error,
     deregister: () =>
       handler.execute(
         new DeregisterHostCommand(
@@ -68,6 +72,20 @@ describe('DeregisterHostHandler', () => {
     expect(drainWarmOn).toHaveBeenCalledWith(HOST_ID);
     expect(drainWarmOn.mock.invocationCallOrder[0]).toBeLessThan(
       hosts.remove.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('removes a host whose warm sandboxes it could not drain, and logs why', async () => {
+    const { deregister, stored, drainWarmOn, error } =
+      deregistering(aPullPool());
+    const failure = new Error('database down');
+    drainWarmOn.mockRejectedValueOnce(failure);
+
+    await expect(deregister()).resolves.toEqual({ outcome: 'deregistered' });
+    expect(stored.size).toBe(0);
+    expect(error).toHaveBeenCalledWith(
+      { err: failure, hostId: HOST_ID.value },
+      'Draining the warm sandboxes of a host that signed off',
     );
   });
 

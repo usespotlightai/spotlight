@@ -629,6 +629,7 @@ export class Sandbox extends EventRecorder {
 
     return (
       this.warmFits(offer) &&
+      !host.isStopping &&
       (base === null || (base.isBuilding && base.isOrderedBy(host.source)))
     );
   }

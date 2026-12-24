@@ -399,6 +399,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
         authenticator,
         hosts,
         partial<SandboxUpkeepPort>({ drainWarmOn: async () => {} }),
+        partial<LoggerPort>({}),
       ).execute(
         new DeregisterHostCommand(CREDENTIALS[through], idOf('dev-host')),
       );
