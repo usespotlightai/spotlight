@@ -71,7 +71,7 @@ oracleProperty({
     statement:
       'A memory that Spotlight writes as a file is read back as it was: what to remember, without blanks around it, its repository and each of its paths once. That holds whatever its lines look like. Written again it is the same file, byte for byte.',
     authority:
-      "MemoryFile in memory-file.vo.ts, at render: 'A memory about no repository that opens with a --- line gets an empty frontmatter block first, so it reads back as it is.' memory-file.vo.spec.ts: 'reads back what it writes, byte for byte' and 'reads back a memory with no repository whose first line is ---, as it is'.",
+      "MemoryFile in memory-file.vo.ts, at render: 'A memory about no repository that opens with a --- line gets an empty frontmatter block first, so it reads back as it is.' memory-file.vo.spec.ts: 'reads back a memory with no repository whose first line is ---, as it is'. This oracle replaced the property 'reads back what it writes, byte for byte' of that spec.",
     limits:
       'Files Spotlight wrote. What is wrong with one a person wrote is in plain tests.',
   },

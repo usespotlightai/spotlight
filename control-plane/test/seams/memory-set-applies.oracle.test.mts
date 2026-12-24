@@ -131,9 +131,9 @@ oracleProperty({
   id: 'memory-set-applies',
   law: {
     statement:
-      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply.',
+      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. No two memories it holds share a revision. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply.',
     authority:
-      "MemorySet in memory-set.aggregate.ts: 'Every apply keeps a memory whose file is unchanged and brings in a new revision of one whose file changed, so at most one revision of a name stands at once and earlier ones stay readable as of their time.' memory-set.aggregate.spec.ts: 'never lets an apply stand earlier than the one before it', 'brings in a new revision of every memory once its line is replaced under the same key', and 'stands nothing once deleted, and takes no apply after'.",
+      "MemorySet in memory-set.aggregate.ts: 'Every apply keeps a memory whose file is unchanged and brings in a new revision of one whose file changed, so at most one revision of a name stands at once and earlier ones stay readable as of their time.' memory-set.aggregate.spec.ts: 'never lets an apply stand earlier than the one before it', 'brings in a new revision of every memory once its line is replaced under the same key', and 'stands nothing once deleted, and takes no apply after'. This oracle replaced the property 'stands one memory per file after every apply, and keeps the revision of each file left unchanged' of that spec.",
     limits:
       'A set of one line with up to two memories. Which places a set may have, and what a file may say, are in plain tests.',
   },
@@ -213,6 +213,7 @@ oracleProperty({
     let place = 0;
     let revision = 0;
     const said: unknown[] = [];
+    const sharing: string[] = [];
 
     for (const step of stepsOf(history)) {
       const taken = (): MemorySet => {
@@ -260,6 +261,11 @@ oracleProperty({
       try {
         const next = taken();
         const [event] = next.pullEvents();
+        const revisions = next.memories.map((each) => each.revisionId.value);
+
+        sharing.push(
+          ...revisions.filter((each, at) => revisions.indexOf(each) !== at),
+        );
         const told =
           event instanceof MemorySetCreated || event instanceof MemorySetUpdated
             ? { stood: event.stood, gone: event.gone }
@@ -295,6 +301,7 @@ oracleProperty({
     }
 
     observe('said', said);
+    observe('revisions held twice', sharing);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -303,6 +310,12 @@ oracleProperty({
       'holds and tells what each apply left',
       seen(observations, 'said'),
       expected,
+    ) ??
+    differs(
+      'revisions held twice',
+      'no two memories share a revision',
+      seen(observations, 'revisions held twice'),
+      [],
     ) ??
     pass,
   calibrations: [
@@ -317,6 +330,12 @@ oracleProperty({
       law: 'holds and tells what each apply left',
       history: { enumerated: 1 },
       corrupt: saying('said', []),
+    },
+    {
+      name: 'two memories have one revision',
+      law: 'no two memories share a revision',
+      history: { enumerated: 1 },
+      corrupt: saying('revisions held twice', ['0_1']),
     },
   ],
 });
