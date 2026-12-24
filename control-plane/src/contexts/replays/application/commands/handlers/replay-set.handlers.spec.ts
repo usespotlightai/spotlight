@@ -542,6 +542,46 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual(['run_2', 'run_1']);
   });
 
+  it('keeps a run whose change was accepted while this refresh was reading, and another took in', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [unaccepted('run_1')];
+    const acceptedChangesOf = insights.acceptedChangesOf.bind(insights);
+    insights.acceptedChangesOf = async (runs) => {
+      insights.acceptedChangesOf = acceptedChangesOf;
+      const before = await acceptedChangesOf(runs);
+      suppliers.trialableRuns.recent = [recent('run_1')];
+      await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+      return before;
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      true,
+    );
+    expect(runsOfSet()).toEqual(['run_1']);
+  });
+
+  it('gives up after three readings of a set that changes each time', async () => {
+    await memory.setRepository.add(unrefreshed());
+    let readings = 0;
+    suppliers.trialableRuns.recentAt = async () => {
+      readings += 1;
+      const set = memory.sets.get('set_1');
+
+      if (set) {
+        await memory.setRepository.save(set);
+      }
+
+      return [recent('run_1')];
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      false,
+    );
+    expect(readings).toBe(3);
+    expect(runsOfSet()).toEqual([]);
+  });
+
   it('refuses to drop a run while a replay of the set is in progress', async () => {
     await memory.setRepository.add(unrefreshed());
     suppliers.trialableRuns.recent = [recent('run_1')];

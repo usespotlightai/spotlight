@@ -35,6 +35,11 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const DUE_PER_TICK = 20;
 
+// How often a refresh reads the station's runs again because the set changed while it read them.
+const MOST_READINGS = 3;
+
+type RefreshAttempt = 'refreshed' | 'not-refreshed' | 'changed-meanwhile';
+
 export class RefreshReplaySets implements PendingJobsPort {
   readonly name = 'RefreshReplaySets';
 
@@ -213,15 +218,32 @@ export class RefreshReplaySets implements PendingJobsPort {
     return pinned;
   }
 
+  // Whether it refreshed the set. One that changes each time it reads waits for its next refresh.
   private async refresh(
     setId: ReplaySetId,
     due: RefreshCutoff | null,
     patternTasks: readonly TaskId[] = [],
   ): Promise<boolean> {
+    for (let reading = 1; reading <= MOST_READINGS; reading += 1) {
+      const attempt = await this.attemptRefresh(setId, due, patternTasks);
+
+      if (attempt !== 'changed-meanwhile') {
+        return attempt === 'refreshed';
+      }
+    }
+
+    return false;
+  }
+
+  private async attemptRefresh(
+    setId: ReplaySetId,
+    due: RefreshCutoff | null,
+    patternTasks: readonly TaskId[],
+  ): Promise<RefreshAttempt> {
     const seen = await this.sets.find(setId);
 
     if (!seen || seen.isAtGoneStation || (await this.usage.of(seen.id)).inUse) {
-      return false;
+      return 'not-refreshed';
     }
 
     const seenRecent = await this.trialableRuns.recentAt(
@@ -272,7 +294,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     );
 
     try {
-      const refreshed = await this.transaction.inTransaction(async () => {
+      return await this.transaction.inTransaction(async () => {
         const set = await this.sets.locked(setId);
 
         if (
@@ -280,10 +302,11 @@ export class RefreshReplaySets implements PendingJobsPort {
           set.isAtGoneStation ||
           (due !== null && !isDueForRefresh(set, due))
         ) {
-          return false;
+          return 'not-refreshed';
         }
-        if (set.runs.some((run) => !runs.some((read) => read.equals(run)))) {
-          return 'holds-unread-runs';
+        // What this read may be older than what another refresh went by, or a drop.
+        if (set.version !== seen.version) {
+          return 'changed-meanwhile';
         }
 
         const at = this.clock.now();
@@ -311,16 +334,11 @@ export class RefreshReplaySets implements PendingJobsPort {
             .askedAs(pinned),
         );
 
-        return true;
+        return 'refreshed';
       });
-
-      // Another refresh took in runs this one read nothing of, and would let go of for that: it reads again.
-      return refreshed === 'holds-unread-runs'
-        ? await this.refresh(setId, due, patternTasks)
-        : refreshed;
     } catch (error) {
       if (error instanceof ReplaySetInUseError) {
-        return false;
+        return 'not-refreshed';
       }
       throw error;
     }
