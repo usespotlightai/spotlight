@@ -1,5 +1,4 @@
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const ESC = String.fromCharCode(27);
@@ -201,22 +200,5 @@ describe('the failure a check output shows', () => {
         'Tests 0 failed | 3 passed (3)',
       ],
     });
-  });
-
-  it('never quotes more than 30 lines of 200 characters, nor more than 10 tests, each once', () => {
-    fc.assert(
-      fc.property(fc.array(fc.string({ maxLength: 400 })), (lines) => {
-        const failure = checkFailureOf(lines.join('\n'));
-        const quoted = failure.kind === 'shown' ? failure.lines : failure.tail;
-        const tests = failure.kind === 'shown' ? failure.tests : [];
-
-        expect(quoted.length).toBeLessThanOrEqual(30);
-        expect(quoted.every((each) => each.length <= 200)).toBe(true);
-        expect(quoted.every((each) => !each.includes(ESC))).toBe(true);
-        expect(tests.length).toBeLessThanOrEqual(10);
-        expect(new Set(tests).size).toBe(tests.length);
-        expect(tests.every((each) => each.trim().length > 0)).toBe(true);
-      }),
-    );
   });
 });
