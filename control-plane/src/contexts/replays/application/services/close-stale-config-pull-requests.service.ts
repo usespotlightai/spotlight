@@ -120,8 +120,11 @@ export class CloseStaleConfigPullRequests implements PendingJobsPort {
       return;
     }
 
-    await this.configs.closed(due.workspaceId, at);
-    await this.settled(due, (current) => current.closed(this.clock.now()));
+    const closedAt = await this.configs.closed(due.workspaceId, at);
+
+    await this.settled(due, (current) =>
+      current.closed(this.clock.now(), closedAt),
+    );
     await this.configs
       .commented(
         due.workspaceId,

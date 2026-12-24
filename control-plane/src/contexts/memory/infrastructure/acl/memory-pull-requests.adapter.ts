@@ -169,11 +169,11 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     }
   }
 
-  close(
+  async close(
     workspaceId: WorkspaceId,
     repository: Repository,
     number: number,
   ): Promise<void> {
-    return this.pullRequests.close({ workspaceId, repository, number });
+    await this.pullRequests.close({ workspaceId, repository, number });
   }
 }

@@ -1661,10 +1661,11 @@ export class Task extends EventRecorder {
     at: Date,
     heldMoveOn: HeldMoveOn,
     merged = false,
+    stateAt: Date = at,
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    const changed = owned?.closed(at, merged);
+    const changed = owned?.closed(at, merged, stateAt);
 
     if (!owned || !changed || changed === owned) {
       return this;
@@ -1743,9 +1744,9 @@ export class Task extends EventRecorder {
     });
   }
 
-  pullRequestReopened(url: PullRequestUrl, at: Date | null): Task {
+  pullRequestReopened(url: PullRequestUrl, stateAt: Date | null): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
-    const changed = owned?.reopened(at);
+    const changed = owned?.reopened(stateAt);
 
     if (!owned || !changed || changed === owned) {
       return this;
@@ -2785,7 +2786,7 @@ export class Task extends EventRecorder {
     return (
       putOnHold !== null &&
       note.position.value > putOnHold.value &&
-      !note.voice.isStation &&
+      note.isNewsToTheAgent &&
       !hold.takesTurnsFrom(note.voice)
     );
   }
@@ -3097,7 +3098,7 @@ export class Task extends EventRecorder {
         .filter((note) => !hold || !this.heldAsideBy(hold, note))
         .map((note) => ({
           station: note.station?.value ?? null,
-          body: note.toldOn(line).value,
+          body: this.tells(note, line).value,
           attachments: note.attachments,
         })),
       openReviewComments: this.openReviewComments.map((each) => ({
@@ -3183,6 +3184,25 @@ export class Task extends EventRecorder {
 
   get unacknowledged(): readonly TaskNote[] {
     return this.trail.unacknowledged;
+  }
+
+  /** What an agent hears of a note. A note that decided a request keeps the person's own words, which may not say how. */
+  tells(note: TaskNote, line: LineMap | null): TaskNoteBody {
+    const told = note.toldOn(line);
+    const decision = note.form === 'decision' ? this.decisionOf(note) : null;
+
+    return decision ? TaskNoteBody.decided(decision, told) : told;
+  }
+
+  private decisionOf(note: TaskNote): ApprovalDecision | null {
+    const asked = [...this.notes]
+      .reverse()
+      .find(
+        (each) => each.approval && each.position.isAtOrBefore(note.position),
+      );
+    const status = asked?.approval?.status ?? 'pending';
+
+    return status === 'pending' ? null : status;
   }
 
   pendingFor(runId: RunId): readonly TaskNote[] {

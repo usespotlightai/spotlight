@@ -1,6 +1,6 @@
 {
-  "id": "2affd3da-c60d-43c1-963b-429fa281e654",
-  "prevId": "a8e8704d-57e3-4b5f-8724-3eb95c279bfc",
+  "id": "5c75dcc3-4213-459a-8c3a-1bfb4458b0e9",
+  "prevId": "78cd2380-e041-470b-82cd-ffea687b2c6d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3357,6 +3357,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -14850,12 +14856,6 @@
         },
         "checked_at": {
           "name": "checked_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reopened_at": {
-          "name": "reopened_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -26364,8 +26364,8 @@
           "notNull": true,
           "default": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -27912,6 +27912,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",
@@ -28064,7 +28065,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {

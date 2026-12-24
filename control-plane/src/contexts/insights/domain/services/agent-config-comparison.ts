@@ -1,7 +1,11 @@
 import { type GroupCounts } from '@insights/domain/services/change-verdict';
 import { rateOf } from '@insights/domain/services/measures';
 import { paretoFrontier } from '@insights/domain/services/pareto';
-import { type RunTally, tallyOf } from '@insights/domain/services/run-tally';
+import {
+  costPerRunOf,
+  type RunTally,
+  tallyOf,
+} from '@insights/domain/services/run-tally';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const OUTCOME_MEASURES = [
@@ -100,9 +104,7 @@ export const agentConfigsFrom = (
       key: keyOf(agentConfig),
       agentConfig,
       tally,
-      costPerRun: tally.cost
-        ? rateOf(tally.cost.amount, tally.runs - tally.unpriced)
-        : null,
+      costPerRun: costPerRunOf(tally),
       currency: tally.cost?.currency ?? null,
       outcomes: outcomesOf(tally, each),
     };

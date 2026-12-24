@@ -1,6 +1,6 @@
 {
-  "id": "bdb0def4-a1c8-4622-90fc-5de104613ede",
-  "prevId": "2affd3da-c60d-43c1-963b-429fa281e654",
+  "id": "78cd2380-e041-470b-82cd-ffea687b2c6d",
+  "prevId": "2886ceac-c022-4e06-8c9e-8c3934321779",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2141,18 +2141,6 @@
         "edited_at": {
           "name": "edited_at",
           "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_on_github_at": {
-          "name": "changed_on_github_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answers_on_github": {
-          "name": "answers_on_github",
-          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -14866,12 +14854,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "closed_because": {
           "name": "closed_because",
           "type": "config_pull_request_close_reason",
@@ -26375,12 +26357,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -27924,6 +27900,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",
@@ -28076,7 +28053,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {

@@ -179,6 +179,8 @@ interface Props {
   readonly draftPeriods: readonly DraftPeriod[];
   readonly stage: PullRequestStage;
   readonly updatedAt: Date;
+  // When it last closed, merged or reopened, as Spotlight tells other contexts. Each is later than the one before, also in one second of GitHub's, so they needn't work out the order themselves. Null while it never closed, as far as Spotlight knows.
+  readonly stateAt: Date | null;
   readonly reverts: RevertTarget | null;
   // Why this revert reverts, as its description says.
   readonly revertReason: string | null;
@@ -277,6 +279,7 @@ export class PullRequest extends EventRecorder {
             ? { kind: snapshot.state }
             : { kind: snapshot.state, closedAt },
         updatedAt,
+        stateAt: closedAt,
         reverts: revertTargetOf(snapshot),
         revertReason: revertReasonOf(snapshot),
         reviews: [],
@@ -417,6 +420,7 @@ export class PullRequest extends EventRecorder {
         draftPeriods: input.draftPeriods,
         stage: input.stage,
         updatedAt: input.updatedAt,
+        stateAt: input.stateAt,
         reverts: input.reverts,
         revertReason: input.revertReason,
         reviews: input.reviews,
@@ -487,6 +491,10 @@ export class PullRequest extends EventRecorder {
 
   get updatedAt(): Date {
     return this.props.updatedAt;
+  }
+
+  get stateAt(): Date | null {
+    return this.props.stateAt;
   }
 
   get reverts(): RevertTarget | null {
@@ -612,6 +620,7 @@ export class PullRequest extends EventRecorder {
       draftPeriods: this.nextDraftPeriods(snapshot),
       stage,
       updatedAt: laterOf(this.props.updatedAt, snapshot.updatedAt),
+      stateAt: announced?.stateAt ?? this.props.stateAt,
       ...(reopened
         ? this.mergeabilityAsked(snapshot.updatedAt ?? this.props.updatedAt)
         : {}),
@@ -703,10 +712,13 @@ export class PullRequest extends EventRecorder {
       return this;
     }
 
+    const updatedAt = laterOf(this.props.updatedAt, reopenedAt);
+    const stateAt = this.nextStateAt(updatedAt);
     const next: Props = {
       ...this.props,
       ...this.mergeabilityAsked(reopenedAt ?? this.props.updatedAt),
-      updatedAt: laterOf(this.props.updatedAt, reopenedAt),
+      updatedAt,
+      stateAt,
     };
     const reopened =
       this.state === 'closed'
@@ -723,6 +735,7 @@ export class PullRequest extends EventRecorder {
         reopening.repository,
         reopening.gitHubId,
         reopenedAt,
+        stateAt,
       ),
     );
   }
@@ -1066,6 +1079,9 @@ export class PullRequest extends EventRecorder {
                 snapshot.repository,
                 snapshot.gitHubId,
                 snapshot.updatedAt,
+                this.nextStateAt(
+                  laterOf(this.props.updatedAt, snapshot.updatedAt),
+                ),
               ),
       };
     }
@@ -1087,9 +1103,23 @@ export class PullRequest extends EventRecorder {
               snapshot.gitHubId,
               merge.outcome === 'merged' ? merge.merge : null,
               closedAt,
+              this.nextStateAt(
+                closedAt ?? laterOf(this.props.updatedAt, snapshot.updatedAt),
+              ),
               true,
             ),
     };
+  }
+
+  // The time of its next close, merge or reopen: GitHub's, moved on where it isn't later than the one before.
+  private nextStateAt(at: Date): Date {
+    const { stateAt } = this.props;
+    // A close that an older version recorded left its time alone.
+    const last = stateAt ? laterOf(stateAt, this.closedAt) : this.closedAt;
+
+    return last && last.getTime() >= at.getTime()
+      ? new Date(last.getTime() + 1)
+      : at;
   }
 
   // Whether GitHub showed the pull request open after a close at that time. A merged pull request never opens again, so this is not asked of a merge.
@@ -1217,10 +1247,13 @@ export class PullRequest extends EventRecorder {
 
     const state = PULL_REQUEST_LIFECYCLE.next(event, this.state);
     const closedAt = closing.closedAt ?? this.closedAt;
+    const updatedAt = laterOf(this.props.updatedAt, closedAt);
+    const stateAt = this.nextStateAt(closedAt ?? updatedAt);
     const updated = this.withEvent({
       ...this.props,
       stage: { kind: state, closedAt },
-      updatedAt: laterOf(this.props.updatedAt, closedAt),
+      updatedAt,
+      stateAt,
       mergeabilityDue: null,
     });
 
@@ -1236,6 +1269,7 @@ export class PullRequest extends EventRecorder {
         closing.gitHubId,
         closing.merge,
         closing.closedAt,
+        stateAt,
         reconciled,
       ),
     );

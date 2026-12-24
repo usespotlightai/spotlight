@@ -84,10 +84,11 @@ export interface ConfigRepositoryPort {
     pullRequest: ConfigPullRequestAt,
   ): Promise<ConfigPullRequestStatus>;
 
+  // The time the code host says it closed.
   closed(
     workspaceId: WorkspaceId,
     pullRequest: ConfigPullRequestAt,
-  ): Promise<void>;
+  ): Promise<Date | null>;
 
   merged(
     workspaceId: WorkspaceId,
