@@ -44,6 +44,7 @@ const recorded = (
   set: DecisionSet,
   runId: RunId,
   decisions: readonly ProposedDecision[],
+  at = NOW,
 ): DecisionSet => {
   let made = set.recorded.length;
   return set.recordFromRun(
@@ -54,7 +55,7 @@ const recorded = (
         DecisionId.of(`${set.id.value}_${runId.value}_${made}`),
         runId,
         each,
-        NOW,
+        at,
       );
     }),
   );
@@ -416,11 +417,12 @@ describe('reading the decisions that shipped', () => {
       taskId: TaskId.of(`shipped_task_${next}`),
       workspaceId: WORKSPACE,
     });
+    const mergedAt = new Date(at);
     await sets.add(set);
     await sets.save(
-      recorded(set, FIRST, decisions).merge(
+      recorded(set, FIRST, decisions, mergedAt).merge(
         pullIn(repository),
-        merge(repository, new Date(at)),
+        merge(repository, mergedAt),
       ),
     );
     return set;
