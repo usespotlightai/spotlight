@@ -237,6 +237,32 @@ describe('why a queued run waits', () => {
     });
   });
 
+  it('keeps that no online host has a default image ready', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'no-default-image',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'no-default-image',
+      since: NOTED_AT,
+      quiet: null,
+      image: null,
+      until: null,
+      harness: null,
+    });
+  });
+
   it('says nothing for a run that is no longer queued', async () => {
     const runId = await queued();
 
