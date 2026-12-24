@@ -82,6 +82,7 @@ const setUp = (
   const inMemory = firingsInMemory(stored);
   const history = {
     recentRepeats: vi.fn(async () => repeats),
+    firedAs: vi.fn(async () => null),
     chainOf: vi.fn(async () => null),
   };
   const tasks = {
