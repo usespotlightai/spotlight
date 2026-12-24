@@ -140,7 +140,7 @@ export const AddingTheSignInEmailFails: Story = {
     await expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue(
       'sam@example.com',
     );
-    // The message can show just before the button stops saying "Sending…".
+    // The message shows before the emails are read again, and the button says "Sending…" until then.
     await expect(
       await screen.findByRole('button', { name: 'Send verification link' }),
     ).toBeEnabled();
