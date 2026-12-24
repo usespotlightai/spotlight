@@ -168,7 +168,7 @@ export const spreadOver = (ms: SQL, when: SQL): SQL => sql`json_build_object(
 
 const timed = sql`${ran} and ${runFact.ms} is not null`;
 
-const timedOut = sql`${runFact.ending} in ('failed', 'exhausted') and ${runFact.failure} = 'timed-out'`;
+const timedOut = sql`${runFact.ending} in ('failed', 'exhausted', 'cancelled') and ${runFact.failure} = 'timed-out'`;
 
 export const failed = sql`(${runFact.ending} = 'failed' or ${timedOut})`;
 
