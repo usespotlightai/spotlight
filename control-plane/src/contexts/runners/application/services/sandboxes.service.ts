@@ -89,7 +89,10 @@ export class Sandboxes
     private readonly sources: Pick<HostSources, 'of' | 'exists'>,
   ) {}
 
-  async holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox> {
+  async holdForRun(
+    run: SandboxForRun,
+    at: Date,
+  ): Promise<StartedSandbox | null> {
     const workspaceId = WorkspaceId.of(run.workspaceId);
     const key = run.key === null ? null : SandboxKey.of(run.key);
     const host = await this.hosts.find(HostId.of(run.hostId));
@@ -121,6 +124,13 @@ export class Sandboxes
             token: issued.token,
             workingCopies: kept,
           };
+        }
+
+        // Two runs of one key can be claimed at once, each before the other had a sandbox.
+        if (
+          open?.isKeptFrom(RunId.of(run.runId), await this.hostOf(open), at)
+        ) {
+          return null;
         }
 
         if (open) {

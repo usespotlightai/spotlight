@@ -657,6 +657,16 @@ export class Sandbox extends EventRecorder {
     );
   }
 
+  // Another run works in it on its host, so that run keeps it. On a host that is offline or unknown it holds nobody back.
+  isKeptFrom(runId: RunId, host: RunnerHost | null, now: Date): boolean {
+    const holder = LeaseHolder.run(runId);
+
+    return (
+      this.isLiveOn(host, now) &&
+      this.state.leases.some((each) => each.isForRun && !each.isHeldBy(holder))
+    );
+  }
+
   // A run works in it on that host, or an archive of it is being saved there.
   worksOn(host: RunnerHost, now: Date): boolean {
     return this.isHostedBy(host) && this.worksAt(now);

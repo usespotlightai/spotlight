@@ -345,3 +345,12 @@ export const storedSandboxes = (
 
   return { stored, sandboxes, placements };
 };
+
+// What a run that has to get one was given.
+export const theSandbox = <T>(given: T | null): T => {
+  if (given === null) {
+    throw new Error('the run got no sandbox');
+  }
+
+  return given;
+};

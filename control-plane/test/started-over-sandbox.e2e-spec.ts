@@ -8,6 +8,7 @@ import { SandboxServers } from '@runners/application/services/sandbox-servers.se
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import { theSandbox } from '@runners/domain/aggregates/sandbox.fake-spec';
 import type { KeptServersRepository } from '@runners/domain/repositories/kept-servers.repository';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
@@ -266,7 +267,7 @@ describe('the sandbox of a task started over', () => {
     await writes.opened;
     const anew = (async () => {
       await context.inTransaction(() => task.projected());
-      const fresh = await service.holdForRun(task.freshRun, AT);
+      const fresh = theSandbox(await service.holdForRun(task.freshRun, AT));
       await servers.keep(fresh.id, fresh.token, [serverOn(6006)]);
     })();
     await Promise.race([anew, aLockIsAwaited()]);

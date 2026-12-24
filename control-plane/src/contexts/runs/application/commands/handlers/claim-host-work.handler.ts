@@ -328,6 +328,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         throw error;
       });
 
+    if (!sandbox) {
+      await this.taken.dropRun(run, claimant.runner);
+      return 'requeued';
+    }
+
     return {
       kind: 'work',
       work: claimedRun(run),

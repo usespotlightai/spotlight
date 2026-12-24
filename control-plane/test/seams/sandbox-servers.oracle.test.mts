@@ -24,6 +24,7 @@ import {
   DRAIN_POLICY,
   sandboxTokens,
   storedSandboxes,
+  theSandbox,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
 import type { SandboxPortsRepository } from '@runners/domain/repositories/sandbox-ports.repository';
 import { runnersSubscribers } from '@runners/presentation/events/runners.subscribers';
@@ -224,6 +225,8 @@ const AT = new Date('2026-12-24T10:00:00.000Z');
 
 const TASK = { workspaceId: 'ws_1', key: 'work/task-task_1' };
 
+const RUN = 'run_1';
+
 const PORTS: Record<Server, number> = { web: 5173, docs: 6006 };
 
 const portOf = (server: Server): ReportedPort => ({
@@ -333,20 +336,22 @@ const walked = async (
     }
   });
 
-  let runs = 0;
   let current = { id: '', token: '' };
   let old: typeof current | null = null;
   const startsForARun = async (): Promise<void> => {
     old = current.id === '' ? null : current;
-    current = await service.holdForRun(
-      {
-        ...TASK,
-        line: 'line_1',
-        lineFingerprint: 'fingerprint_1',
-        hostId: HOST_ID.value,
-        runId: `run_${++runs}`,
-      },
-      AT,
+    // The next attempt of the same run: another run would wait for its sandbox.
+    current = theSandbox(
+      await service.holdForRun(
+        {
+          ...TASK,
+          line: 'line_1',
+          lineFingerprint: 'fingerprint_1',
+          hostId: HOST_ID.value,
+          runId: RUN,
+        },
+        AT,
+      ),
     );
   };
   const reports = (from: typeof current, ...listening: readonly Server[]) =>
@@ -356,7 +361,7 @@ const walked = async (
 
   const doing: Record<Step, () => Promise<unknown>> = {
     'a run starts a new sandbox': startsForARun,
-    'its run ends': () => service.releaseRun(`run_${runs}`, AT),
+    'its run ends': () => service.releaseRun(RUN, AT),
     'its host loses it': () =>
       service.droppedBy(HOST_ID, SandboxId.of(current.id), AT),
     'the task is finished': () => retirement.retire(TASK.workspaceId, TASK.key),

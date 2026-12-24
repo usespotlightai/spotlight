@@ -212,7 +212,7 @@ const pulling = (
     waitingPlacements: vi.fn(async () => []),
   };
   const sandboxes = {
-    holdForRun: vi.fn(async (): Promise<StartedSandbox> => ({
+    holdForRun: vi.fn(async (): Promise<StartedSandbox | null> => ({
       id: 'sandbox_1',
       token: 'sandbox-token',
       workingCopies: { store: 'pando-qa', base: 'base-v1' },
@@ -522,6 +522,17 @@ describe('ClaimHostWorkHandler', () => {
     sandboxes.holdForRun.mockRejectedValueOnce(new Error('sandboxes down'));
 
     await expect(handler.execute(pull())).rejects.toThrow('sandboxes down');
+    expect(saved[saved.length - 1]?.state).toBe('queued');
+    expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
+  });
+
+  it('puts the run back, releases the runner and answers nothing while another run works in the sandbox of its key', async () => {
+    const { handler, runners, sandboxes, saved } = pulling({ run: taken() });
+    sandboxes.holdForRun.mockResolvedValueOnce(null);
+
+    await expect(handler.execute(pull())).resolves.toEqual({
+      outcome: 'nothing',
+    });
     expect(saved[saved.length - 1]?.state).toBe('queued');
     expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
   });

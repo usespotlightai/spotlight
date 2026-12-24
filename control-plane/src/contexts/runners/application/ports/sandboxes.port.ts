@@ -73,7 +73,8 @@ export interface AuthenticatedSandbox {
 }
 
 export interface SandboxesPort {
-  holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox>;
+  // Null while another run works in the open sandbox of its key: it waits for that one.
+  holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox | null>;
 
   takingRuns(
     sandboxId: string,
