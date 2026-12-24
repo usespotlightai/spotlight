@@ -275,7 +275,6 @@ const driver = async (
   const other = new Browser(streams, log, () => changes);
   const browsers = [browser, other];
 
-  // What happens to the change happens on the first channel only.
   const written = (): Promise<readonly HeldNotice[]> => {
     changes += 1;
 
@@ -287,6 +286,7 @@ const driver = async (
       })),
     );
   };
+  // The feed treats only the first channel this way.
   const publish = async (way: Way): Promise<void> => {
     feed.ways = { [ONE]: way };
     notices.publish(await written());
@@ -326,6 +326,7 @@ const driver = async (
     other.connect();
     await quiet();
 
+    // A number is refused on the first channel only. A slow or a dead server concerns both.
     for (const step of steps) {
       switch (step) {
         case 'a change':
@@ -444,9 +445,9 @@ oracleProperty({
     statement:
       'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept. It holds too when a change was not numbered at once, because the log failed or was slow or the server died: the browser may come back at any moment, and has the change once the worker has numbered what was left. All that is so as long as the browser connects again when it hears of a gap or that the feed lost some. It also has the last sequence of each channel then, or fetched everything at or after it.',
     authority:
-      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for. For a change that is numbered later: left-notices.worker.spec.ts, and live-sequence-races.e2e-spec.ts: 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for. For a change that is numbered later: left-notices.worker.spec.ts: 'tries again at the next tick after a failure', and live-sequence-races.e2e-spec.ts: 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
     limits:
-      'Up to four steps, or five of connecting with late, with lost or with left changes. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. One worker, which leads. A change that was numbered but never told to those connected, as when the server or the worker dies in between or never gets the answer of the log, is not covered: they learn of it from the next change on its channel, or when they connect again.',
+      'Up to four steps, or five of connecting with late, with lost or with left changes; those with left changes have no change that is told at once and no worker that fails. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. One worker, which leads. That it leaves a fresh change to its server is in left-notices.worker.spec.ts, and that the log numbers a change once is in live-sequence-races.e2e-spec.ts. A change that was numbered but never told to those connected, as when the server or the worker dies in between or never gets the answer of the log, is not covered: they learn of it from the next change on its channel, or when they connect again.',
   },
   owns: [
     'src/platform/live/live-streams.ts#LiveStreams.open',

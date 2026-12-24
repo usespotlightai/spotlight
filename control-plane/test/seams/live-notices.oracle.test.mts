@@ -79,7 +79,7 @@ oracleProperty({
     authority:
       "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'publishes every notice once on its channel, with the sequence the log gave it or none when numbering failed'. That what was left is published once it is numbered is what LiveNotices.publishLeft is for, in live-notices.ts. That a refused channel does not hold up the others is the code's own, in live-notices.ts.",
     limits:
-      'Up to three requests at a time. What is left when is for the log and the worker to say. The order in which they are published is not said.',
+      'Up to three requests at a time. What is left when is for the log and the worker to say. How many it says it published, and which it asks the log for, is not said. The order in which they are published is not said.',
   },
   owns: [
     'src/platform/live/live-notices.ts#LiveNotices.publish',
