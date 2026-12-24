@@ -268,7 +268,11 @@ export class CheckSearchReadiness {
     const ceilinged = sizedSearch?.sized.budget ?? asked;
     const overMonth =
       sizedSearch && sizedSearch.sized.kind !== 'fits'
-        ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
+        ? {
+            ...sizedSearch.room,
+            planned: sizedSearch.sized.least,
+            awaitsVerdicts: sizedSearch.refused === 'awaiting-verdicts',
+          }
         : null;
     // The ceiling pays for the runs and for judging them (R10-21).
     const budget =

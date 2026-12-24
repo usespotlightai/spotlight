@@ -15,6 +15,7 @@ describe('calibrationPauseText', () => {
       raiseTo: Money.of(50, 'USD'),
       raise: null,
       renews: new Date('2027-01-01T00:00:00Z'),
+      awaitsVerdicts: false,
     } as const;
     const ceiling = {
       kind: 'ceiling',
@@ -59,5 +60,11 @@ describe('calibrationPauseText', () => {
         renews: null,
       }),
     ).toBe('Paused: raise the line’s monthly_ceiling to 4.00 EUR.');
+    expect(calibrationPauseText({ ...month, awaitsVerdicts: true })).toBe(
+      'Paused: the line’s search month keeps room for judging replays a second time until the verdicts are in, within 2 days.',
+    );
+    expect(calibrationPauseTodo({ ...month, awaitsVerdicts: true })).toBe(
+      'It resumes by itself once those verdicts are in.',
+    );
   });
 });

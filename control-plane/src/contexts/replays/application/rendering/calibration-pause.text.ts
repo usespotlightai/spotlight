@@ -1,3 +1,4 @@
+import { PAUSED_FOR_VERDICTS } from '@replays/application/rendering/room-returns.text';
 import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
@@ -10,6 +11,10 @@ const money = (of: Money): string =>
 export const calibrationPauseText = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
+      if (pause.awaitsVerdicts) {
+        return PAUSED_FOR_VERDICTS;
+      }
+
       // A month Spotlight sizes has no monthly_ceiling to raise yet: the line sets one.
       return `Paused: ${pause.raise && !pause.raise.from ? 'set' : 'raise'} the line’s monthly_ceiling to ${money(pause.raiseTo)}${pause.renews ? `, or wait until the month renews on ${pause.renews.toISOString().slice(0, 10)}` : ''}.`;
     case 'ceiling':
@@ -23,7 +28,9 @@ export const calibrationPauseText = (pause: CalibrationPause): string => {
 export const calibrationPauseTodo = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
-      return 'It resumes once the line’s search month has room.';
+      return pause.awaitsVerdicts
+        ? 'It resumes by itself once those verdicts are in.'
+        : 'It resumes once the line’s search month has room.';
     case 'ceiling':
       return 'It resumes once the replay_check ceiling is raised.';
     case 'unpriced':
