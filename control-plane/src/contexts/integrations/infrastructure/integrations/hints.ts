@@ -54,29 +54,36 @@ const mapped = (
     : { key, value };
 };
 
+// Far deeper than anybody writes a type, and shallow enough to read at once.
+const DEEPEST = 32;
+
 export const typeProblem = (
   written: string,
   known: ReadonlySet<string>,
 ): string | null => {
-  const type = written.trim();
+  let type = written.trim();
 
-  if (PRIMITIVES.has(type) || known.has(type)) {
-    return null;
+  for (let level = 0; level <= DEEPEST; level += 1) {
+    if (PRIMITIVES.has(type) || known.has(type)) {
+      return null;
+    }
+
+    const map = mapped(type);
+
+    if (map && !MAP_KEYS.has(map.key)) {
+      return `keys a map by ${map.key}. A map key must be string, int, uint or bool`;
+    }
+
+    const inner = listed(type) ?? map?.value;
+
+    if (inner === undefined) {
+      return `is not a type that a check knows. Please write string, int, double, bool, bytes, dyn, list<…>, map<string, …> or a name under types`;
+    }
+
+    type = inner;
   }
 
-  const item = listed(type);
-  if (item !== null) {
-    return typeProblem(item, known);
-  }
-
-  const map = mapped(type);
-  if (map) {
-    return MAP_KEYS.has(map.key)
-      ? typeProblem(map.value, known)
-      : `keys a map by ${map.key}. A map key must be string, int, uint or bool`;
-  }
-
-  return `is not a type that a check knows. Please write string, int, double, bool, bytes, dyn, list<…>, map<string, …> or a name under types`;
+  return `nests lists and maps more than ${DEEPEST} levels deep`;
 };
 
 const namesIn = (hint: Hint, into: Set<string>): Set<string> => {

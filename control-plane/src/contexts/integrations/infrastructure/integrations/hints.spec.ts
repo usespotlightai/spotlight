@@ -58,6 +58,18 @@ describe('a hinted type', () => {
     },
   );
 
+  it('nests lists and maps up to 32 levels deep', () => {
+    const nested = (levels: number, type: string) =>
+      `${'list<'.repeat(levels)}${type}${'>'.repeat(levels)}`;
+
+    expect(typeProblem(nested(32, 'User'), known)).toBeNull();
+    expect(typeProblem(nested(32, 'Nobody'), known)).toMatch(/not a type/);
+    expect(typeProblem(nested(33, 'User'), known)).toBe(
+      'nests lists and maps more than 32 levels deep',
+    );
+    expect(typeProblem(nested(20_000, 'User'), known)).toMatch(/32 levels/);
+  });
+
   it('is rejected where it is written, however deep', () => {
     expect(
       hintProblems(

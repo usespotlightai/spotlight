@@ -46,8 +46,8 @@ describe('OperationFilter', () => {
   });
 
   it('answers without holding everything else up, however many * a pattern has', () => {
-    const filter = OperationFilter.of({ include: [`${'*a'.repeat(7)}*c`] });
-    const name = `${'a'.repeat(63)}b`;
+    const filter = OperationFilter.of({ include: [`${'*a'.repeat(5)}*c`] });
+    const name = `${'a'.repeat(127)}b`;
 
     expect(cpuMsOf(() => filter.matches(name))).toBeLessThan(LINEAR_WITHIN_MS);
   });

@@ -1,5 +1,6 @@
 import {
   asJson,
+  piecesIn,
   requiredTextOf,
   requiredValueOf,
   type Structured,
@@ -8,6 +9,10 @@ import {
 } from '@integrations/infrastructure/integrations/templating';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { ExpressionFailedError } from '@platform/expressions/expression.errors';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const expressions = new CelExpressionEngine();
@@ -18,6 +23,35 @@ const templated = (...parts: (string | ReturnType<typeof compile>)[]) =>
   ({ parts }) satisfies Templated;
 
 const against = { ask: { body: 'The queue is stuck.' }, task: { count: 3n } };
+
+describe('the expressions written into a text', () => {
+  it.each([
+    ['plain', []],
+    [`\${{a}}`, [[0, `\${{a}}`]]],
+    [
+      `x \${{ a }}y\${{b}}`,
+      [
+        [2, `\${{ a }}`],
+        [11, `\${{b}}`],
+      ],
+    ],
+    [`\${{ {"a": {}} }}`, [[0, `\${{ {"a": {}}`]]],
+    [`\${{ a \${{ b }} }}`, [[0, `\${{ a \${{ b }}`]]],
+    [`\${{}}}`, [[0, `\${{}}`]]],
+    [`\${{}`, []],
+    [`}} \${{ a\nb }} \${{ c`, [[3, `\${{ a\nb }}`]]],
+  ])('are found in %s', (raw, pieces) => {
+    expect(piecesIn(raw).map((each) => [each.at, each.written])).toEqual(
+      pieces,
+    );
+  });
+
+  it('are looked for without holding everything else up when none is closed', () => {
+    const opened = `\${{`.repeat(300_000);
+
+    expect(cpuMsOf(() => piecesIn(opened))).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+});
 
 describe('a templated string', () => {
   it('reads plain text as it is written', () => {

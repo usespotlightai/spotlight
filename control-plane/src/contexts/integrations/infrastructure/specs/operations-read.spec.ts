@@ -34,6 +34,32 @@ describe('operationsRead', () => {
     ]);
   });
 
+  it('skips an operation whose input nests allOf too deep, says so, and keeps the others', () => {
+    let schema: unknown = { type: 'string' };
+    for (let level = 0; level < 65; level += 1) {
+      schema = { allOf: [schema] };
+    }
+
+    const read = operationsRead({
+      operations: [
+        record({
+          name: 'deep',
+          upstream: 'deepPet',
+          inputs: [
+            { name: 'filter', schema, required: false, description: null },
+          ],
+        }),
+        record(),
+      ],
+      skipped: [],
+    });
+
+    expect(read.operations.map((each) => each.upstream)).toEqual(['getPet']);
+    expect(read.skipped).toEqual([
+      'skips deepPet. It takes filter, whose schema nests allOf more than 64 levels deep',
+    ]);
+  });
+
   it('reads an operation of 100,000 inputs without holding everything else up', () => {
     const names = Array.from({ length: 100_000 }, (_, at) => `input${at}`);
     const read = () =>
