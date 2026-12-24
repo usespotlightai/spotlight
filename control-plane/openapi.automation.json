@@ -13793,6 +13793,7 @@
               "hosts-offline",
               "image-unavailable",
               "no-default-image",
+              "harness-unavailable",
               "platform-pool-not-allowed",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
@@ -13829,7 +13830,7 @@
           "harness": {
             "type": "string",
             "nullable": true,
-            "description": "The held harness; set for usage-limit and rejected-credential"
+            "description": "The held harness, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable"
           }
         },
         "required": [

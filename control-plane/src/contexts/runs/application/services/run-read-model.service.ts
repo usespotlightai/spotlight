@@ -302,6 +302,7 @@ export class RunReadModel
             state: 'queued',
             queuedAt: run.queuedAt,
             reserved: run.reserved,
+            harness: run.harness,
             provisioning: run.provisioning,
           },
           now,

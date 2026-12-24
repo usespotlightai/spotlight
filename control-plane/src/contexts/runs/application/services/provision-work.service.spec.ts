@@ -139,7 +139,7 @@ type HostImages = Pick<
 const READY: HostImages = {
   unstartable: [],
   startable: [],
-  defaultImages: [{ state: 'ready' }],
+  defaultImages: [{ state: 'ready', harnesses: [HarnessId.of('dev')] }],
 };
 
 const NONE_ONLINE: HostImages = {
@@ -176,6 +176,7 @@ const awaitingOf = (run: Run): AwaitingRun => ({
   tags: run.tags,
   placement: run.placement,
   injectsSecrets: run.injectsSecrets,
+  harness: run.harness,
   exclusive: run.policy.exclusive,
   requester: run.requester,
 });
@@ -1223,6 +1224,42 @@ describe('ProvisionWork', () => {
         noted.map((each) => [each.reason, each.image]),
       ),
     ).toEqual([['no-default-image', null]]);
+  });
+
+  it('says a run waits while no online host has its harness in the image it would run', async () => {
+    const { provisioner, provision, waits } = provisioning(
+      [
+        waiting('run_1', ['on-premises']),
+        waiting('run_2', ['on-premises'], 'ws_1', WIDGETS),
+      ],
+      [aPlatformPool(['on-premises'])],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [
+        hostsServing(['on-premises'], null, {
+          unstartable: [],
+          startable: [{ image: WIDGETS, harnesses: [HarnessId.of('dev')] }],
+          defaultImages: [
+            { state: 'ready', harnesses: [HarnessId.of('codex')] },
+          ],
+        }),
+      ],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => [each.runId.value, each.reason]),
+      ),
+    ).toEqual([
+      ['run_1', 'harness-unavailable'],
+      ['run_2', 'hosts-pull'],
+    ]);
   });
 
   const ticksUntilProvisioned = async (

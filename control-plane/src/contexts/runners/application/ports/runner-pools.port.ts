@@ -1,3 +1,4 @@
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -33,9 +34,15 @@ interface QuietHostsAtWork {
   readonly since: Date | null;
 }
 
-// The default image of one online host, which work that names no image runs: ready to start; one the host can't start; missing, when it can start other images but has no default; or unknown, when it reports no default and no image it can start.
+// An image that an online host can start, and the harnesses that such a host has in it.
+interface StartableImageAtWork {
+  readonly image: RunnerImage;
+  readonly harnesses: readonly HarnessId[];
+}
+
+// The default image of one online host, which work that names no image runs: ready to start, with the harnesses it has; one the host can't start; missing, when it can start other images but has no default; or unknown, when it reports no default and no image it can start.
 type DefaultImageAtWork =
-  | { readonly state: 'ready' }
+  | { readonly state: 'ready'; readonly harnesses: readonly HarnessId[] }
   | { readonly state: 'unstartable'; readonly image: RunnerImage }
   | { readonly state: 'missing' }
   | { readonly state: 'unknown' };
@@ -46,8 +53,8 @@ export interface HostOfferAtWork extends OfferAtWork {
   readonly quiet: QuietHostsAtWork | null;
   // The images that its online hosts report but none of them can start, so that work for such an image says why it waits (R11-P2-54).
   readonly unstartable: readonly RunnerImage[];
-  // The images that one of its online hosts can start, so that work for one of them waits its turn.
-  readonly startable: readonly RunnerImage[];
+  // The images that one of its online hosts can start, so that work for one of them waits its turn, or says that none has its harness.
+  readonly startable: readonly StartableImageAtWork[];
   // The default image of each of its online hosts.
   readonly defaultImages: readonly DefaultImageAtWork[];
 }

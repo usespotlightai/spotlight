@@ -20,6 +20,7 @@ type RunArgs = {
   readonly waiting:
     | 'none'
     | 'hosts-pull'
+    | 'harness-unavailable'
     | 'no-default-image'
     | 'no-pool-has-room'
     | 'no-pool-keeps-its-working-copies'
@@ -52,6 +53,7 @@ const meta = {
       waiting: choice('Why the working run waits', {
         none: 'It does not wait',
         'hosts-pull': 'For the hosts of a pull pool',
+        'harness-unavailable': 'For a host that has its agent',
         'no-default-image': 'For a host with a default image',
         'no-pool-has-room': 'For a full pool',
         'no-pool-keeps-its-working-copies': 'For a pool that keeps its store',
@@ -191,6 +193,13 @@ export const WaitingForTheHostsOfAPullPool: Story = {
 export const WaitingForAHostWithADefaultImage: Story = {
   args: { run: 'run_retries_3', waiting: 'no-default-image' },
   play: waitsBecause(/no online host has one ready/),
+};
+
+export const WaitingForAHostThatHasItsAgent: Story = {
+  args: { run: 'run_retries_3', waiting: 'harness-unavailable' },
+  play: waitsBecause(
+    /No online host has Codex in the image that this run uses/,
+  ),
 };
 
 export const WaitingForAPoolThatKeepsItsStore: Story = {
