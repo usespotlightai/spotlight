@@ -3781,6 +3781,22 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       fix: merged().searchFix,
       by: new Date(at(3).getTime() + CHANGE_VERDICT_WINDOW_MS),
       vouchedBy: null,
+
+      // Judged before Spotlight knew when the station took it.
+      const unknown = Pattern.rehydrate({
+        ...fieldsOf(helped),
+        searchFix: {
+          ...searchFix,
+          liveSince: null,
+          verdict: { ...INCONCLUSIVE, kind: 'helped' },
+        },
+      });
+      const taken = unknown.configChangeTaken(CONFIG_CHANGE, at(4));
+
+      expect(taken.state).toBe('fixing');
+      expect(taken.joined(member('task_4', at(6)), true).state).toBe(
+        'surfaced',
+      );
     });
     expect(
       searching()

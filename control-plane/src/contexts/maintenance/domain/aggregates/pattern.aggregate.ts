@@ -2308,8 +2308,10 @@ export class Pattern extends EventRecorder {
 
     const taken = this.with({ searchFix: { ...fix, takenAt } });
 
-    // What came since a take seen before had its verdict.
-    return this.awaitsTake && this.state === 'fixing'
+    // Any other verdict told of what came since the change already.
+    return this.awaitsTake &&
+      this.state === 'fixing' &&
+      (fix.verdict === null || fix.verdict.take === 'not-seen')
       ? taken.reopenedWhenCorrected()
       : taken;
   }
