@@ -331,6 +331,21 @@ describe('a sandbox that builds a base', () => {
     expect(late.baseAt(later(130 * MINUTE))?.state).toBe('failed');
   });
 
+  it('drains once its build timed out, or is gone when no host took it, and stays as it is before', () => {
+    const waiting = requested();
+    const building = placed();
+    const refused = waiting.endedWhenBaseTimedOut(later(15 * MINUTE));
+    const drained = building.endedWhenBaseTimedOut(later(120 * MINUTE));
+
+    expect(waiting.endedWhenBaseTimedOut(later(14 * MINUTE))).toBe(waiting);
+    expect(building.endedWhenBaseTimedOut(later(119 * MINUTE))).toBe(building);
+    expect([refused.current, refused.base?.state]).toEqual(['gone', 'failed']);
+    expect([drained.current, drained.base?.state]).toEqual([
+      'draining',
+      'failed',
+    ]);
+  });
+
   it('refuses a report that comes after the build timed out', () => {
     expect(() =>
       placed().endBase(

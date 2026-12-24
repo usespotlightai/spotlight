@@ -1091,6 +1091,14 @@ describe('Sandbox', () => {
       ).toEqual([]);
     });
 
+    it('renews no lease of a sandbox that is gone', () => {
+      const gone = idle()
+        .holdAttached(forward('fwd_1'), later(1_000))
+        .lost(later(2_000));
+
+      expect(gone.renewAttached(forward('fwd_1'), later(3_000))).toBe(gone);
+    });
+
     it('keeps a forward lease like an editor lease, but does not count it as an editor', () => {
       const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
 
@@ -1638,6 +1646,22 @@ describe('Sandbox events for waiting claims', () => {
     expect(warm.pullEvents()).toEqual([
       new SandboxRequested(SANDBOX, WORKSPACE),
     ]);
+  });
+
+  it('records nothing when an editor lets go of it while it is idle already', () => {
+    const idle = started()
+      .releaseRun(RunId.of('run_1'), later(1_000))
+      .holdAttached(editor('conn_1'), later(2_000));
+    idle.pullEvents();
+
+    const released = idle.releaseAttached(editor('conn_1'), later(3_000));
+
+    expect(released.leases).toEqual([]);
+    expect(released.pullEvents()).toEqual([]);
+  });
+
+  it('fetches no repositories for a base when it builds none', () => {
+    expect(started().fetchesForBaseAt(NOW)).toBe(false);
   });
 
   it('records that it became idle when its last run lets go of it, and nothing when a run takes it', () => {
