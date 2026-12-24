@@ -18,6 +18,9 @@ export interface TaskRepository {
 
   find(id: TaskId): Promise<Task | null>;
 
+  // Keeps the task as it is until the transaction ends. Others can read it.
+  findUnchanging(id: TaskId): Promise<Task | null>;
+
   remove(task: Task): Promise<void>;
 
   // Locks the tasks until the transaction ends.

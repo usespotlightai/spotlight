@@ -26,6 +26,7 @@ import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
@@ -613,6 +614,65 @@ describe('Task, reopened by a word', () => {
     expect(ended().keepsNoLiveWorkingCopy).toBe(true);
     expect(added().keepsNoLiveWorkingCopy).toBe(false);
     expect(reopened.keepsNoLiveWorkingCopy).toBe(false);
+  });
+
+  it('says that it is reopened once, however it goes on, and not while it stays as it was', () => {
+    const reopenings = (task: Task) =>
+      task.pullEvents().filter((each) => each.kind === 'task.reopened');
+    const told = [new TaskReopened(added().id, LINE.workspaceId)];
+    const mover = { mover: ADA };
+    const written = { ...said, line: LINE };
+    const finished = () => {
+      const task = ended();
+      expect(reopenings(task)).toEqual([]);
+      return task;
+    };
+
+    expect(
+      reopenings(finished().reopen(LINE, MENTIONED, TaskRank.of('m'), said)),
+    ).toEqual(told);
+    expect(
+      reopenings(
+        finished().reopen(REACTING, SENT_TO_SPEC, TaskRank.of('m'), said),
+      ),
+    ).toEqual(told);
+    expect(
+      reopenings(
+        finished().receiveMessage(RUN, written, HERE, senderOf(said, ACTING)),
+      ),
+    ).toEqual(told);
+    expect(
+      reopenings(
+        finished().moveTo(
+          LINE,
+          StationId.of('station_2'),
+          TaskRank.of('m'),
+          said,
+          mover,
+        ),
+      ),
+    ).toEqual(told);
+    expect(
+      reopenings(
+        finished().moveTo(
+          LINE,
+          StationId.of('completed_1'),
+          TaskRank.of('m'),
+          said,
+          mover,
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      reopenings(
+        added().react(
+          LINE,
+          StationId.of('station_2'),
+          TaskRank.of('m'),
+          newNote,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('does not take a word from the world as a reopening', () => {

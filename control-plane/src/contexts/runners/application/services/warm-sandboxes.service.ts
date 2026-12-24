@@ -1,5 +1,6 @@
 import type {
   KeptWarmSandbox,
+  LostWarmSandbox,
   WarmSandboxesPort,
   WarmSandboxOrder,
 } from '@runners/application/ports/warm-sandboxes.port';
@@ -52,15 +53,17 @@ export class WarmSandboxes implements WarmSandboxesPort {
     );
   }
 
-  async linesLostSince(cutoff: Date): Promise<readonly string[]> {
-    const lines = (await this.sandboxes.lostWarmSince(cutoff)).flatMap(
-      (sandbox) =>
-        sandbox.warm && sandbox.lostWhileWarm
-          ? [sandbox.warm.lineId.value]
-          : [],
+  async lostSince(cutoff: Date): Promise<readonly LostWarmSandbox[]> {
+    return (await this.sandboxes.lostWarmSince(cutoff)).flatMap((sandbox) =>
+      sandbox.warm && sandbox.lostWhileWarm
+        ? [
+            {
+              lineId: sandbox.warm.lineId.value,
+              fingerprint: sandbox.warm.fingerprint,
+            },
+          ]
+        : [],
     );
-
-    return [...new Set(lines)];
   }
 
   async request(order: WarmSandboxOrder, at: Date): Promise<void> {

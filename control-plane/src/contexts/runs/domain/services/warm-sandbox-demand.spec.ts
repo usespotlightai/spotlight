@@ -1,5 +1,6 @@
 import {
   type KeptWarmSandbox,
+  type LostWarmSandbox,
   WarmSandboxDemands,
 } from '@runs/domain/services/warm-sandbox-demand';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
@@ -8,7 +9,6 @@ import {
   warmLineOf,
 } from '@runs/domain/value-objects/warm-line.fake-spec';
 import type { WarmLine } from '@runs/domain/value-objects/warm-line.vo';
-import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { describe, expect, it } from 'vitest';
@@ -22,10 +22,15 @@ const keptOf = (
   placed = true,
 ): KeptWarmSandbox => ({ id, lineId: line.id, fingerprint, placed });
 
+const lostOf = (line: WarmLine): LostWarmSandbox => ({
+  lineId: line.id,
+  fingerprint: WarmFingerprint.ofSetup(line),
+});
+
 const demandOf = (
   lines: readonly WarmLine[],
   kept: readonly KeptWarmSandbox[] = [],
-  lostRecently: readonly LineId[] = [],
+  lostRecently: readonly LostWarmSandbox[] = [],
 ) => WarmSandboxDemands.of({ lines, kept, lostRecently });
 
 describe('WarmSandboxDemands', () => {
@@ -107,13 +112,31 @@ describe('WarmSandboxDemands', () => {
     ).toEqual({ requested: [], retired: ['sandbox_1', 'sandbox_2'] });
   });
 
-  it('requests none for a line that lost a warm sandbox unadopted within the back-off', () => {
+  it('requests none for a line that lost a warm sandbox of its setup unadopted within the back-off', () => {
     const line = warmLineOf({ warm: 2 });
 
-    expect(demandOf([line], [], [line.id]).requested).toEqual([]);
+    expect(demandOf([line], [], [lostOf(line)]).requested).toEqual([]);
     expect(WarmSandboxDemands.lostAfter(NOW)).toEqual(
       new Date(NOW.getTime() - 15 * 60_000),
     );
+  });
+
+  it('requests the warm sandboxes of a new setup at once after a loss of the setup before it, and waits again when the line changes back', () => {
+    const before = warmLineOf({ checkouts: [checkoutOf('widgets', 'npm ci')] });
+    const after = warmLineOf({
+      checkouts: [checkoutOf('widgets', 'pnpm install')],
+    });
+    const lost = [lostOf(before)];
+
+    expect(demandOf([after], [], lost).requested).toHaveLength(1);
+    expect(demandOf([before], [], lost).requested).toEqual([]);
+  });
+
+  it('requests the warm sandboxes of a line when another line of the same setup lost one', () => {
+    const line = warmLineOf({ id: 'line_1' });
+    const other = warmLineOf({ id: 'line_2' });
+
+    expect(demandOf([line], [], [lostOf(other)]).requested).toHaveLength(1);
   });
 
   it('keeps none for a line with no repositories', () => {

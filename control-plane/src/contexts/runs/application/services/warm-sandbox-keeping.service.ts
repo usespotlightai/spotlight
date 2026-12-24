@@ -19,7 +19,7 @@ export class WarmSandboxKeeping {
     const demand = WarmSandboxDemands.of({
       lines: await this.lines.keepingWarmSandboxes(),
       kept: await this.sandboxes.kept(),
-      lostRecently: await this.sandboxes.linesLostSince(
+      lostRecently: await this.sandboxes.lostSince(
         WarmSandboxDemands.lostAfter(now),
       ),
     });

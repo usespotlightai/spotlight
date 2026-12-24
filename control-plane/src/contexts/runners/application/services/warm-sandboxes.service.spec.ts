@@ -121,7 +121,7 @@ describe('WarmSandboxes', () => {
     expect(stored.has('sandbox_w1')).toBe(false);
   });
 
-  it('names the lines whose warm sandbox was lost before a run adopted it, and not those it drained', async () => {
+  it('names the line and the setup of each warm sandbox that was lost before a run adopted it, and not those it drained', async () => {
     const { stored, sandboxes, service, place } = keeping();
     await service.request(ORDER, NOW);
     await service.request({ ...ORDER, lineId: 'line_2' }, NOW);
@@ -137,7 +137,9 @@ describe('WarmSandboxes', () => {
       await sandboxes.save(drained.lost(later(2_000)));
     }
 
-    expect(await service.linesLostSince(NOW)).toEqual(['line_1']);
-    expect(await service.linesLostSince(later(5_000))).toEqual([]);
+    expect(await service.lostSince(NOW)).toEqual([
+      { lineId: 'line_1', fingerprint: 'fingerprint_1' },
+    ]);
+    expect(await service.lostSince(later(5_000))).toEqual([]);
   });
 });
