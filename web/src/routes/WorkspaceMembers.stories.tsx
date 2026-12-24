@@ -428,9 +428,8 @@ export const InvitingAgainStartsAfresh: Story = {
     );
     const done = await within(dialog).findByRole('button', { name: 'Done' });
     await expect(done).toHaveFocus();
-    await expect(
-      within(dialog).getByRole('heading', { name: '1 invited' }),
-    ).toBeVisible();
+    const invited = within(dialog).getByRole('heading', { name: '1 invited' });
+    await waitFor(() => expect(invited).toBeVisible());
 
     await userEvent.click(done);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
