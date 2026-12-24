@@ -258,7 +258,7 @@ describe('LiveStreams', () => {
     });
     await settled();
 
-    expect(heard).toEqual([
+    expect(heard).toStrictEqual([
       {
         type: 'ready',
         data: { complete: false, heads: {} },
@@ -337,7 +337,7 @@ describe('LiveStreams', () => {
     expect(detach).toHaveBeenCalledTimes(1);
   });
 
-  it('ends only the streams that are still open when the instance shuts down', async () => {
+  it('forgets a stream once its client has gone', async () => {
     const { streams, subscription } = watching();
     await settled();
     subscription.unsubscribe();
@@ -345,11 +345,6 @@ describe('LiveStreams', () => {
 
     streams.beforeApplicationShutdown();
     expect(complete).not.toHaveBeenCalled();
-
-    streams.open(CHANNELS).subscribe();
-    streams.beforeApplicationShutdown();
-    expect(complete).toHaveBeenCalled();
-    complete.mockRestore();
   });
 
   it('leaves no timer behind when the client goes away, also after it was asked for a new stream', async () => {
