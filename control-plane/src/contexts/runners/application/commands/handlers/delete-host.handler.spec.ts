@@ -211,6 +211,17 @@ describe('DeleteHostHandler', () => {
     expect(stored.size).toBe(0);
   });
 
+  it('says so when the outage cannot be ended for another reason', async () => {
+    const devHost = aNamedHost('dev-host');
+    const { forget, remove } = forgetting(undefined, {
+      known: [devHost],
+      outage: anOutage(),
+    });
+    remove.mockRejectedValueOnce(new Error('down'));
+
+    await expect(forget(devHost.id.value)).rejects.toThrow('down');
+  });
+
   it('deletes a host that moves meanwhile from the pool or trust it moved to, and ends the outage there', async () => {
     const devHost = aNamedHost('dev-host');
     const moved = aNamedHost('dev-host', { through: aTrust() });
