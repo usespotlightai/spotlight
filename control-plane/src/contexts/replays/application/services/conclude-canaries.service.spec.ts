@@ -115,9 +115,13 @@ const pullRequestOpened = (): ConfigPullRequest =>
   );
 
 const concluding = async (
-  how: { onPass: CanaryPass; confidence: 'high' | 'medium' },
+  how: {
+    onPass: CanaryPass;
+    confidence: 'high' | 'medium';
+    stops?: 'live-changed' | 'stopped-by-person';
+  },
   over: {
-    live?: () => Promise<Live | null>;
+    live?: (pullRequests: InMemoryConfigPullRequests) => Promise<Live | null>;
     known?: boolean;
     host?: 'open' | 'closed' | 'merged';
     stored?: (opened: ConfigPullRequest) => ConfigPullRequest;
@@ -136,7 +140,12 @@ const concluding = async (
 
   await pullRequests.add(over.stored?.(opened) ?? opened);
   await canaries.save(
-    readAs(canaries.at('one'), { kind: 'pass', confidence: how.confidence }),
+    how.stops
+      ? canaries.at('one').stop(how.stops, NOW)
+      : readAs(canaries.at('one'), {
+          kind: 'pass',
+          confidence: how.confidence,
+        }),
   );
 
   const event = canaries.events.find(
@@ -176,7 +185,7 @@ const concluding = async (
       pullRequests,
       partial<StationConfigs>({
         live: async () => {
-          const live = await (over.live?.() ?? LIVES.unchanged);
+          const live = await (over.live?.(pullRequests) ?? LIVES.unchanged);
 
           return live && partial<LiveConfig>(live);
         },
@@ -363,10 +372,11 @@ describe('ConcludeCanaries on a pass', () => {
         'The canary passed and Spotlight merged the config pull request',
       merges: [],
     });
-    // GitHub has it closed before Spotlight heard of it.
-    expect(
-      (await said(MERGE, { live, host: 'closed' })).headline,
-    ).not.toContain('live config');
+    // GitHub has it closed before Spotlight heard of it, so nothing is left to merge.
+    expect(await said(MERGE, { live, host: 'closed' })).toMatchObject({
+      headline: 'The canary passed',
+      merges: [],
+    });
     expect(
       await said(MERGE, {
         live,
@@ -392,6 +402,124 @@ describe('ConcludeCanaries on a pass', () => {
     },
   );
 
+  it.each(WAYS)(
+    'on $name: says why Spotlight closed a pull request before the canary was concluded',
+    async ({ how, own }) => {
+      expect(
+        await said(how, {
+          live: async () => LIVES['the prompt changed'],
+          stored: (opened) => opened.closeIfStale(null, NOW).closed(NOW, NOW),
+        }),
+      ).toEqual({
+        headline:
+          "The canary passed, but the station's live config changed since, so Spotlight closed the config pull request",
+        points: own,
+        merges: [],
+        pullRequest: 'closed',
+      });
+    },
+  );
+
+  it.each([
+    {
+      live: 'another field changed',
+      headline: NOT_MERGED,
+      points: [PENDING],
+      pullRequest: 'opened',
+    },
+    {
+      live: 'the prompt changed',
+      headline: CLOSES,
+      points: [],
+      pullRequest: 'closing',
+    },
+    {
+      live: 'the new prompt is live',
+      headline: RUNS_IT,
+      points: [],
+      pullRequest: 'opened',
+    },
+  ] as const)(
+    'advises no merge by hand and no new canary when GitHub cannot be reached and the live config changed: $live',
+    async ({ live, ...expected }) => {
+      expect(
+        await said(MERGE, {
+          live: async () => LIVES[live],
+          statusOf: async () => {
+            throw new Error('GitHub is down');
+          },
+        }),
+      ).toEqual({ ...expected, merges: [] });
+    },
+  );
+
+  // The first look sees a changed prompt, so the pull request looks stale; this happens before Spotlight closes it.
+  const thenLive = (
+    next: () => Live | null,
+    happens: (
+      pullRequests: InMemoryConfigPullRequests,
+    ) => Promise<void> = async () => undefined,
+  ) => {
+    let looks = 0;
+
+    return async (pullRequests: InMemoryConfigPullRequests) => {
+      looks += 1;
+      if (looks === 1) {
+        await happens(pullRequests);
+        return LIVES['the prompt changed'];
+      }
+      return next();
+    };
+  };
+
+  it('merges after all when the live config changed back before Spotlight closed the pull request', async () => {
+    expect(
+      await said(MERGE, { live: thenLive(() => LIVES.unchanged) }),
+    ).toEqual({
+      headline:
+        'The canary passed and Spotlight merged the config pull request',
+      points: [],
+      merges: ['commit_1'],
+      pullRequest: 'opened',
+    });
+  });
+
+  it('does not say that Spotlight closes a pull request that a person closed first', async () => {
+    const live = thenLive(
+      () => LIVES['the prompt changed'],
+      async (pullRequests) => {
+        for (const open of pullRequests.stored.values()) {
+          await pullRequests.save(
+            open.recordHostClose({ merged: false, at: NOW }),
+          );
+        }
+      },
+    );
+
+    expect(await said(MERGE, { live })).toEqual({
+      headline: 'The canary passed',
+      points: [],
+      merges: [],
+      pullRequest: 'closed',
+    });
+  });
+
+  it('fails, so the event is delivered again, when the live config changes at every look', async () => {
+    let looks = 0;
+    const { concluded, notices, merges } = await concluding(MERGE, {
+      live: async () => {
+        looks += 1;
+        return looks % 2 === 1
+          ? LIVES['the prompt changed']
+          : LIVES['another field changed'];
+      },
+    });
+
+    await expect(concluded).rejects.toThrow('changes too fast');
+    expect(notices).toEqual([]);
+    expect(merges).toEqual([]);
+  });
+
   it.each([
     {
       name: 'tell where it is',
@@ -415,4 +543,96 @@ describe('ConcludeCanaries on a pass', () => {
       expect((await said(MERGE, over)).headline).toBe(REFUSED);
     },
   );
+});
+
+describe('ConcludeCanaries on a stop', () => {
+  const STOPPED = { ...MERGE, stops: 'live-changed' } as const;
+  const BECAUSE =
+    "The canary stopped because the station's live config changed";
+
+  it.each([
+    {
+      live: 'another field changed',
+      headline: `${BECAUSE}: merge or close the pull request`,
+      pullRequest: 'opened',
+    },
+    {
+      live: 'the prompt changed',
+      headline: `${BECAUSE}, so Spotlight closes the pull request`,
+      pullRequest: 'closing',
+    },
+    {
+      live: 'the station is gone',
+      headline: `${BECAUSE}, so Spotlight closes the pull request`,
+      pullRequest: 'closing',
+    },
+    {
+      live: 'the new prompt is live',
+      headline:
+        'The canary stopped because the station already runs this change: close the pull request',
+      pullRequest: 'opened',
+    },
+    {
+      live: 'the new config is live',
+      headline:
+        'The canary stopped because the station already runs this change: close the pull request',
+      pullRequest: 'opened',
+    },
+    {
+      live: 'unchanged',
+      headline: `${BECAUSE}, and it has changed back since: the pull request is yours to merge or close`,
+      pullRequest: 'opened',
+    },
+  ] as const)(
+    'says what is left to do: $live',
+    async ({ live, headline, pullRequest }) => {
+      const { concluded, notices, merges, pullRequests } = await concluding(
+        STOPPED,
+        { live: async () => LIVES[live] },
+      );
+
+      await concluded;
+      expect(notices.map((each) => each.headline)).toEqual([headline]);
+      expect(merges).toEqual([]);
+      expect([...pullRequests.stored.values()][0]?.current).toBe(pullRequest);
+    },
+  );
+
+  it.each([
+    {
+      name: 'says so when Spotlight closes the pull request already',
+      stored: (opened: ConfigPullRequest) => opened.closeIfStale(null, NOW),
+      headlines: [`${BECAUSE}, so Spotlight closes the pull request`],
+    },
+    {
+      name: 'says so when Spotlight closed the pull request already',
+      stored: (opened: ConfigPullRequest) =>
+        opened.closeIfStale(null, NOW).closed(NOW, NOW),
+      headlines: [`${BECAUSE}, so Spotlight closed the pull request`],
+    },
+    {
+      name: 'says nothing once a person closed the pull request',
+      stored: (opened: ConfigPullRequest) =>
+        opened.recordHostClose({ merged: false, at: NOW }),
+      headlines: [],
+    },
+  ])('$name', async ({ stored, headlines }) => {
+    const { concluded, notices } = await concluding(STOPPED, {
+      live: async () => LIVES['the prompt changed'],
+      stored,
+    });
+
+    await concluded;
+    expect(notices.map((each) => each.headline)).toEqual(headlines);
+  });
+
+  it('says nothing when a person stopped it', async () => {
+    const { concluded, notices } = await concluding(
+      { ...MERGE, stops: 'stopped-by-person' },
+      { live: async () => LIVES['the prompt changed'] },
+    );
+
+    await concluded;
+    expect(notices).toEqual([]);
+  });
 });

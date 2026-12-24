@@ -146,6 +146,9 @@ export type ClosedAs =
     };
 
 // The station's live config now, compared with the change a pull request proposes.
+// Where the live config is, seen from a config pull request: still where merging it makes its change, already at what it writes, or moved on, so that merging would undo what is live.
+export type LiveStanding = 'pending' | 'live' | 'stale';
+
 export interface LiveComparison {
   readonly fingerprint: StationFingerprint;
   // Null when Spotlight cannot tell which fields the change writes.
@@ -755,8 +758,8 @@ export class ConfigPullRequest extends EventRecorder {
     return next;
   }
 
-  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale.
-  isStale(live: LiveComparison | null): boolean {
+  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale. Null once it is not open.
+  standingAgainst(live: LiveComparison | null): LiveStanding | null {
     const { stage } = this.state;
 
     if (
@@ -765,19 +768,25 @@ export class ConfigPullRequest extends EventRecorder {
         CONFIG_PULL_REQUEST_LIFECYCLE.transitions.closeAsStale.from,
       )
     ) {
-      return false;
+      return null;
     }
     if (!live) {
-      return true;
+      return 'stale';
     }
-    if (
-      live.fingerprint.equals(stage.basedOn) ||
-      live.fingerprint.equals(stage.proposing)
-    ) {
-      return false;
+    if (live.fingerprint.equals(stage.basedOn)) {
+      return 'pending';
+    }
+    if (live.fingerprint.equals(stage.proposing)) {
+      return 'live';
     }
 
-    return live.status === null || live.status.kind === 'drift';
+    return live.status === null || live.status.kind === 'drift'
+      ? 'stale'
+      : live.status.kind;
+  }
+
+  isStale(live: LiveComparison | null): boolean {
+    return this.standingAgainst(live) === 'stale';
   }
 
   closeIfStale(live: LiveComparison | null, at: Date): ConfigPullRequest {

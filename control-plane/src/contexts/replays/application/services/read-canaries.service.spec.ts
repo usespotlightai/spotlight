@@ -75,7 +75,7 @@ const readPatternsOf = async (): Promise<CanaryPatternRequest | undefined> => {
     id: CanaryId.of('canary_1'),
     searchId: SearchId.of('search_1'),
     pullRequestId: ConfigPullRequestId.of('pr_1'),
-    basedOn: fingerprint,
+    comparesWith: () => true,
     station: {
       lineId: LineId.of('line_1'),
       stationId: StationId.of('station_1'),
@@ -159,7 +159,7 @@ describe('ReadCanaries on a line change', () => {
     const canary: Canary = partial<Canary>({
       id: CanaryId.of(id),
       pullRequestId: ConfigPullRequestId.of(`pr_${id}`),
-      basedOn: BASED_ON,
+      comparesWith: (live) => live?.equals(BASED_ON) ?? false,
       isRunning: true,
       station: {
         lineId: LineId.of(lineId),
@@ -371,7 +371,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
     expect(warned).toEqual([]);
   });
 
-  it('stops the other canaries of the line when one cannot be saved, and logs why', async () => {
+  it('stops the other canaries of the line when one cannot be saved, logs why, and fails so that the event is delivered again', async () => {
     const store = new InMemoryCanaries(
       canaryOf('one'),
       canaryOf('two'),
@@ -390,7 +390,7 @@ describe('ReadCanaries when a canary changes between its load and its save', () 
       },
     });
 
-    await reader.lineChanged(LINE);
+    await expect(reader.lineChanged(LINE)).rejects.toBe(down);
 
     expect(store.endings()).toEqual({
       one: 'running',

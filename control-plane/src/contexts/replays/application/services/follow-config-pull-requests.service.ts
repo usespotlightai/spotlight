@@ -178,12 +178,13 @@ export class FollowConfigPullRequests {
     );
   }
 
-  check(id: ConfigPullRequestId): Promise<void> {
+  // True when Spotlight closes it as stale now or already did.
+  check(id: ConfigPullRequestId): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
 
       if (pullRequest?.current !== 'opened') {
-        return;
+        return pullRequest?.closedBecause === 'stale';
       }
 
       const checked = pullRequest.closeIfStale(
@@ -194,6 +195,8 @@ export class FollowConfigPullRequests {
       if (checked !== pullRequest) {
         await this.pullRequests.save(checked);
       }
+
+      return checked.closedBecause === 'stale';
     });
   }
 

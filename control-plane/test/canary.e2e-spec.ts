@@ -652,7 +652,7 @@ describe('a canary', () => {
     await canaryOn({ share: 0.3 });
   });
 
-  it('stops at once when the station’s live config changes while its pull request stays open, says so, and refuses to start on the new live config (R11-P2-95)', async () => {
+  it('stops at once when the station’s live config changes in what its pull request writes, says that Spotlight closes it, and refuses to start on the new live config (R11-P2-95)', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, then rest.');
     const canary = await started(pullRequest.id);
@@ -667,17 +667,18 @@ describe('a canary', () => {
       state: 'stopped',
       ending: 'live-changed',
     });
-    expect((await pullRequestRow(pullRequest.id))?.state).toBe('opened');
     await eventually(async () => (await variantAtBuild()) === null, WITHIN);
     await eventually(
       async () =>
-        (await teamNotices()).some(
-          (each) =>
-            each.headline ===
-            "The canary stopped because the station's live config changed: merge or close the pull request",
+        (await teamNotices()).some((each) =>
+          // Spotlight closes it now, or closed it just before.
+          each.headline.startsWith(
+            "The canary stopped because the station's live config changed, so Spotlight close",
+          ),
         ),
       WITHIN,
     );
+    expect((await pullRequestRow(pullRequest.id))?.closedBecause).toBe('stale');
     await owner()
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);

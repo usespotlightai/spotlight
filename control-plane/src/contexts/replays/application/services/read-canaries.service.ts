@@ -65,12 +65,20 @@ export class ReadCanaries implements PendingJobsPort {
 
   // A canary's variant runs the whole block its pull request proposes, so a live change it was not proved on stops it at once, not at its next read: else its tasks would undo the team's newer live values (R11-P2-95).
   async lineChanged(lineId: LineId): Promise<void> {
+    const failures: unknown[] = [];
+
     for (const canary of await this.canaries.running()) {
       if (canary.station.lineId.equals(lineId)) {
-        await this.cutShort(canary).catch((error: unknown) =>
-          this.warned(error, canary),
-        );
+        await this.cutShort(canary).catch((error: unknown) => {
+          this.warned(error, canary);
+          failures.push(error);
+        });
       }
+    }
+
+    // The others are stopped. The event is delivered again for those that could not be.
+    if (failures.length > 0) {
+      throw failures[0];
     }
   }
 
@@ -139,7 +147,7 @@ export class ReadCanaries implements PendingJobsPort {
     return canaryCutShortBy({
       pullRequest: pullRequest?.current ?? null,
       canaryOn: settings?.enabled === true,
-      liveUnchanged: live?.fingerprint.equals(canary.basedOn) === true,
+      liveUnchanged: canary.comparesWith(live?.fingerprint ?? null),
     });
   }
 

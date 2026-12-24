@@ -57,8 +57,8 @@ type Starting = ConstructorParameters<typeof StartCanary>;
 type Reading = ConstructorParameters<typeof ReadCanaries>;
 type Concluding = ConstructorParameters<typeof ConcludeCanaries>;
 
-// Spotlight starts a canary, hears of the start, reads it to a pass, hears of its end and merges. Each step is one call of a port, and something else can happen before each.
-const STEPS = 17;
+// Spotlight starts a canary, hears of the start, reads it to a pass, hears of its end and merges. Each step is one call of a port, and something else can happen before each. The canary also just runs for a while, as one more step, before its timed read.
+const STEPS = 18;
 
 interface History {
   // The step before which the live config changes.
@@ -404,7 +404,7 @@ const run = async (
         await before(),
         { fingerprint: live, status: { kind: 'pending' } }
       ),
-      check: async () => undefined,
+      check: async () => false,
     },
     TRANSACTION,
     CLOCK,
@@ -428,6 +428,9 @@ const run = async (
   };
 
   await starting.start(PULL_REQUEST, { by: 'review', login: 'octocat' });
+  await deliver();
+
+  await before();
   await deliver();
 
   // Once Spotlight has taken up the start and the line's event, nothing is left for the next timed read to stop.
@@ -462,9 +465,9 @@ oracleProperty({
     statement:
       'A canary compares a config with the live config as it is now. Whenever the live config changes, and whenever Spotlight hears of it, no canary goes on running on the one before until its next timed read, none passes on runs read after the change, and Spotlight merges nothing by itself on a pass whose live config is no longer live. A canary ends at most once, and a person who stops it is told what became of it.',
     authority:
-      "read-canaries.service.ts, at lineChanged: 'a live change it was not proved on stops it at once, not at its next read' (R11-P2-95). conclude-canaries.service.ts: 'A canary only runs on the live config it was proved on'. stop-canary.handler.ts: 'One that ended meanwhile is refused, as one that had ended before'.",
+      "read-canaries.service.ts, at lineChanged: 'a live change it was not proved on stops it at once, not at its next read' (R11-P2-95). conclude-canaries.service.ts: 'A canary only runs on the live config it was proved on'. canaries.controller.ts, on a stop refused with 409: 'The canary has already ended'.",
     limits:
-      'One canary, one timed read that passes, one live change to a field the pull request leaves alone, and one hearing of its event. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. What the notices say is in conclude-canaries.service.spec.ts.',
+      'One canary, one timed read that passes, one live change to a field the pull request leaves alone, and one hearing of its event, on one server. Not here: a live config that changes again or changes back, a line that is deleted or turned off, a pull request that the change makes stale or that is live already, and a canary that fails. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. What the notices say is in conclude-canaries.service.spec.ts.',
   },
   owns: [
     'src/contexts/replays/application/services/read-canaries.service.ts#ReadCanaries.lineChanged',
