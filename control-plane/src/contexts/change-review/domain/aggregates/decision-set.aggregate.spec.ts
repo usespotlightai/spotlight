@@ -870,7 +870,18 @@ describe('a decision set that follows pull requests before a run records anythin
 
     expect(set.merge(pullOf(API), MERGE)).toBe(set);
     expect(nextCloses(set).decisions).toEqual([]);
-    expect(set.merge(pullOf(API, 8), MERGE).mergedIn(API)).toHaveLength(1);
+    expect(
+      set
+        .merge(
+          pullOf(API, 8),
+          DecisionMerge.of({
+            repository: API,
+            commit: 'b'.repeat(40),
+            at: LAST,
+          }),
+        )
+        .mergedIn(API),
+    ).toHaveLength(1);
   });
 
   it('merges nothing that was recorded after the merge, however late the merge is heard', () => {
