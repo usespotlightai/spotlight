@@ -15,9 +15,13 @@ import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
+import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -25,11 +29,27 @@ import { noting, saying, seen, sequences } from './histories';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const BY = ChangeActor.spotlight(WORKSPACE);
+// Another one than who applies.
+const DELETED_BY = ChangeActor.of(
+  Actor.of(PersonPrincipal.of(UserId.of('user_1')), Client.named('web')),
+  WORKSPACE,
+);
 const KEYS = { line: 'delivery', station: null };
 
 type Text = 'one' | 'two';
 type Name = 'queues' | 'retries';
-type Folder = 'memory/delivery' | 'memory/moved';
+type Folder = 'acme/api: memory/delivery' | 'acme/handbook: memory/moved';
+
+const SOURCES = {
+  'acme/api: memory/delivery': {
+    repository: 'acme/api',
+    path: 'memory/delivery',
+  },
+  'acme/handbook: memory/moved': {
+    repository: 'acme/handbook',
+    path: 'memory/moved',
+  },
+} as const satisfies Record<Folder, unknown>;
 
 interface Apply {
   readonly files: Readonly<Partial<Record<Name, Text>>>;
@@ -47,17 +67,17 @@ const APPLIES = {
   'no file': { files: {}, sends: null, asks: true },
   'queues one': {
     files: { queues: 'one' },
-    sends: 'memory/delivery',
+    sends: 'acme/api: memory/delivery',
     asks: true,
   },
   'queues two': {
     files: { queues: 'two' },
-    sends: 'memory/delivery',
+    sends: 'acme/api: memory/delivery',
     asks: false,
   },
   'retries one': {
     files: { retries: 'one' },
-    sends: 'memory/moved',
+    sends: 'acme/handbook: memory/moved',
     asks: true,
   },
   'both one': {
@@ -67,12 +87,12 @@ const APPLIES = {
   },
   'queues two, retries one': {
     files: { queues: 'two', retries: 'one' },
-    sends: 'memory/moved',
+    sends: 'acme/handbook: memory/moved',
     asks: false,
   },
   'queues one, early': {
     files: { queues: 'one' },
-    sends: 'memory/delivery',
+    sends: 'acme/api: memory/delivery',
     asks: true,
     early: true,
   },
@@ -84,7 +104,7 @@ const APPLIES = {
   },
   'queues one, on a new line': {
     files: { queues: 'one' },
-    sends: 'memory/moved',
+    sends: 'acme/handbook: memory/moved',
     asks: true,
     replaced: true,
   },
@@ -151,8 +171,9 @@ type Said =
       readonly appliedAt: number;
       readonly stood: readonly string[];
       readonly gone: readonly string[];
-      readonly sends: Folder | null;
-      readonly writable: boolean;
+      // Not told of a deleted set.
+      readonly sends?: Folder | null;
+      readonly writable?: boolean;
       // The version it was read at, 0 for a new one, which its save compares.
       readonly version: number;
       readonly deleted: boolean;
@@ -180,11 +201,11 @@ oracleProperty({
   id: 'memory-set-applies',
   law: {
     statement:
-      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. No two memories it holds share a revision. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply. The set sends the folder of its last apply, and Spotlight may write there only when that apply names a folder and asks for it. It stays the set of its workspace and team, at the version it was read at. Each apply and the deletion are told as a change of this set, by whoever made it.',
+      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. No two memories it holds share a revision. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply. Until then the set sends the folder of its last apply, and Spotlight may write there only when that apply names a folder and asks for it. It stays the set of its workspace and team, at the version it was read at. Each apply and the deletion are told as a change of this set, by whoever made it.',
     authority:
       "MemorySet in memory-set.aggregate.ts: 'Every apply keeps a memory whose file is unchanged and brings in a new revision of one whose file changed, so at most one revision of a name stands at once and earlier ones stay readable as of their time.' memory-set.aggregate.spec.ts: 'never lets an apply stand earlier than the one before it', 'brings in a new revision of every memory once its line is replaced under the same key', 'is writable only with a folder to write to', and 'stands nothing once deleted, and takes no apply after'. This oracle replaced the property 'stands one memory per file after every apply, and keeps the revision of each file left unchanged' of that spec.",
     limits:
-      'A set of one line with up to two memories. Which places a set may have, that its place never changes, that no two files have one name, and what a file may say, are in plain tests.',
+      'A set of one line with up to two memories. Which places a set may have, that its place never changes, that no two files have one name, and what a file may say, are in plain tests. What folder a deleted set names is not covered: nothing may be written there.',
   },
   owns: [
     'src/contexts/memory/domain/aggregates/memory-set.aggregate.ts#MemorySet.create',
@@ -211,9 +232,6 @@ oracleProperty({
     let appliedAt = 0;
     let onNewLine = false;
     let deleted = false;
-    // What the last apply sent.
-    let sends: Folder | null = null;
-    let writable = false;
 
     for (const [place, step] of stepsOf(history).entries()) {
       if (deleted) {
@@ -227,8 +245,6 @@ oracleProperty({
           appliedAt: Math.max(appliedAt, 10 + place),
           stood: [],
           gone: NAMES.filter((name) => holds[name]),
-          sends,
-          writable,
           version: place,
           deleted: true,
           change: 'deleted',
@@ -242,8 +258,6 @@ oracleProperty({
 
       appliedAt = Math.max(appliedAt, hourOf(place, apply));
       onNewLine = apply.replaced ?? false;
-      ({ sends } = apply);
-      writable = sends !== null && apply.asks;
 
       for (const name of NAMES) {
         const text = apply.files[name];
@@ -261,8 +275,8 @@ oracleProperty({
         appliedAt,
         stood: NAMES.filter((name) => next[name]?.by === place),
         gone: NAMES.filter((name) => holds[name] && !next[name]),
-        sends,
-        writable,
+        sends: apply.sends,
+        writable: apply.sends !== null && apply.asks,
         version: place,
         deleted: false,
         change: place === 0 ? 'created' : 'updated',
@@ -287,7 +301,7 @@ oracleProperty({
             throw new Error('nothing to delete');
           }
 
-          return set.delete(at(10 + place), BY);
+          return set.delete(at(10 + place), DELETED_BY);
         }
 
         const apply: Apply = APPLIES[step];
@@ -296,10 +310,7 @@ oracleProperty({
           source:
             apply.sends === null
               ? null
-              : MemorySetSource.of({
-                  repository: 'acme/api',
-                  path: apply.sends,
-                }),
+              : MemorySetSource.of(SOURCES[apply.sends]),
           files: filesOf(apply),
           writable: apply.asks,
           lines: [
@@ -358,8 +369,14 @@ oracleProperty({
           appliedAt: next.appliedAt.getUTCHours(),
           stood: told && [...told.stood].sort(),
           gone: told && [...told.gone].sort(),
-          sends: next.source && next.source.path,
-          writable: next.writable,
+          ...(next.isDeleted
+            ? {}
+            : {
+                sends:
+                  next.source &&
+                  `${next.source.repository.value}: ${next.source.path}`,
+                writable: next.writable,
+              }),
           version: next.version,
           deleted: next.isDeleted,
           change: told && told.change.action,
@@ -373,7 +390,8 @@ oracleProperty({
             told.change.resourceId,
             told.change.key,
           ],
-          byWhoMadeIt: told && told.change.by === BY,
+          byWhoMadeIt:
+            told && told.change.by === (step === 'deleted' ? DELETED_BY : BY),
         });
         set = next.isDeleted ? next : stored(next, place + 1);
       } catch (error) {

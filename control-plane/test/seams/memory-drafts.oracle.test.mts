@@ -88,7 +88,7 @@ const WANTED = [
   'drafted before in the line, which sent another folder',
   'drafted before in the line, its folder not noted',
   'to forget queues of the line',
-  'to forget drains of the line, gone since',
+  'to forget uploads-retry of the line, which only the team has',
 ] as const;
 
 type Wanted = (typeof WANTED)[number];
@@ -101,7 +101,7 @@ const COULD_TAKE: Readonly<Partial<Record<Wanted, readonly Level[]>>> = {
   'for the station': ['station', 'line', 'team'],
   'for another line': ['team'],
   'for another station of the line': ['line', 'team'],
-  'to forget drains of the line, gone since': [],
+  'to forget uploads-retry of the line, which only the team has': [],
 };
 
 // What else is in the folder of the line, or on its way there, besides what this task drafts.
@@ -158,10 +158,11 @@ const NAMED_BEFORE: readonly Wanted[] = [
   'drafted before in the line, its folder not noted',
 ];
 
-// These meet one other memory, with nothing else in the folder or on its way.
+// These meet at most one other memory, with nothing else in the folder or on its way, and only where the folder is
+// not shared.
 const PLAIN_ONLY: readonly Wanted[] = [
   'for another station of the line',
-  'to forget drains of the line, gone since',
+  'to forget uploads-retry of the line, which only the team has',
 ];
 
 // One of them could not have got that name while something else had it, the other one included.
@@ -239,13 +240,16 @@ const SCOPES: Readonly<
   'drafted before in the line, which sent another folder': { lineId: LINE },
   'drafted before in the line, its folder not noted': { lineId: LINE },
   'to forget queues of the line': { lineId: LINE },
-  'to forget drains of the line, gone since': { lineId: LINE },
+  'to forget uploads-retry of the line, which only the team has': {
+    lineId: LINE,
+  },
 };
 
 // The key of each that is to be forgotten.
 const FORGETS: Readonly<Partial<Record<Wanted, string>>> = {
   'to forget queues of the line': 'delivery/queues',
-  'to forget drains of the line, gone since': 'delivery/drains',
+  'to forget uploads-retry of the line, which only the team has':
+    'delivery/uploads-retry',
 };
 
 // The folder of each that was drafted before, or null where it was not noted.
@@ -406,11 +410,11 @@ oracleProperty({
   id: 'memory-drafts',
   law: {
     statement:
-      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file while its set sends that folder. Once the set moved to another folder, it is named there as a new one is. One whose folder was not noted keeps its name in the folder its set sends now. One to forget has its file deleted, in the set of its own team and place that holds it. When none holds it any more there is nothing to delete. Each file is noted with its set, its name and its folder. A folder has one file for each name, whichever sets send it. So a new memory gets no name that a set of that folder holds, nor one that a pull request of any task adds there: while it is open, and once it merged until an apply brought it in. It takes the next free number. A name that was applied and then removed is free again, and one of the folder a set sent before takes nothing in the folder it sends now. One whose folder was not noted counts for its own set, in its own repository. One pull request for each repository holds the files. A memory that no such set takes is written nowhere.",
+      "An accepted memory is written into the closest set that applies to it and that Spotlight may write: its station's, else its line's, else its team's. One written before keeps its file while its set sends that folder. Once the set moved to another folder, it is named there as a new one is. One whose folder was not noted keeps its name in the folder its set sends now. One to forget has its file deleted, in the set of its own team and place that holds it. When none holds it any more there is nothing to delete. Each file of a draft says its set, its name and its folder. A folder has one file for each name, whichever sets send it. So a new memory gets no name that a set of that folder holds, nor one that a pull request of any task adds there: while it is open, and once it merged until an apply brought it in. It takes the next free number. A name that was applied and then removed is free again, and one of the folder a set sent before takes nothing in the folder it sends now. One whose folder was not noted counts for its own set, in its own repository. One pull request for each repository holds the files. A memory that no such set takes is written nowhere.",
     authority:
       "memory-drafting.ts, at placementsOf: 'A proposal written before keeps its name while its memory set sends the folder it was written into. A new one, or one whose set moved to another folder, is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal with no writable set is unwritable: it waits to be copied by hand.' At targetOf: 'The memory set a new memory is written to: the most specific writable one where its scope applies.' At draftsOf: 'Groups the writable placements into one pull request per repository.' At holderOf: 'The memory set that holds the memory a proposal forgets, and its name there.' WrittenMemory in memory-proposal.entity.ts: 'Where a proposal was written: a file of the folder a memory set sent, in the pull request of its repository.' Two memories in one file would lose one of them.",
     limits:
-      'Up to two memories of one task meet every case. Three meet those with nothing else in the folder or on its way, shared or not, and those where another open pull request adds uploads-retry-2 and the folder is not shared. One for another station, and one to forget that is gone, meet one other memory and only that plain case. Only the set of the line moves, and once. An open pull request is not redrafted by the move itself, only at the next drafting of its task, so it can still merge into a folder that no set sends. One this task drafted before with its folder not noted is always in the repository its set sends. What a deleted task had merged is not covered: today its names are free at once, before the apply. Which apply lets go of a name is in the next law, and names are in the last.',
+      'Up to two memories of one task meet every case. Three meet those with nothing else in the folder or on its way, shared or not, and those where another open pull request adds uploads-retry-2 and the folder is not shared. One for another station, and one to forget that is gone, meet at most one other memory, with nothing else in the folder or on its way, and only where the folder is not shared. Only the set of the line moves, and once. An open pull request is not redrafted by the move itself, only at the next drafting of its task, so it can still merge into a folder that no set sends. One this task drafted before with its folder not noted is always in the repository its set sends. What a deleted task had merged is not covered: today its names are free at once, before the apply. Which apply lets go of a name is in the next law, and names are in the last.',
   },
   owns: [
     'src/contexts/memory/domain/services/memory-drafting.ts#placementsOf',
