@@ -1,6 +1,7 @@
 import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
@@ -37,8 +38,15 @@ export class StartSearchReplays {
 
   // A replay held for want of a judge starts once the team's judge is set.
   async judgeChanged(teamId: TeamId): Promise<void> {
-    for (const search of await this.searches.activeOfTeam(teamId)) {
-      for (const replayId of search.unendedReplays) {
+    for (const search of await this.searches.awaitingReplaysOfTeam(teamId)) {
+      await this.held(search);
+    }
+  }
+
+  // Those of a search that wait to start, whatever kept them: no judge, or an event that was missed.
+  async held(search: Search): Promise<void> {
+    if (search.runsReplays) {
+      for (const replayId of search.startableReplays) {
         await this.start(search.id, replayId);
       }
     }
@@ -46,11 +54,13 @@ export class StartSearchReplays {
 
   private start(searchId: SearchId, replayId: ReplayId): Promise<void> {
     return this.transaction.inTransaction(async () => {
+      // Locked first, so an event and a look at the search at once start it once.
+      const search = await this.searches.locked(searchId);
+
       if (await this.replays.find(replayId)) {
         return;
       }
 
-      const search = await this.searches.locked(searchId);
       const seed =
         search && !search.seed.replay.is(replayId)
           ? await this.replays.find(search.seed.replay.replayId)
@@ -70,8 +80,15 @@ export class StartSearchReplays {
       if (
         !search ||
         !terms ||
-        !search.unendedReplays.some((each) => each.equals(replayId))
+        !search.startableReplays.some((each) => each.equals(replayId))
       ) {
+        return;
+      }
+
+      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(search.teamId));
+
+      if (!judge) {
         return;
       }
 
@@ -95,13 +112,6 @@ export class StartSearchReplays {
             await this.uncorrected.among(set.runs),
           )
         : [];
-
-      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
-      const judge = judgeIfSet(await this.judges.of(set.station.teamId));
-
-      if (!judge) {
-        return;
-      }
 
       await this.replays.add(
         Replay.start({

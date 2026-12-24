@@ -681,8 +681,12 @@ beforeAll(async () => {
     new LiveNotices(
       new InMemoryLiveFeed(),
       {
-        append: async (notices) =>
-          notices.map((notice) => ({ ...notice, sequence: null })),
+        hold: async (notices) =>
+          notices.map((notice, id) => ({ ...notice, id })),
+        append: async (held) =>
+          held.map((notice) => ({ ...notice, sequence: null })),
+        appendLeft: async () => [],
+        changes: async () => ({ head: 0, complete: false, notices: [] }),
         logs: async () => new Map(),
         prune: async () => 0,
       },

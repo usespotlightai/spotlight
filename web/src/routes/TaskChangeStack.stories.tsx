@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -29,6 +30,50 @@ const meta = {
 
 export default meta;
 
-export const TaskChangeStack: StoryObj<typeof meta> = {
+type Story = StoryObj<typeof meta>;
+
+export const TaskChangeStack: Story = {
   name: 'Task change stack',
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Bump pg to 8.13.1' }),
+    ).toBeVisible();
+    await expect(canvas.getByText('Pushed by maya-chen')).toBeVisible();
+  },
+};
+
+export const FromARun: Story = {
+  args: { opened: 'run' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Drop pg-native and bump pg to 8.13.1',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('heading', { name: 'Removed since the previous stack' }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the change stack' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The change stack could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
 };

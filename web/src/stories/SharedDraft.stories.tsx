@@ -1,6 +1,7 @@
 import type { Provider } from '@lexical/yjs';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useMemo, useState } from 'react';
+import { expect, waitFor } from 'storybook/test';
 import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
 
 import { ChatInput } from '@/components/shared/chat-input/ChatInput';
@@ -198,4 +199,34 @@ const meta = {
 
 export default meta;
 
-export const TwoWriters: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+export const TwoWriters: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('textbox', {
+        name: 'Message Implementation as Ada Lovelace',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('textbox', {
+        name: 'Message Implementation as Bea Okafor',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const WritingTogether: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('textbox', {
+        name: 'Message Implementation as Ada Lovelace',
+      }),
+    );
+    await userEvent.keyboard('Ship the retry fix');
+    const bea = canvas.getByRole('textbox', {
+      name: 'Message Implementation as Bea Okafor',
+    });
+    await waitFor(() => expect(bea).toHaveTextContent('Ship the retry fix'));
+  },
+};

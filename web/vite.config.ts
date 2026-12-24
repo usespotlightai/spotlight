@@ -4,11 +4,14 @@ import path from 'node:path';
 
 import babel from '@rolldown/plugin-babel';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
+import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 import { apiUnavailable } from './vite/api-unavailable.ts';
+import { appFiles } from './vite/app-files.ts';
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 
@@ -37,6 +40,7 @@ export default defineConfig(({ command }) => ({
     }),
     tailwindcss(),
     apiUnavailable(),
+    appFiles(path.resolve(import.meta.dirname, 'src')),
     sentryVitePlugin({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
@@ -67,10 +71,37 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    environment: 'jsdom',
-    pool: 'vmThreads',
-    setupFiles: ['./src/test/setup.ts'],
-    css: false,
-    restoreMocks: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.{ts,tsx}', 'vite/**/*.test.ts'],
+          environment: 'jsdom',
+          pool: 'vmThreads',
+          setupFiles: ['./src/test/setup.ts'],
+          css: false,
+          restoreMocks: true,
+        },
+      },
+      {
+        extends: true,
+        plugins: [
+          storybookTest({
+            configDir: path.resolve(import.meta.dirname, '.storybook'),
+          }),
+        ],
+        test: {
+          name: 'storybook',
+          setupFiles: ['./src/stories/load-pages.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
   },
 }));

@@ -86,9 +86,9 @@ func run() error {
 		return err
 	}
 
-	allowed, err := allowlist.Parse(config.Allow)
+	allowed, err := allowedBy(config)
 	if err != nil {
-		return fmt.Errorf("the host's allow-list: %w", err)
+		return err
 	}
 
 	if config.Send != nil {
@@ -247,6 +247,19 @@ func fetchSecretsFor(
 		return fetchedBy(ctx, fetcher.FetchHarnessKeys, recipient, log), nil
 	}
 	return fetchedBy(ctx, fetcher.FetchRunSecrets, recipient, log), nil
+}
+
+func allowedBy(config protocol.EgressConfig) (allowlist.List, error) {
+	allowed, err := allowlist.Parse(config.Allow)
+	if err != nil {
+		return allowlist.List{}, fmt.Errorf("the host's allow-list: %w", err)
+	}
+	allowed, err = allowed.Including(config.AllowPrivate)
+	if err != nil {
+		return allowlist.List{}, fmt.Errorf("the host's list of private hosts: %w", err)
+	}
+
+	return allowed, nil
 }
 
 func withRunHosts(

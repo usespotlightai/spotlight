@@ -5,14 +5,16 @@ import { useSendMessage, useSendTaskMessage } from '@/hooks/api/useSendMessage';
 import { useStopRun } from '@/hooks/api/useStopRun';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
 import { useSharedDraft } from '@/hooks/useSharedDraft';
-import { nonEmpty } from '@/lib/non-empty';
 import { LINE_SETS_REPOSITORIES, type YourMessage } from '@/lib/run';
 
+// A task whose agent did not start has no run to message at its station.
 type Target =
-  | { runId: string; taskId: string | undefined }
-  | { runId: null; taskId: string };
+  | { toTask?: undefined; taskId: string | undefined }
+  | { toTask: { stationId: string }; taskId: string };
 
 type RunComposerProps = Target & {
+  runId: string;
+  shownRunId?: string;
   slug: string;
   teamId: string;
   station: string;
@@ -60,13 +62,15 @@ const placeholderFor = (mode: Mode, stoppable: boolean): string =>
 export function RunComposer({
   slug,
   teamId,
+  runId,
+  shownRunId,
   station,
   stoppable,
   yourMessage,
   onSent,
   ...target
 }: RunComposerProps) {
-  const { runId, taskId } = target;
+  const { taskId } = target;
   const send = useSendMessage();
   const sendToTask = useSendTaskMessage();
   const stop = useStopRun();
@@ -96,22 +100,29 @@ export function RunComposer({
           because={LINE_SETS_REPOSITORIES}
         />
       }
-      onStop={
-        nonEmpty(runId) ? () => stop.mutate({ teamId, runId }) : undefined
-      }
+      onStop={target.toTask ? undefined : () => stop.mutate({ teamId, runId })}
       onSend={(
         { body, attachments, files, coAuthors, draftGeneration },
         restore,
       ) => {
-        if (target.runId === null) {
+        const message = {
+          teamId,
+          runId,
+          shownRunId,
+          body,
+          attachments,
+          files,
+          coAuthors,
+          draftGeneration,
+          answers: answering,
+        };
+
+        if (target.toTask) {
           sendToTask.mutate(
             {
-              teamId,
+              ...message,
               taskId: target.taskId,
-              body,
-              attachments,
-              coAuthors,
-              draftGeneration,
+              stationId: target.toTask.stationId,
             },
             { onError: restore, onSuccess: onSent },
           );
@@ -120,15 +131,9 @@ export function RunComposer({
 
         send.mutate(
           {
-            teamId,
-            runId: target.runId,
-            body,
-            attachments,
-            files,
-            coAuthors,
-            draftGeneration,
-            answers: answering,
+            ...message,
             startsWork: mode !== 'message' && mode !== 'kept',
+            stopsWork: mode === 'holds',
           },
           { onError: restore },
         );

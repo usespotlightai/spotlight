@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { NoMcpServers } from '@/components/features/insights/tools/NoMcpServers';
 
@@ -16,4 +17,8 @@ const meta = {
 
 export default meta;
 
-export const Empty: StoryObj<typeof meta> = {};
+export const Empty: StoryObj<typeof meta> = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('No MCP servers called')).toBeVisible();
+  },
+};

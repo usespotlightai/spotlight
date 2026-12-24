@@ -180,6 +180,7 @@ export class PatternReactions {
       after: event.after,
       counts: event.counts,
       afterDays: event.afterDays,
+      sinceTake: event.sinceTake,
     });
   }
 

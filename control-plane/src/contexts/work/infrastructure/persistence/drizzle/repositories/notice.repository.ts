@@ -113,6 +113,7 @@ export class DrizzleNoticeRepository implements NoticeRepository {
           externalLabel: saved.externalLink?.label ?? null,
           headline: saved.wording.headline,
           points: [...saved.wording.points],
+          autoResolve: saved.autoResolve,
           causeSince: saved.causeSince,
           causeEndedAt: saved.causeEndedAt,
           createdAt: saved.createdAt,

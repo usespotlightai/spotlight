@@ -23,7 +23,12 @@ import { nonEmpty } from '@/lib/non-empty';
 import { isKeyOf } from '@/lib/one-of';
 import { tallyCountOf } from '@/lib/station-insights';
 import { world } from '@/mocks/world';
-import { type HistoryRun, tasksOfTeam } from '@/mocks/world/insights-history';
+import {
+  countsAsFailed,
+  type HistoryRun,
+  tasksOfTeam,
+  timedOut,
+} from '@/mocks/world/insights-history';
 import {
   type Better,
   cents,
@@ -161,11 +166,7 @@ const SIGNALS: readonly SignalRule[] = [
   {
     signal: 'run-failures',
     share: true,
-    of: (runs) =>
-      shareOf(
-        runs.filter((run) => run.ending === 'failed').length,
-        runs.length,
-      ),
+    of: (runs) => shareOf(runs.filter(countsAsFailed).length, runs.length),
   },
   { signal: 'cost', share: false, of: costPerRunOf },
 ];
@@ -251,7 +252,7 @@ const worthImprovingOf = (
           lineId: profile.lineId,
           stationId: profile.stationId,
           runs: now.length,
-          timedOut: now.filter((run) => run.failure === 'timed-out').length,
+          timedOut: now.filter(timedOut).length,
           signals,
           worstBy: Math.round(worstBy * 10) / 10,
           mixedCurrencies: false,
@@ -545,7 +546,7 @@ export const hookFailuresAt = (
 export const runFailuresOf = (
   runs: readonly Pick<HistoryRun, 'runId' | 'ending' | 'failure'>[],
 ): RunFailureSummaryResponseDto[] => {
-  const failed = runs.filter((run) => run.ending === 'failed');
+  const failed = runs.filter(countsAsFailed);
   return distinct(failed.map((run) => run.failure))
     .map((failure) => {
       const matching = failed.filter((run) => run.failure === failure);
@@ -934,7 +935,8 @@ const RUN_MATCHERS: {
 } = {
   lineId: (run, value) => run.lineId === value,
   stationId: (run, value) => run.stationId === value,
-  outcome: (run, value) => run.ending === value,
+  outcome: (run, value) =>
+    value === 'failed' ? countsAsFailed(run) : run.ending === value,
   pullRequestState: (run, value) => run.pullRequestState === value,
   humanAction: (run, value) => run.humanAction?.kind === value,
   resolution: (run, value) =>

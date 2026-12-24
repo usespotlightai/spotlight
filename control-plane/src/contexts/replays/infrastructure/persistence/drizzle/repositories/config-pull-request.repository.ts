@@ -127,6 +127,12 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       basedOn,
       proposing,
       checkedAt: row.checkedAt,
+      // Nothing but its close changed one that closed before this was stored. One Spotlight gave up closing never closed on GitHub.
+      stateAt:
+        row.stateAt ??
+        (row.state === 'closed' && closeFailure === null
+          ? row.updatedAt
+          : null),
       closedBecause: row.closedBecause,
       closeFailure,
       movedFields: row.movedFields,
@@ -178,6 +184,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   basedOn: aggregate.basedOn?.value ?? null,
   proposing: aggregate.proposing?.value ?? null,
   checkedAt: aggregate.checkedAt,
+  stateAt: aggregate.stateAt,
   closedBecause: aggregate.closedBecause,
   movedFields: aggregate.movedFields,
   closeFailureCode: aggregate.closeFailure?.code ?? null,
@@ -435,6 +442,17 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
       and(
         eq(configPullRequest.lineId, lineId.value),
         eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.revertedAt),
+        gte(configPullRequest.mergedAt, since),
+      ),
+    );
+  }
+
+  mergedNotTaken(since: Date): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.appliedAt),
         isNull(configPullRequest.revertedAt),
         gte(configPullRequest.mergedAt, since),
       ),

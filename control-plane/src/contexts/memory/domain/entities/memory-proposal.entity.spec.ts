@@ -7,6 +7,7 @@ import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-i
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -26,6 +27,7 @@ const PROVENANCE = MemoryProvenance.of({
 const WRITTEN = {
   setId: MemorySetId.of('set_1'),
   name: MemoryName.of('queues'),
+  folder: 'memory',
   repository: Repository.of('acme/handbook'),
   pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
 };
@@ -80,12 +82,90 @@ describe('a memory proposal', () => {
 
     expect(opened.state).toBe('opened');
     expect(opened.inPullRequest(WRITTEN.pullRequest)).toBe(true);
-    expect(opened.writtenTo(WRITTEN.setId, WRITTEN.name)).toBe(true);
+    expect(opened.writtenIn({ id: WRITTEN.setId, source: null })).toBe(true);
     expect(opened.acceptance).toEqual(ACCEPTANCE);
     expect(opened.merged(AT).state).toBe('merged');
     expect(opened.merged(AT).acceptance).toEqual(ACCEPTANCE);
     expect(opened.closed(AT, null).settledAt).toEqual(AT);
     expect(opened.closed(AT, null).acceptance).toEqual(ACCEPTANCE);
+  });
+
+  it('keeps its name from when it is written until an apply brings it in, also once merged', () => {
+    const opened = accepted().opened(WRITTEN);
+    const merged = opened.merged(AT);
+    const applied = merged.applied(new Date('2026-12-11T09:00:00Z'));
+
+    expect(accepted().reservesName).toBe(false);
+    expect(opened.reservesName).toBe(true);
+    expect(merged.reservesName).toBe(true);
+    expect(applied.reservesName).toBe(false);
+    expect(applied.state).toBe('merged');
+    expect(applied.settledAt).toEqual(AT);
+    expect(opened.applied(AT).awaitsApply).toBe(false);
+    expect(opened.closed(AT, null).reservesName).toBe(false);
+    expect(() => accepted().applied(AT)).toThrow(MemoryAlreadyDecidedError);
+  });
+
+  it('keeps no name once merged when it forgets, though it waits for its apply', () => {
+    const merged = MemoryProposal.forgetting({
+      id: MemoryProposalId.of('proposal_2'),
+      forgotten: {
+        key: MemoryKey.parse('queues'),
+        body: MemoryBody.of('Queues drain oldest first.'),
+        scope: SCOPE,
+      },
+      reason: 'The queue was removed.',
+      provenance: PROVENANCE,
+      recordedAt: AT,
+    })
+      .accepted(ACCEPTER, AT)
+      .opened(WRITTEN)
+      .merged(AT);
+
+    expect(merged.awaitsApply).toBe(true);
+    expect(merged.reservesName).toBe(false);
+  });
+
+  it('is written in any memory set that sends its folder, and in no other', () => {
+    const opened = accepted().opened(WRITTEN);
+    const other = MemorySetId.of('set_2');
+    const sends = (repository: string, path: string) =>
+      opened.writtenIn({
+        id: other,
+        source: MemorySetSource.of({ repository, path }),
+      });
+
+    expect(sends('Acme/Handbook', 'memory')).toBe(true);
+    expect(sends('acme/handbook', 'memory/delivery')).toBe(false);
+    expect(sends('acme/api', 'memory')).toBe(false);
+    expect(opened.writtenIn({ id: other, source: null })).toBe(false);
+  });
+
+  it('is no longer written in its own memory set once that set sends another folder', () => {
+    const opened = accepted().opened(WRITTEN);
+    const sends = (repository: string, path: string) =>
+      opened.writtenIn({
+        id: WRITTEN.setId,
+        source: MemorySetSource.of({ repository, path }),
+      });
+
+    expect(sends('acme/handbook', 'memory')).toBe(true);
+    expect(sends('acme/handbook', 'memory/delivery')).toBe(false);
+    expect(sends('acme/api', 'memory')).toBe(false);
+  });
+
+  it('goes by its memory set and its repository when its folder was not noted', () => {
+    const opened = accepted().opened({ ...WRITTEN, folder: null });
+    const sentBy = (id: MemorySetId, repository: string) =>
+      opened.writtenIn({
+        id,
+        source: MemorySetSource.of({ repository, path: 'memory' }),
+      });
+
+    expect(sentBy(WRITTEN.setId, 'acme/handbook')).toBe(true);
+    expect(sentBy(WRITTEN.setId, 'acme/api')).toBe(false);
+    expect(sentBy(MemorySetId.of('set_2'), 'acme/handbook')).toBe(false);
+    expect(opened.writtenIn({ id: WRITTEN.setId, source: null })).toBe(true);
   });
 
   it('goes back to accepted once its pull request no longer holds it, keeping who accepted it and no pull request', () => {

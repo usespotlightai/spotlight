@@ -463,7 +463,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       verdictBy: new Date(
         mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS,
       ).toISOString(),
-      says: 'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station.',
+      says: 'The change merged, but Spotlight has not seen the station take it yet. It reaches the runs only when a person applies the Terraform of the line. Spotlight judges it on runs after that, up to 28 days after the merge.',
     });
 
     // Four weeks on, before any revert, the sweep records a verdict on the change from the corrections before and after the merge.
@@ -478,11 +478,13 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       clock.now = now;
     }
 
-    // No run came after the merge, so the verdict says it was not exercised rather than inconclusive (DOP-51).
-    expect((await patternOf(pattern)).searchFix?.verdict).toMatchObject({
-      kind: 'not-exercised',
-      before: { count: 3 },
-      after: { count: 0, runs: 0 },
+    // Nobody applied the change, so the station never took it: nothing was compared, and with no run since the merge the pattern stays fixing.
+    expect(await patternOf(pattern)).toMatchObject({
+      state: 'fixing',
+      searchFix: {
+        takenAt: null,
+        verdict: { kind: 'not-exercised', take: 'not-seen' },
+      },
     });
     const ended = firstOf(
       await app.get(PatternViews).summaries([await patternOf(pattern)]),
@@ -496,10 +498,10 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       endedAt: later.toISOString(),
       outcome: 'not-exercised',
       counts: 'pattern',
-      before: { count: 3 },
-      after: { count: 0, runs: 0 },
+      before: null,
+      after: null,
       afterDays: 28,
-      says: 'Not exercised: no run at the station in the 28 days after the change, so Spotlight could not tell whether it helped.',
+      says: 'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.',
     });
 
     await revertedOnGitHub(number, number + 100, new Date());
@@ -583,8 +585,8 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         files: null,
         mergedAt,
         basedOn: null,
-        fingerprint: null,
-        liveSince: null,
+        fingerprint: 'config_fix',
+        takenAt: mergedAt,
       });
 
     await patterns().add(merged);
@@ -667,8 +669,8 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         files: null,
         mergedAt,
         basedOn: null,
-        fingerprint: null,
-        liveSince: null,
+        fingerprint: 'config_fix',
+        takenAt: mergedAt,
       });
 
     await patterns().add(merged);
@@ -759,7 +761,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);
@@ -905,7 +907,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);

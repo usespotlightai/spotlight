@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 import { MemoryRouter } from 'react-router';
 
 import { ButtonLink } from '@/components/ui/button-link';
@@ -41,12 +42,25 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Variants: Story = {};
+const grid: Story['play'] = async ({ canvas }) => {
+    await expect(
+      canvas.getAllByRole('link', { name: 'Open the team' }),
+    ).toHaveLength(12);
+    for (const link of canvas.getAllByRole('link', { name: 'Open on GitHub' })) {
+      await expect(link).toHaveAttribute('href', 'https://github.com');
+    }
+};
+
+export const Variants: Story = { play: grid };
 
 export const InDark: Story = {
   beforeEach: () => {
     document.documentElement.classList.add('dark');
 
     return () => document.documentElement.classList.remove('dark');
+  },
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass('dark');
+    await grid?.(context);
   },
 };

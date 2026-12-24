@@ -99,7 +99,10 @@ const lines = (teamId = 'team_1', seen = access()) =>
     seen,
     partial<LineMapsPort>({
       findByStation: vi.fn(async () =>
-        partial<LineMap>({ teamId: TeamId.of(teamId) }),
+        partial<LineMap>({
+          teamId: TeamId.of(teamId),
+          completed: delivery().completed,
+        }),
       ),
     }),
   );

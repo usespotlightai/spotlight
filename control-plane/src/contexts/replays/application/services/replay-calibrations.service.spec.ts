@@ -38,19 +38,25 @@ import {
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
-import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
+import {
+  type JudgeReading,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -941,6 +947,30 @@ describe('ReplayCalibrations', () => {
         kind: 'go',
         warning: { kind: 'replay-borderline' },
       });
+    });
+
+    it('starts no other growth of a reading while one is paused at its ceiling', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+      const reserving = growth.reserving(slots(1), runIds(), NOW);
+      const run = present(reserving.runsInFlight[0]);
+      const paused = reserving
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, NOW)
+        .measure(run, measuresOf(5), NOW)
+        .recordVerdict(run, REFERENCE_MET, NOW);
+
+      expect(paused.current).toBe('paused');
+      await memory.replayRepository.save(paused);
+
+      expect(await calibrations.grow(SET)).toBeNull();
+      expect(memory.replays.size).toBe(2);
     });
 
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
@@ -2081,6 +2111,56 @@ describe('a seed its search’s end cut short', () => {
   });
 });
 
+describe('configStatusOf', () => {
+  it('reads an ended calibration under the config it replayed, once the station’s config changed since', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const replay = await ended('replay_live', []);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const live = present(await suppliers.candidates.live());
+
+    suppliers.candidates.live = async () => ({
+      ...live,
+      fingerprint: StationFingerprint.of('f'.repeat(64)),
+    });
+
+    expect((await calibrations.statusOf(SET))?.kind).toBe('stale');
+    expect(await calibrations.configStatusOf(replay)).toMatchObject({
+      kind: 'tracks-live',
+      calibration: { replayId: replay.id },
+    });
+  });
+
+  it('reads too few tasks for a calibration stopped short, though another config was read since', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const other = candidateOf(
+      'live',
+      'candidate_other',
+      null,
+      null,
+      StationFingerprint.of('f'.repeat(64)),
+    );
+    const stopped = replayFor(
+      SET,
+      'replay_stopped',
+      other.id.value,
+      null,
+      true,
+      2,
+      null,
+    ).stop(NOW, BY, 'stale');
+
+    await memory.candidateRepository.add(other);
+    await memory.replayRepository.add(stopped);
+    await ended('replay_live', [], SEARCH_ID);
+    await calibrations.replayEnded(endedOf('replay_live', SEARCH_ID));
+
+    expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
+    expect((await calibrations.configStatusOf(stopped))?.kind).toBe('too-few');
+  });
+});
+
 describe('a calibration paused at its ceiling', () => {
   const written = (ceiling: number) =>
     ReplayThreshold.of({
@@ -2089,6 +2169,17 @@ describe('a calibration paused at its ceiling', () => {
       currency: 'USD',
       minGain: 0.05,
     });
+
+  const judgeReadingOf = (model: string): JudgeReading => ({
+    status: 'set',
+    judge: TeamJudge.of({
+      harness: 'claude-code',
+      profile: 'careful',
+      model,
+      effort: 'high',
+    }),
+    profile: A_JUDGE_PROFILE,
+  });
 
   // Started under a 5 USD ceiling at 0.10 USD a run, its runs cost 0.50 USD: it pauses once they spent the ceiling.
   const pausedOne = async (calibrations: ReplayCalibrations) => {
@@ -2194,6 +2285,44 @@ describe('a calibration paused at its ceiling', () => {
       present(await memory.replayRepository.find(paused.id)).stoppedBecause,
     ).toBe('judge-changed');
     expect(memory.replays.size).toBe(2);
+  });
+
+  it('waits while the team has no judge, and names the judge once another is set, though the rubric version covers the judge', async () => {
+    const live = present(await suppliers.candidates.live());
+    let reading = judgeReadingOf('claude-opus-5-5');
+    let rubric = 'a';
+    const calibrations = calibrationsFor(
+      memory,
+      suppliers,
+      REFUSING,
+      undefined,
+      judgesReading(() => reading),
+    );
+
+    // As station-identity.ts versions a rubric: by its claims and the judge of the team.
+    suppliers.candidates.live = async () => ({
+      ...live,
+      scoring: CandidateScoring.of({
+        checksChanges: false,
+        judge: JudgeCriteria.of({ claims: ['It works.'] }),
+        rubricVersion: RubricVersion.of(rubric.repeat(64)),
+      }),
+    });
+
+    const paused = await pausedOne(calibrations);
+
+    reading = { status: 'unset' };
+    rubric = 'b';
+    expect((await calibrations.takeUp(paused, SET, BY)).kind).toBe('waits');
+    expect(present(await memory.replayRepository.find(paused.id)).current).toBe(
+      'paused',
+    );
+
+    reading = judgeReadingOf('claude-fable-5');
+    rubric = 'c';
+    expect((await calibrations.takeUp(paused, SET, BY)).kind).toBe(
+      'judge-changed',
+    );
   });
 
   it('ends it stale, and starts afresh, once the station’s config changed while it was paused', async () => {

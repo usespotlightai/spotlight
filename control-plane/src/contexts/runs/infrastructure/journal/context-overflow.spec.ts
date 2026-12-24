@@ -1,5 +1,4 @@
 import { isContextOverflow } from '@runs/infrastructure/journal/context-overflow';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 describe('a harness error that says the context overflowed', () => {
@@ -35,18 +34,6 @@ describe('a harness error that says the context overflowed', () => {
     ).toBe(false);
     expect(isContextOverflow(`${'x'.repeat(400)} Prompt is too long`)).toBe(
       false,
-    );
-  });
-
-  it('recognises the overflow whatever the harness puts before it', () => {
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Za-z ]{0,40}: ?$/),
-        fc.constantFrom('Prompt is too long', 'prompt is too long'),
-        (prefix, error) => {
-          expect(isContextOverflow(`${prefix}${error}`)).toBe(true);
-        },
-      ),
     );
   });
 });

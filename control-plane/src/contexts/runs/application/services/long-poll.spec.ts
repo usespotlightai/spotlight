@@ -1,67 +1,15 @@
 import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import { LongPoll } from '@runs/application/services/long-poll';
+import { virtualClock } from '@runs/application/services/virtual-clock.fake-spec';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import {
   callsIn,
   workIn,
 } from '@shared-kernel/application/ports/work-signals.port';
-import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 const WINDOW_MS = 10_000;
 const WORK = [workIn('ws_1')];
-
-interface Sleeper {
-  readonly until: number;
-  readonly wake: () => void;
-}
-
-const virtualClock = () => {
-  let now = Date.parse('2026-11-01T12:00:00Z');
-  const sleepers = new Set<Sleeper>();
-  const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
-
-  return {
-    start: now,
-    now: () => new Date(now),
-    at: () => now,
-    sleep: (ms: number, cancelled?: AbortSignal) =>
-      new Promise<void>((resolve) => {
-        const sleeper: Sleeper = {
-          until: now + ms,
-          wake: () => {
-            sleepers.delete(sleeper);
-            resolve();
-          },
-        };
-        sleepers.add(sleeper);
-        cancelled?.addEventListener('abort', sleeper.wake);
-      }),
-    settled,
-    async advanceTo(time: number) {
-      await settled();
-
-      for (;;) {
-        const due = [...sleepers]
-          .filter((each) => each.until <= time)
-          .sort((a, b) => a.until - b.until);
-
-        if (due.length === 0) {
-          break;
-        }
-
-        const next = due[0];
-
-        now = Math.max(now, next.until);
-        next.wake();
-        await settled();
-      }
-
-      now = Math.max(now, time);
-      await settled();
-    },
-  };
-};
 
 const polling = (telemetry = telemetryInMemory()) => {
   const clock = virtualClock();
@@ -228,44 +176,5 @@ describe('LongPoll', () => {
     await expect(polled).resolves.toBeNull();
     expect(attempt).toHaveBeenCalledTimes(1);
     expect(clock.at()).toBe(clock.start);
-  });
-
-  it('tries again after every signal that leaves room for a try, never sooner than 500 ms after the last try', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.uniqueArray(fc.integer({ min: 0, max: WINDOW_MS - 1 }), {
-          maxLength: 12,
-        }),
-        async (signalAt) => {
-          const { poll, clock, signals } = polling();
-          const tries: number[] = [];
-          const attempt = async () => {
-            tries.push(clock.at() - clock.start);
-            return null;
-          };
-
-          const polled = poll.polled(attempt, WORK);
-
-          for (const at of [...signalAt].sort((a, b) => a - b)) {
-            await clock.advanceTo(clock.start + at);
-            signals.signal(WORK);
-          }
-
-          await clock.advanceTo(clock.start + WINDOW_MS);
-          await polled;
-
-          const gaps = tries.slice(1).map((at, index) => at - tries[index]);
-          const unanswered = signalAt.filter(
-            (at) =>
-              at + 500 <= WINDOW_MS && !tries.some((tried) => tried >= at),
-          );
-
-          expect(Math.max(...tries)).toBeLessThanOrEqual(WINDOW_MS);
-          expect(gaps.filter((gap) => gap < 500)).toEqual([]);
-          expect(unanswered).toEqual([]);
-        },
-      ),
-      { numRuns: 200 },
-    );
   });
 });

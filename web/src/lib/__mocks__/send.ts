@@ -1,6 +1,6 @@
 import { getResponse } from 'msw';
 
-import { handlers } from '@/mocks/handlers';
+import { storyHandlers } from '@/mocks/overrides';
 
 const abortedBy = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => {
@@ -15,7 +15,7 @@ export const send: typeof fetch = async (input, init) => {
   request.signal.throwIfAborted();
 
   const response = await Promise.race([
-    getResponse(handlers, request),
+    getResponse([...storyHandlers()], request),
     abortedBy(request.signal),
   ]);
 

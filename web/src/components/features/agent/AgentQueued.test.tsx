@@ -9,6 +9,10 @@ vi.mock('@/hooks/api/useRunners', () => ({
   useRunners: () => ({ data: { hosts: [], pools: [], readyToRun: true } }),
 }));
 
+vi.mock('@/hooks/api/useHarnesses', () => ({
+  useHarnesses: () => ({ data: [{ id: 'codex', name: 'Codex' }] }),
+}));
+
 vi.mock('@/hooks/api/useWorkspace', () => ({
   useWorkspace: () => ({ data: { role: 'member' } }),
 }));
@@ -39,5 +43,38 @@ describe('AgentQueued of a chat whose usage limit holds its harness (R11-P3-91)'
     expect(
       screen.getByRole('button', { name: 'Retry' }),
     ).toHaveAccessibleDescription('Switched accounts?');
+  });
+});
+
+describe('AgentQueued of a chat that cannot start until something changes', () => {
+  it('says why, and keeps to a free runner while the chat only waits its turn', () => {
+    const waiting = {
+      reason: 'harness-unavailable',
+      since: '2026-12-19T09:00:00.000Z',
+      quiet: null,
+      image: null,
+      until: null,
+      harness: 'codex',
+    } as const;
+    const { container, rerender } = render(
+      <AgentQueued slug="acme" waiting={waiting} />,
+    );
+
+    expect(container).toHaveTextContent(
+      /^Queued\. No online host has Codex in the image that this chat uses\. Add it to that image, or start a host that has it\.$/,
+    );
+
+    for (const reason of ['hosts-pull', 'no-pool-has-room'] as const) {
+      rerender(
+        <AgentQueued
+          slug="acme"
+          waiting={{ ...waiting, reason, harness: null }}
+        />,
+      );
+
+      expect(container).toHaveTextContent(
+        /^Queued\. The agent starts when a runner is free\.$/,
+      );
+    }
   });
 });

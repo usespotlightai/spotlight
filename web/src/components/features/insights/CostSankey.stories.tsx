@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor, within } from 'storybook/test';
 
 import { CostSankey } from '@/components/features/insights/CostSankey';
 import type { SankeyShown } from '@/lib/insights';
@@ -41,7 +42,15 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Wide: Story = {};
+const charted: Story['play'] = async ({ canvas }) => {
+  const card = await canvas.findByRole('region', {
+    name: /^Where the spend goes/,
+  });
+  const figure = await within(card).findByRole('figure');
+  await waitFor(() => expect(figure).toBeVisible());
+};
+
+export const Wide: Story = { play: charted };
 
 export const Narrow: Story = {
   decorators: [
@@ -51,4 +60,32 @@ export const Narrow: Story = {
       </div>
     ),
   ],
+  play: charted,
+};
+
+export const AsATable: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Table' }));
+    await expect(
+      await canvas.findByRole('list', {
+        name: 'Spend from model to station to repository',
+      }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('figure')).toBeNull();
+  },
+};
+
+export const ListWhenNarrow: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 600 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const [first] = await canvas.findAllByRole('list');
+    await expect(first).toBeVisible();
+    await expect(canvas.queryByRole('figure')).toBeNull();
+  },
 };

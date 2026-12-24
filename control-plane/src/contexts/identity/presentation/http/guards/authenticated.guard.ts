@@ -36,6 +36,9 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
+// A saved request names the person who made it, because another person can be signed in when it is sent.
+const MEANT_FOR = 'spotlight-user';
+
 type AuthenticatedRequest = { headers: RequestHeaders } & RequestWithUser &
   RequestWithPrincipal;
 
@@ -117,6 +120,14 @@ export class AuthenticatedGuard implements CanActivate {
     if (!user) {
       throw new UnauthorizedException(
         'Your session is missing or expired. Please sign in.',
+      );
+    }
+
+    const meant = request.headers[MEANT_FOR];
+
+    if (typeof meant === 'string' && meant !== user.id) {
+      throw new UnauthorizedException(
+        'Another person is signed in now. Sign in again to send this request.',
       );
     }
 

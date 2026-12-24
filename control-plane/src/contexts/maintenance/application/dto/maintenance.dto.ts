@@ -93,7 +93,7 @@ export interface PatternSearchEndDto {
 }
 
 export interface PatternSearchEndedDto extends PatternSearchEndDto {
-  readonly waitsFor: 'team' | 'canary' | 'retry';
+  readonly waitsFor: 'team' | 'canary' | 'retry' | 'apply' | 'applied';
   readonly handOver: SearchHandOverDto | null;
 }
 

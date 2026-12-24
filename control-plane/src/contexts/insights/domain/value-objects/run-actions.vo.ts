@@ -55,6 +55,12 @@ export class RunActions {
     return this;
   }
 
+  without(action: PersonAction): RunActions {
+    return this.decidingAction?.equals(action)
+      ? new RunActions(null, this.answer)
+      : this;
+  }
+
   knownBy(known: (at: Date) => boolean): RunActions {
     return new RunActions(
       this.decidingAction && known(this.decidingAction.at)

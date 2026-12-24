@@ -1028,7 +1028,7 @@ describe('a station search asked to fix a pattern', () => {
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
   }, 300_000);
 
-  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, on 2 when the live config fails every repeat, also for a search that declined it before (DOP-13, DOP-24)', async () => {
+  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, on 2 when the live config fails every repeat, also for a search that declined it before, and is stopped with its gate’s replays when its request is withdrawn meanwhile (DOP-13, DOP-24)', async () => {
     // The pull request of the pick before is open; a person closes it.
     await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
@@ -1203,6 +1203,49 @@ describe('a station search asked to fix a pattern', () => {
       state: 'finished',
       pick: null,
       gate: { keep: [expect.any(String) as unknown] },
+    });
+
+    // Its gate replays two new tasks when the request is withdrawn: it stays finished, and what it replays is cancelled as the event is delivered, with no look of the sweeper.
+    await newTasks(2, 2);
+
+    const again = await eventually(async () => {
+      await app.get(CollectGateTasks).lookNow();
+      const probe = (await searchRow(started.id))?.gate?.probe;
+
+      return probe && (await replayRow(probe.replay.replayId)) ? probe : null;
+    }, WITHIN);
+    const replayId = again.replay.replayId;
+
+    expect((await replayRow(replayId))?.state).not.toBe('stopped');
+
+    await requests().withdraw({
+      workspaceId: team.workspaceId.value,
+      stationId: BUILD,
+      names: [name],
+    });
+    await eventually(
+      async () => (await replayRow(replayId))?.state === 'stopped',
+      WITHIN,
+    );
+
+    expect(await searchRow(started.id)).toMatchObject({
+      state: 'finished',
+      stopReason: 'iterations-spent',
+      pick: { outcome: 'declined', reason: 'inconclusive' },
+      gate: { closed: true, stoppedFor: 'requested' },
+    });
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'ended',
+      waitsFor: 'retry',
+      reason: expect.stringContaining(
+        'Someone stopped the search before it ended.',
+      ) as unknown,
     });
   }, 400_000);
 

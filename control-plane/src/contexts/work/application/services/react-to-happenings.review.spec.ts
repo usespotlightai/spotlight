@@ -818,6 +818,22 @@ describe('ReactToHappenings, with a review request', () => {
     expect(added).toHaveLength(1);
   });
 
+  it('opens no second review when GitHub answers otherwise about the author as a delivery is tried again', async () => {
+    const line = reviewing({ reviews: policy('mentioned') });
+    const { react, redeliver, added, saved } = world({ lines: [line] });
+
+    await react(
+      requested('mentioned', { body: '@spotlight please', outside: false }),
+    );
+    await redeliver(
+      1,
+      requested('mentioned', { body: '@spotlight please', outside: true }),
+    );
+
+    expect(added).toHaveLength(1);
+    expect(saved).toEqual([]);
+  });
+
   it('reviews no pull request that is already merged', async () => {
     const line = reviewing({ reviews: policy('mentioned') });
     const finished = finishedReview(line, 'task_review');

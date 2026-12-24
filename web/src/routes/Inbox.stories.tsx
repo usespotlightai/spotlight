@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor } from 'storybook/test';
 
 import { stateFor } from '@/lib/github';
 import { inboxItemPath, inboxPath } from '@/lib/inbox';
@@ -67,10 +68,6 @@ type InboxArgs = {
   readonly gitHubInstalled: boolean;
   readonly hostConnected: boolean;
   readonly terraformApplied: boolean;
-  readonly editingMemory: boolean;
-  readonly approvingMemory: boolean;
-  readonly restoringMemory: boolean;
-  readonly answeringYes: boolean;
   readonly standing: Standing;
 };
 
@@ -89,10 +86,6 @@ const meta = {
       gitHubInstalled: true,
       hostConnected: true,
       terraformApplied: true,
-      editingMemory: false,
-      approvingMemory: false,
-      restoringMemory: false,
-      answeringYes: false,
       standing: 'seeded',
     },
     argTypes: {
@@ -122,10 +115,6 @@ const meta = {
       gitHubInstalled: { ...toggle('GitHub App installed'), if: SETTING_UP },
       hostConnected: { ...toggle('Host connected'), if: SETTING_UP },
       terraformApplied: { ...toggle('Terraform applied'), if: SETTING_UP },
-      editingMemory: toggle('Edit the first memory'),
-      approvingMemory: toggle('Approve the open memory'),
-      restoringMemory: toggle('Restore the rejected memory'),
-      answeringYes: toggle('Answer Yes'),
       standing: choice<Standing>('Viewer stands as', {
         seeded: 'As seeded',
         assignee: 'Assignee',
@@ -160,67 +149,293 @@ const meta = {
       settings.terraformApplied = terraformApplied;
       if (!hostConnected) settings.fleet = structuredClone(NO_FLEET);
     },
-    script: ({
-      opened,
-      editingMemory,
-      approvingMemory,
-      restoringMemory,
-      answeringYes,
-    }) => {
-      if (opened === MEMORIES_REQUEST_ID && editingMemory) {
-        return async (screen, user) => {
-          await user.click(
-            (await screen.findAllByRole('button', { name: /^Edit/ }))[0],
-          );
-        };
-      }
-      if (opened === DECIDED_MEMORIES_REQUEST_ID && restoringMemory) {
-        return async (screen, user) => {
-          await user.click(
-            await screen.findByRole('button', { name: /^Restore memory / }),
-          );
-        };
-      }
-      if (opened === MEMORIES_REQUEST_ID && approvingMemory) {
-        return async (screen, user) => {
-          const approvable = await screen.findAllByRole('button', {
-            name: /^Approve memory /,
-          });
-          await user.click(
-            approvable.find(
-              (button) =>
-                !(button instanceof HTMLButtonElement && button.disabled),
-            ) ?? approvable[0],
-          );
-        };
-      }
-      if (answeringYes) {
-        return async (screen, user) => {
-          await user.click(await screen.findByRole('button', { name: 'Yes' }));
-        };
-      }
-
-      return undefined;
-    },
   }),
 } satisfies Meta<PageArgs & InboxArgs>;
 
 export default meta;
 
-export const Items: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const ProposedTasks: StoryObj<typeof meta> = {
-  args: { opened: TASK_PROPOSALS_REQUEST_ID },
+const opens = (opened: string, heading: string): Story => ({
+  args: { opened },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: heading }),
+    ).toBeVisible();
+  },
+});
+
+export const Items: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Choose an item in the list to open it.'),
+    ).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /^Open/ })).toBeVisible();
+  },
 };
 
-export const ProposedTasksOnTheTask: StoryObj<typeof meta> = {
-  args: { opened: 'task_retry_after:0' },
+export const WindowTitle: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(document.title).toBe('Inbox | Acme'));
+    await expect(
+      await canvas.findByText('Inbox | Acme', { selector: '[role="status"]' }),
+    ).toBeInTheDocument();
+  },
 };
 
-export const SettingUp: StoryObj<typeof meta> = {
+export const WindowTitleFollowsThePage: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(document.title).toBe('Inbox | Acme'));
+    const [runs] = await canvas.findAllByRole('link', { name: 'Runs' });
+    await userEvent.click(runs);
+    await waitFor(() => expect(document.title).toBe('Runs | Platform'));
+    await expect(
+      await canvas.findByText('Runs | Platform', {
+        selector: '[role="status"]',
+      }),
+    ).toBeInTheDocument();
+  },
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: /^Resolved\s*0$/ }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Resolved' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Resolve' })).toBeNull();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};
+
+export const SignedOut: Story = {
+  args: { account: 'signed-out' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Log in' }),
+    ).toBeVisible();
+  },
+};
+
+export const NoWorkspaceYet: Story = {
+  args: { account: 'no-workspace' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Create workspace' }),
+    ).toBeVisible();
+  },
+};
+
+export const WaitingForReview = opens(
+  'task_rate_limits:0',
+  'Add rate limiting to the public API',
+);
+
+export const SuggestsClosingTheTask = opens(
+  'task_retry_after:0',
+  'Close the task?',
+);
+
+export const AwaitingApproval = opens(
+  'task_latency:0',
+  'Silence the p99 alert for 45 minutes while the connection pool is resized?',
+);
+
+export const ACommentToPost = opens(
+  'task_signup_survey:0',
+  'Post the experiment design on GRO-131?',
+);
+
+export const ACommandToRun = opens('task_checkout:0', 'Connect GitHub?');
+
+export const AskedOfSomeoneElse = opens(
+  'task_pricing_toggle:0',
+  'File a follow-up issue for the invoice emails?',
+);
+
+export const ApprovedWithChanges = opens(
+  'task_referral:0',
+  'Request approved with changes',
+);
+
+export const Dismissed = opens(
+  'task_disk:0',
+  'Worker disk filling up on eu-west-1',
+);
+
+export const RepeatedFailure: Story = {
+  args: { opened: 'task_billing:0' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Reconcile open invoices after the retry drain',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};
+
+export const Answered = opens('task_retries:0', 'Remember this?');
+
+export const ProposedMemories = opens(MEMORIES_REQUEST_ID, 'Remember this?');
+
+export const MemoriesDecided: Story = {
+  args: { opened: DECIDED_MEMORIES_REQUEST_ID },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        'The task moved on to Resolved. Nothing is left to answer.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const RememberingAMemory: Story = {
+  args: { opened: MEMORIES_REQUEST_ID },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Remember memory 3' }),
+    );
+    await expect(await canvas.findByText(/all decided/)).toBeVisible();
+  },
+};
+
+export const ProposedTasks = opens(
+  TASK_PROPOSALS_REQUEST_ID,
+  'Close the task?',
+);
+
+export const ProposedTasksOnTheTask = opens(
+  'task_retry_after:0',
+  'Send Retry-After with 503 responses',
+);
+
+export const StationAlert: Story = {
+  args: { opened: COST_ALERT_REQUEST_ID },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Alert fired at Implementation',
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText(/^Firing since/)).toBeVisible();
+  },
+};
+
+export const AlertResolved: Story = {
+  args: { opened: ALERT_REQUEST_ID },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Back under the alert since/),
+    ).toBeVisible();
+  },
+};
+
+export const AsAssignee: Story = {
+  args: { opened: 'task_latency:0', standing: 'assignee' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Approve grafana.silence' }),
+    ).toBeEnabled();
+  },
+};
+
+export const AsTeamNobodyAssigned: Story = {
+  args: { opened: 'task_latency:0', standing: 'team' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Approve grafana.silence' }),
+    ).toBeEnabled();
+  },
+};
+
+export const AsFollower: Story = {
+  args: { opened: 'task_latency:0', standing: 'following' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        'You follow this task. Its assignee answers here.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const SettingUp: Story = {
   args: { opened: SETUP_ITEM_ID, terraformApplied: false },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Set up your team' }),
+    ).toBeVisible();
+    await expect(
+      await canvas.findByRole('button', { name: /GitHub/, expanded: false }),
+    ).toBeVisible();
+  },
 };
 
-export const SetUpAsCode: StoryObj<typeof meta> = {
+export const SetUpAsCode: Story = {
   args: { opened: SETUP_ITEM_ID, terraformApplied: true },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Set up your team' }),
+    ).toBeVisible();
+  },
+};
+
+export const SettingUpFromNothing: Story = {
+  args: {
+    opened: SETUP_ITEM_ID,
+    gitHubInstalled: false,
+    hostConnected: false,
+    terraformApplied: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Connect GitHub')).toBeVisible();
+  },
+};
+
+export const GitHubJustInstalled: Story = {
+  args: { opened: GITHUB_INSTALLED },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /GitHub/, expanded: false }),
+    );
+    const configure = canvas.getByRole('link', {
+      name: 'Configure on GitHub',
+    });
+    await waitFor(() => expect(configure).toBeVisible());
+  },
+};
+
+export const OnOneTask: Story = {
+  args: { opened: MEMORIES_REQUEST_ID, groupedTask: true },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('article', {
+        name: 'Alert fired at Implementation',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('heading', { name: 'Remember this?' }),
+    ).toBeVisible();
+  },
 };

@@ -1,39 +1,78 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { within } from 'storybook/test';
+import { delay } from 'msw';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
+import { acceptInvite } from '@/lib/api';
 import { MEMBER_SHOWS, membersPath, SHOW_PARAM } from '@/lib/members';
+import { api, noContent, notFound } from '@/mocks/http';
+import { useHandlers } from '@/mocks/overrides';
 import { SLUG } from '@/mocks/world';
+import { membersWorld } from '@/mocks/world/members';
+import { SIGNED_IN } from '@/mocks/world/settings';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
-import type { Script } from '@/stories/ScriptedApplication';
-
-type Doing =
-  | 'nothing'
-  | 'inviting'
-  | 'invited'
-  | 'changing-role'
-  | 'suspending'
-  | 'suspended'
-  | 'resending'
-  | 'revoking';
+import type { Interaction } from '@/stories/interaction';
 
 type Filter = 'everyone' | (typeof MEMBER_SHOWS)[number]['value'];
 
 type MembersArgs = {
-  readonly doing: Doing;
   readonly filter: Filter;
 };
+
+const FAILED = 'Sorry, that could not be saved. Please try again.';
 
 const INVITED =
   'jordan.lee@acme.dev, maya.chen@acme.dev, ines.costa@acme.dev, bounce@acme.dev';
 
-const openInvite: Script = async (screen, user) => {
+const openInvite: Interaction = async (screen, user) => {
+  const invite = await screen.findByRole('button', { name: 'Invite people' });
+  await waitFor(() => expect(invite).toBeEnabled());
+  await user.click(invite);
+  const dialog = await screen.findByRole('dialog', { name: 'Invite people' });
+  await waitFor(() => expect(dialog).toBeVisible());
+};
+
+const invite: Interaction = async (screen, user) => {
+  await openInvite(screen, user);
+  await user.type(
+    await screen.findByRole('textbox', { name: 'Email addresses' }),
+    INVITED,
+  );
+  await user.click(screen.getByRole('button', { name: 'Send invites' }));
+};
+
+const openChangeRole: Interaction = async (screen, user) => {
   await user.click(
-    await screen.findByRole('button', { name: 'Invite people' }),
+    await screen.findByRole('button', { name: 'Actions for Maya Chen' }),
+  );
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Change role' }),
+  );
+};
+
+const makeMayaAdmin: Interaction = async (screen, user) => {
+  await openChangeRole(screen, user);
+  (await screen.findByRole('menuitemradio', { name: 'Admin' })).focus();
+  await user.keyboard('{Enter}');
+};
+
+const askToSuspend: Interaction = async (screen, user) => {
+  await user.click(
+    await screen.findByRole('button', { name: 'Actions for Tom Becker' }),
+  );
+  await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+};
+
+const suspend: Interaction = async (screen, user) => {
+  await askToSuspend(screen, user);
+  await user.click(
+    within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    ).getByRole('button', { name: 'Suspend' }),
   );
 };
 
 const actOnInvite =
-  (action: string): Script =>
+  (action: string): Interaction =>
   async (screen, user) => {
     await user.click(
       await screen.findByRole('button', {
@@ -43,43 +82,31 @@ const actOnInvite =
     await user.click(await screen.findByRole('menuitem', { name: action }));
   };
 
-const askToSuspend: Script = async (screen, user) => {
-  await user.click(
-    await screen.findByRole('button', { name: 'Actions for Tom Becker' }),
-  );
-  await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+const rowOf = (element: HTMLElement): HTMLElement => {
+  const row = element.closest('li');
+  if (!row) throw new Error('The member is not in a row');
+  return row;
 };
 
-const SCRIPTS: Record<Doing, Script | undefined> = {
-  nothing: undefined,
-  inviting: openInvite,
-  invited: async (screen, user) => {
-    await openInvite(screen, user);
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Email addresses' }),
-      INVITED,
-    );
-    await user.click(screen.getByRole('button', { name: 'Send invites' }));
-  },
-  'changing-role': async (screen, user) => {
-    await user.click(
-      await screen.findByRole('button', { name: 'Actions for Maya Chen' }),
-    );
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Change role' }),
-    );
-  },
-  suspending: askToSuspend,
-  suspended: async (screen, user) => {
-    await askToSuspend(screen, user);
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Suspend',
-      }),
-    );
-  },
-  resending: actOnInvite('Resend invite'),
-  revoking: actOnInvite('Revoke invite'),
+const typeAddresses = async (
+  dialog: HTMLElement,
+  user: Parameters<Interaction>[1],
+  addresses: string,
+) => {
+  await user.click(
+    within(dialog).getByRole('textbox', { name: 'Email addresses' }),
+  );
+  await user.paste(addresses);
+};
+
+const openedInvite = async (user: Parameters<Interaction>[1]) => {
+  await expect(await screen.findByText('jordan.lee@acme.dev')).toBeVisible();
+  await openInvite(screen, user);
+  return screen.getByRole('dialog', { name: 'Invite people' });
+};
+
+const showsFailure = async () => {
+  await waitFor(() => expect(screen.getAllByText(FAILED)[0]).toBeVisible());
 };
 
 const meta = {
@@ -90,18 +117,8 @@ const meta = {
       filter === 'everyone'
         ? membersPath(SLUG)
         : `${membersPath(SLUG)}?${SHOW_PARAM}=${filter}`,
-    args: { doing: 'nothing', filter: 'everyone' },
+    args: { filter: 'everyone' },
     argTypes: {
-      doing: choice('Doing', {
-        nothing: 'Nothing',
-        inviting: 'Inviting people',
-        invited: 'Invites sent',
-        'changing-role': 'Changing a role',
-        suspending: 'Confirming a suspension',
-        suspended: 'A suspended member',
-        resending: 'Resending an invite',
-        revoking: 'Revoking an invite',
-      }),
       filter: choice('Filter', {
         everyone: 'Everyone',
         ...Object.fromEntries(
@@ -109,10 +126,378 @@ const meta = {
         ),
       }),
     },
-    script: ({ doing }) => SCRIPTS[doing],
   }),
 } satisfies Meta<PageArgs & MembersArgs>;
 
 export default meta;
 
-export const Members: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+const shows = (filter: Filter, shown: string, hidden: string): Story => ({
+  args: { filter },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(shown)).toBeVisible();
+    await expect(canvas.queryByText(hidden)).toBeNull();
+  },
+});
+
+export const Members: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Tom Becker')).toBeVisible();
+    await expect(await canvas.findByText('jordan.lee@acme.dev')).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the members' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Members could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText('Pending invites could not be loaded.'),
+    ).toBeVisible();
+  },
+};
+
+export const ForAMember: Story = {
+  name: 'For a member',
+  args: { account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Choose an item in the list to open it.'),
+    ).toBeVisible();
+    await expect(canvas.queryByText('Tom Becker')).toBeNull();
+  },
+};
+
+export const Owners = shows('owner', 'Sam Rivera', 'Priya Nair');
+
+export const Admins = shows('admin', 'Priya Nair', 'Maya Chen');
+
+export const OnlyMembers = shows('member', 'Maya Chen', 'Priya Nair');
+
+export const PendingInvites = shows(
+  'invited',
+  'jordan.lee@acme.dev',
+  'Tom Becker',
+);
+
+export const InvitingPeople: Story = {
+  play: async ({ userEvent }) => {
+    await openInvite(screen, userEvent);
+  },
+};
+
+export const InvitesSent: Story = {
+  play: async ({ userEvent }) => {
+    await invite(screen, userEvent);
+    await expect(
+      await screen.findByText(
+        '1 invited · 1 resent · 1 already in the workspace · 1 not sent',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const InvitingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ userEvent }) => {
+    await invite(screen, userEvent);
+    await showsFailure();
+    await expect(
+      screen.getByRole('dialog', { name: 'Invite people' }),
+    ).toBeVisible();
+  },
+};
+
+export const ChangingARole: Story = {
+  play: async ({ userEvent }) => {
+    await openChangeRole(screen, userEvent);
+    const admin = await screen.findByRole('menuitemradio', { name: 'Admin' });
+    await waitFor(() => expect(admin).toBeVisible());
+  },
+};
+
+export const RoleChanged: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await makeMayaAdmin(screen, userEvent);
+    const maya = rowOf(await canvas.findByText('Maya Chen'));
+    await waitFor(() => expect(within(maya).getByText('Admin')).toBeVisible());
+  },
+};
+
+export const ChangingTheRoleOfSomeoneAboveYouFails: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText('Priya Nair');
+    const me = membersWorld().people.find((each) => each.id === SIGNED_IN.id);
+    if (me) me.role = 'admin';
+
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Actions for Priya Nair' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Change role' }),
+    );
+    const member = await screen.findByRole('menuitemradio', { name: 'Member' });
+    await waitFor(() => expect(member).toBeVisible());
+    member.focus();
+    await userEvent.keyboard('{Enter}');
+
+    await expect(
+      await screen.findByText('You can only set roles for people below you.'),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        within(rowOf(canvas.getByText('Priya Nair'))).getByText('Admin'),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const ChangingARoleFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await makeMayaAdmin(screen, userEvent);
+    await showsFailure();
+    await waitFor(() =>
+      expect(
+        within(rowOf(canvas.getByText('Maya Chen'))).getByText('Member'),
+      ).toBeVisible(),
+    );
+  },
+};
+
+export const ConfirmingASuspension: Story = {
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Suspend Tom Becker?',
+    });
+    await waitFor(() => expect(dialog).toBeVisible());
+  },
+};
+
+export const ASuspendedMember: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await suspend(screen, userEvent);
+    await expect(
+      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+    ).toBeVisible();
+    await expect(
+      within(canvas.getByRole('list', { name: 'Suspended' })).getByText(
+        'Tom Becker',
+      ),
+    ).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  },
+};
+
+export const SuspendingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await suspend(screen, userEvent);
+    await showsFailure();
+    // The dialog stays open and hides the page behind it from roles.
+    await expect(
+      canvas.queryByRole('heading', { name: /^Suspended/, hidden: true }),
+    ).toBeNull();
+  },
+};
+
+export const ResendingAnInvite: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await actOnInvite('Resend invite')(screen, userEvent);
+    await expect(await canvas.findByText('Resent')).toBeVisible();
+    await expect(
+      within(rowOf(canvas.getByText('jordan.lee@acme.dev'))).getByRole(
+        'status',
+      ),
+    ).toHaveTextContent('Resent');
+  },
+};
+
+export const ResendingAnAcceptedInviteFails: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText('jordan.lee@acme.dev');
+    await acceptInvite({
+      path: { token: 'invite_platform' },
+      throwOnError: true,
+    });
+
+    await actOnInvite('Resend invite')(screen, userEvent);
+
+    await expect(
+      await screen.findByText('This invite has already been accepted.'),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        within(
+          canvas.getByRole('list', { name: 'Pending invites' }),
+        ).queryByText('jordan.lee@acme.dev'),
+      ).toBeNull(),
+    );
+  },
+};
+
+export const ResendingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await actOnInvite('Resend invite')(screen, userEvent);
+    await showsFailure();
+    await expect(canvas.queryByText('Resent')).toBeNull();
+  },
+};
+
+export const RevokingAnInvite: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await actOnInvite('Revoke invite')(screen, userEvent);
+    await waitFor(() =>
+      expect(canvas.queryByText('jordan.lee@acme.dev')).toBeNull(),
+    );
+    await expect(
+      canvas.getByRole('heading', { name: /^Pending invites\s*3/ }),
+    ).toBeVisible();
+  },
+};
+
+export const RevokingAnAcceptedInviteFails: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText('jordan.lee@acme.dev');
+    await acceptInvite({
+      path: { token: 'invite_platform' },
+      throwOnError: true,
+    });
+
+    await actOnInvite('Revoke invite')(screen, userEvent);
+
+    await expect(
+      await screen.findByText('This invite has already been accepted.'),
+    ).toBeVisible();
+  },
+};
+
+export const RevokingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await actOnInvite('Revoke invite')(screen, userEvent);
+    await showsFailure();
+    await expect(canvas.getByText('jordan.lee@acme.dev')).toBeVisible();
+  },
+};
+
+export const InvitingIsNoLongerAllowed: Story = {
+  play: async ({ userEvent }) => {
+    const dialog = await openedInvite(userEvent);
+    useHandlers(api.post('/workspaces/:slug/invites', () => notFound()));
+
+    await typeAddresses(dialog, userEvent, 'ada@acme.dev');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Send invites' }),
+    );
+
+    await expect(
+      await screen.findByText(
+        'Sorry, you can no longer invite people to this workspace.',
+      ),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('textbox', { name: 'Email addresses' }),
+    ).toHaveValue('ada@acme.dev');
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Send invites' }),
+      ).toBeEnabled(),
+    );
+  },
+};
+
+export const InvitingAgainStartsAfresh: Story = {
+  play: async ({ canvas, userEvent }) => {
+    let dialog = await openedInvite(userEvent);
+    await typeAddresses(dialog, userEvent, 'ada@acme.dev');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Send invites' }),
+    );
+    const done = await within(dialog).findByRole('button', { name: 'Done' });
+    await expect(done).toHaveFocus();
+    await expect(
+      within(dialog).getByRole('heading', { name: '1 invited' }),
+    ).toBeVisible();
+
+    await userEvent.click(done);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(
+      await within(
+        canvas.getByRole('list', { name: 'Pending invites' }),
+      ).findByText('ada@acme.dev'),
+    ).toBeVisible();
+
+    await openInvite(screen, userEvent);
+    dialog = screen.getByRole('dialog', { name: 'Invite people' });
+    await expect(
+      within(dialog).getByRole('heading', { name: 'Invite people' }),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('textbox', { name: 'Email addresses' }),
+    ).toHaveValue('');
+  },
+};
+
+export const SendingInvites: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.post('/workspaces/:slug/invites', async () => {
+        await delay('infinite');
+        return noContent();
+      }),
+    );
+  },
+  play: async ({ userEvent }) => {
+    const dialog = await openedInvite(userEvent);
+    await typeAddresses(dialog, userEvent, 'ada@acme.dev');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Send invites' }),
+    );
+    await within(dialog).findByRole('button', { name: 'Sending…' });
+
+    await expect(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    ).toBeDisabled();
+    await expect(
+      within(dialog).queryByRole('button', { name: 'Close' }),
+    ).toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+
+    await expect(screen.getByRole('dialog')).toBeVisible();
+  },
+};
+
+export const TooManyAddresses: Story = {
+  play: async ({ userEvent }) => {
+    const dialog = await openedInvite(userEvent);
+    await typeAddresses(
+      dialog,
+      userEvent,
+      Array.from({ length: 51 }, (_, at) => `person${at}@acme.dev`).join(', '),
+    );
+
+    await expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Sorry, the list has 51 addresses. Please invite at most 50 at once.',
+    );
+    await expect(
+      within(dialog).getByRole('button', { name: 'Send invites' }),
+    ).toBeDisabled();
+  },
+};

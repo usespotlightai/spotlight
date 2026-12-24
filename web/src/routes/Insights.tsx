@@ -1,6 +1,7 @@
 import { useParams, useSearchParams } from 'react-router';
 
 import { InsightsPeriodPicker } from '@/components/features/insights/InsightsPeriodPicker';
+import { InsightsReadAt } from '@/components/features/insights/InsightsReadAt';
 import { TeamInsights } from '@/components/features/insights/TeamInsights';
 import { TracesFilters } from '@/components/features/insights/TracesFilters';
 import { TeamSectionPage } from '@/components/features/team/TeamSectionPage';
@@ -26,7 +27,8 @@ export function Insights() {
               <TracesFilters teamId={teamId} />
             </div>
           )}
-          {view.tab !== 'patterns' && <InsightsPeriodPicker />}
+          <InsightsReadAt teamId={teamId} view={view} />
+          {view.tab !== 'patterns' && <InsightsPeriodPicker teamId={teamId} />}
         </div>
       }
       bordered={false}

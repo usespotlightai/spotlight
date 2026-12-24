@@ -14,9 +14,11 @@ import { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
+import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import { ChatMessagesAcknowledged } from '@work/domain/events/chat-messages-acknowledged.event';
 import { ChatPullRequestOpened } from '@work/domain/events/chat-pull-request-opened.event';
+import { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
@@ -291,19 +293,35 @@ export class Chat extends EventRecorder {
   reopen(by: UserId, at: Date): Chat {
     this.assertStarter(by);
 
-    return this.resolvedAt
-      ? this.with({ resolvedAt: null, reopenedAt: at })
-      : this;
+    if (!this.resolvedAt) {
+      return this;
+    }
+
+    const reopened = this.with({ resolvedAt: null, reopenedAt: at });
+
+    reopened.record(
+      new ChatReopened(this.id, this.workspaceId, this.startedBy, at),
+    );
+
+    return reopened;
   }
 
   markRead(by: UserId, at: Date): Chat {
     this.assertStarter(by);
 
-    if (this.answeredWithNothingToDecide) {
-      return this.resolvedKeepingItsWorkingCopy(at);
+    if (!this.answeredWithNothingToDecide && !this.unread) {
+      return this;
     }
 
-    return this.unread ? this.with({ readAt: at }) : this;
+    const read = this.answeredWithNothingToDecide
+      ? this.resolvedKeepingItsWorkingCopy(at)
+      : this.with({ readAt: at });
+
+    read.record(
+      new ChatMarkedRead(this.id, this.workspaceId, this.startedBy, at),
+    );
+
+    return read;
   }
 
   private get answeredWithNothingToDecide(): boolean {

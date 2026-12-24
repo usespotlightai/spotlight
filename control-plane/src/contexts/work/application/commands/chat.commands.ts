@@ -23,6 +23,7 @@ export class SendChatMessageCommand {
     readonly traces: readonly string[] = [],
     readonly model?: string | null,
     readonly effort?: string | null,
+    readonly messageId: string | null = null,
   ) {}
 }
 

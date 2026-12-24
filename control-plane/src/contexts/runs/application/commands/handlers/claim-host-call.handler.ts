@@ -47,6 +47,7 @@ export class ClaimHostCallHandler implements CommandHandlerPort<
           this.calls.next(
             authenticated.workspaceId,
             host,
+            authenticated.offer,
             this.clock.now(),
             TokenHash.of(secretsToken.hash),
           ),

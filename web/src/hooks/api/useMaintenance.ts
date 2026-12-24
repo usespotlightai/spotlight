@@ -26,6 +26,7 @@ import {
   type TaskMaintenanceResponseDto,
   unlinkPattern,
 } from '@/lib/api';
+import { messageOf } from '@/lib/error';
 import type {
   GroupingSpend,
   PatternDetail,
@@ -37,6 +38,9 @@ import type {
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
+
+const refused = (error: unknown): Error =>
+  new Error(messageOf(error, 'Sorry, that could not be saved.'));
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,
@@ -217,9 +221,12 @@ export function useRetractCorrection(): UseMutationResult<
       retracted,
     }: RetractCorrectionInput) => {
       const path = { teamId, correctionId };
-      const { data } = retracted
-        ? await retractCorrection({ path, throwOnError: true })
-        : await restoreCorrection({ path, throwOnError: true });
+      const { data, error } = retracted
+        ? await retractCorrection({ path })
+        : await restoreCorrection({ path });
+      if (!data) {
+        throw refused(error);
+      }
       return data;
     },
 
@@ -260,17 +267,13 @@ export function useDecidePattern(): UseMutationResult<
       decision,
       task,
     }: DecidePatternInput) => {
-      const { data } =
+      const { data, error } =
         decision === 'file'
-          ? await filePattern({
-              path: { teamId, patternId },
-              body: task,
-              throwOnError: true,
-            })
-          : await dismissPattern({
-              path: { teamId, patternId },
-              throwOnError: true,
-            });
+          ? await filePattern({ path: { teamId, patternId }, body: task })
+          : await dismissPattern({ path: { teamId, patternId } });
+      if (!data) {
+        throw refused(error);
+      }
       return data;
     },
 
@@ -304,10 +307,12 @@ export function useUnlinkPattern(): UseMutationResult<
 
   return useMutation({
     mutationFn: async ({ teamId, patternId }: UnlinkPatternInput) => {
-      const { data } = await unlinkPattern({
+      const { data, error } = await unlinkPattern({
         path: { teamId, patternId },
-        throwOnError: true,
       });
+      if (!data) {
+        throw refused(error);
+      }
       return data;
     },
 
@@ -338,10 +343,12 @@ export function useOpenLeftCandidatePullRequest(): UseMutationResult<
 
   return useMutation({
     mutationFn: async ({ teamId, searchId }: OpenLeftCandidateInput) => {
-      await openLeftCandidatePullRequest({
+      const { error } = await openLeftCandidatePullRequest({
         path: { teamId, searchId },
-        throwOnError: true,
       });
+      if (error !== undefined) {
+        throw refused(error);
+      }
     },
 
     onSuccess: (_, { teamId }) => {

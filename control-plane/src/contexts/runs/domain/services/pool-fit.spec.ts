@@ -70,7 +70,7 @@ describe('poolCouldTake', () => {
 describe('poolFits', () => {
   const MAIN = RunnerImage.of('ghcr.io/acme/runner:main');
   const WIDGETS = RunnerImage.of('ghcr.io/acme/widgets:1');
-  const RUN = { secrets: false, reviewWork: false };
+  const RUN = { secrets: false, reviewWork: false, harness: null };
   const offer = {
     labels,
     egress: false,
@@ -98,7 +98,7 @@ describe('poolFits', () => {
   });
 
   it('fits work that injects secrets only with egress, and only when the operator allows it', () => {
-    const secrets = { secrets: true, reviewWork: false };
+    const secrets = { secrets: true, reviewWork: false, harness: null };
 
     expect(poolFits(RunnerPlacement.anywhere(), offer, secrets)).toBe(false);
     expect(
@@ -121,7 +121,7 @@ describe('poolFits', () => {
   });
 
   it('fits a check or a diff only when the operator allows review work', () => {
-    const check = { secrets: false, reviewWork: true };
+    const check = { secrets: false, reviewWork: true, harness: null };
 
     expect(poolFits(RunnerPlacement.anywhere(), offer, check)).toBe(true);
     expect(

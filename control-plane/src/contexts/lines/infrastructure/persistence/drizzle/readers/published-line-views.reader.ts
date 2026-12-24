@@ -74,7 +74,7 @@ export class DrizzlePublishedLineViews implements PublishedLineViewsPort {
       .select()
       .from(line)
       .where(where)
-      .orderBy(line.id);
+      .orderBy(line.createdAt, line.id);
 
     return (await hydratedLines(this.context, rows)).map((each) =>
       LineViewMapper.of(each, this.hash),

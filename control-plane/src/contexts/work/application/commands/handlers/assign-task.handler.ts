@@ -47,6 +47,14 @@ export class AssignTaskHandler implements CommandHandlerPort<
         throw new UnknownTaskError(command.taskId);
       }
 
+      if (command.expectedAssigneeId !== undefined) {
+        task.assertAssignedTo(
+          nonEmpty(command.expectedAssigneeId)
+            ? UserId.of(command.expectedAssigneeId)
+            : null,
+        );
+      }
+
       await this.tasks.save(
         nonEmpty(command.assigneeId)
           ? task.assign(UserId.of(command.assigneeId), members)

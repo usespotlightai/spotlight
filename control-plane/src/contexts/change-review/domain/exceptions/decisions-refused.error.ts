@@ -13,7 +13,7 @@ const REASONS: Record<DecisionRefusal, string> = {
     'A task that reviews a pull request keeps no decisions.',
   'task-merged':
     'The task merged, so its decisions are final. Record decisions before the pull request merges.',
-  'task-full': `The task keeps at most ${DECISION_LIMITS.perTask} decisions. Record only the decisions that shaped the change.`,
+  'task-full': `The task keeps at most ${DECISION_LIMITS.perTask} decisions in all. Those of a pull request that closed unmerged count too, because they come back if it reopens. Record only the decisions that shaped the change.`,
 };
 
 export class DecisionsRefusedError extends DomainError {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router';
+import { expect } from 'storybook/test';
 
 import { ProposedMemoryCard } from '@/components/features/inbox/memories/ProposedMemoryCard';
 import type { ProposedMemory } from '@/lib/memory';
@@ -80,11 +81,36 @@ const FORGETS = {
     'The worker reloads its retry limits on deploy since the config watcher landed. No restart is needed.',
 };
 
-export const Proposed: StoryObj<typeof meta> = {
+type Story = StoryObj<typeof meta>;
+
+const headed =
+  (heading: string, pullRequest?: string): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: heading }),
+    ).toBeVisible();
+    if (pullRequest !== undefined) {
+      await expect(
+        canvas.getByRole('link', {
+          name: `Pull request 88 in acme/handbook, ${pullRequest}`,
+        }),
+      ).toBeVisible();
+    }
+  };
+
+export const Proposed: Story = {
   args: { memory: UNDECIDED },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Remember this?' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Remember memory 1' }),
+    ).toBeEnabled();
+  },
 };
 
-export const ProposedForget: StoryObj<typeof meta> = {
+export const ProposedForget: Story = {
   args: {
     memory: {
       ...UNDECIDED,
@@ -92,15 +118,32 @@ export const ProposedForget: StoryObj<typeof meta> = {
       draft: { ...PROPOSED.draft, text: '' },
     },
   },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Forget delivery/staging-restart?',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Forget memory 1' }),
+    ).toBeEnabled();
+  },
 };
 
-export const Accepted: StoryObj<typeof meta> = {
+export const Accepted: Story = {
   args: { memory: { ...PROPOSED, state: 'accepted', pullRequest: null } },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/is writing it into the memory pull request/),
+    ).toBeVisible();
+  },
 };
 
-export const InAPullRequest: StoryObj<typeof meta> = {};
+export const InAPullRequest: Story = {
+  play: headed('Remembering', 'open'),
+};
 
-export const CannotWriteTheFile: StoryObj<typeof meta> = {
+export const CannotWriteTheFile: Story = {
   args: {
     memory: {
       ...PROPOSED,
@@ -109,9 +152,17 @@ export const CannotWriteTheFile: StoryObj<typeof meta> = {
       draft: { ...PROPOSED.draft, writable: false },
     },
   },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/cannot write to its memory folder/),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Copy memory 1 as HCL' }),
+    ).toBeVisible();
+  },
 };
 
-export const Forgetting: StoryObj<typeof meta> = {
+export const Forgetting: Story = {
   args: {
     memory: {
       ...PROPOSED,
@@ -119,9 +170,10 @@ export const Forgetting: StoryObj<typeof meta> = {
       draft: { ...PROPOSED.draft, text: '' },
     },
   },
+  play: headed('Forgetting delivery/staging-restart'),
 };
 
-export const Merged: StoryObj<typeof meta> = {
+export const Merged: Story = {
   args: {
     memory: {
       ...PROPOSED,
@@ -129,14 +181,25 @@ export const Merged: StoryObj<typeof meta> = {
       pullRequest: { ...PULL_REQUEST, state: 'merged' },
     },
   },
+  play: headed('Remembered', 'merged'),
 };
 
-export const Dismissed: StoryObj<typeof meta> = {
+export const Dismissed: Story = {
   args: {
     memory: {
       ...PROPOSED,
       state: 'closed',
       pullRequest: { ...PULL_REQUEST, state: 'closed' },
     },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Show memory 1' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', {
+        name: 'Pull request 88 in acme/handbook, closed',
+      }),
+    ).toBeVisible();
   },
 };

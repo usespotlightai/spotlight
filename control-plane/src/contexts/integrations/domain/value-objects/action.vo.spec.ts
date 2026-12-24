@@ -3,11 +3,13 @@ import {
   Action,
   type ActionFields,
 } from '@integrations/domain/value-objects/action.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { describe, expect, it } from 'vitest';
 
 const fields = (over: Partial<ActionFields> = {}): ActionFields => ({
   name: 'post',
   fromNetwork: false,
+  placement: RunnerPlacement.anywhere(),
   waitsSeconds: null,
   uploads: null,
   auth: { oauth2: false, secrets: false },
@@ -31,6 +33,15 @@ describe('Action', () => {
       ],
     ]);
     expect(problems({ waitsSeconds: 10, fromNetwork: true })).toEqual([]);
+  });
+
+  it('names runners only when sent from the network', () => {
+    const placement = RunnerPlacement.of(['vpc-internal']);
+
+    expect(problems({ placement })).toEqual([
+      ['runners', 'goes only with from: network'],
+    ]);
+    expect(problems({ placement, fromNetwork: true })).toEqual([]);
   });
 
   it('sends from the network only what egress can send', () => {

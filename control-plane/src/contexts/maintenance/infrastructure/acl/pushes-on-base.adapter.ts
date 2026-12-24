@@ -4,10 +4,16 @@ import type {
   PushesOnBasePort,
 } from '@maintenance/application/ports/pushes-on-base.port';
 import type { TaskBranch } from '@maintenance/application/ports/work.port';
-import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
+import type {
+  PushOnBase,
+  RepositoryPushes,
+} from '@maintenance/domain/services/outside-cause';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const REFUSED: ReadonlySet<number> = new Set([401, 403]);
 
 export class PushesOnBase implements PushesOnBasePort {
   constructor(private readonly pushes: BranchPushesPort) {}
@@ -17,23 +23,25 @@ export class PushesOnBase implements PushesOnBasePort {
     pullRequests: readonly string[],
     heads: readonly string[],
     correctedAt: CorrectedAt,
-  ): Promise<readonly PushOnBase[] | null> {
+  ): Promise<readonly RepositoryPushes[]> {
     if (heads.length === 0) {
       return [];
     }
 
-    const found = await Promise.all(
-      pullRequests.map((each) =>
-        this.pushes.onBase(
-          workspaceId,
-          PullRequestUrl.of(each),
-          heads,
-          correctedAt,
-        ),
-      ),
-    );
+    return Promise.all(
+      pullRequests.flatMap((each) => {
+        const url = PullRequestUrl.of(each);
 
-    return allKnown(found);
+        return url.repository
+          ? [
+              answered(
+                url.repository,
+                this.pushes.onBase(workspaceId, url, heads, correctedAt),
+              ),
+            ]
+          : [];
+      }),
+    );
   }
 
   async onBranch(
@@ -41,34 +49,49 @@ export class PushesOnBase implements PushesOnBasePort {
     branch: TaskBranch,
     heads: readonly string[],
     correctedAt: CorrectedAt,
-  ): Promise<readonly PushOnBase[] | null> {
+  ): Promise<readonly RepositoryPushes[]> {
     if (heads.length === 0) {
       return [];
     }
 
-    return allKnown(
-      await Promise.all(
-        branch.repositories.map((each) =>
+    return Promise.all(
+      branch.repositories.map((each) => {
+        const repository = Repository.of(each);
+
+        return answered(
+          repository,
           this.pushes.onBranch(
             workspaceId,
-            {
-              repository: Repository.of(each),
-              branch: branch.name,
-              base: branch.base,
-            },
+            { repository, branch: branch.name, base: branch.base },
             heads,
             correctedAt,
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }
 
-const allKnown = (
-  found: readonly (readonly PushOnBase[] | null)[],
-): readonly PushOnBase[] | null => {
-  const known = found.filter((each) => each !== null);
+// A failure GitHub may recover from is thrown.
+const answered = async (
+  repository: Repository,
+  reading: Promise<readonly PushOnBase[] | null>,
+): Promise<RepositoryPushes> => {
+  try {
+    const pushes = await reading;
 
-  return known.length === found.length ? known.flat() : null;
+    return pushes === null
+      ? { kind: 'unknown', repository }
+      : { kind: 'read', repository, pushes };
+  } catch (error) {
+    if (!(error instanceof UpstreamError) || error.retryable) {
+      throw error;
+    }
+
+    return {
+      kind:
+        error.status !== null && REFUSED.has(error.status) ? 'refused' : 'gone',
+      repository,
+    };
+  }
 };

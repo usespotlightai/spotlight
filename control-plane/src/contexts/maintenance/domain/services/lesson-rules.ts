@@ -304,6 +304,16 @@ const BEFORE_AFTER: Readonly<
   inconclusive: 'inconclusive',
 };
 
+const afterOf = ({ sinceTake, afterDays }: ChangeVerdict): string => {
+  if (sinceTake) {
+    return 'since the station took the change';
+  }
+
+  return afterDays === undefined
+    ? 'after'
+    : `in the ${counted(afterDays, 'day', 'days')} after`;
+};
+
 // A before/after comparison after the merge; confounded by whatever else changed, so it never decides more than medium.
 export const beforeAfterEvidence = (
   pullRequest: string,
@@ -330,8 +340,8 @@ export const beforeAfterEvidence = (
           : !(verdict.before && verdict.after)
             ? `Before and after the merge: ${verdict.kind}.`
             : verdict.counts === 'station-corrections'
-              ? `Corrected runs at the station: ${verdict.before.count} in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`
-              : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`,
+              ? `Corrected runs at the station: ${verdict.before.count} in the four weeks before the merge and ${verdict.after.count} ${afterOf(verdict)} (${verdict.kind}).`
+              : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${afterOf(verdict)} (${verdict.kind}).`,
       };
 };
 

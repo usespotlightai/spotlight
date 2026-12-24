@@ -56,7 +56,8 @@ const alertRowOf = (alertState: StationAlertState, firing: AlertFiring) => ({
   firedAt: firing.firedAt,
   resolvedAt: firing.resolvedAt,
   clearRuns: firing.clearRuns,
-  lastSeenRunId: firing.lastSeen?.value ?? null,
+  lastSeenRunId: firing.seen[firing.seen.length - 1]?.value ?? null,
+  seenRunIds: firing.seen.map((each) => each.value),
 });
 
 @Injectable()
@@ -225,6 +226,7 @@ export class DrizzleStationAlertStateRepository implements StationAlertStateRepo
           resolvedAt: sql`excluded.resolved_at`,
           clearRuns: sql`excluded.clear_runs`,
           lastSeenRunId: sql`excluded.last_seen_run_id`,
+          seenRunIds: sql`excluded.seen_run_ids`,
         },
       });
   }

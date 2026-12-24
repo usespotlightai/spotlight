@@ -249,6 +249,11 @@ export class Runners implements RunnersPort {
     request: ProvisionRequest,
     at: Date,
   ): Promise<ProvisionedRunner> {
+    // Another call can have found the pool full since the caller chose it.
+    if (this.fullPools.holds(request.poolId, this.clock.now())) {
+      return { outcome: 'full' };
+    }
+
     const issued = this.tokens.issue();
     let credential: NewToken | null = null;
     const began = await this.beganThroughPool(
@@ -303,7 +308,7 @@ export class Runners implements RunnersPort {
     );
 
     if (answer.outcome === 'accepted') {
-      this.fullPools.clear(request.poolId);
+      this.fullPools.noteAccepted(request.poolId, at);
       return { outcome: 'provisioned' };
     }
 
@@ -316,11 +321,11 @@ export class Runners implements RunnersPort {
 
     if (answer.outcome === 'full') {
       // The wait starts when the 429 came, which can be up to the call's timeout after `at`.
-      this.fullPools.noteFull(
-        request.poolId,
-        this.clock.now(),
-        answer.retryAfterMs,
-      );
+      this.fullPools.noteFull(request.poolId, {
+        calledAt: at,
+        answeredAt: this.clock.now(),
+        retryAfterMs: answer.retryAfterMs,
+      });
       return { outcome: 'full' };
     }
 

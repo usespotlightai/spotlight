@@ -61,6 +61,14 @@ export class StartChatRequestDto {
 }
 
 export class SendChatMessageRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'An id that the sender makes for this message. A message with an id that was already taken is not added again.',
+  })
+  readonly id?: string;
+
   @ApiProperty({
     example: 'Split it into two tasks.',
     description: 'May be empty where files are attached or traces shared.',
