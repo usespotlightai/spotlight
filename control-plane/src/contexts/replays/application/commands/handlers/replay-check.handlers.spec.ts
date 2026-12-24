@@ -89,8 +89,14 @@ import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import type { IdempotentCreatesPort } from '@shared-kernel/application/ports/idempotent-creates.port';
-import type { IdempotentLookupsPort } from '@shared-kernel/application/ports/idempotent-lookups.port';
+import type {
+  IdempotentCreate,
+  IdempotentCreatesPort,
+} from '@shared-kernel/application/ports/idempotent-creates.port';
+import type {
+  IdempotentLookup,
+  IdempotentLookupsPort,
+} from '@shared-kernel/application/ports/idempotent-lookups.port';
 import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -114,13 +120,26 @@ const CHECKED = CandidateScoring.of({
   rubricVersion: null,
 });
 
+// The checks already answered to a key; null forgets every key.
+let answers: Map<string, string> | null = null;
+
+const answeredTo = (create: IdempotentCreate): IdempotentLookup => {
+  const createdId = answers?.get(create.key.value);
+
+  return createdId === undefined
+    ? { kind: 'new' }
+    : { kind: 'already-created', createdId };
+};
+
 const FRESH: IdempotentCreatesPort = {
-  reserve: async () => ({ kind: 'new' }),
-  recordCreated: async () => {},
+  reserve: async (create) => answeredTo(create),
+  recordCreated: async (create, id) => {
+    answers?.set(create.key.value, id);
+  },
 };
 
 const LOOKUPS: IdempotentLookupsPort = {
-  lookup: async () => ({ kind: 'new' }),
+  lookup: async (create) => answeredTo(create),
 };
 
 const PLAN = {
@@ -132,13 +151,18 @@ const PLAN = {
   runners: ['gpu'],
 };
 
-const threshold = (maxRegressions: number | null) =>
+const threshold = (
+  maxRegressions: number | null,
+  ceiling = 30,
+  ceilingSized = false,
+) =>
   ReplayThreshold.of({
     maxRegressions,
     // R7-5: the check spends 30 in all, 7.5 on the change's 1 repeat and 22.5 on its baseline's 3.
-    ceiling: 30,
+    ceiling,
     currency: 'USD',
     minGain: 0.05,
+    ceilingSized,
   });
 
 let memory: InMemoryReplays;
@@ -400,6 +424,7 @@ const finished = async (replayId: ReplayId, succeeds = true) => {
 
 beforeEach(() => {
   memory = new InMemoryReplays();
+  answers = null;
   aimed = null;
   showing = new Set();
   scoredRuns = [];
@@ -544,6 +569,98 @@ describe('StartReplayCheckHandler', () => {
     const fourth = idOf(await start());
     expect(checkOf(fourth).attempt).toBe(4);
     expect(await start()).toEqual({ outcome: 'reused', id: fourth });
+  });
+
+  describe('asked again with the same Idempotency-Key', () => {
+    const replayed = (id: string) => ({
+      outcome: 'created',
+      id,
+      replayed: true,
+    });
+    const spent = (replayId: ReplayId) => {
+      const replay = present(memory.replays.get(replayId.value));
+
+      memory.replays.set(
+        replayId.value,
+        replay.spentSoFarAt(Money.of(2, 'USD'), Money.of(1, 'USD'), NOW),
+      );
+    };
+
+    beforeEach(() => {
+      answers = new Map();
+      keptAtStation();
+    });
+
+    it('starts one new check once the line raised the ceiling that left the first undecided, and answers that one from then on', async () => {
+      const first = idOf(await start());
+      spent(ownReplayOf(first));
+
+      expect(await start()).toEqual(replayed(first));
+
+      suppliers.lines.threshold = threshold(1, 60);
+      const second = await start();
+      expect(second).toMatchObject({ outcome: 'created', replayed: false });
+      expect(idOf(second)).not.toBe(first);
+      expect(checkOf(idOf(second)).threshold.ceiling.amount).toBe(60);
+      expect(await start()).toEqual(replayed(idOf(second)));
+
+      spent(ownReplayOf(idOf(second)));
+      expect(await start()).toEqual(replayed(idOf(second)));
+
+      suppliers.lines.threshold = threshold(1, 90);
+      const third = idOf(await start());
+      expect(checkOf(third).attempt).toBe(3);
+      expect(await start()).toEqual(replayed(third));
+      expect(checks.stored.size).toBe(3);
+    });
+
+    it('starts a new check when the ceiling stopped the baseline the check started', async () => {
+      const first = idOf(await start());
+      await startingBaselines();
+      await finished(ownReplayOf(first));
+      const baseline = present(
+        [...memory.replays.values()].find((each) => each.baseline),
+      );
+      spent(baseline.id);
+
+      suppliers.lines.threshold = threshold(1, 60);
+      expect(idOf(await start())).not.toBe(first);
+    });
+
+    it.each([
+      ['lowered', () => threshold(1, 20)],
+      ['left to Spotlight to size', () => threshold(1, 60, true)],
+      ['kept, and only the limit changed', () => threshold(3)],
+      ['gone with the line’s replay_check', () => null],
+    ])(
+      'answers the undecided check when the ceiling is %s',
+      async (_how, changed) => {
+        const first = idOf(await start());
+        spent(ownReplayOf(first));
+
+        suppliers.lines.threshold = changed();
+        expect(await start()).toEqual(replayed(first));
+      },
+    );
+
+    it('answers the check it has when a raised ceiling was not what left it undecided', async () => {
+      const first = idOf(await start());
+      suppliers.lines.threshold = threshold(1, 60);
+      expect(await start()).toEqual(replayed(first));
+
+      memory.replays.set(
+        ownReplayOf(first).value,
+        present(memory.replays.get(ownReplayOf(first).value)).stop(
+          NOW,
+          BY,
+          'search-ended',
+        ),
+      );
+      expect(await start()).toEqual(replayed(first));
+
+      checks.stored.delete(first);
+      expect(await start()).toEqual(replayed(first));
+    });
   });
 
   it('sizes a regression limit the line leaves unwritten to the A/A noise on the set’s tasks, at the most the standard allows before a reading (R11-F16)', async () => {
