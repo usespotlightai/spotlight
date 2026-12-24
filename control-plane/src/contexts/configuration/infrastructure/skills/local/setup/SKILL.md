@@ -116,9 +116,9 @@ rest out. Then adapt it:
 - `locals.tf` for values that two or more resources share
 - a prompt file per station, `prompts/<team>/<line>/<station>.md`, adapted to
   what you learned
-- each repository's `setup` and each station's `check` from the survey. For a
-  repository with a Compose file, suggest `docker compose up -d --wait` as
-  its `setup` command.
+- each repository's `setup` and each station's `check` from the survey. A run
+  has no Docker, so use no `docker` command. Step 6 covers the services that
+  a Compose file starts.
 - a `judge` block on each work station with an agent. Its `claims` are short
   statements that a good run at that station makes true, each checkable from
   the change alone. Write no claim that starts with "when" or "if". Give each
@@ -186,7 +186,8 @@ Compare that with the survey, and list what is missing:
 - package managers, such as pnpm or Poetry
 - system libraries, and the browsers that end-to-end tests drive
 - command-line tools that the build, test and lint commands call
-- clients of the services the code uses, such as `psql`
+- the services that the setup, tests or checks need, such as Postgres or
+  Redis, and their clients, such as `psql`
 - MCP servers that a harness profile starts with `npx`
 
 If nothing is missing, make no image and go on with step 7. Say so in the
@@ -195,7 +196,8 @@ pull request.
 Otherwise ask the person, together:
 
 - Does the team already build a runner image, or name one in the export?
-  Then build `FROM` that one.
+  Compare the list with that image. If nothing is missing from it, make no
+  new image. Otherwise build `FROM` it.
 - Where do the runs work: on hosts the team runs, or in a runner pool with a
   provisioner? A pool's provisioner gets the image's name with each run and
   must start it. Spotlight's platform pool can be limited to the images its
@@ -225,17 +227,32 @@ Write `<folder>/runner/Dockerfile`:
   repository itself, and the repository's `setup` command installs its
   dependencies.
 
+If the code needs services, install them in the image at the versions that the
+Compose file or CI names. Add a script `/usr/local/bin/start-services` that:
+
+- starts each service as `agent`, in the background, on the ports and with the
+  database, user and password that the code expects in tests
+- keeps their data in `/home/agent`, outside the checkout
+- sends their output to files, waits until each one answers, and fails if one
+  does not
+- does nothing for a service that already runs
+
+Start each station's `check` with `start-services &&`, and tell the agent in
+the station's prompt to run `start-services` before the tests. Put it in
+`setup` only if `setup` itself needs a service: a run can skip `setup`, so the
+services would not always be there.
+
 Write `<folder>/runner/check.sh`. It starts with `set -eu`, and runs each
 added tool once, such as `go version`, and the harness's executable with
-`command -v`.
+`command -v`. If there is a `start-services`, it runs it twice.
 
 Build it and try it here, with Docker or Podman, from the repository's root.
-If the runs work on arm64 machines, use `linux/arm64` instead, and an arm64
-runner in the workflow:
+`<platform>` is the machine type the runs work on: `linux/amd64`, or
+`linux/arm64`:
 
 ```
-docker build --platform linux/amd64 -t spotlight-runner-check <folder>/runner
-docker run --rm --platform linux/amd64 --user agent --entrypoint bash \
+docker build --platform <platform> -t spotlight-runner-check <folder>/runner
+docker run --rm --platform <platform> --user agent --entrypoint bash \
   -v "$PWD/<folder>/runner/check.sh:/check.sh:ro" spotlight-runner-check /check.sh
 ```
 
@@ -244,21 +261,28 @@ in the container, and run its `setup` and the stations' `check` commands as
 `agent`. Runs use `sh`, not `bash`:
 
 ```
-docker run --rm --platform linux/amd64 --user agent --entrypoint sh \
+docker run --rm --platform <platform> --user agent --entrypoint sh \
   -v <absolute path>:/source:ro spotlight-runner-check -c \
   'git config --global safe.directory "*" && git clone -q /source /workspace/<name> && cd /workspace/<name> && <setup> && <check>'
 ```
 
-If a tool is missing, add it and build again. A command that needs Docker
-itself, such as `docker compose up`, cannot run this way: leave it out, and
-say in the pull request what you could not check.
+If a tool is missing, add it and build again. Tests that start containers
+themselves, such as with Testcontainers, cannot run in a run: leave them out
+of `check`, and say so in the pull request.
 
 Add `.github/workflows/runner-image.yml` from `runner-image.yml` in this
-skill's folder. Replace `<folder>`, `<default branch>` and `<image>`, which is
-the image with a tag, such as `ghcr.io/<owner>/spotlight-runner:main`. The
-workflow checks the image on a pull request, and pushes it from the default
-branch and every week. For another registry, change its login. If the image
-builds on a private one, log in before the build.
+skill's folder. The workflow checks the image on a pull request, and pushes it
+from the default branch and every week. Replace in it:
+
+- `<folder>` and `<default branch>`
+- `<image>`: the image with a tag, such as
+  `ghcr.io/<owner>/spotlight-runner:main`
+- `<registry>`: the registry of the image, such as `ghcr.io`. For any other,
+  also change the user and the token of the login.
+- `<platform>`: as above
+- `<runner>`: `ubuntu-24.04`, or `ubuntu-24.04-arm` for `linux/arm64`
+
+If the image builds on a private one, log in before the build.
 
 Do not name the new image in the lines in this pull request: it does not exist
 until the merge, and a run cannot start from an image that is not there. Keep
