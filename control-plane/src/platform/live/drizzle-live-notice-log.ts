@@ -10,6 +10,7 @@ import type {
   ChannelLog,
   LiveNoticeLogPort,
   LivePositions,
+  NumberedNotice,
 } from '@platform/live/live-notice-log.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
@@ -22,7 +23,7 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 
 interface AppendedRow extends Record<string, unknown> {
   readonly sequence: string;
@@ -164,6 +165,41 @@ export class DrizzleLiveNoticeLog implements LiveNoticeLogPort {
         since !== null && missed >= 0 && Number(row?.kept ?? 0) === missed,
       notices: (row?.notices ?? []).map((each) => ({ channel, ...each })),
     };
+  }
+
+  async lastNumbered(
+    from: Date,
+    before: Date,
+    limit: number,
+  ): Promise<readonly NumberedNotice[]> {
+    const rows = await this.context.db
+      .select({
+        channel: liveNotice.channel,
+        topic: liveNotice.topic,
+        ids: liveNotice.ids,
+        sequence: liveNotice.sequence,
+        recordedAt: liveNotice.recordedAt,
+      })
+      .from(liveNotice)
+      .innerJoin(
+        liveChannel,
+        and(
+          eq(liveChannel.channel, liveNotice.channel),
+          eq(liveChannel.lastSequence, liveNotice.sequence),
+        ),
+      )
+      .where(
+        and(
+          gte(liveNotice.recordedAt, from),
+          lt(liveNotice.recordedAt, before),
+        ),
+      )
+      .orderBy(asc(liveNotice.recordedAt))
+      .limit(limit);
+
+    return rows.flatMap(({ channel, ...row }) =>
+      isLiveChannel(channel) ? [{ ...row, channel }] : [],
+    );
   }
 
   async logs(

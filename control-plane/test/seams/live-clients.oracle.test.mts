@@ -38,6 +38,7 @@ const STEPS = [
   'a change, lost',
   'a change, not numbered',
   'a change, and its server dies',
+  'a change, numbered, and its server dies before it tells anyone',
   'a change, numbered slowly',
   'the slow number comes',
   'the worker numbers what was left',
@@ -57,6 +58,7 @@ interface Standing {
   readonly late: number;
   readonly lost: boolean;
   readonly left: boolean;
+  readonly untold: boolean;
   readonly slow: number;
   readonly connected: boolean;
   readonly asked: number;
@@ -70,6 +72,10 @@ const NEXT: Readonly<Record<Step, (from: Standing) => Standing | null>> = {
   'a change, lost': (from) => ({ ...from, lost: true }),
   'a change, not numbered': (from) => ({ ...from, left: true }),
   'a change, and its server dies': (from) => ({ ...from, left: true }),
+  'a change, numbered, and its server dies before it tells anyone': (from) => ({
+    ...from,
+    untold: true,
+  }),
   'a change, numbered slowly': (from) => ({
     ...from,
     left: true,
@@ -78,7 +84,7 @@ const NEXT: Readonly<Record<Step, (from: Standing) => Standing | null>> = {
   'the slow number comes': (from) =>
     from.slow > 0 ? { ...from, slow: from.slow - 1 } : null,
   'the worker numbers what was left': (from) =>
-    from.left ? { ...from, left: false } : null,
+    from.left || from.untold ? { ...from, left: false, untold: false } : null,
   'the worker fails': (from) => (from.left ? from : null),
   'the late one arrives': (from) =>
     from.late > 0 ? { ...from, late: from.late - 1 } : null,
@@ -97,7 +103,8 @@ const NEXT: Readonly<Record<Step, (from: Standing) => Standing | null>> = {
     from.asked > 0
       ? { ...from, asked: from.asked - (from.asked % 2 === 0 ? 2 : 1) }
       : null,
-  'the log is swept': (from) => from,
+  // Only changes of a day ago are swept, and the worker tells a new one again long before.
+  'the log is swept': (from) => (from.untold ? null : from),
 };
 
 const walks = (
@@ -107,6 +114,7 @@ const walks = (
     late: 0,
     lost: false,
     left: false,
+    untold: false,
     slow: 0,
     connected: true,
     asked: 0,
@@ -349,6 +357,9 @@ const driver = async (
         case 'a change, and its server dies':
           await written();
           break;
+        case 'a change, numbered, and its server dies before it tells anyone':
+          await log.append(await written());
+          break;
         case 'a change, numbered slowly':
           log.isSlow = true;
           await publish('at once');
@@ -443,18 +454,20 @@ oracleProperty({
   id: 'live-clients',
   law: {
     statement:
-      'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept. It holds too when a change was not numbered at once, because the log failed or was slow or the server died: the browser may come back at any moment, and has the change once the worker has numbered what was left. All that is so as long as the browser connects again when it hears of a gap or that the feed lost some. It also has the last sequence of each channel then, or fetched everything at or after it.',
+      'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept. It holds too when a change was not numbered at once, because the log failed or was slow or the server died: the browser may come back at any moment, and has the change once the worker has numbered what was left. All that is so as long as the browser connects again when it hears of a gap or that the feed lost some. It holds as well when a change was numbered and nobody was told, because the server died in between: the worker tells the last change of the channel again. It also has the last sequence of each channel then, or fetched everything at or after it.',
     authority:
-      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for. For a change that is numbered later: left-notices.worker.spec.ts: 'tries again at the next tick after a failure', and live-sequence-races.e2e-spec.ts: 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for. For a change that is numbered later: left-notices.worker.spec.ts: 'tries again at the next tick after a failure' and 'tells the last changes again from where it stopped, and from a minute back when it begins to lead', and live-sequence-races.e2e-spec.ts: 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
     limits:
-      'Up to four steps, or five of connecting with late, with lost or with left changes; those with left changes have no change that is told at once and no worker that fails. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. One worker, which leads. That it leaves a fresh change to its server is in left-notices.worker.spec.ts, and that the log numbers a change once is in live-sequence-races.e2e-spec.ts. A change that was numbered but never told to those connected, as when the server or the worker dies in between or never gets the answer of the log, is not covered: they learn of it from the next change on its channel, or when they connect again.',
+      'Up to four steps, or five of connecting with late, with lost or with left changes; those with left changes have no change that is told at once and no worker that fails. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. One worker, which leads. That it leaves a fresh change to its server is in left-notices.worker.spec.ts, and that the log numbers a change once is in live-sequence-races.e2e-spec.ts. The log is not swept while a change waits to be told again, and the worker leads again within a minute: left-notices.worker.spec.ts has how far back it looks.',
   },
   owns: [
     'src/platform/live/live-streams.ts#LiveStreams.open',
     'src/platform/live/live-replay.ts#replayOf',
     'src/platform/live/live-notices.ts#LiveNotices.publish',
     'src/platform/live/live-notices.ts#LiveNotices.publishLeft',
+    'src/platform/live/live-notices.ts#LiveNotices.tellAgain',
     'src/platform/live/left-notices.worker.ts#LeftNoticesWorker.sweep',
+    'src/platform/live/left-notices.worker.ts#LeftNoticesWorker.toldAgain',
   ],
   histories: [
     ...walks(4),
@@ -469,6 +482,7 @@ oracleProperty({
           'the log is swept',
           'a change, not numbered',
           'a change, and its server dies',
+          'a change, numbered, and its server dies before it tells anyone',
           'a change, numbered slowly',
           'the slow number comes',
           'the worker numbers what was left',

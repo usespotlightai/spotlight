@@ -178,6 +178,7 @@ const outboxWith = (
           held.map((notice) => ({ ...notice, sequence: null })),
         appendLeft: async () => [],
         changes: async () => ({ head: 0, complete: false, notices: [] }),
+        lastNumbered: async () => [],
         logs: async () => new Map(),
         prune: async () => 0,
       },

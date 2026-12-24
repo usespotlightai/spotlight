@@ -49,6 +49,16 @@ export class LiveNotices {
     return sequenced.length;
   }
 
+  // A server can die after it numbered a change and before it told anyone. A browser that has the change passes over it, and one that missed some sees the gap and connects again. Gives the time up to which all are told.
+  async tellAgain(from: Date, before: Date, limit: number): Promise<Date> {
+    const last = await this.log.lastNumbered(from, before, limit);
+    this.told(last);
+
+    return last.length < limit
+      ? before
+      : (last[last.length - 1]?.recordedAt ?? before);
+  }
+
   private told(sequenced: readonly SequencedNotice[]): void {
     for (const notice of sequenced) {
       try {

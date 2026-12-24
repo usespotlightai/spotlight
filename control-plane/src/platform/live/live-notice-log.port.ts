@@ -20,6 +20,11 @@ export interface ChannelChanges {
   readonly notices: readonly ChangeNotice[];
 }
 
+export interface NumberedNotice extends ChangeNotice {
+  readonly sequence: number;
+  readonly recordedAt: Date;
+}
+
 export interface LiveNoticeLogPort {
   hold(notices: readonly ChangeNotice[]): Promise<readonly HeldNotice[]>;
 
@@ -33,6 +38,13 @@ export interface LiveNoticeLogPort {
     topics: readonly string[],
     limit: number,
   ): Promise<ChannelChanges>;
+
+  // The last notice of each channel, where it was numbered in that time, the oldest first.
+  lastNumbered(
+    from: Date,
+    before: Date,
+    limit: number,
+  ): Promise<readonly NumberedNotice[]>;
 
   logs(
     channels: readonly LiveChannel[],

@@ -40,7 +40,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import fc from 'fast-check';
 import type { Subscription } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -675,5 +675,66 @@ describe('a process that stops after the commit and before the numbering', () =>
       100,
     );
     expect(changes).toEqual({ head: 0, complete: true, notices: [] });
+  });
+});
+
+describe('a process that stops after the numbering and before anyone is told', () => {
+  it('leaves the last notice of each channel to be told again, once nothing followed it', async () => {
+    const [quiet, busy, long] = [
+      `ws_${randomUUID()}`,
+      `ws_${randomUUID()}`,
+      `ws_${randomUUID()}`,
+    ];
+    // A time of its own, in which no other test numbers anything.
+    const from = new Date('2030-01-01T09:00:00.000Z');
+    const at = (seconds: number) => new Date(from.getTime() + seconds * 1_000);
+    const feed = new RecordingFeed();
+    const notices = new LiveNotices(feed, log, logger);
+    const told = () => feed.published.map((each) => each.message.data);
+    const numbered = async (
+      workspaceId: string,
+      marker: string,
+      seconds: number,
+    ) => {
+      const [notice] = await log.append(
+        await log.hold([changedIn(workspaceId, 'race', { marker })]),
+      );
+      await db
+        .update(liveNotice)
+        .set({ recordedAt: at(seconds) })
+        .where(
+          and(
+            eq(liveNotice.channel, workspaceChannel(workspaceId)),
+            eq(liveNotice.sequence, notice.sequence ?? 0),
+          ),
+        );
+    };
+
+    await numbered(long, 'long ago', -1);
+    await numbered(quiet, 'first', 0);
+    await numbered(quiet, 'last', 2);
+    await numbered(busy, 'followed', 1);
+    await numbered(busy, 'just now', 10);
+
+    expect(await notices.tellAgain(from, at(10), 100)).toEqual(at(10));
+
+    const last = {
+      channel: workspaceChannel(quiet),
+      topic: 'race',
+      ids: { marker: 'last' },
+      sequence: 2,
+    };
+    const justNow = {
+      channel: workspaceChannel(busy),
+      topic: 'race',
+      ids: { marker: 'just now' },
+      sequence: 2,
+    };
+
+    expect(told()).toEqual([last]);
+    expect(await notices.tellAgain(from, at(20), 1)).toEqual(at(2));
+    expect(told()).toEqual([last, last]);
+    expect(await notices.tellAgain(at(2), at(20), 100)).toEqual(at(20));
+    expect(told()).toEqual([last, last, last, justNow]);
   });
 });

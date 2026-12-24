@@ -15,6 +15,7 @@ import type {
   ChannelLog,
   LiveNoticeLogPort,
   LivePositions,
+  NumberedNotice,
 } from '@platform/live/live-notice-log.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -40,7 +41,10 @@ interface Read {
   readonly reject: (error: Error) => void;
 }
 
-type Numbered = SequencedNotice & { readonly sequence: number };
+type Numbered = SequencedNotice & {
+  readonly sequence: number;
+  readonly at: number;
+};
 
 interface Waiting {
   readonly held: HeldNotice;
@@ -98,6 +102,22 @@ export class NoticeLog implements LiveNoticeLogPort {
       .flatMap(({ held }) => this.numbered(held.id));
   }
 
+  async lastNumbered(
+    from: Date,
+    before: Date,
+    limit: number,
+  ): Promise<readonly NumberedNotice[]> {
+    return this.#rows
+      .filter(
+        ({ channel, sequence, at }) =>
+          sequence === this.head(channel) &&
+          at >= from.getTime() &&
+          at < before.getTime(),
+      )
+      .slice(0, limit)
+      .map(({ at, ...notice }) => ({ ...notice, recordedAt: new Date(at) }));
+  }
+
   changes(): never {
     throw new Error('Nothing here reads a list of changes');
   }
@@ -137,7 +157,11 @@ export class NoticeLog implements LiveNoticeLogPort {
     }
 
     const { id: _id, ...notice } = found.held;
-    const row = { ...notice, sequence: this.head(notice.channel) + 1 };
+    const row = {
+      ...notice,
+      sequence: this.head(notice.channel) + 1,
+      at: this.now,
+    };
 
     this.#waiting = this.#waiting.filter((each) => each !== found);
     this.#heads.set(notice.channel, row.sequence);

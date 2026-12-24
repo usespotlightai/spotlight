@@ -207,6 +207,7 @@ oracleProperty({
           appendLeft: async () =>
             unnumbered.flatMap((request) => sequencedOf(REQUESTS[request])),
           changes: async () => ({ head: 0, complete: false, notices: [] }),
+          lastNumbered: async () => [],
           append: (appended) => {
             asked += 1;
 
