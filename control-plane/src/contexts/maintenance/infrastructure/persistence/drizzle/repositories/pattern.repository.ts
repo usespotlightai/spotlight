@@ -38,6 +38,7 @@ import {
   and,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -109,7 +110,8 @@ const columnsOf = (written: Pattern) => {
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
-    routeTaskId: route?.kind === 'task' ? route.taskId.value : null,
+    // A dismissed pattern keeps the task whose pull requests closed without a route kind, so nothing reads it as filed there. An instance from before this drops the task when it saves the pattern: it then stays dismissed at a late merge, as before.
+    routeTaskId: written.fixedIn?.value ?? written.closedTask?.value ?? null,
     routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,
     routeRetirementId:
@@ -286,6 +288,15 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
+  allClosedIn(taskId: TaskId): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'dismissed'),
+        eq(pattern.routeTaskId, taskId.value),
+      ),
+    );
+  }
+
   async withTask(taskId: TaskId): Promise<Pattern[]> {
     const ids = await this.context.db
       .selectDistinct({ id: patternMember.patternId })
@@ -309,6 +320,17 @@ export class DrizzlePatternRepository implements PatternRepository {
   filedToTasks(): Promise<Pattern[]> {
     return this.where(
       and(eq(pattern.state, 'filed'), eq(pattern.routeKind, 'task')),
+      'skip',
+    );
+  }
+
+  closedInTasks(now: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'dismissed'),
+        isNotNull(pattern.routeTaskId),
+        gt(pattern.dismissedUntil, now),
+      ),
       'skip',
     );
   }

@@ -26,7 +26,7 @@ export const PATTERN_LIFECYCLE = lifecycle(
       comeBack: { from: ['dismissed'], to: 'surfaced' },
       fileToTask: { from: ['surfaced'], to: 'filed' },
       fileToFix: { from: ['surfaced'], to: 'fixing' },
-      merge: { from: ['filed'], to: 'fixing' },
+      merge: { from: ['filed', 'dismissed'], to: 'fixing' },
       abandon: { from: ['filed'], to: 'dismissed' },
       endSearch: { from: ['fixing'], to: 'surfaced' },
       resumeSearch: { from: ['surfaced'], to: 'fixing' },
