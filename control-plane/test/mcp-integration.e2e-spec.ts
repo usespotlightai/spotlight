@@ -471,6 +471,27 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     ).toBe(false);
   });
 
+  it('saves an integration whose tools are described with characters Postgres refuses', async () => {
+    const odd = await fakeMcpServer({
+      searches: `Search a${String.fromCharCode(0)}b ${'🚀'.slice(0, 1)}`,
+    });
+
+    try {
+      await createIntegration({
+        integration: 'odd',
+        name: 'Odd',
+        mcp: { url: odd.url },
+      }).expect(201);
+
+      const [found] = await app
+        .get<TeamIntegrationsPort>(TEAM_INTEGRATIONS)
+        .provided(team.teamId, ['odd.search-issues']);
+      expect(found.description).toBe('Search a\uFFFDb \uFFFD');
+    } finally {
+      await odd.close();
+    }
+  });
+
   it('runs a tool that only reads for a station, and journals it', async () => {
     const { runId, token } = await aClaimedRun();
 

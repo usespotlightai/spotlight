@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { RUNNER_WORK_KINDS } from '@runners/domain/value-objects/runner-work.vo';
 import { TOKEN_HOLDER_KINDS } from '@runners/domain/value-objects/token-holder.vo';
@@ -9,7 +9,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

@@ -1,13 +1,12 @@
 import type { ApiSpecKind } from '@integrations/domain/value-objects/api-spec.vo';
 import type { OperationRow } from '@integrations/infrastructure/persistence/drizzle/spec-operation-rows';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,

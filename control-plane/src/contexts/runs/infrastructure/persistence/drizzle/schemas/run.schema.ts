@@ -1,6 +1,7 @@
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   literals,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
@@ -25,7 +26,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
