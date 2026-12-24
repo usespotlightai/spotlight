@@ -714,7 +714,7 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
-  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.
+  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the station took the change slides, which an always-valid bound does not allow.
   private async usageJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -742,7 +742,7 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? read.pattern.changeJudged(verdict) : read.pattern;
   }
 
-  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since; null when it has none.
+  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since the station took the change; null when it has none.
   // The window before is kept on the pattern as read on the most runs, and read no more once digests from before the merge are being purged.
   private async usageRecurrences(
     pattern: Pattern,

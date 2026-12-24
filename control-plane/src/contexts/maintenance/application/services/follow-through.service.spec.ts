@@ -2175,7 +2175,10 @@ describe('following maintenance through', () => {
       describe('a usage pattern, on the per-run signal a replay gate scores (DOP-25)', () => {
         const MISSING =
           '<tool_use_error>Unknown skill: api-contract-check</tool_use_error>';
-        const searchedUsage = (error: string | null = MISSING) =>
+        const searchedUsage = (
+          error: string | null = MISSING,
+          takenAt: Date | null = null,
+        ) =>
           Pattern.ofFinding({
             id: PatternId.of('pattern_usage'),
             workspaceId: WorkspaceId.of('ws_1'),
@@ -2211,8 +2214,8 @@ describe('following maintenance through', () => {
               files: null,
               mergedAt: MERGED_AT,
               basedOn: null,
-              fingerprint: null,
-              liveSince: null,
+              fingerprint: takenAt && 'config_fix',
+              liveSince: takenAt,
             });
         const before = {
           from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
@@ -2243,6 +2246,35 @@ describe('following maintenance through', () => {
             afterDays: 10,
           });
         });
+
+        it.each([
+          ['early', NOW],
+          [
+            'at the window end',
+            new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
+          ],
+        ] as const)(
+          'reads the runs after only from when the station took the change, %s',
+          async (_when, now) => {
+            const takenAt = new Date(MERGED_AT.getTime() + 3 * DAY_MS);
+            const { service, saved, windows } = following({
+              patterns: [searchedUsage(MISSING, takenAt)],
+              progress: merged(),
+              now,
+              recurrences: [
+                { count: 16, runs: 16 },
+                { count: 0, runs: 20 },
+              ],
+            });
+
+            await service.processDue();
+
+            expect(windows).toEqual([before, { from: takenAt, to: now }]);
+            expect(
+              itemAt(saved, saved.length - 1)?.searchFix?.verdict,
+            ).toMatchObject({ kind: 'helped', after: { count: 0, runs: 20 } });
+          },
+        );
 
         it('waits on too few runs since the merge', async () => {
           const { service, saved } = following({
@@ -2452,7 +2484,7 @@ describe('following maintenance through', () => {
       });
 
       describe('a change whose pattern Spotlight cannot count per run, as a removed skill (DOP-44)', () => {
-        const unused = () =>
+        const unused = (takenAt: Date | null = null) =>
           Pattern.ofFinding({
             id: PatternId.of('pattern_unused_skill'),
             workspaceId: WorkspaceId.of('ws_1'),
@@ -2488,8 +2520,8 @@ describe('following maintenance through', () => {
               files: null,
               mergedAt: MERGED_AT,
               basedOn: null,
-              fingerprint: null,
-              liveSince: null,
+              fingerprint: takenAt && 'config_fix',
+              liveSince: takenAt,
             });
 
         it('suggests a revert once Insights measured the station worse, though a person merged it, and judges no harm of its own (R11-P3-35)', async () => {
@@ -2647,6 +2679,25 @@ describe('following maintenance through', () => {
             ).toMatchObject({ kind, counts: 'station-outcome' });
           },
         );
+
+        it('says no run tried the change when none came after the station took it', async () => {
+          const takenAt = new Date(MERGED_AT.getTime() + 3 * DAY_MS);
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved, windows } = following({
+            patterns: [unused(takenAt)],
+            progress: merged(),
+            now: due,
+            runs: [0],
+            outcome: { kind: 'measuring' },
+          });
+
+          await service.processDue();
+
+          expect(windows).toEqual([{ from: takenAt, to: due }]);
+          expect(
+            itemAt(saved, saved.length - 1)?.searchFix?.verdict,
+          ).toMatchObject({ kind: 'not-exercised', counts: 'station-outcome' });
+        });
       });
     });
 

@@ -117,16 +117,17 @@ oracleProperty({
   id: 'maintenance-change-counts',
   law: {
     statement:
-      'The verdict on the merged config change of a pattern’s search compares its corrections and its station’s runs of the four weeks before the merge with those since the station took the change, until four weeks after the merge. Neither a correction nor a run from between the merge and then counts on either side. Spotlight counts from the merge when it does not know the config. Before the four weeks are over it counts only runs that had a week to be corrected.',
+      'The verdict on the merged config change of a pattern’s search compares its corrections and its station’s runs of the four weeks before the merge with those since the station took the change, until four weeks after the merge. Neither a correction nor a run from between the merge and then counts on either side, at the end of the four weeks or for an early verdict that it helped. Spotlight counts from the merge when it does not know the config. Before the four weeks are over it counts only runs that had a week to be corrected.',
     authority:
       "follow-through.service.spec.ts: 'records on its sweep a before/after verdict once four weeks passed since the merge, from the pattern’s corrections per run of its station', 'judges a decisive drop on the hourly sweep, on runs old enough to have been corrected' and 'counts neither corrections nor runs from before the station took the change'. CORRECTION_LAG_MS: 'a run counts as corrected or not this long after it'.",
     limits:
-      'Most runs before the merge were corrected and few after it were, so an early look always finds that the change helped once enough runs count; what the counts say is in the unit tests of the verdict, and what a verdict does to the pattern in the oracle of fix recurrences. Nothing happens at the very moment the station takes the change. Only a pattern of corrections: a usage pattern’s runs are read by its signal.',
+      'Most runs before the merge were corrected and few after it were, so an early look always finds that the change helped once enough runs count; what the counts say is in the unit tests of the verdict, and what a verdict does to the pattern in the oracle of fix recurrences. The station always took the change before Spotlight looks: until Spotlight sees that, it counts from when it heard of the merge. An early verdict that the change made it worse counts also the runs of the week before the station took it, and no history has one. The four weeks run from the merge, so a change taken late has a short time after it, and one taken after them has no run to count. Nothing happens at the very moment the station takes the change. Only a pattern of corrections: a usage pattern’s runs are read by its signal.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.changeJudged',
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.changeJudgedEarly',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.recurrencesBetween',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.changeCountsSince',
   ],
   histories: HISTORIES,
   label: ({ taken, corrected, looked }) =>

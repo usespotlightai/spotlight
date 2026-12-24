@@ -1055,7 +1055,7 @@ export class Pattern extends EventRecorder {
     return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
   }
 
-  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config.
+  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config. Until Spotlight sees the station take it, from when it heard of the merge. An early worse also counts the runs of the correction lag before, whose corrections may come after.
   get changeCountsSince(): Date | null {
     return this.fixRunsSince ?? this.s.searchFix?.mergedAt ?? null;
   }

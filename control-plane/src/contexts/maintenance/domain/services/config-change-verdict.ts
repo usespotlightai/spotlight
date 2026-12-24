@@ -47,10 +47,10 @@ export interface Recurrences {
 }
 
 /**
- * Spotlight's verdict on a merged config change, from the pattern's own signal in the window before the merge and the window after.
+ * Spotlight's verdict on a merged config change, from the pattern's own signal in the window before the merge and since the station took the change, until the window after the merge ends.
  * - pValue: the one-sided p-value of the direction the verdict names (fewer recurrences per run after for helped or inconclusive, more for worse or no-effect); null when nothing was compared, or for an early verdict.
  * - before and after: null when the pattern has no count Spotlight can read back, as a usage pattern until its detectors count per run.
- * - afterDays: only on an early verdict, the whole days after the merge it read; absent, the whole window. Its after counts the runs it tested on.
+ * - afterDays: only on an early verdict, the whole days from the merge until it, though its runs count only from when the station took the change; absent, the whole window. Its after counts the runs it tested on.
  */
 export interface ChangeVerdict {
   readonly kind: ChangeVerdictKind;
@@ -221,7 +221,7 @@ const rateBoundsOf = (
   };
 };
 
-// The always-valid bounds on the rate per run after the merge, each side erring at most alpha.
+// The always-valid bounds on the rate per run since the station took the change, each side erring at most alpha.
 const rateSequenceOf = (count: number, runs: number, alpha: number) => {
   const rate = count / runs;
   const smooth = smoothed(count, runs);
@@ -233,7 +233,7 @@ const rateSequenceOf = (count: number, runs: number, alpha: number) => {
 /**
  * An early look at a merged change while its window runs, per run, so that a decisive change is judged in days. Null until it is clear.
  * - helped: the rate after, at most, is below the rate before, at least. The rate after counts only runs old enough to have been corrected.
- * - worse: the rate after, at least, is above the rate before, at most. The rate after counts the runs before the merge whose corrections may come after it.
+ * - worse: the rate after, at least, is above the rate before, at most. The rate after counts also the runs of the correction lag before the station took the change, whose corrections may come after it.
  * The rate before is a fixed sample with exact bounds; the rate after grows, with always-valid bounds, so it may be looked at on every sweep.
  * No effect needs the whole window.
  */
