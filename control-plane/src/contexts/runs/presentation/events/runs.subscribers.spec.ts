@@ -183,9 +183,22 @@ describe('runsSubscribers', () => {
     const run = RunId.of('run_1');
     const workspace = WorkspaceId.of('ws_1');
 
+    const leftAt = new Date('2026-09-27T09:00:00.000Z');
+    const recordedAt = new Date('2026-09-27T09:10:00.000Z');
+
+    await freeing?.handle(
+      new RunLeaseExpired(
+        run,
+        workspace,
+        RunnerId.of('runner_1'),
+        leftAt,
+        RunAttempt.of(run, 1),
+      ),
+      anOutboxRecord('event_1', recordedAt),
+    );
     await freeing?.handle(
       new RunUnclaimed(run, workspace, RunnerId.of('runner_1')),
-      anOutboxRecord(),
+      anOutboxRecord('event_2', recordedAt),
     );
 
     expect(freeing?.kinds).toEqual([
@@ -194,7 +207,10 @@ describe('runsSubscribers', () => {
       'run.unfetched',
       'run.unclaimed',
     ]);
-    expect(probeLeft).toHaveBeenCalledWith(workspace, run);
+    expect(probeLeft.mock.calls).toEqual([
+      [workspace, run, leftAt],
+      [workspace, run, recordedAt],
+    ]);
   });
 
   it('lets a harness held for a rejected credential try again when a workspace secret changes (R11-P3-14)', async () => {

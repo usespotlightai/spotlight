@@ -57,6 +57,31 @@ const heldFor = (cause: HoldCause, harness = CLAUDE) => {
 const limitMetAgainBy = async (runId: RunId, at: Date) =>
   harnessHolds().struck(runOf(runId), 'usage-limit', NEXT_RESET, at);
 
+describe('HarnessHolds.probeLeft (R11-P3-4)', () => {
+  beforeEach(() => {
+    stored = new Map();
+  });
+
+  it('keeps the next attempt of a run as the one let through when word that the attempt before left comes late', async () => {
+    heldFor('usage-limit');
+    const left = RESET;
+    const claimedAgain = new Date(RESET.getTime() + 100);
+
+    expect(await harnessHolds().letsThrough(runOf(PROBE), claimedAgain)).toBe(
+      true,
+    );
+    await harnessHolds().probeLeft(WORKSPACE, PROBE, left);
+    expect(await harnessHolds().letsThrough(runOf(OTHER), claimedAgain)).toBe(
+      false,
+    );
+
+    await harnessHolds().probeLeft(WORKSPACE, PROBE, later(5 * 60 * MINUTE));
+    expect(await harnessHolds().letsThrough(runOf(OTHER), claimedAgain)).toBe(
+      true,
+    );
+  });
+});
+
 describe('HarnessHolds.retriedIn for a usage limit (R11-P3-91)', () => {
   beforeEach(() => {
     stored = new Map();

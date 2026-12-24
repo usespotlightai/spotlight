@@ -86,8 +86,11 @@ export class HarnessHolds {
     return this.changed(run, (found) => found?.passedBy(run.id, now) ?? null);
   }
 
-  unprobedBy(run: HarnessedRun): Promise<void> {
-    return this.changed(run, (found) => found?.unprobedBy(run.id) ?? null);
+  unprobedBy(run: HarnessedRun, leftAt: Date | null = null): Promise<void> {
+    return this.changed(
+      run,
+      (found) => found?.unprobedBy(run.id, leftAt) ?? null,
+    );
   }
 
   /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
@@ -114,18 +117,21 @@ export class HarnessHolds {
     }
   }
 
-  /** The run let through left its attempt without ending it, so it never showed whether the limit reset: the next claim is let through instead. */
-  async probeLeft(workspaceId: WorkspaceId, runId: RunId): Promise<void> {
+  /** The run let through left its attempt then without ending it, so it never showed whether the limit reset: the next claim is let through instead. Its next attempt may be let through by the time this is heard, and keeps the others waiting. */
+  async probeLeft(
+    workspaceId: WorkspaceId,
+    runId: RunId,
+    leftAt: Date,
+  ): Promise<void> {
     const probed = (await this.holds.in([workspaceId])).find((each) =>
       each.probedBy(runId),
     );
 
     if (probed) {
-      await this.unprobedBy({
-        id: runId,
-        workspaceId,
-        harness: probed.harness,
-      });
+      await this.unprobedBy(
+        { id: runId, workspaceId, harness: probed.harness },
+        leftAt,
+      );
     }
   }
 

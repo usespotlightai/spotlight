@@ -106,7 +106,13 @@ export const runsSubscribers = (reactions: {
   subscribing<LeftShortOfTheLimit>(
     'runs.free-usage-limit-probe-of-left-run',
     LEFT_SHORT_OF_THE_LIMIT,
-    (event) => reactions.harnessHolds.probeLeft(event.workspaceId, event.runId),
+    (event, record) =>
+      reactions.harnessHolds.probeLeft(
+        event.workspaceId,
+        event.runId,
+        // A claim given back does not say when.
+        'at' in event ? event.at : record.recordedAt,
+      ),
   ),
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',

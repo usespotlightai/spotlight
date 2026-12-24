@@ -308,9 +308,13 @@ export class HarnessHold {
       : this;
   }
 
-  /** The run let through was never claimed after all, so the next run may be let through, for the retry it was let through for too. */
-  unprobedBy(runId: RunId): HarnessHold {
-    if (!this.probe || !this.probedBy(runId)) {
+  /** The run let through was never claimed after all, or left its attempt at that time, so the next run may be let through, for the retry it was let through for too. Its next attempt may be the one let through since: word of an attempt that left before then changes nothing. */
+  unprobedBy(runId: RunId, leftAt: Date | null = null): HarnessHold {
+    if (
+      !this.probe ||
+      !this.probedBy(runId) ||
+      (leftAt !== null && this.probe.at.getTime() > leftAt.getTime())
+    ) {
       return this;
     }
 
