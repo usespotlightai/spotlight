@@ -274,7 +274,7 @@ const PRICING_FLAG_MESSAGE =
 const SEARCH_SCAN_THOUGHT =
   'ILIKE with a leading wildcard cannot use an index, so every search scans the whole task table: 1.8 seconds on the largest workspace.';
 
-export const RUN_STORIES: Record<string, RunStory> = {
+export const RUN_STORIES: Partial<Record<string, RunStory>> = {
   run_checkout_1: {
     spend: null,
     steps: [
