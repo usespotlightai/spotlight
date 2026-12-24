@@ -1054,6 +1054,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       new RunnerReadiness(pools, hosts, clock, {
         platformEgressSet: platformEgress !== null,
         platformPoolSet: platformPool !== null,
+        platformPoolStartsDisabled: platformPool?.startsDisabled ?? false,
       }),
   },
   { provide: IDLE_WORKING_COPIES, useExisting: RUNNER_READER },
