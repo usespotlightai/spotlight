@@ -343,8 +343,7 @@ describe('repairing send-backs (e2e)', () => {
       {
         runId: RunId.of(runId),
         endedAt: at(10),
-        cancelled: false,
-        failure: null,
+        onlyCancelled: false,
       },
     ]);
   });

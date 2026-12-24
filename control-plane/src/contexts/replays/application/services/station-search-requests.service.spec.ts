@@ -462,7 +462,7 @@ describe('where a station search request is', () => {
           },
           later(9),
         )
-        .closed(later(10));
+        .closed(later(10), later(10));
 
       expect(await progressOf(picked, closed)).toEqual({
         state: 'proposed',
@@ -482,7 +482,7 @@ describe('where a station search request is', () => {
       expect(
         await progressOf(
           picked,
-          opened().closeAfterCanary(later(9)).closed(later(10)),
+          opened().closeAfterCanary(later(9)).closed(later(10), later(10)),
         ),
       ).toMatchObject({
         pullRequest: {

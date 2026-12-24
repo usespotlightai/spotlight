@@ -344,10 +344,12 @@ describe('GitHubPullRequests', () => {
       number,
     });
 
-    it('closes it', async () => {
+    it('closes it, and says when GitHub closed it', async () => {
       repository();
 
-      await new GitHubPullRequests(access).close(at());
+      expect(await new GitHubPullRequests(access).close(at())).toEqual(
+        new Date('2026-10-28T09:00:00Z'),
+      );
 
       expect(sent).toEqual([
         {
