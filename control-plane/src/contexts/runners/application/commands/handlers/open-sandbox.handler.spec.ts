@@ -26,7 +26,7 @@ describe('OpenSandboxHandler', () => {
         sandboxTokens(),
         { now: () => NOW, sleep: async () => {} },
         partial<LoggerPort>({ info: vi.fn() }),
-        { of: async () => null },
+        { of: async () => null, exists: async () => true },
       ),
       { now: () => NOW, sleep: async () => {} },
     );

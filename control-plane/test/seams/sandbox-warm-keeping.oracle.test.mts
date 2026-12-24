@@ -250,7 +250,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     sandboxTokens(),
     clock,
     logger,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   const heartbeats = new HostHeartbeatHandler(
     {
@@ -415,7 +415,7 @@ oracleProperty({
       'One line that starts with two, and one host that has room, and is never away except for the restart of a planned stop. A host that says that it stops only by signing off is in deregister-host.handler.spec.ts, and one that goes silent in sandbox.aggregate.spec.ts. In three cases of a host that goes on purpose, the outcome differs. A host that takes long to stop, and that is of an older release or whose report that it stops did not arrive, signs off only once its sandboxes are gone: it may count as offline first, and its warm sandboxes as lost. So do those of an online host that a person deletes, or whose pool or trust they delete. And a host that hands its sandboxes over to its restart gets a warm one drained and replaced that would have survived. A host that is back already may still start the replacement for a claim from before it stopped, and then lose it. A host that is stopped and started cleanly over and over gets one new round of warm sandboxes per restart, at most every 30 seconds: the product engineer accepted that. When the warm sandboxes of a host that signs off cannot drain, they count as lost. A sandbox that breaks just as its host stops counts as stopped, because nothing tells the two apart. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. The queries are those of the fakes.',
   },
   owns: [
-    'src/contexts/runs/domain/services/warm-sandbox-demand.ts#WarmSandboxDemands.of',
+    'src/contexts/runs/domain/services/warm-sandbox-demand.ts#of',
     'src/contexts/runs/application/services/warm-sandbox-keeping.service.ts#WarmSandboxKeeping.keep',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.kept',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.lostSince',
