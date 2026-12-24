@@ -129,6 +129,38 @@ export const createLoadAhead = (client: QueryClient, of: string): LoadAhead => {
     refused.has(`${id} ${version}`) ||
     (versions()[id] === version && client.getQueryData(mainKey) !== undefined);
 
+  // Resolves to whether the round goes on.
+  const loaded = async (
+    page: AheadPage,
+    stopped: () => boolean,
+  ): Promise<boolean> => {
+    if (isLoaded(page)) {
+      return true;
+    }
+
+    try {
+      await page.load();
+    } catch (error) {
+      if (isRefused(error)) {
+        refused.add(`${page.id} ${page.version}`);
+        return true;
+      }
+
+      return false;
+    }
+
+    if (stopped()) {
+      return false;
+    }
+
+    client.setQueryData<Versions>(loadedKey, {
+      ...versions(),
+      [page.id]: page.version,
+    });
+
+    return true;
+  };
+
   return async (pages, stopped) => {
     const wanted = new Set(pages.map((page) => page.id));
     const kept = Object.entries(versions()).filter(([id]) => wanted.has(id));
@@ -137,32 +169,14 @@ export const createLoadAhead = (client: QueryClient, of: string): LoadAhead => {
       client.setQueryData<Versions>(loadedKey, Object.fromEntries(kept));
     }
 
-    for (const page of pages) {
-      if (stopped()) {
-        return;
-      }
+    const loadFrom = async (at: number): Promise<void> => {
+      const page = pages.at(at);
 
-      if (isLoaded(page)) {
-        continue;
+      if (page && !stopped() && (await loaded(page, stopped))) {
+        await loadFrom(at + 1);
       }
+    };
 
-      try {
-        await page.load();
-      } catch (error) {
-        if (!isRefused(error)) {
-          return;
-        }
-
-        refused.add(`${page.id} ${page.version}`);
-        continue;
-      }
-
-      if (!stopped()) {
-        client.setQueryData<Versions>(loadedKey, {
-          ...versions(),
-          [page.id]: page.version,
-        });
-      }
-    }
+    await loadFrom(0);
   };
 };

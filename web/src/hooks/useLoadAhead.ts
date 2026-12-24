@@ -94,15 +94,13 @@ const loadRound = async (
     stopped,
   );
 
-  const tasks: TeamTask[] = [];
-
-  for (const teamId of teamIds) {
-    if (stopped()) {
-      return;
-    }
-
-    tasks.push(...(await tasksOf(client, teamId)));
+  if (stopped()) {
+    return;
   }
+
+  const tasks = (
+    await Promise.all(teamIds.map((teamId) => tasksOf(client, teamId)))
+  ).flat();
 
   await load.tasks(taskPages(loading, tasks), stopped);
 };

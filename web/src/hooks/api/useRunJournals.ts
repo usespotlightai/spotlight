@@ -117,6 +117,52 @@ type JournalsKept = Readonly<
 const JOURNALS_KEPT_KEY = ['loaded-ahead', 'journals'] as const;
 const KEEP_AGAIN_AFTER_MS = CACHE_MAX_AGE_MS / 2;
 
+const keepJournal = async (
+  client: QueryClient,
+  source: JournalSource,
+  runId: string,
+  run: JournalledRun | undefined,
+  stopped: () => boolean,
+): Promise<void> => {
+  const size = `${run?.stepCount}/${run?.messageCount}`;
+  const now = Date.now();
+  const kept = Object.fromEntries(
+    Object.entries(
+      client.getQueryData<JournalsKept>(JOURNALS_KEPT_KEY) ?? {},
+    ).filter(([, [, at]]) => now - at < KEEP_AGAIN_AFTER_MS),
+  );
+  const queryKey = journalKeys.ofRun(runId);
+  const held = client.getQueryCache().find({ queryKey, exact: true });
+
+  if (
+    held?.isActive() === true ||
+    (run !== undefined && kept[runId]?.[0] === size)
+  ) {
+    return;
+  }
+
+  const journal = await source.journal(runId);
+
+  if (stopped()) {
+    return;
+  }
+
+  if (client.getQueryData(queryKey) !== undefined) {
+    client.setQueryData(queryKey, journal);
+    await client.invalidateQueries({
+      queryKey,
+      exact: true,
+      refetchType: 'none',
+    });
+  }
+
+  await storedJournals.keep(queryKey, journal);
+  client.setQueryData<JournalsKept>(JOURNALS_KEPT_KEY, {
+    ...kept,
+    [runId]: [size, now],
+  });
+};
+
 // Saves the journals that a page shows first, for a page that nobody has open. They go to the store and
 // not to memory, which holds the journals of the pages that a person opened.
 export const keepJournals = async (
@@ -138,47 +184,19 @@ export const keepJournals = async (
       }),
   });
   const eager = new Set(eagerIds.filter(nonEmpty));
+  const runById = new Map(runs.map((run) => [run.runId, run]));
+  const shown = shownOf(runs, eager, new Set(), newestFirst);
 
-  for (const { runId } of shownOf(runs, eager, new Set(), newestFirst)) {
-    const run = runs.find((each) => each.runId === runId);
-    const size = `${run?.stepCount}/${run?.messageCount}`;
-    const now = Date.now();
-    const kept = Object.fromEntries(
-      Object.entries(
-        client.getQueryData<JournalsKept>(JOURNALS_KEPT_KEY) ?? {},
-      ).filter(([, [, at]]) => now - at < KEEP_AGAIN_AFTER_MS),
-    );
-    const queryKey = journalKeys.ofRun(runId);
-    const held = client.getQueryCache().find({ queryKey, exact: true });
+  const keepFrom = async (at: number): Promise<void> => {
+    const runId = shown.at(at)?.runId;
 
-    if (
-      held?.isActive() === true ||
-      (run !== undefined && kept[runId]?.[0] === size)
-    ) {
-      continue;
+    if (runId !== undefined && !stopped()) {
+      await keepJournal(client, source, runId, runById.get(runId), stopped);
+      await keepFrom(at + 1);
     }
+  };
 
-    const journal = await source.journal(runId);
-
-    if (stopped()) {
-      return;
-    }
-
-    if (client.getQueryData(queryKey) !== undefined) {
-      client.setQueryData(queryKey, journal);
-      await client.invalidateQueries({
-        queryKey,
-        exact: true,
-        refetchType: 'none',
-      });
-    }
-
-    await storedJournals.keep(queryKey, journal);
-    client.setQueryData<JournalsKept>(JOURNALS_KEPT_KEY, {
-      ...kept,
-      [runId]: [size, now],
-    });
-  }
+  await keepFrom(0);
 };
 
 // Without a network, a journal that was never saved counts as one that could not be loaded.
