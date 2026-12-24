@@ -54,6 +54,7 @@ import { ListCanariesQuery } from '@replays/application/queries/list-canaries.qu
 import { ReadCanaryQuery } from '@replays/application/queries/read-canary.query';
 import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
+import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { SearchMonths } from '@replays/application/services/search-months.service';
@@ -266,6 +267,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       CONFIG_REPOSITORY,
       CANARY_NOTICES,
       StartCanary,
+      FollowConfigPullRequests,
       TRANSACTION,
       CLOCK,
       LOGGER,
@@ -277,6 +279,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       configs: ConfigRepositoryPort,
       notices: CanaryNoticesPort,
       starting: StartCanary,
+      following: FollowConfigPullRequests,
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -288,6 +291,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         configs,
         notices,
         starting,
+        following,
         transaction,
         clock,
         logger,

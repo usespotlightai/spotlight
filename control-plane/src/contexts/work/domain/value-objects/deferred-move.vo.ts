@@ -1,9 +1,7 @@
-import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
+import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { CLOSED_UNMERGED } from '@work/domain/value-objects/close-happening';
 import { byTheLine, type Mover } from '@work/domain/value-objects/note-move.vo';
-
-// Stored with a deferred move, as the line's rule for it is written.
-const CLOSED_UNMERGED = Happening.of('github.pull_request.closed-unmerged');
 
 export class DeferredMove {
   private constructor(

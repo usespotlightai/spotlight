@@ -91,6 +91,7 @@ export const HappenedMapper = {
           : null,
         closedUnmerged: happened.closedUnmerged ?? false,
         closedByBot: happened.closedByBot ?? false,
+        closedAt: happened.closedAt ?? null,
       },
       correlationKeys,
       anchor: happened.message ? Anchor.of(happened.message) : null,
