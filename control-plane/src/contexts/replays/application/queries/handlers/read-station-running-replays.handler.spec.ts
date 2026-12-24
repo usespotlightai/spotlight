@@ -78,7 +78,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       memory.searchRepository,
       checks,
       memory.setRepository,
-      { priceOf: async () => price, statusOf: async () => status },
+      { priceOf: async () => price, statusUnderConfigOf: async () => status },
       memory.replayRepository,
       memory.judgeSpendRepository,
       memory.replaySpendRepository,

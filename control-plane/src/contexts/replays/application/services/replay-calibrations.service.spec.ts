@@ -2111,6 +2111,58 @@ describe('a seed its search’s end cut short', () => {
   });
 });
 
+describe('statusUnderConfigOf', () => {
+  it('reads an ended calibration under the config it replayed, once the station’s config changed since', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const replay = await ended('replay_live', []);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const live = present(await suppliers.candidates.live());
+
+    suppliers.candidates.live = async () => ({
+      ...live,
+      fingerprint: StationFingerprint.of('f'.repeat(64)),
+    });
+
+    expect((await calibrations.statusOf(SET))?.kind).toBe('stale');
+    expect(await calibrations.statusUnderConfigOf(replay)).toMatchObject({
+      kind: 'tracks-live',
+      calibration: { replayId: replay.id },
+    });
+  });
+
+  it('reads too few tasks for a calibration stopped short, though another config was read since', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const other = candidateOf(
+      'live',
+      'candidate_other',
+      null,
+      null,
+      StationFingerprint.of('f'.repeat(64)),
+    );
+    const stopped = replayFor(
+      SET,
+      'replay_stopped',
+      other.id.value,
+      null,
+      true,
+      2,
+      null,
+    ).stop(NOW, BY, 'stale');
+
+    await memory.candidateRepository.add(other);
+    await memory.replayRepository.add(stopped);
+    await ended('replay_live', [], SEARCH_ID);
+    await calibrations.replayEnded(endedOf('replay_live', SEARCH_ID));
+
+    expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
+    expect((await calibrations.statusUnderConfigOf(stopped))?.kind).toBe(
+      'too-few',
+    );
+  });
+});
+
 describe('a calibration paused at its ceiling', () => {
   const written = (ceiling: number) =>
     ReplayThreshold.of({

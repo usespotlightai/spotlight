@@ -149,6 +149,11 @@ interface LiveKey {
   readonly rubricVersion: RubricVersion | null;
 }
 
+// A config that replays measured, live or not; only the live one's agent is known.
+type MeasuredKey = Omit<LiveKey, 'agentFingerprint'> & {
+  readonly agentFingerprint: StationFingerprint | null;
+};
+
 export type CalibrationStart =
   | {
       readonly outcome: 'started' | 'measuring' | 'resumed';
@@ -488,10 +493,29 @@ export class ReplayCalibrations {
   async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {
     const key = await this.liveKeyOf(set);
 
-    if (!key) {
-      return null;
-    }
+    return key && this.statusUnder(set, key);
+  }
 
+  // The calibration of the station under the config and the judge that a replay ran under, which may be live no longer.
+  async statusUnderConfigOf(replay: Replay): Promise<CalibrationStatus | null> {
+    const set = await this.sets.find(replay.setId);
+    const candidate = await this.candidates.find(replay.candidateId);
+
+    return (
+      set &&
+      candidate &&
+      this.statusUnder(set, {
+        fingerprint: candidate.fingerprint,
+        agentFingerprint: null,
+        rubricVersion: replay.rubricVersion,
+      })
+    );
+  }
+
+  private async statusUnder(
+    set: ReplaySet,
+    key: MeasuredKey,
+  ): Promise<CalibrationStatus> {
     const { stationId } = set.station;
     const stored = await this.readingOn(
       set,
