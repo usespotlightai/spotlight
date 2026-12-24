@@ -4,6 +4,7 @@ import type {
   JudgeProposalRepository,
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
+import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -25,7 +26,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface SearchMonth {
   readonly ceilings: MonthCeilings;
-  readonly spending: MonthSpending;
   readonly tally: MonthTally;
 }
 
@@ -39,8 +39,10 @@ export class SearchMonths {
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
     private readonly replaySpends: ReplayJudgeSpendRepository,
+    private readonly budgets: Pick<LineSearchBudgetRepository, 'of'>,
   ) {}
 
+  // A search admitted but not started yet holds its ceiling here too, as when the next one is admitted.
   async of(
     lineId: LineId,
     policy: SearchPolicy,
@@ -48,11 +50,13 @@ export class SearchMonths {
   ): Promise<SearchMonth> {
     const ceilings = await this.ceilingsOf(lineId, policy, at);
     const spending = await this.spendingOf(lineId, at, policy.currency);
+    const budget = await this.budgets.of(lineId, monthStartOf(at));
 
     return {
       ceilings,
-      spending,
-      tally: monthTallyOf(spending, policy.currency),
+      tally: budget
+        ? budget.committedAt(spending, at, policy.currency)
+        : monthTallyOf(spending, policy.currency),
     };
   }
 

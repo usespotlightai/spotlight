@@ -456,6 +456,7 @@ export const maintenanceSubscribers = (
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: event.pullRequest,
         merged: event.merged,
+        closedAt: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
         recordedAt: record.recordedAt,
       }),
     { callsOut: true },

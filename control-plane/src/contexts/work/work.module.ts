@@ -20,6 +20,7 @@ import { NOTE_FILES } from '@work/application/ports/note-files.port';
 import { NOTICES } from '@work/application/ports/notices.port';
 import { RUN_EVIDENCE } from '@work/application/ports/run-evidence.port';
 import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
+import { SENT_BACK_RUNS } from '@work/application/ports/sent-back-runs.port';
 import { STATION_ASKS } from '@work/application/ports/station-asks.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
@@ -69,6 +70,7 @@ const BINDINGS = contextBindings([
     MEMBER_INBOXES,
     NOTICES,
     STATION_RUNS,
+    SENT_BACK_RUNS,
     VARIANT_RUNS,
     RUN_TOOL_USES,
     CHAT_RUNS,

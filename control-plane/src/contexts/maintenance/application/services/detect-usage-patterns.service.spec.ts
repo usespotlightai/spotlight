@@ -89,7 +89,7 @@ const MERGED_NOW = {
   mergedAt: NOW,
   basedOn: null,
   fingerprint: null,
-  liveSince: null,
+  takenAt: null,
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -1021,7 +1021,7 @@ describe('detecting usage patterns', () => {
       mergedAt: new Date(NOW.getTime() - 29 * DAY_MS),
       basedOn: BASED_ON,
       fingerprint: FIX,
-      liveSince: LIVE_SINCE,
+      takenAt: LIVE_SINCE,
     };
     const withChecks = (each: UsageRun): UsageRun => ({
       ...each,

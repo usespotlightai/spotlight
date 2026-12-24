@@ -16,6 +16,7 @@ import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-
 import type { ExpectedWorkload } from '@shared-kernel/application/ports/workload-tokens.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkloadClaims } from '@shared-kernel/domain/value-objects/workload-claims.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -95,6 +96,7 @@ describe('RunnerAuthenticator', () => {
           id: POOL_ID.value,
         }) as unknown,
         workspaceId: WorkspaceId.of('ws_1'),
+        offer: RunnerOffer.of(['linux']),
         workingCopies: null,
       });
     });
@@ -143,6 +145,7 @@ describe('RunnerAuthenticator', () => {
           id: TRUST_ID.value,
         }) as unknown,
         workspaceId: WorkspaceId.of('ws_1'),
+        offer: RunnerOffer.of(['vpc-internal']),
         workingCopies: null,
       });
       expect(verify).toHaveBeenCalledWith(WORKLOAD_TOKEN, {

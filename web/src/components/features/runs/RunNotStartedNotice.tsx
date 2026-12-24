@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useTriedToStartRun } from '@/hooks/api/useSendMessage';
 import { useStartTaskRun } from '@/hooks/api/useStartTaskRun';
+import { formatHarness } from '@/lib/harness-name';
 
 type RunNotStartedNoticeProps = {
   teamId: string;
@@ -18,7 +19,7 @@ export function RunNotStartedNotice({
 }: RunNotStartedNoticeProps) {
   const start = useStartTaskRun();
   const { data: harnesses } = useHarnesses();
-  const agent = harnesses?.find((each) => each.id === harness)?.name ?? harness;
+  const agent = formatHarness(harnesses, harness);
   const still = useTriedToStartRun(taskId);
 
   return (

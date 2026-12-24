@@ -54,7 +54,7 @@ export const runFailureSummaries = (
   const grouped = new Map<string | null, string[]>();
 
   for (const record of facts) {
-    if (record.ending === 'failed') {
+    if (record.failed) {
       const failure = record.end.failure;
       grouped.set(failure, [
         ...(grouped.get(failure) ?? []),

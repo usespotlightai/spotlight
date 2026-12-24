@@ -7,6 +7,12 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
+export type SearchScope =
+  | { readonly teamId: TeamId }
+  | { readonly lineId: LineId }
+  | { readonly stationId: StationId }
+  | { readonly setId: ReplaySetId };
+
 export interface SearchRepository {
   find(id: SearchId): Promise<Search | null>;
 
@@ -20,9 +26,13 @@ export interface SearchRepository {
 
   activeAtStation(stationId: StationId): Promise<Search | null>;
 
-  activeOfLine(lineId: LineId): Promise<readonly Search[]>;
-
   activeOfTeam(teamId: TeamId): Promise<readonly Search[]>;
+
+  // Searches that still run replays, so what stops a search stops them: those not ended, also while they wait for gate tasks, and those that finished and gate again.
+  runningReplays(scope: SearchScope): Promise<readonly Search[]>;
+
+  // Searches with a replay that has not ended, whatever became of the search: also those that hold no station, as they wait for gate tasks or finished and gate again, and those that stopped.
+  awaitingReplaysOfTeam(teamId: TeamId): Promise<readonly Search[]>;
 
   newestAtStation(stationId: StationId): Promise<Search | null>;
 

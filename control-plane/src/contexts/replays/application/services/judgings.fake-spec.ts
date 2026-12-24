@@ -25,6 +25,7 @@ import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-ju
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -92,6 +93,16 @@ const changeKeyOf = (runId: RunId, attempt: JudgingAttempt): string =>
   `${runId.value}#${attempt}`;
 
 export class InMemoryChangeJudgings implements ChangeJudgingRepository {
+  async pendingOf(
+    judgings: readonly RunJudging[],
+  ): Promise<readonly ChangeJudging[]> {
+    return judgings.flatMap(({ runId, judging }) => {
+      const found = this.stored.get(changeKeyOf(runId, judging));
+
+      return found?.hasPendingJob ? [found] : [];
+    });
+  }
+
   readonly stored = new Map<string, ChangeJudging>();
   readonly events: DomainEvent[] = [];
 

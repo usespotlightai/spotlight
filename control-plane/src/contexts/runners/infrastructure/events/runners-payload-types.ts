@@ -36,6 +36,7 @@ import { EgressReference } from '@runners/domain/value-objects/egress-reference.
 import { EgressTraffic } from '@runners/domain/value-objects/egress-traffic.vo';
 import { EgressUrl } from '@runners/domain/value-objects/egress-url.vo';
 import { EncryptedProvisionSecret } from '@runners/domain/value-objects/encrypted-provision-secret.vo';
+import { FullPoolHold } from '@runners/domain/value-objects/full-pool-hold.vo';
 import { HarnessVersion } from '@runners/domain/value-objects/harness-version.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostImage } from '@runners/domain/value-objects/host-image.vo';
@@ -81,6 +82,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   EgressTraffic,
   EgressUrl,
   EncryptedProvisionSecret,
+  FullPoolHold,
   HarnessVersion,
   HostId,
   HostImage,

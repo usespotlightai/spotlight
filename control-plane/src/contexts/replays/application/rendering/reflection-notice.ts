@@ -50,6 +50,15 @@ const HAPPENINGS: Readonly<
     `A config change could fix some of the ${tasksCounted(looked)} still failing. No budget was left to try one.`,
 };
 
+const happeningOf = ({
+  result,
+  endedSearch,
+  looked,
+}: ReflectionNotice): string =>
+  result === 'no-config-cause' && !endedSearch
+    ? `Two iterations in a row found nothing better, and no config change could fix the ${tasksCounted(looked)} still failing then. The search went on with what was asked of it meanwhile.`
+    : HAPPENINGS[result](looked);
+
 const clipped = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, Math.max(max - 1, 0))}…` : text;
 
@@ -86,7 +95,7 @@ export const ReflectionNoticeWording = {
     titles: ReadonlyMap<string, string | null>,
   ): readonly string[] {
     return cappedAtMax([
-      HAPPENINGS[notice.result](notice.looked),
+      happeningOf(notice),
       ...notice.fixes.map(pointOf(titles)),
     ]);
   },

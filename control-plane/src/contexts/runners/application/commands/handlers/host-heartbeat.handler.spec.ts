@@ -9,6 +9,8 @@ import type {
   RunnerAuthenticatorPort,
 } from '@runners/application/ports/runner-authenticator.port';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
+import { HostOutage } from '@runners/domain/aggregates/host-outage.aggregate';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
   aHost,
@@ -28,12 +30,17 @@ import {
   sandboxTokens,
   storedSandboxes,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import type { HostOutageRepository } from '@runners/domain/repositories/host-outage.repository';
+import { aNamedHost } from '@runners/domain/services/host-outages.fake-spec';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -66,20 +73,27 @@ const authenticatedThrough = (
 ): AuthenticatedHost => ({
   source: CredentialSource.ofId(holder.id),
   workspaceId: holder.workspaceId,
+  offer: RunnerOffer.none(),
   workingCopies: null,
 });
 
 const reporting = (
   input: {
     authenticated?: RunnerPool | RunnerTrust | null;
-    known?: ReturnType<typeof aHost>;
+    known?: RunnerHost;
+    others?: RunnerHost[];
     sandboxes?: Sandbox[];
+    outage?: HostOutage;
   } = {},
 ) => {
   const placed = storedSandboxes({}, ...(input.sandboxes ?? []));
-  const { stored, hosts } = input.known
-    ? storedHosts(input.known)
-    : storedHosts();
+  const { stored, hosts } = storedHosts(
+    ...(input.known ? [input.known] : []),
+    ...(input.others ?? []),
+  );
+  const outages = { open: input.outage ?? null };
+  const ended: DomainEvent[] = [];
+  const locked: CredentialSource[] = [];
   let now = STARTED_AT;
   let authenticated =
     input.authenticated === undefined ? aPullPool() : input.authenticated;
@@ -101,12 +115,29 @@ const reporting = (
       partial<LoggerPort>({ info: vi.fn() }),
       { of: async () => null },
     ),
+    partial<HostOutageRepository>({
+      ofSource: async (source) =>
+        outages.open?.source.equals(source) ? outages.open : null,
+      remove: async (outage) => {
+        outages.open = null;
+        ended.push(...outage.pullEvents());
+      },
+    }),
+    {
+      holding: async (source, work) => {
+        locked.push(source);
+        return work();
+      },
+    },
     partial<ClockPort>({ now: () => now }),
   );
 
   return {
     stored,
     hosts,
+    outages,
+    ended,
+    locked,
     placed: placed.stored,
     sandboxes: placed.sandboxes,
     authenticate,
@@ -134,6 +165,23 @@ const reporting = (
         ),
       ),
   };
+};
+
+const anOutageOf = (holder: RunnerPool | RunnerTrust): HostOutage => {
+  const outage = HostOutage.raise({
+    id: HostOutageId.of('outage_1'),
+    workspaceId: holder.workspaceId,
+    outage: {
+      source: CredentialSource.ofId(holder.id),
+      hosts: ['build-box'],
+      since: STARTED_AT,
+    },
+    sourceKey: 'default',
+    at: later(120_000),
+  });
+  outage.pullEvents();
+
+  return outage;
 };
 
 describe('HostHeartbeatHandler', () => {
@@ -238,6 +286,59 @@ describe('HostHeartbeatHandler', () => {
     expect(host?.source.equals(CredentialSource.ofId(TRUST_ID))).toBe(true);
     expect(host?.firstHeartbeatAt).toEqual(later(90_000));
     expect(host?.lastHeartbeatAt).toEqual(later(90_000));
+  });
+
+  it('ends the outage of the pool or trust that its last host moved away from, under the lock of that one', async () => {
+    for (const [from, to] of [
+      [aPullPool(), aTrust()],
+      [aTrust(), aPullPool()],
+    ] as const) {
+      const { report, outages, ended, locked, at } = reporting({
+        authenticated: to,
+        known: aHost({ through: from }),
+        others: [aNamedHost('broken-host', { through: from, harnesses: [] })],
+        outage: anOutageOf(from),
+      });
+
+      at(180_000);
+      await report();
+
+      expect(outages.open).toBeNull();
+      expect(ended).toEqual([
+        expect.objectContaining({
+          kind: 'host-outage.ended',
+          at: later(180_000),
+        }),
+      ]);
+      expect(locked).toEqual([CredentialSource.ofId(from.id)]);
+    }
+  });
+
+  it('keeps the outage while another offline host that can work is left where the host moved away from', async () => {
+    const { report, outages, at } = reporting({
+      authenticated: aTrust(),
+      known: aHost(),
+      others: [aNamedHost('spare-host')],
+      outage: anOutageOf(aPullPool()),
+    });
+
+    at(180_000);
+    await report();
+
+    expect(outages.open).not.toBeNull();
+  });
+
+  it('looks at no outage when the host reports through the same pool or trust', async () => {
+    const { report, outages, locked, at } = reporting({
+      known: aHost(),
+      outage: anOutageOf(aPullPool()),
+    });
+
+    at(180_000);
+    await report();
+
+    expect(outages.open).not.toBeNull();
+    expect(locked).toEqual([]);
   });
 
   it('answers which reported sandboxes to drain, keeps what the host reports, and writes no sandbox', async () => {

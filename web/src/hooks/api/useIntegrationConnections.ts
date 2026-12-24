@@ -16,6 +16,7 @@ export function useIntegrationConnections(
   return useQuery({
     queryKey: connectionKeys.forTeam(teamId),
     enabled: Boolean(teamId),
+    refetchOnMount: 'always',
     queryFn: async () => {
       const { data } = await listIntegrationConnections({
         path: { teamId: required(teamId) },

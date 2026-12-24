@@ -1,0 +1,4 @@
+export const TASK_TOPIC = 'task';
+export const RUN_TOPIC = 'run';
+export const CHAT_TOPIC = 'chat';
+export const INBOX_TOPIC = 'inbox';

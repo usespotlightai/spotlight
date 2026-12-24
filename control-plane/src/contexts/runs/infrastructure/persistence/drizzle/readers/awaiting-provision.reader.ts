@@ -25,6 +25,7 @@ import {
   storedAs,
 } from '@runs/infrastructure/persistence/drizzle/run-row.persistence';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -75,6 +76,7 @@ const columns = {
   placementImage: run.placementImage,
   workingCopies: run.workingCopies,
   workingCopyStore: run.workingCopyStore,
+  harness: run.harness,
   injectsSecrets: run.injectsSecrets,
   exclusive: run.exclusive,
   requesterOwner: run.requesterOwner,
@@ -103,6 +105,7 @@ const toAwaitingRun = (row: Row): AwaitingRun => ({
   ),
   tags: storedAs(row.id, () => RunTags.of(row.tags)),
   placement: placementFrom(row),
+  harness: HarnessId.of(row.harness),
   injectsSecrets: row.injectsSecrets,
   exclusive: row.exclusive,
   requester: RunRequesterPersistence.fromRow(row),
@@ -118,7 +121,6 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
     page: {
       readonly after: ClaimCursor | null;
       readonly max: number;
-      readonly withSecrets: boolean;
       readonly avoiding: readonly WorkingCopyKey[];
     },
   ): Promise<AwaitingRuns> {
@@ -129,7 +131,6 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
         and(
           eq(run.workspaceId, workspaceId.value),
           awaitingAt(now),
-          page.withSecrets ? undefined : eq(run.injectsSecrets, false),
           avoidingKeys(page.avoiding),
           page.after ? claimedAfter(page.after) : undefined,
         ),

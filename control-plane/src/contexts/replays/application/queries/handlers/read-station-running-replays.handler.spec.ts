@@ -30,6 +30,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
+import type { CalibrationWait } from '@replays/domain/value-objects/calibration-wait';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -52,6 +53,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   let handler: ReadStationRunningReplaysHandler;
   let price: ConfigPrice | null;
   let status: CalibrationStatus | null;
+  let wait: CalibrationWait | null;
   let now: Date;
 
   const read = (stationId = STATION.stationId.value) =>
@@ -67,6 +69,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   beforeEach(() => {
     price = null;
     status = null;
+    wait = null;
     now = NOW;
     memory = new InMemoryReplays();
     checks = new InMemoryChecks([], memory.replays);
@@ -75,7 +78,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       memory.searchRepository,
       checks,
       memory.setRepository,
-      { priceOf: async () => price, statusOf: async () => status },
+      { priceOf: async () => price, configStatusOf: async () => status },
       memory.replayRepository,
       memory.judgeSpendRepository,
       memory.replaySpendRepository,
@@ -87,6 +90,7 @@ describe('ReadStationRunningReplaysHandler', () => {
               .map((each) => [each, 'Agents skip the CHANGELOG']),
           ),
       },
+      { of: async () => wait },
       { now: () => now, sleep: async () => {} },
     );
   });
@@ -284,11 +288,46 @@ describe('ReadStationRunningReplaysHandler', () => {
       spent: { amount: 0.63, currency: 'USD' },
       ceiling: { amount: 6, currency: 'USD' },
       pausedAt: null,
+      waiting: null,
     });
 
     await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
 
     expect((await read()).calibration).toBeNull();
+  });
+
+  it('says what keeps the calibration’s queued judging from starting', async () => {
+    await memory.replayRepository.add(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+        ceiling: 6,
+      }),
+    );
+    wait = {
+      work: 'judging',
+      run: {
+        itsTurn: false,
+        reason: 'hosts-offline',
+        since: NOW,
+        quiet: { hosts: ['dev-host'], since: NOW },
+        image: null,
+        until: null,
+        harness: null,
+      },
+    };
+
+    expect((await read()).calibration?.waiting).toEqual({
+      work: 'judging',
+      reason: 'hosts-offline',
+      since: NOW.toISOString(),
+      quiet: { hosts: ['dev-host'], since: NOW.toISOString() },
+      image: null,
+      until: null,
+      harness: null,
+    });
   });
 
   it('reads the calibrating seed of a pattern search its reading cut short as the station’s calibration while it runs on', async () => {

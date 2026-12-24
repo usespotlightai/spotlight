@@ -174,8 +174,11 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to merge the memory pull request';
 
-// A station search took it and has changed no config yet: nothing is fixed.
 const IN_STATION_SEARCH = 'Sent to a station search';
+
+// A station search has it and has changed no config yet: nothing is fixed, so only then has a fixing pattern no date of its fix.
+export const isSearched = (pattern: Pattern): boolean =>
+  pattern.state === 'fixing' && pattern.fixingSince === null;
 
 // The config pull request its station search opened, with the words around its link: the server sends it only while the team has not merged it.
 export const searchProposalOf = (
@@ -249,9 +252,7 @@ export const stateOf = (pattern: Pattern): string => {
     return pattern.searchBlock.reason;
   }
 
-  return pattern.state === 'fixing' && pattern.route?.kind === 'search'
-    ? IN_STATION_SEARCH
-    : STATES[pattern.state];
+  return isSearched(pattern) ? IN_STATION_SEARCH : STATES[pattern.state];
 };
 
 export const fixPathOf = (
@@ -331,13 +332,21 @@ export const searchRouteOf = (pattern: Pattern): string | null =>
     ? SEARCH_ROUTE
     : null;
 
-// Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
+// Why the last station search of a waiting pattern ended without a config change, or that the station did not take its change in time, or null. Searching again with nothing changed is likely to end the same way.
 // A search Spotlight retries or sends to a canary names its own next step in its reason, so only one left to the team asks for a change by hand.
 export const searchEndedOf = (pattern: Pattern): string | null => {
   const end = pattern.state === 'surfaced' ? pattern.searchEnd : null;
 
   if (end === null) {
     return null;
+  }
+
+  if (end.waitsFor === 'apply') {
+    return `${end.reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`;
+  }
+
+  if (end.waitsFor === 'applied') {
+    return `${end.reason} The station has taken it since. Dismiss the pattern if that fixed it, or search the station again.`;
   }
 
   const said = `The last search of the station ended without a config change: ${end.reason}`;

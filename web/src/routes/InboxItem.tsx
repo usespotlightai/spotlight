@@ -136,6 +136,7 @@ function InboxItemShown({
   return (
     <JournalDemandContext value={journal.demand}>
       <InboxItemConversation
+        key={item.conversationId}
         slug={slug}
         item={item}
         conversationId={item.conversationId}

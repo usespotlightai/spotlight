@@ -17,6 +17,7 @@ import {
 } from '@/lib/api';
 import { serveMockApi } from '@/mocks/testing';
 import { PLATFORM_ID } from '@/mocks/world';
+import { countsAsFailed } from '@/mocks/world/insights-history';
 import { FINGERPRINTS } from '@/mocks/world/station-history';
 
 const team = { teamId: PLATFORM_ID };
@@ -106,7 +107,7 @@ describe('the mock insights', () => {
     expect(
       runs.every(
         (run) =>
-          run.station?.stationId === IMPLEMENTATION && run.ending === 'failed',
+          run.station?.stationId === IMPLEMENTATION && countsAsFailed(run),
       ),
     ).toBe(true);
     expect(data.traces.some((trace) => trace.total > trace.runs.length)).toBe(

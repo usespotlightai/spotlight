@@ -3,6 +3,7 @@ import {
   personlessCallDenial,
   unofferedTool,
 } from '@integrations/domain/services/personless-calls';
+import { sendingPlacementProblem } from '@integrations/domain/services/sending-placement';
 import type { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import {
   HookBrief,
@@ -24,6 +25,7 @@ import type { HookStepName } from '@integrations/domain/value-objects/hook-step-
 import type { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
 export const HOOK_ON_FAILURES = ['continue', 'block'] as const;
 
@@ -43,6 +45,7 @@ export type HookStep =
       readonly url: URL | null;
       readonly headers: readonly string[];
       readonly fromNetwork: boolean;
+      readonly placement: RunnerPlacement;
     };
 
 interface HookFields {
@@ -118,6 +121,15 @@ const guardStep = (step: HookStep, index: number): void => {
       throw new InvalidHookError(
         at('steps', index, 'request', 'headers', signed),
         SET_BY_SPOTLIGHT_REASON,
+      );
+    }
+
+    const problem = sendingPlacementProblem(step.placement, step.fromNetwork);
+
+    if (problem !== null) {
+      throw new InvalidHookError(
+        at('steps', index, 'request', 'runners'),
+        problem,
       );
     }
   }

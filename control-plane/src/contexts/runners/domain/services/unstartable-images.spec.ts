@@ -24,19 +24,16 @@ const missing = (image: string, isDefault = false): ReportedImage => ({
 });
 
 describe('UnstartableImages.of', () => {
-  it('names the images and the default image that no online host can start (R11-P2-54)', () => {
+  it('names the images that no online host can start (R11-P2-54)', () => {
     expect(
       UnstartableImages.of(
         [aNamedHost('dev-host', { images: [missing(LOCAL, true)] })],
         minutesAfter(1),
       ),
-    ).toEqual({
-      images: [RunnerImage.of(LOCAL)],
-      byDefault: RunnerImage.of(LOCAL),
-    });
+    ).toEqual([RunnerImage.of(LOCAL)]);
   });
 
-  it('names no image that one online host can start, and no default image while one host starts its own', () => {
+  it('names no image that one online host can start', () => {
     expect(
       UnstartableImages.of(
         [
@@ -49,7 +46,7 @@ describe('UnstartableImages.of', () => {
         ],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
+    ).toEqual([RunnerImage.of(LOCAL)]);
   });
 
   it('names nothing for an online host that reports no images', () => {
@@ -58,10 +55,10 @@ describe('UnstartableImages.of', () => {
         [aNamedHost('dev-host', { images: [] })],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [], byDefault: null });
+    ).toEqual([]);
   });
 
-  it('names the default image of the first online host when none of them can start its own, and none while one can', () => {
+  it('names the images of several hosts, each host’s own too', () => {
     const other = 'ghcr.io/acme/runner:other';
 
     expect(
@@ -72,10 +69,7 @@ describe('UnstartableImages.of', () => {
         ],
         minutesAfter(1),
       ),
-    ).toEqual({
-      images: [RunnerImage.of(LOCAL), RunnerImage.of(other)],
-      byDefault: RunnerImage.of(LOCAL),
-    });
+    ).toEqual([RunnerImage.of(LOCAL), RunnerImage.of(other)]);
     expect(
       UnstartableImages.of(
         [
@@ -84,7 +78,7 @@ describe('UnstartableImages.of', () => {
         ],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
+    ).toEqual([RunnerImage.of(LOCAL)]);
   });
 
   it('names nothing when no host is online, as Spotlight can’t tell what a host could start', () => {
@@ -93,10 +87,7 @@ describe('UnstartableImages.of', () => {
         [aNamedHost('dev-host', { images: [missing(LOCAL, true)] })],
         minutesAfter(30),
       ),
-    ).toEqual({ images: [], byDefault: null });
-    expect(UnstartableImages.of([], minutesAfter(1))).toEqual({
-      images: [],
-      byDefault: null,
-    });
+    ).toEqual([]);
+    expect(UnstartableImages.of([], minutesAfter(1))).toEqual([]);
   });
 });

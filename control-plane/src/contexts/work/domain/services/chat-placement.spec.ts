@@ -16,6 +16,7 @@ import {
   chatPlacement,
   chatPlacementConflict,
   chatSetupOf,
+  linesPlacingChat,
 } from '@work/domain/services/chat-placement';
 import {
   lineMapOf,
@@ -163,6 +164,73 @@ describe('chatPlacement', () => {
       store: 'pando-eu',
     });
     expect(chatPlacementConflict([API, DOCS], lines)).toBeNull();
+  });
+});
+
+describe('a chat whose lines run differently', () => {
+  const inImage = (repository: Repository, image: string, setup?: string) =>
+    repositoryOf(repository, {
+      image: RunnerImage.of(image),
+      ...(setup === undefined ? {} : { setup }),
+    });
+
+  it('runs like the oldest line that works in its repository', () => {
+    const lines = [
+      line('delivery', [inImage(API, 'node:22')], ['vpc-internal']),
+      line('trial', [inImage(API, 'node:24')], ['build-1'], 'pando-eu'),
+    ];
+    const placed = chatPlacement([API], lines, ON_NO_LINE);
+
+    expect(chatPlacementConflict([API], lines)).toBeNull();
+    expect(placed?.image?.value).toBe('node:22');
+    expect(placed?.requiredLabels).toEqual(['vpc-internal']);
+    expect(placed?.workingCopies.toParts()).toEqual({ kind: 'spotlight' });
+  });
+
+  it('keeps its working copy in the store of the oldest line when only the stores differ', () => {
+    const lines = [
+      line('delivery', [API], [], 'pando-eu'),
+      line('trial', [API], []),
+    ];
+
+    expect(chatPlacementConflict([API], lines)).toBeNull();
+    expect(
+      chatPlacement([API], lines, ON_NO_LINE)?.workingCopies.toParts(),
+    ).toEqual({ kind: 'store', store: 'pando-eu' });
+  });
+
+  it('passes over an older line that does not work in every repository of the chat', () => {
+    const lines = [
+      line('api', [inImage(API, 'node:22')], []),
+      line('both', [inImage(API, 'node:24'), inImage(WEB, 'node:24')], []),
+    ];
+
+    expect(chatPlacement([API, WEB], lines, ON_NO_LINE)?.image?.value).toBe(
+      'node:24',
+    );
+    expect(chatPlacement([API], lines, ON_NO_LINE)?.image?.value).toBe(
+      'node:22',
+    );
+  });
+
+  it('runs in the default image when the oldest line names none and newer ones differ', () => {
+    const lines = [
+      line('delivery', [API], []),
+      line('trial', [inImage(API, 'node:22')], []),
+      line('other', [inImage(API, 'node:24')], []),
+    ];
+
+    expect(chatPlacementConflict([API], lines)).toBeNull();
+    expect(chatPlacement([API], lines, ON_NO_LINE)?.image).toBeNull();
+  });
+
+  it('makes its checkout ready as the line it runs like, not as one in another image', () => {
+    const lines = [
+      line('delivery', [inImage(API, 'node:22')], []),
+      line('trial', [inImage(API, 'python:3', 'uv sync')], []),
+    ];
+
+    expect(chatSetupOf(API, linesPlacingChat([API], lines))).toBeNull();
   });
 });
 

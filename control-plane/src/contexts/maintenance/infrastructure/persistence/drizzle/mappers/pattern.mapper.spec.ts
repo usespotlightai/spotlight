@@ -5,6 +5,7 @@ import type {
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
@@ -73,6 +74,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchFixMergedAt: null,
   searchFixFingerprint: null,
   searchFixBasedOn: null,
+  searchFixTakenAt: null,
   searchFixLiveSince: null,
   outsideChangeFingerprint: null,
   outsideChangeBasedOn: null,
@@ -104,6 +106,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   linkedAt: null,
   separatedFrom: [],
   searchedWith: null,
+  searchedStation: null,
   merges: [],
   version: 0,
   ...over,
@@ -137,6 +140,21 @@ describe('toPattern', () => {
     );
   });
 
+  it('keeps the task whose pull requests closed on a dismissed pattern, which goes nowhere', () => {
+    const dismissed = read({
+      state: 'dismissed',
+      routeKind: null,
+      routeTaskId: 'task_9',
+      fixingSince: null,
+      dismissedAt: FIXING,
+      dismissedUntil: LATER,
+      closedCount: 1,
+    })();
+
+    expect(dismissed.closedTask).toEqual(TaskId.of('task_9'));
+    expect(dismissed.route).toBeNull();
+  });
+
   it('rejects a dismissal while the pattern is not dismissed', () => {
     expect(
       read({ ...SURFACED_ROW, dismissedAt: SURFACED, dismissedUntil: LATER }),
@@ -152,6 +170,28 @@ describe('toPattern', () => {
       ),
     );
   });
+
+  it.each([
+    ['apply', null],
+    ['applied', LATER],
+  ])(
+    'reads that a pattern whose change was not seen taken in time waits to %s it',
+    (waitsFor, searchFixTakenAt) => {
+      expect(
+        read({
+          ...SURFACED_ROW,
+          type: 'station',
+          mergedCount: 1,
+          searchEndedAt: LATER,
+          searchEndReason: 'Not seen taken.',
+          searchFixPullRequest: 'https://github.com/acme/config/pull/7',
+          searchFixMergedAt: FIXING,
+          searchFixFingerprint: 'config_fix',
+          searchFixTakenAt,
+        })().searchEnd?.waitsFor,
+      ).toBe(waitsFor);
+    },
+  );
 
   it('rejects how a station search ended while the pattern does not wait for the team', () => {
     expect(
@@ -215,6 +255,24 @@ describe('toPattern', () => {
     expect(merged.searchFix?.mergedAt).toEqual(FIXING);
     expect(waiting.awaitsConfigChange).toBe(true);
     expect(waiting.fixingSince).toBeNull();
+  });
+
+  it('reads the station its search began at, and none for a search from before Spotlight kept it', () => {
+    const search = {
+      state: 'fixing',
+      route: 'search',
+      fixingAt: null,
+      filedTaskId: null,
+    } as const;
+    const kept = toPattern(
+      aRow({ ...search, searchedStation: 'station_other' }),
+      [MEMBER],
+    );
+    const old = toPattern(aRow(search), [MEMBER]);
+
+    expect(kept.searchedStation.value).toBe('station_other');
+    expect(old.keptSearchStation).toBeNull();
+    expect(old.searchedStation).toEqual(old.mainStation);
   });
 
   it('rejects a checked config fix while a pattern waits for the config change of its search', () => {

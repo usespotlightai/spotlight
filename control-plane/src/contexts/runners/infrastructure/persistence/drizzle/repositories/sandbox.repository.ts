@@ -113,6 +113,19 @@ export class DrizzleSandboxRepository implements SandboxRepository {
     return found ? toSandbox(found) : null;
   }
 
+  async findToKeepServers(id: SandboxId): Promise<Sandbox | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(sandbox)
+        .where(eq(sandbox.id, id.value))
+        .limit(1)
+        .for('share'),
+    );
+
+    return found ? toSandbox(found) : null;
+  }
+
   async openFor(
     workspaceId: WorkspaceId,
     key: SandboxKey,

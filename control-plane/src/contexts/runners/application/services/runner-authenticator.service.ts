@@ -41,6 +41,7 @@ export class RunnerAuthenticator implements RunnerAuthenticatorPort {
     return {
       source: { kind, id },
       workspaceId: holder.workspaceId,
+      offer: holder.offer,
       workingCopies: workingCopyStoreContract(holder.workingCopies),
     };
   }

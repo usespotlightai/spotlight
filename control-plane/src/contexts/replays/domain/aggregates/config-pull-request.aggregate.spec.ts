@@ -340,7 +340,7 @@ describe('ConfigPullRequest', () => {
         closedBecause: 'stale',
         movedFields: ['prompt', 'tools'],
       });
-      expect(stale.closed(later(7))).toMatchObject({
+      expect(stale.closed(later(7), later(7))).toMatchObject({
         current: 'closed',
         closedBecause: 'stale',
         movedFields: ['prompt', 'tools'],
@@ -368,7 +368,7 @@ describe('ConfigPullRequest', () => {
       expect(tried.isDue(later(7))).toBe(false);
       expect(tried.isDue(later(7 + 30_000))).toBe(true);
 
-      const closed = tried.closed(later(8));
+      const closed = tried.closed(later(8), later(8));
 
       expect(closed).toMatchObject({
         current: 'closed',
@@ -493,9 +493,17 @@ describe('ConfigPullRequest', () => {
       expect(merged.recordHostClose({ merged: false, at: later(10) })).toBe(
         merged,
       );
-      expect(closed.recordHostClose({ merged: false, at: later(10) })).toBe(
-        closed,
-      );
+      const closedAgain = closed.recordHostClose({
+        merged: false,
+        at: later(10),
+      });
+
+      expect(closedAgain).toMatchObject({
+        current: 'closed',
+        closedBecause: 'by-person',
+        stateAt: later(10),
+      });
+      expect(closedAgain.pullEvents()).toEqual([]);
       expect(merged.closeIfStale(liveAt(ELSEWHERE), later(10))).toBe(merged);
     });
 
@@ -525,7 +533,89 @@ describe('ConfigPullRequest', () => {
           later(10),
         ),
       ]);
-      expect(reopened.reopened(later(11))).toBe(reopened);
+
+      const again = reopened.reopened(later(11));
+
+      expect(again.current).toBe('opened');
+      expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('goes on closing when it hears of a person’s close after the reopen that followed it', () => {
+      const closing = opened().closeAfterCanary(later(8)).reopened(later(10));
+
+      expect(
+        closing.recordHostClose({
+          merged: false,
+          at: later(9),
+          stateAt: later(9),
+        }),
+      ).toBe(closing);
+      expect(closing.current).toBe('closing');
+      expect(
+        closing.recordHostClose({
+          merged: false,
+          at: later(11),
+          stateAt: later(11),
+        }).current,
+      ).toBe('closed');
+    });
+
+    it('reopens after Spotlight closed it by the time GitHub gave, whatever its own clock says', () => {
+      const closed = closing().closed(later(60_000), later(10));
+
+      expect(closed.stateAt).toEqual(later(10));
+      expect(closed.reopened(later(12)).current).toBe('opened');
+    });
+
+    it('keeps the last time GitHub gave when it gave up closing, as nothing closed there', () => {
+      const failed = closing()
+        .reopened(later(10))
+        .closeFailed(
+          ConfigPullRequestReason.of({ code: 'github-error', message: '422' }),
+          later(60_000),
+        );
+
+      expect(failed.stateAt).toEqual(later(10));
+    });
+
+    it('closes when GitHub, asked, still shows it closed in the second of its reopen', () => {
+      const second = new Date('2026-11-12T10:00:00.000Z');
+      const reopened = opened().reopened(second);
+
+      expect(
+        reopened.recordHostClose({ merged: false, at: second }).current,
+      ).toBe('closed');
+      expect(
+        reopened.recordHostClose({
+          merged: false,
+          at: second,
+          stateAt: second,
+        }).current,
+      ).toBe('opened');
+    });
+
+    it('stays open when it hears of the close after the reopen that followed it, and closed after a reopen older than its close', () => {
+      const pullRequest = opened();
+
+      pullRequest.pullEvents();
+
+      const reopened = pullRequest.reopened(later(10));
+
+      expect(
+        reopened.recordHostClose({
+          merged: false,
+          at: later(9),
+          stateAt: later(9),
+        }),
+      ).toBe(reopened);
+      expect(reopened.pullEvents()).toEqual([]);
+
+      const closed = pullRequest.recordHostClose({
+        merged: false,
+        at: later(12),
+      });
+
+      expect(closed.reopened(later(11))).toBe(closed);
     });
 
     it('records when it was last checked against the code host', () => {
@@ -533,10 +623,12 @@ describe('ConfigPullRequest', () => {
     });
 
     it('cannot be closed by Spotlight unless it is closing', () => {
-      expect(() => opened().closed(later(9))).toThrow(
+      expect(() => opened().closed(later(9), null)).toThrow(
         ConfigPullRequestTransitionError,
       );
-      expect(() => opened().closed(later(9))).toThrow(/opened, not closing/);
+      expect(() => opened().closed(later(9), null)).toThrow(
+        /opened, not closing/,
+      );
     });
   });
 

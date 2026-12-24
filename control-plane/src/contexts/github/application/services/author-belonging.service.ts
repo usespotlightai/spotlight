@@ -3,6 +3,7 @@ import type {
   CollaboratorRole,
   RepositoryCollaboratorsPort,
 } from '@github/application/ports/repository-collaborators.port';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -47,6 +48,7 @@ export class AuthorBelonging {
   async outside(
     workspaceId: WorkspaceId,
     authored: Authored,
+    whenGitHubFails: 'outside' | 'retry' = 'outside',
   ): Promise<boolean> {
     if (!authored.outside || authored.byBot || !nonEmpty(authored.login)) {
       return authored.outside;
@@ -67,6 +69,14 @@ export class AuthorBelonging {
 
       return role === null || !BELONGING_ROLES.has(role);
     } catch (error) {
+      if (
+        whenGitHubFails === 'retry' &&
+        error instanceof UpstreamError &&
+        error.retryable
+      ) {
+        throw error;
+      }
+
       const fields = {
         repository: repository.value,
         login: authored.login,

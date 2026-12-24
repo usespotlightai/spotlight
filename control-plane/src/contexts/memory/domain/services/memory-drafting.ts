@@ -1,7 +1,6 @@
 import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
-import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import { slugify } from '@shared-kernel/domain/value-objects/identifier-shapes';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -15,14 +14,17 @@ interface DraftedFile {
   readonly proposal: MemoryProposal;
   readonly set: MemorySet;
   readonly name: MemoryName;
+  readonly folder: string;
   readonly path: string;
   readonly deletes: boolean;
 }
 
-/** A file name a memory set's folder holds, or a pull request of another task is about to add there. */
-export interface NameInSet {
-  readonly setId: MemorySetId;
-  readonly name: MemoryName;
+/** What else shares the folders a drafting writes into. */
+export interface SharedFolders {
+  /** The memory sets that send them, of any team. */
+  readonly sets: readonly MemorySet[];
+  /** The proposals written into them, of any task, settled or not. */
+  readonly written: readonly MemoryProposal[];
 }
 
 /** What one pull request of a repository should hold. */
@@ -131,7 +133,9 @@ const placedSetOf = (
   if (written) {
     const set = sets.find((each) => each.id.equals(written.setId));
 
-    return set ? { set, name: written.name } : null;
+    return set
+      ? { set, name: proposal.writtenIn(set) ? written.name : null }
+      : null;
   }
 
   const target = targetOf(proposal, sets);
@@ -139,28 +143,56 @@ const placedSetOf = (
   return target ? { set: target, name: null } : null;
 };
 
+/** The names no new memory of a folder may take: those its memory sets hold, and those reserved until applied. */
+const takenIn = (
+  source: MemorySetSource,
+  sets: readonly MemorySet[],
+  written: readonly MemoryProposal[],
+): Set<string> => {
+  const sending = sets.filter((each) => each.source?.equals(source));
+
+  return new Set([
+    ...sending.flatMap((each) => each.memories.map(({ name }) => name.value)),
+    ...written.flatMap((each) =>
+      each.written &&
+      each.reservesName &&
+      sending.some((set) => each.writtenIn(set))
+        ? [each.written.name.value]
+        : [],
+    ),
+  ]);
+};
+
 /**
  * Places proposals, in order, as files of the writable memory sets they belong in. A proposal written before keeps
- * its name; a new one is named after its first words, unlike any file of its set, any name another task's open pull
- * request adds there, and any name an earlier proposal here took. A proposal with no writable set is unwritable: it
- * waits to be copied by hand.
+ * its name while its memory set sends the folder it was written into. A new one, or one whose set moved to another
+ * folder, is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a
+ * set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal
+ * with no writable set is unwritable: it waits to be copied by hand.
  */
 export const placementsOf = (
   proposals: readonly MemoryProposal[],
   sets: readonly MemorySet[],
-  openElsewhere: readonly NameInSet[],
+  shared: SharedFolders,
 ): readonly MemoryPlacement[] => {
-  const taken = new Map<string, Set<string>>(
-    sets.map((each) => [
-      each.id.value,
-      new Set([
-        ...each.memories.map((memory) => memory.name.value),
-        ...openElsewhere
-          .filter((one) => one.setId.equals(each.id))
-          .map((one) => one.name.value),
-      ]),
-    ]),
-  );
+  const folders: { source: MemorySetSource; taken: Set<string> }[] = [];
+  const takenAt = (source: MemorySetSource): Set<string> => {
+    const known = folders.find((each) => each.source.equals(source));
+
+    if (known) {
+      return known.taken;
+    }
+
+    const taken = takenIn(
+      source,
+      [...sets, ...shared.sets],
+      [...proposals, ...shared.written],
+    );
+
+    folders.push({ source, taken });
+
+    return taken;
+  };
 
   return proposals.map((proposal): MemoryPlacement => {
     const placed = placedSetOf(proposal, sets);
@@ -170,11 +202,10 @@ export const placementsOf = (
       return { kind: 'unwritable', proposal };
     }
 
-    const names = taken.get(placed.set.id.value) ?? new Set<string>();
-    const name = placed.name ?? draftedName(proposal.body.value, names);
+    const taken = takenAt(source);
+    const name = placed.name ?? draftedName(proposal.body.value, taken);
 
-    names.add(name.value);
-    taken.set(placed.set.id.value, names);
+    taken.add(name.value);
 
     return { kind: 'writable', proposal, set: placed.set, source, name };
   });
@@ -194,6 +225,7 @@ export const draftsOf = (
       proposal,
       set,
       name,
+      folder: source.path,
       path: source.fileOf(name.value),
       deletes: proposal.forgets !== null,
     };

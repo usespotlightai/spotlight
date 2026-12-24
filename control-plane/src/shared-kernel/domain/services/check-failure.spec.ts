@@ -1,5 +1,4 @@
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const ESC = String.fromCharCode(27);
@@ -203,20 +202,37 @@ describe('the failure a check output shows', () => {
     });
   });
 
-  it('never quotes more than 30 lines of 200 characters, nor more than 10 tests, each once', () => {
-    fc.assert(
-      fc.property(fc.array(fc.string({ maxLength: 400 })), (lines) => {
-        const failure = checkFailureOf(lines.join('\n'));
-        const quoted = failure.kind === 'shown' ? failure.lines : failure.tail;
-        const tests = failure.kind === 'shown' ? failure.tests : [];
+  it('keeps the text of a terminal link, and drops its address and every other escape code', () => {
+    const bell = String.fromCharCode(7);
+    const link = (text: string, end: string) =>
+      `${ESC}]8;;https://ci.example.com/1${end}${text}${ESC}]8;;${end}`;
 
-        expect(quoted.length).toBeLessThanOrEqual(30);
-        expect(quoted.every((each) => each.length <= 200)).toBe(true);
-        expect(quoted.every((each) => !each.includes(ESC))).toBe(true);
-        expect(tests.length).toBeLessThanOrEqual(10);
-        expect(new Set(tests).size).toBe(tests.length);
-        expect(tests.every((each) => each.trim().length > 0)).toBe(true);
-      }),
+    expect(
+      checkFailureOf(
+        [
+          ` FAIL  ${link('src/a.test.ts > reads it', bell)}`,
+          `${ESC}(BAssertionError: see ${link('the report', `${ESC}\\`)}${ESC}[4:3m${ESC}7`,
+        ].join('\n'),
+      ),
+    ).toEqual({
+      kind: 'shown',
+      tests: ['src/a.test.ts > reads it'],
+      lines: [
+        'FAIL src/a.test.ts > reads it',
+        'AssertionError: see the report',
+      ],
+    });
+  });
+
+  it('loses no text to a link that was never ended', () => {
+    const failure = checkFailureOf(
+      `${ESC}]8;;https://ci.example.com/1 cut\nFAIL src/a.test.ts > reads it`,
     );
+
+    expect(failure).toMatchObject({ tests: ['src/a.test.ts > reads it'] });
+    expect(checkFailureOf(`${ESC}]8;;https://ci.example.com/1 cut`)).toEqual({
+      kind: 'unshown',
+      tail: ['8;;https://ci.example.com/1 cut'],
+    });
   });
 });

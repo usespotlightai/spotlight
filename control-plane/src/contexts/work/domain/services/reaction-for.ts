@@ -157,6 +157,21 @@ export const ReactionFor = {
         return { kind: 'nothing' };
       }
 
+      // A run can close its own pull request to open a better one. Its hand-over says whether the task is complete, unless a completion already waits for the last pull request to close.
+      if (
+        closedUnmerged &&
+        input.payload.closedByBot === true &&
+        destination.isCompleted &&
+        input.task.working &&
+        !input.task.onHold &&
+        !input.task.moveHeldTo?.equals(destination.id)
+      ) {
+        return {
+          kind: 'stays',
+          ...note(TaskNoteBody.closedByBotInRun()),
+        };
+      }
+
       if (closed && input.task.keepsUnsettledPullRequestBeside(closed)) {
         return destination.id.equals(input.task.stationId)
           ? { kind: 'stays', ...note() }
@@ -213,9 +228,14 @@ export const ReactionFor = {
           };
     }
 
-    return rule && here && !(input.payload.answers && !input.anchor)
-      ? { kind: 'stays', ...note() }
-      : { kind: 'nothing' };
+    // A message to a run that works reaches its agent, also where no rule names it, as an alert that ends during triage.
+    // A reviewer hears only what its line names: anyone can comment on the pull request it reviews.
+    const said = input.payload.answers && input.anchor !== null;
+    const stays = rule
+      ? said || !input.payload.answers
+      : said && input.task.running && !input.task.reviewing;
+
+    return here && stays ? { kind: 'stays', ...note() } : { kind: 'nothing' };
   },
 
   movingTo(

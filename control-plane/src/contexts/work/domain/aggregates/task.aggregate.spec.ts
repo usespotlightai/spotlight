@@ -22,6 +22,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
+import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskMoved } from '@work/domain/events/task-moved.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
@@ -1475,6 +1476,34 @@ describe('Task, what it is doing', () => {
       ]);
     });
 
+    it('names the run that the message to the task, not to a run, sends back', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) })
+        .receiveMessage(null, aloud, null, senderOf(aloud, ACTING), RUN);
+
+      expect(actsOf(received)).toEqual([
+        { action: 'sent-back', by: 'user_1', after: 'run_1' },
+      ]);
+    });
+
+    it('names the run the message is for over the last one', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, newNote)
+        .receiveMessage(
+          RUN,
+          aloud,
+          here,
+          senderOf(aloud, ACTING),
+          RunId.of('run_2'),
+        );
+
+      expect(actsOf(received)).toEqual([
+        { action: 'sent-back', by: 'user_1', after: 'run_1' },
+      ]);
+    });
+
     it('names the message that sent a finished task back (DOP-31)', () => {
       const received = added()
         .assignRun(RUN, LINE)
@@ -1826,8 +1855,27 @@ describe('Task, what it is doing', () => {
       ).toEqual([RUN]);
     });
 
+    it('says when it is deleted whether it was completed', () => {
+      const saidCompleted = (task: Task) =>
+        task
+          .deleted(LINE)
+          .pullEvents()
+          .flatMap((each) =>
+            each instanceof TaskDeleted ? [each.completed] : [],
+          );
+
+      expect(saidCompleted(added())).toEqual([false]);
+      expect(
+        saidCompleted(
+          added().moveTo(LINE, LINE.completed.id, TaskRank.of('m'), newNote, {
+            mover: UserId.of('user_1'),
+          }),
+        ),
+      ).toEqual([true]);
+    });
+
     it('detaches its current run when deleted', () => {
-      const gone = assigned().deleted();
+      const gone = assigned().deleted(LINE);
 
       expect(gone.currentRunId).toBeNull();
       expect(detached(gone)).toEqual([RUN]);
@@ -1844,7 +1892,7 @@ describe('Task, what it is doing', () => {
           ),
         ),
       ).toEqual([]);
-      expect(detached(added().deleted())).toEqual([]);
+      expect(detached(added().deleted(LINE))).toEqual([]);
     });
 
     it('detaches nothing when its current run passes it on', () => {
@@ -2131,6 +2179,26 @@ describe('Task, what it is doing', () => {
             .recordPullRequest(RUN, url, NOW, LINE)
             .pullRequestClosed(url, NOW, NOTHING_HELD, merged);
 
+        it('counts as merged once a merge follows the close, as when its reopen was lost', () => {
+          const merged = closed(false).pullRequestClosed(
+            url,
+            NOW,
+            NOTHING_HELD,
+            true,
+          );
+
+          expect(merged.pullRequestIn(widgets)).toEqual(url);
+          expect(merged.abandonedPullRequests).toEqual([]);
+        });
+
+        it('stays merged when an earlier close arrives after the merge', () => {
+          const merged = closed(true);
+
+          expect(merged.pullRequestClosed(url, NOW, NOTHING_HELD, false)).toBe(
+            merged,
+          );
+        });
+
         it('opens a new one where it was closed without merging', () => {
           expect(closed(false).pullRequestIn(widgets)).toBeNull();
           expect(closed(false).pullRequestStep(widgets)).toEqual({
@@ -2231,7 +2299,7 @@ describe('Task, what it is doing', () => {
         it('takes the old one back once a person reopens it beside the new one', () => {
           const both = closed(false)
             .recordPullRequest(RUN, next, NOW, LINE)
-            .pullRequestReopened(url);
+            .pullRequestReopened(url, null);
 
           expect(both.openPullRequests).toEqual([url, next]);
           expect(both.pullRequestStep(widgets)).toEqual({
@@ -2416,8 +2484,12 @@ describe('Task, what it is doing', () => {
           .pullRequestClosed(url, NOW, NOTHING_HELD)
           .pullRequestClosed(docs, NOW, NOTHING_HELD);
 
-        expect(task.pullRequestReopened(docs).openPullRequests).toEqual([docs]);
-        expect(task.pullRequestReopened(url).openPullRequests).toEqual([url]);
+        expect(task.pullRequestReopened(docs, null).openPullRequests).toEqual([
+          docs,
+        ]);
+        expect(task.pullRequestReopened(url, null).openPullRequests).toEqual([
+          url,
+        ]);
       });
 
       it('closes a pull request named in another letter case', () => {

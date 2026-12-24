@@ -5,10 +5,22 @@ import {
 } from '@tanstack/react-query';
 
 import type { SharedQuery } from '@/hooks/api/sharedQuery';
-import { type PagedList, usePagedList } from '@/hooks/api/usePagedList';
-import { listTeamRuns, readTeamRun, type TeamRunResponseDto } from '@/lib/api';
+import type { PagedList } from '@/hooks/api/usePagedList';
+import { useSyncedList } from '@/hooks/api/useSyncedList';
+import {
+  listTeamRuns,
+  readRunChanges,
+  readTeamRun,
+  type TeamRunResponseDto,
+} from '@/lib/api';
 import { liveStaleTime, useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
+import {
+  inTextOrder,
+  readSynced,
+  type SyncedList,
+  syncedListKeys,
+} from '@/lib/synced-list';
 
 export const teamRunKeys = {
   all: ['runs'] as const,
@@ -41,27 +53,66 @@ export const searchedTeamRunsQuery = (
 
 const POLL_MS = 10_000;
 
+const runList = (teamId: string): SyncedList<TeamRunResponseDto> => ({
+  recordsKey: syncedListKeys.one('runs', teamId),
+  idOf: (run) => run.id,
+  inOrder: (a, b) =>
+    inTextOrder(b.startedAt, a.startedAt) || inTextOrder(b.id, a.id),
+  readChanges: async (since, { signal }) => {
+    const { data } = await readRunChanges({
+      path: { teamId },
+      query: { since },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+  readPage: async (before, { signal }) => {
+    const { data } = await listTeamRuns({
+      path: { teamId },
+      query: { before },
+      signal,
+      throwOnError: true,
+    });
+    return data;
+  },
+});
+
+export const teamRunsQuery = (
+  teamId: string,
+): SharedQuery<TeamRunResponseDto[], ReturnType<typeof teamRunKeys.forTeam>> =>
+  queryOptions({
+    queryKey: teamRunKeys.forTeam(teamId),
+    queryFn: ({ client, signal }) =>
+      readSynced(client, runList(teamId), signal),
+  });
+
 export function useTeamRuns(
   teamId: string | undefined,
 ): PagedList<TeamRunResponseDto> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return usePagedList({
+  return useSyncedList({
     queryKey: teamRunKeys.forTeam(teamId),
     enabled: Boolean(teamId),
-    pollMs: livePollMs,
-    staleTime: liveStaleTime,
-    keyOf: (run) => run.id,
-    fetchPage: async (before?: string) => {
-      const { data } = await listTeamRuns({
-        path: { teamId: required(teamId) },
-        query: { before },
+    pollMs: POLL_MS,
+    list: runList(teamId ?? ''),
+  });
+}
+
+export const teamRunQuery = (
+  teamId: string | undefined,
+  runId: string | undefined,
+): SharedQuery<TeamRunResponseDto, ReturnType<typeof teamRunKeys.one>> =>
+  queryOptions({
+    queryKey: teamRunKeys.one(teamId, runId),
+    enabled: Boolean(teamId) && Boolean(runId),
+    queryFn: async () => {
+      const { data } = await readTeamRun({
+        path: { teamId: required(teamId), runId: required(runId) },
         throwOnError: true,
       });
       return data;
     },
   });
-}
 
 export function useTeamRun(
   teamId: string | undefined,
@@ -70,16 +121,8 @@ export function useTeamRun(
   const livePollMs = useLivePoll(POLL_MS);
 
   return useQuery({
-    queryKey: teamRunKeys.one(teamId, runId),
-    enabled: Boolean(teamId) && Boolean(runId),
+    ...teamRunQuery(teamId, runId),
     refetchInterval: livePollMs,
     staleTime: liveStaleTime,
-    queryFn: async () => {
-      const { data } = await readTeamRun({
-        path: { teamId: required(teamId), runId: required(runId) },
-        throwOnError: true,
-      });
-      return data;
-    },
   });
 }

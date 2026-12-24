@@ -72,6 +72,7 @@ const waiting = (
 const reading = (found: TeamRunSummary): RunReaderPort => ({
   listForTask: vi.fn(),
   listForTeam: vi.fn().mockResolvedValue({ items: [found], next: null }),
+  listForTeamTasks: vi.fn(),
   findForTeam: vi.fn().mockResolvedValue(found),
   notesFor: vi.fn(),
   taskNotesBetween: vi.fn(),

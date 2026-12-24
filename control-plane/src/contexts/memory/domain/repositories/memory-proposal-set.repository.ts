@@ -2,6 +2,7 @@ import type { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposa
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import type { SentFolder } from '@memory/domain/value-objects/memory-set-source.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -36,8 +37,14 @@ export interface MemoryProposalSetRepository {
   /** The proposal sets with a pull request Spotlight still knows as open. */
   withOpenPullRequests(): Promise<readonly MemoryProposalSet[]>;
 
-  /** The proposal sets with a proposal written into this memory set and still open. */
-  writtenTo(setId: MemorySetId): Promise<readonly MemoryProposalSet[]>;
+  /**
+   * The proposal sets with a proposal written into this memory set, or by any set into the folder it sends, that no
+   * apply has brought in yet: see `MemoryProposal.awaitsApply`.
+   */
+  writtenTo(
+    setId: MemorySetId,
+    folder: SentFolder | null,
+  ): Promise<readonly MemoryProposalSet[]>;
 
   nextDueJob(now: Date): Promise<MemoryProposalSet | null>;
 }

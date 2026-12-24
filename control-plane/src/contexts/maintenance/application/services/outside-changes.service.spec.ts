@@ -62,6 +62,7 @@ const refusedPattern = (id = 'pattern_changelog'): Pattern =>
         retryAt: new Date(REFUSED.getTime() + 60 * 60 * 1000),
       },
       REFUSED,
+      null,
     );
 
 const SCHEDULED: StationLiveConfig = {
@@ -366,7 +367,8 @@ describe('a change of a search aimed at one pattern of the station (R11-P1-102)'
         mergedAt: APPLIED,
         basedOn: null,
         fingerprint: null,
-        liveSince: APPLIED,
+        takenAt: APPLIED,
+        liveSince: null,
         verdict: null,
       },
       link: null,
