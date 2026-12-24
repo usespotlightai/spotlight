@@ -1342,7 +1342,7 @@ export const createRunnerPool = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
- * Delete a runner pool. Runs that its runners already have a lease on continue until they end
+ * Delete a runner pool. Runs that its runners already have a lease on continue until they end, except on its hosts: a host stops the runs on it, and each gets a next attempt if it has one left
  */
 export const deleteRunnerPool = <ThrowOnError extends boolean = false>(options: Options<DeleteRunnerPoolData, ThrowOnError>): RequestResult<DeleteRunnerPoolResponses, DeleteRunnerPoolErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRunnerPoolResponses, DeleteRunnerPoolErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],
