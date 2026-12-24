@@ -127,6 +127,10 @@ export class KeptServers extends EventRecorder {
     this.changed();
   }
 
+  isKeptIn(sandboxId: SandboxId): boolean {
+    return this.state.servers.every((each) => each.keptIn(sandboxId));
+  }
+
   serverOn(port: number): KeptServer | null {
     return this.state.servers.find((each) => each.port === port) ?? null;
   }

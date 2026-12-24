@@ -6,6 +6,7 @@ import type {
 import type { SandboxesPort } from '@runners/application/ports/sandboxes.port';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { KeptServers } from '@runners/domain/aggregates/kept-servers.aggregate';
+import { storedKeptServers } from '@runners/domain/aggregates/kept-servers.fake-spec';
 import { SandboxPorts } from '@runners/domain/aggregates/sandbox-ports.aggregate';
 import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { KeptServersVersionConflictError } from '@runners/domain/exceptions/kept-servers-version-conflict.error';
@@ -419,4 +420,65 @@ describe('SandboxServers', () => {
     ]);
     expect(drained.kept.remove).toHaveBeenCalled();
   });
+
+  it('leaves what a sandbox kept before when it reports once more after it closed', async () => {
+    const closed = setUp({ openAfter: false, kept: [keptOf(VITE)] });
+
+    await closed.servers.keep('sandbox_1', 'token', [
+      { ...PREVIEW, label: null },
+    ]);
+
+    expect(closed.kept.save).not.toHaveBeenCalled();
+    expect(closed.kept.remove).not.toHaveBeenCalled();
+  });
+
+  it.each(['before it writes', 'after it writes'] as const)(
+    'leaves what a new sandbox kept when it took the place of the old one while the report of the old one was kept, %s',
+    async (moment) => {
+      const kept = storedKeptServers();
+      let open = 'sandbox_1';
+      const servers = new SandboxServers(
+        partial<SandboxesPort>({
+          authenticate: async (token) => ({
+            id: token ?? '',
+            workspaceId: 'ws_1',
+            key: 'work/task-task_1',
+            open: true,
+          }),
+        }),
+        partial<SandboxRepository>({
+          find: async (id) =>
+            partial<Sandbox>({ keepsServers: id.value === open }),
+        }),
+        partial<SandboxPortsRepository>({}),
+        kept,
+        partial<AttachedSandboxesPort>({}),
+        partial<SandboxTunnelsPort>({}),
+        partial<ClockPort>({}),
+      );
+      const report = (id: string, server: typeof VITE) =>
+        servers.keep(id, id, [{ ...server, label: null }]);
+      const replace = async () => {
+        open = 'sandbox_2';
+        await report('sandbox_2', PREVIEW);
+      };
+      await report('sandbox_1', VITE);
+
+      const save = kept.save.getMockImplementation();
+      kept.save.mockImplementationOnce(async (changed) => {
+        if (moment === 'before it writes') {
+          await replace();
+        }
+        await save?.(changed);
+        if (moment === 'after it writes') {
+          await replace();
+        }
+      });
+      await report('sandbox_1', { ...VITE, port: 6006 });
+
+      await expect(
+        servers.keptFor('sandbox_2', 'sandbox_2'),
+      ).resolves.toMatchObject([{ port: PREVIEW.port }]);
+    },
+  );
 });

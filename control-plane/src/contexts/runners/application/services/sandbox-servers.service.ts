@@ -56,11 +56,10 @@ const viewOf = (
   state,
 });
 
-const retried = async (work: () => Promise<void>): Promise<void> => {
+const retried = async <T>(work: () => Promise<T>): Promise<T> => {
   for (let attempt = 1; ; attempt++) {
     try {
-      await work();
-      return;
+      return await work();
     } catch (error) {
       if (
         !(
@@ -159,26 +158,32 @@ export class SandboxServers implements SandboxServersPort {
     }
 
     const id = SandboxId.of(sandbox.id);
-
-    if (!(await this.sandboxes.find(id))?.keepsServers) {
-      return true;
-    }
-
     const workspaceId = WorkspaceId.of(sandbox.workspaceId);
     const key = SandboxKey.of(sandbox.key);
 
-    await retried(async () => {
+    const written = await retried(async () => {
       const found = await this.kept.find(workspaceId, key);
+
+      // Checked after the list is read: a new sandbox of the key that writes the list later makes this write conflict.
+      if (!(await this.sandboxes.find(id))?.keepsServers) {
+        return false;
+      }
 
       if (!found) {
         await this.kept.add(KeptServers.first({ workspaceId, key, servers }));
-      } else if (found.keep(id, servers)) {
-        await this.kept.save(found);
+        return true;
       }
+
+      if (!found.keep(id, servers)) {
+        return false;
+      }
+
+      await this.kept.save(found);
+      return true;
     });
 
-    if (!(await this.sandboxes.find(id))?.keepsServers) {
-      await this.forgetKept(sandbox.workspaceId, sandbox.key);
+    if (written && !(await this.sandboxes.find(id))?.keepsServers) {
+      await this.removeKept(workspaceId, key, (each) => each.isKeptIn(id));
     }
 
     return true;
@@ -215,13 +220,22 @@ export class SandboxServers implements SandboxServersPort {
   }
 
   async forgetKept(workspaceId: string, key: string): Promise<void> {
-    await retried(async () => {
-      const found = await this.kept.find(
-        WorkspaceId.of(workspaceId),
-        SandboxKey.of(key),
-      );
+    await this.removeKept(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+      () => true,
+    );
+  }
 
-      if (found) {
+  private async removeKept(
+    workspaceId: WorkspaceId,
+    key: SandboxKey,
+    forgets: (kept: KeptServers) => boolean,
+  ): Promise<void> {
+    await retried(async () => {
+      const found = await this.kept.find(workspaceId, key);
+
+      if (found && forgets(found)) {
         found.forget();
         await this.kept.remove(found);
       }

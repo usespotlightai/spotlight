@@ -136,6 +136,13 @@ describe('KeptServers', () => {
     );
   });
 
+  it('says whether a sandbox kept its servers, not another one of the key', () => {
+    const kept = first(server(5173));
+
+    expect(kept.isKeptIn(SANDBOX)).toBe(true);
+    expect(kept.isKeptIn(SandboxId.of('sandbox_2'))).toBe(false);
+  });
+
   it('refuses a stored list that names a port twice', () => {
     expect(() =>
       KeptServers.rehydrate({
