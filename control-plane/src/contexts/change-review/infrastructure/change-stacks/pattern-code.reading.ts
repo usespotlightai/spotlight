@@ -88,7 +88,7 @@ const LANGUAGES: readonly {
   {
     extensions: /\.go$/,
     definitions: [
-      /\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/g,
+      /\bfunc\s+(?:\([^()]*\)\s*)?([A-Za-z_]\w*)/g,
       /\btype\s+([A-Za-z_]\w*)/g,
       /^\s*(?:var|const)\s+([A-Za-z_]\w*)/g,
     ],

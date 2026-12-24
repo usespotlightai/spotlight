@@ -26,7 +26,9 @@ const TEST_HEADERS: readonly RegExp[] = [
   /^\s*--- FAIL:\s+(\S+)/,
 ];
 
-const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*?)(?:\s+\d+\s?ms)?$/;
+const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*)$/;
+
+const DURATION = /(?<!\s)\s+\d+\s?ms$/;
 
 const FAILURE_COUNTS: readonly RegExp[] = [
   /^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/,
@@ -71,7 +73,8 @@ const testOf = (line: string): string | null => {
 
 const listedTestsOf = (lines: readonly string[]): string[] =>
   lines.flatMap((each) => {
-    const name = LISTED_TEST.exec(each)?.[1]?.trim() ?? '';
+    const name =
+      LISTED_TEST.exec(each)?.[1]?.replace(DURATION, '').trim() ?? '';
 
     return name.length > 0 ? [name] : [];
   });

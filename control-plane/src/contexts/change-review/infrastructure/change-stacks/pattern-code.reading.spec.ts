@@ -230,6 +230,23 @@ describe('factsOf, further', () => {
     ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 
+  it('reads a long line of Go functions without an end quickly', () => {
+    const line = 'func ('.repeat(30_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(reading.definitionsIn('src/a.go', [line])).toEqual([]);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it.each([
+    ['func (stack *Stack[T]) Push(item T) {', 'Push'],
+    ['func Retry(times int) error {', 'Retry'],
+  ])('reads the Go function that %j defines', (line, name) => {
+    expect(reading.definitionsIn('src/a.go', [line])).toEqual([name]);
+  });
+
   it.each([
     ['public static async load<T>(id: string): Promise<T> {', 'load'],
     ['  save  <T>  (id) {', 'save'],
