@@ -18,7 +18,7 @@ import {
   HOST_ID,
   storedHosts,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
-import type { SandboxPorts } from '@runners/domain/aggregates/sandbox-ports.aggregate';
+import { SandboxPorts } from '@runners/domain/aggregates/sandbox-ports.aggregate';
 import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import {
   DRAIN_POLICY,
@@ -251,12 +251,19 @@ const portOf = (server: Server): ReportedPort => ({
 
 const storedPorts = (): SandboxPortsRepository => {
   const stored = new Map<string, SandboxPorts>();
+  // A row of its own, as in the database: a change of a loaded one is lost until it is saved.
+  const copyOf = ({ sandboxId, workspaceId, ports, version }: SandboxPorts) =>
+    SandboxPorts.rehydrate({ sandboxId, workspaceId, ports, version });
   const store = async (ports: SandboxPorts) => {
-    stored.set(ports.sandboxId.value, ports);
+    stored.set(ports.sandboxId.value, copyOf(ports));
   };
 
   return {
-    find: async (id) => stored.get(id.value) ?? null,
+    find: async (id) => {
+      const found = stored.get(id.value);
+
+      return found ? copyOf(found) : null;
+    },
     add: store,
     save: store,
     remove: async (ports) => {
