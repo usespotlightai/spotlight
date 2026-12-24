@@ -237,6 +237,68 @@ describe('why a queued run waits', () => {
     });
   });
 
+  it('keeps that no online host has a default image ready', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'no-default-image',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'no-default-image',
+      since: NOTED_AT,
+      quiet: null,
+      image: null,
+      until: null,
+      harness: null,
+    });
+  });
+
+  it('reads the waits alone as the facts of the runs say them', async () => {
+    const waiting = await queued();
+    const reserved = await queued();
+    const claimed = await queued();
+    const quiet = await queued();
+
+    await waits.note(
+      [waiting, reserved, claimed].map((runId) => ({
+        runId,
+        reason: 'no-pool-matches',
+        quiet: null,
+        image: null,
+        queuedAt: QUEUED_AT,
+      })),
+      NOTED_AT,
+    );
+    await database.db
+      .update(schema.run)
+      .set({
+        reservedFor: 'runner_1',
+        reservedPool: 'pool_1',
+        reservedUntil: LATER,
+      })
+      .where(eq(schema.run.id, reserved.value));
+    await database.db
+      .update(schema.run)
+      .set({ state: 'claimed' })
+      .where(eq(schema.run.id, claimed.value));
+
+    expect(await waitingOf(reserved)).toBeNull();
+    expect(await facts.waitsOf([waiting, reserved, claimed, quiet])).toEqual([
+      { ...(await waitingOf(waiting)), itsTurn: false },
+    ]);
+    expect(await facts.waitsOf([])).toEqual([]);
+  });
+
   it('says nothing for a run that is no longer queued', async () => {
     const runId = await queued();
 

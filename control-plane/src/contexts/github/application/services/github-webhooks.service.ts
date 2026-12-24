@@ -89,6 +89,19 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
           return null;
         }
 
+        if (await this.ranOnForkBranch(delivery, activity)) {
+          this.logger.info(
+            {
+              repository: activity.checkSuite?.repository,
+              suite: activity.checkSuite?.id,
+              branch: activity.branch,
+            },
+            'Passed over failed checks of a commit that is not the latest of the branch in the repository',
+          );
+
+          return null;
+        }
+
         const checked = await this.withFailedChecks(delivery, activity);
 
         return checked && this.withAuthorBelonging(delivery, checked);
@@ -131,6 +144,36 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     );
 
     return true;
+  }
+
+  // GitHub lists no pull request for a suite that ran for a fork, and names the fork's branch like one of the repository.
+  private async ranOnForkBranch(
+    delivery: GitHubDelivery,
+    { activity, pullRequest, branch, checkSuite }: PullRequestActivity,
+  ): Promise<boolean> {
+    if (
+      activity !== 'checks-failed' ||
+      nonEmpty(pullRequest) ||
+      !nonEmpty(branch)
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (!workspaceId) {
+      return false;
+    }
+
+    return (
+      !nonEmpty(checkSuite?.head) ||
+      checkSuite.head !==
+        (await this.checkRuns.branchHead(
+          workspaceId,
+          Repository.of(checkSuite.repository),
+          branch,
+        ))
+    );
   }
 
   private async withAuthorBelonging(

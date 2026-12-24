@@ -14,6 +14,7 @@ import { patternPath, stateOf } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   calibrationTitleOf,
+  calibrationWaitOf,
   capsOpenWork,
   checkDetailOf,
   checkPlanOf,
@@ -167,6 +168,7 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={calibrationTitleOf(work.calibration)}
           detail={calibrationDetailOf(work.calibration)}
+          notes={nonNull(calibrationWaitOf(work.calibration))}
           action={
             <StopRunning
               target={{

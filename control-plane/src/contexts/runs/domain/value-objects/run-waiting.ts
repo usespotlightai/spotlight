@@ -40,11 +40,12 @@ export const isProvisionableAt = (
   (withEgress || !run.injectsSecrets) &&
   run.provisioning.isDue(now);
 
-// Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
+// Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, it names no image and none of those online has a default image ready, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
 export const WAIT_REASONS = [
   'hosts-pull',
   'hosts-offline',
   'image-unavailable',
+  'no-default-image',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
@@ -52,6 +53,18 @@ export const WAIT_REASONS = [
 ] as const;
 
 export type WaitReason = (typeof WAIT_REASONS)[number];
+
+// The waits in which a run only waits its turn: for a host to pull it, or for room in a full pool. Any other reason, a new one too, keeps the run from starting, and so does a hold on its harness, also one that ends at a set time.
+const TURN_REASONS = [
+  'hosts-pull',
+  'no-pool-has-room',
+] as const satisfies readonly WaitReason[];
+
+type TurnReason = (typeof TURN_REASONS)[number];
+
+export const waitsItsTurn = (
+  reason: WaitReason | HoldCause,
+): reason is TurnReason => (TURN_REASONS as readonly string[]).includes(reason);
 
 // The hosts that a run waits for while none of them reports in.
 export interface QuietHosts {

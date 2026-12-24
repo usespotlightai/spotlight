@@ -454,6 +454,29 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: ['runEndingCauseOf'],
     rederivedIn: [],
   },
+  'run-wait': {
+    question:
+      'Why does a queued run wait, and does it only wait its turn for a host or for room?',
+    owner: 'runs',
+    rule: {
+      at: 'contexts/runs/domain/value-objects/run-waiting.ts',
+      symbol: 'waitsItsTurn',
+    },
+    publishedAs: [
+      { kind: 'port', at: 'contexts/runs/application/ports/run-facts.port.ts' },
+      {
+        kind: 'port',
+        at: 'contexts/runs/application/ports/queued-waits.port.ts',
+      },
+      {
+        kind: 'port',
+        at: 'contexts/runs/application/ports/run-progress.port.ts',
+      },
+    ],
+    consumers: 'downstream',
+    names: ['currentWait', 'waitsItsTurn'],
+    rederivedIn: [],
+  },
   'archive-holder-gone': {
     question: 'Is the work that held a working copy archive deleted?',
     owner: 'work',
@@ -521,6 +544,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       {
         kind: 'port',
         at: 'contexts/github/application/ports/pull-request.port.ts',
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-closed.integration-event.ts`,
+      },
+      {
+        kind: 'integration-event',
+        at: `${EVENTS}/pull-request-reopened.integration-event.ts`,
       },
     ],
     consumers: 'downstream',

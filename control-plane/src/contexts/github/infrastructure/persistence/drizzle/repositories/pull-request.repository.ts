@@ -63,6 +63,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
     ),
     stage: pullRequestStageOf(row),
     updatedAt: row.updatedAt,
+    stateAt: row.stateAt,
     reverts: row.reverts,
     revertReason: row.revertReason,
     reviews: row.reviews.map((each) =>
@@ -113,6 +114,7 @@ const columnsOf = (pullRequest: PullRequest) => ({
   closedAt: pullRequest.closedAt,
   updatedAt: pullRequest.updatedAt,
   reverts: pullRequest.reverts,
+  stateAt: pullRequest.stateAt,
   revertReason: pullRequest.revertReason,
   reviews: pullRequest.reviews.map((each): StoredReview => ({
     id: each.id,

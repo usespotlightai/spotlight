@@ -3405,9 +3405,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -7610,7 +7610,7 @@ export type PurposeSliceResponseDto = {
 
 export type SignalReadingResponseDto = {
   /**
-   * sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run
+   * sent-back: share of runs whose resolution is sent back; checks-failed: share of checked changes that failed; run-failures: share of runs that failed or timed out; task-failures: task failures per run; cost: spend per run with a price, told once three of them have one
    */
   signal: 'sent-back' | 'checks-failed' | 'run-failures' | 'task-failures' | 'cost';
   /**
@@ -11982,6 +11982,48 @@ export type StationRunningSearchResponseDto = {
   ladder: Array<LadderRungResponseDto>;
 };
 
+export type CalibrationQuietHostsResponseDto = {
+  /**
+   * The hosts that could take the run, none of which reports in; empty when none is left
+   */
+  hosts: Array<string>;
+  /**
+   * When Spotlight last heard from one of them; null when none is left to hear from
+   */
+  since: string | null;
+};
+
+export type CalibrationWaitingResponseDto = {
+  /**
+   * What the runs that wait do: judge a run (judging), or replay a task (replay)
+   */
+  work: 'judging' | 'replay';
+  /**
+   * Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said
+   */
+  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  /**
+   * Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held
+   */
+  since: string;
+  /**
+   * The offline hosts they wait for; set for hosts-offline
+   */
+  quiet: CalibrationQuietHostsResponseDto | null;
+  /**
+   * The image that no online host can start; set for image-unavailable
+   */
+  image: string | null;
+  /**
+   * When they may start again; set for usage-limit and rejected-credential
+   */
+  until: string | null;
+  /**
+   * The held harness; set for usage-limit and rejected-credential
+   */
+  harness: string | null;
+};
+
 export type RunningCalibrationResponseDto = {
   replayId: string;
   startedAt: string;
@@ -11997,6 +12039,10 @@ export type RunningCalibrationResponseDto = {
    * Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays
    */
   pausedAt: string | null;
+  /**
+   * What keeps its queued runs from starting; null while its work goes on or waits its turn, and while it is paused at its ceiling. Judging is left out while the team has no judge that can judge. Judging still open after the calibration finished is not said here
+   */
+  waiting: CalibrationWaitingResponseDto | null;
 };
 
 export type CalibrationRatesResponseDto = {

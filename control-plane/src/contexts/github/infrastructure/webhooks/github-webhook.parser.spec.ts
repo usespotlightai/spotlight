@@ -126,6 +126,28 @@ describe('GitHubWebhookParser', () => {
     });
 
     it.each([
+      ['the repository', { id: 1 }, 'spotlight/task_1'],
+      ['a fork', { id: 2 }, null],
+      ['a fork that is gone', null, null],
+    ])(
+      'reads the branch of a pull request from %s, so a fork is not taken for the task that owns the name',
+      (_from, repo, branch) => {
+        expect(
+          activity('pull_request', {
+            action: 'closed',
+            pull_request: pull({
+              head: { ref: 'spotlight/task_1', repo },
+              base: { ref: 'main', repo: { id: 1, full_name: 'acme/api' } },
+            }),
+          }),
+        ).toMatchObject({
+          pullRequest: 'https://github.com/acme/api/pull/7',
+          branch,
+        });
+      },
+    );
+
+    it.each([
       ['public', { private: false }, 'NONE', true],
       ['public', { private: false }, 'MEMBER', false],
       ['private', { private: true }, 'NONE', true],
@@ -628,6 +650,33 @@ describe('GitHubWebhookParser', () => {
         branch: 'feature/login',
         pullRequest: 'https://github.com/acme/api/pull/7',
         checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+      });
+    });
+
+    it('reads no branch of a failing check suite whose pull request comes from a fork', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [
+              {
+                number: 7,
+                head: { repo: { id: 99 } },
+                base: { ref: 'main', repo: { id: 1 } },
+              },
+            ],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({
+        branch: null,
+        pullRequest: 'https://github.com/acme/api/pull/7',
       });
     });
 

@@ -39,6 +39,8 @@ export interface CheckSuite {
   readonly repository: string;
   // The branch the pull request merges into.
   readonly base: string | null;
+  // The commit it ran on.
+  readonly head: string | null;
 }
 
 export interface FailedCheck {

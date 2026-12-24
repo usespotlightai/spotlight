@@ -319,7 +319,12 @@ describe('GitHubWebhookProvider', () => {
         await readOne({
           ...MERGED,
           activity: 'checks-failed',
-          checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+          checkSuite: {
+            id: 42,
+            repository: 'acme/api',
+            base: 'main',
+            head: null,
+          },
           failedChecks: [
             {
               name: 'check',

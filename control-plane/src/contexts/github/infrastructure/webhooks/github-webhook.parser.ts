@@ -21,6 +21,7 @@ import {
   ignoredAsBot,
   labelledWithOpening,
 } from '@github/domain/services/pull-request-activity-policy';
+import { repositoryBranchOf } from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
@@ -86,6 +87,7 @@ interface Payload {
 // no html_url, so the pull request's address is built from the repository's.
 interface CheckSuitePull {
   readonly number?: unknown;
+  readonly head?: { readonly repo?: { readonly id?: unknown } | null };
   readonly base?: {
     readonly ref?: unknown;
     readonly repo?: { readonly id?: unknown };
@@ -114,11 +116,15 @@ interface Pull extends DetailsPayload {
   readonly additions?: unknown;
   readonly deletions?: unknown;
   readonly changed_files?: unknown;
-  readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
+  readonly head?: {
+    readonly ref?: unknown;
+    readonly sha?: unknown;
+    readonly repo?: { readonly id?: unknown } | null;
+  };
   readonly base?: {
     readonly ref?: unknown;
     readonly sha?: unknown;
-    readonly repo?: { readonly full_name?: unknown };
+    readonly repo?: { readonly id?: unknown; readonly full_name?: unknown };
   };
   readonly labels?: readonly { readonly name?: unknown }[];
 }
@@ -228,6 +234,15 @@ const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
     : null;
 };
 
+const branchOf = (pull: Pull | undefined): string | null =>
+  repositoryBranchOf(
+    {
+      ref: text(pull?.head?.ref),
+      repository: pull?.head?.repo && at(pull.head.repo.id),
+    },
+    at(pull?.base?.repo?.id),
+  );
+
 const mergedIn = (payload: Payload): boolean =>
   payload.pull_request?.merged === true ||
   nonEmpty(text(payload.pull_request?.merged_at)) ||
@@ -266,13 +281,30 @@ const checkSuitePullOf = (payload: Payload): CheckSuitePull | null => {
       ) ?? null);
 };
 
+const checkSuiteBranchOf = (payload: Payload): string | null => {
+  const head = checkSuitePullOf(payload)?.head;
+
+  return repositoryBranchOf(
+    {
+      ref: text(payload.check_suite?.head_branch),
+      repository: head?.repo && at(head.repo.id),
+    },
+    at(payload.repository?.id),
+  );
+};
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
   const base = text(checkSuitePullOf(payload)?.base?.ref);
 
   return id !== null && repository !== null && repository !== ''
-    ? { id, repository, base: nonEmpty(base) ? base : null }
+    ? {
+        id,
+        repository,
+        base: nonEmpty(base) ? base : null,
+        head: commit(payload.check_suite?.head_sha),
+      }
     : null;
 };
 
@@ -357,9 +389,7 @@ const pullRequestActivity = (
 
   const read: PullRequestActivity = {
     activity,
-    branch:
-      text(payload.pull_request?.head?.ref) ??
-      text(payload.check_suite?.head_branch),
+    branch: branchOf(payload.pull_request) ?? checkSuiteBranchOf(payload),
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
@@ -467,7 +497,7 @@ const snapshotIn = (
       body: text(pull.body),
       author: text(pull.user?.login),
       authorIsBot: pull.user?.type === 'Bot',
-      branch: text(pull.head?.ref),
+      branch: branchOf(pull),
       base: text(pull.base?.ref),
       size: sizeOf(pull),
       openedAt,

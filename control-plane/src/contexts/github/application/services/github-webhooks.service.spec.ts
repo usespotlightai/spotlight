@@ -142,6 +142,7 @@ const hooks = (
     closed?: () => Promise<void>;
     failedInSuite?: () => Promise<readonly SuiteFailedCheckDto[]>;
     branchState?: () => Promise<HeadStateDto>;
+    branchHead?: () => Promise<string | null>;
     roleOf?: () => Promise<CollaboratorRole | null>;
   } = {},
 ) => {
@@ -173,6 +174,7 @@ const hooks = (
     headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
     branchState: vi.fn(over.branchState ?? (async () => MAIN_RED)),
+    branchHead: vi.fn(over.branchHead ?? (async () => null)),
     rerunFailedJobs: vi.fn(async () => {}),
     publish: vi.fn(),
   } satisfies CheckRunsPort;
@@ -280,13 +282,74 @@ describe('GitHubWebhooks', () => {
     expect(await service.activityIn(DELIVERY)).toEqual([MERGED.activity]);
   });
 
+  describe('hearing failed checks that name a branch and no pull request', () => {
+    const ranOn = (head: string | null): ParsedDelivery => ({
+      installation: '158876513',
+      events: [
+        {
+          kind: 'pull-request-activity',
+          activity: {
+            ...MERGED.activity,
+            activity: 'checks-failed',
+            pullRequest: null,
+            checkSuite: { id: 42, repository: 'acme/api', base: null, head },
+          },
+        },
+      ],
+    });
+
+    it('hears those of a branch of the repository', async () => {
+      const { service, checkRuns } = hooks(ranOn('abc1234'), {
+        branchHead: async () => 'abc1234',
+      });
+
+      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(checkRuns.branchHead).toHaveBeenCalledWith(
+        WORKSPACE,
+        expect.objectContaining({ value: 'acme/api' }),
+        'spotlight/task_1',
+      );
+    });
+
+    it.each([
+      ['a fork that named its branch like a task', 'bad5678', 'abc1234'],
+      ['a branch the repository does not have', 'bad5678', null],
+      ['a commit GitHub does not name', null, 'abc1234'],
+    ])('passes over those of %s', async (_from, head, tip) => {
+      const { service, checkRuns, logger } = hooks(ranOn(head), {
+        branchHead: async () => tip,
+      });
+
+      expect(await service.activityIn(DELIVERY)).toEqual([]);
+      expect(logger.info).toHaveBeenCalledOnce();
+      expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+    });
+
+    it('has the webhook retried when GitHub fails for a moment', async () => {
+      const { service } = hooks(ranOn('abc1234'), {
+        branchHead: async () => {
+          throw new UpstreamError('GitHub would not return the branch', '502');
+        },
+      });
+
+      await expect(service.activityIn(DELIVERY)).rejects.toBeInstanceOf(
+        UpstreamError,
+      );
+    });
+  });
+
   describe('naming the checks that failed', () => {
     const FAILED: WebhookEvent = {
       kind: 'pull-request-activity',
       activity: {
         ...MERGED.activity,
         activity: 'checks-failed',
-        checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+        checkSuite: {
+          id: 42,
+          repository: 'acme/api',
+          base: 'main',
+          head: null,
+        },
       },
     };
 
@@ -366,7 +429,12 @@ describe('GitHubWebhooks', () => {
             activity: {
               ...MERGED.activity,
               activity: 'checks-failed',
-              checkSuite: { id: 42, repository: 'acme/api', base: null },
+              checkSuite: {
+                id: 42,
+                repository: 'acme/api',
+                base: null,
+                head: null,
+              },
             },
           },
         ],

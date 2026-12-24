@@ -20,6 +20,13 @@ const bounded = (field: string, raw: string, max: number): string => {
   return trimmed;
 };
 
+// The default image of a host, which work that names no image runs: ready to start; one the host can't start; missing, when it can start other images but has no default; or unknown, when it reports no default and no image it can start. A host looks at its default image first after it starts, so an unknown one may still be on its way.
+export type DefaultImage =
+  | { readonly state: 'ready' }
+  | { readonly state: 'unstartable'; readonly image: RunnerImage }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unknown' };
+
 export class HostReport {
   private constructor(
     readonly name: string,
@@ -92,6 +99,20 @@ export class HostReport {
 
   get supportsAHarness(): boolean {
     return this.images.some((each) => each.supportsAHarness);
+  }
+
+  get defaultImage(): DefaultImage {
+    const reported = this.images.find((each) => each.isDefault);
+
+    if (reported) {
+      return reported.isSupported
+        ? { state: 'ready' }
+        : { state: 'unstartable', image: reported.image };
+    }
+
+    return this.images.some((each) => each.isSupported)
+      ? { state: 'missing' }
+      : { state: 'unknown' };
   }
 
   supportedImage(image: RunnerImage): HostImage | null {
