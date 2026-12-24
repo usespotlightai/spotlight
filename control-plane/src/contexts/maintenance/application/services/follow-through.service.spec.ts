@@ -1721,7 +1721,7 @@ describe('following maintenance through', () => {
           resolvedBySearch: async () =>
             input.patterns.filter((each) => each.state === 'resolved'),
           awaitingChangeVerdict: async () =>
-            input.patterns.filter((each) => each.searchFix !== null),
+            input.patterns.filter((each) => each.searchFix?.verdict === null),
           save: async (pattern) => {
             saved.push(pattern);
           },
@@ -2453,6 +2453,7 @@ describe('following maintenance through', () => {
         expect(events).not.toContain('pattern.reopened');
         expect(events).not.toContain('pattern.change-worse');
         expect(last.searchesAutomatically(LATER)).toBe(false);
+        expect(last.searchesAutomatically(LATER, true)).toBe(false);
       });
 
       it('stays fixing while the station ran nothing, and goes back once it runs without the change', async () => {

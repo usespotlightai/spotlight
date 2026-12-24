@@ -279,7 +279,7 @@ export class FollowThrough implements PendingJobsPort {
       const left = await this.untakenLeft(next, now);
 
       if (left !== pattern) {
-        await this.savedUnlessChanged(next);
+        await this.savedUnlessChanged(left);
       }
     }
 
