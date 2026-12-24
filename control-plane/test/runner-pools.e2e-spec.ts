@@ -1191,6 +1191,16 @@ describe('runner pools (e2e)', () => {
           .from(schema.run)
           .where(eq(schema.run.id, withSecrets));
         expect(waiting).toEqual({ state: 'queued', reservedFor: null });
+
+        const wait = await eventually(async () =>
+          firstOf(
+            await db
+              .select({ reason: schema.runWait.reason })
+              .from(schema.runWait)
+              .where(eq(schema.runWait.runId, withSecrets)),
+          ),
+        );
+        expect(wait).toEqual({ reason: 'no-pool-matches' });
       } finally {
         endpoint.server.close();
       }

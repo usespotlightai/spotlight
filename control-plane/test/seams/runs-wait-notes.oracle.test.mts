@@ -289,7 +289,7 @@ oracleProperty({
     authority:
       "run-waits.port.ts: 'A run waits since the reason was first noted, until the reason changes or the run is queued again.' pool-choice.spec.ts: 'says no pool matches when no pool or host could take the work at all', 'says the pools are full when a pool fits the work' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. provision-work.service.spec.ts: 'leaves alone a run with injected secrets where no pool names an egress, and says that no pool matches' and 'reads the queue again when the hosts of an offer go quiet'. run-waiting.spec.ts: 'says no earlier reason while a failed provision backs off, and says it again once that is over'.",
     limits:
-      'One run, one push pool and one pull pool with one host, for three hours. A push pool with room always fails to provision, and is tried again an hour later. The ledger is one in memory that keeps the time as the port says; database tests cover the real one. Reservations, claims, harness holds and a run that is queued again are left to plain tests, and so are runs that Spotlight does not read, as when another run of the same requester works or a sandbox holds their key: they keep the last reason.',
+      'One run, one push pool of the workspace itself and one pull pool with one host, for three hours. The platform pool is never there, and no pool, host or run names labels or images. A push pool with room always fails to provision, and is tried again an hour later. The ledger is one in memory that keeps the time as the port says, and what reads the queue is in memory too; database tests cover the real ones. For a moment after a back-off, before Spotlight looks at the queue again, the run can say its old reason once more; no history reads it then. Reservations, claims, harness holds and a run that is queued again are left to plain tests, and so are runs that Spotlight does not read, as when another run of the same requester works or a sandbox holds their key: they keep the last reason.',
   },
   owns: [
     'src/contexts/runs/application/services/provision-work.service.ts#ProvisionWork.due',
@@ -327,6 +327,18 @@ oracleProperty({
       law: 'why the run waits, each hour',
       history: { enumerated: 0 },
       corrupt: saying('said', [null]),
+    },
+    {
+      name: 'it still says the pool is full while Spotlight waits to provision again',
+      law: 'why the run waits, each hour',
+      history: {
+        enumerated:
+          'a run without a secret: full pool with egress and no host; failing pool with egress and no host',
+      },
+      corrupt: saying('said', [
+        { reason: 'no-pool-has-room', since: 0, hosts: null },
+        { reason: 'no-pool-has-room', since: 0, hosts: null },
+      ]),
     },
   ],
 });
