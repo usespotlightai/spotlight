@@ -134,6 +134,21 @@ describe('RunReadModel.of', () => {
       }),
     });
 
+  it('names the time-out a cancelled run waited to retry, as its end did, and no failure of one that never worked', async () => {
+    const failureOf = async (run: Run) =>
+      (await reading({ run }).of([run.id])).map((each) => each.failure);
+    const waiting = queued('run_1')
+      .claim(claimer(RUNNER), NOW)
+      .timedOut(RUNNER, NOW);
+
+    await expect(
+      failureOf(waiting.cancel('The task moved on.', NOW).run),
+    ).resolves.toEqual(['timed-out']);
+    await expect(
+      failureOf(queued('run_1').cancel('The task moved on.', NOW).run),
+    ).resolves.toEqual([null]);
+  });
+
   it('says a queued run waits for the usage limit on its harness to reset (R11-P3-4)', async () => {
     const hold = HarnessHold.placed({
       workspaceId: WorkspaceId.of('ws_1'),

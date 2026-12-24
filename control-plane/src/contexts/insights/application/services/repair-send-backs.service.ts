@@ -56,6 +56,7 @@ export class RepairSendBacks {
     };
   }
 
+  // A send-back moves from one run's record to another's. They are saved together, so none is counted for both, or for neither, if a save fails.
   private repaired(
     { taskId, sendBacks }: TaskActions,
     save: SendBacksPage['save'],

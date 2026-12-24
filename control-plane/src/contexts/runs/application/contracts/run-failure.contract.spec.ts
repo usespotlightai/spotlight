@@ -1,4 +1,7 @@
-import { runEndingCauseOf } from '@runs/application/contracts/run-failure.contract';
+import {
+  endedOnlyByCancel,
+  runEndingCauseOf,
+} from '@runs/application/contracts/run-failure.contract';
 import { describe, expect, it } from 'vitest';
 
 describe('runEndingCauseOf', () => {
@@ -22,5 +25,21 @@ describe('runEndingCauseOf', () => {
     expect(
       runEndingCauseOf({ cancelled: false, failure: 'superseded' }),
     ).toBeNull();
+  });
+});
+
+describe('endedOnlyByCancel', () => {
+  it('is true only for a cancelled run whose last attempt did not time out', () => {
+    expect(endedOnlyByCancel({ cancelled: true, failure: null })).toBe(true);
+    expect(endedOnlyByCancel({ cancelled: true, failure: 'cancelled' })).toBe(
+      true,
+    );
+    expect(endedOnlyByCancel({ cancelled: true, failure: 'timed-out' })).toBe(
+      false,
+    );
+    expect(endedOnlyByCancel({ cancelled: false, failure: null })).toBe(false);
+    expect(endedOnlyByCancel({ cancelled: false, failure: 'refused' })).toBe(
+      false,
+    );
   });
 });

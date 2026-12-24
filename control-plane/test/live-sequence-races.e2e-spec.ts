@@ -40,7 +40,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import fc from 'fast-check';
 import type { Subscription } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -618,6 +618,45 @@ describe('a process that stops after the commit and before the numbering', () =>
       { numRuns: 30 },
     );
   }, 120_000);
+
+  it('tells the browsers of a left notice also when it cannot be numbered, and keeps it for the next sweep', async () => {
+    const [full, open] = [`ws_${randomUUID()}`, `ws_${randomUUID()}`];
+    const channel = workspaceChannel(full);
+    const feed = new RecordingFeed();
+    const notices = new LiveNotices(feed, log, logger);
+    const soon = new Date(Date.now() + 60_000);
+    await db.execute(
+      sql`insert into live_channel (channel, last_sequence) values (${channel}, 9223372036854775807)`,
+    );
+    await context.inTransaction(() =>
+      log.hold([
+        changedIn(full, 'race', { marker: 'left' }),
+        changedIn(open, 'race', { marker: 'numbered' }),
+      ]),
+    );
+
+    await notices.publishLeft(soon, 100);
+
+    expect(feed.published.map((each) => each.message.data)).toEqual([
+      { channel, topic: 'race', ids: { marker: 'left' } },
+      {
+        channel: workspaceChannel(open),
+        topic: 'race',
+        ids: { marker: 'numbered' },
+        sequence: 1,
+      },
+    ]);
+
+    await db.delete(liveChannel).where(eq(liveChannel.channel, channel));
+    await notices.publishLeft(soon, 100);
+
+    expect(feed.published.slice(-1)[0]?.message.data).toEqual({
+      channel,
+      topic: 'race',
+      ids: { marker: 'left' },
+      sequence: 1,
+    });
+  });
 
   it('holds no notice of a transaction that rolls back', async () => {
     const workspaceId = `ws_${randomUUID()}`;

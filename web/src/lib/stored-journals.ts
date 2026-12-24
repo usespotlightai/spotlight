@@ -1,3 +1,4 @@
+import { QueryClient, type QueryKey } from '@tanstack/react-query';
 import {
   type AsyncStorage,
   experimental_createQueryPersister,
@@ -15,6 +16,8 @@ import {
 
 export interface JournalStorage extends AsyncStorage<PersistedQuery> {
   removeItem: (key: string) => Promise<void>;
+  // Saves a journal that nobody has read yet, so it does not count among the newest.
+  setUnread: (key: string, value: PersistedQuery) => Promise<void>;
   savedBefore: (time: number) => Promise<string[]>;
   newest: (count: number) => Promise<PersistedQuery[]>;
   clear: () => Promise<void>;
@@ -31,22 +34,32 @@ export const indexedJournalStorage = (
 ): JournalStorage => {
   const journals = createStore('spotlight-journals', 'journals');
   const savedAt = createStore('spotlight-journals-saved-at', 'saved-at');
+  const readAt = createStore('spotlight-journals-read-at', 'read-at');
 
   return {
     getItem: (key) => get<PersistedQuery>(key, journals),
     setItem: async (key, value) => {
       await set(key, value, journals);
       await set(key, now(), savedAt);
+      await set(key, now(), readAt);
+    },
+    setUnread: async (key, value) => {
+      await set(key, value, journals);
+      await set(key, now(), savedAt);
     },
     removeItem: async (key) => {
-      await Promise.all([del(key, journals), del(key, savedAt)]);
+      await Promise.all([
+        del(key, journals),
+        del(key, savedAt),
+        del(key, readAt),
+      ]);
     },
     savedBefore: async (time) =>
       (await entries<string, number>(savedAt))
         .filter(([, at]) => at < time)
         .map(([key]) => key),
     newest: async (count) => {
-      const keys = (await entries<string, number>(savedAt))
+      const keys = (await entries<string, number>(readAt))
         .toSorted(([, a], [, b]) => b - a)
         .slice(0, count)
         .map(([key]) => key);
@@ -54,7 +67,7 @@ export const indexedJournalStorage = (
       return queries.filter((query) => query !== undefined);
     },
     clear: async () => {
-      await Promise.all([clear(journals), clear(savedAt)]);
+      await Promise.all([clear(journals), clear(savedAt), clear(readAt)]);
     },
   };
 };
@@ -70,6 +83,13 @@ const failSafe = (storage: JournalStorage): JournalStorage => ({
   setItem: async (key, value) => {
     try {
       await storage.setItem(key, value);
+    } catch {
+      return;
+    }
+  },
+  setUnread: async (key, value) => {
+    try {
+      await storage.setUnread(key, value);
     } catch {
       return;
     }
@@ -113,6 +133,7 @@ export type StoredJournals = {
   readonly persister: ReturnType<
     typeof experimental_createQueryPersister<PersistedQuery>
   >['persisterFn'];
+  readonly keep: (queryKey: QueryKey, data: unknown) => Promise<void>;
   readonly recent: (count: number) => Promise<PersistedQuery[]>;
   readonly prune: () => Promise<void>;
   readonly forget: () => Promise<void>;
@@ -123,17 +144,27 @@ export const createStoredJournals = (
   { buster, maxAge, now = Date.now }: StoredJournalOptions,
 ): StoredJournals => {
   const safe = failSafe(storage);
-  const { persisterFn } = experimental_createQueryPersister<PersistedQuery>({
-    storage: safe,
-    buster,
-    maxAge,
-    serialize: cloneable,
-    deserialize: (query) => query,
-    prefix: 'journal',
-  });
+  const persisterOver = (over: AsyncStorage<PersistedQuery>) =>
+    experimental_createQueryPersister<PersistedQuery>({
+      storage: over,
+      buster,
+      maxAge,
+      serialize: cloneable,
+      deserialize: (query) => query,
+      prefix: 'journal',
+    });
+  const { persisterFn } = persisterOver(safe);
+  const unread = persisterOver({ ...safe, setItem: safe.setUnread });
 
   return {
     persister: persisterFn,
+    keep: async (queryKey, data) => {
+      const holder = new QueryClient();
+
+      holder.setQueryData(queryKey, data);
+      await unread.persistQueryByKey(queryKey, holder);
+      holder.clear();
+    },
     recent: async (count: number): Promise<PersistedQuery[]> =>
       (await safe.newest(count)).filter(
         (query) =>
