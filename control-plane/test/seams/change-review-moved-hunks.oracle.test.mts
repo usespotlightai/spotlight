@@ -316,7 +316,10 @@ oracleProperty({
     limits:
       'Four hunks of one file, in up to three layers. Where moved hunks stand in their new layer is not said. Notes, summaries and moves that know which symbols the code defines are in cohort-hunks.spec.ts.',
   },
-  owns: ['src/contexts/change-review/domain/services/cohort-hunks.ts#*'],
+  owns: [
+    'src/contexts/change-review/domain/services/cohort-hunks.ts#withoutHunks',
+    'src/contexts/change-review/domain/services/cohort-hunks.ts#withHunksMovedInto',
+  ],
   histories: placements(HUNKS.length).flatMap((placed) => {
     const layers = LAYERS.filter((layer) => placed.includes(layer));
 
