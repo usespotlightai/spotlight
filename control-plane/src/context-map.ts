@@ -460,7 +460,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
       {
         at: 'contexts/insights/domain/value-objects/run-ending.ts',
-        how: 'TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, instead of asking Runs.',
+        how: 'TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, which Runs does not publish.',
         tracked: 'fix queue',
       },
       {
