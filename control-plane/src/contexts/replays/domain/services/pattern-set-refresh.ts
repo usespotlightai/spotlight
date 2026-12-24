@@ -121,7 +121,9 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     const givenBack = next.entries.some(
       (each) =>
         wanted.has(each.taskId.value) &&
-        again.remove.some((run) => run.equals(each.runId)),
+        again.remove.some((run) => run.equals(each.runId)) &&
+        // One it pins again it takes back in.
+        !again.add.some((run) => run.runId.equals(each.runId)),
     );
 
     if (!givenBack) {

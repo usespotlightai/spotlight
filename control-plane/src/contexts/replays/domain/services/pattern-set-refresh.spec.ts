@@ -203,6 +203,31 @@ describe('a refresh for a pattern search', () => {
     ).toEqual(['kept_1']);
   });
 
+  it('brings in a pattern task’s run though the same refresh pins another run of the pattern again', () => {
+    const set = setOf(2);
+    const originals = {
+      outcomes: new Map<string, OriginalOutcome>(),
+      references: referencesOf(['kept_0', 'kept_1', 'p1']),
+      firstRuns: new Set(['kept_0', 'kept_1', 'p1']),
+      unresolved: new Set(['kept_0']),
+    };
+    const changes = withPatternTasks({
+      set,
+      changes: refreshOf(set, [], originals, NOW),
+      newestFirst: [ran('p1', 'p1')],
+      tasks: tasks('kept_task_0', 'p1'),
+      taskCaused: new Set(),
+      originals,
+      recent: [],
+      at: NOW,
+    });
+
+    expect(changes.add.map((each) => each.runId.value)).toEqual([
+      'kept_0',
+      'p1',
+    ]);
+  });
+
   it('gives the pattern at most half the set', () => {
     const many = Array.from({ length: REPLAY_SET_SIZE }, (_, at) => `p${at}`);
 
