@@ -24,7 +24,7 @@ export const hostOutageWords = (outage: {
         : `All ${outage.hosts.length} hosts of ${of} are offline`,
     points: [
       'Queued chats and runs that need these hosts wait until one comes back.',
-      `Start a host, add another one, or delete the ${outage.source} if you no longer use it. This notice resolves itself once a host reports in, or once the ${outage.source} or its last host is deleted.`,
+      `Start a host, add another one, or delete the ${outage.source} if you no longer use it. This notice resolves itself once a host reports in, once the ${outage.source} is deleted, or once its last host is deleted or moved.`,
     ],
   };
 };

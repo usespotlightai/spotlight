@@ -13,7 +13,7 @@ describe('hostOutageWords', () => {
       headline: 'dev-host, the only host of the pool default, is offline',
       points: [
         'Queued chats and runs that need these hosts wait until one comes back.',
-        'Start a host, add another one, or delete the pool if you no longer use it. This notice resolves itself once a host reports in, or once the pool or its last host is deleted.',
+        'Start a host, add another one, or delete the pool if you no longer use it. This notice resolves itself once a host reports in, once the pool is deleted, or once its last host is deleted or moved.',
       ],
     });
   });
@@ -27,7 +27,7 @@ describe('hostOutageWords', () => {
 
     expect(words.headline).toBe('All 2 hosts of its trust are offline');
     expect(words.points[1]).toContain(
-      'or delete the trust if you no longer use it.',
+      'or delete the trust if you no longer use it. This notice resolves itself once a host reports in, once the trust is deleted, or once its last host is deleted or moved.',
     );
   });
 });

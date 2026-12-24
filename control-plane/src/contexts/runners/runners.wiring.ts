@@ -1072,6 +1072,8 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     RUNNER_AUTHENTICATOR,
     DrizzleRunnerHostRepository,
     SANDBOX_UPKEEP,
+    DrizzleHostOutageRepository,
+    TRANSACTION,
     CLOCK,
   ]),
   ...bindCommandHandler(OpenSandboxCommand, OpenSandboxHandler, [

@@ -1,11 +1,10 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { DeleteHostCommand } from '@runners/application/commands/host.commands';
 import type { HostDeletedDto } from '@runners/application/dto/host-heartbeat.dto';
+import { endOutageIfLastHostOf } from '@runners/application/services/end-outage-if-last-host-of';
 import { deregisterHost } from '@runners/application/services/runner-host-revisions';
-import { HostOutageVersionConflictError } from '@runners/domain/exceptions/host-outage-version-conflict.error';
 import type { HostOutageRepository } from '@runners/domain/repositories/host-outage.repository';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
-import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
@@ -45,32 +44,16 @@ export class DeleteHostHandler implements CommandHandlerPort<
         await deregisterHost(this.hosts, id, (current) =>
           current.belongsTo(known.workspaceId),
         );
-        await this.endOutageIfLastHostOf(known.source);
+        await endOutageIfLastHostOf(known.source, {
+          hosts: this.hosts,
+          outages: this.outages,
+          now: this.clock.now(),
+        });
       });
 
       return { outcome: 'deleted' };
     } catch (error) {
       rethrowAsApplicationError(error);
-    }
-  }
-
-  private async endOutageIfLastHostOf(source: CredentialSource): Promise<void> {
-    const outage = await this.outages.ofSource(source);
-    const now = this.clock.now();
-
-    if (
-      outage?.isOverOnceHostsAreDeleted({
-        remaining: await this.hosts.servingThrough(source),
-        now,
-      })
-    ) {
-      try {
-        await this.outages.remove(outage.end(now));
-      } catch (error) {
-        if (!(error instanceof HostOutageVersionConflictError)) {
-          throw error;
-        }
-      }
     }
   }
 }
