@@ -8,6 +8,7 @@ import {
   type ReflectionNotice,
   reflectionNotice,
 } from '@replays/domain/services/reflection-notice';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 export class SearchFindings {
   constructor(private readonly trialableRuns: TrialableRunsPort) {}
@@ -32,12 +33,10 @@ export class SearchFindings {
       return [];
     }
 
-    const ending = [...search.iterations]
-      .reverse()
-      .find((each) => each.reflects && each.endedSearch);
-    const notice = ending ? reflectionNotice(ending) : null;
+    const last = firstOf([...search.iterations].reverse());
+    const notice = last?.reflects ? reflectionNotice(last, false) : null;
 
-    return notice && notice.fixes.length > 0
+    return notice?.endedSearch && notice.fixes.length > 0
       ? ReflectionNoticeWording.fixesOf(
           notice,
           await this.titlesOf(search, notice),
@@ -46,8 +45,8 @@ export class SearchFindings {
   }
 
   private newestNoticeOf(search: Search): ReflectionNotice | null {
-    for (const each of [...search.iterations].reverse()) {
-      const notice = each.reflects ? reflectionNotice(each) : null;
+    for (const [after, each] of [...search.iterations].reverse().entries()) {
+      const notice = each.reflects ? reflectionNotice(each, after > 0) : null;
 
       if (notice) {
         return notice;

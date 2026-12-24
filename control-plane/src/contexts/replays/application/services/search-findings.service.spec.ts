@@ -88,6 +88,20 @@ describe('SearchFindings', () => {
     ]);
   });
 
+  it('does not say the budget stays unspent, nor that nothing in the config could help, of a search that went on after a reflection for what a person asked', async () => {
+    const wentOn = searchOf('stalled', [
+      reflection('no-config-cause', true, [causeOf(1, 'task')]),
+      proposing,
+      proposing,
+    ]);
+
+    expect(await findings().findingsOf(wentOn)).toEqual([
+      'Two iterations in a row found nothing better, and no config change could fix the 1 task still failing then. The search went on with what was asked of it meanwhile.',
+      'Untitled task: the cause is the task itself. Evidence 1. Spotlight takes the task out of the replay set.',
+    ]);
+    expect(await findings().stallFixesOf(wentOn)).toEqual([]);
+  });
+
   it('reports a reflection that kept the search going, and advises nothing until a stall', async () => {
     const going = searchOf(null, [
       reflection('continued', false, [causeOf(1, 'task')]),
