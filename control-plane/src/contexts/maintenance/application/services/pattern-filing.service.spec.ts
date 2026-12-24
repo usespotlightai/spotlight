@@ -1835,6 +1835,53 @@ describe('the station of a search while a pattern’s corrections move (R8-22)',
       expect(stored.get(ended.id.value)?.searchedStation).toEqual(BUILD.id);
     },
   );
+
+  it('leaves out a linked pattern whose corrections moved to another station meanwhile, and asks its own search there at the next filling', async () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      station: BUILD.id.value,
+      tasks: ['task_0', 'task_1', 'task_2', 'task_3'],
+      at: NOW,
+      place: {
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+      },
+      promptAsks: 'Run the docs lint again until it passes.',
+    });
+    const { service, asked, stored } = searchFiling({
+      patterns: [
+        lead,
+        atBuild().linkedTo(lead, 'Seen on the same 4 tasks', NOW),
+      ],
+      line: { maxOpen: 2, searchMaxOpen: 2 },
+      whileAsked: toReview,
+      links: true,
+    });
+    const ask = () =>
+      asked.map((each) => [each.patternId.value, each.stationId.value]);
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(asked[0].hypothesis).toContain('Agents leave out the null checks');
+    expect(ask()).toEqual([['pattern_loop', BUILD.id.value]]);
+    expect(stored.get('pattern_loop')?.state).toBe('fixing');
+    expect(stored.get('pattern_corrected')?.state).toBe('surfaced');
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(ask()).toEqual([
+      ['pattern_loop', BUILD.id.value],
+      ['pattern_corrected', REVIEW.id.value],
+    ]);
+    expect(stored.get('pattern_corrected')).toMatchObject({
+      state: 'fixing',
+      link: null,
+      searchedStation: REVIEW.id,
+    });
+  });
 });
 
 describe('filing linked patterns to one station search (R9)', () => {

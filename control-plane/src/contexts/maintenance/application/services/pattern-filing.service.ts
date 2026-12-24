@@ -820,7 +820,7 @@ export class PatternFiling {
       .map((each) => ({ runId: each.runId, taskId: each.taskId }));
   }
 
-  // The patterns linked to it that its search was asked for go to that search with it, those that still wait.
+  // The patterns linked to it that its search was asked for go to that search with it, those that still wait and whose corrections did not move to another station meanwhile. One left out is linked and filed on its own from the next filling on.
   private filedToSearch(claim: SearchClaim): Promise<Pattern> {
     return this.transaction.inTransaction(async () => {
       const { pattern: current, onLine } = await this.lockedOrUnknown(
@@ -832,7 +832,10 @@ export class PatternFiling {
       await this.patterns.save(filed);
 
       for (const each of followersFiledWith(current, onLine, now)) {
-        if (claim.linked.some((asked) => asked.id.equals(each.id))) {
+        if (
+          claim.linked.some((asked) => asked.id.equals(each.id)) &&
+          each.mainStation.equals(filed.searchedStation)
+        ) {
           await this.patterns.save(each.searchJoined(filed, now));
         }
       }
