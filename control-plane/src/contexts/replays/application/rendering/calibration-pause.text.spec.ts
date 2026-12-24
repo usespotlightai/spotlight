@@ -64,7 +64,7 @@ describe('calibrationPauseText', () => {
       'Paused: the line’s search month keeps room for judging replays a second time until the verdicts are in, within 2 days.',
     );
     expect(calibrationPauseTodo({ ...month, awaitsVerdicts: true })).toBe(
-      'It resumes by itself once those verdicts are in.',
+      'It resumes once the line’s search month has room.',
     );
   });
 });

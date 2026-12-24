@@ -75,7 +75,7 @@ export class SearchMonths {
     return this.monthOf(ceilings, budget, spending, at);
   }
 
-  // The line's month, its budget row locked until the transaction this runs in ends. A search takes this lock when it is admitted, and a canary, a judge proposal and a second judging when they are saved, so none of these commits on a month another has just used. Starting or resuming a calibration, and recording what judging cost, do not take it: those may still change the month meanwhile.
+  // The line's month, its budget row locked until the transaction this runs in ends. A search takes this lock when it is admitted, and a canary, a judge proposal and the second judgings it asks for when they are saved, so none of these commits on a month another has just used. Starting or resuming a calibration, the second round it asks for by itself, and recording what judging cost, do not take it: those may still change the month meanwhile.
   async opened(
     line: LineOfMonth,
     currency: string,

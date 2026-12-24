@@ -778,7 +778,7 @@ describe('StationChangeTests', () => {
     const none = memory.judgings;
     const awaitsVerdicts = {
       code: 'monthly-ceiling',
-      reason: `This search needs ${needs.toFixed(2)} USD, but the month has ${(needs - 3).toFixed(2)} USD of ${needs.toFixed(2)} USD left while it keeps room for judging replays a second time. That room returns once the verdicts are in, within 2 days. Please ask for the search again then.`,
+      reason: `This search needs ${needs.toFixed(2)} USD, but the month has ${(needs - 3).toFixed(2)} USD of ${needs.toFixed(2)} USD left while it keeps room for judging replays a second time. The part of that room that judging does not use comes back once the verdicts are in, within 2 days. Please ask for the search again then.`,
     };
 
     memory.judgings = holding;

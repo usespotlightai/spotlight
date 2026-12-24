@@ -1630,7 +1630,7 @@ describe('ReplayCalibrations', () => {
           ? calibrationStartRefusal(awaiting)
           : awaiting,
       ).toBe(
-        'Judging a calibration needs about 15.00 USD, more than the 0.15 USD left of the line’s search month while it keeps room for judging replays a second time. That room returns once the verdicts are in, within 2 days. Please start the calibration again then.',
+        'Judging a calibration needs about 15.00 USD, more than the 0.15 USD left of the line’s search month while it keeps room for judging replays a second time. The part of that room that judging does not use comes back once the verdicts are in, within 2 days. Please start the calibration again then.',
       );
       memory.judgings = { secondJudgingsOut: async () => [] };
 

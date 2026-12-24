@@ -28,9 +28,7 @@ export const calibrationPauseText = (pause: CalibrationPause): string => {
 export const calibrationPauseTodo = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
-      return pause.awaitsVerdicts
-        ? 'It resumes by itself once those verdicts are in.'
-        : 'It resumes once the line’s search month has room.';
+      return 'It resumes once the line’s search month has room.';
     case 'ceiling':
       return 'It resumes once the replay_check ceiling is raised.';
     case 'unpriced':
