@@ -193,6 +193,7 @@ const tests = () => {
     TRANSACTION,
     { of: async () => drift },
     new CancelSearch(
+      memory.searchRepository,
       memory.replayRepository,
       suppliers.dispatch,
       clock,

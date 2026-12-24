@@ -2217,7 +2217,7 @@
         ],
         "responses": {
           "204": {
-            "description": "The search stopped; it reads as stopped, with stop reason requested"
+            "description": "The search stopped, with stop reason requested. One that had finished and waits for new tasks, or replays them, stays finished and proposes nothing."
           },
           "400": {
             "description": "Malformed, or requests an API version this server does not serve",
@@ -12336,8 +12336,10 @@
               "seeding",
               "searching",
               "holding-out",
-              "waiting"
-            ]
+              "waiting",
+              "finished"
+            ],
+            "description": "finished: it could not decide on its own tasks, and waits for new ones to prove its candidates on, or replays them"
           },
           "trigger": {
             "type": "string",

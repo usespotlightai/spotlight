@@ -11,8 +11,9 @@ export interface ReflectionNotice {
 
 export const reflectionNotice = (
   reflection: SearchIteration,
+  endedSearch: boolean,
 ): ReflectionNotice | null => {
-  const { result, endedSearch } = reflection;
+  const { result } = reflection;
   const fixes = reflection.causes.filter((each) => !each.configCanFix);
 
   return result && (endedSearch || fixes.length > 0)
