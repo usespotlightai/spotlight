@@ -49,6 +49,8 @@ func Main(args []string, version string) int {
 			err = reload(version, rest)
 		case "logs":
 			err = logs(rest)
+		case "update-service":
+			err = noArgs(rest, updateServiceHelp, func() error { return updateService(version) })
 		case "uninstall":
 			err = uninstall(version, rest)
 		default:
@@ -127,6 +129,7 @@ func run(version string) error {
 	}
 
 	live := liveSettings(cfg, version)
+	warnOfShortStop(ctx, cfg, log.With("host", id))
 	host := serve.New(serve.Options{
 		HostID:        id,
 		Name:          live.Name,

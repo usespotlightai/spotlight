@@ -200,6 +200,17 @@ var logsHelp = help.Command{
 	Docs:     docs + "#spotlight-host-logs",
 }
 
+var updateServiceHelp = help.Command{
+	Path:    "host update-service",
+	Summary: "Give an installed service the stop limit of this release.",
+	Usage:   []string{"spotlight host update-service"},
+	Notes: []string{
+		"The host then has 4 minutes to stop and save its workspaces. On Linux it does not restart. On macOS it does, so the command refuses while sandboxes run.",
+		"If the service file was edited, the command changes nothing and prints the lines to set.",
+	},
+	Docs: docs + "#spotlight-host-start-stop-and-restart",
+}
+
 var uninstallHelp = help.Command{
 	Path:    "host uninstall",
 	Summary: "Remove the service.",
@@ -225,5 +236,5 @@ var updateHelp = help.Command{
 
 var Commands = []help.Command{
 	hostHelp, serveHelp, initHelp, statusHelp, baseHelp, configHelp, configGetHelp, configSetHelp, configUnsetHelp, configKeysHelp,
-	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, uninstallHelp, updateHelp, homeHelp,
+	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, updateServiceHelp, uninstallHelp, updateHelp, homeHelp,
 }
