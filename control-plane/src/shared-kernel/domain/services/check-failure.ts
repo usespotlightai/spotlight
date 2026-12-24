@@ -12,7 +12,18 @@ const MESSAGE_LINES = 3;
 
 const ESCAPE = String.fromCharCode(27);
 
-const ANSI = new RegExp(`${ESCAPE}\\[[0-9;?]*[A-Za-z]`, 'g');
+const BELL = String.fromCharCode(7);
+
+// The forms of ECMA-48. A string, such as the address of a link, ends in a bell or in an escape and a backslash; one that does
+// not end on its line loses only its first two characters, so that no text goes with it.
+const ESCAPE_CODES = new RegExp(
+  [
+    `${ESCAPE}[\\]PX^_][^${BELL}${ESCAPE}\\r\\n]*(?:${BELL}|${ESCAPE}\\\\)`,
+    `${ESCAPE}\\[[0-?]*[ -/]*[@-~]?`,
+    `${ESCAPE}[ -/]*[0-~]?`,
+  ].join('|'),
+  'g',
+);
 
 export type CheckFailure =
   | {
@@ -56,7 +67,7 @@ const SEPARATOR = /^\s*[⎯─-]{3,}/;
 
 const plainOf = (output: string): string[] =>
   output
-    .replace(ANSI, '')
+    .replace(ESCAPE_CODES, '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((each) => each.replace(/\s+$/, ''));

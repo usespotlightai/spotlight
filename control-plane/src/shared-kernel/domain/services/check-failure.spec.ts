@@ -201,4 +201,34 @@ describe('the failure a check output shows', () => {
       ],
     });
   });
+
+  it('keeps the text of a terminal link, and drops its address and every other escape code', () => {
+    const bell = String.fromCharCode(7);
+    const link = (text: string, end: string) =>
+      `${ESC}]8;;https://ci.example.com/1${end}${text}${ESC}]8;;${end}`;
+
+    expect(
+      checkFailureOf(
+        [
+          ` FAIL  ${link('src/a.test.ts > reads it', bell)}`,
+          `${ESC}(BAssertionError: see ${link('the report', `${ESC}\\`)}${ESC}[4:3m${ESC}7`,
+        ].join('\n'),
+      ),
+    ).toEqual({
+      kind: 'shown',
+      tests: ['src/a.test.ts > reads it'],
+      lines: [
+        'FAIL src/a.test.ts > reads it',
+        'AssertionError: see the report',
+      ],
+    });
+  });
+
+  it('loses no text to a link that was never ended', () => {
+    const failure = checkFailureOf(
+      `${ESC}]8;;https://ci.example.com/1 cut\nFAIL src/a.test.ts > reads it`,
+    );
+
+    expect(failure).toMatchObject({ tests: ['src/a.test.ts > reads it'] });
+  });
 });
