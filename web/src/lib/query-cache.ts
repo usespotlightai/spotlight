@@ -5,8 +5,14 @@ import type {
   PersistedQuery,
   PersistQueryClientOptions,
 } from '@tanstack/react-query-persist-client';
-import { del, get, update } from 'idb-keyval';
+import { del, delMany, get, keys, update } from 'idb-keyval';
 
+import {
+  completeShape,
+  forgetCompleteShape,
+  keepCompleteShape,
+} from '@/lib/complete-shape';
+import { QUERY_RESULT_SHAPE_VERSION } from '@/lib/query-result-shape';
 import { createCacheMerge, isOwnedBy } from '@/lib/shared-cache';
 import {
   createStoredJournals,
@@ -22,10 +28,7 @@ declare module '@tanstack/react-query' {
 const CACHE_KEY = 'spotlight:query-cache';
 const OWNER_KEY = 'spotlight:query-cache-owner';
 
-export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-// 2: drops caches that saved a proxy's error page as data (QA R5-26).
-const QUERY_RESULT_SHAPE_VERSION = 2;
+export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Opening IndexedDB waits while another tab holds a connection that blocks it.
 // Past this, the app starts with a fresh cache instead of a blank page.
@@ -33,11 +36,27 @@ const RESTORE_WAIT_MS = 3000;
 
 const RESTORED_JOURNALS = 8;
 
-const bustedBy = (apiShape: string) =>
+const shapeOver = (apiShape: string) =>
   `${QUERY_RESULT_SHAPE_VERSION}-${apiShape}`;
 
+export const DATA_SHAPE = shapeOver(import.meta.env.VITE_API_SHAPE);
+
+// Each shape has a place of its own, so the data of the version before stays until this one has loaded.
+const SAVED_CACHE_KEY = `${CACHE_KEY}:${DATA_SHAPE}`;
+
+const forgetSavedCaches = async (kept?: string): Promise<void> => {
+  const saved = await keys();
+
+  await delMany(
+    saved.filter(
+      (key) =>
+        typeof key === 'string' && key.startsWith(CACHE_KEY) && key !== kept,
+    ),
+  );
+};
+
 export const storedJournals = createStoredJournals(indexedJournalStorage(), {
-  buster: bustedBy(import.meta.env.VITE_API_SHAPE),
+  buster: DATA_SHAPE,
   maxAge: CACHE_MAX_AGE_MS,
 });
 
@@ -47,7 +66,7 @@ const merged = createCacheMerge({
 });
 
 const cachePersister = createAsyncStoragePersister({
-  key: CACHE_KEY,
+  key: SAVED_CACHE_KEY,
   storage: {
     getItem: async (key) => (await get<string>(key)) ?? null,
     setItem: async (key, value) => {
@@ -183,7 +202,7 @@ export const persistOptions = (
   apiShape: string,
 ): Omit<PersistQueryClientOptions, 'queryClient'> => ({
   persister,
-  buster: bustedBy(apiShape),
+  buster: shapeOver(apiShape),
   maxAge: CACHE_MAX_AGE_MS,
   dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
 });
@@ -231,6 +250,7 @@ const ownerChanged = () => {
 
 export const ownQueryCache = (userId: string): void => {
   void storedJournals.forget();
+  forgetCompleteShape();
   tabOwner = userId;
   storeOwner(userId);
   ownerChanged();
@@ -238,6 +258,7 @@ export const ownQueryCache = (userId: string): void => {
 
 const forgetOwner = () => {
   tabOwner = null;
+  forgetCompleteShape();
   try {
     localStorage.removeItem(OWNER_KEY);
   } catch {
@@ -250,7 +271,30 @@ const forgetOwner = () => {
 export const forgetQueryCache = async (): Promise<void> => {
   forgetOwner();
   await within(
-    discardSavedCache().catch(() => undefined),
+    Promise.all([forgetSavedCaches(), storedJournals.forget()]).catch(
+      () => undefined,
+    ),
     RESTORE_WAIT_MS,
   );
+};
+
+let completedFor: string | null = null;
+
+// Only once in a tab: a tab that still runs the version before must not take the place back.
+export const savedDataIsComplete = async (): Promise<void> => {
+  if (tabOwner === null || completedFor === tabOwner || !ownsSavedCache()) {
+    return;
+  }
+
+  completedFor = tabOwner;
+
+  if (completeShape() === DATA_SHAPE) {
+    return;
+  }
+
+  keepCompleteShape(DATA_SHAPE);
+  await Promise.all([
+    forgetSavedCaches(SAVED_CACHE_KEY),
+    storedJournals.forgetOtherShapes(),
+  ]).catch(() => undefined);
 };

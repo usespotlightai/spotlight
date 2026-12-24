@@ -18,14 +18,15 @@ export interface JournalStorage extends AsyncStorage<PersistedQuery> {
   removeItem: (key: string) => Promise<void>;
   // Saves a journal that nobody has read yet, so it does not count among the newest.
   setUnread: (key: string, value: PersistedQuery) => Promise<void>;
-  savedBefore: (time: number) => Promise<string[]>;
-  newest: (count: number) => Promise<PersistedQuery[]>;
+  saved: () => Promise<(readonly [key: string, at: number])[]>;
+  newest: (count: number, prefix: string) => Promise<PersistedQuery[]>;
   clear: () => Promise<void>;
 }
 
 interface StoredJournalOptions {
   readonly buster: string;
   readonly maxAge: number;
+  readonly maxCount?: number;
   readonly now?: () => number;
 }
 
@@ -54,12 +55,10 @@ export const indexedJournalStorage = (
         del(key, readAt),
       ]);
     },
-    savedBefore: async (time) =>
-      (await entries<string, number>(savedAt))
-        .filter(([, at]) => at < time)
-        .map(([key]) => key),
-    newest: async (count) => {
+    saved: () => entries<string, number>(savedAt),
+    newest: async (count, prefix) => {
       const keys = (await entries<string, number>(readAt))
+        .filter(([key]) => key.startsWith(prefix))
         .toSorted(([, a], [, b]) => b - a)
         .slice(0, count)
         .map(([key]) => key);
@@ -101,16 +100,16 @@ const failSafe = (storage: JournalStorage): JournalStorage => ({
       return;
     }
   },
-  savedBefore: async (time) => {
+  saved: async () => {
     try {
-      return await storage.savedBefore(time);
+      return await storage.saved();
     } catch {
       return [];
     }
   },
-  newest: async (count) => {
+  newest: async (count, prefix) => {
     try {
-      return await storage.newest(count);
+      return await storage.newest(count, prefix);
     } catch {
       return [];
     }
@@ -136,14 +135,26 @@ export type StoredJournals = {
   readonly keep: (queryKey: QueryKey, data: unknown) => Promise<void>;
   readonly recent: (count: number) => Promise<PersistedQuery[]>;
   readonly prune: () => Promise<void>;
+  readonly forgetOtherShapes: () => Promise<void>;
   readonly forget: () => Promise<void>;
 };
 
+const JOURNALS_SAVED = 300;
+
 export const createStoredJournals = (
   storage: JournalStorage,
-  { buster, maxAge, now = Date.now }: StoredJournalOptions,
+  {
+    buster,
+    maxAge,
+    maxCount = JOURNALS_SAVED,
+    now = Date.now,
+  }: StoredJournalOptions,
 ): StoredJournals => {
   const safe = failSafe(storage);
+  const prefix = `journal-${buster}`;
+  const remove = async (keys: readonly string[]) => {
+    await Promise.all(keys.map((key) => safe.removeItem(key)));
+  };
   const persisterOver = (over: AsyncStorage<PersistedQuery>) =>
     experimental_createQueryPersister<PersistedQuery>({
       storage: over,
@@ -151,7 +162,7 @@ export const createStoredJournals = (
       maxAge,
       serialize: cloneable,
       deserialize: (query) => query,
-      prefix: 'journal',
+      prefix,
     });
   const { persisterFn } = persisterOver(safe);
   const unread = persisterOver({ ...safe, setItem: safe.setUnread });
@@ -166,14 +177,26 @@ export const createStoredJournals = (
       holder.clear();
     },
     recent: async (count: number): Promise<PersistedQuery[]> =>
-      (await safe.newest(count)).filter(
-        (query) =>
-          query.buster === buster &&
-          now() - query.state.dataUpdatedAt <= maxAge,
+      (await safe.newest(count, prefix)).filter(
+        (query) => now() - query.state.dataUpdatedAt <= maxAge,
       ),
     prune: async (): Promise<void> => {
-      const old = await safe.savedBefore(now() - maxAge);
-      await Promise.all(old.map((key) => safe.removeItem(key)));
+      const newestFirst = (await safe.saved()).toSorted(
+        ([, a], [, b]) => b - a,
+      );
+
+      await remove(
+        newestFirst
+          .filter(([, at], index) => index >= maxCount || now() - at > maxAge)
+          .map(([key]) => key),
+      );
+    },
+    forgetOtherShapes: async (): Promise<void> => {
+      await remove(
+        (await safe.saved())
+          .map(([key]) => key)
+          .filter((key) => !key.startsWith(prefix)),
+      );
     },
     forget: (): Promise<void> => safe.clear(),
   };

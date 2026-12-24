@@ -2,13 +2,26 @@ import { QueryClient } from '@tanstack/react-query';
 import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ownQueryCache, persistOptions } from '@/lib/query-cache';
+import { completeShape, keepCompleteShape } from '@/lib/complete-shape';
+import {
+  DATA_SHAPE,
+  forgetQueryCache,
+  ownQueryCache,
+  persistOptions,
+  savedDataIsComplete,
+} from '@/lib/query-cache';
 
 const saved = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock('idb-keyval', async (importOriginal) => ({
   ...(await importOriginal<typeof import('idb-keyval')>()),
   get: async (key: string) => saved.get(key),
+  keys: async () => [...saved.keys()],
+  delMany: async (keys: string[]) => {
+    for (const key of keys) {
+      saved.delete(key);
+    }
+  },
   update: async (key: string, changed: (value: unknown) => unknown) => {
     saved.set(key, changed(saved.get(key)));
   },
@@ -18,6 +31,7 @@ vi.mock('@/lib/stored-journals', () => ({
   createStoredJournals: () => ({
     recent: async () => [],
     forget: async () => undefined,
+    forgetOtherShapes: async () => undefined,
   }),
 }));
 
@@ -52,5 +66,47 @@ describe('the saved cache of a browser that two people use', () => {
     await save();
 
     expect(saved.size).toBe(0);
+  });
+});
+
+const BEFORE = 'spotlight:query-cache:2-before';
+
+describe('the saved cache of a version with another API', () => {
+  it('stays until this version has loaded its own data', async () => {
+    ownQueryCache('cleo');
+    keepCompleteShape('2-before');
+    saved.set(BEFORE, 'saved before');
+    saved.set('spotlight:task-writes', 'not sent yet');
+
+    await save();
+    expect(saved.get(BEFORE)).toBe('saved before');
+
+    await savedDataIsComplete();
+    expect(saved.has(BEFORE)).toBe(false);
+    expect(saved.get('spotlight:task-writes')).toBe('not sent yet');
+    expect(completeShape()).toBe(DATA_SHAPE);
+    expect(await persister.restoreClient()).toBeDefined();
+  });
+
+  it('is not dropped again by a tab that finished earlier', async () => {
+    ownQueryCache('dana');
+    await savedDataIsComplete();
+
+    keepCompleteShape('2-newer');
+    saved.set('spotlight:query-cache:2-newer', 'saved by a newer version');
+    await savedDataIsComplete();
+
+    expect(saved.has('spotlight:query-cache:2-newer')).toBe(true);
+    expect(completeShape()).toBe('2-newer');
+  });
+
+  it('goes with the rest when the person logs out', async () => {
+    saved.set(BEFORE, 'saved before');
+    keepCompleteShape('2-before');
+
+    await forgetQueryCache();
+
+    expect(saved.size).toBe(0);
+    expect(completeShape()).toBeNull();
   });
 });
