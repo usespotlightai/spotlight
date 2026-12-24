@@ -13,23 +13,37 @@ import {
   resolveInboxRequest,
 } from '@/lib/api';
 import { actOnParts, type InboxPart, type ResolvableEntry } from '@/lib/inbox';
+import { type NewInboxWrite, seenOf } from '@/lib/inbox-writes';
+import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
+import type { sentBy } from '@/lib/saved-queue';
 
 type ResolveInboxEntryInput = {
   slug: string;
   entry: ResolvableEntry;
 };
 
-const resolvingPart = (slug: string, part: InboxPart) =>
+type Sender = ReturnType<typeof sentBy>;
+
+const resolvingPart = (slug: string, part: InboxPart, sender: Sender) =>
   part.form === null
-    ? resolveInboxItem({ path: { slug, itemId: part.id }, throwOnError: true })
+    ? resolveInboxItem({
+        ...sender,
+        path: { slug, itemId: part.id },
+        throwOnError: true,
+      })
     : resolveInboxRequest({
+        ...sender,
         path: { slug, requestId: part.id },
         throwOnError: true,
       });
 
-const resolving = async ({ slug, entry }: ResolveInboxEntryInput) => {
+const resolving = async (
+  { slug, entry }: ResolveInboxEntryInput,
+  sender: Sender,
+) => {
   if (entry.kind === 'chat') {
     return resolveInboxChat({
+      ...sender,
       path: { slug, chatId: entry.id },
       throwOnError: true,
     });
@@ -37,6 +51,7 @@ const resolving = async ({ slug, entry }: ResolveInboxEntryInput) => {
 
   if (entry.kind === 'notice') {
     return resolveInboxNotice({
+      ...sender,
       path: { slug, noticeId: entry.id },
       throwOnError: true,
     });
@@ -45,7 +60,7 @@ const resolving = async ({ slug, entry }: ResolveInboxEntryInput) => {
   // Resolving a task's item resolves each part the server says it covers.
   await actOnParts(
     entry.parts.filter((part) => part.resolvable),
-    (part) => resolvingPart(slug, part),
+    (part) => resolvingPart(slug, part, sender),
   );
 };
 
@@ -54,8 +69,31 @@ const wholly = (entry: ResolvableEntry): boolean =>
   entry.kind !== 'task' ||
   entry.parts.every((part) => !part.open || part.resolvable);
 
+// Resolving a conversation stops the run of its task, which must not happen late.
+const keepable = ({
+  slug,
+  entry,
+}: ResolveInboxEntryInput): NewInboxWrite | null => {
+  const parts =
+    entry.kind === 'task' ? entry.parts.filter((part) => part.resolvable) : [];
+
+  return parts.some((part) => part.form === null)
+    ? null
+    : {
+        kind: 'resolve',
+        slug,
+        entry: { kind: entry.kind, id: entry.id },
+        seen: seenOf(entry),
+        requestIds: parts.map((part) => part.id),
+        openIds:
+          entry.kind === 'task'
+            ? entry.parts.filter((part) => part.open).map((part) => part.id)
+            : [],
+      };
+};
+
 export function useResolveInboxEntry(): UseMutationResult<
-  void,
+  SendResult,
   Error,
   ResolveInboxEntryInput,
   { rollback: () => void }
@@ -64,9 +102,10 @@ export function useResolveInboxEntry(): UseMutationResult<
 
   return useMutation({
     meta: { optimistic: true },
-    mutationFn: async (input: ResolveInboxEntryInput) => {
-      await resolving(input);
-    },
+    mutationFn: (input: ResolveInboxEntryInput) =>
+      sentOrKept(queryClient, keepable(input), async (sender) => {
+        await resolving(input, sender);
+      }),
 
     onMutate: ({ slug, entry }) => ({
       rollback: wholly(entry)

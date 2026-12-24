@@ -4,6 +4,7 @@
 //   the log cannot number the second    // → it is published all the same, without a number
 import type {
   ChangeNotice,
+  HeldNotice,
   SequencedNotice,
 } from '@platform/live/change-notices';
 import type { LiveChannel, LiveMessage } from '@platform/live/live-feed.port';
@@ -129,9 +130,9 @@ oracleProperty({
     async ({ numbered, answered, unnumbered, refused }, observe) => {
       const published: Published[] = [];
       const waiting = new Map<
-        ChangeNotice,
+        string,
         {
-          readonly notices: readonly ChangeNotice[];
+          readonly notices: readonly HeldNotice[];
           readonly resolve: (notices: readonly SequencedNotice[]) => void;
           readonly reject: (error: Error) => void;
         }
@@ -152,11 +153,18 @@ oracleProperty({
           watched: async () => undefined,
         },
         {
+          hold: async () => [],
+          appendLeft: async () => [],
+          changes: async () => ({ head: 0, complete: false, notices: [] }),
           append: (appended) => {
             asked += 1;
 
             return new Promise((resolve, reject) => {
-              waiting.set(appended[0], { notices: appended, resolve, reject });
+              waiting.set(appended[0].topic, {
+                notices: appended,
+                resolve,
+                reject,
+              });
             });
           },
           logs: async () => new Map(),
@@ -166,12 +174,12 @@ oracleProperty({
       );
 
       REQUESTS.forEach((each) => {
-        notices.publish(each);
+        notices.publish(each.map((notice, id) => ({ ...notice, id })));
       });
       await settled();
 
       for (const request of numbered) {
-        const append = waiting.get(REQUESTS[request][0]);
+        const append = waiting.get(REQUESTS[request][0].topic);
 
         if (unnumbered.includes(request)) {
           answers.set(request, () =>
@@ -180,12 +188,14 @@ oracleProperty({
           continue;
         }
 
-        const sequenced = (append?.notices ?? []).map((notice) => {
-          const sequence = (last.get(notice.channel) ?? 0) + 1;
-          last.set(notice.channel, sequence);
+        const sequenced = (append?.notices ?? []).map(
+          ({ id: _id, ...notice }) => {
+            const sequence = (last.get(notice.channel) ?? 0) + 1;
+            last.set(notice.channel, sequence);
 
-          return { ...notice, sequence };
-        });
+            return { ...notice, sequence };
+          },
+        );
 
         answers.set(request, () => append?.resolve(sequenced));
       }

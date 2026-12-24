@@ -85,8 +85,20 @@ class SlowLog implements LiveNoticeLogPort {
   mostAtOnce = 0;
   readonly underWay: Delete[] = [];
 
+  hold(): never {
+    throw new Error('A sweep holds nothing');
+  }
+
   append(): never {
     throw new Error('A sweep adds nothing');
+  }
+
+  appendLeft(): never {
+    throw new Error('A sweep adds nothing');
+  }
+
+  changes(): never {
+    throw new Error('A sweep reads nothing');
   }
 
   logs(): never {

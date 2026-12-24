@@ -48,6 +48,18 @@ export class NoticeLog implements LiveNoticeLogPort {
   readonly #reads: Read[] = [];
   #rows: Numbered[] = [];
 
+  hold(): never {
+    throw new Error('Nothing here holds a change');
+  }
+
+  appendLeft(): never {
+    throw new Error('Nothing here is left');
+  }
+
+  changes(): never {
+    throw new Error('Nothing here reads a list of changes');
+  }
+
   async append(
     notices: readonly ChangeNotice[],
   ): Promise<readonly SequencedNotice[]> {

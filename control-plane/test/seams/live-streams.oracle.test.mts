@@ -350,7 +350,8 @@ const driver = async (
     changes += 1;
     feed.ways = { [ONE]: way, [TWO]: way };
     notices.publish(
-      [ONE, ELSEWHERE, TWO].map((channel) => ({
+      [ONE, ELSEWHERE, TWO].map((channel, id) => ({
+        id,
         channel,
         topic: `change ${changes}`,
         ids: { task: `task_${changes}` },

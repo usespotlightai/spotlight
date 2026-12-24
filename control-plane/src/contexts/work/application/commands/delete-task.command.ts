@@ -3,5 +3,6 @@ export class DeleteTaskCommand {
     readonly teamId: string,
     readonly taskId: string,
     readonly viewerId: string,
+    readonly onlyWithoutAgent: boolean = false,
   ) {}
 }

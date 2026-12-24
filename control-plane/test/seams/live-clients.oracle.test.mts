@@ -239,7 +239,8 @@ const driver = async (
     changes += 1;
     feed.ways = { [ONE]: way };
     notices.publish(
-      WATCHED.map((channel) => ({
+      WATCHED.map((channel, id) => ({
+        id,
         channel,
         topic: `change ${changes}`,
         ids: {},

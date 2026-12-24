@@ -2,7 +2,7 @@ import { WORKER_URL } from '@/lib/service-worker';
 
 const SHELL_URL = '/index.html';
 const ENTRY = 'script[type="module"][src]';
-const REFRESH_WAIT_MS = 3000;
+const REFRESH_WAIT_MS = 15_000;
 
 const REFRESH_SHELL = 'refresh-shell';
 
