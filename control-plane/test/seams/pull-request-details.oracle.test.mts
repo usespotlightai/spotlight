@@ -325,7 +325,8 @@ const FIRST: Record<
       state: 'closed',
       closedAt: 3,
       updatedAt: 4,
-      stateAt: 4,
+      // It closed at 3, whatever changed after.
+      stateAt: 3,
     },
   },
 };
