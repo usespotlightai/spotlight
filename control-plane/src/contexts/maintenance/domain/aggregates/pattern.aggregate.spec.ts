@@ -3600,6 +3600,32 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(settlingIn(fixing)).toEqual(settlingIn(searched()));
   });
 
+  it('keeps a correction from between the merge and the station taking the change as evidence, and opens again on one from after', () => {
+    const inconclusive = searching()
+      .configChangeMerged({
+        ...MERGE,
+        basedOn: 'config_live',
+        fingerprint: 'config_fix',
+        liveSince: at(6),
+      })
+      .joined(member('task_3', at(5)), true)
+      .changeJudged({
+        kind: 'inconclusive',
+        confidence: 'medium',
+        before: { count: 3, runs: 40 },
+        after: { count: 1, runs: 40 },
+        pValue: null,
+        at: at(20),
+      });
+
+    expect(inconclusive.state).toBe('fixing');
+    const kept = inconclusive.joined(member('task_4', at(6)), true);
+
+    expect(kept.state).toBe('fixing');
+    expect(kept.members).toHaveLength(inconclusive.members.length + 1);
+    expect(kept.joined(member('task_5', at(7)), true).state).toBe('surfaced');
+  });
+
   it('takes corrections before the merge as evidence and after it as a recurrence', () => {
     const before = searching().joined(member('task_3', at(1)), true);
 

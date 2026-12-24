@@ -2097,7 +2097,7 @@ export class Pattern extends EventRecorder {
     return resumed;
   }
 
-  // The config pull request of its search merged: the pattern is fixing from the merge, so its recurrence watch and settling count only runs and corrections after it, and Spotlight checks that the station's runs took the config.
+  // The config pull request of its search merged: the pattern is fixing from the merge, and Spotlight checks that the station's runs took the config. Its recurrence watch and settling count only runs and corrections from after the station took it, or from after the merge when Spotlight kept no fingerprint of it.
   configChangeMerged(change: MergedConfigChange): Pattern {
     const { evidence, history, stage } = this.s;
 
@@ -3033,12 +3033,16 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A config change fixes nothing until its station took it, which may be long after it merged.
   private measuresAfterFix(finding: UsageFinding): boolean {
+    return this.isAfterFix(finding.from);
+  }
+
+  // A config change fixes nothing until its station took it, which may be long after it merged.
+  private isAfterFix(at: Date): boolean {
     const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
 
     return [this.fixingSince, liveSince].every(
-      (since) => since === null || finding.from.getTime() > since.getTime(),
+      (since) => since === null || at.getTime() > since.getTime(),
     );
   }
 
@@ -3071,12 +3075,7 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    const since = this.fixingSince;
-
-    return (
-      !this.awaitsConfigChange &&
-      (since === null || member.at.getTime() > since.getTime())
-    );
+    return !this.awaitsConfigChange && this.isAfterFix(member.at);
   }
 
   private dismissedAt(
