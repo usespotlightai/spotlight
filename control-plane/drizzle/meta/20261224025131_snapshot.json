@@ -1,6 +1,6 @@
 {
-  "id": "787c9d68-22aa-42d3-a8af-f1a4c78741e0",
-  "prevId": "b03ae9d1-015d-47b2-b6a4-2f833d198f7e",
+  "id": "8a91cfdf-20df-4a12-a565-e1e388302a18",
+  "prevId": "b9379edb-ae96-4092-988a-add1e143b704",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12124,12 +12124,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_fix_taken_at": {
-          "name": "search_fix_taken_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "search_fix_live_since": {
           "name": "search_fix_live_since",
           "type": "timestamp (3) with time zone",
@@ -12277,12 +12271,6 @@
         },
         "searched_with": {
           "name": "searched_with",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "searched_station": {
-          "name": "searched_station",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -12577,6 +12565,67 @@
           ]
         }
       },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.repository_refusals": {
+      "name": "repository_refusals",
+      "schema": "",
+      "columns": {
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repositories": {
+          "name": "repositories",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "repository_refusals_workspace_idx": {
+          "name": "repository_refusals_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

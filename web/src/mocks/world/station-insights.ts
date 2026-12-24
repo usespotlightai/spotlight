@@ -11,7 +11,11 @@ import type {
 import { nonEmpty } from '@/lib/non-empty';
 import { world } from '@/mocks/world';
 import { hookFailuresAt, runFailuresOf } from '@/mocks/world/insights';
-import { type HistoryRun, history } from '@/mocks/world/insights-history';
+import {
+  countsAsFailed,
+  type HistoryRun,
+  history,
+} from '@/mocks/world/insights-history';
 import { resolutionTallyOf } from '@/mocks/world/insights-measures';
 import { profileOf } from '@/mocks/world/insights-profiles';
 import { historyTaskOf, runNumberOf } from '@/mocks/world/past-work';
@@ -142,7 +146,7 @@ const tallyOf = (
 ): RunTallyResponseDto => {
   const count = (matches: (run: StationRunOutcomeResponseDto) => boolean) =>
     runs.filter(matches).length;
-  const failed = count((run) => run.ending === 'failed');
+  const failed = count(countsAsFailed);
   const durationsMs = runs.flatMap((run) =>
     run.usage !== null && run.usage.ms !== null && run.usage.ms !== 0
       ? [run.usage.ms]

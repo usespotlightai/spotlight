@@ -192,6 +192,7 @@ const queuedAmong = (runs: readonly Run[]): readonly QueuedRun[] =>
       harness: run.harness,
       queuedAt: run.queuedAt,
       reserved: run.reservation !== null,
+      provisioning: run.provisioning,
     }));
 
 const queuedWaitOf = (wait: RunWait): QueuedWaitFact => {
@@ -291,6 +292,7 @@ export class RunReadModel
       ]),
     );
     const holding = await this.holdingFor(queued);
+    const now = this.clock.now();
 
     return new Map(
       queued.flatMap((run) => {
@@ -300,7 +302,9 @@ export class RunReadModel
             state: 'queued',
             queuedAt: run.queuedAt,
             reserved: run.reserved,
+            provisioning: run.provisioning,
           },
+          now,
           noted.get(run.id.value) ?? null,
           hold
             ? {

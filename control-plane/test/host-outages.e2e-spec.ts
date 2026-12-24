@@ -3,19 +3,27 @@ import { randomUUID } from 'node:crypto';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DeleteHostHandler } from '@runners/application/commands/handlers/delete-host.handler';
-import { DeleteHostCommand } from '@runners/application/commands/host.commands';
+import { HostHeartbeatHandler } from '@runners/application/commands/handlers/host-heartbeat.handler';
+import {
+  DeleteHostCommand,
+  HostHeartbeatCommand,
+} from '@runners/application/commands/host.commands';
+import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { HostOutage } from '@runners/domain/aggregates/host-outage.aggregate';
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import { aPullPool } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { HostOutageVersionConflictError } from '@runners/domain/exceptions/host-outage-version-conflict.error';
+import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import {
   aNamedHost,
   minutesAfter,
 } from '@runners/domain/services/host-outages.fake-spec';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
+import { DrizzleHostOutageLocks } from '@runners/infrastructure/persistence/drizzle/host-outage-locks';
 import { DrizzleHostOutageRepository } from '@runners/infrastructure/persistence/drizzle/repositories/host-outage.repository';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
 import { DrizzleRunnerPoolRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-pool.repository';
@@ -27,6 +35,7 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ReopenNoticeHandler } from '@work/application/commands/handlers/reopen-notice.handler';
 import { ResolveNoticeHandler } from '@work/application/commands/handlers/resolve-notice.handler';
@@ -43,9 +52,11 @@ import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { eventually } from './support/eventually';
 
 const SINCE = new Date('2026-11-27T20:00:00.000Z');
 const RAISED_AT = new Date('2026-11-27T20:05:00.000Z');
@@ -54,19 +65,21 @@ let database: TestDatabase;
 let context: DrizzleContext;
 let outages: DrizzleHostOutageRepository;
 let notices: DrizzleNoticeRepository;
+let locks: DrizzleHostOutageLocks;
 let hosts: DrizzleRunnerHostRepository;
 let pools: DrizzleRunnerPoolRepository;
 let trusts: DrizzleRunnerTrustRepository;
 const dispatched: DomainEvent[] = [];
+const events = {
+  dispatch: async (each: readonly DomainEvent[]) => {
+    dispatched.push(...each);
+  },
+};
 
 beforeAll(async () => {
   database = await openDatabase('host_outages');
   context = new DrizzleContext(database.db);
-  const events = {
-    dispatch: async (events: readonly DomainEvent[]) => {
-      dispatched.push(...events);
-    },
-  };
+  locks = new DrizzleHostOutageLocks(context);
   outages = new DrizzleHostOutageRepository(context, events);
   notices = new DrizzleNoticeRepository(context, events);
   hosts = new DrizzleRunnerHostRepository(context, events);
@@ -258,6 +271,7 @@ describe('the sweep for host outages', () => {
         {
           waitingIn: async () => ({ couldBeTakenWith: () => queued.waits }),
         },
+        locks,
         { generate: randomUUID },
         { now: () => minutesAfter(minutes), sleep: async () => {} },
         partial<LoggerPort>({ error: () => {} }),
@@ -280,46 +294,46 @@ describe('the sweep for host outages', () => {
   });
 });
 
-describe('deleting a host', () => {
-  const deleting = () =>
-    new DeleteHostHandler(
-      partial<WorkspaceAccessPort>({
-        permissionsIn: async (workspaceId) => ({
-          workspaceId,
-          slug: 'acme',
-          plans: false,
-          configures: false,
-          scopes: new Set(['runners'] as const),
-          isAdmin: true,
-        }),
+const deleting = (through = hosts) =>
+  new DeleteHostHandler(
+    partial<WorkspaceAccessPort>({
+      permissionsIn: async (workspaceId) => ({
+        workspaceId,
+        slug: 'acme',
+        plans: false,
+        configures: false,
+        scopes: new Set(['runners'] as const),
+        isAdmin: true,
       }),
-      hosts,
-      outages,
-      context,
-      { now: () => minutesAfter(30), sleep: async () => {} },
-    );
-  const deleted = (host: RunnerHost) =>
-    deleting().execute(
-      new DeleteHostCommand('acme', host.id.value, actorFor().principal),
-    );
-  const outageAbout = async (host: RunnerHost) => {
-    const outage = HostOutage.raise({
-      id: HostOutageId.of(randomUUID()),
-      workspaceId: host.workspaceId,
-      outage: {
-        source: host.source,
-        hosts: [host.report.name],
-        since: minutesAfter(0),
-      },
-      sourceKey: 'default',
-      at: minutesAfter(2),
-    });
+    }),
+    through,
+    outages,
+    locks,
+    { now: () => minutesAfter(30), sleep: async () => {} },
+  );
+const deleted = (host: RunnerHost, through = hosts) =>
+  deleting(through).execute(
+    new DeleteHostCommand('acme', host.id.value, actorFor().principal),
+  );
+const outageAbout = async (host: RunnerHost) => {
+  const outage = HostOutage.raise({
+    id: HostOutageId.of(randomUUID()),
+    workspaceId: host.workspaceId,
+    outage: {
+      source: host.source,
+      hosts: [host.report.name],
+      since: minutesAfter(0),
+    },
+    sourceKey: 'default',
+    at: minutesAfter(2),
+  });
 
-    await outages.add(outage);
+  await outages.add(outage);
 
-    return outage;
-  };
+  return outage;
+};
 
+describe('deleting a host', () => {
   it('ends the outage of the pool, and resolves its notice, once a person deletes its last host', async () => {
     const pool = aPullPool({ id: PoolId.of(randomUUID()) });
     const host = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
@@ -394,4 +408,171 @@ describe('deleting a host', () => {
 
     expect((await outages.ofSource(host.source))?.id).toEqual(outage.id);
   });
+});
+
+// Reports the host in through another pool, at a time when it is offline where it is.
+const movedTo = (pool: RunnerPool, host: RunnerHost, through = hosts) =>
+  new HostHeartbeatHandler(
+    {
+      authenticate: async () => ({
+        source: CredentialSource.ofId(pool.id),
+        workspaceId: pool.workspaceId,
+        offer: RunnerOffer.none(),
+        workingCopies: null,
+      }),
+    },
+    through,
+    partial<SandboxUpkeepPort>({ toDrainOn: async () => [] }),
+    outages,
+    locks,
+    { now: () => minutesAfter(30), sleep: async () => {} },
+  ).execute(
+    new HostHeartbeatCommand(
+      { bearer: 'pool-token', trust: undefined },
+      host.id.value,
+      'boot_2',
+      {
+        name: host.report.name,
+        release: '0.9.0',
+        containerRuntime: 'docker',
+        capacity: 4,
+        running: [],
+        images: [
+          {
+            image: 'ghcr.io/acme/runner:main',
+            isDefault: true,
+            harnesses: [{ id: 'claude-code', models: [] }],
+          },
+        ],
+      },
+      [],
+      false,
+    ),
+  );
+
+const someoneWaitsForALock = async (): Promise<boolean> => {
+  const { rows } = await database.db.execute<{ waiting: number }>(sql`
+    select count(*)::int as waiting
+    from pg_locks
+    join pg_stat_activity on pg_stat_activity.pid = pg_locks.pid
+    where pg_stat_activity.datname = current_database()
+      and pg_locks.locktype = 'advisory'
+      and not pg_locks.granted
+  `);
+
+  return (rows[0]?.waiting ?? 0) > 0;
+};
+
+// After a host left, holds its transaction open until the other one has read the remaining hosts too, or waits for a lock.
+class HostsThatLeaveAtOnce extends DrizzleRunnerHostRepository {
+  #reads = 0;
+
+  override async servingThrough(
+    source: CredentialSource,
+  ): Promise<readonly RunnerHost[]> {
+    const remaining = await super.servingThrough(source);
+    this.#reads += 1;
+    await eventually(
+      async () => this.#reads >= 2 || (await someoneWaitsForALock()),
+    );
+
+    return remaining;
+  }
+}
+
+describe('two hosts that leave a pool at once', () => {
+  const leaves = {
+    moves: (host: RunnerHost, through: DrizzleRunnerHostRepository) =>
+      movedTo(aPullPool({ id: PoolId.of(randomUUID()) }), host, through),
+    'is deleted': (host: RunnerHost, through: DrizzleRunnerHostRepository) =>
+      deleted(host, through),
+  };
+
+  it.each([
+    ['moves', 'moves'],
+    ['is deleted', 'is deleted'],
+    ['moves', 'is deleted'],
+  ] as const)(
+    'ends the outage when they are its last: one %s, the other %s',
+    async (one, other) => {
+      const pool = aPullPool({ id: PoolId.of(randomUUID()) });
+      const laptop = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
+      const spare = aNamedHost(`spare-${randomUUID()}`, { through: pool });
+      const together = new HostsThatLeaveAtOnce(context, events);
+
+      await hosts.add(laptop);
+      await hosts.add(spare);
+      await outageAbout(laptop);
+
+      const left = await Promise.all([
+        leaves[one](laptop, together),
+        leaves[other](spare, together),
+      ]);
+
+      expect(left.map((each) => each?.outcome)).toEqual(
+        [one, other].map((each) => (each === 'moves' ? 'accepted' : 'deleted')),
+      );
+      expect(await hosts.servingThrough(laptop.source)).toEqual([]);
+      expect(await outages.ofSource(laptop.source)).toBeNull();
+    },
+    30_000,
+  );
+});
+
+describe('the last host of a pool that leaves while a sweep raises its outage', () => {
+  it('leaves no outage open', async () => {
+    const pool = aPullPool({ id: PoolId.of(randomUUID()) });
+    const host = aNamedHost(`laptop-${randomUUID()}`, { through: pool });
+    let isGone = false;
+
+    // Before it adds the outage, the host starts to leave, and is gone or waits for a lock.
+    class OutagesAddedLate extends DrizzleHostOutageRepository {
+      override async add(outage: HostOutage): Promise<void> {
+        if (outage.source.equals(host.source)) {
+          leave();
+          await eventually(
+            async () => isGone || (await someoneWaitsForALock()),
+          );
+        }
+
+        await super.add(outage);
+      }
+    }
+
+    let leave = (): void => {};
+    const started = new Promise<void>((resolve) => {
+      leave = resolve;
+    });
+
+    await hosts.add(host);
+
+    // Started here, so that it does not run in the transaction of the sweep.
+    const leaving = started.then(async () => {
+      await deleted(host);
+      isGone = true;
+    });
+    await new WatchHostOutages(
+      new OutagesAddedLate(context, events),
+      hosts,
+      partial<RunnerPoolRepository>({
+        find: async (id) => (id.equals(pool.id) ? pool : null),
+      }),
+      trusts,
+      { waitingIn: async () => ({ couldBeTakenWith: () => true }) },
+      locks,
+      { generate: randomUUID },
+      { now: () => minutesAfter(5), sleep: async () => {} },
+      partial<LoggerPort>({ error: () => {} }),
+    ).sweep();
+    await leaving;
+
+    expect(dispatched).toContainEqual(
+      expect.objectContaining({
+        kind: 'host-outage.began',
+        source: host.source,
+      }),
+    );
+    expect(await hosts.find(host.id)).toBeNull();
+    expect(await outages.ofSource(host.source)).toBeNull();
+  }, 30_000);
 });

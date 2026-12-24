@@ -289,11 +289,6 @@ export class ProvisionWork {
       this.clock.now(),
     );
 
-    // Hosts send runs through their own egress, so runs that inject secrets are read too where hosts serve, to note why they wait. Each offer still fits them only with an egress.
-    const withEgress =
-      pools.some((offered) => offered.egress) ||
-      hostOffers.some((offered) => offered.egress);
-
     const inputs = canonicalJson({
       queue: queue.fingerprint,
       pools,
@@ -335,18 +330,16 @@ export class ProvisionWork {
               {
                 after: from,
                 max: PAGE,
-                withSecrets: withEgress,
                 avoiding: held.map((each) => WorkingCopyKey.parse(each)),
               },
             );
 
             return {
               read: queued.waiting.length,
-              found: ClaimOrder.provisionable(
-                queued,
-                this.clock.now(),
-                withEgress,
-              ).map((run) => this.provisionableRun(run)),
+              // Runs that inject secrets are read also where nothing has an egress, to note why they wait. Each offer still fits them only with an egress.
+              found: ClaimOrder.provisionable(queued, this.clock.now()).map(
+                (run) => this.provisionableRun(run),
+              ),
               next: ClaimOrder.cursorAfter(queued.waiting),
             };
           },

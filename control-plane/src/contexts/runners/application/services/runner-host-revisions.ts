@@ -9,6 +9,8 @@ export const reviseHost = async (
   hosts: RunnerHostRepository,
   id: HostId,
   change: (known: RunnerHost | null) => RunnerHost,
+  save = (_known: RunnerHost, changed: RunnerHost): Promise<void> =>
+    hosts.save(changed),
 ): Promise<RunnerHost> => {
   for (let attempt = 1; ; attempt++) {
     const known = await hosts.find(id);
@@ -19,7 +21,7 @@ export const reviseHost = async (
     }
 
     try {
-      await (known ? hosts.save(changed) : hosts.add(changed));
+      await (known ? save(known, changed) : hosts.add(changed));
       return changed;
     } catch (error) {
       if (
@@ -36,17 +38,17 @@ export const deregisterHost = async (
   hosts: RunnerHostRepository,
   id: HostId,
   deregisters: (known: RunnerHost) => boolean,
-): Promise<void> => {
+): Promise<boolean> => {
   for (let attempt = 1; ; attempt++) {
     const known = await hosts.find(id);
 
     if (!known || !deregisters(known)) {
-      return;
+      return false;
     }
 
     try {
       await hosts.remove(known);
-      return;
+      return true;
     } catch (error) {
       if (
         !(error instanceof RunnerHostVersionConflictError) ||

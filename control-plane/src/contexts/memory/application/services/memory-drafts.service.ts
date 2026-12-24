@@ -95,7 +95,7 @@ export class MemoryDrafts {
     teams: readonly DraftingTeam[],
   ): Promise<readonly MemoryPlacement[]> {
     return placementsIn(
-      this.proposals,
+      { proposals: this.proposals, sets: this.sets },
       set,
       teams.flatMap((each) =>
         each.sets.filter((one) => one.workspaceId.equals(set.workspaceId)),
