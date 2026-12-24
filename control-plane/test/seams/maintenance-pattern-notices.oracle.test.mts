@@ -1,8 +1,8 @@
-import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 // Whether the inbox still shows the notice of a pattern, however late Spotlight tells it.
 //
 //   an outside change holds its search, then the notice is made  // → open
 //   it goes to a search, then the notice is made                 // → resolved
+import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { memberOf } from '@maintenance/domain/aggregates/pattern.fake-spec';
@@ -112,6 +112,7 @@ oracleProperty({
   owns: [
     'src/contexts/maintenance/application/events/handlers/pattern-reactions.handler.ts#PatternReactions.onSurfaced',
     'src/contexts/maintenance/application/events/handlers/pattern-reactions.handler.ts#PatternReactions.onSettled',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.keepsNoticeOpen',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.outsideChangeLive',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.outsideChangeFollowed',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.outsideChangeMeasured',

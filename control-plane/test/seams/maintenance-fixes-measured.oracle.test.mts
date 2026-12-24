@@ -144,11 +144,11 @@ oracleProperty({
   id: 'maintenance-fixes-measured',
   law: {
     statement:
-      'A pattern found in the runs that its fix resolved opens again only when every run that shows it began after the fix. A config change is a fix only once the station took it, so runs from between its merge and then never open it again; Spotlight counts from the merge when it does not know the config. While a config change has no verdict, no run opens it again, and while it is still being fixed only its settling can.',
+      'A pattern found in the runs that its fix resolved opens again only when every run that shows it began after the fix. A config change is a fix only once the station took it, so runs from between its merge and then never open it again; Spotlight counts from the merge when it does not know the config. While its config change has no verdict, no run opens it again, and a finding never opens one that is still being fixed.',
     authority:
       "pattern.aggregate.spec.ts: 'opens again once resolved only for a finding on runs after its fix', 'never opens again once resolved on runs from between the merge of its search’s change and the station taking it', 'waits for its change’s verdict once resolved too, then opens again on a finding after its fix (DOP-25)' and 'counts its fix’s runs from when Spotlight saw the station take the change, on its own clock, and only for the change it merged (R11-P1-73)'.",
     limits:
-      'Which runs a detector reads is in its own oracle. A rollback of the change after it was taken is not here.',
+      'Only a pattern whose signal can be counted on each run: another is watched for harm at the station instead, and does not wait for the verdict. Of the verdicts only helped is here, and settling over its threshold is not. Which runs a detector reads is in its own oracle. A rollback of the change after it was taken is not here.',
   },
   owns: [
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.measured',

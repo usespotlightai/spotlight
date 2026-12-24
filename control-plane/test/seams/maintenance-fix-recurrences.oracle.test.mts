@@ -165,11 +165,11 @@ oracleProperty({
   id: 'maintenance-fix-recurrences',
   law: {
     statement:
-      'A fixed pattern opens again, once, for a correction made after its fix, resolved or not, and only keeps one made before or as it was fixed. After a merged config change of its search it leaves such a correction to the before and after verdict: worse opens it again, helped does not, and an inconclusive one does when it was corrected since. Once judged, the next correction opens it again. It resolves after 30 days with no correction since the fix.',
+      'A fixed pattern opens again, once, for a correction made after its fix, resolved or not, and only keeps one made before or as it was fixed. After a merged config change of its search it leaves such a correction to the before and after verdict: worse opens it again, helped does not, and an inconclusive one does when it was corrected since. Once judged, the next correction opens it again. It resolves 30 days after its fix or its last correction, whichever is later.',
     authority:
       "pattern.aggregate.spec.ts: 'only adds a correction made before its fix, and reopens for one made after', 'stays fixing for corrections made before its fix, and reopens for one made after', 'resolves after 30 quiet days of fixing', 'resolves only after 30 days without a correction, counting one its verdict left it fixing on' and 'leaves a recurrence after the merge to the before/after verdict, and opens again on one that is not helped (DOP-25)'.",
     limits:
-      'The runs of the station already showed the new config, and nothing files the pattern again once it opened. A correction made between the merge of a config change and the station taking it counts as after the fix, as the count of the verdict does.',
+      'Of the verdicts only helped, worse and inconclusive on the pattern itself are here: not no-effect, not-exercised, unmeasured or one on the station’s corrected runs, nor a change that only removed skills no run used, which is watched for harm instead. No run shows which config the station had before the change, so its config is not checked. Nothing files the pattern again once it opened. A correction made between the merge of a config change and the station taking it counts as after the fix, as the count of the verdict does.',
   },
   owns: [
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.joined',
