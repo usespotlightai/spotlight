@@ -156,6 +156,7 @@ const columnsOf = (written: Pattern) => {
     searchFixMergedAt: written.searchFix?.mergedAt ?? null,
     searchFixFingerprint: written.searchFix?.fingerprint ?? null,
     searchFixBasedOn: written.searchFix?.basedOn ?? null,
+    searchFixTakenAt: written.searchFix?.takenAt ?? null,
     searchFixLiveSince: written.searchFix?.liveSince ?? null,
     searchFixBefore: written.searchFix?.before ?? null,
     searchFixVerdict: written.searchFix?.verdict
