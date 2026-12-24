@@ -21,29 +21,49 @@ export interface PoolOnOffer extends Offer {
   readonly platform: boolean;
 }
 
-// The images that the online hosts of a host offer report but none of them can start. ByDefault names their default image when none of them can start that.
-interface UnstartableImages {
-  readonly images: readonly RunnerImage[];
-  readonly byDefault: RunnerImage | null;
-}
+// The default image of one online host, as Runners decides it from what the host reports.
+type DefaultImage =
+  | { readonly state: 'ready' }
+  | { readonly state: 'unstartable'; readonly image: RunnerImage }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unknown' };
 
 // What the hosts of a pull pool or a trust can take. Hosts pull their runners, so Spotlight never chooses a host offer. Quiet is set while none of its hosts reports in, as Runners decides it.
 export interface HostOffer extends Offer {
   readonly quiet: QuietHosts | null;
   // The images its online hosts report but none of them can start.
-  readonly unstartable: UnstartableImages;
+  readonly unstartable: readonly RunnerImage[];
+  readonly defaultImages: readonly DefaultImage[];
 }
 
-// The image of the work that no online host of the offer can start, or null when one can or Spotlight can't tell. Work that names no image runs the host's default image.
-const unstartableFor = (
-  placement: RunnerPlacement,
-  offer: HostOffer,
-): RunnerImage | null => {
-  const wanted = placement.image;
+// Why work that names an image waits for hosts that are up: the image that no online host of any offer can start. Null while one can or Spotlight can't tell.
+const namedImageWait = (
+  wanted: RunnerImage,
+  offers: readonly HostOffer[],
+): WaitCause | null =>
+  offers.every((offer) => offer.unstartable.some((each) => each.equals(wanted)))
+    ? WaitCauses.imageUnavailable(wanted)
+    : null;
 
-  return wanted
-    ? (offer.unstartable.images.find((each) => each.equals(wanted)) ?? null)
-    : offer.unstartable.byDefault;
+// Why work that names no image waits for hosts that are up. It runs the default image of whichever host takes it, so the offers that the hosts belong to make no difference. Null while a host has its default image ready, or while none is known not to start and one may still be on its way.
+const defaultImageWait = (offers: readonly HostOffer[]): WaitCause | null => {
+  const defaults = offers.flatMap((offer) => offer.defaultImages);
+
+  if (defaults.some((each) => each.state === 'ready')) {
+    return null;
+  }
+
+  const unstartable = defaults.find((each) => each.state === 'unstartable');
+
+  if (unstartable) {
+    return WaitCauses.imageUnavailable(unstartable.image);
+  }
+
+  return offers.some((offer) => offer.quiet === null) &&
+    defaults.length > 0 &&
+    defaults.every((each) => each.state === 'missing')
+    ? WaitCauses.of('no-default-image')
+    : null;
 };
 
 const togetherOf = (quiet: readonly QuietHosts[]): QuietHosts => {
@@ -124,7 +144,7 @@ export const poolChoiceFor = <Pool extends PoolOnOffer>(
   return chosen.filter((offered) => room.hasRoomIn(offered.pool));
 };
 
-// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
+// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, the work names no image and none of their online hosts has a default image ready and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
   pools: readonly PoolOnOffer[],
@@ -137,11 +157,12 @@ export const waitReasonFor = (
   if (hosts.length > 0) {
     const quiet = hosts.flatMap((offer) => (offer.quiet ? [offer.quiet] : []));
     const ownPoolFits = pools.some((offer) => !offer.platform && fits(offer));
-    const unstartable = hosts.map((offer) => unstartableFor(placement, offer));
-    const image = unstartable[0];
+    const imageWait = placement.image
+      ? namedImageWait(placement.image, hosts)
+      : defaultImageWait(hosts);
 
-    if (!ownPoolFits && image && unstartable.every((each) => each !== null)) {
-      return WaitCauses.imageUnavailable(image);
+    if (!ownPoolFits && imageWait) {
+      return imageWait;
     }
 
     return quiet.length === hosts.length && !ownPoolFits
