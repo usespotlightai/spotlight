@@ -2,6 +2,10 @@ import type { MoneyDto } from '@replays/application/dto/replays.dto';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import type { LadderRung } from '@replays/domain/services/cost-ladder';
 import type {
+  CalibrationWaitReason,
+  CalibrationWork,
+} from '@replays/domain/value-objects/calibration-wait';
+import type {
   PatternFailureKind,
   PatternProof,
   PatternReproduction,
@@ -60,6 +64,20 @@ export interface RunningReplayCheckDto {
   readonly plan: RunningReplayCheckPlanDto | null;
 }
 
+// Why the calibration's queued runs of that work cannot start, as Runs last saw it.
+export interface CalibrationWaitingDto {
+  readonly work: CalibrationWork;
+  readonly reason: CalibrationWaitReason;
+  readonly since: string;
+  readonly quiet: {
+    readonly hosts: readonly string[];
+    readonly since: string | null;
+  } | null;
+  readonly image: string | null;
+  readonly until: string | null;
+  readonly harness: string | null;
+}
+
 export interface RunningCalibrationDto {
   readonly replayId: string;
   readonly startedAt: string;
@@ -67,6 +85,8 @@ export interface RunningCalibrationDto {
   readonly ceiling: MoneyDto;
   // Since when it waits at its ceiling for its budget; null while it replays.
   readonly pausedAt: string | null;
+  // What keeps its queued runs from starting; null while its work goes on or waits its turn.
+  readonly waiting: CalibrationWaitingDto | null;
 }
 
 export interface EndedCalibrationDto {

@@ -1,6 +1,6 @@
 {
-  "id": "2e5664f8-977d-4c5d-bfa2-17c9b8c64d15",
-  "prevId": "78cd2380-e041-470b-82cd-ffea687b2c6d",
+  "id": "8e2686b8-b3ad-48c3-91ef-10ad2f97be5d",
+  "prevId": "5c75dcc3-4213-459a-8c3a-1bfb4458b0e9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3357,6 +3357,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -26440,6 +26446,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
