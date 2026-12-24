@@ -5,6 +5,10 @@ import {
   TRAIL_CUT,
   trailOutputOf,
 } from '@runs/infrastructure/journal/call-output';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const OMITTED = /^… \d+ lines? omitted …$/;
@@ -96,5 +100,16 @@ describe('the output of a call, as a trail keeps it', () => {
       'npm error code ELIFECYCLE',
       'error TS2345: wrong',
     ]);
+  });
+
+  it('finds the failures in a line with many arrows quickly', () => {
+    const line = ' > a'.repeat(20_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(failureLinesOf(line)).toEqual([]);
+        expect(failureLinesOf(`${line} FAILED`)).toHaveLength(1);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

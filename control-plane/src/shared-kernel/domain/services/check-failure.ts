@@ -20,8 +20,8 @@ export type CheckFailure =
   | { readonly kind: 'unshown'; readonly tail: readonly string[] };
 
 const TEST_HEADERS: readonly RegExp[] = [
-  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/,
-  /^\s*●\s+(\S.*\s›\s.*)$/,
+  /^\s*FAIL\s+(\S.*\s(?:>|›)\s.*)$/s,
+  /^\s*●\s+(\S.*\s›\s.*)$/s,
   /^FAILED\s+(\S+::\S+)/,
   /^\s*--- FAIL:\s+(\S+)/,
 ];

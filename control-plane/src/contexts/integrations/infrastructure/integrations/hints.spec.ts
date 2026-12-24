@@ -3,6 +3,10 @@ import {
   orderedTypes,
   typeProblem,
 } from '@integrations/infrastructure/integrations/hints';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -65,5 +69,17 @@ describe('a file’s types', () => {
         Epic: { first: 'Issue' },
       }).cycle,
     ).not.toBeNull();
+  });
+
+  it('is read quickly, however many blanks are in it', () => {
+    const blanks = ' '.repeat(5_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(typeProblem(`list<${blanks}`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map<${blanks}`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map< string ,${blanks}Issue >`, known)).toBeNull();
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

@@ -286,6 +286,7 @@ describe('the failure a check output shows', () => {
   it.each([
     ['spaces', `a${' '.repeat(65_000)}b`],
     ['spaces in the name of a test', `× a${' '.repeat(65_000)}b`],
+    ['arrows before a line separator', `FAIL a${' > b'.repeat(20_000)}\u2028`],
     ['counts of failed tests', `== ${'1 failed '.repeat(20_000)}`],
   ])('reads a long line of %s quickly', (_, line) => {
     expect(cpuMsOf(() => checkFailureOf(line))).toBeLessThan(LINEAR_WITHIN_MS);

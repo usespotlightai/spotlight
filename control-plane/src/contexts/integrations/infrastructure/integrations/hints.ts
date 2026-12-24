@@ -17,8 +17,8 @@ const PRIMITIVES = new Set([
 
 const MAP_KEYS = new Set(['string', 'int', 'uint', 'bool']);
 
-const LIST = /^list<\s*(.+)\s*>$/;
-const MAP = /^map<\s*([^,<>]+?)\s*,\s*(.+)\s*>$/;
+const LIST = /^list<(.+)>$/;
+const MAP = /^map<([^,<>]+),(.+)>$/;
 
 export const typeProblem = (
   written: string,
@@ -37,9 +37,11 @@ export const typeProblem = (
 
   const map = MAP.exec(type);
   if (map) {
-    return MAP_KEYS.has(map[1])
+    const key = map[1].trim();
+
+    return MAP_KEYS.has(key)
       ? typeProblem(map[2], known)
-      : `keys a map by ${map[1]}. A map key must be string, int, uint or bool`;
+      : `keys a map by ${key}. A map key must be string, int, uint or bool`;
   }
 
   return `is not a type that a check knows. Please write string, int, double, bool, bytes, dyn, list<…>, map<string, …> or a name under types`;
