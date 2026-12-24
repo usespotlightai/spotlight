@@ -4,6 +4,7 @@ import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   calibrationTitleOf,
+  calibrationWaitOf,
   capsOpenWork,
   endedCalibrationDetailOf,
   endedCalibrationTitleOf,
@@ -147,6 +148,17 @@ const CALIBRATION: RunningCalibration = {
   spent: { amount: 4.53, currency: 'USD' },
   ceiling: { amount: 6, currency: 'USD' },
   pausedAt: null,
+  waiting: null,
+};
+
+const WAITING: NonNullable<RunningCalibration['waiting']> = {
+  work: 'judging',
+  reason: 'no-pool-matches',
+  since: '2026-12-03T00:20:00.000Z',
+  quiet: null,
+  image: null,
+  until: null,
+  harness: null,
 };
 
 describe('a running calibration', () => {
@@ -164,6 +176,102 @@ describe('a running calibration', () => {
         pausedAt: '2026-12-03T00:30:00.000Z',
       }),
     ).toBe('Calibration paused at its ceiling');
+  });
+
+  it('says why its queued judging cannot start, and since when', () => {
+    expect(calibrationWaitOf({ ...CALIBRATION, waiting: WAITING })).toMatch(
+      /^Waiting since .+\. No pool or host can take this judging run\. Connect one\./,
+    );
+  });
+
+  it('names the replay runs when those cannot start', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          work: 'replay',
+          reason: 'image-unavailable',
+          image: 'spotlight-runner:local',
+        },
+      }),
+    ).toMatch(
+      /No online host can start this replay run's image spotlight-runner:local\./,
+    );
+  });
+
+  it('names the offline hosts its judging waits for', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'hosts-offline',
+          quiet: { hosts: ['dev-host'], since: null },
+        },
+      }),
+    ).toBe(
+      'Queued: dev-host, the only host that can take this judging run, has been offline.',
+    );
+  });
+
+  it('says that no online host has a default image ready for its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'no-default-image' },
+      }),
+    ).toMatch(
+      /^Waiting since .+\. This judging run uses the default image of a host/,
+    );
+  });
+
+  it('names the agent that no online host has for its judging or its replays', () => {
+    const lacking = {
+      ...WAITING,
+      reason: 'harness-unavailable',
+      harness: 'codex',
+    } as const;
+    const agents = [{ id: 'codex', name: 'Codex' }];
+
+    expect(
+      calibrationWaitOf({ ...CALIBRATION, waiting: lacking }, agents),
+    ).toMatch(
+      /^Waiting since .+\. No online host has Codex in the image that this judging run uses\. Add it to that image, or start a host that has it\.$/,
+    );
+    expect(
+      calibrationWaitOf(
+        { ...CALIBRATION, waiting: { ...lacking, work: 'replay' } },
+        agents,
+      ),
+    ).toMatch(
+      /in the image that this replay run uses\. Add it to that image, or start a host that has it\.$/,
+    );
+  });
+
+  it('says that a usage limit or a rejected credential pauses its judging', () => {
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: { ...WAITING, reason: 'rejected-credential' },
+      }),
+    ).toBe(
+      'Paused: the model provider rejected the runner’s credential. No judging run starts while it is paused.',
+    );
+    expect(
+      calibrationWaitOf({
+        ...CALIBRATION,
+        waiting: {
+          ...WAITING,
+          reason: 'usage-limit',
+          until: '2026-12-03T05:00:00.000Z',
+        },
+      }),
+    ).toMatch(/^Paused: usage limit until /);
+  });
+
+  it('says nothing while its work goes on', () => {
+    expect(calibrationWaitOf(CALIBRATION)).toBeNull();
   });
 });
 
@@ -431,6 +539,6 @@ describe('an ended calibration', () => {
         outcome: 'judge-changed',
         rates: null,
       }),
-    ).toBe("Calibration stopped with no reading: the team's judge changed");
+    ).toBe("Calibration stopped: the team's judge changed");
   });
 });

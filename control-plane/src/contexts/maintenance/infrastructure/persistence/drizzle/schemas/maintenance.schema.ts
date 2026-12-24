@@ -88,6 +88,8 @@ export interface ChangeVerdictColumn {
     readonly runsBefore: number;
     readonly runsAfter: number;
   };
+  readonly take?: 'not-seen' | 'not-known';
+  readonly sinceTake?: true;
 }
 
 export interface CanaryVerdictColumn {
@@ -389,7 +391,9 @@ export const pattern = pgTable(
     // The config fingerprint the merged change proposed: only runs on it show the fix.
     searchFixFingerprint: text('search_fix_fingerprint'),
     searchFixBasedOn: text('search_fix_based_on'),
-    // On Spotlight's clock, when the station took the change, or until then, when Spotlight saw the merge.
+    // On Spotlight's clock, when it saw the station take the change.
+    searchFixTakenAt: timestamptz('search_fix_taken_at'),
+    // Of a change that merged before search_fix_taken_at was kept: when the station took it, or when Spotlight heard of the merge.
     searchFixLiveSince: timestamptz('search_fix_live_since'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     searchFixBefore: jsonb('search_fix_before').$type<{
@@ -428,6 +432,8 @@ export const pattern = pgTable(
     linkedAt: timestamptz('linked_at'),
     // The pattern of its link whose station search it went to, when it did not ask for that search itself; kept after the search ended.
     searchedWith: text('searched_with'),
+    // The station whose search or outside change it follows, kept after either ended.
+    searchedStation: text('searched_station'),
     // The patterns a person unlinked it from, which Spotlight never links it to again.
     separatedFrom: text('separated_from')
       .array()
@@ -581,6 +587,21 @@ export const groupingSpend = pgTable(
     primaryKey({ columns: [table.teamId, table.month] }),
     index('grouping_spend_workspace_idx').on(table.workspaceId),
   ],
+);
+
+export const repositoryRefusals = pgTable(
+  'repository_refusals',
+  {
+    teamId: text('team_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    repositories: text('repositories')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    changedAt: timestamptz('changed_at'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [index('repository_refusals_workspace_idx').on(table.workspaceId)],
 );
 
 export interface ToolFailureColumn {

@@ -537,7 +537,8 @@ export class TeamInsightsController {
     name: 'outcome',
     required: false,
     enum: RUN_ENDINGS,
-    description: 'Only runs that ended this way',
+    description:
+      'Only runs that ended this way; failed also lists those that timed out and then ended exhausted or cancelled. Runs left out of their station’s numbers, such as refused ones, are listed too',
   })
   @FilterQuery('harness', 'Only runs on this harness')
   @FilterQuery(
@@ -572,7 +573,7 @@ export class TeamInsightsController {
   )
   @FilterQuery(
     'failedAfter',
-    'Only runs that failed where the run’s last call to this MCP server failed',
+    'Only runs that ended failed where the run’s last call to this MCP server failed',
   )
   @FilterQuery(
     'dismissedTool',

@@ -1205,6 +1205,7 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
       ['left_refused_2', 'refused'],
       ['left_lost', 'runner-lost'],
       ['left_timed_out', 'timed-out'],
+      ['left_cancelled', 'timed-out'],
       ['left_worked', null],
     ];
 
@@ -1222,7 +1223,12 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
         failure === null
           ? {}
           : {
-              outcome: failure === 'timed-out' ? 'exhausted' : 'failed',
+              outcome:
+                runId === 'left_cancelled'
+                  ? 'cancelled'
+                  : failure === 'timed-out'
+                    ? 'exhausted'
+                    : 'failed',
               failure,
             },
       );
@@ -1245,11 +1251,11 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
   it('counts for a station only the runs that ended in its own work, and says why the others were left out', async () => {
     const counts = await overviewCountsIn(database.db, inPeriod());
 
-    expect(counts.current.runs).toBe(5);
+    expect(counts.current.runs).toBe(6);
     expect(
       counts.stations.stations.find((each) => each.stationId === 'station_left')
         ?.current.runs,
-    ).toBe(2);
+    ).toBe(3);
     expect(
       [...counts.leftOut].sort((a, b) => a.cause.localeCompare(b.cause)),
     ).toEqual([
@@ -1258,16 +1264,20 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     ]);
   });
 
-  it('counts a timed-out run against its station as a run failure, and names it', async () => {
+  it('counts a timed-out run against its station as a run failure, also one cancelled as it waited to try again, and names them', async () => {
     const { stations } = await overviewCountsIn(database.db, inPeriod());
     const station = stations.stations.find(
       (each) => each.stationId === 'station_left',
     );
 
-    expect(stations.team.current.failed).toBe(1);
-    expect(station?.current).toMatchObject({ failed: 1, timedOut: 1 });
-    expect(station?.runFailures).toEqual([
-      { failure: 'timed-out', runs: 1, runIds: ['left_timed_out'] },
+    expect(stations.team.current.failed).toBe(2);
+    expect(station?.current).toMatchObject({ failed: 2, timedOut: 2 });
+    expect(station?.runFailures).toMatchObject([
+      { failure: 'timed-out', runs: 2 },
+    ]);
+    expect([...(station?.runFailures[0]?.runIds ?? [])].sort()).toEqual([
+      'left_cancelled',
+      'left_timed_out',
     ]);
   });
 
@@ -1277,8 +1287,8 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
       (each) => each.stationId === 'station_left',
     );
 
-    expect(station?.current.runs).toBe(2);
-    expect(counts.team.current.runs).toBe(2);
+    expect(station?.current.runs).toBe(3);
+    expect(counts.team.current.runs).toBe(3);
     expect(station?.runFailures.map((each) => each.failure)).toEqual([
       'timed-out',
     ]);
@@ -1289,16 +1299,16 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     const day = counts.spending.get('2026-11-01');
 
     expect(counts.current.spend?.currency).toBe('USD');
-    expect(counts.current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
-    expect(day?.runs).toBe(5);
-    expect(day?.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
+    expect(counts.current.spend?.amount).toBeCloseTo(6 * 0.4 + 0.5 + 0.3);
+    expect(day?.runs).toBe(6);
+    expect(day?.spend?.amount).toBeCloseTo(6 * 0.4 + 0.5 + 0.3);
   });
 
   it('adds what Agent chats spent to the spend, once per run, as a place of its own beside the stations', async () => {
     const { current } = await costCountsIn(database.db, inPeriod());
 
     expect(current.spend?.currency).toBe('USD');
-    expect(current.spend?.amount).toBeCloseTo(5 * 0.4 + 0.5 + 0.3);
+    expect(current.spend?.amount).toBeCloseTo(6 * 0.4 + 0.5 + 0.3);
     expect(current.meteredSpend?.amount).toBeCloseTo(0.1);
     const share = (part: string, key: string | null) =>
       current.shares.find((each) => each.part === part && each.key === key);
@@ -1314,7 +1324,7 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
     expect(share('station', null)?.amount).toBeCloseTo(0.8);
     expect(share('model', 'opus')).toMatchObject({ runs: 2, stationRuns: 0 });
     expect(share('model', 'opus')?.amount).toBeCloseTo(0.7);
-    expect(share('model', 'sonnet')).toMatchObject({ runs: 5, stationRuns: 5 });
+    expect(share('model', 'sonnet')).toMatchObject({ runs: 6, stationRuns: 6 });
     expect(share('tool-models', null)).toMatchObject({
       runs: 1,
       stationRuns: 0,

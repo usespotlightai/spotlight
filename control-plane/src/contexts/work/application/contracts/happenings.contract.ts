@@ -80,6 +80,8 @@ export interface Happened {
   readonly happening: string;
   readonly summary: string;
   readonly answers: boolean;
+  // Whether the message also continues the chat that has one of its marks, when the person who started that chat wrote it.
+  readonly continuesChat?: boolean;
   readonly state: HappeningState;
   readonly correlationKeys: CorrelationKeysPayload;
   readonly message: MessagePayload | null;
@@ -90,6 +92,8 @@ export interface Happened {
   readonly attachments?: readonly InboundAttachment[];
   readonly closedPullRequest?: string | null;
   readonly closedUnmerged?: boolean;
+  // Whether a bot closed the pull request. Missing means that it is not known to be one.
+  readonly closedByBot?: boolean;
   // Names what happened apart from the delivery that brought it, such as one close of a pull request, so that work reacts to it once, however many deliveries bring it.
   readonly occurrence?: string | null;
 }

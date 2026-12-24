@@ -5,6 +5,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { listInsightsPullRequests } from '@/lib/api';
 import type { InsightsPeriod } from '@/lib/insights';
 import {
@@ -35,12 +36,15 @@ const insightsPullRequestListKeys = {
     ] as const,
 };
 
-const insightsPullRequestListQuery = (
+export const insightsPullRequestListQuery = (
   teamId: string | undefined,
   period: InsightsPeriod,
   filter: PullRequestFilter,
   page: number,
-) =>
+): SharedQuery<
+  InsightsPullRequestList,
+  ReturnType<typeof insightsPullRequestListKeys.forTeam>
+> =>
   queryOptions({
     queryKey: insightsPullRequestListKeys.forTeam(teamId, period, filter, page),
     enabled: Boolean(teamId),

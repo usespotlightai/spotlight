@@ -19,7 +19,7 @@ export const fixingTaskAt = (
 
   return FIXING.includes(pattern.state) &&
     route?.kind === 'task' &&
-    pattern.searchedStation.equals(station)
+    pattern.mainStation.equals(station)
     ? route.taskId
     : null;
 };

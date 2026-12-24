@@ -171,6 +171,7 @@ import {
   QUEUED_PLACEMENTS,
   type QueuedPlacementsPort,
 } from '@runs/application/ports/queued-placements.port';
+import { QUEUED_WAITS } from '@runs/application/ports/queued-waits.port';
 import {
   REVIEW_WORK_PROVISIONING,
   type ReviewWorkProvisioningPort,
@@ -624,6 +625,8 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   { provide: RUN_FILES, useExisting: RunFileSources },
 
   { provide: RUN_PROGRESS, useExisting: RunReadModel },
+
+  { provide: QUEUED_WAITS, useExisting: RunReadModel },
 
   { provide: RUN_TURNS, useExisting: RunReadModel },
 

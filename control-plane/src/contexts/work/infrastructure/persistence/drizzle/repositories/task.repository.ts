@@ -27,6 +27,7 @@ import { StationNotKnownYetError } from '@work/application/errors/station-not-kn
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-already-opened.error';
+import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
@@ -49,7 +50,6 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
-import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
@@ -73,6 +73,11 @@ import {
   type HoldRow,
   holdOf,
 } from '@work/infrastructure/persistence/drizzle/mappers/hold.mapper';
+import {
+  OWNED_PULL_REQUEST_COLUMNS,
+  type OwnedPullRequestRow,
+  toOwnedPullRequest,
+} from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import {
   toApprovalSubject,
   toApprovalSubjectRow,
@@ -332,15 +337,7 @@ const toTask = (
     heldMarks: marks.map((each) =>
       HeldMark.of(Mark.of(each.kind, each.value), each.heldSince),
     ),
-    ownedPullRequests: ownedPullRequests.map((each) =>
-      OwnedPullRequest.of(
-        PullRequestUrl.of(each.url),
-        each.openedAt,
-        each.closedAt,
-        each.closeRouted,
-        each.merged,
-      ),
-    ),
+    ownedPullRequests: ownedPullRequests.map(toOwnedPullRequest),
     pushedHeads: pushedHeads.map((each) =>
       PushedHead.of(
         Repository.of(each.repository),
@@ -360,15 +357,6 @@ interface PushedHeadRow {
   readonly commit: string;
   readonly pushedAt: Date;
   readonly holdsOthersCommits: boolean;
-}
-
-interface OwnedPullRequestRow {
-  readonly taskId: string;
-  readonly url: string;
-  readonly openedAt: Date;
-  readonly closedAt: Date | null;
-  readonly closeRouted: boolean;
-  readonly merged: boolean;
 }
 
 interface MarkRow {
@@ -488,6 +476,10 @@ export class DrizzleTaskRepository implements TaskRepository {
     } catch (error) {
       if (violates(error, FOREIGN_KEY_VIOLATION, 'task_station_fk')) {
         throw new StationNotKnownYetError(written.stationId.value);
+      }
+
+      if (violates(error, UNIQUE_VIOLATION, 'task_pkey')) {
+        throw new TaskAlreadyAddedError(written.id);
       }
 
       if (violates(error, UNIQUE_VIOLATION, 'task_workspace_branch_uidx')) {
@@ -610,6 +602,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: each.closedAt,
           closeRouted: each.closeRouted,
           merged: each.merged,
+          stateAt: each.stateAt,
         })),
       )
       .onConflictDoUpdate({
@@ -618,6 +611,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: sql`excluded.closed_at`,
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
+          stateAt: sql`excluded.state_at`,
         },
       });
   }
@@ -681,14 +675,7 @@ export class DrizzleTaskRepository implements TaskRepository {
     }
 
     const rows = await this.context.db
-      .select({
-        taskId: taskPullRequest.taskId,
-        url: taskPullRequest.url,
-        openedAt: taskPullRequest.openedAt,
-        closedAt: taskPullRequest.closedAt,
-        closeRouted: taskPullRequest.closeRouted,
-        merged: taskPullRequest.merged,
-      })
+      .select(OWNED_PULL_REQUEST_COLUMNS)
       .from(taskPullRequest)
       .where(inArray(taskPullRequest.taskId, taskIds))
       .orderBy(asc(taskPullRequest.openedAt), asc(taskPullRequest.url));

@@ -1,6 +1,7 @@
 import { InvalidHostReportError } from '@runners/domain/exceptions/invalid-host-report.error';
 import { HostRelease } from '@runners/domain/value-objects/host-release.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -122,6 +123,37 @@ describe('HostReport', () => {
     expect(
       report.supportedImage(RunnerImage.of('ghcr.io/acme/none:1')),
     ).toBeNull();
+  });
+
+  it('says whether its default image is ready and with which harnesses, can’t start, is missing or is not known yet', () => {
+    const local = 'spotlight-runner:local';
+    const shared = 'ghcr.io/acme/runner:main';
+    const serving = (image: string, isDefault: boolean) => ({
+      image,
+      isDefault,
+      harnesses: [{ id: 'codex', models: [] }],
+    });
+    const broken = (image: string, isDefault: boolean) => ({
+      ...serving(image, isDefault),
+      unavailableReason: 'Image can’t be pulled. Error: not found',
+    });
+    const defaultOf = (
+      ...images: Parameters<typeof HostReport.of>[0]['images']
+    ) => report({ images }).defaultImage;
+
+    expect(defaultOf(serving(local, true), broken(shared, false))).toEqual({
+      state: 'ready',
+      harnesses: [HarnessId.of('codex')],
+    });
+    expect(defaultOf(broken(local, true), serving(shared, false))).toEqual({
+      state: 'unstartable',
+      image: RunnerImage.of(local),
+    });
+    expect(defaultOf(serving(shared, false), broken(local, false))).toEqual({
+      state: 'missing',
+    });
+    expect(defaultOf()).toEqual({ state: 'unknown' });
+    expect(defaultOf(broken(local, false))).toEqual({ state: 'unknown' });
   });
 
   it('rejects a name, release or container runtime that is blank or too long', () => {

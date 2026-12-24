@@ -1,3 +1,4 @@
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
   SearchNotice,
   StationNotice,
@@ -126,6 +127,7 @@ const picking = () =>
       calibrationsFor(memory, suppliers),
     ),
     suppliers.configs,
+    judgesReading(),
     IDS,
     CLOCK,
     TRANSACTION,

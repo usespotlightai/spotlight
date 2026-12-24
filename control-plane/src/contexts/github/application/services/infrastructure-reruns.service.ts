@@ -1,7 +1,7 @@
 import type { CheckRunsPort } from '@github/application/ports/check-runs.port';
 import type { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
-import type { SuiteRerun } from '@github/domain/value-objects/head-check-suites.vo';
+import type { SuiteRerun } from '@github/domain/value-objects/pull-request-checks.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';

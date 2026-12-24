@@ -8,6 +8,7 @@ import type {
   Chosen,
   HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
+import type { QueuedWaitFact } from '@runs/application/ports/queued-waits.port';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
@@ -70,11 +71,13 @@ const JUDGE_ON_CODEX = {
 
 const adapting = ({
   facts = [BASED_ON],
+  waits = [],
   restorable = 'archive_ended',
   choice = { harness: 'claude-code', model: 'opus', effort: 'high' },
   harnesses = ['claude-code'],
 }: {
   facts?: readonly RunFacts[];
+  waits?: readonly QueuedWaitFact[];
   restorable?: string | null;
   choice?: RunHarnessChoice | null;
   harnesses?: readonly string[];
@@ -100,6 +103,7 @@ const adapting = ({
   const adapter = new Runs(
     runs,
     { of: async () => facts },
+    { waitsOf: async () => waits },
     {
       restorableFor: async (run: RunId) => {
         restoredFrom.push(run);
@@ -137,6 +141,23 @@ const adapting = ({
 };
 
 describe('queuing the run of an assist session', () => {
+  it('asks runs why the queued runs wait', async () => {
+    const waiting = {
+      itsTurn: false,
+      reason: 'no-pool-matches',
+      since: new Date(0),
+      quiet: null,
+      image: null,
+      until: null,
+      harness: null,
+    } as const;
+    const { adapter } = adapting({ waits: [waiting] });
+
+    expect(
+      await adapter.waitsOf([RunId.of('run_1'), RunId.of('run_2')]),
+    ).toEqual([waiting]);
+  });
+
   it('takes the harness, model, effort, placement and restorable archive of the run it is based on', async () => {
     const { adapter, enqueued, chosen, restoredFrom } = adapting();
 

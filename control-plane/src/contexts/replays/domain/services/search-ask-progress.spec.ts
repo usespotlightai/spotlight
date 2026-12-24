@@ -1,5 +1,8 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
-import { searchAskProgressOf } from '@replays/domain/services/search-ask-progress';
+import {
+  searchAskProgressOf,
+  waitsForOf,
+} from '@replays/domain/services/search-ask-progress';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
@@ -46,6 +49,7 @@ interface Shape {
   readonly gate?: SearchGate | null;
   readonly waiting?: boolean;
   readonly gateShort?: boolean;
+  readonly gateStoppedFor?: Search['gateStoppedFor'];
   readonly endedAt?: Date;
 }
 
@@ -78,6 +82,7 @@ const aSearch = (shape: Shape): Search => {
     gate: shape.gate ?? null,
     waitsForGateTasks: shape.waiting ?? false,
     gateShort: shape.gateShort ?? false,
+    gateStoppedFor: shape.gateStoppedFor ?? null,
     waitsForPullRequest:
       shape.pick?.outcome === 'declined' &&
       shape.pick.reason === 'pull-request-open',
@@ -159,6 +164,22 @@ describe('the progress of a candidate asked of a station search', () => {
         gateShort: { needed: 6, found: 1, days: 21 },
       },
     });
+  });
+
+  it('stopped, for what closed its gate, when it was stopped while it gated again after it finished', () => {
+    const stopped = progressOf([
+      aSearch({
+        pick: { outcome: 'declined', reason: 'inconclusive' },
+        stopReason: 'iterations-spent',
+        gateStoppedFor: 'turned-off',
+      }),
+    ]);
+
+    expect(stopped).toMatchObject({
+      state: 'ended',
+      end: { kind: 'stopped', reason: 'turned-off' },
+    });
+    expect(stopped.state === 'ended' && waitsForOf(stopped.end)).toBe('retry');
   });
 
   it('proposed a change once the search picked a candidate, and names the search and its pick', () => {

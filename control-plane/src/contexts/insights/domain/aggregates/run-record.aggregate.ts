@@ -264,6 +264,21 @@ export class RunRecord extends EventRecorder {
     return actions === this.actions ? this : this.withOutcome({ actions });
   }
 
+  wasDecidedBy(action: PersonAction): boolean {
+    return this.actions.decidingAction?.equals(action) ?? false;
+  }
+
+  wasDecidedBefore(action: PersonAction): boolean {
+    return this.actions.decidingAction?.precedes(action) ?? false;
+  }
+
+  // The action decided another run.
+  withdrawAction(action: PersonAction): RunRecord {
+    const actions = this.actions.without(action);
+
+    return actions === this.actions ? this : this.withOutcome({ actions });
+  }
+
   recordUsage(usage: RunUsage, tools: RunTools): RunRecord {
     return this.usage ? this : this.withOutcome({ usage, tools });
   }

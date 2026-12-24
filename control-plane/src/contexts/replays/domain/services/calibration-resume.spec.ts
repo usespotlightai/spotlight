@@ -68,6 +68,7 @@ const monthOf = (ceiling: number, left: number) => ({
 const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
   paused: PAUSED,
   sameConfig: true,
+  sameRubric: true,
   judge: JUDGE,
   judging: true,
   threshold: written(3),
@@ -95,6 +96,20 @@ describe('calibrationResumeOf', () => {
     expect(calibrationResumeOf(terms({ sameConfig: false }))).toEqual({
       kind: 'stale',
     });
+    expect(calibrationResumeOf(terms({ sameRubric: false }))).toEqual({
+      kind: 'stale',
+    });
+  });
+
+  it('reads another rubric version under another judge as the judge’s change, and under none as judging held', () => {
+    expect(
+      calibrationResumeOf(terms({ sameRubric: false, judge: 'openai/gpt-6' })),
+    ).toEqual({ kind: 'judge-changed' });
+    expect(
+      calibrationResumeOf(
+        terms({ sameRubric: false, judge: null, judging: false }),
+      ),
+    ).toEqual({ kind: 'waits' });
   });
 
   it('ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed', () => {

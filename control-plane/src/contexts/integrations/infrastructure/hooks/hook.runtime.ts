@@ -275,6 +275,7 @@ export class CompiledHookRuntime implements HookRuntimePort {
             : defaultBody(hook, instance),
         ),
         fromNetwork: step.fromNetwork,
+        placement: step.placement,
         signing: hook.ir.signing,
       };
     } catch (error) {

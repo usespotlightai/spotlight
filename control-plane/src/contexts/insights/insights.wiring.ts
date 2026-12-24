@@ -10,6 +10,8 @@ import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
+import { RepairSendBacksHandler } from '@insights/application/commands/handlers/repair-send-backs.handler';
+import { RepairSendBacksCommand } from '@insights/application/commands/repair-send-backs.command';
 import { INSIGHTS_EVENT_MAPPERS } from '@insights/application/integration-events/insights.event-mappers';
 import {
   ALERT_INBOX_REQUESTS,
@@ -44,6 +46,10 @@ import {
   SEND_BACK_CAUSES,
   type SendBackCausesPort,
 } from '@insights/application/ports/send-back-causes.port';
+import {
+  SENT_BACK_RUNS,
+  type SentBackRunsPort,
+} from '@insights/application/ports/sent-back-runs.port';
 import { SETTLED_RUNS } from '@insights/application/ports/settled-runs.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import { STATION_CONFIG_RUNS } from '@insights/application/ports/station-config-runs.port';
@@ -111,6 +117,7 @@ import { RecordTaskAction } from '@insights/application/services/record-task-act
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
 import { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
 import { RemeasureConfigChangeOutcomes } from '@insights/application/services/remeasure-config-change-outcomes.service';
+import { RepairSendBacks } from '@insights/application/services/repair-send-backs.service';
 import { RunAcceptance } from '@insights/application/services/run-acceptance.service';
 import { RunOutcomes } from '@insights/application/services/run-outcomes.service';
 import { SettledRuns } from '@insights/application/services/settled-runs.service';
@@ -125,6 +132,7 @@ import { MemoryUse } from '@insights/infrastructure/acl/memory-use.adapter';
 import { People } from '@insights/infrastructure/acl/people.adapter';
 import { SpendSources } from '@insights/infrastructure/acl/spend-sources.adapter';
 import { WorkRunOutcomes } from '@insights/infrastructure/acl/work-run-outcomes.adapter';
+import { WorkSentBackRuns } from '@insights/infrastructure/acl/work-sent-back-runs.adapter';
 import { Work } from '@insights/infrastructure/acl/work.adapter';
 import { INSIGHTS_PAYLOAD_TYPES } from '@insights/infrastructure/events/insights-payload-types';
 import { DrizzleChats } from '@insights/infrastructure/persistence/drizzle/ledgers/chats.ledger';
@@ -151,6 +159,7 @@ import { DrizzleTaskChangeShapeRepository } from '@insights/infrastructure/persi
 import { DrizzleTaskFailuresRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-failures.repository';
 import { insightsProjections } from '@insights/presentation/events/insights.projections';
 import { insightsSubscribers } from '@insights/presentation/events/insights.subscribers';
+import { AdminSendBacksController } from '@insights/presentation/http/controllers/admin-send-backs.controller';
 import { StationInsightsController } from '@insights/presentation/http/controllers/station-insights.controller';
 import { TeamInsightsController } from '@insights/presentation/http/controllers/team-insights.controller';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
@@ -159,6 +168,7 @@ import {
   type TeamMemoryUsePort,
 } from '@memory/application/ports/team-memory-use.port';
 import type { Provider, Type } from '@nestjs/common';
+import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventProjections } from '@platform/events/event-projections';
 import { EventSubscribers } from '@platform/events/event-subscribers';
@@ -195,6 +205,10 @@ import {
 } from '@work/application/ports/inbox-requests.port';
 import { RUN_RESULTS } from '@work/application/ports/run-results.port';
 import {
+  SENT_BACK_RUNS as WORK_SENT_BACK_RUNS,
+  type SentBackRunsPort as WorkSentBackRunsPort,
+} from '@work/application/ports/sent-back-runs.port';
+import {
   STATION_CONFIG_CANDIDATES,
   type StationConfigCandidatesPort,
 } from '@work/application/ports/station-config-candidates.port';
@@ -208,6 +222,7 @@ const INSIGHTS_EVENTS = Symbol('INSIGHTS_EVENTS');
 export const INSIGHTS_CONTROLLERS: readonly Type[] = [
   StationInsightsController,
   TeamInsightsController,
+  AdminSendBacksController,
 ];
 
 export const INSIGHTS_PROVIDERS: readonly Provider[] = [
@@ -520,6 +535,29 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
         logger,
       ),
   },
+  {
+    provide: SENT_BACK_RUNS,
+    inject: [WORK_SENT_BACK_RUNS],
+    useFactory: (work: WorkSentBackRunsPort) => new WorkSentBackRuns(work),
+  },
+  {
+    provide: RepairSendBacks,
+    inject: [
+      DrizzleTaskActionsRepository,
+      DrizzleRunRecordRepository,
+      SENT_BACK_RUNS,
+      TRANSACTION,
+    ],
+    useFactory: (
+      taskActions: DrizzleTaskActionsRepository,
+      records: DrizzleRunRecordRepository,
+      sentBackRuns: SentBackRunsPort,
+      transaction: TransactionPort,
+    ) => new RepairSendBacks(taskActions, records, sentBackRuns, transaction),
+  },
+  ...bindCommandHandler(RepairSendBacksCommand, RepairSendBacksHandler, [
+    RepairSendBacks,
+  ]),
   {
     provide: RecordRunEnding,
     inject: [WORK, DrizzleRunRecordRepository, FactRecorder, TRANSACTION],

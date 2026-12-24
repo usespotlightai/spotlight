@@ -9,6 +9,7 @@ import { HostOutage } from '@runners/domain/aggregates/host-outage.aggregate';
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
+  aTrust,
   HOST_ID,
   POOL_ID,
   storedHosts,
@@ -29,11 +30,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 const SOURCE = CredentialSource.ofId(POOL_ID);
 
-const anOutage = (): HostOutage => {
+const anOutage = (source = SOURCE): HostOutage => {
   const outage = HostOutage.raise({
     id: HostOutageId.of('outage_1'),
     workspaceId: aHost().workspaceId,
-    outage: { source: SOURCE, hosts: ['dev-host'], since: minutesAfter(0) },
+    outage: { source, hosts: ['dev-host'], since: minutesAfter(0) },
     sourceKey: 'ephemeral',
     at: minutesAfter(2),
   });
@@ -50,6 +51,8 @@ const forgetting = (
   input: {
     readonly known?: readonly RunnerHost[];
     readonly outage?: HostOutage | null;
+    // What another request does until the lock is held.
+    readonly meanwhile?: (stored: Map<string, RunnerHost>) => void;
   } = {},
 ) => {
   const known = input.known ?? [aHost()];
@@ -57,6 +60,7 @@ const forgetting = (
   const { stored, hosts } = storedHosts(...known);
   const outages = { open: input.outage ?? null };
   const ended: DomainEvent[] = [];
+  const locked: CredentialSource[] = [];
   const remove = vi.fn(async (outage: HostOutage) => {
     outages.open = null;
     ended.push(...outage.pullEvents());
@@ -83,7 +87,13 @@ const forgetting = (
         outages.open?.source.equals(source) ? outages.open : null,
       remove,
     }),
-    { inTransaction: async (work) => work() },
+    {
+      holding: async (source, work) => {
+        locked.push(source);
+        input.meanwhile?.(stored);
+        return work();
+      },
+    },
     { now: () => minutesAfter(30), sleep: async () => {} },
   );
 
@@ -92,6 +102,7 @@ const forgetting = (
     hosts,
     outages,
     ended,
+    locked,
     remove,
     forget: (hostId = host.id.value) =>
       handler.execute(
@@ -198,5 +209,22 @@ describe('DeleteHostHandler', () => {
       outcome: 'deleted',
     });
     expect(stored.size).toBe(0);
+  });
+
+  it('deletes a host that moves meanwhile from the pool or trust it moved to, and ends the outage there', async () => {
+    const devHost = aNamedHost('dev-host');
+    const moved = aNamedHost('dev-host', { through: aTrust() });
+    const { forget, stored, outages, locked } = forgetting(undefined, {
+      known: [devHost],
+      outage: anOutage(moved.source),
+      meanwhile: (hosts) => hosts.set(moved.id.value, moved),
+    });
+
+    await expect(forget(devHost.id.value)).resolves.toEqual({
+      outcome: 'deleted',
+    });
+    expect(stored.size).toBe(0);
+    expect(outages.open).toBeNull();
+    expect(locked).toEqual([devHost.source, moved.source]);
   });
 });

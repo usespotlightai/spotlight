@@ -44,6 +44,7 @@ import {
   REPLAY_STOP_CAUSES,
   type ReplayStopCause,
 } from '@replays/domain/value-objects/replay-stop-cause';
+import type { GateStop } from '@replays/domain/value-objects/search-gate.vo';
 import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -458,6 +459,8 @@ export interface StoredSearchGate {
   readonly seed: StoredSearchReplay | null;
   readonly replays: readonly StoredHeldOutReplay[];
   readonly closed?: boolean;
+  // Absent on gates kept before a finished search's gate could be stopped.
+  readonly stoppedFor?: GateStop | null;
   readonly keep?: readonly string[];
   readonly earlier?: StoredSearchGate | null;
   readonly probe?: {
@@ -1087,6 +1090,8 @@ export const configPullRequest = pgTable(
     basedOn: text('based_on'),
     proposing: text('proposing'),
     checkedAt: timestamptz('checked_at'),
+    // When it last closed, merged or reopened on the code host.
+    stateAt: timestamptz('state_at'),
     closedBecause: configPullRequestCloseReason('closed_because'),
     // For one Spotlight closes as stale: the fields it writes that the live config moved on from.
     movedFields: jsonb('moved_fields').$type<readonly string[]>(),

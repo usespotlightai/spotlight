@@ -10,4 +10,10 @@ export interface TaskActionsRepository extends ScopedRemoval<TaskActions> {
   of(taskId: TaskId): Promise<TaskActions | null>;
 
   ofTasks(taskIds: readonly TaskId[]): Promise<readonly TaskActions[]>;
+
+  // The tasks that a person sent back, in the order of their IDs.
+  sentBackAfter(
+    after: TaskId | null,
+    max: number,
+  ): Promise<readonly TaskActions[]>;
 }

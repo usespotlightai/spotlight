@@ -2,10 +2,14 @@ import type { TeamInPeriod } from '@insights/application/ports/insights-reader.p
 import type { GroupCounts } from '@insights/domain/services/change-verdict';
 import type { TallyCounts } from '@insights/domain/services/run-tally';
 import type { Window } from '@insights/domain/value-objects/insights-period.vo';
+import {
+  TIMED_OUT,
+  TIMED_OUT_ENDINGS,
+} from '@insights/domain/value-objects/run-ending';
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
-import { type AnyColumn, type SQL, sql } from 'drizzle-orm';
+import { type AnyColumn, eq, inArray, type SQL, sql } from 'drizzle-orm';
 
 export const iso = (at: Date): string => at.toISOString();
 
@@ -168,8 +172,9 @@ export const spreadOver = (ms: SQL, when: SQL): SQL => sql`json_build_object(
 
 const timed = sql`${ran} and ${runFact.ms} is not null`;
 
-const timedOut = sql`${runFact.ending} in ('failed', 'exhausted') and ${runFact.failure} = 'timed-out'`;
+const timedOut = sql`(${inArray(runFact.ending, [...TIMED_OUT_ENDINGS])} and ${eq(runFact.failure, TIMED_OUT)})`;
 
+// What Insights counts as a failed run, as RunFact.failed: each such run ran.
 export const failed = sql`(${runFact.ending} = 'failed' or ${timedOut})`;
 
 export const tallyColumns = sql`

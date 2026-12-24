@@ -6,6 +6,8 @@ import { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-09-26T09:00:00.000Z');
@@ -19,6 +21,7 @@ const REQUEST = {
   body: new TextEncoder().encode('{}'),
   timeoutMs: 10_000,
   secrets: [],
+  runners: ['vpc-internal'],
 };
 
 const calling = (
@@ -52,7 +55,11 @@ const calling = (
         now.getTime() - NOW.getTime() >= answerAfter &&
         stored.stateAt(now) === 'waiting'
       ) {
-        const claimed = stored.claimedBy(HOST, now);
+        const claimed = stored.claimedBy(
+          HOST,
+          RunnerOffer.of(['vpc-internal']),
+          now,
+        );
         stored = claimOnly
           ? claimed
           : claimed.recordResponse(HOST, response, now);
@@ -87,6 +94,7 @@ describe('NetworkCalls', () => {
     expect(await calls.queue('ws_1', REQUEST, later(15_000))).toBe('call_1');
     expect(stored()?.workspaceId.value).toBe('ws_1');
     expect(stored()?.request.url).toBe('http://audit.internal:8080/hooks');
+    expect(stored()?.placement).toEqual(RunnerPlacement.of(['vpc-internal']));
     expect(await calls.stateOf('call_1')).toEqual({ kind: 'waiting' });
   });
 

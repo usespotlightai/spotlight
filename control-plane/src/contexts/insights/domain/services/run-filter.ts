@@ -1,6 +1,7 @@
 import { InvalidRunFilterError } from '@insights/domain/exceptions/invalid-run-filter.error';
 import { weekWindowOf } from '@insights/domain/services/pull-request-insights';
 import {
+  dayStartOf,
   type Window,
   within,
 } from '@insights/domain/value-objects/insights-period.vo';
@@ -100,28 +101,16 @@ const oneOf = <T extends string>(
   return found;
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const MONDAY = 1;
-
-const startOf = (value: string): Date | null => {
-  const from = DATE.test(value) ? new Date(`${value}T00:00:00.000Z`) : null;
-
-  return from &&
-    !Number.isNaN(from.getTime()) &&
-    from.toISOString().slice(0, 10) === value
-    ? from
-    : null;
-};
 
 const dayOf = (query: string | null, period: Window): Window | null => {
   if (query === null) {
     return null;
   }
 
-  const from = startOf(query);
+  const from = dayStartOf(query);
 
   if (!from || !within(period, from)) {
     throw new InvalidRunFilterError(
@@ -137,20 +126,15 @@ const weekOf = (query: string | null): Window | null => {
     return null;
   }
 
-  const window = DATE.test(query) ? weekWindowOf(query) : null;
-  const monday =
-    window !== null &&
-    !Number.isNaN(window.from.getTime()) &&
-    window.from.toISOString().slice(0, 10) === query &&
-    window.from.getUTCDay() === MONDAY;
+  const from = dayStartOf(query);
 
-  if (!window || !monday) {
+  if (from?.getUTCDay() !== MONDAY) {
     throw new InvalidRunFilterError(
       `week must be a Monday in the form YYYY-MM-DD, not ${query}`,
     );
   }
 
-  return window;
+  return weekWindowOf(query);
 };
 
 const taskIdsOf = (query: RunFilterInput): readonly string[] | null => {

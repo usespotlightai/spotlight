@@ -11,6 +11,7 @@ import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -35,6 +36,7 @@ export class NetworkCalls implements NetworkCallsPort {
       workspaceId: WorkspaceId.of(workspaceId),
       request: NetworkRequest.of(request),
       secrets: request.secrets.map((each) => SecretName.of(each)),
+      placement: RunnerPlacement.of(request.runners),
       expiresAt,
       now: this.clock.now(),
     });

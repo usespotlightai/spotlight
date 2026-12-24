@@ -12,6 +12,7 @@ import {
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
@@ -23,6 +24,7 @@ const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
           ? {
               source: CredentialSource.ofId(authenticated.id),
               workspaceId: authenticated.workspaceId,
+              offer: RunnerOffer.none(),
               workingCopies: null,
             }
           : null,

@@ -688,6 +688,7 @@ func TestReadsItsSettingsFromTheEnvironment(t *testing.T) {
 	t.Setenv(envURL, "https://spotlight.example.com")
 	t.Setenv(envToken, "egress-token")
 	t.Setenv(envAllow, "api.anthropic.com, *.example.com")
+	t.Setenv(envAllowPrivate, "grafana.acme.internal")
 	t.Setenv(envRateLimit, "20")
 	t.Setenv(envMaxConnections, "10")
 
@@ -698,7 +699,8 @@ func TestReadsItsSettingsFromTheEnvironment(t *testing.T) {
 	if settings.Listen != defaultListen || settings.Rate != 20 || settings.Connections != 10 || settings.Certificate != nil {
 		t.Errorf("settings %+v", settings)
 	}
-	if !settings.Allow.Allows("mcp.example.com") || settings.Allow.Allows("evil.test") {
+	if !settings.Allow.Allows("mcp.example.com") || settings.Allow.Allows("evil.test") ||
+		!settings.Allow.ExplicitlyListed("grafana.acme.internal") {
 		t.Error("the allow-list is not the one configured")
 	}
 }
@@ -707,10 +709,11 @@ func TestSaysWhatIsWrongWithItsSettings(t *testing.T) {
 	t.Setenv(envURL, "spotlight")
 	t.Setenv(envToken, "")
 	t.Setenv(envCertificate, "/tmp/cert.pem")
+	t.Setenv(envAllowPrivate, "*")
 	t.Setenv(envRateLimit, "fast")
 
 	_, err := Load()
-	for _, named := range []string{envURL, envToken, envKey, envRateLimit} {
+	for _, named := range []string{envURL, envToken, envKey, envAllowPrivate, envRateLimit} {
 		if err == nil || !strings.Contains(err.Error(), named) {
 			t.Errorf("does not name %s: %v", named, err)
 		}

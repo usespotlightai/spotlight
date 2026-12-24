@@ -18,6 +18,7 @@ import {
 } from '@github/infrastructure/github/github.rest';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -54,9 +55,6 @@ const LOG_KEPT_WHILE_READING = LOG_CHARACTERS * 4;
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/;
 
-// oxlint-disable-next-line no-control-regex -- matches terminal control codes
-const TERMINAL_CODE = /\u001b\[[\d;?]*[A-Za-z]/g;
-
 const ERROR_ANNOTATION = '##[error]';
 
 interface CheckRun {
@@ -86,6 +84,8 @@ const JOB = z.object({
 });
 
 const WORKFLOW_RUN = z.object({ event: z.string() });
+
+const NOT_FOUND = 404;
 
 const BRANCH = z.object({ commit: z.object({ sha: z.string() }) });
 
@@ -195,7 +195,7 @@ const throughLastError = (lines: readonly string[]): readonly string[] => {
 const plainLinesOf = (log: string): string[] =>
   log
     .split('\n')
-    .map((line) => line.replace(TIMESTAMP, '').replace(TERMINAL_CODE, ''));
+    .map((line) => withoutEscapeCodes(line.replace(TIMESTAMP, '')));
 
 const tailOf = (lines: readonly string[]): string =>
   throughLastError(lines).slice(-LOG_LINES).join('\n').slice(-LOG_CHARACTERS);
@@ -268,6 +268,49 @@ export class GitHubCheckRuns implements CheckRunsPort {
     return { repository, token, commit: head.sha, runs };
   }
 
+  async branchHead(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<string | null> {
+    const response = await this.branchAnswer(
+      repository,
+      branch,
+      await this.tokenFor(workspaceId),
+      { signal: AbortSignal.timeout(SUITE_TIMEOUT_MS) },
+    );
+
+    return response.status === NOT_FOUND
+      ? null
+      : this.tipIn(response, repository, branch);
+  }
+
+  private branchAnswer(
+    repository: Repository,
+    branch: string,
+    token: string,
+    init: RequestInit,
+  ): Promise<Response> {
+    return call(
+      `${this.at(repository)}/branches/${branchPath(branch)}`,
+      token,
+      init,
+    );
+  }
+
+  private async tipIn(
+    response: Response,
+    repository: Repository,
+    branch: string,
+  ): Promise<string> {
+    return BRANCH.parse(
+      await answered<unknown>(
+        response,
+        `GitHub would not return the branch ${branch} of ${repository.value}`,
+      ),
+    ).commit.sha;
+  }
+
   async branchState(
     workspaceId: WorkspaceId,
     repository: Repository,
@@ -275,16 +318,11 @@ export class GitHubCheckRuns implements CheckRunsPort {
   ): Promise<HeadStateDto> {
     const token = await this.tokenFor(workspaceId);
     const init = { signal: AbortSignal.timeout(SUITE_TIMEOUT_MS) };
-    const tip = BRANCH.parse(
-      await answered<unknown>(
-        await call(
-          `${this.at(repository)}/branches/${branchPath(branch)}`,
-          token,
-          init,
-        ),
-        `GitHub would not return the branch ${branch} of ${repository.value}`,
-      ),
-    ).commit.sha;
+    const tip = await this.tipIn(
+      await this.branchAnswer(repository, branch, token, init),
+      repository,
+      branch,
+    );
     const runs = await this.runs(
       `${this.at(repository)}/commits/${tip}/check-runs`,
       token,

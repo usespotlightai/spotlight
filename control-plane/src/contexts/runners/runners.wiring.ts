@@ -92,6 +92,10 @@ import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import { EDITOR_SESSIONS } from '@runners/application/ports/editor-sessions.port';
 import { FORWARD_SESSIONS } from '@runners/application/ports/forward-sessions.port';
+import {
+  HOST_OUTAGE_LOCKS,
+  type HostOutageLocksPort,
+} from '@runners/application/ports/host-outage-locks.port';
 import { HOST_OUTAGES } from '@runners/application/ports/host-outages.port';
 import {
   HOST_SLOT_LOCKS,
@@ -217,6 +221,7 @@ import { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-drain-
 import { RunnerDefinitions } from '@runners/infrastructure/definitions/runner-definitions';
 import { RUNNERS_PAYLOAD_TYPES } from '@runners/infrastructure/events/runners-payload-types';
 import { InstallerAssets } from '@runners/infrastructure/installer/installer-assets';
+import { DrizzleHostOutageLocks } from '@runners/infrastructure/persistence/drizzle/host-outage-locks';
 import { DrizzleHostSlotLocks } from '@runners/infrastructure/persistence/drizzle/host-slot-locks';
 import { DrizzleUsedTokens } from '@runners/infrastructure/persistence/drizzle/ledgers/used-tokens.ledger';
 import { DrizzleRunnerResources } from '@runners/infrastructure/persistence/drizzle/readers/runner-resources.reader';
@@ -541,6 +546,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
       QUEUED_WORK,
+      HOST_OUTAGE_LOCKS,
       ID_GENERATOR,
       CLOCK,
       LOGGER,
@@ -551,6 +557,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
       queued: QueuedWorkPort,
+      locks: HostOutageLocksPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -561,6 +568,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         pools,
         trusts,
         queued,
+        locks,
         ids,
         clock,
         logger,
@@ -677,6 +685,10 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     ) => new HostWarmSlots(sandboxes, hosts, runners, locks, logger),
   },
   {
+    provide: HOST_OUTAGE_LOCKS,
+    useClass: DrizzleHostOutageLocks,
+  },
+  {
     provide: HOST_SLOT_LOCKS,
     useClass: DrizzleHostSlotLocks,
   },
@@ -731,6 +743,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleKeptServersRepository,
       ATTACHED_SANDBOXES,
       SANDBOX_TUNNELS,
+      TRANSACTION,
       CLOCK,
     ],
     useFactory: (
@@ -740,6 +753,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       kept: KeptServersRepository,
       attached: AttachedSandboxesPort,
       tunnels: SandboxTunnelsPort,
+      transaction: TransactionPort,
       clock: ClockPort,
     ) =>
       new SandboxServers(
@@ -749,6 +763,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         kept,
         attached,
         tunnels,
+        transaction,
         clock,
       ),
   },
@@ -1072,6 +1087,8 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     RUNNER_AUTHENTICATOR,
     DrizzleRunnerHostRepository,
     SANDBOX_UPKEEP,
+    DrizzleHostOutageRepository,
+    HOST_OUTAGE_LOCKS,
     CLOCK,
   ]),
   ...bindCommandHandler(OpenSandboxCommand, OpenSandboxHandler, [
@@ -1097,7 +1114,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_ACCESS,
     DrizzleRunnerHostRepository,
     DrizzleHostOutageRepository,
-    TRANSACTION,
+    HOST_OUTAGE_LOCKS,
     CLOCK,
   ]),
 

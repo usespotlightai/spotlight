@@ -673,7 +673,9 @@ export const stationAlert = pgTable(
     firedAt: timestamptz('fired_at').notNull(),
     resolvedAt: timestamptz('resolved_at'),
     clearRuns: integer('clear_runs').notNull().default(0),
+    // Written for instances that do not read seen_run_ids yet.
     lastSeenRunId: text('last_seen_run_id'),
+    seenRunIds: text('seen_run_ids').array().notNull().default([]),
   },
   (table) => [
     check(

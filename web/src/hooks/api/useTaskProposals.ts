@@ -1,5 +1,10 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { listTaskProposals } from '@/lib/api';
 import { useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
@@ -11,16 +16,13 @@ export const taskProposalKeys = {
 
 const POLL_MS = 10_000;
 
-export function useTaskProposals(
+export const taskProposalsQuery = (
   teamId: string | undefined,
   taskId?: string,
-): UseQueryResult<TaskProposal[]> {
-  const livePollMs = useLivePoll(POLL_MS);
-
-  return useQuery({
+): SharedQuery<TaskProposal[], ReturnType<typeof taskProposalKeys.forTask>> =>
+  queryOptions({
     queryKey: taskProposalKeys.forTask(taskId),
     enabled: Boolean(teamId) && Boolean(taskId),
-    refetchInterval: livePollMs,
     queryFn: async () => {
       const { data } = await listTaskProposals({
         path: { teamId: required(teamId), taskId: required(taskId) },
@@ -28,5 +30,16 @@ export function useTaskProposals(
       });
       return data;
     },
+  });
+
+export function useTaskProposals(
+  teamId: string | undefined,
+  taskId?: string,
+): UseQueryResult<TaskProposal[]> {
+  const livePollMs = useLivePoll(POLL_MS);
+
+  return useQuery({
+    ...taskProposalsQuery(teamId, taskId),
+    refetchInterval: livePollMs,
   });
 }

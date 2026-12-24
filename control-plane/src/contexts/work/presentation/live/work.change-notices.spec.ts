@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { ChangeNotices } from '@platform/live/change-notices';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -8,6 +11,8 @@ import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
 import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { NoticeResolved } from '@work/domain/events/notice-resolved.event';
 import { TaskAssigned } from '@work/domain/events/task-assigned.event';
+import { TaskBlockersChanged } from '@work/domain/events/task-blockers-changed.event';
+import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskNoted } from '@work/domain/events/task-noted.event';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
@@ -56,7 +61,47 @@ describe('Work change notices', () => {
       { channel: 'workspace:ws_1', topic: 'task', ids: { taskId: 'task_1' } },
       { channel: 'workspace:ws_1', topic: 'run', ids: { runId: 'run_1' } },
       { channel: 'workspace:ws_1', topic: 'task', ids: { taskId: 'task_2' } },
-      { channel: 'workspace:ws_1', topic: 'inbox', ids: {} },
+      {
+        channel: 'workspace:ws_1',
+        topic: 'inbox',
+        ids: { noticeId: 'notice_1' },
+      },
     ]);
+  });
+
+  it('marks a change of the links between tasks, because it touches tasks the event does not name', () => {
+    expect(
+      noticesOf(
+        new TaskBlockersChanged(TaskId.of('task_1'), WORKSPACE, [], null),
+        new TaskDeleted(TaskId.of('task_2'), WORKSPACE),
+      ),
+    ).toEqual([
+      {
+        channel: 'workspace:ws_1',
+        topic: 'task',
+        ids: { taskId: 'task_1', links: 'changed' },
+      },
+      {
+        channel: 'workspace:ws_1',
+        topic: 'task',
+        ids: { taskId: 'task_2', links: 'changed' },
+      },
+    ]);
+  });
+
+  it('tells the workspace about every kind of task event', () => {
+    const events = join(__dirname, '../../domain/events');
+    const kinds = readdirSync(events).flatMap((file) =>
+      Array.from(
+        readFileSync(join(events, file), 'utf8').matchAll(
+          /readonly kind = '(task\.[a-z-]+)'/g,
+        ),
+        (found) => found[1],
+      ),
+    );
+    const told = new Set(WORK_CHANGE_NOTICES.flatMap((each) => each.kinds));
+
+    expect(kinds.length).toBeGreaterThan(20);
+    expect(kinds.filter((kind) => !told.has(kind))).toEqual([]);
   });
 });

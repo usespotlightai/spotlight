@@ -16,6 +16,7 @@ import type {
 import type { Hook } from '@integrations/domain/value-objects/hook.vo';
 import type { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import type { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export const HOOK_RUNTIME = Symbol('HOOK_RUNTIME');
@@ -86,6 +87,7 @@ export type WrittenStep =
       readonly headers: Readonly<Record<string, string>>;
       readonly body: string;
       readonly fromNetwork: boolean;
+      readonly placement: RunnerPlacement;
       readonly signing: HookRequestSigning | null;
     }
   | {
