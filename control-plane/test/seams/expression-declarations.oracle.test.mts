@@ -129,7 +129,7 @@ oracleProperty({
     statement:
       'A check says the same whatever order the names, their fields and the types are declared in: the type of a sound expression, and of any other why it does not check, where in it, and what was meant. Of two names as near to a misspelt one, the first by name is meant.',
     authority:
-      "Scope takes the names, fields and types as records, which have no order; it gives the names and fields sorted. expression.spec.ts: 'names the type a sound one evaluates to' and 'suggests the declared name nearest a misspelt one'.",
+      "Scope takes the names and fields as records, which have no order, and finds a type by its name. expression.spec.ts: 'names the type a sound one evaluates to' and 'suggests the declared name nearest a misspelt one'.",
     limits:
       'Four names, a type with a field that has fields, and a second type. The words of a reason are compared between orders, and not with any of their own.',
   },

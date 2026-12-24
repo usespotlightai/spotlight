@@ -75,7 +75,7 @@ oracleProperty({
     statement:
       'Every live change is published once, on its own channel, with what it is about and the sequence that the log gave it. When the log cannot number the changes of a request, they are published without a sequence. A channel that the feed refuses does not hold up the others. A request without changes asks the log for nothing.',
     authority:
-      "The rule that #756 wrote down: 'publishes every notice once on its channel, with the sequence the log gave it or none when numbering failed'. That a refused channel does not hold up the others is the code's own, in live-notices.ts.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'publishes every notice once on its channel, with the sequence the log gave it or none when numbering failed'. That a refused channel does not hold up the others is the code's own, in live-notices.ts.",
     limits:
       'Up to three requests at a time. The order in which they are published is not said.',
   },

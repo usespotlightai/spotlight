@@ -152,9 +152,9 @@ oracleProperty({
   id: 'check-failure-quotes',
   law: {
     statement:
-      'Of the output of a check that failed, Spotlight names the first 10 failed tests, each once: those with a line of their own, or else those that are only listed. It quotes at most 30 lines with them. Of an output that shows no failure it quotes the last 10 lines that say something. Whatever it quotes is a line of the output, without colours and at most 200 characters long.',
+      'Of the output of a check that failed, Spotlight names the first 10 failed tests, each once: those with a line of their own, or else those that are only listed. It quotes at most 30 lines with them. Of an output that shows no failure it quotes the last 10 lines that say something. Whatever it quotes is a line of the output without colours, with its spaces made one, and cut if it is longer than 200 characters.',
     authority:
-      "check-failure.spec.ts: 'names only the listed failed tests when the runner prints no failure headers', 'keeps the last 10 lines when the output shows no failure', 'names two long tests that read the same once cut only once' and 'shows no failure for a passing run that logs an error'. MAX_FAILED_TESTS, MAX_FAILURE_LINES and MAX_LINE in check-failure.ts are the numbers.",
+      "check-failure.spec.ts: 'names only the listed failed tests when the runner prints no failure headers', 'keeps the last 10 lines when the output shows no failure', 'names two long tests that read the same once cut only once' and 'shows no failure for a passing run that logs an error'. MAX_FAILED_TESTS, MAX_FAILURE_LINES, MAX_TAIL_LINES and MAX_LINE in check-failure.ts are the numbers.",
     limits:
       'Outputs as vitest and the TypeScript compiler write them; check-failure.spec.ts has the other runners, and which lines say why. The colours are the escape codes that end in a letter: a terminal link or another escape code is not covered, and stays in the quote.',
   },

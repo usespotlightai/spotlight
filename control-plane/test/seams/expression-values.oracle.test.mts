@@ -58,7 +58,7 @@ oracleProperty({
     authority:
       "The CEL language definition (github.com/google/cel-spec, langdef.md), which the engine says it evaluates. That a checked expression fails only on values is what the check is for: expression.spec.ts, 'rejects one that could never evaluate'.",
     limits:
-      'Operators up to three deep, over three sets of values. How a double is written as text is the code\'s own. Left out are readings where the library under the engine is known to differ from the language: int(""), a list with NaN compared with itself, and an int past 64 bits after a negation, a division or a conversion from a double.',
+      'Operators up to three deep, over three sets of values. Maps hold strings only, and lists hold strings, ints and doubles. How a double is written as text is the code\'s own. Left out are readings where the library under the engine is known to differ from the language: int(""), an item of a list joined to an empty list, a list with NaN compared with itself, and an int past 64 bits after a negation, a division or a conversion from a double.',
   },
   owns: [
     'src/platform/expressions/cel-expression.engine.ts#CelExpressionEngine.check',

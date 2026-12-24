@@ -98,7 +98,7 @@ const CONNECTING: readonly Step[] = [
   'the log is swept',
 ];
 
-// The browser, as web/src/lib/live.ts and live-sequences.ts have it: it keeps the last sequence of each channel up to
+// The browser, simpler than live-sequences.ts and useLiveStream.ts have it: it keeps the last sequence of each channel up to
 // which it has everything, and connects again when it hears one beyond the next.
 class Browser {
   readonly heard = new Set<string>();
@@ -363,9 +363,9 @@ oracleProperty({
     statement:
       'In the end a browser has every change: it heard it, or it was told to fetch everything after the change was made. That holds whatever connections drop, whatever the feed loses, brings late or brings twice, and whenever the log fails or is swept, as long as the browser connects again when it hears of a gap or that the feed lost some. It also has the last sequence of each channel then, or fetched everything at or after it.',
     authority:
-      "The rule that #756 wrote down: 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for.",
+      "The generated test that this one replaces, in live-streams.property.spec.ts (#756): 'brings a client that reopens on a gap or a resync up to every head, or tells it to fetch everything again'. That is what live streams are for.",
     limits:
-      'Up to four steps, or five of connecting with late or with lost changes. The browser is a small one of its own, after web/src/lib/live.ts. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. A change that the log could not number is not covered: a browser that was not connected then never hears of it.',
+      'Up to four steps, or five of connecting with late or with lost changes. The browser is a small one of its own, simpler than the real one in live-sequences.ts and useLiveStream.ts of the web app. It fetches everything in no time. The feed says that it lost some at the latest once nothing else is under way. A change that the log could not number is not covered: a browser that was not connected then never hears of it.',
   },
   owns: [
     'src/platform/live/live-streams.ts#LiveStreams.open',
