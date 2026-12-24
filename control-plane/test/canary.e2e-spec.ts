@@ -683,6 +683,11 @@ describe('a canary', () => {
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
 
+    // Closed for good, so that the station has room for the next pull request.
+    await eventually(async () => {
+      await app.get(CloseStaleConfigPullRequests).processDue();
+      return (await pullRequestRow(pullRequest.id))?.state === 'closed';
+    }, WITHIN);
     await setAgentPrompt(agentPrompt);
   });
 
