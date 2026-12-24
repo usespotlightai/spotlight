@@ -313,7 +313,7 @@ describe('TaskViews', () => {
       const { hooks, current } = viewing();
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(true);
 
       const notes = current()?.notes ?? [];
@@ -342,6 +342,7 @@ describe('TaskViews', () => {
         'Answer: the billing queue.',
         'core/audit',
         null,
+        false,
       );
 
       const noted = current();
@@ -353,11 +354,34 @@ describe('TaskViews', () => {
       expect(noted?.openReviewComments).toEqual([]);
     });
 
+    it('hands the agent what happened outside its run, and still answers and starts nothing (R11-I-20)', async () => {
+      const asking = working().askedAbout(
+        {
+          line: null,
+          body: TaskNoteBody.of('Is the fix live?'),
+          at: NOW,
+          voice: Voice.station(RUN),
+        },
+        RUN,
+      );
+      const { hooks, current } = viewing({ task: asking });
+
+      await hooks.noted('task_1', 'Deployed.', 'core/deploy', null, true);
+
+      const noted = current();
+      expect(noted?.unacknowledged.map((each) => each.body.value)).toEqual([
+        'From the hook core/deploy:\n\nDeployed.',
+      ]);
+      expect(noted?.awaitingReview).toBe(true);
+      expect(noted?.pendingConversation).toEqual(asking.pendingConversation);
+      expect(noted?.running).toBe(false);
+    });
+
     it('reads the task again when it changed meanwhile', async () => {
       const { hooks, tasks } = viewing({ clashes: 1 });
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(true);
       expect(tasks.find).toHaveBeenCalledTimes(2);
     });
@@ -366,15 +390,27 @@ describe('TaskViews', () => {
       const { hooks } = viewing({ task: null });
 
       expect(
-        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null),
+        await hooks.noted('task_1', 'Audit logged.', 'core/audit', null, false),
       ).toBe(false);
     });
 
     it('notes once however often a note is retried under one idempotency key', async () => {
       const { hooks, current } = viewing();
 
-      await hooks.noted('task_1', 'Audit logged.', 'core/audit', 'note-1');
-      await hooks.noted('task_1', 'Audit logged.', 'core/audit', 'note-1');
+      await hooks.noted(
+        'task_1',
+        'Audit logged.',
+        'core/audit',
+        'note-1',
+        false,
+      );
+      await hooks.noted(
+        'task_1',
+        'Audit logged.',
+        'core/audit',
+        'note-1',
+        false,
+      );
 
       expect(current()?.notes).toHaveLength(1);
     });
@@ -383,7 +419,7 @@ describe('TaskViews', () => {
       const { hooks } = viewing();
 
       await expect(
-        hooks.noted('task_1', '  ', 'core/audit', null),
+        hooks.noted('task_1', '  ', 'core/audit', null, false),
       ).rejects.toThrow(InvalidTaskNoteError);
     });
   });

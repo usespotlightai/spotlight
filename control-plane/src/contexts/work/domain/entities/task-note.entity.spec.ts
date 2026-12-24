@@ -87,6 +87,23 @@ describe('TaskNote', () => {
     expect(aNote({ kind: 'passed' }).unacknowledged).toBe(false);
   });
 
+  it('waits to be acknowledged where a hook reports what happened outside a run (R11-I-20)', () => {
+    const reported = aNote({ kind: 'message', form: 'reported' });
+
+    expect(reported.unacknowledged).toBe(true);
+    expect(reported.acknowledge(NOW).unacknowledged).toBe(false);
+    expect(aNote({ kind: 'message' }).unacknowledged).toBe(false);
+  });
+
+  it('reports for a hook only as a message of a station', () => {
+    expect(() => aNote({ kind: 'asked', form: 'reported' })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      aNote({ kind: 'message', form: 'reported', voice: Voice.world() }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('is acknowledged once, and stays so', () => {
     const handed = aNote({ kind: 'message', voice: Voice.world() }).acknowledge(
       NOW,
