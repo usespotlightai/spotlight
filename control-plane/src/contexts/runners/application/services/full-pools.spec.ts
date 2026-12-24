@@ -30,7 +30,7 @@ describe('FullPools', () => {
 
     full.noteFull('p', at, null);
     full.noteFull('p', at, null);
-    full.clear('p');
+    full.noteAccepted('p', at);
     full.noteFull('p', at, null);
 
     expect(full.holds('p', later(5_000))).toBe(false);
@@ -53,5 +53,31 @@ describe('FullPools', () => {
 
     expect(full.holds('p', later(119_999))).toBe(true);
     expect(full.holds('p', later(120_000))).toBe(false);
+  });
+
+  it('waits out the longest Retry-After of calls made together, whichever answers last', () => {
+    const full = new FullPools();
+
+    full.noteFull('p', at, 120_000);
+    full.noteFull('p', later(100), 1_000);
+    full.noteFull('p', later(200), null);
+
+    expect(full.holds('p', later(119_999))).toBe(true);
+    expect(full.holds('p', later(120_000))).toBe(false);
+  });
+
+  it('still holds a pool that accepts, after its 429, a call made before it', () => {
+    const full = new FullPools();
+
+    full.noteFull('p', later(1_000), 120_000);
+    full.noteAccepted('p', at);
+
+    expect(full.holds('p', later(120_999))).toBe(true);
+
+    full.noteAccepted('p', later(121_000));
+    full.noteFull('p', later(122_000), null);
+
+    expect(full.holds('p', later(126_999))).toBe(true);
+    expect(full.holds('p', later(127_000))).toBe(false);
   });
 });

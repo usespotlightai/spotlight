@@ -303,7 +303,7 @@ export class Runners implements RunnersPort {
     );
 
     if (answer.outcome === 'accepted') {
-      this.fullPools.clear(request.poolId);
+      this.fullPools.noteAccepted(request.poolId, at);
       return { outcome: 'provisioned' };
     }
 

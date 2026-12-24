@@ -1,6 +1,8 @@
 import { fullPoolWaitMs } from '@runners/domain/services/full-pool-wait';
 
 interface Held {
+  // When the last 429 came.
+  readonly saidAt: number;
   readonly until: number;
   readonly streak: number;
 }
@@ -24,14 +26,24 @@ export class FullPools {
         ? last.streak + 1
         : 1;
 
+    // Calls made together can each answer 429. The longest wait among them holds.
     this.#held.set(poolId, {
-      until: at + fullPoolWaitMs(retryAfterMs, streak),
+      saidAt: at,
+      until: Math.max(
+        last?.until ?? 0,
+        at + fullPoolWaitMs(retryAfterMs, streak),
+      ),
       streak,
     });
   }
 
-  clear(poolId: string): void {
-    this.#held.delete(poolId);
+  // The pool took the work of a call made then, so it had room then. It tells nothing about a 429 that came after the call was made.
+  noteAccepted(poolId: string, calledAt: Date): void {
+    const held = this.#held.get(poolId);
+
+    if (held !== undefined && calledAt.getTime() >= held.saidAt) {
+      this.#held.delete(poolId);
+    }
   }
 
   holds(poolId: string, now: Date): boolean {
