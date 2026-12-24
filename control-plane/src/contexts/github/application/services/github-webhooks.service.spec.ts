@@ -47,6 +47,7 @@ const COMMENT = {
   outside: false,
   byBot: false,
   writtenAt: new Date('2026-09-16T09:00:00Z'),
+  updatedAt: new Date('2026-09-16T09:00:00Z'),
   commitId: 'abc1234',
 };
 
@@ -1462,6 +1463,7 @@ describe('GitHubWebhooks', () => {
             body: COMMENT.body,
             outside: false,
             writtenAt: COMMENT.writtenAt,
+            updatedAt: COMMENT.updatedAt,
             commitId: COMMENT.commitId,
           },
         },

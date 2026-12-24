@@ -1411,6 +1411,7 @@ describe('GitHubWebhookParser', () => {
       user: { login: 'octocat' },
       author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
+      updated_at: '2026-09-16T09:30:00Z',
       commit_id: 'abc1234def',
     };
 
@@ -1434,6 +1435,7 @@ describe('GitHubWebhookParser', () => {
             outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
+            updatedAt: new Date('2026-09-16T09:30:00Z'),
             commitId: 'abc1234def',
           },
           snapshot: null,
