@@ -67,6 +67,8 @@ const toComment = (row: Row): ReviewComment =>
     pendingOwnEdits: row.pendingOwnEdits,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
+    changedOnGitHubAt: row.changedOnGitHubAt,
+    answersOnGitHub: row.answersOnGitHub,
     version: row.version,
   });
 
@@ -94,6 +96,8 @@ const toRow = (comment: ReviewComment): Row => ({
   pendingOwnEdits: [...comment.pendingOwnEdits],
   createdAt: comment.createdAt,
   editedAt: comment.editedAt,
+  changedOnGitHubAt: comment.changedOnGitHubAt,
+  answersOnGitHub: comment.answersOnGitHub,
   failureCode: comment.failure?.code ?? null,
   failureDetail: comment.failure?.detail ?? null,
   version: comment.version,

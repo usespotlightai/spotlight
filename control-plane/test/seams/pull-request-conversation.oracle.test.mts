@@ -221,6 +221,7 @@ const DETAILS = {
   body: 'Why?',
   outside: false,
   writtenAt: null,
+  updatedAt: null,
   commitId: null,
   subject: 'file',
 } as const;
