@@ -38498,6 +38498,11 @@
             "type": "boolean",
             "example": false,
             "description": "True when the person can open it again: it is resolved, and the person acts on the tasks of its team"
+          },
+          "ongoing": {
+            "type": "boolean",
+            "example": false,
+            "description": "True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing"
           }
         },
         "required": [
@@ -38516,7 +38521,8 @@
           "resolved",
           "section",
           "resolvable",
-          "reopenable"
+          "reopenable",
+          "ongoing"
         ]
       },
       "InboxRunResponseDto": {

@@ -3919,6 +3919,10 @@ export type InboxNoticeResponseDto = {
    * True when the person can open it again: it is resolved, and the person acts on the tasks of its team
    */
   reopenable: boolean;
+  /**
+   * True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing
+   */
+  ongoing: boolean;
 };
 
 export type InboxRunResponseDto = {

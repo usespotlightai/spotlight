@@ -1078,6 +1078,13 @@ export class InboxNoticeResponseDto {
   })
   readonly reopenable: boolean;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'True while what it is about goes on, and Spotlight resolves it once that ends. Reading it settles nothing',
+  })
+  readonly ongoing: boolean;
+
   constructor(notice: InboxNoticeDto) {
     this.id = notice.id;
     this.teamId = notice.teamId;
@@ -1096,6 +1103,7 @@ export class InboxNoticeResponseDto {
     this.section = notice.section;
     this.resolvable = notice.resolvable;
     this.reopenable = notice.reopenable;
+    this.ongoing = notice.ongoing;
   }
 }
 

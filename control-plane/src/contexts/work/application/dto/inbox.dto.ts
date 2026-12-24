@@ -226,6 +226,7 @@ export interface InboxNoticeDto {
   readonly section: InboxSection;
   readonly resolvable: boolean;
   readonly reopenable: boolean;
+  readonly ongoing: boolean;
 }
 
 export interface InboxRunDto {
