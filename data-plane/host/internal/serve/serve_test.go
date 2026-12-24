@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1283,6 +1284,66 @@ func TestAStoppedHostSaysSoAtOnceWhileItsSandboxesStillStop(t *testing.T) {
 	}
 	if reports := pool.stoppingReports(); len(reports) != 1 {
 		t.Errorf("said %d times that it stops", len(reports))
+	}
+}
+
+func TestAStoppingHostKeepsSayingSoUntilItsSandboxesAreGone(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	engine.stopHangs = make(chan struct{})
+	release := sync.OnceFunc(func() { close(engine.stopHangs) })
+	opts := options(t)
+	opts.HeartbeatEvery = 10 * time.Millisecond
+	cancel, stopped := serving(t, opts, engine, pool)
+	t.Cleanup(release)
+
+	pool.work <- inSandbox("runner_1", "sandbox_a")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+
+	cancel()
+	eventually(t, "the host says again and again that it stops", func() bool { return len(pool.stoppingReports()) >= 4 })
+	for _, beat := range pool.stoppingReports()[:4] {
+		if len(beat.Sandboxes) != 1 || beat.Sandboxes[0].ID != "sandbox_a" {
+			t.Errorf("it reported the sandboxes %+v while sandbox_a still stops", beat.Sandboxes)
+		}
+	}
+
+	release()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if off, afterwards := pool.signedOff(); !off || afterwards != 0 {
+		t.Errorf("signed off: %t, with %d reports after it", off, afterwards)
+	}
+}
+
+func TestAStoppingHostSaysNoMoreOnceItIsRefused(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	engine.stopHangs = make(chan struct{})
+	release := sync.OnceFunc(func() { close(engine.stopHangs) })
+	var said atomic.Int64
+	pool.stopping = func(context.Context) error {
+		said.Add(1)
+		return control.ErrUnauthorized
+	}
+	opts := options(t)
+	opts.HeartbeatEvery = 10 * time.Millisecond
+	cancel, stopped := serving(t, opts, engine, pool)
+	t.Cleanup(release)
+
+	pool.work <- assignment("runner_1")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+
+	cancel()
+	eventually(t, "the host says it stops", func() bool { return said.Load() > 0 })
+	time.Sleep(100 * time.Millisecond)
+	if times := said.Load(); times != 1 {
+		t.Errorf("said %d times that it stops, though Spotlight refused it", times)
+	}
+
+	release()
+	if err := stopped(); err != nil {
+		t.Fatalf("serve: %v", err)
 	}
 }
 
@@ -2887,11 +2948,11 @@ func TestPullsTheEgressImageOnceAndRunsEveryEgressFromIt(t *testing.T) {
 	})
 	serving(t, options(t), engine, pool)
 
-	for _, runner := range []string{"runner_1", "runner_2"} {
+	for before, runner := range []string{"runner_1", "runner_2"} {
 		pool.work <- assignment(runner)
 		eventually(t, "a sandbox for "+runner, func() bool {
 			_, _, ok := engine.egressOf(runner)
-			return ok && len(engine.workSandboxes()) > 0
+			return ok && len(engine.workSandboxes()) > before
 		})
 		engine.finish(engine.workSandboxes()[len(engine.workSandboxes())-1])
 	}

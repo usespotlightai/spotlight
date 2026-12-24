@@ -112,7 +112,7 @@ const reactionSchema = z.object({
 const reviewsSchema = z.object({
   start: z
     .enum(REVIEW_STARTS, {
-      message:
+      error:
         'is opened, to review every pull request as it opens, or mentioned, to review one when Spotlight is mentioned on it',
     })
     .optional(),
