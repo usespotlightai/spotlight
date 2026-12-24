@@ -2,10 +2,12 @@ import type { BranchPushesPort } from '@github/application/ports/branch-pushes.p
 import type {
   CorrectedAt,
   PushesOnBasePort,
-  RepositoryPushes,
 } from '@maintenance/application/ports/pushes-on-base.port';
 import type { TaskBranch } from '@maintenance/application/ports/work.port';
-import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
+import type {
+  PushOnBase,
+  RepositoryPushes,
+} from '@maintenance/domain/services/outside-cause';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';

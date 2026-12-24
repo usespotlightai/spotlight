@@ -1,11 +1,6 @@
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import {
-  type BaseMovedCauses,
-  type CauseRead,
-  NONE_ANSWERED,
-  type RepositoriesAnswered,
-} from '@maintenance/application/services/base-moved-causes.service';
+import type { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
@@ -18,8 +13,11 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import {
+  type CauseRead,
+  NONE_ANSWERED,
   type OutsideCause,
   outsideCauseOfMessage,
+  type RepositoriesAnswered,
 } from '@maintenance/domain/services/outside-cause';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';

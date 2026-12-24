@@ -15,7 +15,6 @@ import {
 import {
   PUSHES_ON_BASE,
   type PushesOnBasePort,
-  type RepositoryPushes,
 } from '@maintenance/application/ports/pushes-on-base.port';
 import {
   ROUTES,
@@ -61,7 +60,10 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
-import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
+import type {
+  PushOnBase,
+  RepositoryPushes,
+} from '@maintenance/domain/services/outside-cause';
 import {
   NOT_A_PATTERN,
   patternClassification,

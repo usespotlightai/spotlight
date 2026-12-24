@@ -8,26 +8,11 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
-  type OutsideCause,
-  outsideCauseOf,
+  type CauseRead,
+  causeReadOf,
+  NONE_ANSWERED,
 } from '@maintenance/domain/services/outside-cause';
 import { stampedByGitHub } from '@maintenance/domain/value-objects/correction-source';
-import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-
-// What commit order said of a send-back: its cause, or none, once read; unknown when GitHub's activity does not reach the run's pushes; unpermitted when GitHub refuses Spotlight a repository of it.
-export type CauseRead = (
-  | { readonly kind: 'read'; readonly cause: OutsideCause | null }
-  | { readonly kind: 'unknown' }
-  | { readonly kind: 'unpermitted' }
-) & { readonly repositories: RepositoriesAnswered };
-
-// The repositories GitHub let Spotlight read, also where its activity did not reach the pushes, and those it refused.
-export interface RepositoriesAnswered {
-  readonly read: readonly Repository[];
-  readonly refused: readonly Repository[];
-}
-
-export const NONE_ANSWERED: RepositoriesAnswered = { read: [], refused: [] };
 
 // Whether a send-back of the run's work comes of its base moving after the run pushed it, by commit order, whatever either clock says. Read on the task's pull requests, or on its branch before it has one. A failure GitHub may recover from is thrown, to be read again.
 export class BaseMovedCauses {
@@ -75,37 +60,7 @@ export class BaseMovedCauses {
           heads,
           correctedAt,
         );
-    const repositories = {
-      read: answers.flatMap((each) =>
-        each.kind === 'read' || each.kind === 'unknown'
-          ? [each.repository]
-          : [],
-      ),
-      refused: answers.flatMap((each) =>
-        each.kind === 'refused' ? [each.repository] : [],
-      ),
-    };
 
-    if (repositories.refused.length > 0) {
-      return { kind: 'unpermitted', repositories };
-    }
-
-    // A pull request or commit GitHub no longer has leaves the send-back the run's.
-    if (answers.some((each) => each.kind === 'gone')) {
-      return { kind: 'read', cause: null, repositories };
-    }
-
-    if (answers.some((each) => each.kind === 'unknown')) {
-      return { kind: 'unknown', repositories };
-    }
-
-    return {
-      kind: 'read',
-      cause: outsideCauseOf(
-        heads,
-        answers.flatMap((each) => (each.kind === 'read' ? each.pushes : [])),
-      ),
-      repositories,
-    };
+    return causeReadOf(heads, answers);
   }
 }

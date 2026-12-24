@@ -1,9 +1,7 @@
-import type {
-  CorrectedAt,
-  RepositoryPushes,
-} from '@maintenance/application/ports/pushes-on-base.port';
+import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import type { TaskBranch } from '@maintenance/application/ports/work.port';
 import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
+import type { RepositoryPushes } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
