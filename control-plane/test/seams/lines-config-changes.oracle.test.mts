@@ -484,6 +484,9 @@ const driver = async (
   observe('homeless', homeless);
 };
 
+const withoutRoutes = (line: unknown): unknown =>
+  typeof line === 'object' && line !== null ? { ...line, routes: [] } : line;
+
 oracleProperty({
   id: 'lines-config-changes',
   law: {
@@ -570,10 +573,7 @@ oracleProperty({
           each.checkpoint === 'lives' && Array.isArray(each.value)
             ? {
                 ...each,
-                value: each.value.map((line: unknown) => ({
-                  ...Object(line),
-                  routes: [],
-                })),
+                value: each.value.map(withoutRoutes),
               }
             : each,
         ),
