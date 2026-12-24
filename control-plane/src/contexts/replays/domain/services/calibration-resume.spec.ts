@@ -1,5 +1,6 @@
 import {
   type CalibrationResume,
+  calibrationPauseOf,
   calibrationResumeOf,
   type PausedCalibration,
   type ResumeTerms,
@@ -124,6 +125,19 @@ describe('calibrationResumeOf', () => {
     expect(calibrationResumeOf(terms({ judging: false })).kind).toBe('waits');
     expect(calibrationResumeOf(terms({ searching: true })).kind).toBe('waits');
     expect(calibrationResumeOf(terms({ threshold: null })).kind).toBe('waits');
+  });
+
+  it('says what its budget waits for, also while a search measures the station', () => {
+    expect(calibrationPauseOf(terms({ searching: true }))).toMatchObject({
+      kind: 'ceiling',
+      ceiling: Money.ceiling(3, 'USD'),
+    });
+    expect(
+      calibrationPauseOf(terms({ searching: true, threshold: written(50) })),
+    ).toBeNull();
+    expect(
+      calibrationPauseOf(terms({ judge: null, judging: false })),
+    ).toBeNull();
   });
 
   it('stays paused, unpriced, while no run of the live config is priced in its currency', () => {

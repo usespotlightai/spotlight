@@ -11,6 +11,7 @@ import {
   InMemoryReplays,
   refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
@@ -949,28 +950,173 @@ describe('ReplayCalibrations', () => {
       });
     });
 
-    it('starts no other growth of a reading while one is paused at its ceiling', async () => {
-      suppliers.lines.threshold = THRESHOLD;
-      await borderline();
-
-      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
-      const growth = present(
-        memory.replays.get(present(await calibrations.grow(SET)).value),
-      );
-      const reserving = growth.reserving(slots(1), runIds(), NOW);
+    // Its first run costs all of its ceiling.
+    const pausedAtCeiling = async (replay: Replay) => {
+      const reserving = replay.reserving(slots(1), runIds(), NOW);
       const run = present(reserving.runsInFlight[0]);
       const paused = reserving
         .confirm(run, FINGERPRINT, NOW)
         .recordRunEnd(run, endOf('completed'))
         .recordReview(run, PASSED, null, NOW)
-        .measure(run, measuresOf(5), NOW)
+        .measure(run, measuresOf(replay.ceiling.amount), NOW)
         .recordVerdict(run, REFERENCE_MET, NOW);
 
       expect(paused.current).toBe('paused');
       await memory.replayRepository.save(paused);
 
+      return paused;
+    };
+
+    const pausedGrowth = async (calibrations: ReplayCalibrations) =>
+      pausedAtCeiling(
+        present(
+          memory.replays.get(present(await calibrations.grow(SET)).value),
+        ),
+      );
+
+    const raised = () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 500,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+    };
+
+    const gateOf = async (calibrations: ReplayCalibrations) =>
+      calibrations.gateOf(SET, present(await calibrations.statusOf(SET)));
+
+    const WITH_CAVEAT = { kind: 'go', warning: { kind: 'replay-borderline' } };
+
+    it('starts no other growth while one is paused at its ceiling, and lets a search go with its caveat', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await pausedGrowth(calibrations);
+
+      expect(await gateOf(calibrations)).toMatchObject(WITH_CAVEAT);
       expect(await calibrations.grow(SET)).toBeNull();
       expect(memory.replays.size).toBe(2);
+    });
+
+    it('keeps a growth raised during a search paused, and the reading of the search as it is', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = await pausedGrowth(calibrations);
+
+      await memory.searchRepository.add(aSearch({ set: SET }));
+      expect((await calibrations.pauseOf(SET))?.pause.kind).toBe('ceiling');
+
+      raised();
+
+      expect((await calibrations.takeUp(growth, SET, BY)).kind).toBe('waits');
+      expect(memory.replays.get(growth.id.value)?.current).toBe('paused');
+      expect(await calibrations.statusOf(SET)).toMatchObject({
+        measuring: null,
+        borderlines: [{ figure: 'success', count: 13, of: 20 }],
+      });
+    });
+
+    it('resumes a raised growth once the search is over, and counts what it reads from then on', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = await pausedGrowth(calibrations);
+
+      await memory.searchRepository.add(aSearch({ set: SET }));
+      raised();
+      memory.searches.clear();
+
+      expect((await calibrations.takeUp(growth, SET, BY)).kind).toBe('resumes');
+      expect(await gateOf(calibrations)).toEqual({ kind: 'calibrating' });
+
+      await grownAs(calibrations, []);
+
+      expect(await calibrations.statusOf(SET)).toMatchObject({
+        kind: 'tracks-live',
+        calibration: { figures: { runs: 24, succeeded: 17 } },
+      });
+    });
+
+    const pausedInFull = async (candidate: Candidate) => {
+      const full = Replay.start({
+        judge: A_TEAM_JUDGE,
+        id: ReplayId.of('replay_full'),
+        set: SET.snapshot,
+        candidate: candidate.asReplayed,
+        baseline: false,
+        ceiling: Money.ceiling(5, 'USD'),
+        repeats: 2,
+        calibration: true,
+        at: NOW,
+        by: BY,
+      });
+
+      await memory.replayRepository.add(full);
+
+      return pausedAtCeiling(full);
+    };
+
+    it('starts no growth while a calibration of all the tasks is paused at its ceiling, and lets a search go with its caveat', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      await pausedInFull(LIVE);
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect(await gateOf(calibrations)).toMatchObject(WITH_CAVEAT);
+      expect(await calibrations.grow(SET)).toBeNull();
+    });
+
+    it('grows a reading beside a paused calibration of an older config', async () => {
+      const older = candidateOf(
+        'live',
+        'candidate_older',
+        null,
+        null,
+        StationFingerprint.of('f'.repeat(64)),
+      );
+
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      await memory.candidateRepository.add(older);
+      await pausedInFull(older);
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect(await gateOf(calibrations)).toEqual({ kind: 'calibrating' });
+      expect(await calibrations.grow(SET)).not.toBeNull();
+    });
+
+    it('grows a reading beside a paused calibration of an older judge', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      await pausedInFull(LIVE);
+
+      const calibrations = calibrationsFor(
+        memory,
+        suppliers,
+        REFUSING,
+        undefined,
+        judgesReading(() => ({
+          status: 'set',
+          judge: TeamJudge.of({
+            harness: 'claude-code',
+            profile: 'careful',
+            model: 'claude-fable-5',
+            effort: 'high',
+          }),
+          profile: A_JUDGE_PROFILE,
+        })),
+      );
+
+      expect(await gateOf(calibrations)).toEqual({ kind: 'calibrating' });
+      expect(await calibrations.grow(SET)).not.toBeNull();
     });
 
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {

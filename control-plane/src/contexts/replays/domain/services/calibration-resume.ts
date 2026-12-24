@@ -252,3 +252,12 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
         },
       };
 };
+
+// What the budget of a paused calibration waits for, also while a search measures the station; null when the budget holds nothing back.
+export const calibrationPauseOf = (
+  terms: ResumeTerms,
+): CalibrationPause | null => {
+  const resume = calibrationResumeOf({ ...terms, searching: false });
+
+  return resume.kind === 'paused' ? resume.pause : null;
+};

@@ -15,6 +15,7 @@ import {
   runIds,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import {
   barReadingOf,
   borderlinesOf,
@@ -50,6 +51,7 @@ import { CalibrationStandard } from '@replays/domain/value-objects/calibration-s
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -878,20 +880,24 @@ describe('growthHeld', () => {
 });
 
 describe('growthPaused', () => {
-  it('finds a growth of the reading that is paused at its ceiling, and no other replay', () => {
-    const read = { id: ReplayId.of('replay_read') };
-    const other = ReplayId.of('replay_other');
+  const SET_ID = ReplaySetId.of('set_paused');
+  const pausedAs = (kind: CalibrationResume['kind'], setId = SET_ID) => [
+    { setId, resume: { kind } },
+  ];
 
-    expect(growthPaused([read], [{ grows: read.id, isPaused: true }])).toBe(
-      true,
-    );
-    expect(growthPaused([read], [{ grows: read.id, isPaused: false }])).toBe(
-      false,
-    );
-    expect(growthPaused([read], [{ grows: other, isPaused: true }])).toBe(
-      false,
-    );
-    expect(growthPaused([read], [{ grows: null, isPaused: true }])).toBe(false);
+  it('holds a growth back while a calibration of the set is paused and may go on', () => {
+    expect(growthPaused(SET_ID, pausedAs('paused'))).toBe(true);
+    expect(growthPaused(SET_ID, pausedAs('waits'))).toBe(true);
+    expect(growthPaused(SET_ID, pausedAs('resumes'))).toBe(true);
+  });
+
+  it('holds none back for one of an older config or judge, or of another set', () => {
+    expect(growthPaused(SET_ID, [])).toBe(false);
+    expect(growthPaused(SET_ID, pausedAs('stale'))).toBe(false);
+    expect(growthPaused(SET_ID, pausedAs('judge-changed'))).toBe(false);
+    expect(
+      growthPaused(SET_ID, pausedAs('paused', ReplaySetId.of('set_other'))),
+    ).toBe(false);
   });
 });
 

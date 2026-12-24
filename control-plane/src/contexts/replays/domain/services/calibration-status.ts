@@ -415,7 +415,8 @@ const warningOf = (
 // and has enough tasks (remeasures). A seed never measures a set whose first
 // runs leave neither side, accepted or sent back, enough tasks to read. A
 // borderline reading waits while a replay of more of the set's tasks can grow
-// it, then lets the search go with its caveat.
+// it, then lets the search go with its caveat; a calibration paused at its
+// ceiling may never go on, so the search does not wait behind it either.
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
