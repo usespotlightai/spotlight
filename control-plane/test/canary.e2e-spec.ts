@@ -652,7 +652,7 @@ describe('a canary', () => {
     await eventually(async () => (await variantAtBuild()) === null, WITHIN);
   });
 
-  it('stops at once when the station’s live config changes in what its pull request writes, says that Spotlight closes it, and refuses to start on the new live config (R11-P2-95)', async () => {
+  it('stops at once when the station’s live config changes in what its pull request writes, says that Spotlight closes it, and starts no other for it (R11-P2-95)', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, then rest.');
     const canary = await started(pullRequest.id);

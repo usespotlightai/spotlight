@@ -30,6 +30,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { CanaryPass } from '@replays/domain/value-objects/canary-state';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -111,6 +112,15 @@ const pullRequestOpened = (): ConfigPullRequest =>
       basedOn: OLD_LIVE,
       proposing: PROPOSED,
     },
+    NOW,
+  );
+
+const gaveUpClosing = (opened: ConfigPullRequest): ConfigPullRequest =>
+  opened.closeIfStale(null, NOW).closeFailed(
+    ConfigPullRequestReason.of({
+      code: 'github-error',
+      message: 'GitHub refused.',
+    }),
     NOW,
   );
 
@@ -420,6 +430,36 @@ describe('ConcludeCanaries on a pass', () => {
     },
   );
 
+  it.each(WAYS)(
+    'on $name: asks to close a pull request that Spotlight could not close',
+    async ({ how, own }) => {
+      expect(
+        await said(how, {
+          live: async () => LIVES['the prompt changed'],
+          stored: gaveUpClosing,
+        }),
+      ).toEqual({
+        headline:
+          "The canary passed, but the station's live config changed since, and Spotlight could not close the config pull request: close it",
+        points: own,
+        merges: [],
+        pullRequest: 'closed',
+      });
+    },
+  );
+
+  it('advises no merge of a pull request that a person closed, also when GitHub cannot be reached', async () => {
+    const { headline, points } = await said(MERGE, {
+      stored: (opened) => opened.recordHostClose({ merged: false, at: NOW }),
+      statusOf: async () => {
+        throw new Error('GitHub is down');
+      },
+    });
+
+    expect(headline).toBe('The canary passed');
+    expect(points).toEqual([]);
+  });
+
   it.each([
     {
       live: 'another field changed',
@@ -609,6 +649,13 @@ describe('ConcludeCanaries on a stop', () => {
       stored: (opened: ConfigPullRequest) =>
         opened.closeIfStale(null, NOW).closed(NOW, NOW),
       headlines: [`${BECAUSE}, so Spotlight closed the pull request`],
+    },
+    {
+      name: 'asks to close the pull request when Spotlight could not',
+      stored: gaveUpClosing,
+      headlines: [
+        `${BECAUSE}, and Spotlight could not close the pull request: close it`,
+      ],
     },
     {
       name: 'says nothing once a person closed the pull request',

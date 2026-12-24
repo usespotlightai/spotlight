@@ -145,10 +145,10 @@ export type ClosedAs =
       readonly movedFields: null;
     };
 
-// The station's live config now, compared with the change a pull request proposes.
 // Where the live config is, seen from a config pull request: still where merging it makes its change, already at what it writes, or moved on, so that merging would undo what is live.
 export type LiveStanding = 'pending' | 'live' | 'stale';
 
+// The station's live config now, compared with the change a pull request proposes.
 export interface LiveComparison {
   readonly fingerprint: StationFingerprint;
   // Null when Spotlight cannot tell which fields the change writes.

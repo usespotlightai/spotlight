@@ -87,8 +87,8 @@ const patternUnclearPoints = (canary: Canary): string[] => {
 
 const LOOKS = 3;
 
-// Where the live config went since the canary was compared with it, as its pull request sees it, and closed once Spotlight closed the pull request for it.
-type LiveMove = LiveStanding | 'closed';
+// Where the live config went since the canary was compared with it, as its pull request sees it. For it, Spotlight closed the pull request, or gave up closing it, so that it is still open on GitHub.
+type LiveMove = LiveStanding | 'closed' | 'close-failed';
 
 const LIVE_CHANGED =
   "The canary passed, but the station's live config changed since";
@@ -105,6 +105,8 @@ const movedHeadline = (move: LiveMove, merges: boolean): string => {
       return `${LIVE_CHANGED}, so Spotlight closes the config pull request`;
     case 'closed':
       return `${LIVE_CHANGED}, so Spotlight closed the config pull request`;
+    case 'close-failed':
+      return `${LIVE_CHANGED}, and Spotlight could not close the config pull request: close it`;
   }
 };
 
@@ -123,16 +125,22 @@ const stoppedHeadline = (move: LiveMove | null): string => {
       return `${STOPPED}, so Spotlight closes the pull request`;
     case 'closed':
       return `${STOPPED}, so Spotlight closed the pull request`;
+    case 'close-failed':
+      return `${STOPPED}, and Spotlight could not close the pull request: close it`;
   }
 };
 
-// For a pull request that is not open: the live change was heard of first, and Spotlight closes it already or closed it.
+// For a pull request that is not open: the live change was heard of first, and Spotlight closes it already, closed it or gave up.
 const closedForLive = (pullRequest: ConfigPullRequest): LiveMove | null => {
   if (pullRequest.closedBecause !== 'stale') {
     return null;
   }
 
-  return pullRequest.current === 'closing' ? 'stale' : 'closed';
+  if (pullRequest.current === 'closing') {
+    return 'stale';
+  }
+
+  return pullRequest.closeFailure ? 'close-failed' : 'closed';
 };
 
 const movedPoints = (move: LiveMove): readonly string[] =>
@@ -271,7 +279,7 @@ export class ConcludeCanaries {
             ? await this.merged(canary, pullRequest)
             : onHost;
 
-        if (merge === 'refused') {
+        if (merge === 'refused' && open) {
           await notify(
             'The canary passed, but Spotlight could not merge the config pull request',
             [
