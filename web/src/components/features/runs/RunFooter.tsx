@@ -66,7 +66,9 @@ export function RunFooter({
           <RunComposer
             slug={slug}
             teamId={teamId}
-            runId={null}
+            runId={latest.id}
+            shownRunId={run.id}
+            toTask={{ stationId: current.id }}
             taskId={task.id}
             station={current.name}
             stoppable={false}
@@ -83,6 +85,7 @@ export function RunFooter({
       <MovedOnFooter
         slug={slug}
         teamId={teamId}
+        shownRunId={run.id}
         taskId={conversation?.taskId}
         current={current}
         station={run.station?.name ?? 'the agent'}
@@ -114,6 +117,7 @@ export function RunFooter({
         slug={slug}
         teamId={teamId}
         runId={latest.id}
+        shownRunId={run.id}
         taskId={conversation?.taskId}
         station={run.station?.name ?? 'the agent'}
         stoppable={stoppable(latest)}

@@ -3,6 +3,7 @@ import {
   changedIn,
   noticing,
 } from '@platform/live/change-notices';
+import { RUN_TOPIC } from '@platform/live/live-topics';
 import type { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunClaimed } from '@runs/domain/events/run-claimed.event';
@@ -74,6 +75,6 @@ const RUN_KINDS = [
 
 export const RUNS_CHANGE_NOTICES: readonly ChangeNoticeMapper[] = [
   noticing<RunEvent>('runs.run-changed', RUN_KINDS, (event) =>
-    changedIn(event.workspaceId.value, 'run', { runId: event.runId.value }),
+    changedIn(event.workspaceId.value, RUN_TOPIC, { runId: event.runId.value }),
   ),
 ];

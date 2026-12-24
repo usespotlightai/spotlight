@@ -25,7 +25,12 @@ export function BlockedBySection({
   }
 
   const save = (blockedBy: readonly LinkedTask[]) =>
-    mutate({ teamId, taskId: task.id, blockedBy });
+    mutate({
+      teamId,
+      taskId: task.id,
+      blockedBy,
+      was: task.blockedBy.map((each) => each.id),
+    });
 
   return (
     <section className="flex flex-col gap-1.5">

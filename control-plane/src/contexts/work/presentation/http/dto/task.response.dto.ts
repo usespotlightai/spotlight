@@ -492,3 +492,48 @@ export class TaskResponseDto {
 }
 
 export const TaskPageResponseDto = pageResponseOf(TaskResponseDto);
+
+export class BoardTaskResponseDto {
+  @ApiProperty({
+    example: 'i5',
+    description: 'Where the task stands on the board, in text order',
+  })
+  readonly rank: string;
+
+  @ApiProperty({ type: TaskResponseDto })
+  readonly task: TaskResponseDto;
+
+  constructor(rank: string, task: TaskResponseDto) {
+    this.rank = rank;
+    this.task = task;
+  }
+}
+
+export class BoardChangesResponseDto {
+  @ApiProperty({
+    description:
+      'True when `tasks` is every task on the board. The caller then drops every task it holds',
+  })
+  readonly whole: boolean;
+
+  @ApiProperty({ type: [BoardTaskResponseDto] })
+  readonly tasks: BoardTaskResponseDto[];
+
+  @ApiProperty({
+    type: [String],
+    description: 'The changed tasks that are not on the board',
+  })
+  readonly removed: string[];
+
+  @ApiProperty({
+    description: 'The value to give as `since` in the next request',
+  })
+  readonly position: string;
+
+  constructor(input: BoardChangesResponseDto) {
+    this.whole = input.whole;
+    this.tasks = input.tasks;
+    this.removed = input.removed;
+    this.position = input.position;
+  }
+}

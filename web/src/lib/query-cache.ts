@@ -5,8 +5,9 @@ import type {
   PersistedQuery,
   PersistQueryClientOptions,
 } from '@tanstack/react-query-persist-client';
-import { del, get, set } from 'idb-keyval';
+import { del, get, update } from 'idb-keyval';
 
+import { createCacheMerge, isOwnedBy } from '@/lib/shared-cache';
 import {
   createStoredJournals,
   indexedJournalStorage,
@@ -40,11 +41,20 @@ export const storedJournals = createStoredJournals(indexedJournalStorage(), {
   maxAge: CACHE_MAX_AGE_MS,
 });
 
+const merged = createCacheMerge({
+  owner: () => queryCacheOwner(),
+  maxAge: CACHE_MAX_AGE_MS,
+});
+
 const cachePersister = createAsyncStoragePersister({
   key: CACHE_KEY,
   storage: {
     getItem: async (key) => (await get<string>(key)) ?? null,
-    setItem: async (key, value) => set(key, value),
+    setItem: async (key, value) => {
+      if (ownsSavedCache()) {
+        await update<string>(key, (stored) => merged(value, stored));
+      }
+    },
     removeItem: async (key) => del(key),
   },
 });
@@ -158,7 +168,9 @@ const persister = {
         cachePersister.restoreClient(),
         storedJournals.recent(RESTORED_JOURNALS),
       ]);
-      return withJournals(client, journals);
+      return isOwnedBy(client, queryCacheOwner())
+        ? withJournals(client, journals)
+        : undefined;
     }, discardSavedCache),
 };
 
@@ -176,15 +188,24 @@ export const persistOptions = (
   dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
 });
 
-let rememberedOwner: string | null = null;
-const ownerListeners = new Set<() => void>();
-
-export const queryCacheOwner = (): string | null => {
+const storedOwner = (): string | null | undefined => {
   try {
     return localStorage.getItem(OWNER_KEY);
   } catch {
-    return rememberedOwner;
+    return undefined;
   }
+};
+
+// Another tab can log in as another person, so each tab remembers whose data it holds.
+let tabOwner: string | null = storedOwner() ?? null;
+const ownerListeners = new Set<() => void>();
+
+export const queryCacheOwner = (): string | null => tabOwner;
+
+const ownsSavedCache = (): boolean => {
+  const stored = storedOwner();
+
+  return stored === undefined || stored === tabOwner;
 };
 
 export const onQueryCacheOwnerChange = (listener: () => void): (() => void) => {
@@ -210,13 +231,13 @@ const ownerChanged = () => {
 
 export const ownQueryCache = (userId: string): void => {
   void storedJournals.forget();
-  rememberedOwner = userId;
+  tabOwner = userId;
   storeOwner(userId);
   ownerChanged();
 };
 
 const forgetOwner = () => {
-  rememberedOwner = null;
+  tabOwner = null;
   try {
     localStorage.removeItem(OWNER_KEY);
   } catch {

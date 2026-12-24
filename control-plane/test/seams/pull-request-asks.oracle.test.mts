@@ -175,7 +175,7 @@ const answered = (now: Asked, answer: MergeabilityRead, at: number): Asked => {
         : [
             ...now.announced,
             {
-              branch: answer.branch ?? 'fix',
+              branch: answer.branch,
               base: answer.base ?? now.base ?? 'its base branch',
               baseMoved: answer.baseMoved,
               at,

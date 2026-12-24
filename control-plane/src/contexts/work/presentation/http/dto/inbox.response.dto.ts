@@ -32,6 +32,7 @@ import { MOVE_MAKER_NAMES } from '@work/application/dto/task-move.dto';
 import { PROGRESS_NAMES } from '@work/application/dto/task.dto';
 import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 
 export class InboxAuthorResponseDto {
   @ApiProperty({ example: 'b7f3c1d9-2a48-4e6b-9c05-7d1e3f8a2b64' })
@@ -1338,3 +1339,33 @@ export type InboxEntryResponseDto =
   | InboxNoticeResponseDto
   | InboxRunResponseDto
   | InboxChatResponseDto;
+
+export class OpenInboxEntryResponseDto {
+  @ApiProperty({
+    description:
+      'What the entry is about. The inbox holds at most one open entry about each subject',
+    example: 'task:0d9c1f0e-52a1-4a57-8c1e-6f0b8b1c2d3e',
+  })
+  readonly subject: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    description: 'The open entries are in this order, latest first',
+  })
+  readonly at: string;
+
+  @ApiProperty(INBOX_ENTRY)
+  readonly entry: InboxEntryResponseDto;
+
+  constructor(subject: string, at: string, entry: InboxEntryResponseDto) {
+    this.subject = subject;
+    this.at = at;
+    this.entry = entry;
+  }
+}
+
+export const InboxChangesResponseDto = listChangesResponseOf(
+  'InboxChangesResponseDto',
+  OpenInboxEntryResponseDto,
+);

@@ -4,6 +4,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
@@ -276,7 +277,17 @@ export class InboxRequest extends EventRecorder {
   // While it is open, the asker can say how many questions are left; an
   // answered one does not count as new again.
   stillAsks(asks: InboxRequestAsks): InboxRequest {
-    return !this.open || this.asks.equals(asks) ? this : this.with({ asks });
+    if (!this.open || this.asks.equals(asks)) {
+      return this;
+    }
+
+    const changed = this.with({ asks });
+
+    changed.record(
+      new InboxRequestAsksChanged(this.id, this.workspaceId, this.taskId),
+    );
+
+    return changed;
   }
 
   asksAgain(asks: InboxRequestAsks, now: Date): InboxRequest {

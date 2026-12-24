@@ -11,6 +11,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 import { apiUnavailable } from './vite/api-unavailable.ts';
+import { appFiles } from './vite/app-files.ts';
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 
@@ -39,6 +40,7 @@ export default defineConfig(({ command }) => ({
     }),
     tailwindcss(),
     apiUnavailable(),
+    appFiles(path.resolve(import.meta.dirname, 'src')),
     sentryVitePlugin({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
