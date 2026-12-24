@@ -11362,7 +11362,8 @@
               "failure",
               "connection",
               "held",
-              "resumed"
+              "resumed",
+              "reported"
             ],
             "description": "What it shows, which is not what it did"
           },
