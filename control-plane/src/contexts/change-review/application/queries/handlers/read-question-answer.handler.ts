@@ -25,7 +25,7 @@ export class ReadQuestionAnswerHandler implements QueryHandlerPort<
       const questionId = QuestionId.parsed(query.questionId);
       const visibility = await this.stacks.visibilityOf(stackId);
 
-      return questionId &&
+      return questionId !== null &&
         visibility &&
         (await this.access.seesStack(query.teamId, visibility, query.viewerId))
         ? await this.stacks.answerOf(

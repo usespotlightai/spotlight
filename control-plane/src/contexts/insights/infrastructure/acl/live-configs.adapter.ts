@@ -17,7 +17,7 @@ export class WorkLiveConfigs implements LiveConfigsPort {
       live?.agentFingerprint ?? null,
     );
 
-    return fingerprint && agentFingerprint
+    return fingerprint !== null && agentFingerprint !== null
       ? LiveConfig.of({ fingerprint, agentFingerprint })
       : null;
   }

@@ -81,14 +81,16 @@ interface DocumentedOperation {
     readonly required?: boolean;
   }[];
   readonly responses: Readonly<
-    Record<
-      string,
-      {
-        readonly headers?: Readonly<Record<string, unknown>>;
-        readonly content?: Readonly<
-          Record<string, { readonly schema?: { readonly $ref?: string } }>
-        >;
-      }
+    Partial<
+      Record<
+        string,
+        {
+          readonly headers?: Readonly<Record<string, unknown>>;
+          readonly content?: Readonly<
+            Record<string, { readonly schema?: { readonly $ref?: string } }>
+          >;
+        }
+      >
     >
   >;
   readonly [RESOURCE_EXTENSION]?: { kind: string; operation: string };
@@ -304,7 +306,7 @@ export function conformsAsResource(resource: ResourceUnderTest): void {
       )) {
         const answered = operation.responses[name === 'create' ? '201' : '200'];
 
-        expect(answered.headers, name).toHaveProperty(['ETag']);
+        expect(answered?.headers, name).toHaveProperty(['ETag']);
       }
 
       const everyId = Object.values(buildOpenApiDocument(app).paths).flatMap(
