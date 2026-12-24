@@ -6,6 +6,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
@@ -72,20 +73,21 @@ const owning = (...pullRequests: PullRequestUrl[]) =>
     ),
   });
 
-const sendingClosesToReview = lineMapOf({
-  id: line.id,
-  workspaceId: line.workspaceId,
-  teamId: line.teamId,
-  key: line.key,
-  name: line.name,
-  stations: line.stations,
-  reactions: [
-    Reaction.of({
-      happening: Happening.of('github.pull_request.closed-unmerged'),
-      to: stationIdOf('code-review'),
-    }),
-  ],
-});
+const sendingClosesTo = (station: StationId) =>
+  lineMapOf({
+    id: line.id,
+    workspaceId: line.workspaceId,
+    teamId: line.teamId,
+    key: line.key,
+    name: line.name,
+    stations: line.stations,
+    reactions: [
+      Reaction.of({
+        happening: Happening.of('github.pull_request.closed-unmerged'),
+        to: station,
+      }),
+    ],
+  });
 
 const tracking = (stored: readonly Task[], on: LineMap = line) => {
   const saved: Task[] = [];
@@ -134,7 +136,7 @@ describe('TrackTaskPullRequests', () => {
 
     const { handler: last, saved: moved } = tracking(
       saved,
-      sendingClosesToReview,
+      sendingClosesTo(stationIdOf('code-review')),
     );
 
     await last.closed(WORKSPACE, DOCS, CLOSED_AT, false, CLOSED_AT);
@@ -156,6 +158,29 @@ describe('TrackTaskPullRequests', () => {
 
     expect(kept[0]?.stationId).toEqual(owner.stationId);
     expect(kept[0]?.moveHeldTo).toBeNull();
+  });
+
+  it('asks a person when a merge the line has no rule for is the last to be recorded, and the last close keeps the task here', async () => {
+    const owner = owning(API, DOCS);
+    const told = Task.rehydrate({
+      ...owner,
+      ownedPullRequests: [
+        OwnedPullRequest.of(API, NOW),
+        OwnedPullRequest.of(DOCS, NOW).routedClose({
+          merged: false,
+          at: CLOSED_AT,
+        }),
+      ],
+    });
+    const { handler, saved } = tracking(
+      [told],
+      sendingClosesTo(owner.stationId),
+    );
+
+    await handler.closed(WORKSPACE, API, CLOSED_AT, true, CLOSED_AT);
+
+    expect(saved[0]?.stationId).toEqual(owner.stationId);
+    expect(saved[0]?.awaitingReview).toBe(true);
   });
 
   it('records the close on the task that owns the pull request, at the time GitHub closed it, and whether it merged', async () => {

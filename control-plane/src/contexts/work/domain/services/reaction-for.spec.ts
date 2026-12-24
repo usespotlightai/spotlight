@@ -222,7 +222,10 @@ const connecting = (stationId: string) =>
 const API = PullRequestUrl.of('https://github.com/acme/api/pull/7');
 const DOCS = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
 
-const lineRuling = (closed: string | null) =>
+const lineRuling = (
+  closed: string | null,
+  merged: string | null = 'station_3',
+) =>
   lineMapOf({
     id: LineId.of('line_1'),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -231,11 +234,15 @@ const lineRuling = (closed: string | null) =>
     name: LineName.of('Delivery'),
     stations: LINE.stations,
     reactions: [
-      Reaction.of({
-        happening: MERGED,
-        from: null,
-        to: StationId.of('station_3'),
-      }),
+      ...(merged !== null
+        ? [
+            Reaction.of({
+              happening: MERGED,
+              from: null,
+              to: StationId.of(merged),
+            }),
+          ]
+        : []),
       ...(closed !== null
         ? [
             Reaction.of({
@@ -2031,6 +2038,86 @@ describe('ReactionFor.happened where closes are recorded before their happenings
       expect(merges.awaitingReview).toBe(false);
     },
   );
+
+  const questionsOf = (task: Task) =>
+    task.notes.filter((each) => each.kind === 'asked');
+  const everyOrder = (steps: readonly Told[]): (readonly Told[])[] =>
+    steps.length === 0
+      ? [[]]
+      : steps.flatMap((step) =>
+          everyOrder(steps.filter((each) => each !== step)).map((rest) => [
+            step,
+            ...rest,
+          ]),
+        );
+
+  it.each([
+    [
+      'closes unmerged, and closes lead to Backlog',
+      false,
+      'station_0',
+      'station_3',
+    ],
+    ['merges, and closes lead to Backlog', true, 'station_0', 'station_3'],
+    [
+      'merges, closes stay here and merges have no rule',
+      true,
+      'station_1',
+      null,
+    ],
+  ] as const)(
+    'asks once about the last close, in every order, where an earlier one %s',
+    (_, merges, closed, merged) => {
+      const { happens, recorded } = on(lineRuling(closed, merged));
+
+      for (const steps of everyOrder([
+        happens(API, merges, 1),
+        recorded(API, merges, 1),
+        happens(DOCS, false, 2),
+        recorded(DOCS, false, 2),
+      ])) {
+        const end = told(owning(taskAt('station_1'), API, DOCS), ...steps);
+
+        expect(end.stationId.value).toBe(closed);
+        expect(end.awaitingReview).toBe(true);
+        expect(questionsOf(end)).toHaveLength(1);
+      }
+    },
+  );
+
+  it('says that another pull request merged only where one did', () => {
+    const { happens } = on(lineRuling(null));
+    const last = (merges: boolean) =>
+      lastNote(
+        told(
+          owning(taskAt('station_1'), API, DOCS),
+          happens(DOCS, false, 2),
+          happens(API, merges, 1),
+        ),
+      );
+
+    expect(last(true)).toContain(
+      'Another pull request of this task was merged.',
+    );
+    expect(last(false)).toContain(
+      'Pull request docs#3 was closed without being merged.',
+    );
+    expect(last(false)).not.toContain('was merged.');
+  });
+
+  it('names the last close where a run works and its move waits', () => {
+    const { happens } = on(lineRuling('station_0'));
+    const end = told(
+      owning(handed('station_1'), API, DOCS),
+      happens(DOCS, false, 2),
+      happens(API, true, 1),
+    );
+
+    expect(end.deferredMoveTo?.value).toBe('station_0');
+    expect(lastNote(end)).toContain(
+      'Pull request docs#3 was closed without being merged.',
+    );
+  });
 
   it('completes the task for a merge that says no time, although another closed after its earlier close', () => {
     const { happens, recorded } = on(lineRuling(null));

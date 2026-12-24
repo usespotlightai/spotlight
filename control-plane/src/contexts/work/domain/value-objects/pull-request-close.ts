@@ -13,7 +13,8 @@ export interface KnownClose extends PullRequestClose {
   readonly told: boolean;
 }
 
-const isAfter = (one: Date | null, other: Date | null): boolean =>
+/** Of two times that are not both known, neither is after the other. */
+export const isAfter = (one: Date | null, other: Date | null): boolean =>
   one !== null && other !== null && one.getTime() > other.getTime();
 
 /** Of two at the same time, the close without a merge counts as the later: a person is asked once too often rather than never. */

@@ -147,6 +147,7 @@ import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatPullRequestStep } from '@work/domain/value-objects/chat-pull-request-step';
+import { closeHappening } from '@work/domain/value-objects/close-happening';
 import type { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
@@ -1680,7 +1681,35 @@ export class Task extends EventRecorder {
     close: PullRequestClose,
     line: LineMap,
   ): KnownClose | null {
-    return this.closesAfter(close)
+    return this.lastThatDecides(this.closesAfter(close), line);
+  }
+
+  // Of all closes, this one among them. It can say nothing itself, as a merge the line has no rule for: then an earlier one decides.
+  private lastCloseThatDecides(
+    close: PullRequestClose,
+    line: LineMap,
+  ): KnownClose | null {
+    const later = this.laterCloseThatDecides(close, line);
+
+    if (later) {
+      return later;
+    }
+
+    return decides({ line, at: this.stationId, merged: close.merged })
+      ? { ...close, told: this.hasRouted(close) }
+      : this.lastThatDecides(
+          this.ownedPullRequests.flatMap(({ url, lastClose }) =>
+            lastClose && !url.equals(close.url) ? [lastClose] : [],
+          ),
+          line,
+        );
+  }
+
+  private lastThatDecides(
+    closes: readonly KnownClose[],
+    line: LineMap,
+  ): KnownClose | null {
+    return closes
       .filter(({ merged }) => decides({ line, at: this.stationId, merged }))
       .reduce<KnownClose | null>(
         (last, each) => (last && closesAfter(last, each) ? last : each),
@@ -1769,14 +1798,21 @@ export class Task extends EventRecorder {
 
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
-    return closed.pullRequestsSettled
-      ? closed.releasedHeldMove(url, { ...heldMoveOn, at, merged })
-      : closed;
+    if (!closed.pullRequestsSettled) {
+      return closed;
+    }
+
+    const on = { ...heldMoveOn, at };
+    const close = { url, merged, at };
+
+    return this.pullRequestsSettled || closed.pullRequestsHeldMove
+      ? closed.releasedHeldMove(close, on)
+      : closed.askedAboutToldClose(close, on);
   }
 
   private releasedHeldMove(
-    by: PullRequestUrl,
-    on: HeldMoveOn & { readonly at: Date; readonly merged: boolean },
+    close: PullRequestClose,
+    on: HeldMoveOn & { readonly at: Date },
   ): Task {
     const held = this.pullRequestsHeldMove;
 
@@ -1786,7 +1822,6 @@ export class Task extends EventRecorder {
 
     const released = this.with({ pullRequestsHeldMove: null });
     const destination = on.line?.stationAt(held.to);
-    const close = { url: by, merged: on.merged, at: on.at };
 
     if (
       !on.line ||
@@ -1802,12 +1837,24 @@ export class Task extends EventRecorder {
     }
 
     const body = TaskNoteBody.movedWhenPullRequestsClosed(destination.name);
+    const last = this.lastCloseThatDecides(close, on.line);
     const outcome = ReactionFor.movingTo(
       released,
       destination,
       { line: on.line, body, anchor: null },
       close,
-      { body, asks: null, why: held.why, happening: held.happening },
+      {
+        body,
+        asks:
+          last && !last.merged
+            ? TaskNoteBody.closedUnmergedAndMoved(
+                destination.name,
+                TaskNoteBody.closeOf(last),
+              )
+            : null,
+        why: held.why,
+        happening: held.happening,
+      },
     );
 
     return (
@@ -1818,6 +1865,54 @@ export class Task extends EventRecorder {
         ranksAtDestination: on.ranksAtHeldMove,
         members: TeamMembers.of([]),
       }) ?? released
+    );
+  }
+
+  // A merge that the line has no rule for says nothing as it is told. Where the close that decides was told before and keeps the task here, nothing else would ask about it.
+  private askedAboutToldClose(
+    close: PullRequestClose,
+    on: HeldMoveOn & { readonly at: Date },
+  ): Task {
+    if (
+      !on.line ||
+      on.line.completed.id.equals(this.stationId) ||
+      decides({
+        line: on.line,
+        at: this.stationId,
+        merged: close.merged,
+      })
+    ) {
+      return this;
+    }
+
+    const last = this.lastCloseThatDecides(close, on.line);
+
+    // Without a rule for it, a person was asked as it was told.
+    if (
+      !last?.told ||
+      !on.line
+        .reactionTo(closeHappening(last.merged), this.stationId)
+        ?.to.equals(this.stationId)
+    ) {
+      return this;
+    }
+
+    return (
+      this.reactTo(
+        ReactionFor.decidedBy(
+          last,
+          this,
+          { line: on.line, body: TaskNoteBody.closeOf(last), anchor: null },
+          close,
+        ),
+        {
+          at: on.at,
+          voice: Voice.world(),
+          attachments: [],
+          ranksAtDestination: [],
+          members: TeamMembers.of([]),
+        },
+      ) ?? this
     );
   }
 

@@ -65,6 +65,10 @@ const RULES = {
   'closes complete': { closed: 'completed', merged: 'completed' },
   'no rule for merges': { closed: 'code-review', merged: null },
   'closes lead to Backlog': { closed: 'backlog', merged: 'completed' },
+  'closes stay here, no rule for merges': {
+    closed: 'implementation',
+    merged: null,
+  },
 } as const satisfies Record<string, Rules>;
 
 type Ruled = keyof typeof RULES;
@@ -75,6 +79,8 @@ const RULED = [
   'no rule for closes',
   'closes complete',
   'no rule for merges',
+  'closes lead to Backlog',
+  'closes stay here, no rule for merges',
 ] as const satisfies readonly Ruled[];
 
 const lineWith = ({ closed, merged }: Rules): LineMap =>
@@ -222,7 +228,7 @@ oracleProperty({
   id: 'work-moves-on-close',
   law: {
     statement:
-      'The close that settles the last pull request of a task decides where the task goes. A pull request is done with through its close, or through its happening where the line has a rule for it or it closed without a merge. While another is not, the task holds the move of the latest happening that leads elsewhere, and a close that keeps the task here drops that move. The last close is the one that came last, not the one told last. As its happening comes, or that of an earlier one after it, the task goes where the line leads the last close. The happening of an earlier close that comes before it moves the task only if the line leads both to the same station. Where the line keeps the task here for a close without a merge, or has no rule for one, a person is asked, and so where its happening moves the task to Backlog. As a close comes before its happening, the held move is made if the line leads the last close to the same station, or has no rule for a merge. Otherwise it is dropped, and the happening decides. The note of a move names the happening that asked for it. A happening of a pull request heard before moves the task no further.',
+      'The close that settles the last pull request of a task decides where the task goes. A pull request is done with through its close, or through its happening where the line has a rule for it or it closed without a merge. While another is not, the task holds the move of the latest happening that leads elsewhere, and a close that keeps the task here drops that move. The last close is the one that came last, not the one told last. As its happening comes, or that of an earlier one after it, the task goes where the line leads the last close. The happening of an earlier close that comes before it moves the task only if the line leads both to the same station. Where the line keeps the task here for a close without a merge, or has no rule for one, a person is asked, and so where a close without a merge moves the task to Backlog. As a close comes before its happening, the held move is made if the line leads the last close to the same station, or has no rule for a merge. Otherwise it is dropped, and the happening decides. A merge the line has no rule for says nothing in its happening, so its close asks the person, where one is to be asked about a close told before. The note of a move names the happening that asked for it. A happening of a pull request heard before moves the task no further.',
     authority:
       "reaction-for.spec.ts, for two pull requests in some of the orders: 'moves on the later happening when both happenings come before both close events', 'drops the held move with the last close event when the line leads that close elsewhere, and its happening decides', 'asks a person when the last pull request closes unmerged and %s', 'moves once, for the last close, when its close event comes before both happenings', 'routes a repeated happening of a held close no further', 'moves once with three pull requests when a close event releases the hold before a late happening', 'lets the last close decide where closes %s, in whatever order they are told' and 'lets the last close decide although it is told first, where closes %s'. For the note: 'keeps the happening of a move it holds until the last pull request closes and the line makes it for that happening'.",
     limits:
@@ -296,6 +302,14 @@ oracleProperty({
             (leads(last) === null ? last !== 'api' : leads(last) === before.to)
           ) {
             goes(before.to, before.by);
+            asked = before.to === 'backlog';
+          } else if (
+            // Its happening will say nothing, and that of the last close said nothing yet.
+            leads(name) === null &&
+            leads('api') === 'implementation' &&
+            heard.has('api')
+          ) {
+            asked = true;
           }
         }
         continue;
@@ -437,6 +451,8 @@ const CLOSES_LEAD = [
   'closes stay here',
   'no rule for closes',
   'closes complete',
+  'no rule for merges',
+  'closes stay here, no rule for merges',
 ] as const satisfies readonly Ruled[];
 
 const closeOf = (
@@ -465,7 +481,7 @@ const EITHER = [false, true] as const;
 const STORIES: readonly (readonly Message[])[] = EITHER.flatMap((merges) => [
   reopening(merges),
   ...EITHER.flatMap((docsMerges) => [
-    ...[2, 3].map((minute) => [
+    ...[1, 2, 3].map((minute) => [
       ...closeOf('docs', minute, docsMerges),
       ...closeOf('api', 2, merges),
     ]),
@@ -530,7 +546,13 @@ const HEARD = [
       ),
     ]).map((each) => [each.map(saidOf).join('; '), each]),
   ).values(),
-].flatMap((messages) => CLOSES_LEAD.map((ruled) => ({ ruled, messages })));
+].flatMap((messages) =>
+  CLOSES_LEAD.filter(
+    (ruled) =>
+      RULES[ruled].merged !== null ||
+      messages.every(({ kind }) => kind !== 'reopened'),
+  ).map((ruled) => ({ ruled, messages })),
+);
 
 // What is known of a pull request after some of the messages: a merge is the end of it, else what came last.
 const knownOf = (heard: readonly Message[], name: Name): Message | null =>
@@ -581,16 +603,18 @@ oracleProperty({
   id: 'work-last-close-decides',
   law: {
     statement:
-      'Once all messages came, in whatever order, the task is where the line leads the pull request that closed last, and a person is asked if that one closed without a merge and leaves the task where it was. A happening of a close from before a reopen that is known says nothing. A task that completed stays so: it completes as soon as no pull request is known to be open, and the last close known is a merge and was told. As long as one is known to be open, or nothing is known of it, the task stays and nobody is asked, unless the line has no rule for a close.',
+      'Once all messages came, in whatever order, the task is where the line leads the pull request that closed last, and a person is asked, once, if that one closed without a merge and leaves the task where it was or sends it to Backlog. A merge that the line has no rule for says nothing: then the last of the others decides, and without one the task stays and nobody is asked. A happening of a close from before a reopen that is known says nothing. A task that completed stays so: it completes as soon as no pull request is known to be open, and the last close known is a merge and was told. As long as one is known to be open, or nothing is known of it, the task stays and nobody is asked, unless the line has no rule for a close.',
     authority:
-      "reaction-for.spec.ts: 'completes the task when a pull request merges that reopened before its close was told', 'completes the task when a merge is told before the reopen, or without one', 'lets the last close decide where closes %s, in whatever order they are told', 'lets the last close decide although it is told first, where closes %s', 'takes the close without a merge for the last one when both have the same time' and 'keeps what a second close said when the reopen before it is recorded late'.",
+      "reaction-for.spec.ts: 'completes the task when a pull request merges that reopened before its close was told', 'completes the task when a merge is told before the reopen, or without one', 'lets the last close decide where closes %s, in whatever order they are told', 'lets the last close decide although it is told first, where closes %s', 'asks once about the last close, in every order, where an earlier one %s', 'takes the close without a merge for the last one when both have the same time' and 'keeps what a second close said when the reopen before it is recorded late'.",
     limits:
-      'One pull request that reopens once, and at most one other, which closes once. Stories of up to five messages come in every order; one of seven in each order of at most five swaps of neighbours, and with its happenings held back for any time. Every message comes, once, and says when. No run works on the task, and nobody else moves it. Which notes the task keeps is not checked, nor whether a person is asked where the task goes to Backlog: as the last close is recorded before its happening, a move to Backlog that waited is made without a question.',
+      'One pull request that reopens once, and at most one other, which closes once. Stories of up to five messages come in every order; one of seven in each order of at most five swaps of neighbours, and with its happenings held back for any time. Every message comes, once, and says when. A line with no rule for merges has only the stories without a reopen. No run works on the task, and nobody else moves it. Which notes the task keeps is not checked, but for the questions.',
   },
   owns: [
     'src/contexts/work/domain/services/reaction-for.ts#happened',
     'src/contexts/work/domain/services/reaction-for.ts#decidedBy',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.laterCloseThatDecides',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.lastCloseThatDecides',
+    'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.askedAboutToldClose',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.pullRequestReopened',
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.hasRouted',
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.leftBehind',
@@ -612,13 +636,26 @@ oracleProperty({
         last?.merges === true &&
         heard.some((each) => each.kind === 'happening' && theSame(each, last)),
     );
-    const station = completes
-      ? 'completed'
-      : (rules.closed ?? 'implementation');
+    const decides =
+      rules.merged !== null ||
+      messages.some(({ kind, merges }) => kind === 'closed' && !merges);
+    const station =
+      completes && rules.merged !== null
+        ? 'completed'
+        : decides
+          ? (rules.closed ?? 'implementation')
+          : 'implementation';
 
     return {
       station,
-      asked: station === 'implementation' ? true : null,
+      questions:
+        station === 'completed'
+          ? null
+          : decides && station !== 'code-review'
+            ? 1
+            : 0,
+      asked:
+        station === 'completed' ? null : decides && station !== 'code-review',
     };
   },
   driver: noting(({ ruled, messages }, observe) => {
@@ -640,8 +677,11 @@ oracleProperty({
     );
     observe('end', {
       station: task.stationId.value,
-      asked:
-        task.stationId.value === 'implementation' ? task.awaitingReview : null,
+      questions:
+        task.stationId.value === 'completed'
+          ? null
+          : task.notes.filter((each) => each.kind === 'asked').length,
+      asked: task.stationId.value === 'completed' ? null : task.awaitingReview,
     });
   }),
   check: (_history, observations, expected): Verdict =>
@@ -670,7 +710,11 @@ oracleProperty({
       name: 'the task stays and nobody is asked',
       law: 'the last close decides',
       history: { enumerated: 0 },
-      corrupt: saying('end', { station: 'implementation', asked: false }),
+      corrupt: saying('end', {
+        station: 'implementation',
+        questions: 0,
+        asked: false,
+      }),
     },
     {
       name: 'the task moves while a pull request is open',

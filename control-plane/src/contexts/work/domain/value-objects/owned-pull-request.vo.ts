@@ -1,14 +1,12 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import type {
-  KnownClose,
-  PullRequestClose,
+import {
+  isAfter,
+  type KnownClose,
+  type PullRequestClose,
 } from '@work/domain/value-objects/pull-request-close';
 
 type Close = Omit<PullRequestClose, 'url'>;
-
-const isAfter = (one: Date | null, other: Date | null): boolean =>
-  one !== null && other !== null && one.getTime() > other.getTime();
 
 export class OwnedPullRequest {
   private constructor(

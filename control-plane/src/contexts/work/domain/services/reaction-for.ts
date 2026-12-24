@@ -306,18 +306,24 @@ export const ReactionFor = {
     const account = TaskNoteBody.closeOf(last);
 
     if (destination && !destination.id.equals(task.stationId)) {
-      return ReactionFor.movingTo(task, destination, note, closed, {
-        body: TaskNoteBody.movedByHappening(
-          destination.name,
-          account.value,
-          anchor,
-        ),
-        asks: last.merged
-          ? null
-          : TaskNoteBody.closedUnmergedAndMoved(destination.name, account),
-        why: account.value,
-        happening,
-      });
+      return ReactionFor.movingTo(
+        task,
+        destination,
+        { ...note, body: account },
+        closed,
+        {
+          body: TaskNoteBody.movedByHappening(
+            destination.name,
+            account.value,
+            anchor,
+          ),
+          asks: last.merged
+            ? null
+            : TaskNoteBody.closedUnmergedAndMoved(destination.name, account),
+          why: account.value,
+          happening,
+        },
+      );
     }
 
     const here = line.stationAt(task.stationId);
@@ -328,7 +334,10 @@ export const ReactionFor = {
           kind: 'asks',
           closed,
           ...note,
-          body: TaskNoteBody.closedUnmergedBesideMerged(last.url, here.name),
+          body:
+            closed.merged || task.mergedPullRequestBeside(last.url)
+              ? TaskNoteBody.closedUnmergedBesideMerged(last.url, here.name)
+              : TaskNoteBody.closedUnmerged(account),
         };
   },
 

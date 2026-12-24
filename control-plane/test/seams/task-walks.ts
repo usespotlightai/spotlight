@@ -412,7 +412,7 @@ const prClosed = async (
   const closed = task.pullRequestClosed(
     url,
     world.now,
-    { line: task.moveHeldTo ? LINE : null, ranksAtHeldMove: [] },
+    { line: LINE, ranksAtHeldMove: [] },
     merged,
   );
 
