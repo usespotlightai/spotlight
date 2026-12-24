@@ -24,6 +24,9 @@ export interface SearchRepository {
 
   activeOfTeam(teamId: TeamId): Promise<readonly Search[]>;
 
+  // Searches with a replay that has not ended, also those that hold no station: they wait for gate tasks, or finished and gate again.
+  awaitingReplaysOfTeam(teamId: TeamId): Promise<readonly Search[]>;
+
   newestAtStation(stationId: StationId): Promise<Search | null>;
 
   activeOfSet(setId: ReplaySetId): Promise<Search | null>;

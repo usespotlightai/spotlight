@@ -37,7 +37,7 @@ export class StartSearchReplays {
 
   // A replay held for want of a judge starts once the team's judge is set.
   async judgeChanged(teamId: TeamId): Promise<void> {
-    for (const search of await this.searches.activeOfTeam(teamId)) {
+    for (const search of await this.searches.awaitingReplaysOfTeam(teamId)) {
       for (const replayId of search.startableReplays) {
         await this.start(search.id, replayId);
       }

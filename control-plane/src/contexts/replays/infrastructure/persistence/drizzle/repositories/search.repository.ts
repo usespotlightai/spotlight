@@ -457,6 +457,15 @@ export class DrizzleSearchRepository implements SearchRepository {
     );
   }
 
+  awaitingReplaysOfTeam(teamId: TeamId): Promise<readonly Search[]> {
+    return this.withIterations(
+      and(
+        eq(replaySearch.teamId, teamId.value),
+        eq(replaySearch.awaitsReplays, true),
+      ),
+    );
+  }
+
   async newestAtStation(stationId: StationId): Promise<Search | null> {
     const rows = await this.context.db
       .select()

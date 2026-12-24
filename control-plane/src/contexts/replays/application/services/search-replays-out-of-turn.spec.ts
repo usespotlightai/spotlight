@@ -43,6 +43,7 @@ import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SEED = ReplayId.of('replay_seed');
@@ -263,5 +264,52 @@ describe('a search’s replays held for want of the team’s judge', () => {
     await starting().judgeChanged(set.station.teamId);
 
     expect([...memory.replays.keys()]).toEqual([replay(RUNGS[0]).value]);
+  });
+
+  it('starts the replay of a search that waits for gate tasks, which holds no station', async () => {
+    const tasks = set.entries.slice(0, 2).map((each, at) => ({
+      taskId: TaskId.of(`task_new_${at}`),
+      runId: each.runId,
+      at: later(10 + at),
+    }));
+    const probe = ReplayId.of('gate_probe');
+    const reopened = reproduced(costly, { needed: 3, waitDays: 21 })
+      .acceptProposal(
+        AGENT_RUN,
+        {
+          candidateId: candidate(RUNGS[0]),
+          name: CandidateName.searched(RUNGS[0]),
+          replayId: replay(RUNGS[0]),
+        },
+        null,
+      )
+      .recordRunEnd(
+        AGENT_RUN,
+        { failed: false, started: false },
+        later(2),
+        () => RunId.of('none'),
+      )
+      .recordReplayEndState(
+        replay(RUNGS[0]),
+        'stopped',
+        { spent: Money.none('USD'), unpriced: 0 },
+        later(3),
+        () => RunId.of('none'),
+        false,
+      )
+      .gateReopened(
+        { needed: 3, waitDays: 21 },
+        [candidate(RUNGS[0])],
+        later(4),
+      )
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, probe);
+
+    expect(reopened.holdsStation).toBe(false);
+
+    await kept(reopened);
+    await starting().judgeChanged(set.station.teamId);
+
+    expect([...memory.replays.keys()]).toEqual([probe.value]);
   });
 });

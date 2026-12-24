@@ -1001,6 +1001,11 @@ export class InMemoryReplays {
       [...this.searches.values()].filter(
         (each) => each.holdsStation && each.station.teamId.equals(teamId),
       ),
+    awaitingReplaysOfTeam: async (teamId) =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.unendedReplays.length > 0 && each.station.teamId.equals(teamId),
+      ),
     newestAtStation: async (stationId) =>
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
