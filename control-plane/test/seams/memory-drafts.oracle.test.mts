@@ -88,7 +88,7 @@ const WANTED = [
   'drafted before in the line, which sent another folder',
   'drafted before in the line, its folder not noted',
   'to forget queues of the line',
-  'to forget uploads-retry of the line, which only the team has',
+  'to forget uploads-retry of the line, which the line does not have',
 ] as const;
 
 type Wanted = (typeof WANTED)[number];
@@ -101,7 +101,7 @@ const COULD_TAKE: Readonly<Partial<Record<Wanted, readonly Level[]>>> = {
   'for the station': ['station', 'line', 'team'],
   'for another line': ['team'],
   'for another station of the line': ['line', 'team'],
-  'to forget uploads-retry of the line, which only the team has': [],
+  'to forget uploads-retry of the line, which the line does not have': [],
 };
 
 // What else is in the folder of the line, or on its way there, besides what this task drafts.
@@ -162,7 +162,7 @@ const NAMED_BEFORE: readonly Wanted[] = [
 // not shared.
 const PLAIN_ONLY: readonly Wanted[] = [
   'for another station of the line',
-  'to forget uploads-retry of the line, which only the team has',
+  'to forget uploads-retry of the line, which the line does not have',
 ];
 
 // One of them could not have got that name while something else had it, the other one included.
@@ -240,7 +240,7 @@ const SCOPES: Readonly<
   'drafted before in the line, which sent another folder': { lineId: LINE },
   'drafted before in the line, its folder not noted': { lineId: LINE },
   'to forget queues of the line': { lineId: LINE },
-  'to forget uploads-retry of the line, which only the team has': {
+  'to forget uploads-retry of the line, which the line does not have': {
     lineId: LINE,
   },
 };
@@ -248,7 +248,7 @@ const SCOPES: Readonly<
 // The key of each that is to be forgotten.
 const FORGETS: Readonly<Partial<Record<Wanted, string>>> = {
   'to forget queues of the line': 'delivery/queues',
-  'to forget uploads-retry of the line, which only the team has':
+  'to forget uploads-retry of the line, which the line does not have':
     'delivery/uploads-retry',
 };
 
