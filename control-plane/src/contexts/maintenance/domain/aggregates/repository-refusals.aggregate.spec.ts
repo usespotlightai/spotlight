@@ -70,6 +70,24 @@ describe('the repositories GitHub refuses a team', () => {
     ).toBe('none-left');
   });
 
+  it('says that none was refused before or after a reading, which leaves none that was', () => {
+    expect(
+      none.answered({ read: [API], refused: [], at: FIRST }).changeFrom(none),
+    ).toBe('none-known');
+  });
+
+  it('never comes back with the same repository twice, whatever the case of the name', () => {
+    expect(() =>
+      RepositoryRefusals.rehydrate({
+        teamId: none.teamId,
+        workspaceId: none.workspaceId,
+        repositories: [API, Repository.of('Acme/API')],
+        since: FIRST,
+        version: 1,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('never comes back with a time and no repository', () => {
     expect(() =>
       RepositoryRefusals.rehydrate({

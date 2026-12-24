@@ -29,11 +29,16 @@ export class DrizzleRepositoryRefusalsRepository implements RepositoryRefusalsRe
     readonly teamId: TeamId;
     readonly workspaceId: WorkspaceId;
   }): Promise<RepositoryRefusals> {
+    const none = RepositoryRefusals.none(input);
+
     await this.context.db
       .insert(repositoryRefusals)
       .values({
-        teamId: input.teamId.value,
-        workspaceId: input.workspaceId.value,
+        teamId: none.teamId.value,
+        workspaceId: none.workspaceId.value,
+        repositories: none.repositories.map((each) => each.value),
+        since: none.since,
+        version: none.version,
       })
       .onConflictDoNothing();
 
@@ -41,7 +46,7 @@ export class DrizzleRepositoryRefusalsRepository implements RepositoryRefusalsRe
       await this.context.db
         .select()
         .from(repositoryRefusals)
-        .where(eq(repositoryRefusals.teamId, input.teamId.value))
+        .where(eq(repositoryRefusals.teamId, none.teamId.value))
         .for('update'),
     );
 

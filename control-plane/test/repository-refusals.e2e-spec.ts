@@ -99,7 +99,7 @@ describe('the stored notice of unreadable repositories', () => {
       notices.causesUnreadable({
         workspaceId: WORKSPACE,
         teamId,
-        since: new Date(NOW.getTime() + minutes * 60_000),
+        refusedAt: new Date(NOW.getTime() + minutes * 60_000),
       });
     const onlyNotice = async (): Promise<Notice> => {
       const notice = itemAt(await stored.ofTeam(teamId), 0);

@@ -19,9 +19,9 @@ export interface CausesStuckNotice {
   readonly teamId: TeamId;
 }
 
-// GitHub refuses Spotlight another repository of the team since then, so it cannot read whether a send-back came of the base moving.
+// GitHub refused Spotlight another repository of the team at refusedAt, the latest of them, so it cannot read whether a send-back came of the base moving.
 export interface CausesUnreadableNotice extends CausesStuckNotice {
-  readonly since: Date;
+  readonly refusedAt: Date;
 }
 
 export interface GroupingNoticesPort {

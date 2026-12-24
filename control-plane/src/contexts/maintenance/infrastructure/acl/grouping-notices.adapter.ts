@@ -57,7 +57,7 @@ export class GroupingNotices implements GroupingNoticesPort {
         'Check that the Spotlight GitHub App is installed with access to all of the team’s repositories. This notice resolves once Spotlight has read each of them again. Resolve it yourself if one no longer exists.',
       ],
       autoResolve: false,
-      cameBackAt: notice.since,
+      cameBackAt: notice.refusedAt,
     });
   }
 

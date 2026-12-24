@@ -11,8 +11,12 @@ interface RefusalFields {
   readonly version: number;
 }
 
-// What a reading changed for the team: GitHub refuses a repository it did not refuse before, none any more, or the same or fewer.
-export type RefusalChange = 'newly-refused' | 'none-left' | 'nothing-new';
+// What a reading changed for the team: GitHub refuses a repository it did not refuse before, none any more, none before or now, or the same or fewer.
+export type RefusalChange =
+  | 'newly-refused'
+  | 'none-left'
+  | 'none-known'
+  | 'nothing-new';
 
 // The repositories GitHub refuses Spotlight for a team, from the first refusal until each was read again.
 export class RepositoryRefusals {
@@ -35,6 +39,19 @@ export class RepositoryRefusals {
       throw new InconsistentStateError(
         'repository refusals',
         'names repositories exactly while GitHub refuses some',
+      );
+    }
+
+    if (
+      fields.repositories.some((each, index) =>
+        fields.repositories
+          .slice(0, index)
+          .some((earlier) => earlier.equals(each)),
+      )
+    ) {
+      throw new InconsistentStateError(
+        'repository refusals',
+        'names the same repository twice',
       );
     }
 
@@ -64,7 +81,7 @@ export class RepositoryRefusals {
 
   changeFrom(before: RepositoryRefusals): RefusalChange {
     if (this.s.repositories.length === 0) {
-      return 'none-left';
+      return before.repositories.length === 0 ? 'none-known' : 'none-left';
     }
 
     return this.s.repositories.every((each) =>
