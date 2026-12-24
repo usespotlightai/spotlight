@@ -936,6 +936,14 @@ export class Sandbox extends EventRecorder {
     return retiring.withoutExpiredLeases(at).retiredWhenFree(at);
   }
 
+  stayOpen(): Sandbox {
+    const { stage } = this.state;
+
+    return stage.kind === 'open' && stage.retiring
+      ? this.with({ stage: { ...stage, retiring: false } })
+      : this;
+  }
+
   withoutExpiredLeases(now: Date): Sandbox {
     const leases = this.state.leases.filter((each) => !each.expiredAt(now));
 

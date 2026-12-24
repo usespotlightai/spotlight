@@ -36,6 +36,7 @@ import {
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
@@ -677,6 +678,7 @@ export interface Visit {
   readonly assigned: readonly string[];
   readonly letGo: readonly string[];
   readonly toldDeleted: boolean;
+  readonly toldReopened: number;
   // The revision at which the run it has now was assigned.
   readonly assignedAt: number | null;
   readonly offered: boolean | null;
@@ -751,6 +753,8 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
           : [],
       ),
       toldDeleted: events.some((event) => event instanceof TaskDeleted),
+      toldReopened: events.filter((event) => event instanceof TaskReopened)
+        .length,
       assignedAt: run && (world.revisionOf.get(run.value) ?? null),
       offered: offeredTo(before, step),
       approver:
