@@ -37,12 +37,14 @@ const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'task-gone',
 ]);
 
-export const replayableUpToTheirAsk = <Run extends Replayable>(
-  recent: readonly Run[],
+export const replayableUpToTheirAsk = <
+  Run extends Pick<Replayable, 'runId' | 'unreplayableReason' | 'reason'>,
+>(
+  runs: readonly Run[],
   correctedAtTheirAsk: ReadonlySet<string>,
   outcomes: ReadonlyMap<string, OriginalOutcome>,
 ): readonly Run[] =>
-  recent.map((run) =>
+  runs.map((run) =>
     correctedAtTheirAsk.has(run.runId.value) &&
     originalOutcomeOf(outcomes, run.runId.value) === 'sent-back'
       ? { ...run, unreplayableReason: null, reason: null }
@@ -81,6 +83,13 @@ export interface Originals {
   readonly firstRuns: ReadonlySet<string>;
   /** Runs of entries whose pinned reference gives the judge nothing. */
   readonly unresolved?: ReadonlySet<string>;
+}
+
+export interface StationRuns {
+  /** The runs to pick from, newest first. */
+  readonly recent: readonly Replayable[];
+  /** What is known now of the runs the set holds, however long ago they ended. One left out stays. */
+  readonly held: readonly Pick<Replayable, 'runId' | 'unreplayableReason'>[];
 }
 
 // What a refresh changes, and which of the runs it gives up and takes in again it only pins to another accepted change.
@@ -146,14 +155,14 @@ const repinsOf = (
 
 export const refreshOf = (
   set: ReplaySet,
-  recent: readonly Replayable[],
+  { recent, held }: StationRuns,
   { outcomes, references, firstRuns, unresolved = new Set() }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): RefreshChanges => {
   const repins = repinsOf(set, references, unresolved, outcomes);
   const unreplayable = new Set(
-    recent
+    held
       .filter(
         (run) =>
           run.unreplayableReason !== null &&

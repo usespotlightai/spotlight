@@ -84,7 +84,7 @@ const refreshing = (
 ) =>
   refreshOf(
     set,
-    runs,
+    { recent: runs, held: runs.filter((each) => set.includes(each.runId)) },
     {
       outcomes,
       references: new Map(
@@ -232,7 +232,7 @@ describe('refreshOf', () => {
     ]);
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([
@@ -264,7 +264,7 @@ describe('refreshOf', () => {
     const set = setOf([entry('kept', NOW), entry('stackless', daysAgo(1))]);
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([
@@ -302,7 +302,7 @@ describe('refreshOf', () => {
     const refreshedAs = (outcome: 'sent-back' | 'accepted') =>
       refreshOf(
         set,
-        [],
+        { recent: [], held: [] },
         {
           outcomes: outcomesOf({ first: outcome }),
           references: new Map([
@@ -341,7 +341,7 @@ describe('refreshOf', () => {
     });
     const changes = refreshOf(
       set,
-      [],
+      { recent: [], held: [] },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([['run_1', fresh]]),
@@ -433,18 +433,45 @@ describe('refreshOf', () => {
     expect(removed(changes)).toEqual([]);
   });
 
+  it('lets go of a held run that went on with an answer though it is not among the recent ones, and keeps one nothing is known of', () => {
+    const set = setOf([entry('answered', NOW), entry('unknown', NOW)]);
+    const changes = refreshOf(
+      set,
+      {
+        recent: [],
+        held: [
+          {
+            runId: RunId.of('answered'),
+            unreplayableReason: 'asked-a-person',
+          },
+        ],
+      },
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map(
+          set.runs.map((run) => [run.value, acceptedOf(run)]),
+        ),
+        firstRuns: firstRunsAmong(set.runs),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['answered']);
+  });
+
   it('lets go of a kept run that asked a person, though its pinned reference gives the judge nothing either', () => {
     const set = setOf([entry('run_1', NOW)]);
     const changes = refreshOf(
       set,
-      [
-        {
-          ...recent('run_1'),
-          unreplayableReason: 'asked-a-person',
-          reason:
-            'It went on with a person’s answer, which a replay cannot give.',
-        },
-      ],
+      {
+        recent: [],
+        held: [
+          {
+            runId: RunId.of('run_1'),
+            unreplayableReason: 'asked-a-person',
+          },
+        ],
+      },
       {
         outcomes: NO_OUTCOMES,
         references: new Map([
@@ -630,7 +657,7 @@ describe('refreshOf', () => {
 
     const changes = refreshOf(
       set,
-      runs,
+      { recent: runs, held: [] },
       {
         outcomes: outcomesOf({
           ...Object.fromEntries(sentBack.map((run) => [run, 'sent-back'])),

@@ -312,6 +312,10 @@ oracleProperty({
       ...waiting,
       ...(history.alsoRecent ? pattern.slice(0, 1) : []),
     ]).map((each) => replayable(each));
+    const runs = {
+      recent,
+      held: held.map((each) => replayable(each)),
+    };
     const set = aSetWith(
       // The set lists its runs in no order of age.
       [...held].reverse().map((each) => entryOf(each, each.takenInAt)),
@@ -321,8 +325,8 @@ oracleProperty({
       set.refresh(
         withPatternTasks({
           set,
-          changes: refreshOf(set, recent, originals, NOW),
-          recent,
+          changes: refreshOf(set, runs, originals, NOW),
+          runs,
           newestFirst: newestFirst(every).map((each) => replayable(each)),
           tasks: [...pattern.map((each) => each.name), OF_PATTERN].map(taskOf),
           taskCaused: new Set(),

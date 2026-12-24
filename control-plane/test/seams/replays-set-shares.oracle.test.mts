@@ -266,11 +266,14 @@ oracleProperty({
       repinned: readonly string[],
     ): ReplaySet => {
       const names = runs.map((each) => each.name);
+      const recent = newestFirst(runs.map(endedRun)).map((each) =>
+        replayable(each),
+      );
 
       return held.refresh(
         refreshOf(
           held,
-          newestFirst(runs.map(endedRun)).map((each) => replayable(each)),
+          { recent, held: recent },
           {
             outcomes: new Map(
               runs.flatMap(({ name, outcome }) =>

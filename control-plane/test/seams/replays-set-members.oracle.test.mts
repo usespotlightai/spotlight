@@ -169,7 +169,10 @@ const refreshedAt = (set: ReplaySet, standing: Standing): ReplaySet => {
   return set.refresh(
     refreshOf(
       set,
-      recent,
+      {
+        recent,
+        held: recent.filter((each) => set.includes(each.runId)),
+      },
       {
         outcomes: new Map(names.map((name) => [name, 'accepted'])),
         references: referencesOf(

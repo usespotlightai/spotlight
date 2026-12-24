@@ -152,7 +152,10 @@ oracleProperty({
         .filter((each) => each.kind === 'its task blamed')
         .map((each) => taskOf(each.name).value),
     );
-    const recent = [replayable({ name: NEWCOMER, endedAt: NOW })];
+    const stationRuns = {
+      recent: [replayable({ name: NEWCOMER, endedAt: NOW })],
+      held: before.map((each) => replayable(each)),
+    };
     const known = [
       NEWCOMER,
       ...before.map((each) => each.name),
@@ -181,8 +184,8 @@ oracleProperty({
     const searched = start.refresh(
       withPatternTasks({
         set: start,
-        changes: refreshOf(start, recent, originals, NOW, taskCaused),
-        recent,
+        changes: refreshOf(start, stationRuns, originals, NOW, taskCaused),
+        runs: stationRuns,
         newestFirst: newestFirst(
           pattern.map((each): Replayable =>
             replayable(each, {
@@ -214,7 +217,7 @@ oracleProperty({
       now: heldBy(searched),
       aDayLater: heldBy(
         searched.refresh(
-          refreshOf(searched, recent, originals, later, taskCaused),
+          refreshOf(searched, stationRuns, originals, later, taskCaused),
           later,
           SetUsers.none(),
         ),

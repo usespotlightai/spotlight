@@ -21,7 +21,6 @@ import {
   aSetWith,
   DAY_MS,
   entryOf,
-  newestFirst,
   referencesOf,
   replayable,
   taskOf,
@@ -187,14 +186,17 @@ oracleProperty({
       set.refresh(
         refreshOf(
           set,
-          newestFirst([
-            replayable(waiting),
-            replayable(
-              { name: RUN, endedAt },
-              { unreplayableReason: reason, reason },
-            ),
-            ...besideRuns.map((each) => replayable(each)),
-          ]),
+          {
+            // The runs it holds ended before those a refresh picks from.
+            recent: [replayable(waiting)],
+            held: [
+              replayable(
+                { name: RUN, endedAt },
+                { unreplayableReason: reason, reason },
+              ),
+              ...besideRuns.map((each) => replayable(each)),
+            ],
+          },
           {
             outcomes: new Map<string, OriginalOutcome>([
               ...names.map((name) => [name, 'accepted'] as const),

@@ -12,6 +12,7 @@ import {
   type RefreshChanges,
   oldestOfCommonest,
   refreshOf,
+  type StationRuns,
 } from '@replays/domain/services/replay-set-refresh';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -61,7 +62,7 @@ interface PatternRefresh {
   readonly set: ReplaySet;
   // The plain refresh's changes, and the runs it picked from.
   readonly changes: RefreshChanges;
-  readonly recent: readonly Replayable[];
+  readonly runs: StationRuns;
   readonly newestFirst: readonly Replayable[];
   readonly tasks: readonly TaskId[];
   readonly taskCaused: ReadonlySet<string>;
@@ -114,7 +115,7 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
     const next = set.refresh(taking, input.at, SetUsers.none());
     const again = refreshOf(
       next,
-      input.recent,
+      input.runs,
       // Every pin was made readable by this refresh.
       { ...originals, unresolved: new Set() },
       input.at,

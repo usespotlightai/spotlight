@@ -251,6 +251,10 @@ export class RefreshReplaySets implements PendingJobsPort {
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
+    const seenHeld = await this.trialableRuns.runSummaries(
+      seen.workspaceId,
+      seen.runs,
+    );
     const seenPatternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
       ...seen.runs,
@@ -277,13 +281,21 @@ export class RefreshReplaySets implements PendingJobsPort {
     };
     const correctedAtTheirAsk = await this.askedRuns.among([
       ...seenRecent,
+      ...seenHeld,
       ...seenPatternRuns,
     ]);
-    const recent = replayableUpToTheirAsk(
-      seenRecent,
-      correctedAtTheirAsk,
-      originals.outcomes,
-    );
+    const stationRuns = {
+      recent: replayableUpToTheirAsk(
+        seenRecent,
+        correctedAtTheirAsk,
+        originals.outcomes,
+      ),
+      held: replayableUpToTheirAsk(
+        seenHeld,
+        correctedAtTheirAsk,
+        originals.outcomes,
+      ),
+    };
     const patternRuns = replayableUpToTheirAsk(
       seenPatternRuns,
       correctedAtTheirAsk,
@@ -311,7 +323,7 @@ export class RefreshReplaySets implements PendingJobsPort {
 
         const at = this.clock.now();
 
-        const changes = refreshOf(set, recent, originals, at, taskCaused);
+        const changes = refreshOf(set, stationRuns, originals, at, taskCaused);
 
         await this.sets.save(
           set
@@ -321,7 +333,7 @@ export class RefreshReplaySets implements PendingJobsPort {
                 : withPatternTasks({
                     set,
                     changes,
-                    recent,
+                    runs: stationRuns,
                     newestFirst: patternRuns,
                     tasks: patternTasks,
                     taskCaused,

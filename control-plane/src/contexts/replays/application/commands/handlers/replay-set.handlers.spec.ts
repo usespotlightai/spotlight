@@ -523,6 +523,32 @@ describe('RefreshReplaySets', () => {
     expect(memory.sets.get('set_1')?.failedRefreshes?.count).toBe(1);
   });
 
+  it('lets go of a held run that went on with an answer long after newer runs took its place among the recent ones, and keeps one whose reply corrected it', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('corrected'), recent('answered')];
+    await refreshing().processDue();
+    suppliers.trialableRuns.recent = [];
+
+    for (const [run, reply] of [
+      ['corrected', 4],
+      ['answered', 5],
+    ] as const) {
+      insights.sentBack.add(run);
+      suppliers.trialableRuns.replayables.set(run, {
+        ...unaccepted(run),
+        unreplayableReason: 'asked-a-person',
+        reason: 'It went on with a person’s answer.',
+        sentBackOnly: true,
+        replyToFirstAsk: reply,
+      });
+    }
+    suppliers.corrections.replies.set('corrected', [4]);
+
+    await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['corrected']);
+  });
+
   it('keeps a run another refresh took in while this one was reading', async () => {
     await memory.setRepository.add(unrefreshed());
     const recentAt = suppliers.trialableRuns.recentAt.bind(

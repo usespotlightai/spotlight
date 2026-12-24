@@ -87,7 +87,7 @@ describe('a refresh for a pattern search', () => {
       tasks: tasks('p1', 'p2', 'p3'),
       taskCaused: new Set(),
       originals: originalsOf(new Set(['p1_new', 'p1_old', 'p2', 'p3'])),
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
 
@@ -120,7 +120,7 @@ describe('a refresh for a pattern search', () => {
       tasks: tasks('p1', 'p2'),
       taskCaused: new Set(),
       originals: originalsOf(new Set(['p1_first'])),
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
 
@@ -141,7 +141,7 @@ describe('a refresh for a pattern search', () => {
       tasks: tasks('kept_task_0', 'p1'),
       taskCaused: new Set(),
       originals: originalsOf(new Set(['kept_0', 'p1'])),
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
 
@@ -165,7 +165,7 @@ describe('a refresh for a pattern search', () => {
       tasks: tasks('p1', 'p2'),
       taskCaused: new Set(),
       originals: originalsOf(new Set(['p1', 'p2'])),
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
 
@@ -228,12 +228,12 @@ describe('a refresh for a pattern search', () => {
     };
     const changes = withPatternTasks({
       set,
-      changes: refreshOf(set, recent, originals, NOW),
+      changes: refreshOf(set, { recent: recent, held: [] }, originals, NOW),
       newestFirst: [ran('p1', 'p1', daysAgo(2))],
       tasks: tasks('p0', 'p1'),
       taskCaused: new Set(),
       originals,
-      recent,
+      runs: { recent, held: [] },
       at: NOW,
     });
 
@@ -252,12 +252,12 @@ describe('a refresh for a pattern search', () => {
     };
     const changes = withPatternTasks({
       set,
-      changes: refreshOf(set, [], originals, NOW),
+      changes: refreshOf(set, { recent: [], held: [] }, originals, NOW),
       newestFirst: [ran('p1', 'p1')],
       tasks: tasks('p1'),
       taskCaused: new Set(),
       originals,
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
     const refreshed = set
@@ -279,7 +279,7 @@ describe('a refresh for a pattern search', () => {
           references: referencesOf(['p1']),
           repinned: [],
         },
-        recent: [],
+        runs: { recent: [], held: [] },
         newestFirst: [ran('p1', 'p1')],
         tasks: tasks('p1'),
         taskCaused: new Set(),
@@ -313,12 +313,12 @@ describe('a refresh for a pattern search', () => {
     };
     const changes = withPatternTasks({
       set,
-      changes: refreshOf(set, [], originals, NOW),
+      changes: refreshOf(set, { recent: [], held: [] }, originals, NOW),
       newestFirst: [ran('p1', 'p1')],
       tasks: tasks('kept_task_0', 'p1'),
       taskCaused: new Set(),
       originals,
-      recent: [],
+      runs: { recent: [], held: [] },
       at: NOW,
     });
 
@@ -344,7 +344,7 @@ describe('a refresh for a pattern search', () => {
         tasks: tasks(...many),
         taskCaused: new Set(),
         originals: originalsOf(new Set(many)),
-        recent: [],
+        runs: { recent: [], held: [] },
         at: NOW,
       }).add,
     ).toHaveLength(MOST_PATTERN_ENTRIES);
@@ -413,7 +413,12 @@ describe('a refresh for a pattern search', () => {
 
     // The pattern's search and another search at the station each refresh the set before they are refused, and a set that changed asks both again.
     for (let round = 0; round < 6; round += 1) {
-      const plain = refreshOf(set, newestFirst, originals, NOW);
+      const plain = refreshOf(
+        set,
+        { recent: newestFirst, held: [] },
+        originals,
+        NOW,
+      );
       const changes =
         round % 2 === 0
           ? withPatternTasks({
@@ -423,7 +428,7 @@ describe('a refresh for a pattern search', () => {
               tasks: tasks('p1', 'p2'),
               taskCaused: new Set(),
               originals,
-              recent: newestFirst,
+              runs: { recent: newestFirst, held: [] },
               at: NOW,
             })
           : plain;
