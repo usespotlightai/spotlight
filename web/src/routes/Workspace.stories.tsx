@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { THEME_STORAGE_KEY } from '@/hooks/useTheme';
 import { APP_TABS_KEY } from '@/lib/app-tabs';
@@ -85,20 +86,131 @@ const meta = {
 
 export default meta;
 
-export const Shell: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const SplitView: StoryObj<typeof meta> = {
-  args: { split: true },
-};
+const WORKSPACE_MENU = new RegExp(WORKSPACE.name);
 
-export const StarPrompt: StoryObj<typeof meta> = {
+export const Shell: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('button', { name: new RegExp(WORKSPACE.name) });
-    askForStar();
+    await expect(
+      await canvas.findByRole('heading', { name: 'Inbox' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('complementary', { name: 'Sidebar' }),
+    ).toBeVisible();
   },
 };
 
-const openThemeMenu = (theme: 'light' | 'dark'): StoryObj<typeof meta> => ({
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: /^Resolved\s*0$/ }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Sidebar' }),
+    ).toBeNull();
+    await expect(canvasElement).toHaveTextContent(/^$/);
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The workspace could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};
+
+export const SignedOut: Story = {
+  args: { account: 'signed-out' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Log in' }),
+    ).toBeVisible();
+  },
+};
+
+export const WorkspaceNotFound: Story = {
+  args: { showing: 'not-found' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Workspace not found' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Create a workspace' }),
+    ).toBeVisible();
+  },
+};
+
+export const Settings: Story = {
+  args: { showing: 'settings' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Runners' }),
+    ).toBeVisible();
+    await expect(
+      await canvas.findByRole('link', { name: 'Back to app' }),
+    ).toBeVisible();
+  },
+};
+
+export const SettingUp: Story = {
+  args: { showing: 'setting-up' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Setting up your workspace…',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const OpenTabs: Story = {
+  args: { tabs: true },
+  play: async ({ canvas }) => {
+    const tabs = within(
+      await canvas.findByRole('navigation', { name: 'Tabs' }),
+    );
+    await expect(
+      tabs.getByRole('button', { name: 'Inbox', current: 'page' }),
+    ).toBeVisible();
+    await expect(tabs.getByRole('button', { name: 'Runs' })).toBeVisible();
+    await expect(tabs.getByRole('button', { name: 'Agent' })).toBeVisible();
+  },
+};
+
+export const SplitView: Story = {
+  args: { split: true },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Runs' }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: 'Inbox' })).toBeVisible();
+  },
+};
+
+export const StarPrompt: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: WORKSPACE_MENU });
+    askForStar();
+    const prompt = await screen.findByText('Enjoying Spotlight?');
+    await waitFor(() => expect(prompt).toBeVisible());
+  },
+};
+
+const openThemeMenu = (theme: 'light' | 'dark'): Story => ({
   beforeEach: () => {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
 
@@ -106,8 +218,13 @@ const openThemeMenu = (theme: 'light' | 'dark'): StoryObj<typeof meta> => ({
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole('button', { name: new RegExp(WORKSPACE.name) }),
+      await canvas.findByRole('button', { name: WORKSPACE_MENU }),
     );
+    const chosen = await screen.findByRole('menuitemradio', {
+      name: theme === 'light' ? 'Light' : 'Dark',
+    });
+    await waitFor(() => expect(chosen).toBeVisible());
+    await expect(chosen).toBeChecked();
   },
 });
 

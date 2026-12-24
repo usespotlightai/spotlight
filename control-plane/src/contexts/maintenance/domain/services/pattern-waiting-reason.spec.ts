@@ -106,6 +106,7 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
         NOW,
         { reason: refusal, retryAt: new Date(NOW.getTime() + 60 * 60_000) },
         NOW,
+        null,
       );
 
     expect(
@@ -134,6 +135,7 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
         retryAt: new Date(NOW.getTime() + 60 * 60_000),
       },
       NOW,
+      null,
     );
     const follower = aToolCallPattern({
       id: 'pattern_gh_edit',

@@ -17,6 +17,7 @@ import type {
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -50,6 +51,7 @@ const DOCUMENT = {
         // oxlint-disable-next-line no-template-curly-in-string -- how a hook expression is written
         body: '${{ {"query": event.inputs.query} }}',
         from: 'network',
+        runners: ['vpc-internal'],
       },
     },
     {
@@ -262,6 +264,7 @@ describe('CompiledHookRuntime', () => {
       url: new URL('https://audit.example.com/grafana.search'),
       headers: { 'x-said': 'done' },
       fromNetwork: true,
+      placement: RunnerPlacement.of(['vpc-internal']),
     });
     if (written.kind !== 'request') throw new Error('not a request');
     expect(JSON.parse(written.body)).toEqual({ query: 'cpu' });

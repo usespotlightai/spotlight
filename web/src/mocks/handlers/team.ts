@@ -1,5 +1,6 @@
 import { delay, type RequestHandler } from 'msw';
 
+import { CHAT_RUNS_SHOWN_FIRST } from '@/hooks/api/useChatJournal';
 import type {
   ChatResponseDto,
   ChatSummaryResponseDto,
@@ -12,7 +13,8 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
-import { pageOf } from '@/mocks/paging';
+import { nextId } from '@/mocks/ids';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
 import { SAM } from '@/mocks/world/people';
@@ -29,13 +31,6 @@ import { teamMemories, teamMemorySets } from '@/mocks/world/team-memories';
 import { newTask, seenAgain } from '@/mocks/world/work';
 
 const TITLE_LENGTH = 60;
-
-let idCount = 0;
-
-const nextId = (prefix: string): string => {
-  idCount += 1;
-  return `${prefix}_${Date.now().toString(36)}${idCount}`;
-};
 
 const now = (): string => new Date().toISOString();
 
@@ -239,18 +234,23 @@ const answered = (record: ChatRecord, sentAt: string, body: string): void => {
   record.chat.runId = null;
 };
 
+const chatsPage = (teamId: string, request: Request) =>
+  pageOf(
+    (teamChats()[teamId] ?? [])
+      .map((each) => summaryOfChat(each.chat))
+      .filter((chat) => searchHolds(request, chat.title))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    request,
+    (chat) => chat.id,
+  );
+
 const chatHandlers = [
   api.get('/teams/:teamId/chats', ({ params, request }) =>
-    json(
-      pageOf(
-        (teamChats()[String(params.teamId)] ?? [])
-          .map((each) => summaryOfChat(each.chat))
-          .filter((chat) => searchHolds(request, chat.title))
-          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
-        request,
-        (chat) => chat.id,
-      ),
-    ),
+    json(chatsPage(String(params.teamId), request)),
+  ),
+
+  api.get('/teams/:teamId/chats/changes', ({ params, request }) =>
+    json(wholeList(chatsPage(String(params.teamId), request))),
   ),
 
   api.post<StartChatRequestDto>(
@@ -315,7 +315,9 @@ const chatHandlers = [
 
     if (
       record?.chat.id === STEPS_UNLOADED_CHAT &&
-      record.journals.at(-1)?.runId !== params.runId
+      !record.journals
+        .slice(-CHAT_RUNS_SHOWN_FIRST)
+        .some((journal) => journal.runId === params.runId)
     ) {
       await delay('infinite');
     }

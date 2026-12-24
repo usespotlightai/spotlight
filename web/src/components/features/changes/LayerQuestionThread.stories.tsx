@@ -1,5 +1,6 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { expect } from 'storybook/test';
 
 import { LayerQuestionThread } from '@/components/features/changes/LayerQuestionThread';
 import type { LayerQuestion, QuestionAnswer } from '@/lib/change-stack';
@@ -12,6 +13,8 @@ const QUESTION: LayerQuestion = {
   hunks: ['h1', 'h2'],
   answered: null,
 };
+
+const ANSWER_LABEL = `Answer “${QUESTION.question}”`;
 
 const ANSWER: QuestionAnswer = {
   questionId: 'c1.l2.q1',
@@ -44,10 +47,24 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Unanswered: Story = {};
+export const Unanswered: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('region', {
+        name: `Question: ${QUESTION.question}`,
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('textbox', { name: ANSWER_LABEL }),
+    ).toBeVisible();
+  },
+};
 
 export const Grading: Story = {
   args: { question: { ...QUESTION, answered: ANSWER } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Grading your answer…')).toBeVisible();
+  },
 };
 
 export const Graded: Story = {
@@ -62,11 +79,45 @@ export const Graded: Story = {
       },
     },
   },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The accept endpoint refuses it with 410.'),
+    ).toBeVisible();
+  },
 };
 
 export const NotGraded: Story = {
   name: 'Not graded',
   args: {
     question: { ...QUESTION, answered: { ...ANSWER, grading: 'failed' } },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/couldn’t grade your answer/),
+    ).toBeVisible();
+  },
+};
+
+export const AnsweredIDontKnow: Story = {
+  name: 'Answered “I don’t know”',
+  args: { question: { ...QUESTION, answered: { ...ANSWER, reply: '' } } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('I don’t know.')).toBeVisible();
+  },
+};
+
+export const CodeChangedAfterTheAnswer: Story = {
+  args: {
+    question: { ...QUESTION, answered: { ...ANSWER, outdated: true } },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        'The code changed after you answered. Please answer again.',
+      ),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('textbox', { name: ANSWER_LABEL }),
+    ).toBeVisible();
   },
 };

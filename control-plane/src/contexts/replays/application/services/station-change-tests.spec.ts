@@ -165,7 +165,6 @@ const tests = () => {
         suppliers.dispatch,
         calibrationsFor(memory, suppliers),
         memory.months(),
-        memory.budgetRepository,
         { sha256: (text: string) => text },
         IDS,
         clock,
@@ -193,6 +192,7 @@ const tests = () => {
     TRANSACTION,
     { of: async () => drift },
     new CancelSearch(
+      memory.searchRepository,
       memory.replayRepository,
       suppliers.dispatch,
       clock,

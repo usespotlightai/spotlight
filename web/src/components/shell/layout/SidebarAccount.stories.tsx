@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 
 import { SidebarAccount } from '@/components/shell/layout/SidebarAccount';
 
@@ -36,18 +36,26 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const UpToDate: Story = {};
+export const UpToDate: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('button', { name: 'Ada Lovelace' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Update' })).toBeNull();
+  },
+};
 
-export const NewerBuild: Story = { args: { newer: true } };
+export const NewerBuild: Story = {
+  args: { newer: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Update' })).toBeEnabled();
+  },
+};
 
 export const MenuOpen: Story = {
-  play: async ({ canvasElement }) => {
-    await userEvent.click(
-      within(canvasElement).getByRole('button', { name: 'Ada Lovelace' }),
-    );
-
-    await expect(
-      await within(document.body).findByRole('menu'),
-    ).toBeInTheDocument();
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Ada Lovelace' }));
+    const menu = await screen.findByRole('menu');
+    await waitFor(() => expect(menu).toBeVisible());
   },
 };

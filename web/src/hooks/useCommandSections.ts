@@ -1,9 +1,11 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 
+import { tasksQuery } from '@/hooks/api/taskQueries';
 import { linesQuery } from '@/hooks/api/useLines';
-import { searchedCompletedTasksQuery, tasksQuery } from '@/hooks/api/useTasks';
+import { searchedCompletedTasksQuery } from '@/hooks/api/useTasks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useSearchedSections } from '@/hooks/useSearchedSections';
+import { useTaskWrites } from '@/hooks/useTaskWrites';
 import {
   type CommandSection,
   completedTaskTargets,
@@ -14,6 +16,7 @@ import {
   taskTargets,
 } from '@/lib/commands/targets';
 import type { Role } from '@/lib/role';
+import { withWrites } from '@/lib/task-writes';
 import type { Team } from '@/lib/team';
 
 type CommandWorkspace = {
@@ -31,6 +34,7 @@ export function useCommandSections(
   search: string,
 ): CommandSection[] {
   const { teams } = workspace;
+  const writes = useTaskWrites();
   const searched = useDebouncedValue(search.trim(), SEARCH_AFTER_MS);
   const lines = useQueries({
     queries: teams.map((team) => ({ ...linesQuery(team.id), enabled: open })),
@@ -65,7 +69,15 @@ export function useCommandSections(
     {
       heading: 'Tasks',
       targets: teams.flatMap((team, at) =>
-        taskTargets(slug, team, tasks[at]?.data ?? [], lines[at]?.data ?? []),
+        taskTargets(
+          slug,
+          team,
+          withWrites(
+            tasks[at]?.data ?? [],
+            writes.filter((each) => each.teamId === team.id),
+          ),
+          lines[at]?.data ?? [],
+        ),
       ),
     },
     {

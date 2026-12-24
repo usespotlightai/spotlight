@@ -15,8 +15,10 @@ import type {
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
+import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
+  SEARCH_CLAIM_MS,
   ON_STATION_SUCCESS,
   Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -1026,6 +1028,8 @@ const searchFiling = (input: {
   refusal?: string;
   failure?: Error;
   progress?: SearchProgress['state'];
+  whileAsked?: (pattern: Pattern) => Pattern;
+  links?: true;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const asked: SearchRoute[] = [];
@@ -1057,6 +1061,9 @@ const searchFiling = (input: {
     },
     search: async (route) => {
       asked.push(route);
+      for (const [id, each] of stored) {
+        stored.set(id, input.whileAsked?.(each) ?? each);
+      }
       if (input.failure) {
         throw input.failure;
       }
@@ -1096,6 +1103,20 @@ const searchFiling = (input: {
     },
   });
 
+  const lines: LinesPort = {
+    line: async () => line,
+    all: async () => [line],
+    countOfTeam: async () => 1,
+  };
+  const linking = new PatternLinking(
+    patterns,
+    lines,
+    { twinsFolded: async () => {} },
+    { now: () => clock.at, sleep: async () => {} },
+    { inTransaction: (each) => each() },
+    { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  );
+
   return {
     stored,
     asked,
@@ -1105,11 +1126,7 @@ const searchFiling = (input: {
     service: new PatternFiling(
       patterns,
       partial<CorrectionRepository>({ find: async () => [] }),
-      {
-        line: async () => line,
-        all: async () => [line],
-        countOfTeam: async () => 1,
-      },
+      lines,
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
@@ -1118,7 +1135,7 @@ const searchFiling = (input: {
       }),
       routes,
       noLessons,
-      noLinking,
+      input.links ? linking : noLinking,
       { now: () => clock.at, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -1256,7 +1273,7 @@ describe('filing station patterns to searches by itself', () => {
         mergedAt: NOW,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       })
       .changeJudged({
         kind: 'worse',
@@ -1737,6 +1754,153 @@ describe('filing patterns linked by their evidence (R7-7)', () => {
     expect([...stored.values()].every((each) => each.state === 'filed')).toBe(
       true,
     );
+  });
+});
+
+describe('the station of a search while a pattern’s corrections move (R8-22)', () => {
+  const corrected = (
+    pattern: Pattern,
+    stationId: StationId,
+    count: number,
+  ): Pattern =>
+    Array.from({ length: count }, (_, nth) => ({
+      correctionId: CorrectionId.of(
+        `corr_${stationId.value}_${pattern.members.length + nth}`,
+      ),
+      taskId: TaskId.of(`task_${nth}`),
+      stationId,
+      at: NOW,
+      by: 'person' as const,
+    })).reduce((found, each) => found.joined(each, true), pattern);
+  const atBuild = (): Pattern =>
+    corrected(
+      Pattern.ofCorrection({
+        id: PatternId.of('pattern_corrected'),
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        key: 'null-checks',
+        summary: 'Agents leave out the null checks',
+        type: 'station',
+        member: {
+          correctionId: CorrectionId.of('corr_first'),
+          taskId: TaskId.of('task_3'),
+          stationId: BUILD.id,
+          at: NOW,
+          by: 'person',
+        },
+        surfaces: true,
+      }),
+      BUILD.id,
+      3,
+    );
+  const toReview = (pattern: Pattern): Pattern =>
+    pattern.id.value === 'pattern_corrected' && pattern.members.length === 4
+      ? corrected(pattern, REVIEW.id, 5)
+      : pattern;
+
+  it('is the one the search was asked for at, though most corrections are elsewhere once it is filed', async () => {
+    const pattern = atBuild();
+    const { service, asked } = searchFiling({
+      patterns: [pattern],
+      whileAsked: toReview,
+    });
+
+    const filed = await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(asked[0].stationId).toEqual(BUILD.id);
+    expect(filed.state).toBe('fixing');
+    expect(filed.mainStation).toEqual(REVIEW.id);
+    expect(filed.searchedStation).toEqual(BUILD.id);
+  });
+
+  it.each([
+    ['refuses', { refusal: 'Not now', failure: undefined }],
+    ['fails', { refusal: undefined, failure: new Error('no answer') }],
+  ])(
+    'stays the one of the search before when the station %s the next one',
+    async (_how, answer) => {
+      const ended = toReview(
+        searched(atBuild()).searchEnded('No change was better', NOW),
+      );
+      const { service, asked, stored } = searchFiling({
+        patterns: [ended],
+        ...answer,
+      });
+
+      await expect(service.file(ended.id, UserId.of('user_1'))).rejects.toThrow(
+        answer.refusal ?? answer.failure.message,
+      );
+
+      expect(asked[0].stationId).toEqual(REVIEW.id);
+      expect(stored.get(ended.id.value)?.searchedStation).toEqual(BUILD.id);
+    },
+  );
+
+  it('is not kept from an ask that was cut off, once the station refuses the next one', async () => {
+    const cutOff = toReview(
+      searched(atBuild()).searchEnded('No change was better', NOW),
+    ).claimedForSearch(NOW);
+    const { service, stored, clock } = searchFiling({
+      patterns: [cutOff],
+      refusal: 'Not now',
+    });
+
+    clock.at = new Date(NOW.getTime() + SEARCH_CLAIM_MS);
+
+    await expect(service.file(cutOff.id, UserId.of('user_1'))).rejects.toThrow(
+      'Not now',
+    );
+
+    expect(cutOff.keptSearchStation).toEqual(REVIEW.id);
+    expect(stored.get(cutOff.id.value)?.keptSearchStation).toBeNull();
+  });
+
+  it('leaves out a linked pattern whose corrections moved to another station meanwhile, and asks its own search there at the next filling', async () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      station: BUILD.id.value,
+      tasks: ['task_0', 'task_1', 'task_2', 'task_3'],
+      at: NOW,
+      place: {
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+      },
+      promptAsks: 'Run the docs lint again until it passes.',
+    });
+    const { service, asked, stored } = searchFiling({
+      patterns: [
+        lead,
+        atBuild().linkedTo(lead, 'Seen on the same 4 tasks', NOW),
+      ],
+      line: { maxOpen: 2, searchMaxOpen: 2 },
+      whileAsked: toReview,
+      links: true,
+    });
+    const ask = () =>
+      asked.map((each) => [each.patternId.value, each.stationId.value]);
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(asked[0].hypothesis).toContain('Agents leave out the null checks');
+    expect(ask()).toEqual([['pattern_loop', BUILD.id.value]]);
+    expect(stored.get('pattern_loop')?.state).toBe('fixing');
+    expect(stored.get('pattern_corrected')?.state).toBe('surfaced');
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(ask()).toEqual([
+      ['pattern_loop', BUILD.id.value],
+      ['pattern_corrected', REVIEW.id.value],
+    ]);
+    expect(stored.get('pattern_corrected')).toMatchObject({
+      state: 'fixing',
+      link: null,
+      searchedStation: REVIEW.id,
+    });
   });
 });
 

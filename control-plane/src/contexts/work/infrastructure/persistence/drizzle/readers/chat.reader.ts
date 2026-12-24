@@ -151,6 +151,36 @@ export class DrizzleChatReader implements ChatReaderPort {
     );
   }
 
+  async startedByAmong(
+    teamId: TeamId,
+    userId: UserId,
+    chatIds: readonly ChatId[],
+  ): Promise<ChatSummary[]> {
+    if (chatIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.db
+      .select({ chat, ...chatInboxFacts })
+      .from(chat)
+      .where(
+        and(
+          eq(chat.teamId, teamId.value),
+          eq(chat.startedById, userId.value),
+          inArray(
+            chat.id,
+            chatIds.map((each) => each.value),
+          ),
+        ),
+      );
+    const currentRunOf = await currentRunsOf(
+      this.progress,
+      rows.map((row) => row.chat.currentRunId),
+    );
+
+    return rows.map((row) => summaryOf(row.chat, row, currentRunOf));
+  }
+
   async read(teamId: TeamId, chatId: ChatId): Promise<ChatView | null> {
     const found = firstOf(
       await this.db

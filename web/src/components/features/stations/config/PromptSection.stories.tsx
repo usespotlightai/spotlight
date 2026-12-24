@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { PromptSection } from '@/components/features/stations/config/PromptSection';
 
@@ -24,12 +25,43 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Long: Story = {};
+export const Long: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('textbox', { name: 'Agent prompt' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Show the whole prompt' }),
+    ).toBeVisible();
+  },
+};
+
+export const ShowingTheWholePrompt: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Show the whole prompt' }),
+    );
+    await expect(
+      canvas.getByRole('button', { name: 'Show less of the prompt' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+  },
+};
 
 export const Short: Story = {
   args: { prompt: 'Review the pull request this task names.' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Review the pull request this task names.'),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: 'Show the whole prompt' }),
+    ).toBeNull();
+  },
 };
 
 export const Empty: Story = {
   args: { prompt: null },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No prompt.')).toBeVisible();
+  },
 };

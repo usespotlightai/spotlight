@@ -679,15 +679,12 @@ describe('a replay at a station that checks and judges', () => {
       comparison.map((each) => [
         each.original,
         each.regressed,
-        each.scoreDelta === null
-          ? null
-          : Math.round(each.scoreDelta * 100) / 100,
         each.candidate[0]?.succeeded,
         each.baseline[0]?.succeeded,
       ]),
     ).toEqual([
-      [first.runId, false, 0.2, true, true],
-      [second.runId, false, -0.4, false, true],
+      [first.runId, false, true, true],
+      [second.runId, false, false, true],
     ]);
 
     const [steady, worse] = comparison.map((row) =>

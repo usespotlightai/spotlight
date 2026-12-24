@@ -1,75 +1,226 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
+import { runnersPath } from '@/lib/runner';
 import { secretsPath } from '@/lib/settings';
 import { SLUG } from '@/mocks/world';
 import { settingsWorld } from '@/mocks/world/settings';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
-import type { Script } from '@/stories/ScriptedApplication';
+import type { Interaction } from '@/stories/interaction';
 
-type Doing = 'nothing' | 'setting';
-
-type Reach = 'received' | 'unused' | 'undeliverable';
+type Reach = 'received' | 'unused' | 'undeliverable' | 'nowhere';
 
 type SecretsArgs = {
-  readonly doing: Doing;
   readonly reach: Reach;
 };
 
-const SCRIPTS: Record<Doing, Script | undefined> = {
-  nothing: undefined,
-  setting: async (screen, user) => {
-    await user.click(
-      await screen.findByRole('button', {
-        name: 'Set value of STAGING_LOGIN_PASSWORD',
-      }),
-    );
-  },
+const SETTING = 'Set value of STAGING_LOGIN_PASSWORD';
+
+const UNUSED =
+  'No harness profile or integration uses this secret, so no run receives it.';
+const UNDELIVERABLE =
+  'No runner pool has egress, so no run sends it. Select the icon to see the runners.';
+const UNUSED_LABEL = 'No run receives it';
+const TO_RUNNERS = 'No run receives it. See runners';
+
+const rowOf = async (name: string) => {
+  const row = (
+    await within(
+      await screen.findByRole('list', { name: 'Secrets' }),
+    ).findByText(name)
+  ).closest('li');
+  if (!row) throw new Error(`The secret ${name} is not in a row`);
+  return within(row);
+};
+
+const openSet: Interaction = async (screen, user) => {
+  await user.click(await screen.findByRole('button', { name: SETTING }));
+};
+
+const set: Interaction = async (screen, user) => {
+  await openSet(screen, user);
+  await user.type(await screen.findByLabelText('Value'), 'staging-password');
+  await user.click(screen.getByRole('button', { name: 'Save value' }));
 };
 
 const meta = {
   title: 'Settings/Workspace/Secrets',
   ...pageStory<SecretsArgs>({
     at: secretsPath(SLUG),
-    args: { doing: 'nothing', reach: 'received' },
+    args: { reach: 'received' },
     argTypes: {
-      doing: choice('Doing', {
-        nothing: 'Nothing',
-        setting: 'Setting a value',
-      }),
       reach: choice('LINEAR_API_KEY reaches runs', {
         received: 'Yes',
         unused: 'Nothing uses it',
         undeliverable: 'No runner pool has egress',
+        nowhere: 'Nothing uses it and no runner pool has egress',
       }),
     },
     world: ({ reach }) => {
       if (reach !== 'received') {
         const world = settingsWorld();
-        world.secrets = world.secrets.map((secret) =>
-          secret.name === 'LINEAR_API_KEY'
-            ? {
-                ...secret,
-                reach: {
-                  usedByRuns: reach !== 'unused',
-                  deliverable: reach !== 'undeliverable',
-                },
-              }
-            : secret,
-        );
+        const noEgress = reach === 'undeliverable' || reach === 'nowhere';
+        const unused = reach === 'unused' || reach === 'nowhere';
+        world.secrets = world.secrets.map((secret) => ({
+          ...secret,
+          reach: {
+            usedByRuns: !unused || secret.name !== 'LINEAR_API_KEY',
+            deliverable: !noEgress || secret.hosts.length === 0,
+          },
+        }));
       }
     },
-    script: ({ doing }) => SCRIPTS[doing],
   }),
 } satisfies Meta<PageArgs & SecretsArgs>;
 
 export default meta;
 
-export const Secrets: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const Unused: StoryObj<typeof meta> = {
-  args: { reach: 'unused' },
+export const Secrets: Story = {
+  play: async () => {
+    const linear = await rowOf('LINEAR_API_KEY');
+    await expect(linear.getByText('Set by Terraform')).toBeVisible();
+    await expect(linear.queryByRole('button')).toBeNull();
+    await expect(linear.queryByRole('link', { name: TO_RUNNERS })).toBeNull();
+    const password = await rowOf('STAGING_LOGIN_PASSWORD');
+    await expect(password.queryByText('Awaiting a value')).toBeNull();
+    await expect(
+      password.getByRole('button', { name: SETTING }),
+    ).toHaveAccessibleDescription(
+      'Runs that need this secret fail until a person sets its value.',
+    );
+    await expect(
+      (await rowOf('STAGING_VIEWER_TOKEN')).getByRole('button', {
+        name: 'Replace value of STAGING_VIEWER_TOKEN',
+      }),
+    ).toBeVisible();
+  },
 };
 
-export const NoEgress: StoryObj<typeof meta> = {
+export const Unused: Story = {
+  args: { reach: 'unused' },
+  play: async () => {
+    await expect(
+      await (
+        await rowOf('LINEAR_API_KEY')
+      ).findByRole('img', { name: UNUSED_LABEL }),
+    ).toHaveAccessibleDescription(UNUSED);
+    await expect(
+      (await rowOf('STAGING_VIEWER_TOKEN')).queryByRole('img', {
+        name: UNUSED_LABEL,
+      }),
+    ).toBeNull();
+  },
+};
+
+export const NoEgress: Story = {
   args: { reach: 'undeliverable' },
+  play: async () => {
+    const toRunners = await (
+      await rowOf('LINEAR_API_KEY')
+    ).findByRole('link', { name: TO_RUNNERS });
+    await expect(toRunners).toBeVisible();
+    await expect(toRunners).toHaveAttribute('href', runnersPath(SLUG));
+    await expect(toRunners).toHaveAccessibleDescription(UNDELIVERABLE);
+    await expect(
+      (await rowOf('DEV_GITHUB_APP_KEY')).queryByRole('link', {
+        name: TO_RUNNERS,
+      }),
+    ).toBeNull();
+  },
+};
+
+export const UnusedAndNoEgress: Story = {
+  args: { reach: 'nowhere' },
+  play: async () => {
+    const linear = await rowOf('LINEAR_API_KEY');
+    await expect(
+      await linear.findByRole('link', { name: TO_RUNNERS }),
+    ).toHaveAccessibleDescription(`${UNUSED} ${UNDELIVERABLE}`);
+    await expect(linear.queryByRole('img', { name: UNUSED_LABEL })).toBeNull();
+    await expect(
+      (await rowOf('DEV_GITHUB_APP_KEY')).queryByRole('link', {
+        name: TO_RUNNERS,
+      }),
+    ).toBeNull();
+  },
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^No secrets\./)).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'spotlight_secret' }),
+    ).toHaveAttribute(
+      'href',
+      'https://docs.usespotlight.ai/docs/reference/terraform/secret',
+    );
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the secrets' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Secrets could not be loaded.'),
+    ).toBeVisible();
+  },
+};
+
+export const ForAMember: Story = {
+  name: 'For a member',
+  args: { account: 'member' },
+  play: async () => {
+    const password = await rowOf('STAGING_LOGIN_PASSWORD');
+    await expect(password.getByText('Awaiting a value')).toBeVisible();
+    await expect(password.queryByRole('button')).toBeNull();
+  },
+};
+
+export const SettingAValue: Story = {
+  play: async ({ userEvent }) => {
+    await openSet(screen, userEvent);
+    const dialog = await screen.findByRole('dialog', { name: SETTING });
+    await waitFor(() => expect(dialog).toBeVisible());
+  },
+};
+
+export const ValueSet: Story = {
+  play: async ({ userEvent }) => {
+    await openSet(screen, userEvent);
+    const field = await screen.findByLabelText('Value');
+    await expect(field).toHaveAttribute('type', 'password');
+    await userEvent.type(field, 'staging-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Save value' }));
+    const password = await rowOf('STAGING_LOGIN_PASSWORD');
+    await expect(await password.findByText('Set just now')).toBeVisible();
+    await expect(password.queryByRole('button', { name: SETTING })).toBeNull();
+    await expect(screen.queryByText('staging-password')).toBeNull();
+  },
+};
+
+export const SettingAValueFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ userEvent }) => {
+    await set(screen, userEvent);
+    await waitFor(() =>
+      expect(
+        screen.getByText('Sorry, that could not be saved. Please try again.'),
+      ).toBeVisible(),
+    );
+    const dialog = screen.getByRole('dialog', { name: SETTING });
+    await waitFor(() => expect(dialog).toBeVisible());
+  },
 };

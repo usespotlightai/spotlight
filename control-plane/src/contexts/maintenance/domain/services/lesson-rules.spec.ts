@@ -1,4 +1,5 @@
 import { changeOf } from '@maintenance/domain/aggregates/lesson.fake-spec';
+import { untakenVerdictOf } from '@maintenance/domain/services/config-change-verdict';
 import {
   beforeAfterEvidence,
   componentOf,
@@ -278,6 +279,15 @@ describe('the update rules of the lessons store', () => {
         kind: 'not-exercised',
       }),
     ).toBeNull();
+    expect(
+      beforeAfterEvidence(PR, untakenVerdictOf('not-seen', MERGED, false)),
+    ).toBeNull();
+    expect(
+      beforeAfterEvidence(PR, { ...verdict, kind: 'worse', sinceTake: true })
+        ?.note,
+    ).toBe(
+      'The pattern came back 6 times in the four weeks before the merge and 1 since the station took the change (worse).',
+    );
     expect(
       beforeAfterEvidence(PR, {
         ...verdict,

@@ -316,6 +316,36 @@ describe('ReleaseBlockedTasks', () => {
     );
   });
 
+  it('starts a task whose blocker was completed when it was deleted, and nothing more once it hears of the completion', async () => {
+    const first = opened('Web 1/4');
+    const second = opened('Web 2/4', [first]);
+    const stored = [second];
+    const { handler, saved } = releasing(stored);
+
+    await handler.onDeleted(
+      new TaskDeleted(
+        first.id,
+        WORKSPACE,
+        first.title,
+        line.completed.id,
+        true,
+      ),
+    );
+    stored.splice(0, 1, ...saved);
+    await handler.onCompleted(
+      new TaskCompleted(first.id, WORKSPACE, line.completed.id, NOW),
+    );
+
+    expect(
+      saved.map((each) => [
+        each.stationId,
+        each.awaitingReview,
+        each.currentRunId !== null,
+        each.completedBlockers,
+      ]),
+    ).toEqual([[line.entry?.id, false, true, []]]);
+  });
+
   it('names no deleted blocker of another team, nor one whose event has no title', async () => {
     const theirs = Task.add({
       line: elsewhere,

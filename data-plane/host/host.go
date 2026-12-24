@@ -260,7 +260,8 @@ func liveSettings(cfg config.Config, version string) serve.Settings {
 		SandboxURL:    cfg.SandboxURL,
 		SandboxEnv:    cfg.SandboxEnv,
 		Egress: serve.Egress{
-			Image: cfg.Egress.Image, Allow: cfg.Egress.Allow, Env: cfg.Egress.Env, CABundle: cfg.Egress.CABundle,
+			Image: cfg.Egress.Image, Allow: cfg.Egress.Allow, AllowPrivate: cfg.Egress.AllowPrivate,
+			Env: cfg.Egress.Env, CABundle: cfg.Egress.CABundle,
 		},
 		Network:    cfg.Network,
 		ExtraHosts: cfg.ExtraHosts,

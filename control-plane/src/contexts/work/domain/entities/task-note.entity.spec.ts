@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
@@ -87,6 +88,23 @@ describe('TaskNote', () => {
     expect(aNote({ kind: 'passed' }).unacknowledged).toBe(false);
   });
 
+  it('waits to be acknowledged where a hook reports what happened outside a run (R11-I-20)', () => {
+    const reported = aNote({ kind: 'message', form: 'reported' });
+
+    expect(reported.unacknowledged).toBe(true);
+    expect(reported.acknowledge(NOW).unacknowledged).toBe(false);
+    expect(aNote({ kind: 'message' }).unacknowledged).toBe(false);
+  });
+
+  it('reports for a hook only as a message of a station', () => {
+    expect(() => aNote({ kind: 'asked', form: 'reported' })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      aNote({ kind: 'message', form: 'reported', voice: Voice.world() }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('is acknowledged once, and stays so', () => {
     const handed = aNote({ kind: 'message', voice: Voice.world() }).acknowledge(
       NOW,
@@ -168,6 +186,22 @@ describe('TaskNote', () => {
         StationName.of('Build'),
         TaskNoteBody.of('The checks failed.'),
       ).value,
+    );
+  });
+
+  it('tells a run that an open pull request keeps the task there when a closed one waits to move it', () => {
+    const deferred = aNote({
+      kind: 'message',
+      voice: Voice.world(),
+      deferredMove: DeferredMove.moveTo(
+        StationId.of('station_build'),
+        null,
+        Happening.of('github.pull_request.closed-unmerged'),
+      ),
+    });
+
+    expect(deferred.toldOn(line).value).toContain(
+      'and the task has no open pull request when the run ends, the task moves to Build.',
     );
   });
 

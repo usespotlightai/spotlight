@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import {
   DEFAULT_PERIOD,
@@ -35,4 +36,52 @@ const meta = {
 
 export default meta;
 
-export const Overview: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+const over = (period: InsightsPeriod, label: string): Story => ({
+  args: { period },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Output against cost' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Time range' }),
+    ).toHaveTextContent(label);
+  },
+});
+
+export const Overview: Story = over(DEFAULT_PERIOD, 'Past 30 days');
+
+export const PastSevenDays: Story = over('7d', 'Past 7 days');
+
+export const PastNinetyDays: Story = over('90d', 'Past 90 days');
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        /^No runs in the past 30 days\. Cost and delivery/,
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the overview' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The overview could not be loaded.'),
+    ).toBeVisible();
+  },
+};

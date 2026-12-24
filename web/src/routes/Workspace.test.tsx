@@ -16,6 +16,7 @@ import { quietBrowser } from '@/test/signed-in';
 vi.mock('@/hooks/api/useWorkspace', () => ({ useWorkspace: vi.fn() }));
 vi.mock('@/hooks/api/useSettingUp', () => ({ useSettingUp: vi.fn() }));
 vi.mock('@/hooks/useLiveStream', () => ({ useLiveStream: vi.fn() }));
+vi.mock('@/hooks/useLoadAhead', () => ({ useLoadAhead: vi.fn() }));
 vi.mock('@/hooks/useInboxNotifier', () => ({ useInboxNotifier: vi.fn() }));
 vi.mock('@/hooks/useDesktopBadge', () => ({ useDesktopBadge: vi.fn() }));
 vi.mock('@/hooks/useDesktopCommands', () => ({ useDesktopCommands: vi.fn() }));
@@ -60,6 +61,12 @@ vi.mock('@/hooks/api/useRunners', () => ({
 }));
 vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
   useCustomSettingsPages: () => ({ data: [] }),
+}));
+vi.mock('@/hooks/useSendingWrites', () => ({
+  useSendingWrites: () => {},
+}));
+vi.mock('@/hooks/useKeptWrites', () => ({
+  useKeptWrites: () => 0,
 }));
 vi.mock('@/hooks/api/useNewerBuild', () => ({
   useNewerBuild: () => false,

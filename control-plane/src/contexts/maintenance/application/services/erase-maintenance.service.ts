@@ -6,6 +6,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { LessonRepository } from '@maintenance/domain/repositories/lesson.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { RepositoryRefusalsRepository } from '@maintenance/domain/repositories/repository-refusals.repository';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -35,6 +36,7 @@ export class EraseMaintenance {
     private readonly patterns: PatternRepository,
     private readonly groupings: TaskGroupingRepository,
     private readonly spends: GroupingSpendRepository,
+    private readonly refusals: RepositoryRefusalsRepository,
     private readonly digests: RunDigestRepository,
     private readonly lessons: LessonRepository,
     private readonly clock: ClockPort,
@@ -58,6 +60,7 @@ export class EraseMaintenance {
       await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
+      await removedAll(this.refusals, await this.refusals.ofTeam(teamId));
       await removedAll(this.digests, await this.digests.ofTeam(teamId));
       await removedAll(this.lessons, await this.lessons.ofTeam(teamId));
     });
@@ -77,6 +80,10 @@ export class EraseMaintenance {
       );
       await removedAll(this.spends, await this.spends.ofWorkspace(workspaceId));
       await removedAll(
+        this.refusals,
+        await this.refusals.ofWorkspace(workspaceId),
+      );
+      await removedAll(
         this.digests,
         await this.digests.ofWorkspace(workspaceId),
       );
@@ -95,6 +102,10 @@ export class EraseMaintenance {
         if (abandoned !== filed) {
           await this.patterns.save(abandoned);
         }
+      }
+
+      for (const closed of await this.patterns.allClosedIn(taskId)) {
+        await this.patterns.save(closed.closedTaskLeft());
       }
 
       for (const pattern of await this.patterns.withTask(taskId)) {

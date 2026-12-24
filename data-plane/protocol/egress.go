@@ -12,14 +12,16 @@ const (
 )
 
 type EgressConfig struct {
-	URL         string          `json:"url"`
-	Token       string          `json:"token,omitempty"`
-	Host        *HostCredential `json:"host,omitempty"`
-	Credential  string          `json:"credential"`
-	Allow       []string        `json:"allow,omitempty"`
-	HarnessKeys []HarnessKey    `json:"harnessKeys,omitempty"`
-	Send        *HostCall       `json:"send,omitempty"`
-	SendSecrets *CallSecrets    `json:"sendSecrets,omitempty"`
+	URL        string          `json:"url"`
+	Token      string          `json:"token,omitempty"`
+	Host       *HostCredential `json:"host,omitempty"`
+	Credential string          `json:"credential"`
+	Allow      []string        `json:"allow,omitempty"`
+	// AllowPrivate adds hosts that may resolve to private addresses. It does not limit the others.
+	AllowPrivate []string     `json:"allowPrivate,omitempty"`
+	HarnessKeys  []HarnessKey `json:"harnessKeys,omitempty"`
+	Send         *HostCall    `json:"send,omitempty"`
+	SendSecrets  *CallSecrets `json:"sendSecrets,omitempty"`
 	// Do not merge SandboxHosts into Allow: an empty Allow lets every host through.
 	SandboxHosts []string `json:"sandboxHosts,omitempty"`
 }

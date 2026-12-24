@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { expect, waitFor } from 'storybook/test';
 
 import { Conversation } from '@/components/features/inbox/conversation/Conversation';
 import type { ConversationItem, Note, RunJournal } from '@/lib/inbox';
@@ -147,18 +148,24 @@ const meta = {
       </QueryClientProvider>
     ),
   ],
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      await canvas.findByRole('button', { name: /Worked for/ }),
-    );
-  },
 } satisfies Meta;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
+const showsWork =
+  (step: string): Story['play'] =>
+  async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Worked for/ }),
+    );
+    const shown = await canvas.findByText(step);
+    await waitFor(() => expect(shown).toBeVisible());
+  };
+
 export const Waiting: Story = {
+  play: showsWork('Waited for'),
   render: render(
     [
       journal(
@@ -179,6 +186,7 @@ export const Waiting: Story = {
 };
 
 export const InTheBackground: Story = {
+  play: showsWork('Implementation waits for background work…'),
   render: render(
     [
       journal(started, true, {
@@ -199,6 +207,7 @@ export const InTheBackground: Story = {
 };
 
 export const NeedsAPermission: Story = {
+  play: showsWork('Implementation needs a permission…'),
   render: render(
     [journal(started, true, { activity: 'needs-action', background: [] })],
     note('I am looking for the cause.', 72),
@@ -207,6 +216,7 @@ export const NeedsAPermission: Story = {
 };
 
 export const WokeAndHandedOver: Story = {
+  play: showsWork('Continued on its own'),
   render: render(
     [
       journal(
@@ -228,6 +238,15 @@ export const WokeAndHandedOver: Story = {
 };
 
 export const StoppedAtTheLimit: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Worked for/ }),
+    );
+    const reminded = await canvas.findByRole('button', {
+      name: /^Reminded\s*the agent to hand over$/,
+    });
+    await waitFor(() => expect(reminded).toBeVisible());
+  },
   render: render(
     [
       journal(

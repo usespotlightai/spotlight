@@ -37,7 +37,11 @@ export interface HostPullRequestEvent {
   readonly at: Date | null;
 }
 
-export interface ClosedPullRequest extends HostPullRequestEvent {
+export interface ReopenedPullRequest extends HostPullRequestEvent {
+  readonly stateAt: Date | null;
+}
+
+export interface ClosedPullRequest extends ReopenedPullRequest {
   readonly merged: boolean;
 }
 
@@ -46,8 +50,8 @@ export interface RevertedPullRequest extends HostPullRequestEvent {
   readonly reason: string | null;
 }
 
-// How long after a merge Spotlight watches for an apply that brings back the config from before it.
-const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
+// How long after a merge Spotlight watches for its station to take the config, and for an apply that brings back the one from before it.
+export const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
 
 const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
   event.pullRequest.number === null
@@ -57,6 +61,9 @@ const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
         repository: event.repository.value,
         number: event.pullRequest.number,
       };
+
+// The live config of each station, read once for all the pull requests looked at together.
+export type LiveConfigs = Map<string, Promise<LiveConfig | null>>;
 
 export class FollowConfigPullRequests {
   constructor(
@@ -69,10 +76,13 @@ export class FollowConfigPullRequests {
   ) {}
 
   async closedOnHost(closed: ClosedPullRequest): Promise<void> {
+    const at = closed.at ?? this.clock.now();
+
     await this.changed(closed, async (pullRequest) => {
       const next = pullRequest.recordHostClose({
         merged: closed.merged,
-        at: closed.at ?? this.clock.now(),
+        at,
+        stateAt: closed.stateAt ?? at,
       });
 
       return next.current === 'merged' ? this.liveSeen(next) : next;
@@ -100,12 +110,15 @@ export class FollowConfigPullRequests {
     );
   }
 
-  async reopenedOnHost(reopened: HostPullRequestEvent): Promise<void> {
+  async reopenedOnHost(reopened: ReopenedPullRequest): Promise<void> {
+    const at = reopened.at ?? this.clock.now();
+
     try {
       await this.changed(reopened, async (pullRequest) =>
+        !pullRequest.isOpen &&
         (await this.pullRequests.openAtStation(pullRequest.station.stationId))
           ? pullRequest
-          : pullRequest.reopened(reopened.at ?? this.clock.now()),
+          : pullRequest.reopened(at, reopened.stateAt ?? at),
       );
     } catch (error) {
       if (!(error instanceof PullRequestOpenAtStationError)) {
@@ -125,27 +138,32 @@ export class FollowConfigPullRequests {
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
     );
-    const live = new Map<string, LiveConfig | null>();
+    const live: LiveConfigs = new Map();
 
     for (const pullRequest of merged) {
-      const { stationId } = pullRequest.station;
-
-      if (!live.has(stationId.value)) {
-        live.set(stationId.value, await this.configs.live(lineId, stationId));
-      }
-
-      const next = pullRequest.liveSeen(
-        await this.liveComparisonOf(
-          pullRequest,
-          live.get(stationId.value) ?? null,
-        ),
-        this.clock.now(),
-      );
+      const next = await this.liveSeen(pullRequest, live);
 
       if (next !== pullRequest) {
         await this.pullRequests.save(next);
       }
     }
+  }
+
+  // Whether its station has the config of a merged pull request now.
+  async liveSeen(
+    pullRequest: ConfigPullRequest,
+    known: LiveConfigs = new Map(),
+  ): Promise<ConfigPullRequest> {
+    const { lineId, stationId } = pullRequest.station;
+    const live =
+      known.get(stationId.value) ?? this.configs.live(lineId, stationId);
+
+    known.set(stationId.value, live);
+
+    return pullRequest.liveSeen(
+      await this.liveComparisonOf(pullRequest, await live),
+      this.clock.now(),
+    );
   }
 
   check(id: ConfigPullRequestId): Promise<void> {
@@ -238,18 +256,6 @@ export class FollowConfigPullRequests {
         }
       });
     }
-  }
-
-  private async liveSeen(
-    pullRequest: ConfigPullRequest,
-  ): Promise<ConfigPullRequest> {
-    const { lineId, stationId } = pullRequest.station;
-    const live = await this.configs.live(lineId, stationId);
-
-    return pullRequest.liveSeen(
-      await this.liveComparisonOf(pullRequest, live),
-      this.clock.now(),
-    );
   }
 
   private async changed(

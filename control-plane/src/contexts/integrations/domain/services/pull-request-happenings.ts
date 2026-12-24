@@ -18,6 +18,13 @@ type ActivityKind =
 
 export type ReportedActivity = Exclude<ActivityKind, 'opened' | 'labelled'>;
 
+type Target = 'its-task' | 'its-review';
+
+interface CompletedSuite {
+  readonly id: number;
+  readonly completedAt: Date | null;
+}
+
 export interface PullRequestActivityFacts {
   readonly activity: ActivityKind;
   readonly pullRequest: PullRequestUrl | null;
@@ -27,16 +34,19 @@ export interface PullRequestActivityFacts {
   readonly described: boolean;
   readonly body: string | null;
   readonly comment: string | null;
+  readonly closedAt: Date | null;
+  readonly suite: CompletedSuite | null;
 }
 
 export type PullRequestHappening =
   | {
       readonly kind: 'activity';
       readonly activity: ReportedActivity;
-      readonly to: 'its-task' | 'its-review';
+      readonly to: Target;
       readonly branch: string | null;
       readonly pullRequest: PullRequestUrl | null;
       readonly statesVerdict: boolean;
+      readonly occurrence: string | null;
     }
   | {
       readonly kind: 'review-request';
@@ -91,14 +101,37 @@ const mentions = (facts: PullRequestActivityFacts): boolean =>
   (facts.comment?.includes(MENTION) ?? false);
 
 // One close of a pull request, as raised to one target, whichever delivery or reconciled close brings it, so that work reacts to it once.
-export const closeOccurrenceOf = (
-  pullRequest: string,
-  closedAt: Date | null,
-  to: 'its-task' | 'its-review',
+const closeOccurrenceOf = (
+  pullRequest: PullRequestUrl,
+  closedAt: Date,
+  to: Target,
+): string =>
+  `pull-request-close\n${pullRequest.value}\n${closedAt.toISOString()}\n${to}`;
+
+// One failed completion of a check suite, as raised to one target. GitHub is asked again what failed at each try of a delivery and can answer differently, so the message cannot name it.
+const failedSuiteOccurrenceOf = (
+  { id, completedAt }: CompletedSuite,
+  to: Target,
 ): string | null =>
-  closedAt
-    ? `pull-request-close\n${pullRequest}\n${closedAt.toISOString()}\n${to}`
+  completedAt
+    ? `check-suite-failure\n${id}\n${completedAt.toISOString()}\n${to}`
     : null;
+
+export const closes = (activity: ActivityKind): boolean =>
+  activity === 'merged' || activity === 'closed-unmerged';
+
+const occurrenceOf = (
+  { activity, pullRequest, closedAt, suite }: PullRequestActivityFacts,
+  to: Target,
+): string | null => {
+  if (activity === 'checks-failed') {
+    return suite && failedSuiteOccurrenceOf(suite, to);
+  }
+
+  return closes(activity) && pullRequest && closedAt
+    ? closeOccurrenceOf(pullRequest, closedAt, to)
+    : null;
+};
 
 export const PullRequestHappenings = {
   of(facts: PullRequestActivityFacts): readonly PullRequestHappening[] {
@@ -126,6 +159,7 @@ export const PullRequestHappenings = {
         branch: facts.branch,
         pullRequest: facts.pullRequest,
         statesVerdict: statesVerdict(activity),
+        occurrence: occurrenceOf(facts, 'its-task'),
       },
       ...(facts.pullRequest
         ? [
@@ -136,6 +170,7 @@ export const PullRequestHappenings = {
               branch: null,
               pullRequest: facts.pullRequest,
               statesVerdict: statesVerdict(activity),
+              occurrence: occurrenceOf(facts, 'its-review'),
             },
           ]
         : []),

@@ -79,6 +79,7 @@ const aSearch = (shape: Shape): Search => {
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
     waitsForPullRequest: shape.waitsForPullRequest ?? false,
+    gateStoppedFor: null,
     endedAt: shape.endedAt ?? null,
     pick: shape.pick ?? null,
     stopReason: shape.stopReason ?? null,
@@ -462,7 +463,7 @@ describe('where a station search request is', () => {
           },
           later(9),
         )
-        .closed(later(10));
+        .closed(later(10), later(10));
 
       expect(await progressOf(picked, closed)).toEqual({
         state: 'proposed',
@@ -482,7 +483,7 @@ describe('where a station search request is', () => {
       expect(
         await progressOf(
           picked,
-          opened().closeAfterCanary(later(9)).closed(later(10)),
+          opened().closeAfterCanary(later(9)).closed(later(10), later(10)),
         ),
       ).toMatchObject({
         pullRequest: {
@@ -722,8 +723,7 @@ describe('withdrawing station search requests', () => {
     const requests = new StationSearchRequests(
       partial<StationChangeTests>({}),
       partial<SearchRepository>({
-        activeAtStation: async () => active,
-        waiting: async () => [],
+        runningReplays: async () => (active ? [active] : []),
         locked: async () => active,
         save: async (search) => {
           saved.push(search);

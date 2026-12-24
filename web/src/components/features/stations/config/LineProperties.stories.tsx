@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 
 import { LineProperties } from '@/components/features/stations/config/LineProperties';
 import type { LineResponseDto } from '@/lib/api';
@@ -42,7 +43,9 @@ const meta = {
 
 export default meta;
 
-export const WithTools: StoryObj<typeof meta> = {
+type Story = StoryObj<typeof meta>;
+
+export const WithTools: Story = {
   args: {
     skills: ['grafana-dashboards', 'research'],
     tools: [
@@ -63,6 +66,24 @@ export const WithTools: StoryObj<typeof meta> = {
       },
     ],
   },
+  play: async ({ canvas }) => {
+    const tools = await canvas.findByRole('list', { name: 'Tools' });
+    await expect(tools).toBeVisible();
+    await expect(within(tools).getByText('catalog.web-search')).toBeVisible();
+    await expect(
+      within(canvas.getByRole('list', { name: 'Skills' })).getByText(
+        'research',
+      ),
+    ).toBeVisible();
+  },
 };
 
-export const NoTools: StoryObj<typeof meta> = {};
+export const NoTools: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('list', { name: 'Repositories' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('list', { name: 'Tools' })).toBeNull();
+    await expect(canvas.queryByRole('list', { name: 'Skills' })).toBeNull();
+  },
+};

@@ -4,6 +4,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import {
   type InsightsShippingResponseDto,
   readInsightsShipping,
@@ -17,10 +18,13 @@ const insightsShippingKeys = {
     ['insights', 'shipping', teamId ?? null, period] as const,
 };
 
-const insightsShippingQuery = (
+export const insightsShippingQuery = (
   teamId: string | undefined,
   period: InsightsPeriod,
-) =>
+): SharedQuery<
+  InsightsShippingResponseDto,
+  ReturnType<typeof insightsShippingKeys.forTeam>
+> =>
   queryOptions({
     queryKey: insightsShippingKeys.forTeam(teamId, period),
     enabled: Boolean(teamId),

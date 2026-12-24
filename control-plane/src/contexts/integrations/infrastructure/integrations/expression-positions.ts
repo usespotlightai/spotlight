@@ -131,6 +131,10 @@ const raiseAt = (prefix: string, scope: Scope) => {
       scope,
       addedVariables,
     ),
+    at(`${prefix}.continuesChat`, scope, {
+      returns: 'bool',
+      addedVariables,
+    }),
     at(`${prefix}.attachments.each`, scope, {
       returns: 'list',
       addedVariables,

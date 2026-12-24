@@ -965,6 +965,7 @@ describe('Run', () => {
           expect.objectContaining({
             teamId: 'team_1',
             taskId: 'task_1',
+            stationId: stuck.station.id,
             body: 'use the new image',
           }),
           expect.objectContaining({ onError: expect.any(Function) as unknown }),

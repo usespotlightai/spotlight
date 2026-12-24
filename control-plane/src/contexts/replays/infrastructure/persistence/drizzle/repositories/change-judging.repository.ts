@@ -8,6 +8,7 @@ import {
   type JudgingAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
 import { changeJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
@@ -173,6 +174,33 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
     );
 
     return row ? toChangeJudging(row) : null;
+  }
+
+  async pendingOf(
+    judgings: readonly RunJudging[],
+  ): Promise<readonly ChangeJudging[]> {
+    if (judgings.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select()
+      .from(changeJudging)
+      .where(
+        and(
+          eq(changeJudging.pending, true),
+          or(
+            ...judgings.map((each) =>
+              and(
+                eq(changeJudging.runId, each.runId.value),
+                eq(changeJudging.attempt, each.judging),
+              ),
+            ),
+          ),
+        ),
+      );
+
+    return rows.map(toChangeJudging);
   }
 
   async ofTeam(teamId: TeamId): Promise<readonly ChangeJudging[]> {

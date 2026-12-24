@@ -563,6 +563,7 @@ describe('the positions an expression is written at', () => {
           description: NOPE,
           assignBy: { email: NOPE },
         },
+        continuesChat: NOPE,
         branch: NOPE,
         marks: [{ kind: 'kitchen.mark', value: NOPE }],
         attachments: {

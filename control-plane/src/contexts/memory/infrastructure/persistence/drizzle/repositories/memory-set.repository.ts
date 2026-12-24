@@ -13,7 +13,10 @@ import {
   MemorySetPlace,
   type PlaceKeys,
 } from '@memory/domain/value-objects/memory-set-place.vo';
-import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
+import {
+  MemorySetSource,
+  type SentFolder,
+} from '@memory/domain/value-objects/memory-set-source.vo';
 import {
   memoryRevision,
   memorySet,
@@ -43,6 +46,7 @@ import {
   isNull,
   notInArray,
   type SQL,
+  sql,
 } from 'drizzle-orm';
 
 type SetRow = typeof memorySet.$inferSelect;
@@ -179,6 +183,21 @@ export class DrizzleMemorySets implements MemorySetRepository {
       .orderBy(asc(memorySet.lineKey), asc(memorySet.stationKey));
 
     return this.withMemories(rows);
+  }
+
+  async sending(folder: SentFolder): Promise<readonly MemorySet[]> {
+    return this.withMemories(
+      await this.context.db
+        .select()
+        .from(memorySet)
+        .where(
+          and(
+            eq(memorySet.workspaceId, folder.workspaceId.value),
+            sql`lower(${memorySet.sourceRepository}) = lower(${folder.source.repository.value})`,
+            eq(memorySet.sourcePath, folder.source.path),
+          ),
+        ),
+    );
   }
 
   async save(set: MemorySet): Promise<void> {

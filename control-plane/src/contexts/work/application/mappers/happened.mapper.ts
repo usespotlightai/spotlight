@@ -29,6 +29,7 @@ export interface ReceivedHappening {
   readonly ourOwn: boolean;
   readonly opens: OpensWith | null;
   readonly chat: StartsChat | null;
+  readonly continuesChat: boolean;
   readonly attachments: readonly InboundAttachment[];
 }
 
@@ -89,6 +90,7 @@ export const HappenedMapper = {
           ? PullRequestUrl.of(happened.closedPullRequest)
           : null,
         closedUnmerged: happened.closedUnmerged ?? false,
+        closedByBot: happened.closedByBot ?? false,
       },
       correlationKeys,
       anchor: happened.message ? Anchor.of(happened.message) : null,
@@ -116,6 +118,7 @@ export const HappenedMapper = {
             ),
           }
         : null,
+      continuesChat: happened.continuesChat ?? false,
       attachments: happened.attachments ?? [],
     };
   },

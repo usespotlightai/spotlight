@@ -341,10 +341,74 @@ describe('a notice about the whole workspace', () => {
       headline: 'The hosts are offline again',
       points: ['Start a host.'],
     }),
+    autoResolve: true,
     cameBackAt: T(minutes),
     at: handledAt,
   });
   const comesBack = () => aboutWorkspace(null, true);
+
+  describe('that a person may also resolve', () => {
+    const again = (minutes: number) => ({
+      ...backAt(minutes),
+      autoResolve: false,
+    });
+    const dismissible = () => comesBack().cameBack(again(1));
+
+    it('is ongoing until it is resolved, by a person or by Spotlight', () => {
+      expect(Notice.ongoing(dismissible())).toBe(true);
+      expect(Notice.ongoing(dismissible().resolveByPerson(T(2)))).toBe(false);
+      expect(Notice.ongoing(dismissible().resolve(T(2), T(2)))).toBe(false);
+      expect(Notice.ongoing(aboutWorkspace(null, false))).toBe(false);
+    });
+
+    it('is ongoing when a person reopens it, only while its cause has not ended', () => {
+      const ended = dismissible().resolve(T(2), T(2));
+
+      expect(
+        Notice.ongoing(dismissible().resolveByPerson(T(2)).reopen(T(3))),
+      ).toBe(true);
+      expect(Notice.ongoing(ended.reopen(T(3)))).toBe(false);
+      expect(Notice.ongoing(ended.reopen(T(3)).cameBack(again(4)))).toBe(true);
+    });
+
+    it('stays open when a person reopened it after its cause ended, until the person or a later end resolves it', () => {
+      const reopened = dismissible().resolve(T(2), T(2)).reopen(T(3));
+
+      expect(reopened.resolve(T(4), null)).toBe(reopened);
+      expect(reopened.resolveByPerson(T(4)).resolvedAt).toEqual(T(4));
+      expect(
+        reopened.cameBack(again(5)).resolve(T(6), T(6)).resolvedAt,
+      ).toEqual(T(6));
+    });
+
+    it('stays resolved for what it already told, and is raised again by something later', () => {
+      const dismissed = dismissible().resolveByPerson(T(2));
+
+      expect(dismissed.cameBack(again(1))).toBe(dismissed);
+      expect(dismissed.cameBack(again(3)).resolvedAt).toBeNull();
+    });
+
+    it('stays resolved for what it already told, also after an earlier end', () => {
+      const dismissed = dismissible()
+        .resolve(T(2), T(2))
+        .cameBack(again(3))
+        .resolveByPerson(T(4));
+
+      expect(dismissed.cameBack(again(3))).toBe(dismissed);
+    });
+  });
+
+  it('is ongoing until its cause ends when it resolves itself, also when nobody knows since when', () => {
+    expect(comesBack().causeSince).toBeNull();
+    expect(Notice.ongoing(comesBack())).toBe(true);
+    expect(Notice.ongoing(comesBack().resolve(T(1), null))).toBe(false);
+  });
+
+  it('does not come back when it follows no cause', () => {
+    const resolved = aboutWorkspace(null, false).resolveByPerson(T(1));
+
+    expect(resolved.cameBack(backAt(5))).toBe(resolved);
+  });
   const kindsOf = (notice: Notice) =>
     notice.pullEvents().map((each) => each.kind);
 

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { teamPath } from '@/lib/team';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
@@ -15,4 +16,25 @@ const meta = {
 
 export default meta;
 
-export const Landing: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+export const Landing: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Triage' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The workspace could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};

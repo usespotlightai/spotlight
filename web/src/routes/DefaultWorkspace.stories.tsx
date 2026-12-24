@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -13,6 +14,44 @@ const meta = {
 
 export default meta;
 
-export const DefaultWorkspace: StoryObj<typeof meta> = {
+type Story = StoryObj<typeof meta>;
+
+export const DefaultWorkspace: Story = {
   name: 'Default workspace',
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Inbox' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Your workspaces could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};
+
+export const SignedOut: Story = {
+  args: { account: 'signed-out' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Log in' }),
+    ).toBeVisible();
+  },
+};
+
+export const NoWorkspaceYet: Story = {
+  args: { account: 'no-workspace' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Create workspace' }),
+    ).toBeVisible();
+  },
 };

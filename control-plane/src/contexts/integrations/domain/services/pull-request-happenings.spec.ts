@@ -19,6 +19,8 @@ const facts = (
   described: true,
   body: null,
   comment: null,
+  closedAt: null,
+  suite: null,
   ...over,
 });
 
@@ -51,6 +53,28 @@ describe('PullRequestHappenings', () => {
     expect(
       PullRequestHappenings.of(facts({ activity: 'labelled', labelled: true })),
     ).toEqual([expect.objectContaining({ occurrence: null })]);
+  });
+
+  it('names a close and a failure of a check suite, once for each task told, and no other activity', () => {
+    const at = new Date('2026-11-30T22:59:00Z');
+    const occurrences = (activity: PullRequestActivityFacts['activity']) =>
+      PullRequestHappenings.of(
+        facts({ activity, closedAt: at, suite: { id: 42, completedAt: at } }),
+      ).map((each) => each.occurrence);
+    const close = `pull-request-close\n${PR.value}\n2026-11-30T22:59:00.000Z`;
+    const failure = 'check-suite-failure\n42\n2026-11-30T22:59:00.000Z';
+
+    expect(occurrences('merged')).toEqual([
+      `${close}\nits-task`,
+      `${close}\nits-review`,
+    ]);
+    expect(occurrences('closed-unmerged')).toEqual(occurrences('merged'));
+    expect(occurrences('checks-failed')).toEqual([
+      `${failure}\nits-task`,
+      `${failure}\nits-review`,
+    ]);
+    expect(occurrences('commented')).toEqual([null, null]);
+    expect(occurrences('conflicted')).toEqual([null, null]);
   });
 
   it('requests a review of a pull request labelled, but not when the label is gone', () => {

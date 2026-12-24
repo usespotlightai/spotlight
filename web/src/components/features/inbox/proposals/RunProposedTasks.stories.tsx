@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
+import { expect, waitFor } from 'storybook/test';
 
 import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
 import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
@@ -74,12 +75,52 @@ const meta = {
 
 export default meta;
 
-export const WaitingForADecision: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const OneCreated: StoryObj<typeof meta> = {
-  args: { proposals: firstCreated() },
+export const WaitingForADecision: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', {
+        name: 'This run proposed 3 tasks, 2 to decide',
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getAllByRole('heading', { name: 'Create this task?' }),
+    ).toHaveLength(2);
+  },
 };
 
-export const Loading: StoryObj<typeof meta> = {
+export const OneCreated: Story = {
+  args: { proposals: firstCreated() },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Task created' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', {
+        name: 'Back off in the partner SDK on a 503',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
   args: { proposals: null },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Loading the tasks this run proposed'),
+    ).toBeVisible();
+  },
+};
+
+export const Collapsed: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const toggle = await canvas.findByRole('button', {
+      name: 'This run proposed 3 tasks, 2 to decide',
+    });
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute('aria-expanded', 'false'),
+    );
+  },
 };

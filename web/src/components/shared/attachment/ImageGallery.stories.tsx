@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { within } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 
 import { ImageGallery } from '@/components/shared/attachment/ImageGallery';
 import { ZoomableImage } from '@/components/shared/attachment/ZoomableImage';
@@ -38,25 +38,48 @@ const meta = {
 
 export default meta;
 
-export const Open: StoryObj<typeof meta> = {
+type Story = StoryObj<typeof meta>;
+
+const showing = async (name: string) => {
+  const dialog = await screen.findByRole('dialog', { name });
+  await waitFor(() => expect(dialog).toBeVisible());
+};
+
+export const Thumbnails: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('button', { name: 'View login.png' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'View billing.png' }),
+    ).toBeVisible();
+    await expect(screen.queryByRole('dialog')).toBeNull();
+  },
+};
+
+export const Open: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole('button', { name: 'View settings.png' }),
     );
+    await showing('settings.png');
     await userEvent.click(
-      await within(document.body).findByRole('button', {
-        name: 'Next image',
-      }),
+      await screen.findByRole('button', { name: 'Next image' }),
     );
+    await showing('billing.png');
   },
 };
 
-export const SingleImage: StoryObj<typeof meta> = {
+export const SingleImage: Story = {
   render: () => gallery(images.slice(0, 1)),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole('button', { name: 'View login.png' }),
     );
+    await showing('login.png');
+    await expect(
+      screen.queryByRole('button', { name: 'Next image' }),
+    ).toBeNull();
   },
 };
 
@@ -66,11 +89,12 @@ const mixed = [
   { name: 'tall.png', src: picture('#dc2626', 'Tall', 360, 640) },
 ];
 
-export const MixedSizes: StoryObj<typeof meta> = {
+export const MixedSizes: Story = {
   render: () => gallery(mixed),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole('button', { name: 'View square.png' }),
     );
+    await showing('square.png');
   },
 };

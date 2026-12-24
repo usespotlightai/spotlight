@@ -1,6 +1,7 @@
 import { useParams } from 'react-router';
 
 import { HoldFix } from '@/components/features/runs/HoldFix';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, waitReason } from '@/lib/run';
@@ -13,7 +14,8 @@ type RunRunnerNoticeProps = {
 
 export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const { slug } = useParams();
-  const reason = waitReason(run);
+  const { data: harnesses } = useHarnesses();
+  const reason = waitReason(run, harnesses);
   const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
   const held = heldHarnessOf(run.waiting);
 

@@ -14,6 +14,7 @@ import {
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -29,17 +30,21 @@ export const UNFILLED_SET_REFRESH_EVERY_MS = 15 * MINUTE_MS;
 // Later rounds of a task take room among recent runs, but only its first run can be picked.
 export const REPLAY_SET_PICKED_FROM = 200;
 
-// Kept runs that can never be replayed again, whatever the line becomes.
+// Kept runs that can never be replayed again, whatever the line becomes. Files gone from a briefing are more likely a fault of the storage, and a refresh is not told of them today; a run without a briefing or a starting point never got in.
 const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'asked-a-person',
+  'archive-gone',
+  'task-gone',
 ]);
 
-export const replayableUpToTheirAsk = <Run extends Replayable>(
-  recent: readonly Run[],
+export const replayableUpToTheirAsk = <
+  Run extends Pick<Replayable, 'runId' | 'unreplayableReason' | 'reason'>,
+>(
+  runs: readonly Run[],
   correctedAtTheirAsk: ReadonlySet<string>,
   outcomes: ReadonlyMap<string, OriginalOutcome>,
 ): readonly Run[] =>
-  recent.map((run) =>
+  runs.map((run) =>
     correctedAtTheirAsk.has(run.runId.value) &&
     originalOutcomeOf(outcomes, run.runId.value) === 'sent-back'
       ? { ...run, unreplayableReason: null, reason: null }
@@ -80,6 +85,18 @@ export interface Originals {
   readonly unresolved?: ReadonlySet<string>;
 }
 
+export interface StationRuns {
+  /** The runs to pick from, newest first. */
+  readonly recent: readonly Replayable[];
+  /** What is known now of the runs the set holds, however long ago they ended. One left out, or not known, stays. */
+  readonly held: readonly Pick<Replayable, 'runId' | 'unreplayableReason'>[];
+}
+
+// What a refresh changes, and which of the runs it gives up and takes in again it only pins to another accepted change.
+export interface RefreshChanges extends ReplaySetChanges {
+  readonly repinned: readonly RunId[];
+}
+
 interface Pickable {
   readonly run: Replayable;
   readonly task: string;
@@ -89,6 +106,7 @@ interface Pickable {
 const isTooOld = (endedAt: Date, at: Date): boolean =>
   at.getTime() - endedAt.getTime() > KEPT_RUN_MAX_AGE_MS;
 
+// Fills the room with runs of the shortest outcomes; where none is short, with the newest run whose outcome is known, and only then with one nobody knows the outcome of.
 const filled = (
   setOutcomes: readonly OriginalOutcome[],
   newestFirst: readonly Pickable[],
@@ -100,7 +118,8 @@ const filled = (
 
   while (picks.length < room && left.length > 0) {
     const balancing = firstOf(balancingPicks(outcomes, left, 1));
-    const picked = balancing ?? left[0];
+    const picked =
+      balancing ?? left.find((each) => each.outcome !== 'other') ?? left[0];
 
     left.splice(left.indexOf(picked), 1);
     picks.push(picked);
@@ -138,14 +157,14 @@ const repinsOf = (
 
 export const refreshOf = (
   set: ReplaySet,
-  recent: readonly Replayable[],
+  { recent, held }: StationRuns,
   { outcomes, references, firstRuns, unresolved = new Set() }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
-): ReplaySetChanges => {
+): RefreshChanges => {
   const repins = repinsOf(set, references, unresolved, outcomes);
   const unreplayable = new Set(
-    recent
+    held
       .filter(
         (run) =>
           run.unreplayableReason !== null &&
@@ -153,26 +172,17 @@ export const refreshOf = (
       )
       .map((run) => run.runId.value),
   );
-  const retired = [...set.entries]
-    .filter(
-      (each) =>
-        isTooOld(each.endedAt, at) ||
-        unreplayable.has(each.runId.value) ||
-        taskCaused.has(each.taskId.value) ||
-        !firstRuns.has(each.runId.value) ||
-        !references.has(each.runId.value) ||
-        repins.has(each.runId.value),
-    )
+  const mustLeave = (each: ReplaySetEntry): boolean =>
+    isTooOld(each.endedAt, at) ||
+    unreplayable.has(each.runId.value) ||
+    taskCaused.has(each.taskId.value) ||
+    !firstRuns.has(each.runId.value) ||
+    !references.has(each.runId.value);
+  const retired = set.entries
+    .filter((each) => mustLeave(each) || repins.has(each.runId.value))
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   const repinned = retired
-    .filter(
-      (each) =>
-        repins.has(each.runId.value) &&
-        firstRuns.has(each.runId.value) &&
-        references.has(each.runId.value) &&
-        !isTooOld(each.endedAt, at) &&
-        !taskCaused.has(each.taskId.value),
-    )
+    .filter((each) => !mustLeave(each))
     .map((each) => ({
       runId: each.runId,
       taskId: each.taskId,
@@ -235,6 +245,7 @@ export const refreshOf = (
     add: [...repinned, ...[...added, ...trade.add].map((each) => each.run)],
     remove: [...retired.map((each) => each.runId), ...trade.remove],
     references,
+    repinned: repinned.map((each) => each.runId),
   };
 };
 
@@ -264,10 +275,11 @@ export const oldestOfCommonest = <
     ),
   );
 
-// A full set gives up its oldest runs of its most common outcome for newer
-// runs of a short one, while that evens the set out, so runs people send
-// back still reach a set full of accepted ones. Re-pinned and added runs
-// count towards the balance but are never given up.
+// A full set gives up its oldest runs of its most common outcome for the
+// newest runs it lacks of a short one, even if older than those given up,
+// while that evens the set out, so runs people send back still reach a set
+// full of accepted ones. Re-pinned and added runs count towards the balance
+// but are never given up.
 const tradedFor = (
   kept: readonly Tradable[],
   stayingOutcomes: readonly OriginalOutcome[],

@@ -8,7 +8,8 @@ import type {
   JudgeReadingResponseDto,
   SizeBoundResponseDto,
 } from '@/lib/api';
-import { formatHarness, formatModel, formatShare } from '@/lib/insights';
+import { formatHarness } from '@/lib/harness-name';
+import { formatModel, formatShare } from '@/lib/insights';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
 

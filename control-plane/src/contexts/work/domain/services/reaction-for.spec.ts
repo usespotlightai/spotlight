@@ -30,6 +30,7 @@ import {
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -369,7 +370,7 @@ describe('ReactionFor.happened', () => {
     const held = reacted(before.reactTo(reaction(before, mergedOf(API)), ON));
     const reopened = held
       .pullRequestClosed(API, NOW, NOTHING_HELD)
-      .pullRequestReopened(API);
+      .pullRequestReopened(API, null);
 
     expect(reopened.moveHeldTo).toBeNull();
     expect(
@@ -645,6 +646,47 @@ describe('ReactionFor.happened', () => {
     );
   });
 
+  describe('a message no rule names (R11-I-14)', () => {
+    const anchor = Anchor.of({ body: 'The alert is resolved.' });
+    const resolved = { ...commented, happening: UNRULED, answers: true };
+
+    it('reaches the agent while its run works', () => {
+      const task = handed('station_1');
+      const outcome = reaction(task, resolved, anchor);
+      const after = reacted(task.reactTo(outcome, ON));
+
+      expect(outcome.kind).toBe('stays');
+      expect(after.unacknowledged).toHaveLength(1);
+      expect(after.running).toBe(true);
+    });
+
+    it('does not reach a reviewer, so that a stranger’s comment steers no review', () => {
+      const reviewing = taskAt('station_1')
+        .reviews(
+          PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
+          { outside: false },
+          LINE,
+          NOW,
+        )
+        .assignRun(RUN, LINE);
+
+      expect(reaction(reviewing, resolved, anchor).kind).toBe('nothing');
+    });
+
+    it('is not kept without words, without a run or where it carries no message', () => {
+      expect(reaction(handed('station_1'), resolved, null).kind).toBe(
+        'nothing',
+      );
+      expect(reaction(landedAt('station_1'), resolved, anchor).kind).toBe(
+        'nothing',
+      );
+      expect(
+        reaction(handed('station_1'), { ...resolved, answers: false }, anchor)
+          .kind,
+      ).toBe('nothing');
+    });
+  });
+
   it('leaves a tool approval waiting when an answer reaches the task, and keeps the note', () => {
     const task = approving('station_1');
     const answered = reacted(
@@ -762,7 +804,9 @@ describe('ReactionFor.happened with a close that releases a held move', () => {
       onLine,
     );
 
-    expect(released.pullRequestReopened(DOCS).routedCloseOf(DOCS)).toBe(false);
+    expect(released.pullRequestReopened(DOCS, null).routedCloseOf(DOCS)).toBe(
+      false,
+    );
   });
 });
 
@@ -807,7 +851,7 @@ describe('ReactionFor.happened with two pull requests, whatever order their clos
   const reopens =
     (url: PullRequestUrl): Arrival =>
     (task) =>
-      task.pullRequestReopened(url);
+      task.pullRequestReopened(url, null);
   const opens =
     (url: PullRequestUrl): Arrival =>
     (task) =>
@@ -1116,6 +1160,196 @@ describe('ReactionFor.happened for a pull request closed unmerged that a reactio
 
   const on = (line: LineMap, task: Task, payload = closedUnmerged) =>
     ReactionFor.happened({ task, line, payload, anchor: null });
+
+  describe('while a run works', () => {
+    const DEFERS = Task.rehydrate({
+      ...handed('station_1'),
+      ownedPullRequests: [OwnedPullRequest.of(API, NOW)],
+    });
+    const closedInRun = () =>
+      present(DEFERS.reactTo(on(TO_BACKLOG, DEFERS), ON));
+    const and = (task: Task, url: PullRequestUrl) =>
+      Task.rehydrate({
+        ...task,
+        ownedPullRequests: [
+          ...task.ownedPullRequests,
+          OwnedPullRequest.of(url, NOW),
+        ],
+      });
+
+    it('waits to move the task until the run ends, before the close itself is recorded too', () => {
+      expect(closedInRun().deferredMoveTo?.value).toBe('station_0');
+      expect(
+        closedInRun().pullRequestClosed(API, NOW, NOTHING_HELD).deferredMoveTo
+          ?.value,
+      ).toBe('station_0');
+    });
+
+    it('drops the move once the task has another pull request open, and takes it up when that one closes too', () => {
+      const another = and(closedInRun(), DOCS);
+
+      expect(another.deferredMoveTo).toBeNull();
+      expect(
+        another.pullRequestClosed(DOCS, NOW, NOTHING_HELD).deferredMoveTo
+          ?.value,
+      ).toBe('station_0');
+    });
+
+    it('drops the move once the same pull request is open again', () => {
+      expect(
+        closedInRun()
+          .pullRequestClosed(API, NOW, NOTHING_HELD)
+          .pullRequestReopened(API, new Date(NOW.getTime() + 1_000))
+          .deferredMoveTo,
+      ).toBeNull();
+    });
+
+    it('asks a person when the run fails, instead of moving the task, while another is open', () => {
+      const failed = (task: Task) =>
+        task.failed(
+          TaskFailure.fromRun('exited'),
+          {
+            line: TO_BACKLOG,
+            body: TaskNoteBody.of('Exit 1.'),
+            at: NOW,
+            voice: Voice.world(),
+          },
+          null,
+          TO_BACKLOG,
+          TaskRank.of('m'),
+        );
+
+      expect(failed(closedInRun()).stationId.value).toBe('station_0');
+      expect(failed(and(closedInRun(), DOCS)).stationId.value).toBe(
+        'station_1',
+      );
+      expect(failed(and(closedInRun(), DOCS)).awaitingReview).toBe(true);
+    });
+  });
+
+  describe('while a run works and the line completes the task for it', () => {
+    const TO_REVIEW = lineSending('station_2');
+    const byABot = { ...closedUnmerged, closedByBot: true };
+    const owning = (task: Task, ...urls: PullRequestUrl[]) =>
+      Task.rehydrate({
+        ...task,
+        ownedPullRequests: urls.map((each) => OwnedPullRequest.of(each, NOW)),
+      });
+    const working = owning(handed('station_1'), API);
+
+    it('does not complete the task when a bot closes its pull request, and keeps a note', () => {
+      const outcome = on(LINE, working, byABot);
+
+      expect(outcome.kind).toBe('stays');
+      expect(outcome.kind === 'stays' && outcome.body.value).toBe(
+        'A pull request of this task closed without merging while a run was in progress. The task was not completed for this. What the run hands over decides what happens next.',
+      );
+
+      const after = present(working.reactTo(outcome, ON)).pullRequestClosed(
+        API,
+        NOW,
+        { line: LINE, ranksAtHeldMove: [] },
+      );
+      expect(after.stationId.value).toBe('station_1');
+      expect(after.currentRunId).toEqual(RUN);
+      expect(after.deferredMoveTo).toBeNull();
+    });
+
+    it('keeps no completion for later when a bot closes one of two pull requests', () => {
+      const two = owning(handed('station_1'), API, DOCS);
+
+      expect(on(LINE, two, byABot).kind).toBe('stays');
+    });
+
+    describe('and a completion already waits, as a person closed another pull request', () => {
+      const WEB = PullRequestUrl.of('https://github.com/acme/web/pull/5');
+      const onLine = { line: LINE, ranksAtHeldMove: [] };
+      const waiting = (...urls: PullRequestUrl[]) => {
+        const task = owning(handed('station_1'), ...urls);
+
+        return present(
+          task.reactTo(
+            on(LINE, task, { ...closedUnmerged, closedPullRequest: DOCS }),
+            ON,
+          ),
+        ).pullRequestClosed(DOCS, NOW, onLine);
+      };
+
+      it('completes the task when a bot closes the last one, and no note says that it did not', () => {
+        const task = waiting(API, DOCS);
+        const after = present(
+          task.reactTo(on(LINE, task, byABot), ON),
+        ).pullRequestClosed(API, NOW, onLine);
+
+        expect(after.stationId.value).toBe('station_3');
+        expect(after.notes.map((each) => each.body.value).join()).not.toContain(
+          'was not completed',
+        );
+      });
+
+      it('goes on waiting when a bot closes one and a third is open', () => {
+        const task = waiting(API, DOCS, WEB);
+        const outcome = on(LINE, task, byABot);
+
+        expect(destinationHeld(outcome)).toBe('station_3');
+
+        const after = present(task.reactTo(outcome, ON)).pullRequestClosed(
+          API,
+          NOW,
+          onLine,
+        );
+        expect(after.stationId.value).toBe('station_1');
+        expect(after.moveHeldTo?.value).toBe('station_3');
+        expect(after.pullRequestClosed(WEB, NOW, onLine).stationId.value).toBe(
+          'station_3',
+        );
+      });
+
+      it('does not complete it when the move that waits leads elsewhere', () => {
+        const two = owning(handed('station_1'), API, DOCS);
+        const task = present(
+          two.reactTo(
+            on(TO_REVIEW, two, { ...closedUnmerged, closedPullRequest: DOCS }),
+            ON,
+          ),
+        );
+
+        expect(task.moveHeldTo?.value).toBe('station_2');
+        expect(on(LINE, task, byABot).kind).toBe('stays');
+      });
+    });
+
+    it('completes the task at once when a person closes its pull request', () => {
+      expect(on(LINE, working).kind).toBe('moves');
+      expect(on(LINE, working, { ...byABot, closedByBot: false }).kind).toBe(
+        'moves',
+      );
+    });
+
+    it('completes it for a bot when no run works, or the run waits for a person', () => {
+      expect(on(LINE, owning(taskAt('station_1'), API), byABot).kind).toBe(
+        'moves',
+      );
+      expect(on(LINE, owning(paused('station_1'), API), byABot).kind).toBe(
+        'moves',
+      );
+    });
+
+    it('still completes it for a merge by a bot, and for a pull request that is not of the task', () => {
+      expect(
+        on(LINE, working, {
+          ...mergedOf(API),
+          closedUnmerged: false,
+          closedByBot: true,
+        }).kind,
+      ).toBe('moves');
+      expect(on(LINE, handed('station_1'), byABot).kind).toBe('moves');
+    });
+
+    it('still waits to move the task to a station that does not complete it', () => {
+      expect(on(TO_BACKLOG, working, byABot).kind).toBe('deferredMove');
+    });
+  });
 
   it('moves the task, says why, and asks its person what to do', () => {
     const outcome = on(TO_BACKLOG, finishedInReview());
