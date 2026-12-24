@@ -1,1 +1,0 @@
-ALTER TABLE "harness_hold" ADD COLUMN "probe_runner" jsonb;
