@@ -47,6 +47,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -4031,6 +4032,10 @@ export class Task extends EventRecorder {
     );
 
     next.inheritEvents(this);
+
+    if (this.finished && !next.finished) {
+      next.record(new TaskReopened(this.id, this.workspaceId));
+    }
 
     const awaited = next.awaitedTurn;
 

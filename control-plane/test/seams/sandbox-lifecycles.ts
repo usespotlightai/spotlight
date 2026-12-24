@@ -115,6 +115,7 @@ type Heartbeat = {
 
 type Bare =
   | 'retire'
+  | 'work goes on'
   | 'retire warm'
   | 'drain for a queued run'
   | 'drain when placed'
@@ -186,6 +187,7 @@ const HOLDING: readonly Act[] = [
 const CLOSING: readonly Act[] = [
   ...bare(
     'retire',
+    'work goes on',
     'retire warm',
     'drain for a queued run',
     'drain when placed',
@@ -379,7 +381,8 @@ const acted = (world: World, act: Act): Outcome => {
 
   switch (act.does) {
     case 'place':
-      return waitsForAHost && (!warm || act.fits === 'fitting')
+      return waitsForAHost &&
+        (!warm || (act.fits === 'fitting' && !beat.stopping))
         ? started(sandbox, now)
         : 'refused';
     case 'place and hold':
@@ -463,6 +466,8 @@ const acted = (world: World, act: Act): Outcome => {
       return stage === 'open' && key !== null
         ? settled(swept({ ...sandbox, retiring: true }, now), now)
         : sandbox;
+    case 'work goes on':
+      return stage === 'open' ? { ...sandbox, retiring: false } : sandbox;
     case 'retire warm':
       return !warm || stage !== 'open'
         ? sandbox
@@ -815,6 +820,8 @@ const applied = (
       return sandbox.withoutExpiredLeases(now);
     case 'retire':
       return sandbox.retire(now);
+    case 'work goes on':
+      return sandbox.stayOpen();
     case 'retire warm':
       return sandbox.retireWarm();
     case 'drain for a queued run':

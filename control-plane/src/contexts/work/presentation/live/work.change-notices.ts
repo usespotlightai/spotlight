@@ -77,6 +77,7 @@ import type { TaskProposedByRun } from '@work/domain/events/task-proposed-by-run
 import type { TaskProposed } from '@work/domain/events/task-proposed.event';
 import type { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import type { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskReordered } from '@work/domain/events/task-reordered.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -140,6 +141,7 @@ type TaskEvent =
   | TaskConversationReopened
   | TaskFailed
   | TaskFinished
+  | TaskReopened
   | TaskMarked
   | TaskMoved
   | TaskOpened
@@ -217,6 +219,7 @@ const TASK_KINDS = [
   'task.completed',
   'task.failed',
   'task.finished',
+  'task.reopened',
   'task.held',
   'task.marked',
   'task.moved',

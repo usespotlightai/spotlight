@@ -48,6 +48,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -791,7 +792,7 @@ describe('AutoSearches', () => {
       // Half of 400 USD holds both iterations, but a search admitted and not started yet holds 250 USD of it.
       policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
       now = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1));
-      await memory.budgetRepository.add(
+      await memory.budgetRepository.opened(
         LineSearchBudget.open({
           lineId: STATION.lineId,
           workspaceId: STATION.workspaceId,
@@ -812,6 +813,7 @@ describe('AutoSearches', () => {
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
             calibrationJudging: Money.none('USD'),
+            secondJudgings: Money.none('USD'),
           },
         ),
       );
@@ -898,7 +900,7 @@ describe('AutoSearches', () => {
       );
 
       policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
-      await memory.budgetRepository.add(
+      await memory.budgetRepository.opened(
         LineSearchBudget.open({
           lineId: STATION.lineId,
           workspaceId: STATION.workspaceId,
@@ -919,6 +921,7 @@ describe('AutoSearches', () => {
             canaryExtra: Money.none('USD'),
             judgeProposals: Money.none('USD'),
             calibrationJudging: Money.none('USD'),
+            secondJudgings: Money.none('USD'),
           },
         ),
       );
@@ -930,6 +933,56 @@ describe('AutoSearches', () => {
       expect(searches()).toEqual([]);
       expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
       expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + DAY));
+    });
+
+    describe('a written month that second judgings alone keep a search out of', () => {
+      const secondJudgingsOut = (runs: number) => {
+        memory.judgings = {
+          secondJudgingsOut: async () =>
+            Array.from({ length: runs }, (_, at) => ({
+              runId: RunId.of(`judged_${at}`),
+              searchId: null,
+            })),
+        };
+      };
+
+      beforeEach(() => {
+        policy = policyOf({ ceiling: 10, monthlyCeiling: 15 });
+      });
+
+      it('looks again in an hour, not next month, and starts once the verdicts are in', async () => {
+        // 40 runs hold 6 USD, which leaves 9 of the 15.
+        secondJudgingsOut(40);
+        await auto().processDue();
+
+        expect(searches()).toEqual([]);
+        expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+        expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
+
+        secondJudgingsOut(0);
+        now = new Date(NOW.getTime() + HOUR);
+        await auto().processDue();
+
+        expect(searches()).toHaveLength(1);
+      });
+
+      it('looks again in an hour too when they were asked for after the search was sized', async () => {
+        memory.beforeMonthLock = async () => secondJudgingsOut(40);
+        await auto().processDue();
+
+        expect(searches()).toEqual([]);
+        expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+        expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
+      });
+
+      it('waits for the next month as before when the search would not fit without them either', async () => {
+        policy = policyOf({ ceiling: 10, monthlyCeiling: 9 });
+        secondJudgingsOut(40);
+        await auto().processDue();
+
+        expect(searches()).toEqual([]);
+        expect(schedule().checkAfter).toEqual(nextMonthStartOf(NOW));
+      });
     });
 
     it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {
@@ -1456,10 +1509,11 @@ describe('AutoSearches', () => {
         canaryExtra: Money.none('USD'),
         judgeProposals: Money.none('USD'),
         calibrationJudging: Money.none('USD'),
+        secondJudgings: Money.none('USD'),
       },
     );
 
-    await memory.budgetRepository.add(meanwhile);
+    await memory.budgetRepository.opened(meanwhile);
     await auto().processDue();
 
     expect(searches()).toEqual([]);

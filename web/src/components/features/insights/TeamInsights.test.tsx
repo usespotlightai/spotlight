@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -42,6 +43,9 @@ const answering =
     return answers[tab] ?? queried(undefined);
   };
 
+vi.mock('@/hooks/api/usePrefetchInsightsTab', () => ({
+  usePrefetchInsightsTab: () => () => undefined,
+}));
 vi.mock('@/hooks/api/useInsightsOverview', () => ({
   useInsightsOverview: (teamId: string, period: InsightsPeriod) =>
     answering('overview')(teamId, period),
@@ -249,19 +253,21 @@ function Address() {
 
 const showing = (search = '') =>
   render(
-    <MemoryRouter initialEntries={[`/w/acme/team/team_1/insights${search}`]}>
-      <Routes>
-        <Route
-          path="/w/:slug/team/:teamId/insights"
-          element={
-            <>
-              <TeamInsights slug="acme" teamId="team_1" />
-              <Address />
-            </>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/w/acme/team/team_1/insights${search}`]}>
+        <Routes>
+          <Route
+            path="/w/:slug/team/:teamId/insights"
+            element={
+              <>
+                <TeamInsights slug="acme" teamId="team_1" />
+                <Address />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const address = () => screen.getByRole('status', { name: 'Address' });

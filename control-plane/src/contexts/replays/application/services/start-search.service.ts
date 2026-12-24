@@ -4,7 +4,6 @@ import type { LiveCandidates } from '@replays/application/services/live-candidat
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
@@ -22,7 +21,6 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import { poolOf } from '@replays/domain/services/search-month';
-import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import {
   type ControlDraw,
@@ -140,21 +138,15 @@ export class StartSearch {
     const ceilings = await this.months.ceilingsOf(lineId, beginning.policy, at);
 
     await this.transaction.inTransaction(async () => {
-      const month = monthStartOf(at);
-      const found = await this.budgets.locked(lineId, month);
-      const spending = await this.months.spendingOf(
-        lineId,
-        at,
-        beginning.policy.currency,
-      );
-      const budget =
-        found ??
-        LineSearchBudget.open({
+      const { budget, spending } = await this.months.opened(
+        {
           lineId,
           workspaceId: beginning.set.workspaceId,
           teamId: beginning.set.teamId,
-          at,
-        });
+        },
+        beginning.policy.currency,
+        at,
+      );
       const admitted = budget.admit(
         {
           searchId: beginning.id,
@@ -167,7 +159,7 @@ export class StartSearch {
         spending,
       );
 
-      await (found ? this.budgets.save(admitted) : this.budgets.add(admitted));
+      await this.budgets.save(admitted);
     });
   }
 

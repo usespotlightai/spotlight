@@ -15,9 +15,13 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-drain-policy.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
+import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type {
@@ -96,6 +100,25 @@ export const aSandbox = (input: {
     runId: RunId.of(input.runId ?? 'run_1'),
     at: input.at,
   });
+
+export const aWarmSandboxOn = (host: RunnerHost, id: string): Sandbox =>
+  Sandbox.requestWarm({
+    id: SandboxId.of(id),
+    workspaceId: host.workspaceId,
+    warm: WarmPart.of({
+      lineId: LineId.of('line_1'),
+      placement: RunnerPlacement.anywhere(),
+      checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+      fingerprint: 'fingerprint_1',
+    }),
+    at: host.lastHeartbeatAt,
+  }).placeWarmOn(
+    host,
+    RunnerOffer.none(),
+    tokenHashOf(id),
+    null,
+    host.lastHeartbeatAt,
+  );
 
 interface StoredSandboxes {
   readonly stored: Map<string, Sandbox>;

@@ -329,6 +329,19 @@ export class Sandboxes
     }
   }
 
+  async keepOpen(workspaceId: string, key: string): Promise<void> {
+    const open = await this.sandboxes.openFor(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+    );
+
+    if (open) {
+      await reviseSandbox(this.sandboxes, open, (sandbox) =>
+        sandbox.stayOpen(),
+      );
+    }
+  }
+
   async replace(workspaceId: string, key: string): Promise<void> {
     const open = await this.sandboxes.openFor(
       WorkspaceId.of(workspaceId),
@@ -753,6 +766,14 @@ export class Sandboxes
     )
       .map((each) => each.value)
       .sort();
+  }
+
+  async drainWarmOn(hostId: HostId): Promise<void> {
+    for (const live of await this.sandboxes.liveOn(hostId)) {
+      await reviseSandbox(this.sandboxes, live, (sandbox) =>
+        sandbox.drainedByStopOf(hostId),
+      );
+    }
   }
 
   async droppedBy(

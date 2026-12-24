@@ -1599,6 +1599,7 @@ describe('ReplayCalibrations', () => {
         outcome: 'over-month',
         needed: Money.of(15, 'USD'),
         left: Money.of(10, 'USD'),
+        awaitsVerdicts: false,
       });
       expect(memory.replays.size).toBe(1);
       expect(
@@ -1611,6 +1612,27 @@ describe('ReplayCalibrations', () => {
       expect((await calibrations.planOf(SET))?.refusal?.outcome).toBe(
         'over-month',
       );
+
+      // A month that holds it but for what second judgings hold: their verdicts bring the room back.
+      suppliers.lines.search = monthOf(15);
+      memory.judgings = {
+        secondJudgingsOut: async () =>
+          Array.from({ length: 99 }, (_, at) => ({
+            runId: RunId.of(`judged_${at}`),
+            searchId: null,
+          })),
+      };
+
+      const awaiting = await calibrations.start(SET, BY);
+
+      expect(
+        awaiting.outcome === 'over-month'
+          ? calibrationStartRefusal(awaiting)
+          : awaiting,
+      ).toBe(
+        'Judging a calibration needs about 15.00 USD, more than the 0.15 USD left of the line’s search month while it keeps room for judging replays a second time. The part of that room that judging does not use comes back once the verdicts are in, within 2 days. Please start the calibration again then.',
+      );
+      memory.judgings = { secondJudgingsOut: async () => [] };
 
       // The month counts a calibration's judging, not its runs: a month that holds the 15 USD judging starts its 27 USD ceiling.
       suppliers.lines.search = monthOf(20);

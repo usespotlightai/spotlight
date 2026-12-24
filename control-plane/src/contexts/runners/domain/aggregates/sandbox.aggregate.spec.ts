@@ -532,6 +532,33 @@ describe('Sandbox', () => {
       expect(released.idleSince).toEqual(later(5_000));
     });
 
+    it('stays open when its work goes on before its run or its editors let go, and keeps servers again', () => {
+      const goesOn = started().retire(later(500)).stayOpen();
+
+      expect(goesOn.isRetiring).toBe(false);
+      expect(goesOn.keepsServers).toBe(true);
+      expect(goesOn.releaseRun(RUN, later(1_000)).current).toBe('open');
+
+      const edited = idle()
+        .holdAttached(editor('conn_1'), later(1_500))
+        .retire(later(2_000))
+        .stayOpen()
+        .releaseAttached(editor('conn_1'), later(3_000));
+
+      expect(edited.current).toBe('open');
+      expect(edited.idleSince).toEqual(later(3_000));
+    });
+
+    it('never opens again once it drains or is gone, and changes nothing while it does not retire', () => {
+      const draining = idle().retire(later(2_000));
+      const gone = started().retire(later(500)).lost(later(2_000));
+      const open = started();
+
+      expect(draining.stayOpen()).toBe(draining);
+      expect(gone.stayOpen()).toBe(gone);
+      expect(open.stayOpen()).toBe(open);
+    });
+
     it('is lost when it waits for a host and nothing holds it', () => {
       const requested = Sandbox.request({
         id: SandboxId.of('sandbox_r'),
@@ -1155,6 +1182,13 @@ describe('Sandbox', () => {
       expect(placed().isIdle).toBe(true);
     });
 
+    it('starts on no host that stops', () => {
+      const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+      expect(requested().warmFitsOn(reporting, fitting, STARTED_AT)).toBe(true);
+      expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+    });
+
     it('takes a first run once ready, and the run’s key adopts it', () => {
       const adopted = placed().adoptFor(firstRun, reporting, NOW);
 
@@ -1267,11 +1301,35 @@ describe('Sandbox', () => {
       expect(drained.lost(later(WARM_AGE_MS + 1)).lostWhileWarm).toBe(false);
     });
 
-    it('is lost, still warm, when it never reached a host before the warm age', () => {
+    it('is gone, and not lost while warm, when no host started it before the warm age', () => {
       const lost = requested().drainedWhenDue(DRAIN_POLICY, later(WARM_AGE_MS));
 
       expect(lost.current).toBe('gone');
-      expect(lost.lostWhileWarm).toBe(true);
+      expect(lost.lostWhileWarm).toBe(false);
+    });
+
+    it('drains when its host stops, so that it does not count as lost', () => {
+      const drained = placed().drainedByStopOf(HOST);
+
+      expect(drained.current).toBe('draining');
+      expect(drained.droppedBy(HOST, NOW).lostWhileWarm).toBe(false);
+    });
+
+    it('stays when another host stops, before a host starts it, and once a run adopted it', () => {
+      const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
+      const sandbox = placed();
+      const waiting = requested();
+      const adopted = placed().adoptFor(firstRun, reporting, NOW);
+
+      expect(sandbox.drainedByStopOf(other)).toBe(sandbox);
+      expect(waiting.drainedByStopOf(HOST)).toBe(waiting);
+      expect(adopted.drainedByStopOf(HOST)).toBe(adopted);
+    });
+
+    it('counts as lost while warm when its host goes silent before a run adopts it', () => {
+      expect(
+        placed().strandedOn(reporting, later(10 * 60_000)).lostWhileWarm,
+      ).toBe(true);
     });
 
     it('counts as lost while warm when its host drops it before a run adopts it', () => {

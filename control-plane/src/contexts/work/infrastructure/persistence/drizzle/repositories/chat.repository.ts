@@ -347,6 +347,18 @@ export class DrizzleChatRepository implements ChatRepository {
     return found ? this.whole(found) : null;
   }
 
+  async findUnchanging(id: ChatId): Promise<Chat | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(chat)
+        .where(eq(chat.id, id.value))
+        .for('share'),
+    );
+
+    return found ? this.whole(found) : null;
+  }
+
   async findByCorrelation(
     workspaceId: WorkspaceId,
     correlationKeys: CorrelationKeys,
