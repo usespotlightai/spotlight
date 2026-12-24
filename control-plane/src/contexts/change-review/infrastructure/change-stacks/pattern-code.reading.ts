@@ -77,7 +77,7 @@ const LANGUAGES: readonly {
     definitions: [
       /\b(?:function\*?|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/g,
       /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*[:=]/g,
-      /^\s*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^)]*\)\s*(?::[^{=]*)?\{/g,
+      /^\s*(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>\s*)?\([^)]*\)\s*(?::[^{=]*)?\{/g,
     ],
     imports: [
       /\bfrom\s+['"]([^'"]+)['"]/g,

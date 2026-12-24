@@ -10,7 +10,10 @@ export class ApprovalIntent {
       return null;
     }
 
-    const line = text.replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+    const line = text
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/(?<!\.)\.+$/, '');
     const characters = Array.from(line);
 
     if (characters.length === 0) {

@@ -17,6 +17,10 @@ import type { LessonScope } from '@maintenance/domain/value-objects/lesson-evide
 import { LessonId } from '@maintenance/domain/value-objects/lesson-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -268,5 +272,13 @@ describe('widening a lesson on evidence from elsewhere (DOP-45)', () => {
     });
 
     expect(wideningOf(fresh, [onLine('a', 'line_a')], later)).toBeNull();
+  });
+
+  it('reads a long word of punctuation quickly', () => {
+    expect(
+      cpuMsOf(() => {
+        expect(namesStationFile(`${'.'.repeat(100_000)}a`)).toBe(false);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

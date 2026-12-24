@@ -1,6 +1,10 @@
 import { factsOf } from '@change-review/domain/services/diff-facts';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import { PatternCodeReading } from '@change-review/infrastructure/change-stacks/pattern-code.reading';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const file = (path: string, lines: string[], removed: string[] = []) =>
@@ -214,5 +218,23 @@ describe('factsOf, further', () => {
     );
 
     expect(facts.links.filter((each) => each.kind === 'moves')).toEqual([]);
+  });
+
+  it('reads a long line of tabs quickly', () => {
+    const line = `a${'\t'.repeat(65_000)}b`;
+
+    expect(
+      cpuMsOf(() => {
+        expect(reading.definitionsIn('src/a.ts', [line])).toEqual([]);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it.each([
+    ['public static async load<T>(id: string): Promise<T> {', 'load'],
+    ['  save  <T>  (id) {', 'save'],
+    ['  save\t(id) : void {', 'save'],
+  ])('reads the method that %j defines', (line, name) => {
+    expect(reading.definitionsIn('src/a.ts', [line])).toEqual([name]);
   });
 });

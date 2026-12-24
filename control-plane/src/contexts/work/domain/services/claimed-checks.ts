@@ -426,10 +426,10 @@ const FAILURE_LINES = [
   /^[1-9]\d* errors?, \d+ warnings?/m,
   /^\S+:\d+(?::\d+)?: error:/m,
   /:\d+:\d+ - error:/,
-  /^\s*[1-9]\d* failing\b/m,
+  /^[^\S\r\n]*[1-9]\d* failing\b/m,
   /^Test Suites:.*\b[1-9]\d* failed\b/m,
-  /^=+ .*\b[1-9]\d* errors?\b.* =+$/m,
-  /^\s*Errors\s+[1-9]\d* errors?\b/m,
+  /^=+ (?=.* =+$).*\b[1-9]\d* errors?\b/m,
+  /^[^\S\r\n]*Errors\s+[1-9]\d* errors?\b/m,
   /^test result: FAILED\b/m,
   /^test \S+ \.\.\. FAILED$/m,
   /^not ok\b/m,
@@ -441,9 +441,9 @@ const failureShownIn = (output: string): boolean =>
   FAILURE_LINES.some((each) => each.test(output));
 
 const PASS_SUMMARIES: readonly RegExp[] = [
-  /^\s*Tests:?\s+\d+ passed\b/m,
-  /^=+ .*\b\d+ passed\b.* =+$/m,
-  /^\s*\d+ passing\b/m,
+  /^[^\S\r\n]*Tests:?\s+\d+ passed\b/m,
+  /^=+ (?=.* =+$).*\b\d+ passed\b/m,
+  /^[^\S\r\n]*\d+ passing\b/m,
   /^ok\s+\S+/m,
   /^test result: ok\./m,
 ];
@@ -566,7 +566,7 @@ const windowOf = (words: readonly string[]): number | null => {
 const TRIMMED_LINES = 2;
 
 const linesIn = (output: string): number =>
-  output.replace(/\n+$/, '').split('\n').length;
+  output.replace(/(?<!\n)\n+$/, '').split('\n').length;
 
 /** Whether all of the check's output that could name a failure reached the run, though its status did not. */
 const wholeOutputOf = (check: RanCheck): boolean => {
@@ -654,15 +654,29 @@ const STATE_DOUBTED =
   /n't\b|\b(?:not|never|yet|once|until|when|if|unless|ready|awaiting|waiting|pending|should|will|could|would|to be|issues?)\b/;
 
 // "Rebased after the dependency PR merged" or "the case where the PR is closed" names a merge as a time or a case.
-const SUBORDINATE =
-  /\b(?:after|before|since|where|whether)\b.*\b(?:merged|closed)\b/;
+const SUBORDINATING = /\b(?:after|before|since|where|whether)\b/;
+
+const MERGED_OR_CLOSED = /\b(?:merged|closed)\b/;
+
+const isSubordinate = (clause: string): boolean => {
+  const from = clause.search(SUBORDINATING);
+
+  return from !== -1 && MERGED_OR_CLOSED.test(clause.slice(from));
+};
 
 // Code and quotations are words the note shows, not what it says happened: "added a `merged` flag".
 const QUOTED = /`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g;
 
 // `#699`, `acme/widgets#699`, or a link's `acme/widgets/pull/699`, with the repository where the note names it.
-const NAMED_PULL_REQUESTS =
-  /(?:\b([\w.-]+\/[\w.-]+)\/pull\/|(?:\b([\w.-]+\/[\w.-]+))?#)(\d+)\b/g;
+// An owner is read from its first letter only, or from right after another pull request's number.
+const OWNER_START = String.raw`(?:\b(?=\w)(?<=(?<![\w.-])[.-]*)|(?=[.-])(?<=[#/]\d+))`;
+
+const REPOSITORY_NAME = String.raw`${OWNER_START}([\w.-]+\/[\w.-]+)`;
+
+const NAMED_PULL_REQUESTS = new RegExp(
+  String.raw`(?:${REPOSITORY_NAME}\/pull\/|(?:${REPOSITORY_NAME})?#)(\d+)\b`,
+  'g',
+);
 
 /** A pull request a note names: its number, and its repository where the note gives one. */
 interface NamedPullRequest {
@@ -686,7 +700,7 @@ const stateClaimsIn = (
     .replace(QUOTED, ' ')
     .split(CLAUSES)
     .flatMap((clause) => {
-      if (STATE_DOUBTED.test(clause) || SUBORDINATE.test(clause)) {
+      if (STATE_DOUBTED.test(clause) || isSubordinate(clause)) {
         return [];
       }
 
@@ -762,7 +776,7 @@ const COMPLETION_DOUBTED =
 // A code block or a quoted line is words the run shows, not what it says: a quoted `spotlight handover --next done`.
 const FENCED = /```[\s\S]*?(?:```|$)/g;
 
-const BLOCK_QUOTED = /^[ \t]*>.*$/gm;
+const BLOCK_QUOTED = /^[^\S\r\n]*>.*$/gm;
 
 // Words that claim the work is complete, unless they end in a question: a run still asking claims nothing yet.
 const saysComplete = (words: string | null): boolean => {

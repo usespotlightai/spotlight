@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import {
   claimedChecksIn,
@@ -93,6 +97,18 @@ describe('unbackedClaims', () => {
         ran('cd api && npm run typecheck && npm test', 'Tests  462 passed'),
       ]),
     ).toEqual([]);
+  });
+
+  it('reads an output of many blank lines quickly', () => {
+    const output = `${'\n'.repeat(65_000)}x`;
+
+    expect(
+      cpuMsOf(() =>
+        unbackedClaims('Tests pass.', [
+          ran('npx vitest run | tail -5', output),
+        ]),
+      ),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 
   it('says where the run ran no such command', () => {
@@ -437,6 +453,36 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
         seen: 'closed',
       },
     ]);
+  });
+
+  it.each([
+    ['words joined by dashes', `merged ${'a-'.repeat(33_000)}`],
+    ['times', `merged pr ${'after '.repeat(40_000)}`],
+  ])('reads a long note of %s quickly', (_, note) => {
+    const open = [pullRequest(699, 'open')];
+
+    expect(cpuMsOf(() => misstatedPullRequests(note, open))).toBeLessThan(
+      LINEAR_WITHIN_MS,
+    );
+  });
+
+  it.each([
+    'PR #699 merged.',
+    'PR usespotlightai/qa-tidepool#699 merged.',
+    'PR -usespotlightai/qa-tidepool#699 merged.',
+    'Merged https://github.com/usespotlightai/qa-tidepool/pull/699',
+  ])('finds the pull request in %j', (note) => {
+    expect(
+      misstatedPullRequests(note, [pullRequest(699, 'open')]),
+    ).toMatchObject([{ claim: 'merged', pullRequest: '#699' }]);
+  });
+
+  it('leaves a pull request of another repository to that one', () => {
+    expect(
+      misstatedPullRequests('PR acme/widgets#699 merged.', [
+        pullRequest(699, 'open'),
+      ]),
+    ).toEqual([]);
   });
 
   it('flags a close of a pull request that is open', () => {

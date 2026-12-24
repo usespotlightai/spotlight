@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { describe, expect, it } from 'vitest';
@@ -40,5 +44,15 @@ describe('ApprovalIntent', () => {
     expect(() => ApprovalIntent.rehydrate('x'.repeat(201))).toThrow(
       InconsistentStateError,
     );
+  });
+
+  it('reads a long intent of full stops quickly', () => {
+    expect(
+      cpuMsOf(() => {
+        expect(
+          ApprovalIntent.from(`${'.'.repeat(100_000)}a`)?.value,
+        ).toHaveLength(200);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

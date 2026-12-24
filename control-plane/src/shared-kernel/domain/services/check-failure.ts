@@ -30,7 +30,7 @@ const LISTED_TEST = /^\s*[×✗✕]\s+(\S.*?)(?:\s+\d+\s?ms)?$/;
 
 const FAILURE_COUNTS: readonly RegExp[] = [
   /^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/,
-  /^=+ .*\b[1-9]\d* failed\b.* =+$/,
+  /^=+ (?=.* =+$).*\b[1-9]\d* failed\b/,
   /^FAIL\s+\S+\s+[\d.]+s$/,
   /^\s*Tests:\s+[1-9]\d* failed\b/,
 ];
@@ -55,7 +55,7 @@ const plainOf = (output: string): string[] =>
   withoutEscapeCodes(output)
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((each) => each.replace(/\s+$/, ''));
+    .map((each) => each.trimEnd());
 
 const testOf = (line: string): string | null => {
   for (const header of TEST_HEADERS) {
