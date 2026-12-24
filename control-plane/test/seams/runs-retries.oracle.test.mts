@@ -57,7 +57,7 @@ const stoppedBy = (run: Run, stop: Stop, now: Date): Run => {
         now,
       );
     case 'credential rejected':
-      return run.complete(
+      return run.reportTurn(
         RUNNER,
         failing({ credentialRejected: true }),
         NO_REPORT,
@@ -133,6 +133,7 @@ oracleProperty({
   },
   owns: [
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.complete',
+    'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.reportTurn',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.afterTheHold',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.fetchedAgainAt',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.lostTo',
