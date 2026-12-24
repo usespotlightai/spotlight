@@ -228,7 +228,9 @@ export interface PatternSearchFix {
   // The config fingerprints the change was based on and proposed; null when not kept.
   readonly basedOn: string | null;
   readonly fingerprint: string | null;
-  // On Spotlight's clock, when it saw the station take the change, or until then, the merge; null when not kept.
+  // On Spotlight's clock, when it saw the station take the change; null until then, and always when the fingerprint is not kept.
+  readonly takenAt: Date | null;
+  // Only of a change that merged before Spotlight kept the take on its own: when it saw the station take the change, or heard of the merge.
   readonly liveSince: Date | null;
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
@@ -273,10 +275,10 @@ export interface MergedConfigChange {
   readonly pullRequest: PullRequestUrl;
   readonly files: readonly string[] | null;
   readonly mergedAt: Date;
-  // The config fingerprints it was based on and proposed, and on Spotlight's clock when the station took it, or else when Spotlight saw the merge.
+  // The config fingerprints it was based on and proposed, and on Spotlight's clock when it saw the station take it.
   readonly basedOn: string | null;
   readonly fingerprint: string | null;
-  readonly liveSince: Date | null;
+  readonly takenAt: Date | null;
 }
 
 // Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
@@ -1045,7 +1047,7 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
-  // On Spotlight's clock, from when the runs of its search's config change, or of its outside change, count: a fix with no kept fingerprint has none.
+  // On Spotlight's clock, from when the runs of its search's config change, or of its outside change, count: once the station took it. None while awaitsTake, or with takeUnknown.
   get fixRunsSince(): Date | null {
     const fix = this.s.searchFix;
     const outside = this.outsideFix;
@@ -1054,12 +1056,41 @@ export class Pattern extends EventRecorder {
       return outside.liveSince;
     }
 
-    return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
+    return fix !== null && nonEmpty(fix.fingerprint)
+      ? (fix.takenAt ?? this.liveBeforeTakesKept)
+      : null;
   }
 
-  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config. Until Spotlight sees the station take it, from when it heard of the merge. An early worse also counts the runs of the correction lag before, whose corrections may come after.
+  // A pattern that resolved, or whose change was judged, before Spotlight kept takes goes on counting from what it knew then.
+  private get liveBeforeTakesKept(): Date | null {
+    const fix = this.s.searchFix;
+
+    return fix !== null && (fix.verdict !== null || this.state === 'resolved')
+      ? fix.liveSince
+      : null;
+  }
+
+  // Its search's change merged, but Spotlight has not seen the station take it: no run or correction says yet whether it helped.
+  get awaitsTake(): boolean {
+    const fix = this.s.searchFix;
+
+    return (
+      fix !== null && nonEmpty(fix.fingerprint) && this.fixRunsSince === null
+    );
+  }
+
+  // Its search's change merged, but Spotlight did not keep which config it proposed, so it cannot tell when the station takes it.
+  get takeUnknown(): boolean {
+    const fix = this.s.searchFix;
+
+    return fix !== null && !nonEmpty(fix.fingerprint);
+  }
+
+  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config. None while Spotlight waits to see the station take it. An early worse also counts the runs of the correction lag before, whose corrections may come after.
   get changeCountsSince(): Date | null {
-    return this.fixRunsSince ?? this.s.searchFix?.mergedAt ?? null;
+    return this.takeUnknown
+      ? (this.s.searchFix?.mergedAt ?? null)
+      : this.fixRunsSince;
   }
 
   // The station config its search's change replaced: none of its runs count for the change.
@@ -1715,6 +1746,11 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    // Its runs since the merge are not runs on its fix while the station did not take it.
+    if (this.fixedByConfigChange && this.awaitsTake) {
+      return this;
+    }
+
     // An outside change resolves it only on a measure over runs on it: an end of time or of comparable runs lets its own search go ahead when the wait ends.
     if (
       this.outsideFix !== null &&
@@ -2223,7 +2259,8 @@ export class Pattern extends EventRecorder {
         mergedAt: change.mergedAt,
         basedOn: change.basedOn,
         fingerprint: change.fingerprint,
-        liveSince: change.liveSince,
+        takenAt: nonEmpty(change.fingerprint) ? change.takenAt : null,
+        liveSince: null,
         verdict: null,
       },
       history: { ...history, merged: history.merged + 1 },
@@ -2235,14 +2272,14 @@ export class Pattern extends EventRecorder {
   }
 
   // Spotlight saw the station take its search's merged config change: its runs count from then.
-  configChangeLive(pullRequest: PullRequestUrl, appliedAt: Date): Pattern {
+  configChangeTaken(pullRequest: PullRequestUrl, takenAt: Date): Pattern {
     const fix = this.s.searchFix;
 
     return fix !== null &&
       fix.pullRequest.equals(pullRequest) &&
-      fix.fingerprint !== null &&
-      fix.liveSince?.getTime() !== appliedAt.getTime()
-      ? this.with({ searchFix: { ...fix, liveSince: appliedAt } })
+      nonEmpty(fix.fingerprint) &&
+      fix.takenAt?.getTime() !== takenAt.getTime()
+      ? this.with({ searchFix: { ...fix, takenAt } })
       : this;
   }
 
@@ -3006,9 +3043,14 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      // A correction after the fix that waits for the verdict on its change starts the quiet days again.
+      (this.fixedByConfigChange && this.awaitsTake) ||
+      // A correction after the fix that waits for the verdict on its change starts the quiet days again, and so does the station taking the change.
       now.getTime() -
-        Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
+        Math.max(
+          stage.fixingSince.getTime(),
+          (this.fixedByConfigChange ? this.fixRunsSince : null)?.getTime() ?? 0,
+          this.lastSeenAt.getTime(),
+        ) <
         RESOLVED_AFTER_MS
     ) {
       return this;
@@ -3206,8 +3248,12 @@ export class Pattern extends EventRecorder {
     return this.isAfterFix(finding.from);
   }
 
-  // A config change fixes nothing until its station took it, which may be long after it merged.
+  // A config change fixes nothing until its station took it, which may be long after it merged, or never.
   private isAfterFix(at: Date): boolean {
+    if (this.fixedByConfigChange && this.awaitsTake) {
+      return false;
+    }
+
     const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
 
     return [this.fixingSince, liveSince].every(

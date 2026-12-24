@@ -471,8 +471,8 @@ describe('following maintenance through', () => {
         mergedAt: COMPLETED_AT,
         basedOn: 'config_live',
         fingerprint: 'config_fix',
-        // Not seen live yet: its runs count from when Spotlight saw the merge, on its own clock.
-        liveSince: COMPLETED_AT,
+        // Not seen live yet: no run counts for it.
+        takenAt: null,
       },
       history: { filed: 1, merged: 1, closed: 0 },
     });
@@ -1681,6 +1681,7 @@ describe('following maintenance through', () => {
         by: PullRequestUrl | null;
         reason: string | null;
       } | null = null,
+      appliedAt: Date | null = null,
     ): SearchProgress => ({
       state: 'proposed',
       pullRequest: {
@@ -1691,7 +1692,7 @@ describe('following maintenance through', () => {
         mergedAt: MERGED_AT,
         basedOn: null,
         fingerprint: null,
-        appliedAt: null,
+        appliedAt,
         revert: revert && { at: MERGED_AT, ...revert },
       },
     });
@@ -1894,7 +1895,7 @@ describe('following maintenance through', () => {
                 mergedAt: MERGED_AT,
                 basedOn: null,
                 fingerprint: null,
-                liveSince: null,
+                takenAt: null,
               }),
             ),
           { state: 'waiting', reason: 'Waiting for new tasks' },
@@ -1924,7 +1925,7 @@ describe('following maintenance through', () => {
             mergedAt: MERGED_AT,
             basedOn: null,
             fingerprint: null,
-            liveSince: null,
+            takenAt: null,
           })
           .stationConfigRead(
             {
@@ -1957,7 +1958,7 @@ describe('following maintenance through', () => {
               mergedAt: MERGED_AT,
               basedOn: null,
               fingerprint: null,
-              liveSince: null,
+              takenAt: null,
             })
             .stationConfigRead(
               {
@@ -2221,7 +2222,7 @@ describe('following maintenance through', () => {
           mergedAt: FIXED_AT,
           basedOn: null,
           fingerprint: null,
-          liveSince: null,
+          takenAt: null,
         })
         .stationConfigRead({ before: null, since: [] }, LATER)
         .quiet(LATER);
@@ -2256,7 +2257,7 @@ describe('following maintenance through', () => {
         mergedAt: MERGED_AT,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
       const early = following({
         patterns: [fixing],
@@ -2303,7 +2304,7 @@ describe('following maintenance through', () => {
           mergedAt: MERGED_AT,
           basedOn: null,
           fingerprint: 'config_fix',
-          liveSince: takenAt,
+          takenAt: takenAt,
         })
         .joined(
           memberOf('between', 'task_9', new Date(takenAt.getTime() - DAY_MS)),
@@ -2326,6 +2327,67 @@ describe('following maintenance through', () => {
       });
     });
 
+    it('gives no verdict on runs from before Spotlight saw the station take the change', async () => {
+      const { service, saved, counted } = following({
+        patterns: [
+          aSearchedPattern('pattern_waiting', FIXED_AT).configChangeMerged({
+            pullRequest: URL,
+            files: null,
+            mergedAt: MERGED_AT,
+            basedOn: null,
+            fingerprint: 'config_fix',
+            takenAt: null,
+          }),
+        ],
+        progress: merged(),
+        now: new Date(MERGED_AT.getTime() + 10 * DAY_MS),
+        runs: [3, 100, 125],
+      });
+
+      await service.processDue();
+
+      expect(counted).toEqual([]);
+      expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+    });
+
+    it('sees the station take the change also once the pattern is back with the team, and judges it from then', async () => {
+      const OLD_CONFIG = { agentFingerprint: 'config_old', config: null };
+      const unappliedAt = new Date(MERGED_AT.getTime() + 4 * DAY_MS);
+      const takenAt = new Date(MERGED_AT.getTime() + 6 * DAY_MS);
+      const unapplied = aSearchedPattern('pattern_unapplied', FIXED_AT)
+        .configChangeMerged({
+          pullRequest: URL,
+          files: null,
+          mergedAt: MERGED_AT,
+          basedOn: null,
+          fingerprint: 'config_fix',
+          takenAt: null,
+        })
+        .stationConfigRead(
+          {
+            before: OLD_CONFIG,
+            since: [{ ...OLD_CONFIG, beganAt: unappliedAt }],
+          },
+          unappliedAt,
+        );
+      const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+      const { service, saved, windows } = following({
+        patterns: [unapplied],
+        progress: merged(null, takenAt),
+        now: due,
+        runs: [40, 40],
+      });
+
+      await service.processDue();
+
+      expect(unapplied.state).toBe('surfaced');
+      expect(itemAt(windows, 1)).toEqual({ from: takenAt, to: due });
+      expect(itemAt(saved, 0)?.searchFix).toMatchObject({
+        takenAt,
+        verdict: { kind: 'inconclusive', after: { count: 0, runs: 40 } },
+      });
+    });
+
     describe('while the window runs (DOP-23)', () => {
       const NOW = new Date(MERGED_AT.getTime() + 10 * DAY_MS);
       const fixing = () =>
@@ -2335,7 +2397,7 @@ describe('following maintenance through', () => {
           mergedAt: MERGED_AT,
           basedOn: null,
           fingerprint: null,
-          liveSince: null,
+          takenAt: null,
         });
 
       it('judges a decisive drop on the hourly sweep, on runs old enough to have been corrected', async () => {
@@ -2471,7 +2533,7 @@ describe('following maintenance through', () => {
               mergedAt: MERGED_AT,
               basedOn: null,
               fingerprint: takenAt && 'config_fix',
-              liveSince: takenAt,
+              takenAt: takenAt,
             });
         const before = {
           from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
@@ -2777,7 +2839,7 @@ describe('following maintenance through', () => {
               mergedAt: MERGED_AT,
               basedOn: null,
               fingerprint: takenAt && 'config_fix',
-              liveSince: takenAt,
+              takenAt: takenAt,
             });
 
         it('suggests a revert once Insights measured the station worse, though a person merged it, and judges no harm of its own (R11-P3-35)', async () => {
@@ -2972,7 +3034,7 @@ describe('following maintenance through', () => {
           mergedAt: MERGED_AT,
           basedOn: null,
           fingerprint: null,
-          liveSince: null,
+          takenAt: null,
         });
       const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
       const { service, saved } = following({

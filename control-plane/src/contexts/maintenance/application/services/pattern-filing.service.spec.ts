@@ -1273,7 +1273,7 @@ describe('filing station patterns to searches by itself', () => {
         mergedAt: NOW,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       })
       .changeJudged({
         kind: 'worse',

@@ -1527,6 +1527,13 @@
       "when": 1798085461641,
       "tag": "20261224041101_searched_station",
       "breakpoints": true
+    },
+    {
+      "idx": 218,
+      "version": "7",
+      "when": 1798087264171,
+      "tag": "20261224044104_search_fix_taken_at",
+      "breakpoints": true
     }
   ]
 }

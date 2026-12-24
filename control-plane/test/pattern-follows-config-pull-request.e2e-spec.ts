@@ -584,7 +584,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);
@@ -668,7 +668,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);
@@ -759,7 +759,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);
@@ -905,7 +905,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         mergedAt,
         basedOn: null,
         fingerprint: null,
-        liveSince: null,
+        takenAt: null,
       });
 
     await patterns().add(merged);

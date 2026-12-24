@@ -625,11 +625,11 @@ export class FollowThrough implements PendingJobsPort {
               mergedAt: pullRequest.mergedAt,
               basedOn: pullRequest.basedOn,
               fingerprint: pullRequest.fingerprint,
-              liveSince: pullRequest.appliedAt ?? now,
+              takenAt: pullRequest.appliedAt,
             })
           : pattern;
         const live = pullRequest.appliedAt
-          ? merged.configChangeLive(pullRequest.url, pullRequest.appliedAt)
+          ? merged.configChangeTaken(pullRequest.url, pullRequest.appliedAt)
           : merged;
         const { revert } = pullRequest;
 
@@ -656,9 +656,7 @@ export class FollowThrough implements PendingJobsPort {
       return due;
     }
 
-    const pattern = due.missesSearchStation
-      ? (await this.progressOf(due)).pattern
-      : due;
+    const pattern = await this.takeFollowed(due);
 
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
@@ -712,6 +710,24 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // Whether its station took the merged change by now, also once the pattern is back with the team, whose search is not followed: its change still gets a verdict.
+  private async takeFollowed(due: Pattern): Promise<Pattern> {
+    if (!due.missesSearchStation && !due.awaitsTake) {
+      return due;
+    }
+
+    const { pattern, progress } = await this.progressOf(due);
+
+    return progress.state === 'proposed' &&
+      progress.pullRequest.state === 'merged' &&
+      progress.pullRequest.appliedAt !== null
+      ? pattern.configChangeTaken(
+          progress.pullRequest.url,
+          progress.pullRequest.appliedAt,
+        )
+      : pattern;
+  }
+
   private async changeJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -724,7 +740,7 @@ export class FollowThrough implements PendingJobsPort {
     const since = afterChangeOf(pattern, now);
     const afterCount = pattern.recurrencesBetween(since.from, since.to);
 
-    if (beforeCount === null || afterCount === null) {
+    if (pattern.awaitsTake || beforeCount === null || afterCount === null) {
       return pattern;
     }
 

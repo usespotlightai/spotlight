@@ -1227,7 +1227,7 @@ const searchMerged = () =>
     mergedAt: NOW,
     basedOn: null,
     fingerprint: null,
-    liveSince: null,
+    takenAt: null,
   });
 
 const findingIn = (pattern: Pattern): UsageFinding | null =>
@@ -1895,7 +1895,7 @@ describe('a pattern from usage', () => {
         mergedAt: NOW,
         basedOn: 'config_found',
         fingerprint: 'config_new',
-        liveSince: at(3),
+        takenAt: at(3),
       })
       .changeJudged({
         kind: 'helped',
@@ -3560,7 +3560,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     mergedAt: at(3),
     basedOn: null,
     fingerprint: null,
-    liveSince: null,
+    takenAt: null,
   };
   const searching = () => surfacedStation().filed({ kind: 'search' }, NOW);
   const merged = () => searching().configChangeMerged(MERGE);
@@ -3594,6 +3594,95 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     );
   });
 
+  describe('until Spotlight saw the station take the change', () => {
+    const KNOWN = {
+      ...MERGE,
+      basedOn: 'config_live',
+      fingerprint: 'config_fix',
+    };
+    const INCONCLUSIVE = {
+      kind: 'inconclusive',
+      confidence: 'low',
+      before: null,
+      after: null,
+      pValue: null,
+      at: at(20),
+    } as const;
+    const read = (pattern: Pattern) =>
+      pattern.stationConfigRead({ before: null, since: [] }, at(3));
+    const waiting = () => read(searching().configChangeMerged(KNOWN));
+
+    it('waits for the take, which no other change can bring', () => {
+      expect(waiting().awaitsTake).toBe(true);
+      expect(waiting().changeCountsSince).toBeNull();
+      expect(waiting().configChangeTaken(CONFIG_CHANGE, at(9))).toMatchObject({
+        awaitsTake: false,
+        fixRunsSince: at(9),
+        changeCountsSince: at(9),
+      });
+      expect(
+        waiting().configChangeTaken(
+          PullRequestUrl.of('https://github.com/acme/config/pull/99'),
+          at(9),
+        ).awaitsTake,
+      ).toBe(true);
+      expect(merged()).toMatchObject({ awaitsTake: false, takeUnknown: true });
+    });
+
+    it('takes a correction as evidence and not as the fix failing', () => {
+      const corrected = waiting().joined(member('task_3', at(5)), true);
+
+      expect(corrected.changeJudged(INCONCLUSIVE).state).toBe('fixing');
+      expect(
+        corrected
+          .configChangeTaken(CONFIG_CHANGE, at(4))
+          .changeJudged(INCONCLUSIVE).state,
+      ).toBe('surfaced');
+    });
+
+    it('does not resolve by quiet days, which count from the take when it comes after the merge', () => {
+      const late = new Date(at(5).getTime() + RESOLVED_AFTER_MS);
+
+      expect(waiting().quiet(late).state).toBe('fixing');
+
+      const taken = waiting().configChangeTaken(CONFIG_CHANGE, at(5));
+
+      expect(taken.quiet(new Date(late.getTime() - 1)).state).toBe('fixing');
+      expect(taken.quiet(late).state).toBe('resolved');
+    });
+
+    it('settles on no run', () => {
+      const found = searched().configChangeMerged({
+        ...KNOWN,
+        mergedAt: NOW,
+      });
+
+      expect(found.settledBy({ kind: 'under' }, at(5))).toBe(found);
+      expect(
+        found
+          .configChangeTaken(CONFIG_CHANGE, at(3))
+          .settledBy({ kind: 'under' }, at(5)).state,
+      ).toBe('resolved');
+    });
+
+    it('goes on counting from what Spotlight knew, when its change was judged before Spotlight kept takes', () => {
+      const judged = waiting().changeJudged(INCONCLUSIVE);
+      const { searchFix } = judged;
+
+      if (searchFix === null) {
+        throw new Error('keeps its change');
+      }
+
+      const old = Pattern.rehydrate({
+        ...fieldsOf(judged),
+        searchFix: { ...searchFix, liveSince: at(4) },
+      });
+
+      expect(old).toMatchObject({ awaitsTake: false, fixRunsSince: at(4) });
+      expect(old.joined(member('task_3', at(5)), true).state).toBe('surfaced');
+    });
+  });
+
   it('counts its fix’s runs from when Spotlight saw the station take the change, on its own clock, and only for the change it merged (R11-P1-73)', () => {
     const seen = at(4);
     const applied = at(5);
@@ -3601,15 +3690,15 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       ...MERGE,
       basedOn: 'config_live',
       fingerprint: 'config_fix',
-      liveSince: seen,
+      takenAt: seen,
     });
 
     expect(fixing.fixRunsSince).toEqual(seen);
     expect(
-      fixing.configChangeLive(CONFIG_CHANGE, applied).fixRunsSince,
+      fixing.configChangeTaken(CONFIG_CHANGE, applied).fixRunsSince,
     ).toEqual(applied);
     expect(
-      fixing.configChangeLive(
+      fixing.configChangeTaken(
         PullRequestUrl.of('https://github.com/acme/config/pull/99'),
         applied,
       ),
@@ -3617,7 +3706,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     const unkept = merged();
 
     expect(unkept.fixRunsSince).toBeNull();
-    expect(unkept.configChangeLive(CONFIG_CHANGE, applied)).toBe(unkept);
+    expect(unkept.configChangeTaken(CONFIG_CHANGE, applied)).toBe(unkept);
   });
 
   it('says its verdict is due until it is recorded, and what vouched for the change when a canary did (DOP-28)', () => {
@@ -3663,7 +3752,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         ...MERGE,
         basedOn: 'config_live',
         fingerprint: 'config_fix',
-        liveSince: at(6),
+        takenAt: at(6),
       })
       .joined(member('task_3', at(5)), true)
       .changeJudged({
@@ -4083,7 +4172,11 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(judged),
-        searchFix: { ...MERGE, verdict: { ...verdict, at: at(2) } },
+        searchFix: {
+          ...MERGE,
+          liveSince: null,
+          verdict: { ...verdict, at: at(2) },
+        },
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -4111,6 +4204,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
           mergedAt: MERGE.mergedAt,
           basedOn: null,
           fingerprint: null,
+          takenAt: null,
           liveSince: null,
           verdict: null,
         },
@@ -4577,7 +4671,7 @@ describe('a station pattern whose run config changed from outside its searches (
       mergedAt: NOW,
       basedOn: 'config_found',
       fingerprint: 'config_fix',
-      liveSince: at(1),
+      takenAt: at(1),
     });
 
     expect(own.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(own);
@@ -4594,7 +4688,7 @@ describe('a station pattern whose run config changed from outside its searches (
       mergedAt: NOW,
       basedOn: null,
       fingerprint: null,
-      liveSince: at(1),
+      takenAt: at(1),
     });
 
     expect(own.state).toBe('fixing');

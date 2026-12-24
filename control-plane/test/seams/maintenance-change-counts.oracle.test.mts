@@ -89,7 +89,7 @@ const mergedOf = (taken: Taken): Pattern => {
       mergedAt: day(MERGED_ON),
       basedOn: null,
       fingerprint: takenOn === null ? null : 'config_fix',
-      liveSince: takenOn === null ? null : day(takenOn),
+      takenAt: takenOn === null ? null : day(takenOn),
     });
 };
 

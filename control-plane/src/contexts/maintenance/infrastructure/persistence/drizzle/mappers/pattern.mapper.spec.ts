@@ -74,6 +74,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchFixMergedAt: null,
   searchFixFingerprint: null,
   searchFixBasedOn: null,
+  searchFixTakenAt: null,
   searchFixLiveSince: null,
   outsideChangeFingerprint: null,
   outsideChangeBasedOn: null,
