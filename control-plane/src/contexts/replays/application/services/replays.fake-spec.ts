@@ -1939,6 +1939,16 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async mergedNotTaken(since: Date): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.current === 'merged' &&
+        each.appliedAt === null &&
+        each.revert === null &&
+        (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
+    );
+  }
+
   async blockedOnLine(lineId: LineId): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) =>

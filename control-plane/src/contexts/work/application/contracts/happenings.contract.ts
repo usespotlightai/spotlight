@@ -92,6 +92,8 @@ export interface Happened {
   readonly attachments?: readonly InboundAttachment[];
   readonly closedPullRequest?: string | null;
   readonly closedUnmerged?: boolean;
+  // Whether a bot closed the pull request. Missing means that it is not known to be one.
+  readonly closedByBot?: boolean;
   // Names what happened apart from the delivery that brought it, such as one close of a pull request, so that work reacts to it once, however many deliveries bring it.
   readonly occurrence?: string | null;
 }

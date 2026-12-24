@@ -182,7 +182,16 @@ const waitsForOf = (row: Row): SearchEndWaitsFor => {
     return 'canary';
   }
 
-  return row.searchEndRetries ? 'retry' : 'team';
+  if (row.searchEndRetries) {
+    return 'retry';
+  }
+
+  // A search that ended without a change leaves none on the pattern.
+  if (!nonEmpty(row.searchFixPullRequest)) {
+    return 'team';
+  }
+
+  return row.searchFixTakenAt === null ? 'apply' : 'applied';
 };
 
 const stageOf = (row: Row): PatternStage => {
@@ -463,6 +472,7 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
             mergedAt: row.searchFixMergedAt,
             basedOn: row.searchFixBasedOn,
             fingerprint: row.searchFixFingerprint,
+            takenAt: row.searchFixTakenAt,
             liveSince: row.searchFixLiveSince,
             verdict: row.searchFixVerdict && {
               ...row.searchFixVerdict,

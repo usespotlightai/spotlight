@@ -37,6 +37,11 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { toDeferredMove } from '@work/infrastructure/persistence/drizzle/mappers/deferred-move.mapper';
+import {
+  OWNED_PULL_REQUEST_COLUMNS,
+  toOwnedPullRequest,
+} from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import {
   toApprovalSubject,
   toEditedCall,
@@ -51,6 +56,7 @@ import {
   taskAttachment,
   taskHold,
   taskNote,
+  taskPullRequest,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import {
@@ -244,23 +250,51 @@ type NoteRow = Pick<
   readonly movedTo: string | null;
 };
 
+// The tasks with a pull request that is not merged or closed.
+export const tasksWithUnsettledPullRequests = async (
+  db: DrizzleDatabase,
+  taskIds: readonly string[],
+): Promise<ReadonlySet<string>> => {
+  if (taskIds.length === 0) {
+    return new Set();
+  }
+
+  const rows = await db
+    .select(OWNED_PULL_REQUEST_COLUMNS)
+    .from(taskPullRequest)
+    .where(inArray(taskPullRequest.taskId, [...taskIds]));
+
+  return new Set(
+    rows
+      .filter((row) => !toOwnedPullRequest(row).settled)
+      .map((row) => row.taskId),
+  );
+};
+
 const waitingDeferralsFor = async (
   db: DrizzleDatabase,
   taskIds: readonly string[],
 ): Promise<Map<string, number>> => {
-  const rows = await db
-    .select({
-      taskId: taskNote.taskId,
-      position: taskNote.position,
-      kind: taskNote.kind,
-      approval: taskNote.approval,
-      deferredMove: taskNote.deferredMove,
-      currentRunId: task.currentRunId,
-    })
-    .from(taskNote)
-    .innerJoin(task, eq(task.id, taskNote.taskId))
-    .where(inArray(taskNote.taskId, [...taskIds]))
-    .orderBy(asc(taskNote.taskId), asc(taskNote.position));
+  const [stored, withUnsettledPullRequest] = await Promise.all([
+    db
+      .select({
+        taskId: taskNote.taskId,
+        position: taskNote.position,
+        kind: taskNote.kind,
+        approval: taskNote.approval,
+        deferredMove: taskNote.deferredMove,
+        currentRunId: task.currentRunId,
+      })
+      .from(taskNote)
+      .innerJoin(task, eq(task.id, taskNote.taskId))
+      .where(inArray(taskNote.taskId, [...taskIds]))
+      .orderBy(asc(taskNote.taskId), asc(taskNote.position)),
+    tasksWithUnsettledPullRequests(db, taskIds),
+  ]);
+  const rows = stored.map((row) => ({
+    ...row,
+    deferredMove: row.deferredMove && toDeferredMove(row.deferredMove),
+  }));
   const trails = new Map<string, (typeof rows)[number][]>();
 
   for (const row of rows) {
@@ -272,6 +306,7 @@ const waitingDeferralsFor = async (
       const waiting = deferralWaitingIn(
         notes,
         (notes[0]?.currentRunId ?? null) !== null,
+        withUnsettledPullRequest.has(taskId),
       );
 
       return waiting ? [[taskId, waiting.position] as const] : [];

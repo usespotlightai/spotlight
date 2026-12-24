@@ -95,7 +95,7 @@ import {
   reopenable,
   worksOn,
 } from '@work/domain/services/conversations';
-import { deferralIn } from '@work/domain/services/deferred-moves';
+import { deferralIn, moveDue } from '@work/domain/services/deferred-moves';
 import {
   blockedMoveTo,
   HandMoves,
@@ -919,6 +919,7 @@ export class Task extends EventRecorder {
         body: TaskNoteBody.movesOnResume(
           Task.stationOn(line, to).name,
           newNote.body,
+          move.lapsesWithOpenPullRequest,
         ),
       }).with({
         holds: this.replacedHold(hold.holdingMove(move)),
@@ -955,7 +956,14 @@ export class Task extends EventRecorder {
   }
 
   private get deferredMove(): DeferredMove | null {
-    return deferralIn(this.notes)?.deferredMove ?? null;
+    return (
+      deferralIn(this.notes, !this.pullRequestsSettled)?.deferredMove ?? null
+    );
+  }
+
+  // The move that the hold kept for when the line resumes.
+  private moveKeptBy(hold: Hold | null): DeferredMove | null {
+    return moveDue(hold?.heldMove ?? null, !this.pullRequestsSettled);
   }
 
   // Who makes the deferred move: the line, for the happening that deferred it.
@@ -2637,14 +2645,14 @@ export class Task extends EventRecorder {
           ending.newNote,
           null,
           input.next === 'continue'
-            ? (hold.heldMove?.mover ?? byTheLine())
+            ? (this.moveKeptBy(hold)?.mover ?? byTheLine())
             : input.run
               ? BY_A_RUN
               : byAPerson(input.by),
         )
       : ending.closed
           .withHeldNotesFor(hold)
-          .continuedAfter(input.line, ending.newNote, hold.heldMove);
+          .continuedAfter(input.line, ending.newNote, this.moveKeptBy(hold));
 
     return this.recordedResume(
       resumed,
@@ -2683,9 +2691,8 @@ export class Task extends EventRecorder {
     at: Date;
   }): { closed: Task; ended: Hold; newNote: NewNote } {
     const here = Task.stationOn(input.line, this.stationId);
-    const held = input.hold.heldMove
-      ? (input.line.stationAt(input.hold.heldMove.to) ?? null)
-      : null;
+    const kept = this.moveKeptBy(input.hold);
+    const held = kept ? (input.line.stationAt(kept.to) ?? null) : null;
     const ended = input.hold.ended({
       end: input.next,
       verdict: input.verdict,
@@ -2773,7 +2780,7 @@ export class Task extends EventRecorder {
     to: StationId | null,
   ): Station | null {
     if (next === 'continue') {
-      const held = this.openHold?.heldMove?.to;
+      const held = this.moveKeptBy(this.openHold)?.to;
 
       return held && line.completed.id.equals(held) ? line.completed : null;
     }
@@ -2821,7 +2828,10 @@ export class Task extends EventRecorder {
       ? continued.noted(
           {
             line,
-            body: TaskNoteBody.movesAfterHold(to.name),
+            body: TaskNoteBody.movesAfterHold(
+              to.name,
+              held.lapsesWithOpenPullRequest,
+            ),
             at: newNote.at,
             voice: Voice.world(),
           },

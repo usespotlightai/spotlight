@@ -6,6 +6,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
@@ -36,6 +37,7 @@ import {
   routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -391,6 +393,44 @@ describe('a task a person puts on hold', () => {
       expect(back.stationId.equals(COMPLETED)).toBe(true);
       expect(move?.by).toBe('line');
       expect(move?.happening).toEqual(merged);
+    });
+
+    it('drops the move of a closed pull request when the line resumes while the task has an open one', () => {
+      const WIDGETS = PullRequestUrl.of(
+        'https://github.com/acme/widgets/pull/7',
+      );
+      const closed = Happening.of('github.pull_request.closed-unmerged');
+      const heldWith = (to: StationId, ...open: PullRequestUrl[]) =>
+        Task.rehydrate({
+          ...onHold().deferMove(
+            line,
+            to,
+            said('The pull request was closed.', Voice.world()),
+            { why: 'The pull request was closed.', happening: closed },
+          ),
+          ownedPullRequests: open.map((each) => OwnedPullRequest.of(each, NOW)),
+        });
+
+      expect(lastOf(heldWith(SHIP))?.body.value).toContain(
+        'when the line resumes if it has no open pull request then',
+      );
+
+      const back = resumption(heldWith(SHIP), 'continue');
+      expect(back.deferredMoveTo).toEqual(SHIP);
+      expect(lastOf(back)?.body.value).toContain(
+        'and the task has no open pull request when that run ends, the task moves to ship.',
+      );
+      expect(
+        resumption(heldWith(SHIP, WIDGETS), 'continue').notes.some(
+          (each) => each.deferredMove !== null,
+        ),
+      ).toBe(false);
+      expect(
+        heldWith(COMPLETED).resumeDestination(line, 'continue', null)?.id,
+      ).toEqual(COMPLETED);
+      expect(
+        heldWith(COMPLETED, WIDGETS).resumeDestination(line, 'continue', null),
+      ).toBeNull();
     });
 
     it('and names none on a held move no happening made', () => {
