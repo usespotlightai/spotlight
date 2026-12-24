@@ -58,6 +58,13 @@ const TELLS: Record<Activity, Record<Listener, readonly Told[]>> = {
   closed: { own: ['closed'], review: ['closed'] },
 };
 
+// Words reach an agent, so those of somebody GitHub calls an outsider wait until GitHub says whether they belong.
+const WORDS: readonly Activity[] = [
+  'commented',
+  'mentioned',
+  'changes requested',
+];
+
 const TRIES: readonly Try[] = (
   [['own'], ['review'], ['own', 'review']] as const
 ).flatMap((deciding) =>
@@ -82,11 +89,11 @@ oracleProperty({
   id: 'github-deliveries-tried-again',
   law: {
     statement:
-      'However often Spotlight tries one GitHub delivery again, and whatever GitHub answers each time it asks for more, each task is told what happened once: at the first try at which its run has no turn left to decide on. The delivery is done once both tasks are. No other task opens.',
+      'However often Spotlight tries one GitHub delivery again, and whatever GitHub answers each time it asks for more, each task is told what happened once: at the first try at which its run has no turn left to decide on. What somebody said is told only at a try at which GitHub answers whether they belong to the repository; at any other, nobody hears it and the delivery waits. The delivery is done once both tasks are. No other task opens.',
     authority:
-      "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'.",
+      "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'; github-webhooks.service.spec.ts, 'has the webhook retried when GitHub fails for a moment, so that no words of a member are lost' and 'hears a member whose membership the webhook does not show'.",
     limits:
-      'Up to three tries before one at which nobody decides. The activity is of a person. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
+      'Up to three tries before one at which nobody decides. The activity is of a person who belongs to the repository, though the webhook does not say so. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/webhooks/github.webhook-provider.ts#GitHubWebhookProvider.read',
@@ -106,9 +113,11 @@ oracleProperty({
   model: ({ activity, tries }) => {
     const waiting = new Set<Listener>(['own', 'review']);
     const steps = [...tries, { deciding: [], says: 'base passes' }].map(
-      ({ deciding }) => {
+      ({ deciding, says }) => {
+        const heard = says !== 'nothing' || !WORDS.includes(activity);
+
         for (const each of ['own', 'review'] as const) {
-          if (!(deciding as readonly Listener[]).includes(each)) {
+          if (heard && !(deciding as readonly Listener[]).includes(each)) {
             waiting.delete(each);
           }
         }
