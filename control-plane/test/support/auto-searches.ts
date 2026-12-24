@@ -91,18 +91,18 @@ export const dueNow = async (
     .where(eq(schema.stationSearchSchedule.stationId, stationId));
 };
 
-const REMEMBERS_REJECTION = [
+const REJECTION_SUBSCRIBERS = [
   'replays.remember-config-rejected-by-person',
   'replays.remember-reverted-config-rejected',
 ];
 
 // Lifts the cooldown a rejected or reverted config starts at the station.
-// The rejection reaches the schedule by an event of its own, maybe after others heard of the closed pull request, so this first waits until each one is recorded.
+// The rejection reaches the schedule by an event of its own, maybe after others heard of the closed pull request, so this first waits until each such event is delivered.
 export const cooldownLifted = async ({
   db,
   stationId,
 }: Pick<SearchedStation, 'db' | 'stationId'>): Promise<void> => {
-  await eventually(() => allDelivered(db, REMEMBERS_REJECTION));
+  await eventually(() => allDelivered(db, REJECTION_SUBSCRIBERS), 60_000);
   await db
     .update(schema.stationSearchSchedule)
     .set({ lastRejectedAt: null })
