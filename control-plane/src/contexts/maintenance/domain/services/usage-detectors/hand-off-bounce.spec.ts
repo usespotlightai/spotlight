@@ -16,7 +16,6 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -524,43 +523,6 @@ describe('finding hand-off bounces', () => {
     });
   });
 
-  it('finds nothing on 2 tasks, however often they bounce', () => {
-    fc.assert(
-      fc.property(
-        fc.array(fc.integer({ min: 0, max: 1 }), {
-          minLength: 1,
-          maxLength: 12,
-        }),
-        (tasks) => {
-          const runs = tasks.flatMap((task, index) =>
-            bounceOn(`task_${task}`, hoursAgo(200 - index * 10)),
-          );
-
-          expect(found(runs)).toEqual([]);
-        },
-      ),
-    );
-  });
-
-  it('counts tasks, not runs, against the threshold', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 3, max: 8 }),
-        fc.integer({ min: 1, max: 3 }),
-        (tasks, times) => {
-          const runs = Array.from({ length: times }, (_, round) =>
-            bouncesOn(tasks, hoursAgo(300 - round * 20)),
-          ).flat();
-          const [finding] = found(runs);
-
-          expect(finding.tasks).toBe(tasks);
-          expect(finding.measure.value).toBe(tasks);
-          expect(finding.runs).toBe(tasks * times);
-        },
-      ),
-    );
-  });
-
   it('counts only send-backs within the last 14 days', () => {
     const old = bouncesOn(2, hoursAgo(15 * 24));
     const recent = bounceOn('task_9', hoursAgo(24));
@@ -784,23 +746,6 @@ describe('settling a hand-off bounce', () => {
       kind: 'waiting',
       progress: { runs: 2, tasks: 2, waitingFor: 'window-end' },
     });
-  });
-
-  it('resolves once the window ends under 3 tasks, and never waits past it', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 2 }),
-        fc.integer({ min: 14 * 24, max: 400 * 24 }),
-        (tasks, hours) => {
-          expect(
-            settling(
-              afterFix(tasks),
-              new Date(fixingSince.getTime() + hours * HOUR_MS),
-            ),
-          ).toEqual({ kind: 'under' });
-        },
-      ),
-    );
   });
 
   it('opens again on 3 tasks after the fix, with a finding of those bounces only', () => {

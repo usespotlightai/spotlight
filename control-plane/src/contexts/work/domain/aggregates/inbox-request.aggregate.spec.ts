@@ -83,6 +83,19 @@ describe('InboxRequest', () => {
     expect(resolved.stillAsks(InboxRequestAsks.of(5))).toBe(resolved);
   });
 
+  it('says so when the number of questions changes, and only then', () => {
+    const asking = created();
+    asking.pullEvents();
+
+    expect(asking.stillAsks(InboxRequestAsks.ONE)).toBe(asking);
+    expect(
+      asking
+        .stillAsks(InboxRequestAsks.of(2))
+        .pullEvents()
+        .map((each) => each.kind),
+    ).toEqual(['inbox-request.asks-changed']);
+  });
+
   it('asks again: counts while open, reopens what settled, and keeps a person’s resolve until it asks more than it showed', () => {
     const asking = created().stillAsks(InboxRequestAsks.of(2));
     const settled = asking.resolve(LATER);

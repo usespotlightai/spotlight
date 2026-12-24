@@ -2,8 +2,10 @@ import {
   claimableAt,
   currentWait,
   isProvisionableAt,
+  WAIT_REASONS,
   WaitCauses,
   waitsForAnyRunnerAt,
+  waitsItsTurn,
 } from '@runs/domain/value-objects/run-waiting';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -183,5 +185,16 @@ describe('WaitCauses.restored', () => {
         image: null,
       }),
     ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
+  });
+});
+
+describe('a wait that ends without anyone’s help', () => {
+  it('is only for a host to pull the run, or for room in a full pool', () => {
+    expect(WAIT_REASONS.filter(waitsItsTurn)).toEqual([
+      'hosts-pull',
+      'no-pool-has-room',
+    ]);
+    expect(waitsItsTurn('usage-limit')).toBe(false);
+    expect(waitsItsTurn('rejected-credential')).toBe(false);
   });
 });

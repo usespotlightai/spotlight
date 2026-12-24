@@ -9,6 +9,7 @@ import { messageRefusal, newestRunAt, stoppable } from '@/lib/run';
 type MovedOnFooterProps = {
   slug: string;
   teamId: string;
+  shownRunId: string;
   taskId: string | undefined;
   current: { id: string; name: string };
   station: string;
@@ -18,6 +19,7 @@ type MovedOnFooterProps = {
 export function MovedOnFooter({
   slug,
   teamId,
+  shownRunId,
   taskId,
   current,
   station,
@@ -53,6 +55,7 @@ export function MovedOnFooter({
         slug={slug}
         teamId={teamId}
         runId={there.id}
+        shownRunId={shownRunId}
         taskId={taskId}
         station={current.name}
         stoppable={stoppable(there)}

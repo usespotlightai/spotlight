@@ -205,6 +205,7 @@ const addTask = (
 
   return new AddTaskHandler(
     stored,
+    stored,
     new LineLoader(seen, board),
     ids,
     clock,
@@ -437,6 +438,24 @@ describe('AddTaskHandler', () => {
     expect(added?.blockedBy).toEqual([blocker.id]);
     expect(added?.stationId.value).toBe('station_0');
     expect(added?.currentRunId).toBeNull();
+  });
+
+  it('gives the task the id its creator chose', async () => {
+    const command = new AddTaskCommand(
+      'team_1',
+      'line_1',
+      'station_1',
+      'Fix the queue',
+      null,
+      'user_1',
+      [],
+      null,
+      [],
+      'task_chosen',
+    );
+
+    expect(await addTask(command)).toBe('task_chosen');
+    expect(added?.id.value).toBe('task_chosen');
   });
 
   it('rejects a task with no title', async () => {

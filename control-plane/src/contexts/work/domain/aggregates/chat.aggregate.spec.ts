@@ -23,6 +23,7 @@ import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/work
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
+import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import { ChatMessagesAcknowledged } from '@work/domain/events/chat-messages-acknowledged.event';
 import { ChatPullRequestOpened } from '@work/domain/events/chat-pull-request-opened.event';
@@ -1252,13 +1253,16 @@ describe('Chat', () => {
 
       expect(read.resolvedAt).toEqual(LATEST);
       expect(read.readAt).toEqual(LATEST);
-      expect(read.pullEvents()).toEqual([]);
+      expect(read.pullEvents().map((event) => event.constructor)).toEqual([
+        ChatMarkedRead,
+      ]);
     });
 
     it('takes a follow-up on a chat resolved on read without resolving or reopening it again', () => {
       const answered = ended(working());
       answered.pullEvents();
       const read = answered.markRead(LEON, LATEST);
+      read.pullEvents();
       const followedUp = read.addMessage({
         by: LEON,
         body: ChatMessageBody.of('And what about jitter?'),
