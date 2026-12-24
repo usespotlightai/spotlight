@@ -523,6 +523,25 @@ describe('RefreshReplaySets', () => {
     expect(memory.sets.get('set_1')?.failedRefreshes?.count).toBe(1);
   });
 
+  it('keeps a run another refresh took in while this one was reading', async () => {
+    await memory.setRepository.add(unrefreshed());
+    const recentAt = suppliers.trialableRuns.recentAt.bind(
+      suppliers.trialableRuns,
+    );
+    suppliers.trialableRuns.recentAt = async () => {
+      suppliers.trialableRuns.recentAt = recentAt;
+      suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+      await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+      return [recent('run_1')];
+    };
+
+    expect(await refreshing().refreshBefore(ReplaySetId.of('set_1'))).toBe(
+      true,
+    );
+    expect(runsOfSet()).toEqual(['run_2', 'run_1']);
+  });
+
   it('refuses to drop a run while a replay of the set is in progress', async () => {
     await memory.setRepository.add(unrefreshed());
     suppliers.trialableRuns.recent = [recent('run_1')];

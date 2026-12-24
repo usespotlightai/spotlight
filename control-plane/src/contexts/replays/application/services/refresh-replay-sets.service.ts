@@ -272,7 +272,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     );
 
     try {
-      return await this.transaction.inTransaction(async () => {
+      const refreshed = await this.transaction.inTransaction(async () => {
         const set = await this.sets.locked(setId);
 
         if (
@@ -281,6 +281,9 @@ export class RefreshReplaySets implements PendingJobsPort {
           (due !== null && !isDueForRefresh(set, due))
         ) {
           return false;
+        }
+        if (set.runs.some((run) => !runs.some((read) => read.equals(run)))) {
+          return 'holds-unread-runs';
         }
 
         const at = this.clock.now();
@@ -310,6 +313,11 @@ export class RefreshReplaySets implements PendingJobsPort {
 
         return true;
       });
+
+      // Another refresh took in runs this one read nothing of, and would let go of for that: it reads again.
+      return refreshed === 'holds-unread-runs'
+        ? await this.refresh(setId, due, patternTasks)
+        : refreshed;
     } catch (error) {
       if (error instanceof ReplaySetInUseError) {
         return false;
