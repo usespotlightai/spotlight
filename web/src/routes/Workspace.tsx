@@ -25,6 +25,7 @@ import { useInboxNotifier } from '@/hooks/useInboxNotifier';
 import { useLastPlace } from '@/hooks/useLastPlace';
 import { useLiveStream } from '@/hooks/useLiveStream';
 import { useNarrowViewport } from '@/hooks/useNarrowViewport';
+import { useSendingWrites } from '@/hooks/useSendingWrites';
 import { useSlideFrom } from '@/hooks/useSlideFrom';
 import { useTabLinks } from '@/hooks/useTabLinks';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
@@ -50,6 +51,7 @@ export function Workspace({ pages }: WorkspaceProps) {
   const narrow = useNarrowViewport();
   const overlays = useWorkspaceOverlays(slug, workspace.data?.teams);
   useLiveStream(useInboxNotifier());
+  useSendingWrites();
   useDesktopBadge(slug);
   useDesktopCommands(slug, tabs);
   useTabLinks(slug, tabs.openAt);
