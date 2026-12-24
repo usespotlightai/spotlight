@@ -74,6 +74,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchFixMergedAt: null,
   searchFixFingerprint: null,
   searchFixBasedOn: null,
+  searchFixTakenAt: null,
   searchFixLiveSince: null,
   outsideChangeFingerprint: null,
   outsideChangeBasedOn: null,
@@ -169,6 +170,28 @@ describe('toPattern', () => {
       ),
     );
   });
+
+  it.each([
+    ['apply', null],
+    ['applied', LATER],
+  ])(
+    'reads that a pattern whose change was not seen taken in time waits to %s it',
+    (waitsFor, searchFixTakenAt) => {
+      expect(
+        read({
+          ...SURFACED_ROW,
+          type: 'station',
+          mergedCount: 1,
+          searchEndedAt: LATER,
+          searchEndReason: 'Not seen taken.',
+          searchFixPullRequest: 'https://github.com/acme/config/pull/7',
+          searchFixMergedAt: FIXING,
+          searchFixFingerprint: 'config_fix',
+          searchFixTakenAt,
+        })().searchEnd?.waitsFor,
+      ).toBe(waitsFor);
+    },
+  );
 
   it('rejects how a station search ended while the pattern does not wait for the team', () => {
     expect(

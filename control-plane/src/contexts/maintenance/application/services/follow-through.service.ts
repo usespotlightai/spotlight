@@ -26,6 +26,7 @@ import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
+  untakenVerdictOf,
   earlyChangeVerdictOf,
   earlyWindowsOf,
   harmVerdictOf,
@@ -60,12 +61,15 @@ const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
 
-// The window after its search's change, from when the station took it. Empty while the station took it only after the window ended.
+// The window after its search's change, from when the station took it. Empty when Spotlight did not see that, or only after the window ended.
 const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
-  const since = pattern.changeCountsSince ?? until;
+  const since = pattern.fixRunsSince ?? until;
 
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
 };
+
+const hasMerged = (progress: SearchProgress): boolean =>
+  progress.state === 'proposed' && progress.pullRequest.state === 'merged';
 
 const isOver = (progress: SearchProgress): boolean =>
   progress.state === 'ended' ||
@@ -266,9 +270,10 @@ export class FollowThrough implements PendingJobsPort {
           now,
         )
       ).quiet(now);
+      const left = await this.untakenLeft(next, now);
 
-      if (next !== pattern) {
-        await this.savedUnlessChanged(next);
+      if (left !== pattern) {
+        await this.savedUnlessChanged(left);
       }
     }
 
@@ -549,7 +554,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all its stations are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search has not ended goes first.
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all its stations are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search still goes on goes first, then one whose change merged.
   private async progressOf(
     pattern: Pattern,
   ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
@@ -573,7 +578,11 @@ export class FollowThrough implements PendingJobsPort {
 
       const found =
         pattern.searchFix === null
-          ? (known.find(({ progress }) => !isOver(progress)) ?? firstOf(known))
+          ? (known.find(
+              ({ progress }) => !isOver(progress) && !hasMerged(progress),
+            ) ??
+            known.find(({ progress }) => hasMerged(progress)) ??
+            firstOf(known))
           : known.find(({ progress }) => proposedFixOf(progress, pattern));
 
       return found
@@ -618,11 +627,11 @@ export class FollowThrough implements PendingJobsPort {
               mergedAt: pullRequest.mergedAt,
               basedOn: pullRequest.basedOn,
               fingerprint: pullRequest.fingerprint,
-              liveSince: pullRequest.appliedAt ?? now,
+              takenAt: pullRequest.appliedAt,
             })
           : pattern;
         const live = pullRequest.appliedAt
-          ? merged.configChangeLive(pullRequest.url, pullRequest.appliedAt)
+          ? merged.configChangeTaken(pullRequest.url, pullRequest.appliedAt)
           : merged;
         const { revert } = pullRequest;
 
@@ -640,14 +649,16 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end.
-  private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
-    const mergedAt = pattern.searchFix?.mergedAt;
+  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end. Nothing to judge when Spotlight did not see the station take it by then.
+  private async changeJudged(due: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = due.searchFix?.mergedAt;
 
     // While a search is asked for, also by an ask that was cut off, the station is that one's; its filing drops this change, and its refusal gives the station back.
-    if (!mergedAt || pattern.searchClaimedAt !== null) {
-      return pattern;
+    if (!mergedAt || due.searchClaimedAt !== null) {
+      return due;
     }
+
+    const pattern = await this.takeFollowed(due);
 
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
@@ -655,10 +666,23 @@ export class FollowThrough implements PendingJobsPort {
       return this.harmJudged(pattern, mergedAt, ends, now);
     }
 
+    const take = pattern.takeBy(ends);
+
     if (now.getTime() < ends.getTime()) {
+      if (take === 'not-known') {
+        return pattern;
+      }
+
       return pattern.evidence.source === 'usage'
         ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
+    }
+
+    if (take !== 'seen') {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf(take, now, false)),
+        now,
+      );
     }
 
     const windows = [
@@ -701,6 +725,41 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // Back to the team once its station ran without the change for longer than Spotlight waits to see it taken. A station that ran nothing since the merge may still take it.
+  private async untakenLeft(pattern: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = pattern.searchFix?.mergedAt;
+
+    if (!mergedAt || !pattern.missedItsTake) {
+      return pattern;
+    }
+
+    const runs = firstOf(
+      await this.runCounts.atStation(pattern.searchedStation, [
+        { from: mergedAt, to: now },
+      ]),
+    );
+
+    return (runs ?? 0) > 0 ? pattern.changeLeftUntaken(now) : pattern;
+  }
+
+  // Whether its station took the merged change by now, also once the pattern is back with the team, whose search is not followed: its change still gets a verdict.
+  private async takeFollowed(due: Pattern): Promise<Pattern> {
+    if (!due.missesSearchStation && !due.awaitsTake) {
+      return due;
+    }
+
+    const { pattern, progress } = await this.progressOf(due);
+
+    return progress.state === 'proposed' &&
+      progress.pullRequest.state === 'merged' &&
+      progress.pullRequest.appliedAt !== null
+      ? pattern.configChangeTaken(
+          progress.pullRequest.url,
+          progress.pullRequest.appliedAt,
+        )
+      : pattern;
+  }
+
   private async changeJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -713,7 +772,7 @@ export class FollowThrough implements PendingJobsPort {
     const since = afterChangeOf(pattern, now);
     const afterCount = pattern.recurrencesBetween(since.from, since.to);
 
-    if (beforeCount === null || afterCount === null) {
+    if (pattern.awaitsTake || beforeCount === null || afterCount === null) {
       return pattern;
     }
 
@@ -751,11 +810,23 @@ export class FollowThrough implements PendingJobsPort {
       pullRequest: fix.pullRequest,
     });
     const ended = now.getTime() >= ends.getTime();
+    const take = pattern.takeBy(ends);
+
+    // Insights measures only once a run took the change, whatever Spotlight saw.
+    if (ended && outcome.kind === 'unseen' && take === 'not-seen') {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf(take, now, true)),
+        now,
+      );
+    }
+
     const ranAfter =
-      ended && outcome.kind === 'measuring'
+      ended && outcome.kind === 'unseen'
         ? ((
             await this.runCounts.atStation(pattern.searchedStation, [
-              afterChangeOf(pattern, ends),
+              take === 'not-known'
+                ? { from: mergedAt, to: ends }
+                : afterChangeOf(pattern, ends),
             ])
           )[0] ?? 0) > 0
         : true;

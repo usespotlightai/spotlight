@@ -65,6 +65,11 @@ export interface ChangeVerdict {
   readonly afterDays?: number;
   // On a station-outcome verdict, what Insights measured, once it compared the runs.
   readonly measured?: StationMeasured;
+  // Only on a verdict that compared nothing because of when the station took the change.
+  // not-seen: Spotlight had not seen it take the change when the window after the merge ended. not-known: Spotlight did not keep which config the change proposed, so it cannot tell.
+  readonly take?: 'not-seen' | 'not-known';
+  // Only when the station took the change on a later day than it merged: after counts since then, and not since the merge.
+  readonly sinceTake?: true;
 }
 
 /** What Insights measured of a merged change at the station: the measures that got worse (none when it was no worse), over how many runs before and after. */
@@ -350,6 +355,34 @@ export const changeVerdictOf = (
     : verdict('inconclusive', 'low', fewer);
 };
 
+/** The verdict on a merged change of which Spotlight did not see, or cannot tell, when the station took it: nothing was compared, so it says neither that the change helped nor that it failed. */
+export const untakenVerdictOf = (
+  take: NonNullable<ChangeVerdict['take']>,
+  at: Date,
+  watchesHarm: boolean,
+): ChangeVerdict => ({
+  kind: take === 'not-seen' ? 'not-exercised' : 'unmeasured',
+  confidence: 'low',
+  before: null,
+  after: null,
+  pValue: null,
+  at,
+  ...(watchesHarm ? { counts: 'station-outcome' } : {}),
+  take,
+});
+
+/** What such a verdict tells the team; null for one that compared the change. */
+export const untakenWords = (verdict: ChangeVerdict): string | null => {
+  switch (verdict.take) {
+    case 'not-seen':
+      return `Not exercised: Spotlight had not seen the station take the change ${CHANGE_VERDICT_DAYS} days after it merged, so ${verdict.counts === undefined ? 'it could not tell whether it helped' : 'the harm watch checked nothing'}.`;
+    case 'not-known':
+      return 'Unmeasured: Spotlight cannot tell when the station took this change, so it could not compare before and after it.';
+    case undefined:
+      return null;
+  }
+};
+
 /** One measure Insights compared for a merged change at the station: whether it got worse, over how many runs before and after. */
 interface ComparedMeasure {
   readonly measure: string;
@@ -358,9 +391,9 @@ interface ComparedMeasure {
   readonly runsAfter: number;
 }
 
-/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
+/** Insights' outcome of a merged change at the station (change-outcome): unseen (no run took the change yet, or Insights has not linked it), still measuring the runs since one took it, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
 export type StationOutcome =
-  | { readonly kind: 'measuring' | 'uncompared' }
+  | { readonly kind: 'unseen' | 'measuring' | 'uncompared' }
   | {
       readonly kind: 'measured';
       readonly measures: readonly ComparedMeasure[];
@@ -378,7 +411,7 @@ const HARM_MEASURES: readonly string[] = [
 /**
  * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched for harm on Insights' outcome of the change at the station.
  * Spotlight judges no harm of its own: worse when Insights measured the station worse on a harm measure, inconclusive when it measured them no worse (it names what it measured) or compared none, or ended without a comparison, as nothing more will come.
- * While Insights still measures, null until the watch ends: then not exercised when no run at the station took the change, else inconclusive.
+ * While Insights saw no run take the change or still measures, null until the watch ends: then inconclusive when it measures, and when it saw none, by whether a run came at the station since.
  * Only worse says something: no harm is no evidence the change helped.
  */
 export const harmVerdictOf = (
@@ -423,6 +456,8 @@ export const harmVerdictOf = (
     case 'uncompared':
       return verdict('inconclusive');
     case 'measuring':
+      return watch.ended ? verdict('inconclusive') : null;
+    case 'unseen':
       if (!watch.ended) {
         return null;
       }

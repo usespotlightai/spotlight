@@ -1923,6 +1923,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       StartProposedCanaries,
+      FollowConfigPullRequests,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1931,6 +1932,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       proposed: StartProposedCanaries,
+      follow: FollowConfigPullRequests,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1939,6 +1941,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         proposed,
+        follow,
       ),
   },
   {

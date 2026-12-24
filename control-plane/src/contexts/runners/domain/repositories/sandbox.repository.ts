@@ -17,7 +17,7 @@ export interface SandboxRepository {
 
   find(id: SandboxId): Promise<Sandbox | null>;
 
-  // Must hold the sandbox as it is until the outer transaction ends, so that it closes only after its servers are kept.
+  // Must lock the sandbox until the outer transaction ends, so that it closes only after its servers are kept.
   findToKeepServers(id: SandboxId): Promise<Sandbox | null>;
 
   openFor(workspaceId: WorkspaceId, key: SandboxKey): Promise<Sandbox | null>;

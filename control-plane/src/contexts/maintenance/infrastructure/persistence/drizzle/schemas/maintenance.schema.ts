@@ -88,6 +88,8 @@ export interface ChangeVerdictColumn {
     readonly runsBefore: number;
     readonly runsAfter: number;
   };
+  readonly take?: 'not-seen' | 'not-known';
+  readonly sinceTake?: true;
 }
 
 export interface CanaryVerdictColumn {
@@ -389,7 +391,9 @@ export const pattern = pgTable(
     // The config fingerprint the merged change proposed: only runs on it show the fix.
     searchFixFingerprint: text('search_fix_fingerprint'),
     searchFixBasedOn: text('search_fix_based_on'),
-    // On Spotlight's clock, when the station took the change, or until then, when Spotlight saw the merge.
+    // On Spotlight's clock, when it saw the station take the change.
+    searchFixTakenAt: timestamptz('search_fix_taken_at'),
+    // Of a change that merged before search_fix_taken_at was kept: when the station took it, or when Spotlight heard of the merge.
     searchFixLiveSince: timestamptz('search_fix_live_since'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     searchFixBefore: jsonb('search_fix_before').$type<{
