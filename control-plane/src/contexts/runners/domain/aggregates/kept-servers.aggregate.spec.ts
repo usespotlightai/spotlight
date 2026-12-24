@@ -107,6 +107,17 @@ describe('KeptServers', () => {
     expect(portsOf(kept)[0]).toBe(3000 + MAX_KEPT_SERVERS + 1);
   });
 
+  it('takes a report of exactly sixteen servers', () => {
+    const kept = first();
+
+    kept.keep(
+      SANDBOX,
+      Array.from({ length: MAX_KEPT_SERVERS }, (_, at) => server(3000 + at)),
+    );
+
+    expect(kept.servers).toHaveLength(MAX_KEPT_SERVERS);
+  });
+
   it('refuses a report of more than sixteen servers and a label that is too long', () => {
     expect(() =>
       first().keep(

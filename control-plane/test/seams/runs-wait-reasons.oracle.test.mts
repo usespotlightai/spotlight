@@ -323,9 +323,9 @@ oracleProperty({
   owns: [
     'src/contexts/runs/domain/services/pool-choice.ts#waitReasonFor',
     'src/contexts/runners/application/services/runner-pools.service.ts#RunnerPools.offersIn',
-    'src/contexts/runners/domain/services/unstartable-images.ts#UnstartableImages.of',
-    'src/contexts/runners/domain/services/startable-images.ts#StartableImages.of',
-    'src/contexts/runners/domain/services/host-outages.ts#HostOutages.quietOf',
+    'src/contexts/runners/domain/services/unstartable-images.ts#of',
+    'src/contexts/runners/domain/services/startable-images.ts#of',
+    'src/contexts/runners/domain/services/host-outages.ts#quietOf',
     'src/contexts/runners/domain/value-objects/host-report.vo.ts#HostReport.defaultImage',
     'src/contexts/runners/domain/value-objects/host-image.vo.ts#HostImage.harnessIds',
   ],

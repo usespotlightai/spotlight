@@ -44,6 +44,9 @@ const isAtOnce = (step: Step): step is keyof typeof AT_ONCE => step in AT_ONCE;
 const heardIn = (step: Step): readonly Heard[] =>
   isAtOnce(step) ? AT_ONCE[step] : [step];
 
+// When Spotlight hears each step.
+const hourOf = (step: number): number => 12 + step;
+
 // What Spotlight keeps of where each is and who wrote it.
 const placeOf = (id: number) => ({
   workspace: 'workspace_1',
@@ -93,11 +96,11 @@ oracleProperty({
   id: 'change-review-received-comments',
   law: {
     statement:
-      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited once an edit is heard. A reply is in the thread of the comment it answers, also when Spotlight hears of both at the same time.',
+      'The copy of a comment written on GitHub says what its latest edit said, is deleted once that is heard, and is there from whatever is heard of it first, on its line, with its author and link. It shows as edited since the time that Spotlight first heard the edit that it shows. A reply is in the thread of the comment it answers, also when Spotlight hears of both at the same time.',
     authority:
-      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'. review-reactions.handler.spec.ts: 'threads an early answer and the replies to it, told of its answer'.",
+      "receive-review-comment.service.spec.ts: 'stores a comment made on GitHub, on its line', 'follows an edit and a deletion made on GitHub', 'threads a reply under the comment it answers' and 'stores nothing twice'. pull-request.aggregate.spec.ts: 'keeps a bot comment once, and keeps it deleted however late its creation arrives'. review-reactions.handler.spec.ts: 'threads an early answer and the replies to it, told of its answer'. review-comment.aggregate.spec.ts: 'starts as what it was first heard by' and 'follows edits and deletions made on GitHub', for the time it shows as edited since.",
     limits:
-      'At most two events at the same time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order.',
+      'At most two events at the same time, about comments Spotlight did not post. Not edits of one second, which GitHub does not order, nor an edit back to earlier words: review-comment.aggregate.spec.ts has both.',
   },
   owns: [
     'src/contexts/change-review/application/services/receive-review-comment.service.ts#ReceiveReviewComment.receive',
@@ -113,6 +116,8 @@ oracleProperty({
   model: (steps) => {
     const names = steps.flat();
     const has = (name: Heard) => names.includes(name);
+    const firstHeard = (name: Heard) =>
+      hourOf(steps.findIndex((each) => each.includes(name)));
     const ofRoot = names.filter((each) => each !== 'answered');
     // What is said of a comment that was deleted no longer shows.
     const says = has('deleted')
@@ -131,8 +136,10 @@ oracleProperty({
                 state: has('deleted') ? 'deleted' : 'posted',
                 says,
                 writtenAt: 1,
-                edited:
-                  !has('deleted') && (has('edited to B') || has('edited to C')),
+                editedAt:
+                  says === 'B' || says === 'C'
+                    ? firstHeard(`edited to ${says}`)
+                    : null,
                 ...placeOf(ROOT),
                 thread: ROOT,
               },
@@ -144,7 +151,7 @@ oracleProperty({
               state: 'posted',
               says: 'R',
               writtenAt: 4,
-              edited: false,
+              editedAt: null,
               ...placeOf(REPLY),
               thread: ofRoot.length > 0 ? ROOT : REPLY,
             },
@@ -153,7 +160,11 @@ oracleProperty({
     };
   },
   driver: noting(async (steps, observe) => {
-    const clock = { now: () => at(12), sleep: async () => undefined };
+    let handled = 0;
+    const clock = {
+      now: () => at(hourOf(handled)),
+      sleep: async () => undefined,
+    };
     const comments = reviewCommentsInMemory(clock);
     const receiving = new ReceiveReviewComment(
       partial<WorkPort>({
@@ -178,6 +189,7 @@ oracleProperty({
       await comments.overlapping(
         ...names.map((name) => () => receiving.receive(receivedAs(name))),
       );
+      handled += 1;
     }
 
     const stored = comments.all();
@@ -190,7 +202,10 @@ oracleProperty({
           says: kept.state === 'deleted' ? null : kept.body,
           writtenAt: kept.createdAt.getUTCHours(),
           // What a deleted one was no longer shows.
-          edited: kept.state !== 'deleted' && kept.editedAt !== null,
+          editedAt:
+            kept.state === 'deleted'
+              ? null
+              : (kept.editedAt?.getUTCHours() ?? null),
           workspace: kept.workspaceId.value,
           task: kept.taskId.value,
           repository: kept.anchor.repository?.value,

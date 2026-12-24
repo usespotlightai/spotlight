@@ -272,6 +272,25 @@ describe('RunnerPools', () => {
       expect(offers.hostOffers.every((each) => !('poolId' in each))).toBe(true);
     });
 
+    it('offers the hosts of a workspace for work with secrets and for review work', async () => {
+      const { pools } = pooling(null, {
+        provisioning: [aPullPool()],
+        trusts: [aTrust()],
+      });
+
+      const offers = await pools.offersIn([WORKSPACE]);
+
+      expect(
+        offers.hostOffers.map(({ allowsSecrets, allowsReviewWork }) => ({
+          allowsSecrets,
+          allowsReviewWork,
+        })),
+      ).toEqual([
+        { allowsSecrets: true, allowsReviewWork: true },
+        { allowsSecrets: true, allowsReviewWork: true },
+      ]);
+    });
+
     it('says which host offers have no host that reports in, naming their hosts and when they were last heard from', async () => {
       const trust = aTrust();
       const { pools } = pooling(null, {
