@@ -80,6 +80,7 @@ const withLeases = (leases: SandboxLease[], idleSince: Date | null) => {
     stage: sandbox.stage,
     leases,
     idleSince,
+    hostMissedSince: sandbox.hostMissedSince,
     startedAt: sandbox.startedAt,
     base: sandbox.base,
     version: 0,
@@ -117,16 +118,121 @@ describe('Sandbox', () => {
     ).toBe(false);
   });
 
-  it('is lost when its host is gone or silent past the online window, and kept while the host is online', () => {
+  it('is lost when its host is silent past the online window, and kept while the host is online', () => {
     const sandbox = started();
 
     expect(sandbox.strandedOn(reporting, later(89_999))).toBe(sandbox);
     expect(sandbox.strandedOn(reporting, later(90_000)).current).toBe('gone');
-    expect(sandbox.strandedOn(null, NOW).current).toBe('gone');
     expect(
       sandbox.strandedOn(aHost({ at: STARTED_AT, id: OTHER_HOST }), NOW)
         .current,
     ).toBe('gone');
+  });
+
+  describe('on a host that Spotlight does not know', () => {
+    const RUN = RunId.of('run_1');
+    const archiving = () =>
+      started().holdArchiveOf(RUN, 1, NOW).releaseRun(RUN, NOW);
+    const missed = later(10_000);
+    const after = (ms: number) => new Date(missed.getTime() + ms);
+
+    it('has 90 seconds from the first time it was missed while a run works in it, whatever still reports', () => {
+      const waiting = started().withoutHost(true, missed);
+
+      expect(waiting.current).toBe('open');
+      expect(waiting.hostMissedSince).toEqual(missed);
+      expect(waiting.withoutHost(true, after(89_999))).toBe(waiting);
+      expect(waiting.withoutHost(true, after(90_000)).current).toBe('gone');
+    });
+
+    it('has the same 90 seconds while its archive is saved, however often that is renewed', () => {
+      let sandbox = archiving().withoutHost(true, missed);
+
+      for (const ms of [30_000, 60_000, 89_999]) {
+        sandbox = sandbox
+          .renewArchiveOf(RUN, 1, after(ms))
+          .withoutHost(true, after(ms));
+        expect(sandbox.current).toBe('open');
+      }
+      expect(sandbox.withoutHost(true, after(90_000)).current).toBe('gone');
+    });
+
+    it('ends at once when no run and no live archive holds it, or when its pool or trust is deleted', () => {
+      const editor = LeaseHolder.editor('editor_1');
+
+      for (const sandbox of [
+        started().releaseRun(RUN, NOW),
+        started().holdAttached(editor, NOW).releaseRun(RUN, NOW),
+        started().drain().releaseRun(RUN, NOW),
+        started().withoutHost(true, missed).releaseRun(RUN, missed),
+      ]) {
+        expect(sandbox.withoutHost(true, missed).current).toBe('gone');
+      }
+      expect(archiving().withoutHost(true, later(10 * 60_000)).current).toBe(
+        'gone',
+      );
+      for (const sandbox of [
+        started(),
+        archiving(),
+        started().withoutHost(true, missed),
+      ]) {
+        expect(sandbox.withoutHost(false, after(1)).current).toBe('gone');
+      }
+    });
+
+    it('starts a new 90 seconds when its host was back in between', () => {
+      const back = aHost({ at: after(80_000), id: HOST });
+      const waiting = started().withoutHost(true, missed);
+
+      for (const found of [
+        waiting.foundOn(back),
+        waiting.strandedOn(back, after(80_000)),
+      ]) {
+        expect(found.hostMissedSince).toBeNull();
+        const again = found.withoutHost(true, after(100_000));
+        expect(again.withoutHost(true, after(189_999)).current).toBe('open');
+        expect(again.withoutHost(true, after(190_000)).current).toBe('gone');
+      }
+      expect(
+        waiting.foundOn(aHost({ at: NOW, id: OTHER_HOST })).hostMissedSince,
+      ).toEqual(missed);
+      const known = started();
+      expect(known.foundOn(back)).toBe(known);
+    });
+
+    it('is left alone before a host starts it and once it is gone, and then has no such time', () => {
+      const requested = Sandbox.request({
+        id: SandboxId.of('sandbox_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        key: SandboxKey.of('task-task_1'),
+        at: STARTED_AT,
+      });
+      const gone = started()
+        .withoutHost(true, missed)
+        .withoutHost(true, after(90_000));
+
+      expect(requested.withoutHost(false, missed)).toBe(requested);
+      expect(gone.withoutHost(false, after(100_000))).toBe(gone);
+      expect(gone.hostMissedSince).toBeNull();
+    });
+  });
+
+  it('is lost in the same way when its host signs off as when Spotlight does not know the host any more', () => {
+    for (const sandbox of [
+      started(),
+      started().releaseRun(RunId.of('run_1'), NOW),
+      started().drain(),
+    ]) {
+      sandbox.pullEvents();
+      const signedOff = sandbox.droppedBy(HOST, NOW);
+      const unknown = sandbox.withoutHost(false, NOW);
+
+      expect(signedOff.stage).toEqual(unknown.stage);
+      expect(signedOff.lostWhileWarm).toBe(false);
+      const events = signedOff.pullEvents();
+      expect(events.map(({ kind }) => kind)).toEqual(['sandbox.lost']);
+      expect(events).toEqual(unknown.pullEvents());
+    }
   });
 
   it('drains for a run that starts a new sandbox of its key, and leaves a closed one alone', () => {
@@ -397,6 +503,7 @@ describe('Sandbox', () => {
           changes.idleSince === undefined
             ? sandbox.idleSince
             : changes.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: sandbox.version,
@@ -602,6 +709,7 @@ describe('Sandbox', () => {
         },
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: 0,
@@ -822,6 +930,7 @@ describe('Sandbox', () => {
           stage: requested.stage,
           leases: requested.leases,
           idleSince: requested.idleSince,
+          hostMissedSince: requested.hostMissedSince,
           startedAt: requested.startedAt,
           base: requested.base,
           version: 0,
@@ -1350,6 +1459,7 @@ describe('Sandbox', () => {
         stage: sandbox.stage,
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: 0,

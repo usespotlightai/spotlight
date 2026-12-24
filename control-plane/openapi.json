@@ -9200,7 +9200,7 @@
             "description": "No such host in this workspace"
           }
         },
-        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back",
+        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To cut off access at once, delete the pool or trust of the host",
         "tags": [
           "runners"
         ]

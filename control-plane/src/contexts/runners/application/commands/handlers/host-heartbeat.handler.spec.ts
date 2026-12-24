@@ -119,7 +119,7 @@ const reporting = (
     sandboxTokens(),
     partial<ClockPort>({ now: () => now }),
     partial<LoggerPort>({ info: vi.fn() }),
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   const handler = new HostHeartbeatHandler(
     { authenticate } satisfies RunnerAuthenticatorPort,

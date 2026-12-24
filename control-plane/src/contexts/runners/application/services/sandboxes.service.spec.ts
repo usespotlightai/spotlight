@@ -14,6 +14,7 @@ import {
   storedSandboxes,
   tokenHashOf,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
@@ -101,7 +102,7 @@ const serving = (
     sandboxTokens(),
     { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-    { of: async () => input.workingCopies ?? null },
+    { of: async () => input.workingCopies ?? null, exists: async () => true },
   );
 
   return { stored, sandboxes, placements, hosts: hostsStored, service };
@@ -600,6 +601,62 @@ describe('Sandboxes', () => {
       await expect(
         silent.service.liveKeysIn(WORKSPACE.value, later(2_000)),
       ).resolves.toEqual([]);
+    });
+  });
+  describe('the sweep of a sandbox whose host it does not know', () => {
+    const missing = (known: Sandbox) => {
+      const served = serving({ known: [known], silentHosts: [HOST] });
+      served.hosts.delete(HOST);
+
+      return served;
+    };
+    // Something else changes the sandbox after the sweep loaded it.
+    const meanwhile = (
+      { stored, sandboxes }: ReturnType<typeof missing>,
+      change: () => void,
+    ) => {
+      const save = sandboxes.save.getMockImplementation();
+      sandboxes.save.mockImplementationOnce(async (saved) => {
+        change();
+        const { version } = saved;
+        const now = stored.get('sandbox_1');
+        if (now?.version === version) {
+          await save?.(now);
+        }
+        throw new SandboxVersionConflictError('sandbox_1');
+      });
+    };
+
+    it('decides again when a run let go of it meanwhile', async () => {
+      const served = missing(placed('sandbox_1'));
+      meanwhile(served, () => {
+        const held = served.stored.get('sandbox_1');
+        if (held) {
+          served.stored.set(
+            'sandbox_1',
+            held.releaseRun(RunId.of('run_1'), later(1_000)),
+          );
+        }
+      });
+
+      await served.service.drainIdle(later(2_000));
+
+      expect(served.stored.get('sandbox_1')?.current).toBe('gone');
+    });
+
+    it('decides again when its host came back meanwhile', async () => {
+      const served = missing(placed('sandbox_1'));
+      const now = later(2_000);
+      meanwhile(served, () => {
+        served.hosts.set(HOST, aHost({ id: HostId.of(HOST), at: now }));
+      });
+
+      await served.service.drainIdle(now);
+
+      expect(served.stored.get('sandbox_1')).toMatchObject({
+        current: 'open',
+        hostMissedSince: null,
+      });
     });
   });
   describe('the archive of a run after it reported its turn', () => {

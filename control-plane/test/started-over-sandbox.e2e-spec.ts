@@ -96,7 +96,7 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   kept = new DrizzleKeptServersRepository(context, events);
   servers = serversWith(kept);

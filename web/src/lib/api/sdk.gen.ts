@@ -1241,7 +1241,7 @@ export const hostHeartbeat = <ThrowOnError extends boolean = false>(options: Opt
 export const listRunners = <ThrowOnError extends boolean = false>(options: Options<ListRunnersData, ThrowOnError>): RequestResult<ListRunnersResponses, ListRunnersErrors, ThrowOnError> => (options.client ?? client).get<ListRunnersResponses, ListRunnersErrors, ThrowOnError>({ url: '/workspaces/{slug}/runners', ...options });
 
 /**
- * Remove a host from the Runners page. A host that still sends heartbeats comes back
+ * Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To cut off access at once, delete the pool or trust of the host
  */
 export const deleteHost = <ThrowOnError extends boolean = false>(options: Options<DeleteHostData, ThrowOnError>): RequestResult<DeleteHostResponses, DeleteHostErrors, ThrowOnError> => (options.client ?? client).delete<DeleteHostResponses, DeleteHostErrors, ThrowOnError>({ url: '/workspaces/{slug}/runners/hosts/{hostId}', ...options });
 

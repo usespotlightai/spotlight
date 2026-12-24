@@ -8,7 +8,8 @@ export interface SandboxPlacementsPort {
 
   unreportedStartedBefore(cutoff: Date): Promise<readonly SandboxId[]>;
 
-  liveOnHostsSilentSince(cutoff: Date): Promise<readonly SandboxId[]>;
+  // Also those whose host is back after a sweep missed it.
+  liveOnHostsMissedOrSilentSince(cutoff: Date): Promise<readonly SandboxId[]>;
 
   liveKeysOnHostsHeardAfter(
     workspaceId: WorkspaceId,

@@ -34,6 +34,7 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   state: 'open',
   leases: [],
   idleSince: STARTED_AT,
+  hostMissedSince: null,
   startedAt: STARTED_AT,
   goneAt: null,
   warm: null,
