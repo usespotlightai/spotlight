@@ -27,6 +27,8 @@ type prices struct {
 	ctx   context.Context
 	end   context.CancelFunc
 
+	unnamed sync.Once
+
 	mu    sync.Mutex
 	asked map[string]*price
 }
@@ -79,7 +81,12 @@ func (p *prices) checked(event protocol.Event) protocol.Event {
 		return event
 	}
 	// Money for models that the harness does not name cannot be checked, so it is not a price.
-	changed.Cost.Guessed = len(asked) == 0 && changed.Cost.Amount > 0
+	if len(asked) == 0 && changed.Cost.Amount > 0 {
+		changed.Cost.Guessed = true
+		p.unnamed.Do(func() {
+			p.log.Warn("the harness reports a cost and names no model, so the run's cost is a guess")
+		})
+	}
 	for _, each := range asked {
 		<-each.answered
 		changed.Cost.Guessed = changed.Cost.Guessed || !each.known
