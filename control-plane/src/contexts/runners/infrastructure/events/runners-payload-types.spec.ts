@@ -1,7 +1,14 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { EventCodec } from '@platform/events/event-codec';
+import { PayloadTypes } from '@platform/events/payload-types';
+import { SHARED_KERNEL_PAYLOAD_TYPES } from '@platform/events/shared-kernel-payload-types';
+import { aPlatformPool } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import { RunnerPoolUpdated } from '@runners/domain/events/runner-pool-updated.event';
+import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import { RUNNERS_PAYLOAD_TYPES } from '@runners/infrastructure/events/runners-payload-types';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { SECRET } from '@shared-kernel/domain/value-objects/secret';
 import { describe, expect, it } from 'vitest';
 
@@ -51,5 +58,31 @@ describe('RUNNERS_PAYLOAD_TYPES', () => {
         (type) => type.name,
       ),
     ).toEqual([]);
+  });
+
+  it('keeps apart a run limit that the operator removed and one that did not change, once an event is read back', () => {
+    const types = new PayloadTypes();
+    types.register('shared-kernel', SHARED_KERNEL_PAYLOAD_TYPES);
+    types.register('runners', RUNNERS_PAYLOAD_TYPES);
+    const codec = new EventCodec(types);
+    const limited = aPlatformPool({ maxRuns: 5 });
+    const by = ChangeActor.spotlight(limited.workspaceId);
+    limited.pullEvents();
+    const readBack = [
+      { enabled: false },
+      { maxRuns: null },
+      { maxRuns: MaxRuns.of(2) },
+    ]
+      .flatMap((change) => limited.configure(change, by).pullEvents())
+      .map((each) => codec.decode(codec.encode(each)))
+      .flatMap((each) =>
+        each instanceof RunnerPoolUpdated ? [each.change.recordedDetail] : [],
+      );
+
+    expect(readBack).toEqual([
+      { mode: 'push', disabled: true },
+      { mode: 'push', maxRuns: null },
+      { mode: 'push', maxRuns: 2 },
+    ]);
   });
 });

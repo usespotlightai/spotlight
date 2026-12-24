@@ -14,8 +14,8 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
     readonly allowsSecrets: boolean | null = null,
     readonly allowsReviewWork: boolean | null = null,
     readonly workingCopiesChanged = false,
-    // The run limit that the operator set on the platform pool. Null: the operator removed it. Undefined: it did not change.
-    readonly maxRuns?: number | null,
+    // The run limit that the operator set on the platform pool, or null in it when the operator removed the limit. Null: the limit did not change. An event keeps undefined as null, so the two cases can't be undefined and null.
+    readonly limit: { readonly maxRuns: number | null } | null = null,
   ) {}
 
   // A platform pool records the work it takes from the start, and that it starts disabled.
@@ -60,7 +60,7 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
       moved.allowsSecrets ?? null,
       moved.allowsReviewWork ?? null,
       moved.workingCopiesChanged ?? false,
-      moved.maxRuns,
+      moved.maxRuns === undefined ? null : { maxRuns: moved.maxRuns },
     );
   }
 
@@ -80,7 +80,7 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
       ...(typeof this.allowsReviewWork === 'boolean'
         ? { allowsReviewWork: this.allowsReviewWork }
         : {}),
-      ...(this.maxRuns === undefined ? {} : { maxRuns: this.maxRuns }),
+      ...(this.limit ? { maxRuns: this.limit.maxRuns } : {}),
     };
   }
 }
