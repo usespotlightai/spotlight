@@ -993,18 +993,26 @@ export class InMemoryReplays {
       [...this.searches.values()].find(
         (each) => each.holdsStation && each.station.stationId.equals(stationId),
       ) ?? null,
-    activeOfLine: async (lineId) =>
-      [...this.searches.values()].filter(
-        (each) => each.holdsStation && each.station.lineId.equals(lineId),
-      ),
     activeOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
         (each) => each.holdsStation && each.station.teamId.equals(teamId),
       ),
-    unendedOfTeam: async (teamId) =>
-      [...this.searches.values()].filter(
-        (each) => each.isActive && each.station.teamId.equals(teamId),
-      ),
+    runningReplays: async (scope) =>
+      [...this.searches.values()].filter((each) => {
+        if (!each.runsReplays) {
+          return false;
+        }
+        if ('teamId' in scope) {
+          return each.teamId.equals(scope.teamId);
+        }
+        if ('lineId' in scope) {
+          return each.station.lineId.equals(scope.lineId);
+        }
+
+        return 'stationId' in scope
+          ? each.station.stationId.equals(scope.stationId)
+          : each.setId.equals(scope.setId);
+      }),
     awaitingReplaysOfTeam: async (teamId) =>
       [...this.searches.values()].filter(
         (each) =>

@@ -323,6 +323,43 @@ describe('drafting memory files', () => {
     ).toBe('uploads-retry-2');
   });
 
+  it('names a memory anew once its memory set moved to a folder where its name is taken', () => {
+    const before = writtenBefore('proposal_1', lineSet('set_line'));
+    const movedTo = (files: Record<string, string>) =>
+      placementsOf(
+        [before],
+        [
+          setAt(
+            'set_line',
+            { line: 'delivery', station: null },
+            { repository: 'acme/handbook', path: 'memory/moved' },
+            files,
+          ),
+        ],
+        ALONE,
+      ).map((each) => (each.kind === 'writable' ? each.name.value : null));
+
+    expect(movedTo({ 'uploads-retry': 'Uploads retry twice.' })).toEqual([
+      'uploads-retry-2',
+    ]);
+    expect(movedTo({})).toEqual(['uploads-retry']);
+  });
+
+  it('names a file as it likes when only the folder its memory set sent before has one of that name', () => {
+    const moved = setAt(
+      'set_line',
+      { line: 'delivery', station: null },
+      { repository: 'acme/handbook', path: 'memory/moved' },
+    );
+
+    expect(
+      nameOfNew([moved], {
+        sets: [],
+        written: [writtenBefore('proposal_2', lineSet('set_line')).merged(AT)],
+      }),
+    ).toBe('uploads-retry');
+  });
+
   it('names a file apart from what another memory set that sends the same folder holds', () => {
     expect(
       nameOfNew([lineSet('set_line')], {
@@ -490,6 +527,26 @@ describe('a task’s memory proposal set', () => {
     expect(applied('memory', 'queues')).toBe(true);
     expect(applied('memory/delivery', 'retry-uploads')).toBe(true);
     expect(applied('memory', 'retry-uploads')).toBe(false);
+  });
+
+  it('settles nothing when its memory set is applied from another folder with a file of the same name', () => {
+    const { set, url } = opened();
+    const appliedFrom = (path: string, of: MemoryProposalSet) =>
+      of.applied({
+        set: {
+          id: MemorySetId.of('set_team'),
+          source: MemorySetSource.of({ repository: 'acme/handbook', path }),
+        },
+        stood: [MemoryName.of('retry-uploads')],
+        gone: [],
+        at: AT,
+      }).proposals[0];
+    const merged = set.pullRequestSettled({ url, merged: true, at: AT });
+
+    expect(appliedFrom('memory/moved', set).state).toBe('opened');
+    expect(appliedFrom('memory/moved', merged).reservesName).toBe(true);
+    expect(appliedFrom('memory', set).state).toBe('merged');
+    expect(appliedFrom('memory', merged).reservesName).toBe(false);
   });
 
   it('settles what a pull request held when it merges or closes', () => {

@@ -332,15 +332,17 @@ const memorySet = (
   teamId = TEAM,
   repository = HANDBOOK,
   holds = 'queues',
+  path = 'memory',
+  id = `set_${teamId.value}`,
 ) =>
   MemorySet.create({
-    id: MemorySetId.of(`set_${teamId.value}`),
+    id: MemorySetId.of(id),
     workspaceId: WORKSPACE,
     teamId,
     keys: { line: null, station: null },
     source: MemorySetSource.of({
       repository: repository.value,
-      path: 'memory',
+      path,
     }),
     writable,
     files: [{ name: MemoryName.of(holds), file: fileOf('Queues drain.') }],
@@ -380,6 +382,12 @@ const drafting = () => {
   const host = gitHub();
   const sets = proposalSets();
   const writable = { now: true };
+  /** The folder the team's memory set sends, and the memory it holds. */
+  const folder = {
+    path: 'memory',
+    holds: 'queues',
+    set: `set_${TEAM.value}`,
+  };
   const reported: unknown[] = [];
   const read: { hook: () => void } = { hook: () => undefined };
   /** Memory sets of teams that remember nothing here. */
@@ -389,7 +397,14 @@ const drafting = () => {
       const found = [
         teamId.equals(OTHER_TEAM)
           ? memorySet(writable.now, OTHER_TEAM, API)
-          : memorySet(writable.now),
+          : memorySet(
+              writable.now,
+              TEAM,
+              HANDBOOK,
+              folder.holds,
+              folder.path,
+              folder.set,
+            ),
       ];
 
       read.hook();
@@ -422,19 +437,43 @@ const drafting = () => {
     ),
   );
 
+  const drafts = new MemoryDrafts(
+    partial<TeamDirectoryPort>({ find: async () => null }),
+    memorySets,
+    partial<LinesPort>({ ofTeam: async () => [] }),
+    sets.repository,
+  );
+
   return {
     host,
     sets,
     writable,
+    folder,
     sharing,
     reported,
     read,
-    drafts: new MemoryDrafts(
-      partial<TeamDirectoryPort>({ find: async () => null }),
-      memorySets,
-      partial<LinesPort>({ ofTeam: async () => [] }),
-      sets.repository,
-    ),
+    /** The file the review page shows for each proposal, in order. */
+    shownFiles: async (): Promise<(string | null)[]> => {
+      const current = sets.current;
+
+      if (!current) {
+        return [];
+      }
+
+      const team = await drafts.teamOf(TEAM);
+      const placements = await drafts.placementsOf(current, current.proposals, [
+        team,
+      ]);
+
+      return current.proposals.map(
+        (each) =>
+          drafts.draftOf(
+            each,
+            team,
+            placements.find((one) => one.proposal.id.equals(each.id)),
+          ).file,
+      );
+    },
     /** Runs every drafting due, letting time pass between them, until none is left. */
     settle: async (rounds = 12) => {
       for (let round = 0; round < rounds; round += 1) {
@@ -448,6 +487,20 @@ const drafting = () => {
 
       if (current) {
         sets.put(accepted(current, proposalOf(id, text, teamId)));
+      }
+    },
+    accept: (id: string) => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(
+          current.accept({
+            runId: RUN,
+            id: MemoryProposalId.of(id),
+            by: UserId.of('user_1'),
+            at: new Date('2026-12-01T00:00:00Z'),
+          }),
+        );
       }
     },
     proposeOnly: (id: string, text: string) => {
@@ -481,34 +534,13 @@ describe('drafting memory pull requests', () => {
   });
 
   it('shows each accepted proposal at the file its drafting then writes, twins of one batch apart', async () => {
-    const { sets, settle, remember, drafts } = drafting();
+    const { sets, settle, remember, shownFiles } = drafting();
     const same = 'Uploads retry in the request and not from a queue';
 
     remember('proposal_2', `${same}, ever.`);
     remember('proposal_3', `${same}, at all.`);
 
-    const shownOf = async (): Promise<(string | null)[]> => {
-      const current = sets.current;
-
-      if (!current) {
-        return [];
-      }
-
-      const team = await drafts.teamOf(TEAM);
-      const placements = await drafts.placementsOf(current, current.proposals, [
-        team,
-      ]);
-
-      return current.proposals.map(
-        (each) =>
-          drafts.draftOf(
-            each,
-            team,
-            placements.find((one) => one.proposal.id.equals(each.id)),
-          ).file,
-      );
-    };
-    const shown = await shownOf();
+    const shown = await shownFiles();
 
     await settle();
 
@@ -523,7 +555,98 @@ describe('drafting memory pull requests', () => {
       ),
     ).toEqual(shown);
     expect(new Set(shown).size).toBe(3);
-    expect(await shownOf()).toEqual(shown);
+    expect(await shownFiles()).toEqual(shown);
+  });
+
+  it('shows an applied memory under its own name after its memory set moved with its files, and beside it the file a new one is then written to', async () => {
+    const work = drafting();
+    const { host, sets, settle, folder, writable, shownFiles } = work;
+    const name = 'uploads-retry-in-the-request';
+
+    await settle();
+    host.merged(1);
+    const merged = sets.current
+      ?.pullRequestSettled({
+        url: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
+        merged: true,
+        at: new Date(),
+      })
+      .applied({
+        set: {
+          id: MemorySetId.of(`set_${TEAM.value}`),
+          source: MemorySetSource.of({
+            repository: HANDBOOK.value,
+            path: 'memory',
+          }),
+        },
+        stood: [MemoryName.of(name)],
+        gone: [],
+        at: new Date(),
+      });
+    if (merged) {
+      sets.put(merged);
+    }
+    folder.path = 'memory/moved';
+    folder.holds = name;
+    work.proposeOnly('proposal_2', 'Uploads retry in the request!');
+
+    const shown = await shownFiles();
+    expect(shown).toEqual([
+      `memory/moved/${name}.md`,
+      `memory/moved/${name}-2.md`,
+    ]);
+
+    writable.now = false;
+    expect((await shownFiles())[0]).toBe(shown[0]);
+    writable.now = true;
+
+    // The team deletes its memory set and creates it anew at the same place.
+    folder.set = 'set_new';
+    expect((await shownFiles())[0]).toBe(shown[0]);
+    folder.set = `set_${TEAM.value}`;
+
+    work.accept('proposal_2');
+    await settle();
+    expect(await shownFiles()).toEqual(shown);
+    expect(sets.current?.proposals[1]?.written).toMatchObject({
+      name: MemoryName.of(`${name}-2`),
+      folder: 'memory/moved',
+    });
+  });
+
+  it('shows a memory in the file its open pull request holds after its memory set moved, and one proposed before it in the file the next drafting writes', async () => {
+    const work = drafting();
+    const { sets, settle, folder, writable, shownFiles } = work;
+
+    work.proposeOnly('proposal_2', 'Queues drain oldest first.');
+    work.remember('proposal_3', 'Queues drain oldest first!');
+    await settle();
+    folder.path = 'memory/moved';
+
+    const shown = await shownFiles();
+    expect(shown).toEqual([
+      'memory/uploads-retry-in-the-request.md',
+      'memory/moved/queues-drain-oldest-first-2.md',
+      'memory/queues-drain-oldest-first.md',
+    ]);
+
+    writable.now = false;
+    const readOnly = await shownFiles();
+    expect([readOnly[0], readOnly[2]]).toEqual([shown[0], shown[2]]);
+    writable.now = true;
+
+    work.accept('proposal_2');
+    await settle();
+    expect(await shownFiles()).toEqual([
+      'memory/moved/uploads-retry-in-the-request.md',
+      shown[1],
+      'memory/moved/queues-drain-oldest-first.md',
+    ]);
+    expect(statesOf(sets.current).map(([, state]) => state)).toEqual([
+      'opened',
+      'opened',
+      'opened',
+    ]);
   });
 
   it('waits without stalling while no memory set can take an accepted proposal', async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "f7604921-1157-46b3-85aa-87c39e93cca1",
+  "id": "3f8403e5-c172-47d5-96bb-b6313537bad2",
   "prevId": "56f9bfed-17df-420a-b58a-d82ee4575fa4",
   "version": "7",
   "dialect": "postgresql",
@@ -12271,6 +12271,12 @@
         },
         "searched_with": {
           "name": "searched_with",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "searched_station": {
+          "name": "searched_station",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -28224,7 +28230,6 @@
         "hosts-offline",
         "image-unavailable",
         "no-default-image",
-        "harness-unavailable",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",

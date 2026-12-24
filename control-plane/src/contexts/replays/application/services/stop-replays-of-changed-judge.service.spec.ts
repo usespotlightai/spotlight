@@ -43,10 +43,10 @@ const stopping = async (
   const searched = new Map<string, Search>(
     search ? [[search.id.value, search]] : [],
   );
-  const searches: Pick<SearchRepository, 'unendedOfTeam' | 'locked' | 'save'> =
+  const searches: Pick<SearchRepository, 'runningReplays' | 'locked' | 'save'> =
     {
-      unendedOfTeam: async () =>
-        [...searched.values()].filter((each) => each.isActive),
+      runningReplays: async () =>
+        [...searched.values()].filter((each) => each.runsReplays),
       locked: async (id) => searched.get(id.value) ?? null,
       save: async (saved) => {
         searched.set(saved.id.value, saved);

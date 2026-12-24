@@ -14,9 +14,14 @@ import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
+import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -24,13 +29,34 @@ import { noting, saying, seen, sequences } from './histories';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const BY = ChangeActor.spotlight(WORKSPACE);
+// Another one than who applies.
+const DELETED_BY = ChangeActor.of(
+  Actor.of(PersonPrincipal.of(UserId.of('user_1')), Client.named('web')),
+  WORKSPACE,
+);
 const KEYS = { line: 'delivery', station: null };
 
 type Text = 'one' | 'two';
 type Name = 'queues' | 'retries';
+type Folder = 'acme/api: memory/delivery' | 'acme/handbook: memory/moved';
+
+const SOURCES = {
+  'acme/api: memory/delivery': {
+    repository: 'acme/api',
+    path: 'memory/delivery',
+  },
+  'acme/handbook: memory/moved': {
+    repository: 'acme/handbook',
+    path: 'memory/moved',
+  },
+} as const satisfies Record<Folder, unknown>;
 
 interface Apply {
   readonly files: Readonly<Partial<Record<Name, Text>>>;
+  // The folder its files come from, or null when it names none.
+  readonly sends: Folder | null;
+  // It asks that Spotlight may write there.
+  readonly asks: boolean;
   // Its clock says less than that of the apply before.
   readonly early?: true;
   // The line was deleted and added again under its key.
@@ -38,17 +64,54 @@ interface Apply {
 }
 
 const APPLIES = {
-  'no file': { files: {} },
-  'queues one': { files: { queues: 'one' } },
-  'queues two': { files: { queues: 'two' } },
-  'retries one': { files: { retries: 'one' } },
-  'both one': { files: { queues: 'one', retries: 'one' } },
-  'queues two, retries one': { files: { queues: 'two', retries: 'one' } },
-  'queues one, early': { files: { queues: 'one' }, early: true },
-  'queues two, early': { files: { queues: 'two' }, early: true },
-  'queues one, on a new line': { files: { queues: 'one' }, replaced: true },
+  'no file': { files: {}, sends: null, asks: true },
+  'queues one': {
+    files: { queues: 'one' },
+    sends: 'acme/api: memory/delivery',
+    asks: true,
+  },
+  'queues two': {
+    files: { queues: 'two' },
+    sends: 'acme/api: memory/delivery',
+    asks: false,
+  },
+  'retries one': {
+    files: { retries: 'one' },
+    sends: 'acme/handbook: memory/moved',
+    asks: true,
+  },
+  'both one': {
+    files: { queues: 'one', retries: 'one' },
+    sends: null,
+    asks: false,
+  },
+  'queues two, retries one': {
+    files: { queues: 'two', retries: 'one' },
+    sends: 'acme/handbook: memory/moved',
+    asks: false,
+  },
+  'queues one, early': {
+    files: { queues: 'one' },
+    sends: 'acme/api: memory/delivery',
+    asks: true,
+    early: true,
+  },
+  'queues two, early': {
+    files: { queues: 'two' },
+    sends: null,
+    asks: true,
+    early: true,
+  },
+  'queues one, on a new line': {
+    files: { queues: 'one' },
+    sends: 'acme/handbook: memory/moved',
+    asks: true,
+    replaced: true,
+  },
   'both one, on a new line': {
     files: { queues: 'one', retries: 'one' },
+    sends: null,
+    asks: true,
     replaced: true,
   },
 } as const satisfies Record<string, Apply>;
@@ -108,6 +171,13 @@ type Said =
       readonly appliedAt: number;
       readonly stood: readonly string[];
       readonly gone: readonly string[];
+      // Not told of a deleted set.
+      readonly sends?: Folder | null;
+      readonly writable?: boolean;
+      // The version it was read at, 0 for a new one, which its save compares.
+      readonly version: number;
+      readonly deleted: boolean;
+      readonly change: 'created' | 'updated' | 'deleted';
     };
 
 const NAMES: readonly Name[] = ['queues', 'retries'];
@@ -131,11 +201,11 @@ oracleProperty({
   id: 'memory-set-applies',
   law: {
     statement:
-      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. No two memories it holds share a revision. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply.',
+      'After each apply a memory set holds one memory for each of its files, no more. One whose file says what it said before keeps its revision and the time it stands from, any other is a new revision that stands from this apply. No two memories it holds share a revision. All are new once the line was replaced under its key. No apply stands before the one before it. The set tells the names that came in or changed, and those that are gone. A deleted set holds nothing and takes no apply. Until then the set sends the folder of its last apply, and Spotlight may write there only when that apply names a folder and asks for it. It stays the set of its workspace and team, at the version it was read at. Each apply and the deletion are told as a change of this set, by whoever made it.',
     authority:
-      "MemorySet in memory-set.aggregate.ts: 'Every apply keeps a memory whose file is unchanged and brings in a new revision of one whose file changed, so at most one revision of a name stands at once and earlier ones stay readable as of their time.' memory-set.aggregate.spec.ts: 'never lets an apply stand earlier than the one before it', 'brings in a new revision of every memory once its line is replaced under the same key', and 'stands nothing once deleted, and takes no apply after'. This oracle replaced the property 'stands one memory per file after every apply, and keeps the revision of each file left unchanged' of that spec.",
+      "MemorySet in memory-set.aggregate.ts: 'Every apply keeps a memory whose file is unchanged and brings in a new revision of one whose file changed, so at most one revision of a name stands at once and earlier ones stay readable as of their time.' memory-set.aggregate.spec.ts: 'never lets an apply stand earlier than the one before it', 'brings in a new revision of every memory once its line is replaced under the same key', 'is writable only with a folder to write to', and 'stands nothing once deleted, and takes no apply after'. This oracle replaced the property 'stands one memory per file after every apply, and keeps the revision of each file left unchanged' of that spec.",
     limits:
-      'A set of one line with up to two memories. Which places a set may have, and what a file may say, are in plain tests.',
+      'A set of one line with up to two memories. Which places a set may have, that its place never changes, that no two files have one name, and what a file may say, are in plain tests. What folder a deleted set names is not covered: nothing may be written there.',
   },
   owns: [
     'src/contexts/memory/domain/aggregates/memory-set.aggregate.ts#MemorySet.create',
@@ -175,6 +245,9 @@ oracleProperty({
           appliedAt: Math.max(appliedAt, 10 + place),
           stood: [],
           gone: NAMES.filter((name) => holds[name]),
+          version: place,
+          deleted: true,
+          change: 'deleted',
         });
         continue;
       }
@@ -202,6 +275,11 @@ oracleProperty({
         appliedAt,
         stood: NAMES.filter((name) => next[name]?.by === place),
         gone: NAMES.filter((name) => holds[name] && !next[name]),
+        sends: apply.sends,
+        writable: apply.sends !== null && apply.asks,
+        version: place,
+        deleted: false,
+        change: place === 0 ? 'created' : 'updated',
       });
       holds = next;
     }
@@ -214,6 +292,7 @@ oracleProperty({
     let revision = 0;
     const said: unknown[] = [];
     const sharing: string[] = [];
+    const whose: unknown[] = [];
 
     for (const step of stepsOf(history)) {
       const taken = (): MemorySet => {
@@ -222,15 +301,18 @@ oracleProperty({
             throw new Error('nothing to delete');
           }
 
-          return set.delete(at(10 + place), BY);
+          return set.delete(at(10 + place), DELETED_BY);
         }
 
         const apply: Apply = APPLIES[step];
         const input = {
           keys: KEYS,
-          source: null,
+          source:
+            apply.sends === null
+              ? null
+              : MemorySetSource.of(SOURCES[apply.sends]),
           files: filesOf(apply),
-          writable: false,
+          writable: apply.asks,
           lines: [
             {
               id: LineId.of(apply.replaced ? 'line_2' : 'line_1'),
@@ -268,9 +350,9 @@ oracleProperty({
         );
         const told =
           event instanceof MemorySetCreated || event instanceof MemorySetUpdated
-            ? { stood: event.stood, gone: event.gone }
+            ? { stood: event.stood, gone: event.gone, change: event.change }
             : event instanceof MemorySetDeleted
-              ? { stood: [], gone: event.gone }
+              ? { stood: [], gone: event.gone, change: event.change }
               : null;
 
         said.push({
@@ -287,6 +369,29 @@ oracleProperty({
           appliedAt: next.appliedAt.getUTCHours(),
           stood: told && [...told.stood].sort(),
           gone: told && [...told.gone].sort(),
+          ...(next.isDeleted
+            ? {}
+            : {
+                sends:
+                  next.source &&
+                  `${next.source.repository.value}: ${next.source.path}`,
+                writable: next.writable,
+              }),
+          version: next.version,
+          deleted: next.isDeleted,
+          change: told && told.change.action,
+        });
+        whose.push({
+          set: next.id.value,
+          workspace: next.workspaceId.value,
+          team: next.teamId.value,
+          changed: told && [
+            told.change.resource,
+            told.change.resourceId,
+            told.change.key,
+          ],
+          byWhoMadeIt:
+            told && told.change.by === (step === 'deleted' ? DELETED_BY : BY),
         });
         set = next.isDeleted ? next : stored(next, place + 1);
       } catch (error) {
@@ -302,6 +407,7 @@ oracleProperty({
 
     observe('said', said);
     observe('revisions held twice', sharing);
+    observe('whose', whose);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -316,6 +422,20 @@ oracleProperty({
       'no two memories share a revision',
       seen(observations, 'revisions held twice'),
       [],
+    ) ??
+    differs(
+      'whose',
+      'stays the set of its team, and each change is told as one of it',
+      seen(observations, 'whose'),
+      expected
+        .filter((each) => each !== 'refused')
+        .map(() => ({
+          set: 'set_1',
+          workspace: 'ws_1',
+          team: 'team_1',
+          changed: ['memory-set', 'set_1', 'delivery'],
+          byWhoMadeIt: true,
+        })),
     ) ??
     pass,
   calibrations: [
@@ -336,6 +456,12 @@ oracleProperty({
       law: 'no two memories share a revision',
       history: { enumerated: 1 },
       corrupt: saying('revisions held twice', ['0_1']),
+    },
+    {
+      name: 'it is told of no set',
+      law: 'stays the set of its team, and each change is told as one of it',
+      history: { enumerated: 1 },
+      corrupt: saying('whose', []),
     },
   ],
 });

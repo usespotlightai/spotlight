@@ -141,6 +141,33 @@ describe('a memory proposal', () => {
     expect(opened.writtenIn({ id: other, source: null })).toBe(false);
   });
 
+  it('is no longer written in its own memory set once that set sends another folder', () => {
+    const opened = accepted().opened(WRITTEN);
+    const sends = (repository: string, path: string) =>
+      opened.writtenIn({
+        id: WRITTEN.setId,
+        source: MemorySetSource.of({ repository, path }),
+      });
+
+    expect(sends('acme/handbook', 'memory')).toBe(true);
+    expect(sends('acme/handbook', 'memory/delivery')).toBe(false);
+    expect(sends('acme/api', 'memory')).toBe(false);
+  });
+
+  it('goes by its memory set and its repository when its folder was not noted', () => {
+    const opened = accepted().opened({ ...WRITTEN, folder: null });
+    const sentBy = (id: MemorySetId, repository: string) =>
+      opened.writtenIn({
+        id,
+        source: MemorySetSource.of({ repository, path: 'memory' }),
+      });
+
+    expect(sentBy(WRITTEN.setId, 'acme/handbook')).toBe(true);
+    expect(sentBy(WRITTEN.setId, 'acme/api')).toBe(false);
+    expect(sentBy(MemorySetId.of('set_2'), 'acme/handbook')).toBe(false);
+    expect(opened.writtenIn({ id: WRITTEN.setId, source: null })).toBe(true);
+  });
+
   it('goes back to accepted once its pull request no longer holds it, keeping who accepted it and no pull request', () => {
     const withdrawn = accepted().opened(WRITTEN).withdrawn();
 
