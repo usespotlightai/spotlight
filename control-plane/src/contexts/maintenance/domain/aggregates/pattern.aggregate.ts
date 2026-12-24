@@ -1220,10 +1220,11 @@ export class Pattern extends EventRecorder {
     return this.waitingForTheTeam?.searchFailedAt ?? null;
   }
 
-  // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
+  // Its inbox notice stays open while it waits for the team, while its search waits on an outside change, or while it settles by how the team works.
   get keepsNoticeOpen(): boolean {
     return (
       this.state === 'surfaced' ||
+      this.waitsOnOutsideChange ||
       (this.state === 'fixing' && this.route?.kind === 'team')
     );
   }

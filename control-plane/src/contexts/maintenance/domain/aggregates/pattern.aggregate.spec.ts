@@ -4240,6 +4240,7 @@ describe('a station pattern whose run config changed from outside its searches (
 
     expect(watched.state).toBe('fixing');
     expect(watched.waitsOnOutsideChange).toBe(true);
+    expect(watched.keepsNoticeOpen).toBe(true);
     expect(watched.outsideFix).toEqual({ ...SCHEDULED, until: UNTIL });
     expect(watched.searchRefusal).toBeNull();
     expect(watched.searchesAutomatically(at(3))).toBe(false);
