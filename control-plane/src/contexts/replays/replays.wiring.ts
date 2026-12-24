@@ -3,6 +3,10 @@ import {
   type AssistSessionLabelsPort,
 } from '@assist/application/ports/assist-session-labels.port';
 import {
+  ASSIST_SESSION_WAITS,
+  type AssistSessionWaitsPort,
+} from '@assist/application/ports/assist-session-waits.port';
+import {
   ASSIST_SESSIONS,
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
@@ -148,6 +152,10 @@ import {
   type JudgesPort,
 } from '@replays/application/ports/judges.port';
 import {
+  JUDGING_WAITS,
+  type JudgingWaitsPort,
+} from '@replays/application/ports/judging-waits.port';
+import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
@@ -252,6 +260,7 @@ import { SearchVisibilities } from '@replays/application/queries/search-visibili
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
+import { CalibrationWaits } from '@replays/application/services/calibration-waits.service';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { ChangeJudge } from '@replays/application/services/change-judge.service';
@@ -379,6 +388,7 @@ import { TrialableRuns } from '@replays/infrastructure/acl/trialable-runs.adapte
 import { REPLAYS_PAYLOAD_TYPES } from '@replays/infrastructure/events/replays-payload-types';
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
+import { AssistJudgingWaits } from '@replays/infrastructure/judging/assist-judging-waits';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { DrizzleJudgeBudgetWaits } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger';
 import { DrizzleJudgeRefusals } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-refusals.ledger';
@@ -428,6 +438,10 @@ import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
+import {
+  QUEUED_WAITS,
+  type QueuedWaitsPort,
+} from '@runs/application/ports/queued-waits.port';
 import {
   RUN_FACTS,
   type RunFactsPort,
@@ -589,13 +603,14 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   DrizzleReplayRunDecisionRepository,
   {
     provide: RUNS,
-    inject: [WORK_RUNS, RUN_FACTS, RUN_LEASES, HARNESS_COMMANDS],
+    inject: [WORK_RUNS, RUN_FACTS, QUEUED_WAITS, RUN_LEASES, HARNESS_COMMANDS],
     useFactory: (
       runs: WorkRunsPort,
       facts: RunFactsPort,
+      waits: QueuedWaitsPort,
       leases: RunLeasesPort,
       commands: HarnessCommandsPort,
-    ) => new Runs(runs, facts, leases, commands),
+    ) => new Runs(runs, facts, waits, leases, commands),
   },
   {
     provide: STATION_TRIALS,
@@ -934,6 +949,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [ASSIST_SESSIONS],
     useFactory: (sessions: AssistSessionsPort) =>
       new AssistChangeJudge(sessions),
+  },
+  {
+    provide: JUDGING_WAITS,
+    inject: [ASSIST_SESSION_WAITS],
+    useFactory: (sessions: AssistSessionWaitsPort) =>
+      new AssistJudgingWaits(sessions),
   },
   {
     provide: SIDE_BY_SIDE_JUDGE_SESSIONS,
@@ -1579,6 +1600,25 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DrizzleReplayCheckRepository,
     CheckEvaluations,
   ]),
+  {
+    provide: CalibrationWaits,
+    inject: [
+      RUNS,
+      JUDGING_WAITS,
+      JUDGES,
+      DrizzleChangeJudgingRepository,
+      DrizzleOwnWorkJudgmentRepository,
+      CLOCK,
+    ],
+    useFactory: (
+      runs: RunsPort,
+      judging: JudgingWaitsPort,
+      judges: JudgesPort,
+      judgings: DrizzleChangeJudgingRepository,
+      ownWork: DrizzleOwnWorkJudgmentRepository,
+      clock: ClockPort,
+    ) => new CalibrationWaits(runs, judging, judges, judgings, ownWork, clock),
+  },
   ...bindQueryHandler(
     ReadStationRunningReplaysQuery,
     ReadStationRunningReplaysHandler,
@@ -1592,6 +1632,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchJudgeSpends,
       DrizzleReplayJudgeSpends,
       SEARCH_ASK_TITLES,
+      CalibrationWaits,
       CLOCK,
     ],
   ),
