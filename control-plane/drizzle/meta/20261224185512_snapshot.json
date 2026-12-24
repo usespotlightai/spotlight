@@ -1,5 +1,5 @@
 {
-  "id": "ddd10368-40cf-4741-9b9f-8654bd1053d0",
+  "id": "c9ef18ed-747a-4390-8c0c-f9ed066dccf9",
   "prevId": "398d2888-9f78-44fd-b556-543f3a06c941",
   "version": "7",
   "dialect": "postgresql",
@@ -20634,6 +20634,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "host_missed_since": {
+          "name": "host_missed_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp (3) with time zone",
@@ -26679,18 +26685,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "routed_merged": {
-          "name": "routed_merged",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "routed_at": {
-          "name": "routed_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "merged": {
           "name": "merged",

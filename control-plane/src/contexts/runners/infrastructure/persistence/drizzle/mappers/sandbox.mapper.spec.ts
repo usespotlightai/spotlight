@@ -34,6 +34,7 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   state: 'open',
   leases: [],
   idleSince: STARTED_AT,
+  hostMissedSince: null,
   startedAt: STARTED_AT,
   goneAt: null,
   warm: null,
@@ -227,6 +228,14 @@ describe('toSandbox', () => {
         toSandbox(baseRow({ ...BASE, store: 's3://team-b' })),
       ).toThrow(InconsistentStateError);
     });
+  });
+
+  it('reads and writes since when Spotlight misses the host', () => {
+    const row = aRow({ hostMissedSince: GONE_AT });
+    const sandbox = toSandbox(row);
+
+    expect(sandbox.hostMissedSince).toEqual(GONE_AT);
+    expect(toSandboxRow(sandbox)).toEqual(row);
   });
 
   it('reads and writes the store and base the sandbox opened its working copy with', () => {

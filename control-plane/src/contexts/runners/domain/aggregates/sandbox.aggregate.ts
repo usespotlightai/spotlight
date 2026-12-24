@@ -1,4 +1,4 @@
-import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
 import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
 import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
@@ -99,6 +99,8 @@ interface State {
   readonly stage: SandboxStage;
   readonly leases: readonly SandboxLease[];
   readonly idleSince: Date | null;
+  // When a sweep first missed the host of this sandbox, for as long as Spotlight does not know that host.
+  readonly hostMissedSince: Date | null;
   readonly startedAt: Date;
   readonly base: BaseBuild | null;
   readonly version: number;
@@ -153,6 +155,7 @@ export class Sandbox extends EventRecorder {
       },
       leases: [SandboxLease.of(LeaseHolder.run(input.runId), input.at)],
       idleSince: null,
+      hostMissedSince: null,
       startedAt: input.at,
       base: null,
       version: 0,
@@ -172,6 +175,7 @@ export class Sandbox extends EventRecorder {
       stage: { kind: 'open', warm: null, retiring: false, placement: null },
       leases: [],
       idleSince: input.at,
+      hostMissedSince: null,
       startedAt: input.at,
       base: null,
       version: 0,
@@ -244,6 +248,7 @@ export class Sandbox extends EventRecorder {
       },
       leases: [],
       idleSince: input.at,
+      hostMissedSince: null,
       startedAt: input.at,
       base,
       version: 0,
@@ -265,6 +270,16 @@ export class Sandbox extends EventRecorder {
       throw new InconsistentStateError(
         'sandbox',
         `is ${stage.kind} or held by a run or an archive while no host started it`,
+      );
+    }
+
+    if (
+      state.hostMissedSince !== null &&
+      (stage.placement === null || stage.kind === 'gone')
+    ) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'misses its host while no host started it, or once it is gone',
       );
     }
 
@@ -560,9 +575,17 @@ export class Sandbox extends EventRecorder {
     return this.hostId?.equals(hostId) ?? false;
   }
 
+  // A machine that now reports for another workspace keeps its id, but is not the host of this sandbox any more.
+  isHostedBy(host: RunnerHost): boolean {
+    return this.isOn(host.id) && host.belongsTo(this.state.workspaceId);
+  }
+
   isLiveOn(host: RunnerHost | null, now: Date): boolean {
     return (
-      this.isLive && host !== null && this.isOn(host.id) && host.isOnlineAt(now)
+      this.isLive &&
+      host !== null &&
+      this.isHostedBy(host) &&
+      host.isOnlineAt(now)
     );
   }
 
@@ -636,10 +659,12 @@ export class Sandbox extends EventRecorder {
 
   // A run works in it on that host, or an archive of it is being saved there.
   worksOn(host: RunnerHost, now: Date): boolean {
+    return this.isHostedBy(host) && this.worksAt(now);
+  }
+
+  private worksAt(now: Date): boolean {
     return (
       this.isLive &&
-      this.isOn(host.id) &&
-      host.belongsTo(this.state.workspaceId) &&
       this.state.leases.some((each) => each.occupies && !each.expiredAt(now))
     );
   }
@@ -956,14 +981,45 @@ export class Sandbox extends EventRecorder {
     return new Date(now.getTime() - START_WINDOW_MS);
   }
 
-  strandedOn(host: RunnerHost | null, now: Date): Sandbox {
-    const stranded = this.isLive && this.isPlaced && !this.isLiveOn(host, now);
-
-    if (!stranded) {
+  strandedOn(host: RunnerHost, now: Date): Sandbox {
+    if (!this.isLive || !this.isPlaced) {
       return this;
     }
 
-    return this.lostWith(host === null ? BASE_LOST : BASE_LOST_IN_SILENCE, now);
+    return this.isLiveOn(host, now)
+      ? this.foundOn(host)
+      : this.lostWith(BASE_LOST_IN_SILENCE, now);
+  }
+
+  // Spotlight does not know the host: a person deleted it, and it may still be there. A run or an archive gets as long for the host to come back as on a host that went silent. Without the pool or trust the host came in through, it cannot come back.
+  withoutHost(isSourceKept: boolean, now: Date): Sandbox {
+    if (!this.isLive || !this.isPlaced) {
+      return this;
+    }
+
+    const missedSince = this.state.hostMissedSince ?? now;
+
+    if (
+      !isSourceKept ||
+      !this.worksAt(now) ||
+      missedSince <= RunnerHost.onlineCutoff(now)
+    ) {
+      return this.lostWith(BASE_LOST, now);
+    }
+
+    return this.state.hostMissedSince === null
+      ? this.with({ hostMissedSince: missedSince })
+      : this;
+  }
+
+  foundOn(host: RunnerHost): Sandbox {
+    return this.state.hostMissedSince !== null && this.isHostedBy(host)
+      ? this.with({ hostMissedSince: null })
+      : this;
+  }
+
+  get hostMissedSince(): Date | null {
+    return this.state.hostMissedSince;
   }
 
   replacedForRun(): Sandbox {
@@ -1002,6 +1058,7 @@ export class Sandbox extends EventRecorder {
         warm: warmIn(stage),
         placement: stage.placement,
       },
+      hostMissedSince: null,
       base: base?.isBuilding
         ? base.ended(BaseBuildReport.failed(baseError, base.timings), at)
         : base,
