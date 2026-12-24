@@ -35,7 +35,7 @@ describe('reviseHost', () => {
     expect(stored.get(HOST_ID.value)?.version).toBe(0);
   });
 
-  it('adds no host whose first report says that it stops', async () => {
+  it('adds no host that it may not add, and gives back what it would have been', async () => {
     const { stored, hosts } = storedHosts();
     const stopping = RunnerHost.fromHeartbeat({
       id: HOST_ID,
@@ -47,9 +47,14 @@ describe('reviseHost', () => {
       at: STARTED_AT,
     });
 
-    await expect(reviseHost(hosts, HOST_ID, () => stopping)).resolves.toBe(
-      stopping,
-    );
+    await expect(
+      reviseHost(
+        hosts,
+        HOST_ID,
+        () => stopping,
+        async (host) => host !== stopping,
+      ),
+    ).resolves.toBe(stopping);
     expect(hosts.add).not.toHaveBeenCalled();
     expect(stored.size).toBe(0);
   });

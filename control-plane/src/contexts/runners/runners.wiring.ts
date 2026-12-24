@@ -1111,6 +1111,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     DrizzleRunnerHostRepository,
     SANDBOX_UPKEEP,
     LOGGER,
+    CLOCK,
   ]),
   ...bindCommandHandler(DeleteHostCommand, DeleteHostHandler, [
     WORKSPACE_ACCESS,

@@ -27,6 +27,7 @@ import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import { hostCanBeAdded } from '@runners/domain/services/host-arrivals';
 import { sandboxesToDrainOn } from '@runners/domain/services/sandbox-drains';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
@@ -745,6 +746,14 @@ export class Sandboxes
       : null;
   }
 
+  async canAddHost(host: RunnerHost): Promise<boolean> {
+    return hostCanBeAdded(
+      host,
+      await this.sandboxes.liveOn(host.id),
+      this.clock.now(),
+    );
+  }
+
   async toDrainOn(host: RunnerHost): Promise<readonly string[]> {
     return sandboxesToDrainOn(
       host,
@@ -759,6 +768,14 @@ export class Sandboxes
     for (const live of await this.sandboxes.liveOn(hostId)) {
       await reviseSandbox(this.sandboxes, live, (sandbox) =>
         sandbox.drainedByStopOf(hostId),
+      );
+    }
+  }
+
+  async loseAllOn(hostId: HostId, at: Date): Promise<void> {
+    for (const live of await this.sandboxes.liveOn(hostId)) {
+      await reviseSandbox(this.sandboxes, live, (sandbox) =>
+        sandbox.strandedOn(null, at),
       );
     }
   }

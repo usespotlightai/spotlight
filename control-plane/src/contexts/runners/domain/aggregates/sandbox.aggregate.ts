@@ -634,6 +634,16 @@ export class Sandbox extends EventRecorder {
     );
   }
 
+  // A run works in it on that host, or an archive of it is being saved there.
+  worksOn(host: RunnerHost, now: Date): boolean {
+    return (
+      this.isLive &&
+      this.isOn(host.id) &&
+      host.belongsTo(this.state.workspaceId) &&
+      this.state.leases.some((each) => each.occupies && !each.expiredAt(now))
+    );
+  }
+
   keptBy(host: RunnerHost, now: Date): boolean {
     const holdsAnArchive =
       this.isLive &&
