@@ -1,0 +1,418 @@
+import type { CanaryNotice } from '@replays/application/ports/canary-notices.port';
+import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
+import { type ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import {
+  canaryOf,
+  InMemoryCanaries,
+  NEW_LIVE,
+  OLD_LIVE,
+  PROPOSED,
+  readAs,
+} from '@replays/application/services/canaries.fake-spec';
+import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
+import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
+import {
+  InMemoryConfigPullRequests,
+  TRANSACTION,
+} from '@replays/application/services/replays.fake-spec';
+import type { StartCanary } from '@replays/application/services/start-canary.service';
+import type {
+  LiveConfig,
+  StationConfigs,
+} from '@replays/application/services/station-configs.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
+import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import { BY } from '@replays/domain/replays.fake-spec';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import type { CanaryPass } from '@replays/domain/value-objects/canary-state';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-12-16T12:00:00Z');
+const CLOCK = { now: () => NOW, sleep: async () => undefined };
+const REPOSITORY = Repository.of('acme/platform');
+const SEED = CandidateId.of('candidate_seed');
+const PICKED = CandidateId.of('candidate_1');
+
+const blockOf = (over: Readonly<Record<string, unknown>> = {}) =>
+  StationBlock.of({
+    key: 'build',
+    name: 'Build',
+    kind: 'work',
+    prompt: 'Build it.',
+    ...over,
+  });
+
+interface Live {
+  readonly fingerprint: StationFingerprint;
+  readonly block: StationBlock;
+}
+
+// Where the live config is once the canary passed. The pull request writes the prompt.
+const LIVES = {
+  unchanged: { fingerprint: OLD_LIVE, block: blockOf() },
+  'another field changed': {
+    fingerprint: NEW_LIVE,
+    block: blockOf({ judge: { claims: ['A claim of the team.'] } }),
+  },
+  'the prompt changed': {
+    fingerprint: NEW_LIVE,
+    block: blockOf({ prompt: 'Build it, as the team says.' }),
+  },
+  'the new prompt is live': {
+    fingerprint: NEW_LIVE,
+    block: blockOf({
+      prompt: 'Build it, tersely.',
+      judge: { claims: ['A claim of the team.'] },
+    }),
+  },
+  'the new config is live': {
+    fingerprint: PROPOSED,
+    block: blockOf({ prompt: 'Build it, tersely.' }),
+  },
+  'the station is gone': null,
+} as const satisfies Readonly<Record<string, Live | null>>;
+
+const PENDING =
+  'The canary compared the new config with the live config from before that change. The change is in settings this pull request leaves alone, and merging keeps them. Merge it if the result still holds for you; close it if not.';
+const WIDER =
+  'Its quality guards were bounded within 0.05 of live, not the strict 0.05, so Spotlight does not merge it by itself.';
+const REFUSED =
+  'The canary passed, but Spotlight could not merge the config pull request';
+
+const pullRequestOpened = (): ConfigPullRequest =>
+  ConfigPullRequest.pick({
+    id: canaryOf('one').pullRequestId,
+    searchId: canaryOf('one').searchId,
+    candidateId: PICKED,
+    station: canaryOf('one').station,
+    stationKey: 'build',
+    candidateName: CandidateName.rehydrate('terse'),
+    lineKey: 'delivery',
+    source: { repository: REPOSITORY, path: 'teams/core/delivery.tf' },
+    at: NOW,
+    by: BY,
+  }).open(
+    {
+      url: PullRequestUrl.of('https://github.com/acme/platform/pull/7'),
+      number: 7,
+      hostId: 707,
+      repository: REPOSITORY,
+      basedOn: OLD_LIVE,
+      proposing: PROPOSED,
+    },
+    NOW,
+  );
+
+const concluding = async (
+  how: { onPass: CanaryPass; confidence: 'high' | 'medium' },
+  over: {
+    live?: () => Promise<Live | null>;
+    known?: boolean;
+    host?: 'open' | 'closed' | 'merged';
+    stored?: (opened: ConfigPullRequest) => ConfigPullRequest;
+    statusOf?: ConfigRepositoryPort['statusOf'];
+    merged?: ConfigRepositoryPort['merged'];
+  } = {},
+) => {
+  const canaries = new InMemoryCanaries(
+    canaryOf('one', {
+      onPass: how.onPass,
+      aim: how.confidence === 'medium' ? 'pattern' : 'no-worse',
+    }),
+  );
+  const pullRequests = new InMemoryConfigPullRequests();
+  const opened = pullRequestOpened();
+
+  await pullRequests.add(over.stored?.(opened) ?? opened);
+  await canaries.save(
+    readAs(canaries.at('one'), { kind: 'pass', confidence: how.confidence }),
+  );
+
+  const event = canaries.events.find(
+    (each): each is CanaryEnded => each instanceof CanaryEnded,
+  );
+
+  if (!event) {
+    throw new Error('the canary did not end');
+  }
+
+  const notices: CanaryNotice[] = [];
+  const merges: string[] = [];
+  const concluded = new ConcludeCanaries(
+    canaries,
+    pullRequests,
+    partial<CanaryStationsPort>({ close: async () => undefined }),
+    partial<ConfigRepositoryPort>({
+      statusOf:
+        over.statusOf ??
+        (async () => ({
+          state: over.host ?? 'open',
+          closedAt: null,
+        })),
+      merged:
+        over.merged ??
+        (async (_workspace, _at, head) => {
+          merges.push(head);
+        }),
+    }),
+    {
+      notify: async (notice) => {
+        notices.push(notice);
+      },
+    },
+    partial<StartCanary>({}),
+    new FollowConfigPullRequests(
+      pullRequests,
+      partial<StationConfigs>({
+        live: async () => {
+          const live = await (over.live?.() ?? LIVES.unchanged);
+
+          return live && partial<LiveConfig>(live);
+        },
+      }),
+      partial<SearchRepository>({
+        find: async () =>
+          over.known === false
+            ? null
+            : partial<Search>({
+                seed: partial<Search['seed']>({ candidateId: SEED }),
+              }),
+      }),
+      partial<CandidateRepository>({
+        findMany: async () => [
+          partial<Candidate>({ id: SEED, block: blockOf() }),
+          partial<Candidate>({
+            id: PICKED,
+            block: blockOf({ prompt: 'Build it, tersely.' }),
+          }),
+        ],
+      }),
+      TRANSACTION,
+      CLOCK,
+    ),
+    TRANSACTION,
+    CLOCK,
+    partial<LoggerPort>({ warn: () => undefined }),
+  ).ended(event);
+
+  return { concluded, canaries, pullRequests, notices, merges };
+};
+
+const said = async (...asked: Parameters<typeof concluding>) => {
+  const { concluded, canaries, pullRequests, notices, merges } =
+    await concluding(...asked);
+
+  await concluded;
+  expect(notices).toHaveLength(1);
+  // The comparison was honest, so the canary stays passed.
+  expect(canaries.at('one').current).toBe('passed');
+
+  return {
+    headline: notices[0]?.headline,
+    // After the runs settled and the spend, which every notice says.
+    points: notices[0]?.points.slice(2),
+    merges,
+    pullRequest: [...pullRequests.stored.values()][0]?.current,
+  };
+};
+
+const MERGE = { onPass: 'merge', confidence: 'high' } as const;
+const SUGGEST = { onPass: 'suggest', confidence: 'high' } as const;
+const MEDIUM = { onPass: 'merge', confidence: 'medium' } as const;
+const MEDIUM_SUGGEST = { onPass: 'suggest', confidence: 'medium' } as const;
+
+describe('ConcludeCanaries on a pass', () => {
+  it.each([
+    {
+      name: 'merges',
+      how: MERGE,
+      headline:
+        'The canary passed and Spotlight merged the config pull request',
+      points: [],
+      merges: ['commit_1'],
+    },
+    {
+      name: 'suggests the merge',
+      how: SUGGEST,
+      headline: 'The canary passed: merge the config pull request',
+      points: [],
+      merges: [],
+    },
+    ...[MEDIUM, MEDIUM_SUGGEST].map((how) => ({
+      name: `only suggests the merge at medium confidence, on ${how.onPass},`,
+      how,
+      headline:
+        'The canary passed at medium confidence: the pattern went down, so consider merging the config pull request',
+      points: [WIDER],
+      merges: [],
+    })),
+  ])(
+    '$name while the live config is still the one it was compared with',
+    async ({ how, headline, points, merges }) => {
+      expect(await said(how)).toEqual({
+        headline,
+        points,
+        merges,
+        pullRequest: 'opened',
+      });
+    },
+  );
+
+  const NOT_MERGED =
+    "The canary passed, but the station's live config changed since, so Spotlight did not merge the config pull request: merge or close it";
+  const DECIDE =
+    "The canary passed, but the station's live config changed since: merge or close the config pull request";
+  const CLOSES =
+    "The canary passed, but the station's live config changed since, so Spotlight closes the config pull request";
+  const RUNS_IT =
+    'The canary passed, and the station already runs this change: close the config pull request';
+
+  const WAYS = [
+    { name: 'merge', how: MERGE, own: [] },
+    { name: 'suggest', how: SUGGEST, own: [] },
+    { name: 'merge, medium confidence', how: MEDIUM, own: [WIDER] },
+    { name: 'suggest, medium confidence', how: MEDIUM_SUGGEST, own: [WIDER] },
+  ];
+
+  it.each(
+    WAYS.flatMap(({ name, how, own }) => [
+      {
+        name,
+        how,
+        live: 'another field changed',
+        known: true,
+        headline: how === MERGE ? NOT_MERGED : DECIDE,
+        points: [PENDING, ...own],
+        pullRequest: 'opened',
+      } as const,
+      ...(['the prompt changed', 'the station is gone'] as const).map(
+        (live) => ({
+          name,
+          how,
+          live,
+          known: true,
+          headline: CLOSES,
+          points: own,
+          pullRequest: 'closing',
+        }),
+      ),
+      {
+        name,
+        how,
+        live: 'another field changed',
+        // Its search is gone, so Spotlight cannot tell what it writes.
+        known: false,
+        headline: CLOSES,
+        points: own,
+        pullRequest: 'closing',
+      } as const,
+      ...(['the new prompt is live', 'the new config is live'] as const).map(
+        (live) => ({
+          name,
+          how,
+          live,
+          known: true,
+          headline: RUNS_IT,
+          points: own,
+          pullRequest: 'opened',
+        }),
+      ),
+    ]),
+  )(
+    'on $name: $live, what the change writes known: $known (R11-P2-95)',
+    async ({ how, live, known, headline, points, pullRequest }) => {
+      expect(await said(how, { live: async () => LIVES[live], known })).toEqual(
+        { headline, points, merges: [], pullRequest },
+      );
+    },
+  );
+
+  it.each(WAYS)(
+    'on $name: says Spotlight closes a pull request it already closes for the same live change',
+    async ({ how, own }) => {
+      expect(
+        await said(how, {
+          live: async () => LIVES['the prompt changed'],
+          stored: (opened) => opened.closeIfStale(null, NOW),
+        }),
+      ).toEqual({
+        headline: CLOSES,
+        points: own,
+        merges: [],
+        pullRequest: 'closing',
+      });
+    },
+  );
+
+  it('says nothing of the live config once GitHub has the pull request merged or closed', async () => {
+    const live = async () => LIVES['the prompt changed'];
+
+    expect(await said(MERGE, { live, host: 'merged' })).toMatchObject({
+      headline:
+        'The canary passed and Spotlight merged the config pull request',
+      merges: [],
+    });
+    // GitHub has it closed before Spotlight heard of it.
+    expect(
+      (await said(MERGE, { live, host: 'closed' })).headline,
+    ).not.toContain('live config');
+    expect(
+      await said(MERGE, {
+        live,
+        host: 'closed',
+        stored: (opened) => opened.recordHostClose({ merged: false, at: NOW }),
+      }),
+    ).toMatchObject({ headline: 'The canary passed', merges: [] });
+  });
+
+  it.each(WAYS)(
+    'on $name: fails when the live config cannot be read, so the event is delivered again, and says and merges nothing',
+    async ({ how }) => {
+      const down = new Error('the database is down');
+      const { concluded, notices, merges } = await concluding(how, {
+        live: async () => {
+          throw down;
+        },
+      });
+
+      await expect(concluded).rejects.toBe(down);
+      expect(notices).toEqual([]);
+      expect(merges).toEqual([]);
+    },
+  );
+
+  it.each([
+    {
+      name: 'tell where it is',
+      over: {
+        statusOf: async () => {
+          throw new Error('GitHub is down');
+        },
+      },
+    },
+    {
+      name: 'merge it',
+      over: {
+        merged: async () => {
+          throw new Error('the head moved on');
+        },
+      },
+    },
+  ])(
+    'says the merge was refused when GitHub would not $name',
+    async ({ over }) => {
+      expect((await said(MERGE, over)).headline).toBe(REFUSED);
+    },
+  );
+});

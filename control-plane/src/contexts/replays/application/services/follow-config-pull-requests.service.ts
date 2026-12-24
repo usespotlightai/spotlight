@@ -166,6 +166,18 @@ export class FollowConfigPullRequests {
     );
   }
 
+  // Its station's live config now, as `check` compares it.
+  async liveComparison(
+    pullRequest: ConfigPullRequest,
+  ): Promise<LiveComparison | null> {
+    const { lineId, stationId } = pullRequest.station;
+
+    return this.liveComparisonOf(
+      pullRequest,
+      await this.configs.live(lineId, stationId),
+    );
+  }
+
   check(id: ConfigPullRequestId): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
@@ -174,10 +186,8 @@ export class FollowConfigPullRequests {
         return;
       }
 
-      const { lineId, stationId } = pullRequest.station;
-      const live = await this.configs.live(lineId, stationId);
       const checked = pullRequest.closeIfStale(
-        await this.liveComparisonOf(pullRequest, live),
+        await this.liveComparison(pullRequest),
         this.clock.now(),
       );
 

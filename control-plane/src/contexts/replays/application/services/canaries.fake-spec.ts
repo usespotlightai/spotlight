@@ -4,7 +4,10 @@ import { CanaryVersionConflictError } from '@replays/domain/exceptions/canary-ve
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CanaryDecision } from '@replays/domain/services/canary-reading';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
-import type { CanaryPass } from '@replays/domain/value-objects/canary-state';
+import type {
+  CanaryAim,
+  CanaryPass,
+} from '@replays/domain/value-objects/canary-state';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -30,6 +33,7 @@ export const canaryOf = (
     basedOn?: StationFingerprint;
     stationId?: string;
     onPass?: CanaryPass;
+    aim?: CanaryAim;
   } = {},
 ): Canary =>
   Canary.start({
@@ -47,7 +51,7 @@ export const canaryOf = (
     proposing: PROPOSED,
     commit: 'commit_1',
     plan: {
-      aim: 'no-worse',
+      aim: over.aim ?? 'no-worse',
       share: 0.3,
       margin: 0.05,
       harmMargin: 0.05,
