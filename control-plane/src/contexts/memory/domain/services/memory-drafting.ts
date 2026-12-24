@@ -133,7 +133,9 @@ const placedSetOf = (
   if (written) {
     const set = sets.find((each) => each.id.equals(written.setId));
 
-    return set ? { set, name: written.name } : null;
+    return set
+      ? { set, name: proposal.writtenIn(set) ? written.name : null }
+      : null;
   }
 
   const target = targetOf(proposal, sets);
@@ -163,9 +165,10 @@ const takenIn = (
 
 /**
  * Places proposals, in order, as files of the writable memory sets they belong in. A proposal written before keeps
- * its name; a new one is named after its first words, unlike any other file of its folder, whichever memory set sends
- * it: one a set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A
- * proposal with no writable set is unwritable: it waits to be copied by hand.
+ * its name while its memory set sends the folder it was written into. A new one, or one whose set moved to another
+ * folder, is named after its first words, unlike any other file of its folder, whichever memory set sends it: one a
+ * set holds, one a proposal of any task keeps until it is applied, and one an earlier proposal here took. A proposal
+ * with no writable set is unwritable: it waits to be copied by hand.
  */
 export const placementsOf = (
   proposals: readonly MemoryProposal[],

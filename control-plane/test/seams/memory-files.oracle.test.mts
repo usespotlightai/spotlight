@@ -45,6 +45,10 @@ const ABOUTS = {
     ],
   },
   'one path twice': { repository: 'acme/api', paths: ['src', 'src'] },
+  'as many paths as a memory may have': {
+    repository: 'acme/api',
+    paths: Array.from({ length: 20 }, (_, at) => `src/${at}`),
+  },
 } as const;
 
 type About = keyof typeof ABOUTS;
@@ -55,6 +59,7 @@ const ALL_ABOUTS: readonly About[] = [
   'two paths',
   'paths that YAML reads as something else',
   'one path twice',
+  'as many paths as a memory may have',
 ];
 
 interface History {

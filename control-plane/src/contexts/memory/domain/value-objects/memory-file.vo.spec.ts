@@ -161,6 +161,26 @@ describe('a memory file', () => {
     });
   });
 
+  it('is about at most 20 paths, each counted once', () => {
+    const about = (paths: readonly string[]): string =>
+      `---\nrepository: "acme/api"\npaths:\n${paths.map((each) => `  - "${each}"\n`).join('')}---\nUp.\n`;
+    const twenty = Array.from({ length: 20 }, (_, at) => `src/${at}`);
+
+    expect(parsed(about([...twenty, 'src/0'])).paths).toHaveLength(20);
+    expect(problemOf(about([...twenty, 'src/20']))).toEqual({
+      problem: 'paths',
+      because: 'is about at most 20 paths',
+    });
+  });
+
+  it('takes no digest that is not a sha256 in hex', () => {
+    for (const digest of ['', 'a'.repeat(63), 'A'.repeat(64)]) {
+      expect(() =>
+        MemoryFile.parse({ content: 'Up.\n', digest, decode: decoded }),
+      ).toThrow('has a digest that is not a sha256 in hex');
+    }
+  });
+
   it('names what is wrong with its frontmatter or memory', () => {
     expect(
       problemOf('---\nrepository: [\n---\nUploads retry.\n', () => ({
