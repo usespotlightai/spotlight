@@ -165,6 +165,7 @@ export const waitWordsOf = (
   return hasWords(reason) ? WAIT_REASONS[reason](what) : null;
 };
 
+// The reasons that `waitsItsTurn` in the control plane counts as waiting for a turn; the API does not say it for a run or a chat.
 const TURNS: readonly string[] = [
   'hosts-pull',
   'no-pool-has-room',
