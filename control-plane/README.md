@@ -9,7 +9,7 @@ Dependencies live in a container volume, so run everything inside the service:
 
 ```bash
 docker compose exec -T control-plane npm install <package>
-docker compose exec -T control-plane npm test            # unit
+docker compose exec -T control-plane npm test            # unit tests and oracles
 docker compose -f compose.yml -f compose.test.yml up -d   # adds the e2e database
 docker compose exec -T control-plane npm run test:e2e
 docker compose -f compose.yml -f compose.test.yml --profile pgbouncer up -d   # adds PgBouncer in front of it
@@ -17,6 +17,22 @@ docker compose exec -T -e SPOTLIGHT_E2E_POOLER_URL=postgres://postgres:postgres@
 docker compose exec -T control-plane npm run check       # oxfmt and type-aware oxlint
 docker compose exec -T control-plane npm run openapi:generate   # writes openapi.json (web) and openapi.<audience>.json per audience
 ```
+
+## Oracles
+
+`test/seams/*.oracle.test.mts` states rules of the product with [`@tanstack/oracles`](https://www.npmjs.com/package/@tanstack/oracles)
+and checks each on many histories: the same steps in other orders, repeated or arriving late, or many inputs and states.
+`npm run test:oracles` runs them all, or with part of a file name only those that match.
+
+- **When to write one:** for a rule that must hold in whatever order or however often things happen, or for every combination of
+  inputs. A plain spec beside the code is enough for a few examples.
+- **The model is independent.** It works out the right answer from the product's rules and never calls the code it checks.
+- **When one fails, don't weaken it.** Check its law against the product's rules first: either the code is wrong, or the law
+  was.
+- **Say what is left out.** `law.limits` names what the histories don't try, and `calibrations` show that a wrong answer is
+  caught.
+
+Some tests against a real database, such as most of `test/*-races.e2e-spec.ts`, use `fast-check` directly.
 
 ## Semi-live check of the improvement loop (before a release, by hand)
 

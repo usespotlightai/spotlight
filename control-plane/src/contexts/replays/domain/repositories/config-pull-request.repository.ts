@@ -73,6 +73,9 @@ export interface ConfigPullRequestRepository {
     since: Date,
   ): Promise<readonly ConfigPullRequest[]>;
 
+  // Merged since a moment, not undone, and not yet seen live at the station.
+  mergedNotTaken(since: Date): Promise<readonly ConfigPullRequest[]>;
+
   dueForCheck(
     checkedBefore: Date,
     limit: number,

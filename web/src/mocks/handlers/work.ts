@@ -17,7 +17,8 @@ import type {
 import { nonEmpty } from '@/lib/non-empty';
 import { placed } from '@/lib/task';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
-import { pageOf } from '@/mocks/paging';
+import { nextId } from '@/mocks/ids';
+import { pageOf, wholeList } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { perWorld, world } from '@/mocks/world';
 import { linkBlocks } from '@/mocks/world/blocking';
@@ -83,13 +84,6 @@ const UPLOAD_PATH = '/attachment-uploads/:attachmentId';
 const uploads = perWorld(
   (): Partial<Record<string, AttachmentResponseDto>> => ({}),
 );
-
-let idCount = 0;
-
-const nextId = (prefix: string) => {
-  idCount += 1;
-  return `${prefix}_${Date.now().toString(36)}${idCount}`;
-};
 
 const attachmentsOf = (ids: readonly string[] = []) =>
   ids
@@ -549,6 +543,14 @@ export const workHandlers: RequestHandler[] = [
         ),
         request,
         (run) => run.id,
+      ),
+    ),
+  ),
+
+  api.get('/teams/:teamId/run-changes', ({ params, request }) =>
+    json(
+      wholeList(
+        pageOf(teamRunsOf(String(params.teamId)), request, (run) => run.id),
       ),
     ),
   ),

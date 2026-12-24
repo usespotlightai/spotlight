@@ -22,7 +22,8 @@ export function TeamIntegrations() {
   const { slug, teamId } = useParams();
   const { data: workspace } = useWorkspace(slug);
   const github = useGitHub(slug);
-  const configuration = useConfiguration(teamId);
+  // Connecting an account leaves the app and comes back. The saved answers would say that it is still not connected.
+  const configuration = useConfiguration(teamId, { refetchOnMount: 'always' });
   const connections = useIntegrationConnections(teamId);
   const people = connections.data?.people ?? null;
   const members = useMembers(people ? teamId : undefined);

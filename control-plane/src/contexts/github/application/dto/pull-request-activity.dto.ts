@@ -1,5 +1,6 @@
 import type { TestedCommit } from '@github/application/ports/check-runs.port';
 import type { HeadChecksState } from '@github/domain/services/head-checks';
+import type { FailedSuiteConclusion } from '@github/domain/services/pull-request-activity-policy';
 
 type PullRequestActivityKind =
   | 'opened'
@@ -18,6 +19,13 @@ export interface PullRequestReviewComment {
   readonly id: string | null;
 }
 
+/** Who wrote a comment or a review. */
+export interface PullRequestSpeaker {
+  readonly login: string | null;
+  readonly outside: boolean;
+  readonly repositoryIsPrivate: boolean;
+}
+
 export interface PullRequestDetails {
   readonly title: string;
   readonly body: string | null;
@@ -32,6 +40,12 @@ export interface CheckSuite {
   readonly repository: string;
   // The branch the pull request merges into.
   readonly base: string | null;
+  // The commit it ran on.
+  readonly head: string | null;
+  // How it failed; null for one that did not. A suite that never started may list no check at all.
+  readonly conclusion: FailedSuiteConclusion | null;
+  // When it completed; a suite that runs again completes again.
+  readonly completedAt: Date | null;
 }
 
 export interface FailedCheck {
@@ -62,6 +76,7 @@ export interface PullRequestActivity {
   readonly labelledWithOpening: boolean;
   readonly details: PullRequestDetails | null;
   readonly reviewComment: PullRequestReviewComment | null;
+  readonly speaker: PullRequestSpeaker | null;
   readonly ignoredAsBot: boolean;
   readonly sentByBot: boolean;
   readonly checkSuite: CheckSuite | null;

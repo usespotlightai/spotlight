@@ -1,8 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 
 import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
 import { keepNewestRunsAt } from '@/mocks/world/insights-history';
+import {
+  calibrateAt,
+  CALIBRATION_WAITING,
+} from '@/mocks/world/station-running-replays';
 import {
   awaitAcceptedRunsAt,
   holdReplaysAt,
@@ -18,6 +23,7 @@ type StationArgs = {
   readonly canary: 'none' | keyof typeof CANARIES;
   readonly runs: 'seeded' | 'few' | 'none';
   readonly replays: 'seeded' | 'none';
+  readonly calibration: 'seeded' | 'waiting';
 };
 
 const KEPT_RUNS = { few: 3, none: 0 } as const;
@@ -38,6 +44,7 @@ const meta = {
       canary: 'none',
       runs: 'seeded',
       replays: 'seeded',
+      calibration: 'seeded',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -64,8 +71,12 @@ const meta = {
         seeded: 'As seeded',
         none: 'No run to replay',
       }),
+      calibration: choice('Calibration', {
+        seeded: 'As seeded',
+        waiting: 'Running, and its judging can’t start',
+      }),
     },
-    world: ({ canary, runs, replays, station }) => {
+    world: ({ canary, runs, replays, calibration, station }) => {
       if (replays === 'none') {
         holdReplaysAt(station);
       }
@@ -74,6 +85,9 @@ const meta = {
       }
       if (runs === 'few') {
         awaitAcceptedRunsAt(station);
+      }
+      if (calibration === 'waiting') {
+        calibrateAt(station, CALIBRATION_WAITING);
       }
       const shown = canaryOf(canary);
       if (shown) {
@@ -85,44 +99,135 @@ const meta = {
 
 export default meta;
 
-export const Station: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const ConfigNoClaims: StoryObj<typeof meta> = {
+const shows =
+  (text: string | RegExp): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(await canvas.findByText(text)).toBeVisible();
+  };
+
+export const Station: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Implementation' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('heading', { name: 'Latest runs on this config' }),
+    ).toBeVisible();
+  },
+};
+
+export const Config: Story = {
+  args: { tab: 'config' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Before you change code' }),
+    ).toBeVisible();
+  },
+};
+
+export const ConfigNoClaims: Story = {
   args: { tab: 'config', station: 'station_review' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/do what the accepted change did\?/),
+    ).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: 'Judge' })).toBeVisible();
+  },
 };
 
-export const ActivityCanaryRunning: StoryObj<typeof meta> = {
+export const ActivityCanaryRunning: Story = {
   args: { tab: 'activity', canary: 'running' },
+  play: shows('Running on 30% of tasks'),
 };
 
-export const ActivityCanaryCostlier: StoryObj<typeof meta> = {
+export const ActivityCanaryCostlier: Story = {
   args: { tab: 'activity', canary: 'costlier' },
+  play: shows(/cost more over live than its limit allows/),
 };
 
-export const ActivityNotSearchable: StoryObj<typeof meta> = {
+export const ActivityCalibrationWaiting: Story = {
+  args: { tab: 'activity', calibration: 'waiting' },
+  play: async ({ canvas, userEvent }) => {
+    const open = within(
+      await canvas.findByRole('list', { name: 'Open at this station' }),
+    );
+    // The patterns the station waits on come first and fill the short list.
+    await userEvent.click(canvas.getByRole('button', { name: /^Show all/ }));
+    await expect(open.getByText('Calibrating the station')).toBeVisible();
+    await expect(
+      open.getByText(/No pool or host can take this judging run\./),
+    ).toBeVisible();
+  },
+};
+
+export const ActivityNotSearchable: Story = {
   args: { tab: 'activity', station: 'station_triage' },
+  play: shows(/live config don’t track live runs/),
 };
 
-export const ActivitySearchesOff: StoryObj<typeof meta> = {
+export const ActivitySearchesOff: Story = {
   args: { tab: 'activity', station: 'station_spec' },
+  play: shows(/Searches are off for this station/),
 };
 
-export const ActivityNoJudge: StoryObj<typeof meta> = {
+export const ActivityNoJudge: Story = {
   args: { tab: 'activity', station: 'station_review' },
+  play: shows(/The station has no judge/),
 };
 
-export const ActivityNothingToReplay: StoryObj<typeof meta> = {
+export const ActivityNothingToReplay: Story = {
   args: { tab: 'activity', station: 'station_review', replays: 'none' },
+  play: shows(/The station has no runs Spotlight can replay/),
 };
 
-export const ActivityNoRuns: StoryObj<typeof meta> = {
+export const ActivityNoRuns: Story = {
   args: { tab: 'activity', runs: 'none' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No runs yet')).toBeVisible();
+    await expect(
+      canvas.queryByRole('heading', { name: 'What needs attention' }),
+    ).toBeNull();
+  },
 };
 
-export const ActivityNoRunsNoJudge: StoryObj<typeof meta> = {
+export const ActivityNoRunsNoJudge: Story = {
   args: { tab: 'activity', station: 'station_review', runs: 'none' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No runs yet')).toBeVisible();
+    await expect(canvas.getByText(/The station has no judge/)).toBeVisible();
+  },
 };
 
-export const ActivityFewRuns: StoryObj<typeof meta> = {
+export const ActivityFewRuns: Story = {
   args: { tab: 'activity', runs: 'few' },
+  play: shows(/The station has no accepted runs to replay/),
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: shows('No runs yet'),
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the station' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The station could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
 };

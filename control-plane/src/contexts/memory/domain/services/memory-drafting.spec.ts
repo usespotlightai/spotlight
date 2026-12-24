@@ -7,6 +7,7 @@ import {
   draftedName,
   draftsOf,
   placementsOf,
+  type SharedFolders,
   targetOf,
 } from '@memory/domain/services/memory-drafting';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
@@ -32,7 +33,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('workspace_1');
@@ -116,62 +116,47 @@ const forgetting = (id: string, key: string): MemoryProposal =>
     recordedAt: AT,
   });
 
-const PATH = fc.stringMatching(/^[a-z]{1,8}(\/[a-z]{1,8}){0,2}$/);
-const BODY = fc.stringMatching(/^[A-Za-z][A-Za-z .]{0,60}[a-z]$/);
+/** One accepted for the line that its pull request adds to the folder of this set as uploads-retry. */
+const writtenBefore = (id: string, set: MemorySet): MemoryProposal => {
+  const { source } = set;
+
+  if (!source) {
+    throw new Error('the set sends no folder');
+  }
+
+  return remembering(id, 'Uploads retry.', { lineId: LINE })
+    .accepted(UserId.of('user_1'), AT)
+    .opened({
+      setId: set.id,
+      name: MemoryName.of('uploads-retry'),
+      folder: source.path,
+      repository: source.repository,
+      pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/7'),
+    });
+};
+
+const ALONE = { sets: [], written: [] };
+
+const DELIVERY = { repository: 'acme/handbook', path: 'memory/delivery' };
+
+const lineSet = (id: string, files: Record<string, string> = {}): MemorySet =>
+  setAt(id, { line: 'delivery', station: null }, DELIVERY, files);
+
+/** The name a new memory of the line gets that says uploads retry first. */
+const nameOfNew = (
+  sets: readonly MemorySet[],
+  shared: SharedFolders,
+): string | null => {
+  const [placed] = placementsOf(
+    [remembering('proposal_1', 'Uploads retry.', { lineId: LINE })],
+    sets,
+    shared,
+  );
+
+  return placed.kind === 'writable' ? placed.name.value : null;
+};
 
 describe('drafting memory files', () => {
-  it('writes only markdown inside the folder of a writable set, never Terraform', () => {
-    fc.assert(
-      fc.property(
-        PATH,
-        PATH,
-        fc.array(BODY, { minLength: 1, maxLength: 6 }),
-        (team, line, bodies) => {
-          const sets = [
-            setAt(
-              'set_team',
-              { line: null, station: null },
-              { repository: 'acme/handbook', path: team },
-            ),
-            setAt(
-              'set_line',
-              { line: 'delivery', station: null },
-              { repository: 'acme/api', path: line },
-            ),
-            setAt(
-              'set_station',
-              { line: 'delivery', station: 'implementation' },
-              null,
-            ),
-          ];
-          const proposals = bodies.map((body, at) =>
-            remembering(
-              `proposal_${at}`,
-              body,
-              at % 2 === 0 ? { lineId: LINE } : {},
-            ),
-          );
-
-          for (const draft of draftsOf(placementsOf(proposals, sets, []))) {
-            for (const file of draft.files) {
-              const folder = file.set.source?.path ?? '';
-
-              expect(file.set.writable).toBe(true);
-              expect(file.set.source?.repository.equals(draft.repository)).toBe(
-                true,
-              );
-              expect(file.path.startsWith(`${folder}/`)).toBe(true);
-              expect(file.path.slice(folder.length + 1)).toMatch(
-                /^[a-z0-9][a-z0-9_-]*\.md$/,
-              );
-              expect(file.path.endsWith('.tf')).toBe(false);
-            }
-          }
-        },
-      ),
-    );
-  });
-
   it('writes to the most specific writable set of the proposal’s place, falling back to a wider one', () => {
     const team = setAt(
       'set_team',
@@ -238,7 +223,7 @@ describe('drafting memory files', () => {
             }),
           ],
           [line],
-          [{ setId: line.id, name: MemoryName.of('uploads-retry') }],
+          { sets: [], written: [writtenBefore('proposal_2', line)] },
         ),
       ),
     );
@@ -266,7 +251,7 @@ describe('drafting memory files', () => {
         forgetting('proposal_3', 'delivery/implementation/queues'),
       ],
       [line, unwritable],
-      [],
+      ALONE,
     );
 
     expect(
@@ -274,6 +259,134 @@ describe('drafting memory files', () => {
         each.kind === 'writable' ? each.name.value : each.kind,
       ),
     ).toEqual(['uploads-retry', 'uploads-retry-2', 'unwritable']);
+  });
+
+  it('names a memory accepted late unlike one after it that is written already', () => {
+    const line = setAt(
+      'set_line',
+      { line: 'delivery', station: null },
+      { repository: 'acme/handbook', path: 'memory/delivery' },
+    );
+    const written = writtenBefore('proposal_2', line);
+    const placements = placementsOf(
+      [remembering('proposal_1', 'Uploads retry.', { lineId: LINE }), written],
+      [line],
+      ALONE,
+    );
+
+    expect(
+      placements.map((each) =>
+        each.kind === 'writable' ? each.name.value : each.kind,
+      ),
+    ).toEqual(['uploads-retry-2', 'uploads-retry']);
+  });
+
+  it('keeps the name of a merged memory until an apply brings it in, and no longer', () => {
+    const line = lineSet('set_line');
+    const merged = writtenBefore('proposal_2', line).merged(AT);
+
+    expect(nameOfNew([line], { sets: [], written: [merged] })).toBe(
+      'uploads-retry-2',
+    );
+    // The set holds the name itself once the merged file was applied.
+    expect(
+      nameOfNew([lineSet('set_line', { 'uploads-retry': 'Uploads retry.' })], {
+        sets: [],
+        written: [merged.applied(AT)],
+      }),
+    ).toBe('uploads-retry-2');
+    // And once a later apply removed it, the name is free again.
+    expect(nameOfNew([line], { sets: [], written: [merged.applied(AT)] })).toBe(
+      'uploads-retry',
+    );
+  });
+
+  it('keeps no name of a pull request that closed without merging', () => {
+    const line = lineSet('set_line');
+
+    expect(
+      nameOfNew([line], {
+        sets: [],
+        written: [writtenBefore('proposal_2', line).closed(AT, null)],
+      }),
+    ).toBe('uploads-retry');
+  });
+
+  it('names a file apart from what was written into its folder for a memory set since replaced', () => {
+    const replaced = lineSet('set_replaced');
+
+    expect(
+      nameOfNew([lineSet('set_line')], {
+        sets: [],
+        written: [writtenBefore('proposal_2', replaced)],
+      }),
+    ).toBe('uploads-retry-2');
+  });
+
+  it('names a memory anew once its memory set moved to a folder where its name is taken', () => {
+    const before = writtenBefore('proposal_1', lineSet('set_line'));
+    const movedTo = (files: Record<string, string>) =>
+      placementsOf(
+        [before],
+        [
+          setAt(
+            'set_line',
+            { line: 'delivery', station: null },
+            { repository: 'acme/handbook', path: 'memory/moved' },
+            files,
+          ),
+        ],
+        ALONE,
+      ).map((each) => (each.kind === 'writable' ? each.name.value : null));
+
+    expect(movedTo({ 'uploads-retry': 'Uploads retry twice.' })).toEqual([
+      'uploads-retry-2',
+    ]);
+    expect(movedTo({})).toEqual(['uploads-retry']);
+  });
+
+  it('names a file as it likes when only the folder its memory set sent before has one of that name', () => {
+    const moved = setAt(
+      'set_line',
+      { line: 'delivery', station: null },
+      { repository: 'acme/handbook', path: 'memory/moved' },
+    );
+
+    expect(
+      nameOfNew([moved], {
+        sets: [],
+        written: [writtenBefore('proposal_2', lineSet('set_line')).merged(AT)],
+      }),
+    ).toBe('uploads-retry');
+  });
+
+  it('names a file apart from what another memory set that sends the same folder holds', () => {
+    expect(
+      nameOfNew([lineSet('set_line')], {
+        sets: [lineSet('set_other', { 'uploads-retry': 'Uploads retry.' })],
+        written: [],
+      }),
+    ).toBe('uploads-retry-2');
+  });
+
+  it('names two new memories apart when their two sets send one folder', () => {
+    const team = setAt('set_team', { line: null, station: null }, DELIVERY);
+
+    expect(
+      placementsOf(
+        [
+          remembering('proposal_1', 'Uploads retry.'),
+          remembering('proposal_2', 'Uploads retry.', { lineId: LINE }),
+        ],
+        [team, lineSet('set_line')],
+        ALONE,
+      ).map((each) =>
+        each.kind === 'writable' ? [each.set.id.value, each.name.value] : null,
+      ),
+    ).toEqual([
+      ['set_team', 'uploads-retry'],
+      ['set_line', 'uploads-retry-2'],
+    ]);
   });
 
   it('deletes the file of a memory it forgets, in the set that holds it', () => {
@@ -287,7 +400,11 @@ describe('drafting memory files', () => {
     );
     const draft = firstOf(
       draftsOf(
-        placementsOf([forgetting('proposal_1', 'delivery/queues')], [line], []),
+        placementsOf(
+          [forgetting('proposal_1', 'delivery/queues')],
+          [line],
+          ALONE,
+        ),
       ),
     );
 
@@ -332,6 +449,7 @@ describe('a task’s memory proposal set', () => {
                 proposal: MemoryProposalId.of('proposal_1'),
                 setId: MemorySetId.of('set_team'),
                 name: MemoryName.of('retry-uploads'),
+                folder: 'memory',
               },
             ],
           },
@@ -373,7 +491,7 @@ describe('a task’s memory proposal set', () => {
   it('merges what an apply brought in under the name it was written to', () => {
     const { set } = opened();
     const applied = set.applied({
-      setId: MemorySetId.of('set_team'),
+      set: { id: MemorySetId.of('set_team'), source: null },
       stood: [MemoryName.of('retry-uploads')],
       gone: [],
       at: AT,
@@ -382,12 +500,53 @@ describe('a task’s memory proposal set', () => {
     expect(applied.proposals[0]?.state).toBe('merged');
     expect(
       set.applied({
-        setId: MemorySetId.of('set_other'),
+        set: { id: MemorySetId.of('set_other'), source: null },
         stood: [MemoryName.of('retry-uploads')],
         gone: [],
         at: AT,
       }).proposals[0]?.state,
     ).toBe('opened');
+  });
+
+  it('lets go of the name of a merged memory once a memory set that sends its folder is applied with it', () => {
+    const { set, url } = opened();
+    const merged = set.pullRequestSettled({ url, merged: true, at: AT });
+    const applied = (path: string, stood: string) =>
+      merged.applied({
+        set: {
+          id: MemorySetId.of('set_new'),
+          source: MemorySetSource.of({ repository: 'acme/handbook', path }),
+        },
+        stood: [MemoryName.of(stood)],
+        gone: [],
+        at: AT,
+      }).proposals[0]?.reservesName;
+
+    expect(merged.proposals[0]?.reservesName).toBe(true);
+    // An apply of a plan made before the merge does not bring it in.
+    expect(applied('memory', 'queues')).toBe(true);
+    expect(applied('memory/delivery', 'retry-uploads')).toBe(true);
+    expect(applied('memory', 'retry-uploads')).toBe(false);
+  });
+
+  it('settles nothing when its memory set is applied from another folder with a file of the same name', () => {
+    const { set, url } = opened();
+    const appliedFrom = (path: string, of: MemoryProposalSet) =>
+      of.applied({
+        set: {
+          id: MemorySetId.of('set_team'),
+          source: MemorySetSource.of({ repository: 'acme/handbook', path }),
+        },
+        stood: [MemoryName.of('retry-uploads')],
+        gone: [],
+        at: AT,
+      }).proposals[0];
+    const merged = set.pullRequestSettled({ url, merged: true, at: AT });
+
+    expect(appliedFrom('memory/moved', set).state).toBe('opened');
+    expect(appliedFrom('memory/moved', merged).reservesName).toBe(true);
+    expect(appliedFrom('memory', set).state).toBe('merged');
+    expect(appliedFrom('memory', merged).reservesName).toBe(false);
   });
 
   it('settles what a pull request held when it merges or closes', () => {

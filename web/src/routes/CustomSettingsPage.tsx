@@ -4,6 +4,7 @@ import { Navigate, useParams } from 'react-router';
 import { SettingsPage } from '@/components/features/settings/SettingsPage';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useCustomSettingsPages } from '@/hooks/api/useCustomSettingsPages';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
@@ -20,11 +21,14 @@ import { seesCustomSettingsPage, workspaceGeneralPath } from '@/lib/settings';
 function PageLoading() {
   return (
     <SettingsSection>
-      <div className="flex flex-col gap-3 px-4 py-4">
+      <LoadingStatus
+        label="Loading the page"
+        className="flex flex-col gap-3 px-4 py-4"
+      >
         <SkeletonLine className="w-48 text-sm" />
         <SkeletonLine className="w-72 text-sm" />
         <SkeletonLine className="w-56 text-sm" />
-      </div>
+      </LoadingStatus>
     </SettingsSection>
   );
 }
@@ -103,7 +107,11 @@ export function CustomSettingsPage() {
   }
 
   if (!pages.data || workspace.data === undefined) {
-    return null;
+    return (
+      <SettingsPage title={null}>
+        <PageLoading />
+      </SettingsPage>
+    );
   }
 
   const page = pages.data.find((each) => each.id === pageId);

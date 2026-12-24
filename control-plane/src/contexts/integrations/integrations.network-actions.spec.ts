@@ -195,6 +195,24 @@ describe('an action sent from the network', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('asks for a host with a label the action names', async () => {
+    const file = AUDIT.replace(
+      'from: network',
+      'from: network\n    runners: [vpc-internal]',
+    );
+    const placed = sending(answered(201, '{"id":"rec_1"}'), { file });
+    const unanswered = sending({ kind: 'expired', claimed: false }, { file });
+
+    await placed.call('deployed');
+
+    expect(present(firstOf(placed.queued)).request.runners).toEqual([
+      'vpc-internal',
+    ]);
+    await expect(unanswered.call('deployed')).rejects.toThrow(
+      /no host with the label vpc-internal sent it within 20 seconds/,
+    );
+  });
+
   it('waits for the answer as long as the action says', async () => {
     const { call, calls } = sending(answered(201, '{"id":"rec_1"}'));
 

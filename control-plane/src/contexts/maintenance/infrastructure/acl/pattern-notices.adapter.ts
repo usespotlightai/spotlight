@@ -31,7 +31,12 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
 };
 
 const afterOf = (notice: RevertSuggestion): string =>
-  counted(notice.afterDays ?? CHANGE_VERDICT_DAYS, 'day', 'days');
+  notice.sinceTake === true
+    ? 'since the station took the change'
+    : `in the ${counted(notice.afterDays ?? CHANGE_VERDICT_DAYS, 'day', 'days')} after the merge`;
+
+const beforeOf = (notice: RevertSuggestion): string =>
+  `in the ${CHANGE_VERDICT_DAYS} days before ${notice.sinceTake === true ? 'the merge' : 'it'}`;
 
 const COMPARED_ON: Readonly<Record<string, string>> = {
   success: 'how often the station’s runs succeed',
@@ -179,8 +184,8 @@ export class PatternNotices implements PatternNoticesPort {
         notice.counts === 'station-outcome'
           ? `Insights measured the station worse after the merge: ${notice.after}, against ${notice.before} before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it used Insights' outcome of the change instead.`
           : notice.counts === 'station-corrections'
-            ? `Corrected runs at the station: ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
-            : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
+            ? `Corrected runs at the station: ${notice.after} ${afterOf(notice)}, against ${notice.before} ${beforeOf(notice)}. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
+            : `The pattern came back ${notice.after} ${afterOf(notice)}, against ${notice.before} ${beforeOf(notice)}.`,
         'Spotlight opens a pull request that reverts a change it proposed, and never merges it by itself.',
         'Once reverted, the station does not try this config again against the same live config.',
       ],

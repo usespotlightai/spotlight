@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -50,12 +51,28 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Variants: Story = {};
+const grid: Story['play'] = async ({ canvas }) => {
+    await expect(
+      canvas.getAllByRole('button', { name: 'Create a task' }),
+    ).toHaveLength(24);
+    for (const button of canvas.getAllByRole('button', { name: 'Disabled' })) {
+      await expect(button).toBeDisabled();
+    }
+    for (const button of canvas.getAllByRole('button', { name: 'Selected' })) {
+      await expect(button).toHaveAttribute('aria-current', 'page');
+    }
+};
+
+export const Variants: Story = { play: grid };
 
 export const InDark: Story = {
   beforeEach: () => {
     document.documentElement.classList.add('dark');
 
     return () => document.documentElement.classList.remove('dark');
+  },
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass('dark');
+    await grid?.(context);
   },
 };

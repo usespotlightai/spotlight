@@ -122,7 +122,7 @@ export class RunWorks {
 
       return task
         .pendingFor(run.runId)
-        .map((note) => pendingOf(note, note.toldOn(line)));
+        .map((note) => pendingOf(note, task.tells(note, line)));
     }
 
     if (subject?.kind === 'chat') {

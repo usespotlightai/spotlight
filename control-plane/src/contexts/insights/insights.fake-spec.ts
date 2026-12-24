@@ -60,6 +60,20 @@ export class TaskActionsInMemory implements TaskActionsRepository {
     });
   }
 
+  async sentBackAfter(
+    after: TaskId | null,
+    max: number,
+  ): Promise<readonly TaskActions[]> {
+    return [...this.stored.values()]
+      .filter(
+        (each) =>
+          each.sendBacks.length > 0 &&
+          (!after || each.taskId.value > after.value),
+      )
+      .sort((one, other) => (one.taskId.value < other.taskId.value ? -1 : 1))
+      .slice(0, max);
+  }
+
   async ofScope(
     scope: DeletionScope,
     max: number,

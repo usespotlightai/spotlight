@@ -1,9 +1,11 @@
 import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOfflineHosts';
 import { HoldFix } from '@/components/features/runs/HoldFix';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { isAdmin } from '@/lib/role';
+import { stuckWordsOf } from '@/lib/run';
 import {
   heldHarnessOf,
   pausedWordsOf,
@@ -20,6 +22,7 @@ type AgentQueuedProps = {
 export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const { data: fleet } = useRunners(slug);
   const { data: workspace } = useWorkspace(slug);
+  const { data: harnesses } = useHarnesses();
   const quiet = quietHostsOf(waiting);
   const paused = pausedWordsOf(waiting);
   const held = heldHarnessOf(waiting);
@@ -44,8 +47,10 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
 
   if (fleet?.readyToRun !== false) {
     return (
-      <span className="text-muted-foreground">
-        Queued. The agent starts when a runner is free.
+      <span className="min-w-0 text-muted-foreground">
+        Queued.{' '}
+        {stuckWordsOf(waiting, 'chat', harnesses) ??
+          'The agent starts when a runner is free.'}
       </span>
     );
   }

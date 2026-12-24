@@ -6,6 +6,7 @@ import type { DeleteTaskCommand } from '@work/application/commands/delete-task.c
 import type { LineLoader } from '@work/application/services/line-loader.service';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { AgentEffects } from '@work/domain/services/agent-effects';
 
 export class DeleteTaskHandler implements CommandHandlerPort<
   DeleteTaskCommand,
@@ -27,14 +28,22 @@ export class DeleteTaskHandler implements CommandHandlerPort<
           throw unknown();
         }
 
-        await this.lines.atStation(
+        const line = await this.lines.atStation(
           command.teamId,
           found.stationId,
           command.viewerId,
           unknown,
         );
 
-        await this.tasks.remove(found.deleted());
+        if (command.onlyWithoutAgent) {
+          AgentEffects.assertNoneOnLeaving(
+            found,
+            await this.tasks.linkedTo(found.workspaceId, found.id),
+            null,
+          );
+        }
+
+        await this.tasks.remove(found.deleted(line));
       });
     } catch (error) {
       rethrowAsApplicationError(error);

@@ -17,6 +17,7 @@ export interface TaskNotesFromHooksPort {
     body: string,
     hook: string,
     receivedAs: string | null,
+    outsideRun: boolean,
   ): Promise<boolean>;
 
   failed(report: HookFailureReport): Promise<HookFailureNotice>;

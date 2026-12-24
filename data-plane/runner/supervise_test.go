@@ -274,6 +274,48 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	}
 }
 
+func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failure error
+		within  time.Duration
+	}{"failed": {syscall.EROFS, 10 * time.Second}, "works": {nil, 300 * time.Millisecond}} {
+		t.Run(name, func(t *testing.T) {
+			plane := &sandboxPlane{}
+			plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+			t.Cleanup(plane.server.Close)
+			workspace := t.TempDir()
+			r := runner{
+				cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+				log:     quiet,
+				sandbox: session.NewSandbox(),
+				workspaceDisk: func() error {
+					if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {
+						t.Error(err)
+					}
+					return tc.failure
+				},
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), tc.within)
+			defer cancel()
+
+			err := r.supervise(ctx, protocol.Assignment{
+				RunnerID: "runner_1", Token: "one-run", SandboxID: "sandbox_a", SandboxToken: "sandbox-token",
+				Work: protocol.ClaimResponse{Kind: "unknown"},
+			}, make(chan os.Signal))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if ended := ctx.Err() == nil; ended != (tc.failure != nil) {
+				t.Errorf("ended by itself: %v, with the disk's error %v", ended, tc.failure)
+			}
+			if !slices.Contains(plane.called(), "PUT /objects/archive_1") {
+				t.Errorf("lost the edits made between runs: %v", plane.called())
+			}
+		})
+	}
+}
+
 func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
 	vite := protocol.KeptServer{
 		SandboxPort: protocol.SandboxPort{Port: 5173, Address: "127.0.0.1", Process: "node", Command: []string{"node", "vite"}, Cwd: "/workspace"},

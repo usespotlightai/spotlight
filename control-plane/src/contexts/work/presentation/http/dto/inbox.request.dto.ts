@@ -9,6 +9,22 @@ export class AnswerInboxItemInputRequestDto {
 }
 
 export class AnswerInboxItemRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description:
+      'An id that the sender makes for this message. A message with an id that was already taken is not added again.',
+  })
+  readonly id?: string;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: -1,
+    description:
+      'The position of the last note that the sender saw, or -1. The message is refused when another person or an agent added a note after it.',
+  })
+  readonly after?: number;
+
   @ApiProperty({
     example: 'Drain the queue before retrying, and cap it at 500.',
     description:

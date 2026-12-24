@@ -212,6 +212,26 @@ describe('Sandbox', () => {
     ).toBe('ready');
   });
 
+  it.each([
+    ['editor', editor('conn_1')],
+    ['port forward', forward('fwd_1')],
+  ])(
+    'drains when a run retires it once the lease of its %s ran out, swept or not',
+    (_kind, holder) => {
+      const run = RunId.of('run_1');
+      const attached = started().holdAttached(holder, later(500));
+      const ranOut = later(500 + ATTACHED_LEASE_MS);
+
+      expect(
+        attached.retireRun(run, later(500 + ATTACHED_LEASE_MS - 1)).current,
+      ).toBe('open');
+      expect(attached.retireRun(run, ranOut).current).toBe('draining');
+      expect(
+        attached.withoutExpiredLeases(ranOut).retireRun(run, ranOut).current,
+      ).toBe('draining');
+    },
+  );
+
   it('takes the next run on its host once ready and idle, and holds it', () => {
     const idle = started().releaseRun(RunId.of('run_1'), later(1_000));
 

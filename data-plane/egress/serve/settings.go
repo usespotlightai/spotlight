@@ -24,6 +24,7 @@ const (
 	envURL            = "SPOTLIGHT_URL"
 	envToken          = "SPOTLIGHT_EGRESS_TOKEN"
 	envAllow          = "SPOTLIGHT_EGRESS_ALLOW"
+	envAllowPrivate   = "SPOTLIGHT_EGRESS_ALLOW_PRIVATE"
 	envRateLimit      = "SPOTLIGHT_EGRESS_RATE_LIMIT"
 	envMaxConnections = "SPOTLIGHT_EGRESS_MAX_CONNECTIONS"
 	envCABundle       = "SPOTLIGHT_EGRESS_CA_BUNDLE"
@@ -79,7 +80,10 @@ func Load() (Settings, error) {
 	if err != nil {
 		note(fmt.Errorf("%s: %w", envAllow, err))
 	}
-	settings.Allow = allow
+	settings.Allow, err = allow.Including(list(get(envAllowPrivate)))
+	if err != nil {
+		note(fmt.Errorf("%s: %w", envAllowPrivate, err))
+	}
 
 	certificate, key := get(envCertificate), get(envKey)
 	switch {

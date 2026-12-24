@@ -5,11 +5,15 @@ import {
   ReplaySet,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
 import { StationHasReplaySetError } from '@replays/domain/exceptions/station-has-replay-set.error';
+import {
+  finishedUndecided,
+  gatingAgain,
+} from '@replays/domain/reopened-gates.fake-spec';
 import {
   AT,
   aBudget,
@@ -57,8 +61,11 @@ import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/dri
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -496,6 +503,121 @@ describe('DrizzleSearchRepository', () => {
     await searches.save(current.delete());
 
     expect(await searches.find(SEARCH_ID)).toBeNull();
+  });
+});
+
+describe('a finished search whose gate reopened, as stored', () => {
+  it('keeps why its gate was stopped, and reads a gate stored without a reason as not stopped', async () => {
+    await searches.add(gatingAgain(aSet(10)));
+    await database.db.execute(
+      sql`update replay_search set gate = gate - 'stoppedFor'`,
+    );
+
+    const open = present(await searches.find(SEARCH_ID));
+
+    expect(open.gateStoppedFor).toBeNull();
+    expect(open.runsReplays).toBe(true);
+
+    await searches.save(open.turnOff(later(30)));
+
+    const stopped = present(await searches.find(SEARCH_ID));
+
+    expect(stopped.current).toBe('finished');
+    expect(stopped.gateStoppedFor).toBe('turned-off');
+    expect(stopped.runsReplays).toBe(false);
+    expect(stopped.gateShort).toBe(false);
+    expect(stopped.pick).toEqual({
+      outcome: 'declined',
+      reason: 'inconclusive',
+      decidedAt: later(30),
+    });
+    expect(
+      await searches.runningReplays({ teamId: STATION.teamId }),
+    ).toHaveLength(0);
+  });
+
+  it('is found with the searches that still run replays, in its team, line, station and set, and no other is', async () => {
+    const waitingOf = (search: Search): Search =>
+      Search.rehydrate({
+        id: search.id,
+        station: search.station,
+        setId: search.setId,
+        agent: search.agent,
+        budget: search.budget,
+        objective: search.objective,
+        aim: search.aim,
+        gate: search.gate,
+        split: search.split,
+        calibrates: search.calibrates,
+        seed: search.seed,
+        iterations: search.iterations,
+        stage: {
+          kind: 'waiting',
+          stopReason: 'iterations-spent',
+          heldOut: [],
+          dropped: [],
+        },
+        asks: search.asks,
+        trigger: search.trigger,
+        startedAt: search.startedAt,
+        version: 0,
+        judgeSpends: [],
+      });
+    const undecided = (id: string, station = STATION) =>
+      finishedUndecided(aSet(10, `set_of_${id}`, station), SearchId.of(id));
+    const nextLine = {
+      ...STATION,
+      lineId: LineId.of('line_2'),
+      stationId: StationId.of('station_2'),
+    };
+    const otherTeam = {
+      ...STATION,
+      teamId: TeamId.of('team_2'),
+      lineId: LineId.of('line_3'),
+      stationId: StationId.of('station_3'),
+    };
+
+    for (const search of [
+      searchAt('seeding'),
+      waitingOf(undecided('waiting')),
+      undecided('open-gate'),
+      gatingAgain(aSet(10, 'set_of_replaying'), SearchId.of('replaying')),
+      undecided('next-line', nextLine),
+      undecided('other-team', otherTeam),
+      // These run nothing more.
+      undecided('gate-stopped').judgeChanged(later(5)),
+      undecided('gate-short').gateTimedOut(later(40 * DAY_MS)),
+      waitingOf(undecided('stopped')).turnOff(later(5)),
+    ]) {
+      await searches.add(search);
+    }
+
+    const found = async (
+      scope: Parameters<typeof searches.runningReplays>[0],
+    ) =>
+      (await searches.runningReplays(scope))
+        .map((each) => each.id.value)
+        .sort();
+    const here = ['open-gate', 'replaying', 'seeding', 'waiting'];
+
+    expect((await searches.find(SearchId.of('gate-short')))?.gateShort).toBe(
+      true,
+    );
+    expect(await found({ teamId: STATION.teamId })).toEqual([
+      'next-line',
+      ...here,
+    ]);
+    expect(await found({ lineId: STATION.lineId })).toEqual(here);
+    expect(await found({ stationId: STATION.stationId })).toEqual(here);
+    for (const id of here) {
+      expect(await found({ setId: ReplaySetId.of(`set_of_${id}`) })).toEqual([
+        id,
+      ]);
+    }
+    expect(await found({ teamId: otherTeam.teamId })).toEqual(['other-team']);
+    expect(
+      await found({ setId: ReplaySetId.of('set_of_gate-stopped') }),
+    ).toEqual([]);
   });
 });
 

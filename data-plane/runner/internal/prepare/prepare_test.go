@@ -108,6 +108,18 @@ func TestClonesAFreshCheckoutOntoTheRunsBranchAsTheRunsAuthor(t *testing.T) {
 	}
 }
 
+func TestSaysWhyItCannotPointAKeptCheckoutAtTheRemote(t *testing.T) {
+	f := setUp(t)
+	git(t, filepath.Dir(f.workspace), "clone", "--quiet", f.origin, f.tree())
+	write(t, filepath.Join(f.tree(), ".git", "config.lock"), "")
+
+	output, err := prepared(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, f.options())
+
+	if err == nil || !strings.Contains(err.Error(), "could not lock config file") || strings.Contains(err.Error(), "already exists.") {
+		t.Errorf("failed with %v\n%s", err, output)
+	}
+}
+
 func TestStartsANewBranchFromWhereTheRemoteIsNowNotWhereTheImageBakedIt(t *testing.T) {
 	f := setUp(t)
 	git(t, filepath.Dir(f.workspace), "clone", "--quiet", f.origin, f.tree())

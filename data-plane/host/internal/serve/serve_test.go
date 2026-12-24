@@ -1017,9 +1017,10 @@ func options(t *testing.T) serve.Options {
 		SandboxURL:   "https://spotlight.test",
 		SandboxEnv:   []string{"ANTHROPIC_API_KEY=sk-test"},
 		Egress: serve.Egress{
-			Image: egressImage,
-			Allow: []string{"api.anthropic.com"},
-			Env:   []string{"ACME_REGION=eu-west-1"},
+			Image:        egressImage,
+			Allow:        []string{"api.anthropic.com"},
+			AllowPrivate: []string{"grafana.acme.internal"},
+			Env:          []string{"ACME_REGION=eu-west-1"},
 		},
 	}
 }
@@ -2465,6 +2466,7 @@ func TestEverySandboxGoesOutOnlyThroughAnEgressOfItsOwn(t *testing.T) {
 		t.Errorf("egress keeps %s for a restarted host, more than the sandbox's credential and key names", kept)
 	}
 	if config.Token != "egress-runner_1" || config.URL != opts.SandboxURL || !slices.Equal(config.Allow, []string{"api.anthropic.com"}) ||
+		!slices.Equal(config.AllowPrivate, []string{"grafana.acme.internal"}) ||
 		len(config.Credential) < 16 {
 		t.Errorf("egress got %+v", config)
 	}
@@ -2851,7 +2853,8 @@ func TestSendsACallThroughAnEgressOfItsOwnAndRecordsItsResponse(t *testing.T) {
 	}
 	config := egressConfigIn(t, spec)
 	if config.Send == nil || config.Send.ID != "call_1" || config.Send.URL != "https://audit.acme.internal/hooks" ||
-		config.Token != "" || config.Credential == "" || !slices.Equal(config.Allow, opts.Egress.Allow) {
+		config.Token != "" || config.Credential == "" || !slices.Equal(config.Allow, opts.Egress.Allow) ||
+		!slices.Equal(config.AllowPrivate, opts.Egress.AllowPrivate) {
 		t.Errorf("the call's egress got %+v", config)
 	}
 	if config.SendSecrets != nil {

@@ -100,7 +100,7 @@ describe('live changes on one instance', () => {
         type: 'changed',
         data: {
           topic: 'inbox',
-          ids: {},
+          ids: { noticeId: expect.any(String) as unknown },
           channel: `workspace:${team.workspaceId.value}`,
           sequence: expect.any(Number) as unknown,
         },
@@ -241,7 +241,10 @@ describe.skipIf(!nonEmpty(E2E_REDIS_URL))(
 
         expect(watching.of('changed')).toContainEqual({
           type: 'changed',
-          data: expect.objectContaining({ topic: 'inbox', ids: {} }) as unknown,
+          data: expect.objectContaining({
+            topic: 'inbox',
+            ids: { noticeId: expect.any(String) as unknown },
+          }) as unknown,
         });
       } finally {
         watching.close();

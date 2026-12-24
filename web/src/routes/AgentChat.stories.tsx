@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -33,47 +34,124 @@ const meta = {
 
 export default meta;
 
-export const Chat: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const Repositories: StoryObj<typeof meta> = {
+const headed =
+  (heading: string): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: heading }),
+    ).toBeVisible();
+  };
+
+const shows =
+  (text: string | RegExp): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(await canvas.findByText(text)).toBeVisible();
+  };
+
+const reply = async (
+  canvas: Parameters<NonNullable<Story['play']>>[0]['canvas'],
+  userEvent: Parameters<NonNullable<Story['play']>>[0]['userEvent'],
+) => {
+  await userEvent.type(
+    await canvas.findByRole('textbox', { name: 'Message the agent' }),
+    'More please',
+  );
+  await userEvent.click(canvas.getByRole('button', { name: 'Send' }));
+};
+
+export const Chat: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Why do retries pile up?' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('heading', { name: 'Task created' }),
+    ).toBeVisible();
+  },
+};
+
+export const Repositories: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Repositories' }),
     );
+    const menu = await screen.findByRole('menu');
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(menu).toHaveTextContent('acme/worker');
   },
 };
 
-export const LongMessage: StoryObj<typeof meta> = {
+export const ImprovingAStation: Story = {
+  args: { chat: 'chat_small_prs' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'Make Implementation keep pull requests small',
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText('Implementation on Delivery')).toBeVisible();
+  },
+};
+
+export const LongMessage: Story = {
   args: { chat: 'chat_pasted_log' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: /^Show the whole/ }),
+    ).toBeVisible();
+  },
 };
 
-export const LongProposal: StoryObj<typeof meta> = {
+export const LongProposal: Story = {
   args: { chat: 'chat_long_proposal' },
+  play: headed('Done when'),
 };
 
-export const LongConversation: StoryObj<typeof meta> = {
+export const LongConversation: Story = {
   args: { chat: 'chat_long' },
+  play: shows('Do pass 64.'),
 };
 
-export const ProposalStates: StoryObj<typeof meta> = {
+export const ProposalStates: Story = {
   args: { chat: 'chat_proposal_states' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: /^Replaced by/ }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('heading', { name: /Creating the task$/ }),
+    ).toBeVisible();
+  },
 };
 
-export const PullRequest: StoryObj<typeof meta> = {
+export const PullRequest: Story = {
   args: { chat: 'chat_pull_request' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Hand this to the line?' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Hand to the line' }),
+    ).toBeVisible();
+  },
 };
 
-export const ReplacedProposalOpened: StoryObj<typeof meta> = {
+export const ReplacedProposalOpened: Story = {
   args: { chat: 'chat_proposal_states' },
   play: async ({ canvas, userEvent }) => {
     const [replaced] = await canvas.findAllByRole('button', {
       name: 'Show the proposal',
     });
     await userEvent.click(replaced);
+    await expect(
+      await canvas.findByRole('button', { name: 'Hide the proposal' }),
+    ).toBeVisible();
   },
 };
 
-export const ProposalRestored: StoryObj<typeof meta> = {
+export const ProposalRestored: Story = {
   args: { chat: 'chat_proposal_states' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
@@ -81,26 +159,74 @@ export const ProposalRestored: StoryObj<typeof meta> = {
         name: 'Restore Log every rejected webhook',
       }),
     );
-    await canvas.findAllByRole('button', { name: 'Dismiss' });
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole('button', {
+          name: 'Restore Log every rejected webhook',
+        }),
+      ).toBeNull(),
+    );
+    await expect(
+      canvas.getByRole('region', { name: 'Log every rejected webhook' }),
+    ).toBeVisible();
   },
 };
 
-export const SettingUp: StoryObj<typeof meta> = {
+export const SettingUp: Story = {
   args: { chat: 'chat_setting_up' },
+  play: shows(/^Running setup/),
 };
 
-export const FailedRun: StoryObj<typeof meta> = {
+export const FailedRun: Story = {
   args: { chat: 'chat_failed_run' },
+  play: shows('Run failed'),
 };
 
-export const StepsLoading: StoryObj<typeof meta> = {
+export const StepsLoading: Story = {
   args: { chat: 'chat_steps_unloaded' },
+  play: async ({ canvas }) => {
+    (await canvas.findByText('Do pass 61.')).scrollIntoView();
+    const pending = await canvas.findAllByText('Loading');
+    await expect(pending.at(-1)).toBeVisible();
+  },
+};
+
+export const Replying: Story = {
   play: async ({ canvas, userEvent }) => {
-    const summaries = await canvas.findAllByRole('button', {
-      name: /Worked/,
-      expanded: false,
-    });
-    await userEvent.click(summaries[1]);
-    await canvas.findByText(/Loading/);
+    await reply(canvas, userEvent);
+    const answer = await canvas.findByText(
+      /^Here is how I would break this down/,
+    );
+    await waitFor(() => expect(answer).toBeVisible());
+  },
+};
+
+export const ReplyFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await reply(canvas, userEvent);
+    await expect(
+      await screen.findByRole('heading', {
+        name: 'Sorry, that could not be saved. Please try again.',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: shows('Loading the chat'),
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The chat could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
   },
 };

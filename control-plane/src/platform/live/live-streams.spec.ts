@@ -24,7 +24,10 @@ const logged = (
   kept: readonly SequencedNotice[],
   heads: Partial<Record<LiveChannel, number>> = {},
 ): LiveNoticeLogPort => ({
+  hold: async () => [],
   append: async () => [],
+  appendLeft: async () => [],
+  changes: async () => ({ head: 0, complete: false, notices: [] }),
   logs: async (channels, since) =>
     new Map<LiveChannel, ChannelLog>(
       channels.map((channel) => [
@@ -43,7 +46,10 @@ const logged = (
 });
 
 const failing: LiveNoticeLogPort = {
+  hold: async () => [],
   append: async () => [],
+  appendLeft: async () => [],
+  changes: async () => ({ head: 0, complete: false, notices: [] }),
   logs: async () => {
     throw new Error('database gone');
   },

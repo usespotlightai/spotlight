@@ -99,6 +99,12 @@ describe('a calibration whose runs cost well above its plan (R11-P3-16)', () => 
     expect(calibrationOutcomeOf(null, NOW, null)).toBe('unread');
   });
 
+  it('says the judge changed, also when the readings of the judge before are enough', () => {
+    expect(
+      calibrationOutcomeOf(null, NOW, { measuredAt: NOW }, 'judge-changed'),
+    ).toBe('judge-changed');
+  });
+
   it('offers a retry only under a ceiling that pays for what calibrating needs', () => {
     const stop = {
       kind: 'ceiling',

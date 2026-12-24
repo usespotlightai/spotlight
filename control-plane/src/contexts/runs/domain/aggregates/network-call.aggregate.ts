@@ -18,6 +18,8 @@ import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
+import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -43,6 +45,7 @@ interface State {
   readonly workspaceId: WorkspaceId;
   readonly request: NetworkRequest;
   readonly secrets: readonly SecretName[];
+  readonly placement: RunnerPlacement;
   readonly secretsClaim: CallSecretsClaim | null;
   readonly queuedAt: Date;
   readonly expiresAt: Date;
@@ -89,6 +92,7 @@ export class NetworkCall extends EventRecorder {
     workspaceId: WorkspaceId;
     request: NetworkRequest;
     secrets?: readonly SecretName[];
+    placement: RunnerPlacement;
     expiresAt: Date;
     now: Date;
   }): NetworkCall {
@@ -98,11 +102,16 @@ export class NetworkCall extends EventRecorder {
       );
     }
 
+    if (input.placement.image || !input.placement.workingCopies.isAny) {
+      throw new InvalidNetworkCallError('must name its hosts by labels only');
+    }
+
     const queued = new NetworkCall({
       id: input.id,
       workspaceId: input.workspaceId,
       request: input.request,
       secrets: distinct(input.secrets ?? []),
+      placement: input.placement,
       secretsClaim: null,
       queuedAt: input.now,
       expiresAt: input.expiresAt,
@@ -166,6 +175,10 @@ export class NetworkCall extends EventRecorder {
 
   get secrets(): readonly SecretName[] {
     return this.state.secrets;
+  }
+
+  get placement(): RunnerPlacement {
+    return this.state.placement;
   }
 
   get secretsClaim(): CallSecretsClaim | null {
@@ -282,6 +295,7 @@ export class NetworkCall extends EventRecorder {
 
   claimedBy(
     host: CallingHost,
+    offer: RunnerOffer,
     now: Date,
     secretsToken: TokenHash | null = null,
   ): NetworkCall {
@@ -297,6 +311,12 @@ export class NetworkCall extends EventRecorder {
             : `Network call ${id} is ${from}. It cannot be claimed.`,
         ),
     );
+
+    if (!this.state.placement.matches(offer)) {
+      throw new InvalidNetworkCallTransitionError(
+        `Network call ${id} is for hosts with the label ${this.state.placement.requiredLabels.join(' or ')}.`,
+      );
+    }
 
     if (this.namesSecrets && !secretsToken) {
       throw new InvalidNetworkCallError(

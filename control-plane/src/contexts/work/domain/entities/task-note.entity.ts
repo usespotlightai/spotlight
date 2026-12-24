@@ -42,6 +42,7 @@ export const TASK_NOTE_FORMS = [
   'connection',
   'held',
   'resumed',
+  'reported',
 ] as const;
 
 const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
@@ -155,6 +156,16 @@ export class TaskNote {
       );
     }
 
+    if (
+      form === 'reported' &&
+      (input.kind !== 'message' || !input.voice.isStation)
+    ) {
+      throw new InconsistentStateError(
+        'task note',
+        'reports for a hook but is not a message of a station',
+      );
+    }
+
     if (input.suggestsClosing && input.kind !== 'asked') {
       throw new InconsistentStateError(
         'task note',
@@ -223,12 +234,17 @@ export class TaskNote {
     return unread(this);
   }
 
+  /** Its agent does not know it: a person, another tool, or a hook on an event outside a run said it. */
+  get isNewsToTheAgent(): boolean {
+    return !this.voice.isStation || this.form === 'reported';
+  }
+
   get unacknowledged(): boolean {
     return (
       (this.kind === 'message' ||
         this.kind === 'answered' ||
         FOR_THE_AGENT.includes(this.form)) &&
-      !this.voice.isStation &&
+      this.isNewsToTheAgent &&
       this.acknowledgedAt === null
     );
   }
@@ -306,9 +322,16 @@ export class TaskNote {
   }
 
   toldOn(line: LineMap | null): TaskNoteBody {
-    const to = this.deferredMove ? line?.stationAt(this.deferredMove.to) : null;
+    const move = this.deferredMove;
+    const to = move ? line?.stationAt(move.to) : null;
 
-    return to ? TaskNoteBody.deferredMove(to.name, this.body) : this.body;
+    return move && to
+      ? TaskNoteBody.deferredMove(
+          to.name,
+          this.body,
+          move.lapsesWithOpenPullRequest,
+        )
+      : this.body;
   }
 
   acknowledge(at: Date): TaskNote {

@@ -392,6 +392,11 @@ describe('following a config pull request after it opened', () => {
       }, WITHIN),
     ).toMatchObject({ rejected: [], rejectedAgainst: null });
 
+    // The close it reopened after, delivered again.
+    await closedOnGitHub(1, false, { at: new Date(Date.now() - 60_000) });
+
+    expect(await pullRequestRow(opened.id)).toMatchObject({ state: 'opened' });
+
     await closedOnGitHub(1, false);
 
     expect(

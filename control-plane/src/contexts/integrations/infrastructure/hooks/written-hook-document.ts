@@ -31,6 +31,7 @@ const stepOf = (step: HookStepFile): WrittenHookStep => {
       headers: { ...request.headers },
       body: request.body,
       from: request.from ?? null,
+      runners: [...(request.runners ?? [])],
     },
   };
 };

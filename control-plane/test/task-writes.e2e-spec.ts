@@ -5,11 +5,14 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import { setupDoneNote } from '@work/domain/services/setup-list';
+import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
@@ -160,9 +163,18 @@ describe('writing a task somebody else has written', () => {
 
     await tasks.save(withCurrentRun(one, runId));
 
-    await expect(tasks.remove(other.deleted())).rejects.toBeInstanceOf(
-      TaskVersionConflictError,
-    );
+    await expect(
+      tasks.remove(
+        other.deleted(
+          deliveryLineOf({
+            harness: HarnessId.of('dev'),
+            workspaceId: other.workspaceId,
+            teamId: TeamId.of(randomUUID()),
+            newId: randomUUID,
+          }),
+        ),
+      ),
+    ).rejects.toBeInstanceOf(TaskVersionConflictError);
     expect((await tasks.find(one.id))?.currentRunId?.value).toBe(runId.value);
   });
 });

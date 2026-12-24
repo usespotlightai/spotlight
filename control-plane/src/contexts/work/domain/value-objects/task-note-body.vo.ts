@@ -4,6 +4,7 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
+import type { ApprovalDecision } from '@work/domain/value-objects/approval.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { HandoverOption } from '@work/domain/value-objects/handover-option.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -50,6 +51,11 @@ export const drivenByAPerson = (
     driverRules(here, options),
   ].join('\n\n');
 
+export const DECISION_WORDS: Readonly<Record<ApprovalDecision, string>> = {
+  approved: 'Approved.',
+  dismissed: 'Dismissed.',
+};
+
 export class TaskNoteBody {
   private static readonly TURNS_ARE_OVER =
     "The rules for people's turns no longer apply.";
@@ -85,6 +91,12 @@ export class TaskNoteBody {
   static closedUnmerged(account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
       `${account.value}\n\nThe line does not move the task for this. To continue, reopen the pull request, send the task back to a station, or complete the task.`,
+    );
+  }
+
+  static closedByBotInRun(): TaskNoteBody {
+    return TaskNoteBody.of(
+      'A pull request of this task closed without merging while a run was in progress. The task was not completed for this. What the run hands over decides what happens next.',
     );
   }
 
@@ -139,9 +151,17 @@ export class TaskNoteBody {
     );
   }
 
-  static deferredMove(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static deferredMove(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the run does not pass the task on and the task has no open pull request when the run ends, the task moves to ${to.value}.`
+      : `If the run does not pass the task on, the task moves to ${to.value} when the run ends.`;
+
     return TaskNoteBody.of(
-      `This arrived while a run was in progress on the task. If the run does not pass the task on, the task moves to ${to.value} when the run ends.\n\n${account.value}`,
+      `This arrived while a run was in progress on the task. ${moves}\n\n${account.value}`,
     );
   }
 
@@ -152,6 +172,18 @@ export class TaskNoteBody {
     const moved = `Moved to ${to.value} when the run ended. An event arrived while the run was in progress.`;
 
     return TaskNoteBody.of(account ? `${moved}\n\n${account.value}` : moved);
+  }
+
+  /** What a person decided, before the words they gave with it: "Dismissed. It is still late." */
+  static decided(
+    decision: ApprovalDecision,
+    words: TaskNoteBody,
+  ): TaskNoteBody {
+    const said = DECISION_WORDS[decision];
+
+    return words.value.startsWith(said)
+      ? words
+      : TaskNoteBody.of(`${said}\n\n${words.value}`);
   }
 
   static fromInput(
@@ -200,15 +232,30 @@ export class TaskNoteBody {
     );
   }
 
-  static movesOnResume(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static movesOnResume(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const resumes = lapsesWithOpenPullRequest
+      ? 'when the line resumes if it has no open pull request then'
+      : 'when the line resumes';
+
     return TaskNoteBody.of(
-      `This arrived while the task was on hold. The task moves to ${to.value} when the line resumes, unless a later event asks for another move.\n\n${account.value}`,
+      `This arrived while the task was on hold. The task moves to ${to.value} ${resumes}, unless a later event asks for another move.\n\n${account.value}`,
     );
   }
 
-  static movesAfterHold(to: StationName): TaskNoteBody {
+  static movesAfterHold(
+    to: StationName,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the next run does not pass the task on and the task has no open pull request when that run ends, the task moves to ${to.value}.`
+      : `If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`;
+
     return TaskNoteBody.of(
-      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`,
+      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. ${moves}`,
     );
   }
 
