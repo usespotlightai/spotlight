@@ -1576,6 +1576,13 @@
       "when": 1798138512573,
       "tag": "20261224185512_sandbox_host_missed_since",
       "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1798143039348,
+      "tag": "20261224201039_routed_close_kind",
+      "breakpoints": true
     }
   ]
 }

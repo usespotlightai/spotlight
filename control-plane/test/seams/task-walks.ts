@@ -127,7 +127,11 @@ export type Step =
       readonly closes: Repo | null;
     }
   | { readonly kind: 'pr-opened'; readonly repo: Repo }
-  | { readonly kind: 'pr-closed'; readonly repo: Repo }
+  | {
+      readonly kind: 'pr-closed';
+      readonly repo: Repo;
+      readonly merged: boolean;
+    }
   | { readonly kind: 'pr-reopened'; readonly repo: Repo }
   | { readonly kind: 'hook-failed' }
   | { readonly kind: 'run-dropped' }
@@ -402,12 +406,15 @@ const prClosed = async (
   world: World,
   services: Services,
   url: PullRequestUrl,
+  merged: boolean,
 ): Promise<Task> => {
   const task = world.task;
-  const closed = task.pullRequestClosed(url, world.now, {
-    line: task.moveHeldTo ? LINE : null,
-    ranksAtHeldMove: [],
-  });
+  const closed = task.pullRequestClosed(
+    url,
+    world.now,
+    { line: LINE, ranksAtHeldMove: [] },
+    merged,
+  );
 
   return task.moveHeldTo && !closed.stationId.equals(task.stationId)
     ? handedToRun(services.dispatch, closed, LINE)
@@ -498,7 +505,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
         : task;
     }
     case 'pr-closed':
-      return prClosed(world, services, PULL_REQUESTS[each.repo]);
+      return prClosed(world, services, PULL_REQUESTS[each.repo], each.merged);
     case 'pr-reopened':
       return task.pullRequestReopened(PULL_REQUESTS[each.repo], null);
     case 'hook-failed':

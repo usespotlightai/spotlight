@@ -14,13 +14,17 @@ import {
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { RunnerHostVersionConflictError } from '@runners/domain/exceptions/runner-host-version-conflict.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { describe, expect, it, vi } from 'vitest';
 
-const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
+const deregistering = (
+  authenticated: RunnerPool | RunnerTrust | null,
+  hostId: string = HOST_ID.value,
+) => {
   const error = vi.fn();
   const drainWarmOn = vi.fn<SandboxUpkeepPort['drainWarmOn']>(async () => {});
   const loseAllOn = vi.fn<SandboxUpkeepPort['loseAllOn']>(async () => {});
@@ -54,7 +58,7 @@ const deregistering = (authenticated: RunnerPool | RunnerTrust | null) => {
       handler.execute(
         new DeregisterHostCommand(
           { bearer: 'pool-token', trust: undefined },
-          HOST_ID.value,
+          hostId,
         ),
       ),
   };
@@ -150,6 +154,13 @@ describe('DeregisterHostHandler', () => {
     stored.clear();
 
     await expect(deregister()).resolves.toEqual({ outcome: 'deregistered' });
+    expect(hosts.remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses a host whose id cannot be one, and removes nothing', async () => {
+    const { deregister, hosts } = deregistering(aPullPool(), 'no host id');
+
+    await expect(deregister()).rejects.toThrow(ApplicationError);
     expect(hosts.remove).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,12 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import {
+  isAfter,
+  type KnownClose,
+  type PullRequestClose,
+} from '@work/domain/value-objects/pull-request-close';
+
+type Close = Omit<PullRequestClose, 'url'>;
 
 export class OwnedPullRequest {
   private constructor(
@@ -10,6 +17,9 @@ export class OwnedPullRequest {
     readonly merged: boolean,
     // When it last closed, merged or reopened, in the order the GitHub context gives them.
     readonly stateAt: Date | null,
+    // Whether the close that was routed is a merge. Null: none was routed, or it was before the kind was kept.
+    readonly routedMerged: boolean | null,
+    readonly routedAt: Date | null,
   ) {}
 
   static of(
@@ -19,6 +29,8 @@ export class OwnedPullRequest {
     closeRouted = false,
     merged = false,
     stateAt: Date | null = closedAt,
+    routedMerged: boolean | null = null,
+    routedAt: Date | null = null,
   ): OwnedPullRequest {
     if (merged && !closedAt) {
       throw new InconsistentStateError(
@@ -34,6 +46,8 @@ export class OwnedPullRequest {
       closeRouted,
       merged,
       stateAt,
+      routedMerged,
+      routedAt,
     );
   }
 
@@ -57,9 +71,12 @@ export class OwnedPullRequest {
 
     return this.with({
       closedAt: null,
-      closeRouted: false,
       merged: false,
       stateAt: stateAt ?? this.stateAt,
+      // A reopen from before the close that was routed says nothing about that one.
+      ...(isAfter(this.routedAt, stateAt)
+        ? {}
+        : { closeRouted: false, routedMerged: null, routedAt: null }),
     });
   }
 
@@ -75,8 +92,54 @@ export class OwnedPullRequest {
     });
   }
 
-  routedClose(): OwnedPullRequest {
-    return this.closeRouted ? this : this.with({ closeRouted: true });
+  routedClose(close: Close): OwnedPullRequest {
+    return this.hasRouted(close)
+      ? this
+      : this.with({
+          closeRouted: true,
+          routedMerged: close.merged,
+          routedAt: close.at,
+        });
+  }
+
+  // Only a pull request that reopened closes again: a merge after a close without one is still to route, and so is a later close.
+  hasRouted(close: Close): boolean {
+    return (
+      this.closeRouted &&
+      (this.mergeRouted || !(close.merged || isAfter(close.at, this.routedAt)))
+    );
+  }
+
+  // Its last close, as far as it is known: recorded, or told by a happening, or both.
+  get lastClose(): KnownClose | null {
+    const recorded = {
+      url: this.url,
+      merged: this.merged,
+      at: this.closedAt,
+    };
+
+    if (!this.open && !this.hasRouted(recorded)) {
+      return { ...recorded, told: false };
+    }
+
+    return this.closeRouted
+      ? {
+          url: this.url,
+          merged: this.mergeRouted,
+          at: this.routedAt ?? this.closedAt,
+          told: true,
+        }
+      : null;
+  }
+
+  // A close routed before the kind was kept is taken for the one that is recorded.
+  private get mergeRouted(): boolean {
+    return this.routedMerged ?? (this.merged || this.open);
+  }
+
+  // Whether it is known to have reopened, or closed again, since a close that only now is told.
+  leftBehind(close: Close): boolean {
+    return !close.merged && isAfter(this.closedAt ?? this.stateAt, close.at);
   }
 
   private isNews(stateAt: Date | null): boolean {
@@ -90,6 +153,8 @@ export class OwnedPullRequest {
   private with(change: {
     readonly closedAt?: Date | null;
     readonly closeRouted?: boolean;
+    readonly routedMerged?: boolean | null;
+    readonly routedAt?: Date | null;
     readonly merged?: boolean;
     readonly stateAt?: Date | null;
   }): OwnedPullRequest {
@@ -100,6 +165,10 @@ export class OwnedPullRequest {
       change.closeRouted ?? this.closeRouted,
       change.merged ?? this.merged,
       change.stateAt === undefined ? this.stateAt : change.stateAt,
+      change.routedMerged === undefined
+        ? this.routedMerged
+        : change.routedMerged,
+      change.routedAt === undefined ? this.routedAt : change.routedAt,
     );
   }
 }
