@@ -58,7 +58,7 @@ class FakeContext {
   kind = 'bell.rang';
   subscriber = 'test.door';
   private committed: (() => void)[] = [];
-  private claimable = true;
+  claimable = true;
 
   constructor(private readonly attempts: number) {}
 
@@ -405,6 +405,32 @@ describe('EventDelivery', () => {
         );
       },
     );
+
+    it('says once an hour that the delivery waits', async () => {
+      let now = NOW;
+      const { delivery, context, logger } = delivering(
+        async () => undefined,
+        0,
+        { callsOut: false },
+        { now: () => now },
+        null,
+        ofUnknownType,
+      );
+      const lookAfter = async (minutes: number) => {
+        now = new Date(NOW.getTime() + minutes * 60_000);
+        context.claimable = true;
+        await delivery.processDue('contexts');
+
+        return logger.warn.mock.calls.length;
+      };
+
+      expect(await lookAfter(0)).toBe(1);
+      expect(await lookAfter(1)).toBe(1);
+      expect(await lookAfter(59)).toBe(1);
+      expect(await lookAfter(60)).toBe(2);
+      expect(await lookAfter(119)).toBe(2);
+      expect(await lookAfter(120)).toBe(3);
+    });
 
     it('counts a try for an unknown type once the event is a day old', async () => {
       const { delivery, context, reports } = reading(ofUnknownType, {

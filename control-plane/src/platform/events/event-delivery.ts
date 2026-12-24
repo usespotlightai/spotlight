@@ -71,6 +71,9 @@ const UNKNOWN_TYPE_WAIT_MS = 30 * 1000;
 
 const UNKNOWN_TYPE_PATIENCE_MS = 24 * 60 * 60 * 1000;
 
+// How long this instance says nothing more of a delivery that waits so.
+const UNKNOWN_TYPE_SILENCE_MS = 60 * 60 * 1000;
+
 const DELIVERIES_METRIC = 'spotlight.outbox.deliveries';
 
 // How many deliveries one processDue call works at most.
@@ -145,6 +148,9 @@ interface Due {
 
 @Injectable()
 export class EventDelivery {
+  // When this instance last said that a delivery waits for a newer one.
+  readonly #toldOf = new Map<string, number>();
+
   constructor(
     private readonly context: DrizzleContext,
     private readonly outbox: EventOutbox,
@@ -157,7 +163,7 @@ export class EventDelivery {
     private readonly effectScope: AsyncLocalEffectScope,
   ) {}
 
-  // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle. When it hears the kind but does not know a type in the event, the delivery waits a little and counts no attempt, for a day after the event was recorded. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
+  // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle, except that after a day it counts attempts for a type it does not know. Until then such a delivery waits a little and counts no attempt. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
   async processDue(
     lane: DeliveryLane,
     limit = DELIVERY_BATCH,
@@ -745,16 +751,7 @@ export class EventDelivery {
 
   private reported(due: Due, error: unknown): void {
     if (this.awaitsNewer(due, error)) {
-      this.logger.warn(
-        {
-          err: error,
-          eventId: due.eventId,
-          eventKind: due.kind,
-          subscriber: due.subscriber,
-          ...idsOf(due.payload),
-        },
-        'A domain event delivery waits for an instance that knows its types',
-      );
+      this.toldOfWaiting(due, error);
       return;
     }
 
@@ -781,6 +778,35 @@ export class EventDelivery {
       deadLettering
         ? 'Dead-lettering a domain event delivery'
         : 'Delivering a domain event',
+    );
+  }
+
+  // Once an hour for each delivery: during a slow deploy every one of them is looked at each half minute.
+  private toldOfWaiting(due: Due, error: unknown): void {
+    const now = due.claimedAt.getTime();
+
+    this.#toldOf.forEach((at, delivery) => {
+      if (now - at >= UNKNOWN_TYPE_SILENCE_MS) {
+        this.#toldOf.delete(delivery);
+      }
+    });
+
+    const delivery = `${due.eventId} ${due.subscriber}`;
+
+    if (this.#toldOf.has(delivery)) {
+      return;
+    }
+
+    this.#toldOf.set(delivery, now);
+    this.logger.warn(
+      {
+        err: error,
+        eventId: due.eventId,
+        eventKind: due.kind,
+        subscriber: due.subscriber,
+        ...idsOf(due.payload),
+      },
+      'A domain event delivery waits for an instance that knows its types',
     );
   }
 

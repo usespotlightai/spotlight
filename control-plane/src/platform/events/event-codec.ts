@@ -22,8 +22,10 @@ const isDomainEvent = (value: unknown): value is DomainEvent =>
 
 // The payload names a type that this instance does not register. An instance of another version may.
 export class UnknownEventTypeError extends Error {
+  static readonly REASON = 'No event type is registered as';
+
   constructor(name: string) {
-    super(`No event type is registered as ${name}`);
+    super(`${UnknownEventTypeError.REASON} ${name}`);
     this.name = 'UnknownEventTypeError';
   }
 }
