@@ -152,6 +152,11 @@ const HISTORIES: readonly History[] = [false, true].flatMap((callsOut) =>
     .map((steps) => ({ callsOut, steps })),
 );
 
+// One in which the old version gives up a delivery, and tells of it.
+const isGivenUpOnce = ({ steps }: History): boolean =>
+  steps.join('; ') ===
+  'the new version stores a ring with a part of a new type; a day passes; the old version works alone for 10 minutes';
+
 const START = Date.UTC(2026, 11, 24);
 
 class Bell {
@@ -267,9 +272,9 @@ oracleProperty({
   id: 'event-deploys',
   law: {
     statement:
-      'While an old and a new version of Spotlight run side by side, each event reaches every subscriber that the version that stored it knows for its kind, once. A version lets a subscriber run only when it has that subscriber, knows that it hears the kind, and knows the type of every part of the event. When the old version does not know the kind, the event waits untouched. When it knows the kind but not the type of a part, it looks again every 30 seconds, and that costs no try during the first day after the event was stored. After that day each look is a try that failed: the event is given up after 8 of them, and reported once.',
+      'While an old and a new version of Spotlight run side by side, each event reaches every subscriber that the version that stored it knows for its kind, once, unless its delivery was given up. A version lets a subscriber run only when it has that subscriber, knows that it hears the kind, and knows the type of every part of the event. When the old version does not know the kind, the event waits untouched. When it knows the kind but not the type of a part, it looks again later, and that costs no try during the first day after the event was stored. After that day each look is a try that failed: the delivery to that subscriber is given up after 8 of them, and reported once.',
     authority:
-      "event-delivery.ts: 'During a deploy, an instance never settles a delivery that only a newer instance can handle'. event-outbox.e2e-spec.ts: 'leaves a delivery that only a newer instance can handle to that instance' and 'leaves a new kind of an existing subscriber to the instance that hears it'. event-delivery.spec.ts: 'waits half a minute, and counts no try, when it does not know a type in the event', 'counts a try for an unknown type once the event is a day old' and 'counts a try for an event that is broken in another way'. CONTRIBUTING.md, Hearing: an instance claims only the deliveries that it can handle.",
+      "event-delivery.ts: 'During a deploy, an instance never settles a delivery that only a newer instance can handle, except that after a day it counts attempts for a type it does not know'. event-outbox.e2e-spec.ts: 'leaves a delivery that only a newer instance can handle to that instance' and 'leaves a new kind of an existing subscriber to the instance that hears it'. event-delivery.spec.ts: 'waits half a minute, and counts no try, when it does not know a type in the event', 'counts a try for an unknown type once the event is a day old' and 'counts a try for an event that is broken in another way'. CONTRIBUTING.md, Hearing: an instance claims only the deliveries that it can handle.",
     limits:
       'One subscriber that both versions have, which works in the database or calls the outside, and one that only the new one has. A kind of event that both hear and one that only the new version hears. At most four steps, and the new version once more an hour later. Every run works. The lane of the sinks is not here. While the old version works alone it looks every 30 seconds, not every second. Who hears what does not show how long an event with an unknown type waits, so event-delivery.spec.ts alone holds the 30 seconds. A new subscriber never hears an event that the old version stored, as CONTRIBUTING.md says. A new version that changes a type both know, under the same name, is not here, and neither is a deploy that takes a subscriber away. The array condition of the real query is read by the outbox in memory, not by Postgres; event-outbox.e2e-spec.ts runs it there.',
   },
@@ -312,6 +317,12 @@ oracleProperty({
       law: 'who hears what at each step, and from which version',
       history: { enumerated: 0 },
       corrupt: saying('steps', [['known hears 1 from old']]),
+    },
+    {
+      name: 'a delivery is given up without a report',
+      law: 'who hears what at each step, and from which version',
+      history: { enumerated: HISTORIES.findIndex(isGivenUpOnce) },
+      corrupt: saying('steps', [[], [], [], ['fresh hears 1 from new']]),
     },
   ],
 });
