@@ -193,7 +193,7 @@ export class DecisionSet extends EventRecorder {
     return changed;
   }
 
-  // With nothing recorded yet, nothing merges: what a run records after it is for the next pull request.
+  // Nothing merges when nothing was recorded by then, however late the merge is heard: what a run records after it is for the next pull request.
   merge(pullRequest: PullRequestUrl, merge: DecisionMerge): DecisionSet {
     const known = this.followed(pullRequest);
 
@@ -203,7 +203,7 @@ export class DecisionSet extends EventRecorder {
 
     const merged = known.mergedAt(merge.at);
 
-    return this.recorded.length === 0
+    return this.recorded.every((each) => each.isNewerThan(merge.at))
       ? this.following(merged)
       : this.restoredBy(merged).with({ status: this.status.merged(merge) });
   }

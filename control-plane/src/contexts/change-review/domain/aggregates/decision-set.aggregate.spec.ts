@@ -420,7 +420,10 @@ describe('a decision set, merged', () => {
   });
 
   it('merges once', () => {
-    const merged = opened().merge(pullOf(MERGE.repository), MERGE);
+    const merged = recording(opened(), FIRST, [proposed()]).merge(
+      pullOf(MERGE.repository),
+      MERGE,
+    );
     merged.pullEvents();
 
     expect(
@@ -868,6 +871,17 @@ describe('a decision set that follows pull requests before a run records anythin
     expect(set.merge(pullOf(API), MERGE)).toBe(set);
     expect(nextCloses(set).decisions).toEqual([]);
     expect(set.merge(pullOf(API, 8), MERGE).mergedIn(API)).toHaveLength(1);
+  });
+
+  it('merges nothing that was recorded after the merge, however late the merge is heard', () => {
+    const set = decidedLater(opened()).merge(pullOf(API), MERGE);
+
+    expect(set.status.isMerged).toBe(false);
+    expect(set.decisions).toHaveLength(1);
+    expect(
+      recording(set, SECOND, [proposed({ title: 'Queues uploads' })], LATER)
+        .decisions,
+    ).toHaveLength(2);
   });
 });
 
