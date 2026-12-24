@@ -142,6 +142,17 @@ describe('RecoverMissedDeliveries', () => {
     expect(logger.warn).toHaveBeenCalledOnce();
   });
 
+  it('tries a delivery that another server answered and that then failed once in each run', async () => {
+    const { recovering, deliveries, answer } = setup();
+    answer(REVIEW);
+    deliveries.missed = () => [REVIEW];
+    deliveries.read.mockRejectedValue(new Error('API rate limit exceeded'));
+
+    await recovering.recover();
+
+    expect(deliveries.read).toHaveBeenCalledOnce();
+  });
+
   it('counts a delivery the receiver answers itself, such as a ping, as taken', async () => {
     const { recovering, deliveries } = setup(async () => ({
       kind: 'answered',
