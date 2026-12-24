@@ -85,37 +85,26 @@ const LEADS: Readonly<Record<Place, Partial<Record<Step, Place>>>> = {
 // Each step comes twice as long after the one before, so no two sets of waits add up to the same. All are longer than a run whose hooks nobody answered waits to be claimed again.
 const secondsAt = (index: number): number => 10 * (2 ** (index + 1) - 1);
 
-// A cancelled run stays with its runner until that one stops: runs-endings covers how it ends.
-const cancelledWhileClaimed = (steps: readonly Step[]): boolean => {
-  let at: Place = 'queued';
-
-  return steps.some((step) => {
-    if (step === 'cancelled' && (at === 'claimed' || at === 'working')) {
-      return true;
-    }
-    at = LEADS[at][step] ?? at;
-
-    return false;
-  });
-};
-
 oracleProperty({
   id: 'runs-time-spent',
   law: {
     statement:
-      'A run waited for as long as it was on the queue or claimed and not started, in all its attempts together, and worked for as long as it was started. The time a person takes to answer counts as neither. It first started when the first of its attempts did. One that ends while it is paused ended when it paused.',
+      'A run waited for as long as it was on the queue or claimed and not started, in all its attempts together, and worked for as long as it was started. The time a person takes to answer counts as neither. It first started when the first of its attempts did. One that ends while it is paused ended when it paused. Cancelled while a runner has it, it ends once it leaves that runner, or, if it hands over, once its task decides.',
     authority:
-      "run.time-spent.spec.ts: 'counts the queue up to its start and its work up to its hand-over', 'leaves out the days a person takes to review a kept turn', 'adds every turn, and the queue of each, but not the wait between them', 'keeps the work of an attempt whose runner was lost, and queues it again', and 'counts only the queue of a run that never started'.",
+      "run.time-spent.spec.ts: 'counts the queue up to its start and its work up to its hand-over', 'leaves out the days a person takes to review a kept turn', 'adds every turn, and the queue of each, but not the wait between them', 'keeps the work of an attempt whose runner was lost, and queues it again', and 'counts only the queue of a run that never started'. run.aggregate.spec.ts: 'ends stopped, not queued, when a stop was requested while its hooks were called' and 'ends as stopped instead of going back on the queue when its runner was lost after a stop request'. run.turn.spec.ts: 'ends stopped when a stop came in while its requester decided'.",
     limits:
-      'One runner, and no run is cancelled while a runner works on it. Shows the time up to when it last left the queue or its work, not one still going on.',
+      'One runner. Shows the time up to when it last left the queue or its work, not one still going on.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.spentUntil',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.backOnTheQueue',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.unclaimedBy',
+    'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.exhaust',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.requeue',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.reportTurn',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.endedAsItPaused',
+    'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.endedAsStopped',
+    'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.endedUnstarted',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.startedIn',
     'src/contexts/runs/domain/value-objects/time-spent.vo.ts#TimeSpent.startedAfter',
     'src/contexts/runs/domain/value-objects/time-spent.vo.ts#TimeSpent.queuedBetween',
@@ -137,12 +126,13 @@ oracleProperty({
       'started',
       ...steps,
     ]),
-  ].filter((steps) => !cancelledWhileClaimed(steps)),
+  ],
   label: (steps) => steps.join('; ') || 'nothing',
   resolve: (steps) => steps,
   model: (steps) => {
     let at: Place = 'queued';
     let timedOut = 0;
+    let stopping = false;
     let since = 0;
     let waited = 0;
     let worked = 0;
@@ -153,16 +143,21 @@ oracleProperty({
       const leads: Place | undefined = LEADS[at][step];
       const now = secondsAt(index);
 
+      if (step === 'cancelled' && (at === 'claimed' || at === 'working')) {
+        stopping = true;
+      }
       if (leads === undefined) {
         continue;
       }
       timedOut += step === 'timed out' ? 1 : 0;
 
+      const stops: boolean =
+        stopping && (leads === 'queued' || leads === 'kept');
       // The third time-out ends it, as runs-retries says.
-      const next: Place = timedOut === 3 ? 'ended' : leads;
+      const next: Place = stops || timedOut === 3 ? 'ended' : leads;
 
       if (next === 'ended') {
-        ended = at === 'pending' || at === 'kept' ? since : now;
+        ended = !stops && (at === 'pending' || at === 'kept') ? since : now;
       }
       if (next !== 'claimed' && next !== 'kept') {
         if (at === 'queued' || at === 'claimed') {
