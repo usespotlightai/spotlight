@@ -70,6 +70,8 @@ const merge = (repository: string, at: Date) =>
 const pullIn = (repository: string) =>
   PullRequestUrl.of(`https://github.com/${repository}/pull/7`);
 
+const closing = (at: Date) => ({ at, stateAt: at });
+
 let database: TestDatabase;
 let sets: DrizzleDecisionSetRepository;
 let next = 0;
@@ -167,7 +169,12 @@ describe('storing a task’s decisions', () => {
     const set = opened();
     await sets.add(set);
 
-    await sets.save(set.merge(pullIn('acme/api'), merge('acme/api', NOW)));
+    await sets.save(
+      recorded(set, FIRST, [decided()]).merge(
+        pullIn('acme/api'),
+        merge('acme/api', NOW),
+      ),
+    );
 
     const read = await sets.forTask(set.taskId);
 
@@ -228,10 +235,10 @@ describe('storing a task’s decisions', () => {
     };
     const task = { pullRequests: [api, docs], openPullRequests: [api, docs] };
 
-    await changed((read) => read.closedUnmerged(api, NOW, task));
+    await changed((read) => read.closedUnmerged(api, closing(NOW), task));
     expect(await shown()).toEqual(['Second']);
 
-    await changed((read) => read.closedUnmerged(docs, NOW, task));
+    await changed((read) => read.closedUnmerged(docs, closing(NOW), task));
     expect(await reader.ofTask(set.taskId)).toBeNull();
 
     await changed((read) =>
@@ -240,11 +247,35 @@ describe('storing a task’s decisions', () => {
     expect(await shown()).toEqual(['First', 'Third']);
 
     // The close it followed, once more.
-    await changed((read) => read.closedUnmerged(api, NOW, task));
+    await changed((read) => read.closedUnmerged(api, closing(NOW), task));
     expect(await shown()).toEqual(['First', 'Third']);
     expect(
       (await sets.forTask(set.taskId))?.recorded.map((each) => each.title),
     ).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('follows a pull request closed before the task has decisions, and shows none until a run records one', async () => {
+    const api = pullIn('acme/api');
+    const set = opened();
+    const reader = new DrizzleDecisionReader(new DrizzleContext(database.db));
+    await sets.add(
+      set.closedUnmerged(api, closing(NOW), {
+        pullRequests: [api],
+        openPullRequests: [],
+      }),
+    );
+
+    const read = await sets.forTask(set.taskId);
+    if (!read) throw new Error('not stored');
+
+    expect(read.pullRequests.map((each) => [each.url, each.closedAt])).toEqual([
+      [api, NOW],
+    ]);
+    expect(await reader.ofTask(set.taskId)).toBeNull();
+
+    await sets.save(recorded(read, FIRST, [decided()]));
+
+    expect((await reader.ofTask(set.taskId))?.decisions).toHaveLength(1);
   });
 
   it('does not list a decision abandoned before another pull request of its repository merged', async () => {
@@ -253,7 +284,7 @@ describe('storing a task’s decisions', () => {
     const set = opened();
     const closed = recorded(set, FIRST, [
       decided({ title: 'Abandoned', paths: ['abandoned/src/uploads.ts'] }),
-    ]).closedUnmerged(abandoned, NOW, {
+    ]).closedUnmerged(abandoned, closing(NOW), {
       pullRequests: [abandoned],
       openPullRequests: [abandoned],
     });

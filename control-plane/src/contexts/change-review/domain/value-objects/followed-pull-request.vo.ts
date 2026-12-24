@@ -41,18 +41,16 @@ export class FollowedPullRequest {
   }
 
   // `stateAt` is the place of the close in the order the GitHub context gives a pull request's closes and reopenings.
-  closed(at: Date, stateAt: Date = at): FollowedPullRequest {
+  closed(at: Date, stateAt: Date): FollowedPullRequest {
     return this.merged || !this.isNews(stateAt)
       ? this
       : new FollowedPullRequest(this.url, at, false, stateAt);
   }
 
-  reopened(stateAt: Date | null): FollowedPullRequest {
-    return this.merged ||
-      !this.isNews(stateAt) ||
-      (stateAt === null && this.open)
+  reopened(stateAt: Date): FollowedPullRequest {
+    return this.merged || !this.isNews(stateAt)
       ? this
-      : new FollowedPullRequest(this.url, null, false, stateAt ?? this.stateAt);
+      : new FollowedPullRequest(this.url, null, false, stateAt);
   }
 
   // Nothing follows a merge. One after a close means that it was reopened in between.
@@ -62,11 +60,7 @@ export class FollowedPullRequest {
       : new FollowedPullRequest(this.url, at, true, this.stateAt);
   }
 
-  private isNews(stateAt: Date | null): boolean {
-    return (
-      stateAt === null ||
-      this.stateAt === null ||
-      stateAt.getTime() > this.stateAt.getTime()
-    );
+  private isNews(stateAt: Date): boolean {
+    return this.stateAt === null || stateAt.getTime() > this.stateAt.getTime();
   }
 }

@@ -91,6 +91,9 @@ const LATER = new Date(NOW.getTime() + 60_000);
 const pullOf = (repository: Repository, number = 7): PullRequestUrl =>
   PullRequestUrl.of(`https://github.com/${repository.value}/pull/${number}`);
 
+// A close in the order of GitHub's own times.
+const closing = (at: Date) => ({ at, stateAt: at });
+
 const knowing = (
   pullRequests: readonly PullRequestUrl[],
   openPullRequests = pullRequests,
@@ -340,7 +343,11 @@ describe('a decision set, recorded by its run', () => {
 
   it('counts withdrawn decisions, so that a reopening never brings back too many', () => {
     const pull = pullOf(Repository.of('acme/src'));
-    const closed = full().closedUnmerged(pull, NOW, knowing([pull], []));
+    const closed = full().closedUnmerged(
+      pull,
+      closing(NOW),
+      knowing([pull], []),
+    );
 
     expect(closed.decisions).toEqual([]);
     expect(() =>
@@ -502,15 +509,18 @@ describe('a decision set, merged in more than one repository', () => {
       recording(apiMerged, SECOND, [proposed({ title: 'Later' })]),
     ).toThrow(DecisionsRefusedError);
     expect(
-      apiMerged.closedUnmerged(pullOf(WEB), NOW, knowing([pullOf(WEB)], []))
-        .decisions,
+      apiMerged.closedUnmerged(
+        pullOf(WEB),
+        closing(NOW),
+        knowing([pullOf(WEB)], []),
+      ).decisions,
     ).toHaveLength(1);
   });
 
   it('withdraws only the decisions of a repository whose pull request closes unmerged', () => {
     const kept = decided().closedUnmerged(
       pullOf(API),
-      NOW,
+      closing(NOW),
       knowing([pullOf(API), pullOf(WEB)]),
     );
 
@@ -529,7 +539,7 @@ describe('a decision set, merged in more than one repository', () => {
       titles(
         spanning.closedUnmerged(
           pullOf(API),
-          NOW,
+          closing(NOW),
           knowing([pullOf(API), pullOf(WEB)]),
         ).decisions,
       ),
@@ -539,8 +549,12 @@ describe('a decision set, merged in more than one repository', () => {
   it('withdraws every decision once no repository still has an open pull request', () => {
     const pulls = [pullOf(API), pullOf(WEB)];
     const closed = decided()
-      .closedUnmerged(pullOf(API), NOW, knowing(pulls))
-      .closedUnmerged(pullOf(Repository.of('Acme/Web')), NOW, knowing(pulls));
+      .closedUnmerged(pullOf(API), closing(NOW), knowing(pulls))
+      .closedUnmerged(
+        pullOf(Repository.of('Acme/Web')),
+        closing(NOW),
+        knowing(pulls),
+      );
 
     expect(closed.decisions).toEqual([]);
     expect(titles(closed.recorded)).toEqual([
@@ -552,8 +566,8 @@ describe('a decision set, merged in more than one repository', () => {
   it('brings back only the decisions of the repository whose pull request reopens', () => {
     const pulls = [pullOf(API), pullOf(WEB)];
     const reopened = decided()
-      .closedUnmerged(pullOf(API), NOW, knowing(pulls))
-      .closedUnmerged(pullOf(WEB), NOW, knowing(pulls))
+      .closedUnmerged(pullOf(API), closing(NOW), knowing(pulls))
+      .closedUnmerged(pullOf(WEB), closing(NOW), knowing(pulls))
       .reopened(pullOf(API), LATER);
 
     expect(titles(reopened.decisions)).toEqual(['Retries uploads']);
@@ -584,7 +598,11 @@ describe('a decision set, merged in one repository', () => {
       recording(merged, SECOND, [proposed({ title: 'Later' })]),
     ).toThrow(DecisionsRefusedError);
     expect(
-      merged.closedUnmerged(pullOf(API), LATER, knowing([pullOf(API)], [])),
+      merged.closedUnmerged(
+        pullOf(API),
+        closing(LATER),
+        knowing([pullOf(API)], []),
+      ),
     ).toBe(merged);
   });
 });
@@ -594,7 +612,7 @@ describe('a decision set, closed without a merge', () => {
   const decided = () =>
     recording(opened(), FIRST, [proposed({ paths: ['api/src/uploads.ts'] })]);
   const closed = () =>
-    decided().closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)]));
+    decided().closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)]));
 
   it('withdraws its decisions when its only pull request closes', () => {
     expect(closed().decisions).toEqual([]);
@@ -604,7 +622,7 @@ describe('a decision set, closed without a merge', () => {
   it('keeps its decisions while a pull request opened after it in the same repository is open', () => {
     const set = decided().closedUnmerged(
       pullOf(API),
-      NOW,
+      closing(NOW),
       knowing([pullOf(API), pullOf(API, 8)], [pullOf(API, 8)]),
     );
 
@@ -615,7 +633,7 @@ describe('a decision set, closed without a merge', () => {
     const WEB = Repository.of('acme/web');
     const merged = decided()
       .merge(pullOf(MERGE.repository), MERGE)
-      .closedUnmerged(pullOf(WEB), NOW, knowing([pullOf(WEB)], []));
+      .closedUnmerged(pullOf(WEB), closing(NOW), knowing([pullOf(WEB)], []));
 
     expect(merged.decisions).toHaveLength(1);
   });
@@ -641,7 +659,7 @@ describe('a decision set, closed without a merge', () => {
 
     expect(
       disputed
-        .closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)]))
+        .closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)]))
         .reopened(pullOf(API), LATER).decisions,
     ).toEqual(disputed.decisions);
   });
@@ -649,21 +667,36 @@ describe('a decision set, closed without a merge', () => {
   it('does nothing for a close heard after the reopening that followed it', () => {
     const set = decided()
       .reopened(pullOf(API), LATER)
-      .closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)]));
+      .closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)]));
 
     expect(set.decisions).toHaveLength(1);
   });
 
-  it('follows the order that closes and reopenings are told in, and takes a reopening without a place as later than a close', () => {
+  it('follows the order that closes and reopenings are told in', () => {
     expect(closed().reopened(pullOf(API), NOW).decisions).toEqual([]);
     expect(closed().reopened(pullOf(API), LATER).decisions).toHaveLength(1);
     expect(
       closed()
         .reopened(pullOf(API), LATER)
-        .closedUnmerged(pullOf(API), LATER, knowing([pullOf(API)]), NOW)
-        .decisions,
+        .closedUnmerged(
+          pullOf(API),
+          { at: LATER, stateAt: NOW },
+          knowing([pullOf(API)]),
+        ).decisions,
     ).toHaveLength(1);
-    expect(closed().reopened(pullOf(API), null).decisions).toHaveLength(1);
+  });
+
+  it('judges a decision by the second GitHub gives a close: one recorded in that second goes with it, one after it stays', () => {
+    const recordedAfter = (ms: number) =>
+      recording(
+        opened(),
+        FIRST,
+        [proposed({ paths: ['api/src/uploads.ts'] })],
+        new Date(NOW.getTime() + ms),
+      ).closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)]));
+
+    expect(recordedAfter(999).decisions).toEqual([]);
+    expect(recordedAfter(1000).decisions).toHaveLength(1);
   });
 
   it('marks them merged when it merges after all', () => {
@@ -688,7 +721,7 @@ describe('a decision set, closed without a merge', () => {
       SECOND,
       [proposed({ title: 'Queues uploads', paths: ['api/src/queue.ts'] })],
       LATER,
-    ).closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)], []));
+    ).closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)], []));
 
     expect(late.decisions.map((each) => each.title)).toEqual([
       'Queues uploads',
@@ -705,7 +738,7 @@ describe('a decision set, closed without a merge', () => {
     const again = proposed({ paths: ['api/src/uploads.ts'] });
     const late = recording(decided(), SECOND, [again], LATER).closedUnmerged(
       pullOf(API),
-      NOW,
+      closing(NOW),
       knowing([pullOf(API)], []),
     );
 
@@ -721,8 +754,12 @@ describe('a decision set, closed without a merge', () => {
       [proposed({ paths: ['api/src/uploads.ts'] })],
       LATER,
     )
-      .closedUnmerged(pullOf(API, 8), LAST, knowing(both, [pullOf(API)]))
-      .closedUnmerged(pullOf(API), NOW, knowing([pullOf(API)], []));
+      .closedUnmerged(
+        pullOf(API, 8),
+        closing(LAST),
+        knowing(both, [pullOf(API)]),
+      )
+      .closedUnmerged(pullOf(API), closing(NOW), knowing([pullOf(API)], []));
 
     expect(set.decisions).toEqual([]);
     expect(itemOf(set.recorded).withdrawnWith).toEqual([pullOf(API, 8)]);
@@ -737,7 +774,7 @@ describe('a decision set, closed without a merge', () => {
       LATER,
     ).closedUnmerged(
       pullOf(API, 8),
-      LAST,
+      closing(LAST),
       knowing([pullOf(API), pullOf(API, 8)], [pullOf(API, 8)]),
     );
 
@@ -795,6 +832,42 @@ describe('a decision set, closed without a merge', () => {
         now: NOW,
       }),
     ).toThrow(UnknownDecisionError);
+  });
+});
+
+describe('a decision set that follows pull requests before a run records anything', () => {
+  const API = Repository.of('acme/api');
+  const LAST = new Date(LATER.getTime() + 60_000);
+  const both = [pullOf(API), pullOf(API, 8)];
+  const decidedLater = (set: DecisionSet) =>
+    recording(set, FIRST, [proposed({ paths: ['api/src/uploads.ts'] })], LATER);
+  const nextCloses = (set: DecisionSet) =>
+    set.closedUnmerged(pullOf(API, 8), closing(LAST), knowing(both, []));
+
+  it('withdraws what is recorded later with the next pull request only', () => {
+    const set = nextCloses(
+      decidedLater(
+        opened().closedUnmerged(
+          pullOf(API),
+          closing(NOW),
+          knowing([pullOf(API)], []),
+        ),
+      ),
+    );
+
+    expect(itemOf(set.recorded).withdrawnWith).toEqual([pullOf(API, 8)]);
+  });
+
+  it('merges nothing with a merge, and leaves the merge to the next pull request', () => {
+    const merged = opened().merge(pullOf(API), MERGE);
+
+    expect(merged.status.isMerged).toBe(false);
+
+    const set = decidedLater(merged);
+
+    expect(set.merge(pullOf(API), MERGE)).toBe(set);
+    expect(nextCloses(set).decisions).toEqual([]);
+    expect(set.merge(pullOf(API, 8), MERGE).mergedIn(API)).toHaveLength(1);
   });
 });
 
