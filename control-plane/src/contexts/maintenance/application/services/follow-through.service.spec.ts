@@ -3144,7 +3144,7 @@ describe('following maintenance through', () => {
               progress: merged(),
               now: due,
               runs,
-              outcome: { kind: 'measuring' },
+              outcome: { kind: 'unseen' },
             });
 
             await service.processDue();
@@ -3168,7 +3168,7 @@ describe('following maintenance through', () => {
             progress: merged(),
             now: due,
             runs: [12],
-            outcome: { kind: 'measuring' },
+            outcome: { kind: 'unseen' },
           });
 
           await service.processDue();
@@ -3224,7 +3224,7 @@ describe('following maintenance through', () => {
             progress: merged(),
             now: due,
             runs: [0],
-            outcome: { kind: 'measuring' },
+            outcome: { kind: 'unseen' },
           });
 
           await service.processDue();
@@ -3234,6 +3234,36 @@ describe('following maintenance through', () => {
             itemAt(saved, saved.length - 1)?.searchFix?.verdict,
           ).toMatchObject({ kind: 'not-exercised', counts: 'station-outcome' });
         });
+        it('is inconclusive, and has seen the take, when Insights still collects runs on the change at the end', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [
+              unused(null).stationConfigRead(
+                { before: null, since: [] },
+                MERGED_AT,
+              ),
+            ],
+            progress: merged(),
+            now: due,
+            runs: [12],
+            outcome: { kind: 'measuring' },
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged).toMatchObject({
+            state: 'fixing',
+            awaitsTake: false,
+            searchFix: {
+              takenAt: due,
+              verdict: { kind: 'inconclusive', counts: 'station-outcome' },
+            },
+          });
+          expect(judged?.searchFix?.verdict?.take).toBeUndefined();
+        });
+
       });
     });
 

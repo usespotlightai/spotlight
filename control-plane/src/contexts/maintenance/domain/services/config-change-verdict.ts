@@ -391,9 +391,9 @@ interface ComparedMeasure {
   readonly runsAfter: number;
 }
 
-/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
+/** Insights' outcome of a merged change at the station (change-outcome): unseen (no run took the change yet), still measuring the runs since one took it, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
 export type StationOutcome =
-  | { readonly kind: 'measuring' | 'uncompared' }
+  | { readonly kind: 'unseen' | 'measuring' | 'uncompared' }
   | {
       readonly kind: 'measured';
       readonly measures: readonly ComparedMeasure[];
@@ -411,7 +411,7 @@ const HARM_MEASURES: readonly string[] = [
 /**
  * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched for harm on Insights' outcome of the change at the station.
  * Spotlight judges no harm of its own: worse when Insights measured the station worse on a harm measure, inconclusive when it measured them no worse (it names what it measured) or compared none, or ended without a comparison, as nothing more will come.
- * While Insights still measures, null until the watch ends: then not exercised when no run at the station took the change, else inconclusive.
+ * While Insights saw no run take the change or still measures, null until the watch ends: then inconclusive when it measures, and when it saw none, by whether a run came at the station since.
  * Only worse says something: no harm is no evidence the change helped.
  */
 export const harmVerdictOf = (
@@ -456,6 +456,8 @@ export const harmVerdictOf = (
     case 'uncompared':
       return verdict('inconclusive');
     case 'measuring':
+      return watch.ended ? verdict('inconclusive') : null;
+    case 'unseen':
       if (!watch.ended) {
         return null;
       }

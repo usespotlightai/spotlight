@@ -68,12 +68,6 @@ const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
 };
 
-const tookBefore = (pattern: Pattern, ends: Date): boolean => {
-  const since = pattern.fixRunsSince;
-
-  return since !== null && since.getTime() < ends.getTime();
-};
-
 const hasMerged = (progress: SearchProgress): boolean =>
   progress.state === 'proposed' && progress.pullRequest.state === 'merged';
 
@@ -672,21 +666,21 @@ export class FollowThrough implements PendingJobsPort {
       return this.harmJudged(pattern, mergedAt, ends, now);
     }
 
-    if (pattern.takeUnknown) {
-      return now.getTime() < ends.getTime()
-        ? pattern
-        : pattern.changeJudged(untakenVerdictOf('not-known', now, false));
-    }
+    const take = pattern.takeBy(ends);
 
     if (now.getTime() < ends.getTime()) {
+      if (take === 'not-known') {
+        return pattern;
+      }
+
       return pattern.evidence.source === 'usage'
         ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
     }
 
-    if (!tookBefore(pattern, ends)) {
+    if (take !== 'seen') {
       return this.untakenLeft(
-        pattern.changeJudged(untakenVerdictOf('not-seen', now, false)),
+        pattern.changeJudged(untakenVerdictOf(take, now, false)),
         now,
       );
     }
@@ -816,24 +810,21 @@ export class FollowThrough implements PendingJobsPort {
       pullRequest: fix.pullRequest,
     });
     const ended = now.getTime() >= ends.getTime();
+    const take = pattern.takeBy(ends);
 
-    if (
-      ended &&
-      outcome.kind === 'measuring' &&
-      !pattern.takeUnknown &&
-      !tookBefore(pattern, ends)
-    ) {
+    // Insights measures only once a run took the change, whatever Spotlight saw.
+    if (ended && outcome.kind === 'unseen' && take === 'not-seen') {
       return this.untakenLeft(
-        pattern.changeJudged(untakenVerdictOf('not-seen', now, true)),
+        pattern.changeJudged(untakenVerdictOf(take, now, true)),
         now,
       );
     }
 
     const ranAfter =
-      ended && outcome.kind === 'measuring'
+      ended && outcome.kind === 'unseen'
         ? ((
             await this.runCounts.atStation(pattern.searchedStation, [
-              pattern.takeUnknown
+              take === 'not-known'
                 ? { from: mergedAt, to: ends }
                 : afterChangeOf(pattern, ends),
             ])

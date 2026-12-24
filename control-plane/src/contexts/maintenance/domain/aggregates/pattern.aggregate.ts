@@ -1098,6 +1098,19 @@ export class Pattern extends EventRecorder {
       this.state === 'fixing' &&
       this.awaitsTake &&
       this.s.searchFix?.verdict?.take === 'not-seen'
+  // Whether Spotlight saw its station take the change before then, so that there is something to compare.
+  takeBy(ends: Date): 'seen' | NonNullable<ChangeVerdict['take']> {
+    const since = this.fixRunsSince;
+
+    if (this.takeUnknown) {
+      return 'not-known';
+    }
+
+    return since !== null && since.getTime() < ends.getTime()
+      ? 'seen'
+      : 'not-seen';
+  }
+
     );
   }
 

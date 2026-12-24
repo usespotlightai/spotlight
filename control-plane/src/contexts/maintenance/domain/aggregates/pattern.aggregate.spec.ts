@@ -3631,6 +3631,15 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       expect(merged()).toMatchObject({ awaitsTake: false, takeUnknown: true });
     });
 
+    it('tells whether the take was seen before a time, was not, or cannot be known', () => {
+      const taken = waiting().configChangeTaken(CONFIG_CHANGE, at(9));
+
+      expect(waiting().takeBy(at(31))).toBe('not-seen');
+      expect(taken.takeBy(at(31))).toBe('seen');
+      expect(taken.takeBy(at(9))).toBe('not-seen');
+      expect(merged().takeBy(at(31))).toBe('not-known');
+    });
+
     it('takes a correction as evidence and not as the fix failing', () => {
       const corrected = waiting().joined(member('task_3', at(5)), true);
 
