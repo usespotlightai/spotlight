@@ -26,6 +26,7 @@ type Step =
   | 'checked'
   | 'checked in vain'
   | 'an hour passes'
+  | 'two days pass'
   | 'three days pass'
   | 'Spotlight restarts';
 
@@ -52,6 +53,7 @@ const STEPS: readonly Step[] = [
   'checked',
   'checked in vain',
   'an hour passes',
+  'two days pass',
   'three days pass',
   'Spotlight restarts',
 ];
@@ -62,11 +64,44 @@ const DAY_MINUTES = 24 * HOUR_MINUTES;
 
 const PASSES: Partial<Record<Step, number>> = {
   'an hour passes': HOUR_MINUTES,
+  'two days pass': 2 * DAY_MINUTES,
   'three days pass': 3 * DAY_MINUTES,
 };
 
 // Each step takes a minute, and some longer.
 const minutesOf = (step: Step): number => 1 + (PASSES[step] ?? 0);
+
+// GitHub delivers nothing again once three days have passed.
+const attemptsWithinThreeDays = (steps: readonly Step[]): boolean => {
+  let passed = 0;
+
+  return steps.every((step, at) => {
+    passed += at === 0 ? 0 : minutesOf(step);
+
+    return !isAttempt(step) || passed <= 3 * DAY_MINUTES;
+  });
+};
+
+// Spotlight reads a first failure, and the delivery fails again two days later.
+const FAILS_FOR_DAYS: readonly (readonly Step[])[] = (
+  ['fails', 'is refused', 'is lost'] as const
+).flatMap((first) =>
+  ATTEMPTS.flatMap((again) =>
+    STEPS.filter((each) => !isAttempt(each)).flatMap((between) =>
+      (['an hour passes', 'two days pass'] as const).map(
+        (later): readonly Step[] => [
+          first,
+          'checked in vain',
+          'two days pass',
+          again,
+          between,
+          later,
+          'checked',
+        ],
+      ),
+    ),
+  ),
+);
 
 const GUID = 'delivery-1';
 
@@ -76,9 +111,9 @@ oracleProperty({
   id: 'github-deliveries-missed',
   law: {
     statement:
-      'When Spotlight checks the log, it takes in a delivery whose latest attempt failed in the last three days, or that another server answered in the last hour, unless it has the delivery already. It leaves one that it refused itself. However a delivery comes in, the task is told once.',
+      'When Spotlight checks the log, it takes in a delivery whose latest attempt failed, until three days after it first failed, or that another server answered in the last hour, unless it has the delivery already. It leaves one whose latest attempt it refused itself, unless another server answered it in the last hour. It counts from the first failure since another server last answered, as far as it has read the log: after a restart it reads back three days. However a delivery comes in, the task is told once.',
     authority:
-      "hook-redeliveries.service.ts: 'An answered delivery is checked against the receiver this long after GitHub logged it'; recover-missed-deliveries.service.ts: 'GitHub counts a delivery another server answered as delivered, so only the deliveries held here tell it apart'; hook-redeliveries.service.spec.ts, 'does not ask again for a delivery that Spotlight refused'.",
+      "hook-redeliveries.service.ts: 'An answered delivery is checked against the receiver this long after GitHub logged it'; recover-missed-deliveries.service.ts: 'GitHub counts a delivery another server answered as delivered, so only the deliveries held here tell it apart'; hook-redeliveries.service.spec.ts, 'names the deliveries that failed and did not get through since, oldest first'.",
     limits:
       'One delivery, a first attempt and up to three steps. Not when Spotlight stops trying to read the log, which takes three checks in vain, nor when it asks GitHub to deliver again. No attempt comes after three days, as GitHub keeps no delivery that long.',
   },
@@ -88,41 +123,59 @@ oracleProperty({
     'src/contexts/integrations/application/services/recover-missed-deliveries.service.ts#RecoverMissedDeliveries.recover',
     'src/contexts/integrations/infrastructure/acl/missed-github-deliveries.adapter.ts#MissedGitHubDeliveries',
   ],
-  histories: ATTEMPTS.flatMap((first) =>
-    sequences(STEPS, 3)
-      .filter(
-        (steps) =>
-          steps.filter((each) => each === 'checked in vain').length < 3 &&
-          !steps.some(
-            (each, at) =>
-              isAttempt(each) && steps.slice(0, at).includes('three days pass'),
-          ),
-      )
-      .map((steps): readonly Step[] => [first, ...steps, 'checked']),
+  histories: [
+    ...ATTEMPTS.flatMap((first) =>
+      sequences(STEPS, 3).map((steps): readonly Step[] => [
+        first,
+        ...steps,
+        'checked',
+      ]),
+    ),
+    ...FAILS_FOR_DAYS,
+  ].filter(
+    (steps) =>
+      steps.filter((each) => each === 'checked in vain').length < 3 &&
+      attemptsWithinThreeDays(steps),
   ),
   label: (steps) => steps.join('; '),
   resolve: (steps) => steps,
   model: (steps) => {
     let minute = 0;
     let had = false;
-    let latest: { attempt: Attempt; at: number } | null = null;
     let lostAt: number | null = null;
+    let log: { attempt: Attempt; at: number }[] = [];
+    // The attempts in the log that Spotlight has read since it started.
+    let read: typeof log = [];
 
     return steps.map((step) => {
       minute += minutesOf(step);
 
       if (isAttempt(step)) {
-        latest = { attempt: step, at: minute };
+        log = [...log, { attempt: step, at: minute }];
         had ||= step === 'arrives';
         lostAt = step === 'is lost' ? minute : lostAt;
       }
 
-      if (step === 'checked') {
+      if (step === 'Spotlight restarts') {
+        read = [];
+      }
+
+      if (step === 'checked' || step === 'checked in vain') {
+        const recent = (each: { at: number }) =>
+          minute - each.at <= 3 * DAY_MINUTES;
+
+        read = log.filter((each) => read.includes(each) || recent(each));
+
+        const answered = read
+          .map(({ attempt }) => attempt === 'is lost')
+          .lastIndexOf(true);
+        const failures = read.slice(answered + 1);
         const failed =
-          latest?.attempt === 'fails' && minute - latest.at <= 3 * DAY_MINUTES;
+          failures.slice(0, 1).some(recent) &&
+          failures.slice(-1).some(({ attempt }) => attempt === 'fails');
         const lost = lostAt !== null && minute - lostAt <= HOUR_MINUTES;
 
-        had ||= failed || lost;
+        had ||= step === 'checked' && (failed || lost);
       }
 
       return had ? 1 : 0;

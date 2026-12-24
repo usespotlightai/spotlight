@@ -288,6 +288,11 @@ export const deliveredAs = (
 // The base branch and the logs go on changing on GitHub while a delivery waits to be tried again.
 export type GitHubSays = 'base runs' | 'base passes' | 'nothing';
 
+const LOG: Record<Exclude<GitHubSays, 'nothing'>, string> = {
+  'base runs': '1 test failed',
+  'base passes': '1 test failed\nCleaned up',
+};
+
 const failedCheck = (log: string): SuiteFailedCheckDto => ({
   name: 'api / test',
   conclusion: 'failure',
@@ -319,9 +324,10 @@ const SAYS = {
   commented: /Reads/,
 } as const;
 
-export type Told = keyof typeof SAYS;
+// A note of no known kind counts too, so that nothing told goes unseen.
+export type Told = keyof typeof SAYS | 'something else';
 
-const KINDS_TOLD: readonly Told[] = [
+const KINDS_TOLD: readonly (keyof typeof SAYS)[] = [
   'changes requested',
   'checks failed',
   'merged',
@@ -489,15 +495,19 @@ export class SpotlightHearing {
     return { own: this.toldTo(OWN_ID), review: this.toldTo(REVIEW_ID) };
   }
 
+  get tasks(): number {
+    return this.#tasks.size;
+  }
+
   private toldTo(id: string): Partial<Record<Told, number>> {
     const told: Partial<Record<Told, number>> = {};
 
     for (const { body } of this.#tasks.get(id)?.notes ?? []) {
-      const kind = KINDS_TOLD.find((each) => SAYS[each].test(body.value));
+      const kind =
+        KINDS_TOLD.find((each) => SAYS[each].test(body.value)) ??
+        'something else';
 
-      if (kind) {
-        told[kind] = (told[kind] ?? 0) + 1;
-      }
+      told[kind] = (told[kind] ?? 0) + 1;
     }
 
     return told;
@@ -523,7 +533,10 @@ export class SpotlightHearing {
       }),
       QUIET,
       partial<GitHub[5]>({
-        failedInSuite: () => answering([failedCheck('1 test failed')]),
+        failedInSuite: () =>
+          this.says === 'nothing'
+            ? Promise.reject(new Error('GitHub did not answer.'))
+            : Promise.resolve([failedCheck(LOG[this.says])]),
         branchState: () =>
           answering({
             commit: 'def4567',

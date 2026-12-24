@@ -105,13 +105,16 @@ const WHILE_OPEN: readonly Arrival[] = [
 
 const CLOSES: readonly Arrival[] = ['closed', 'close is found'];
 
+// The task that opened the pull request and its review.
+const TASKS = 2;
+
 oracleProperty({
   id: 'github-deliveries-in-any-order',
   law: {
     statement:
-      'Whatever order GitHub’s deliveries about a pull request arrive in, and however often each does, its task and its review are told each thing that happened once. A review is told when it is submitted and a comment when it is made; an edit or a dismissal tells nothing. Each run of the checks that fails is told, a run again too. A label the pull request opened with, and a close found by asking GitHub, count as one with their other delivery.',
+      'Whatever order GitHub’s deliveries about a pull request arrive in, and however often each does, its task and its review are told each thing that happened once. A review is told when it is submitted and a comment when it is made; an edit or a dismissal tells nothing. Each run of the checks that fails is told, a run again too. A label the pull request opened with, and a close found by asking GitHub, count as one with their other delivery. No other task opens.',
     authority:
-      "github-webhook.parser.spec.ts, 'reads no review that was only edited or dismissed'; github.webhook-provider.spec.ts, 'names one close the same, whether its webhook or Spotlight reports it, so work reacts to it once'; pull-request-happenings.ts: 'so that it asks for one review'.",
+      "github-webhook.parser.spec.ts, 'says nothing of a review requesting changes that is %s'; github.webhook-provider.spec.ts, 'names one close the same, whether its webhook or Spotlight reports it, so work reacts to it once' and 'names one failure of a check suite the same whatever GitHub answers about it, and its next failure apart'; pull-request-happenings.ts: 'so that it asks for one review'.",
     limits:
       'Up to three deliveries, or four different ones without the labelling of a label the pull request opened with, each read before the next arrives. Nothing else arrives with a close. The activity is of a person, and no task decides on a turn.',
   },
@@ -120,6 +123,7 @@ oracleProperty({
     'src/contexts/github/infrastructure/webhooks/github-webhook.parser.ts#GitHubWebhookParser.parse',
     'src/contexts/integrations/infrastructure/webhooks/github.webhook-provider.ts#GitHubWebhookProvider.reconciledClose',
     'src/contexts/integrations/domain/services/pull-request-happenings.ts#closeOccurrenceOf',
+    'src/contexts/integrations/domain/services/pull-request-happenings.ts#failedSuiteOccurrenceOf',
   ],
   histories: [
     ...sequences(WHILE_OPEN, 3),
@@ -161,6 +165,7 @@ oracleProperty({
     }
 
     observe('told', spotlight.told);
+    observe('tasks', spotlight.tasks);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -169,6 +174,12 @@ oracleProperty({
       'each thing is told once',
       seen(observations, 'told'),
       expected,
+    ) ??
+    differs(
+      'tasks',
+      'no other task opens',
+      seen(observations, 'tasks'),
+      TASKS,
     ) ??
     pass,
   calibrations: [
@@ -183,6 +194,12 @@ oracleProperty({
       law: 'each thing is told once',
       history: { enumerated: 0 },
       corrupt: saying('told', { own: { commented: 1 }, review: {} }),
+    },
+    {
+      name: 'a second review opens',
+      law: 'no other task opens',
+      history: { enumerated: 0 },
+      corrupt: saying('tasks', 3),
     },
   ],
 });

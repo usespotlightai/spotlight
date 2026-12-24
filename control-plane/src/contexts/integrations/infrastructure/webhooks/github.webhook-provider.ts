@@ -17,8 +17,6 @@ import {
   type PullRequestActivityFacts,
   type PullRequestHappening,
   PullRequestHappenings,
-  closeOccurrenceOf,
-  failedSuiteOccurrenceOf,
   type ReportedActivity,
   type ReviewTrigger,
 } from '@integrations/domain/services/pull-request-happenings';
@@ -150,6 +148,8 @@ const factsOf = (event: PullRequestActivity): PullRequestActivityFacts => ({
   comment: event.reviewComment
     ? githubMarkdown(event.reviewComment.body)
     : null,
+  closedAt: event.closedAt,
+  suite: event.checkSuite,
 });
 
 type ReviewRequest = Extract<PullRequestHappening, { kind: 'review-request' }>;
@@ -249,21 +249,6 @@ const reported = (
   };
 };
 
-const occurrenceOf = (
-  event: PullRequestActivity,
-  { activity, to }: ReportedHappening,
-): string | null => {
-  if (activity === 'checks-failed') {
-    return event.checkSuite
-      ? failedSuiteOccurrenceOf(event.checkSuite, to)
-      : null;
-  }
-
-  return closes(activity) && nonEmpty(event.pullRequest)
-    ? closeOccurrenceOf(event.pullRequest, event.closedAt, to)
-    : null;
-};
-
 const happenedFrom = (
   event: PullRequestActivity,
   happening: PullRequestHappening,
@@ -284,7 +269,7 @@ const happenedFrom = (
       ) ?? failedChecksOf(event),
     ourOwn: event.ignoredAsBot,
     closedPullRequest: closes(activity) ? (event.pullRequest ?? null) : null,
-    occurrence: occurrenceOf(event, happening),
+    occurrence: happening.occurrence,
   });
 };
 
@@ -347,6 +332,8 @@ export class GitHubWebhookProvider
       described: false,
       body: null,
       comment: null,
+      closedAt: null,
+      suite: null,
     }).flatMap((happening) =>
       happening.kind === 'activity'
         ? [
@@ -354,7 +341,7 @@ export class GitHubWebhookProvider
               message: conflictOf(conflict),
               ourOwn: false,
               closedPullRequest: null,
-              occurrence: null,
+              occurrence: happening.occurrence,
             }),
           ]
         : [],
@@ -387,6 +374,8 @@ export class GitHubWebhookProvider
       described: false,
       body: null,
       comment: null,
+      closedAt: null,
+      suite: null,
     }).flatMap((happening) =>
       happening.kind === 'activity'
         ? [
@@ -394,7 +383,7 @@ export class GitHubWebhookProvider
               message: nonEmpty(message) ? { body: message } : null,
               ourOwn: false,
               closedPullRequest: null,
-              occurrence: null,
+              occurrence: happening.occurrence,
             }),
           ]
         : [],
@@ -412,6 +401,8 @@ export class GitHubWebhookProvider
       described: false,
       body: null,
       comment: null,
+      closedAt: close.closedAt,
+      suite: null,
     }).flatMap((happening) =>
       happening.kind === 'activity'
         ? [
@@ -419,11 +410,7 @@ export class GitHubWebhookProvider
               message: null,
               ourOwn: false,
               closedPullRequest: close.pullRequest,
-              occurrence: closeOccurrenceOf(
-                close.pullRequest,
-                close.closedAt,
-                happening.to,
-              ),
+              occurrence: happening.occurrence,
             }),
           ]
         : [],

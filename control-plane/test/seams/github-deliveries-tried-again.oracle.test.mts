@@ -75,15 +75,18 @@ interface History {
 const once = (kinds: readonly Told[]): Partial<Record<Told, number>> =>
   Object.fromEntries(kinds.map((each) => [each, 1]));
 
+// The task that opened the pull request and its review.
+const TASKS = 2;
+
 oracleProperty({
   id: 'github-deliveries-tried-again',
   law: {
     statement:
-      'However often Spotlight tries one GitHub delivery again, and whatever GitHub answers each time it asks for more, each task is told what happened once: at the first try at which its run has no turn left to decide on. The delivery is done once both tasks are.',
+      'However often Spotlight tries one GitHub delivery again, and whatever GitHub answers each time it asks for more, each task is told what happened once: at the first try at which its run has no turn left to decide on. The delivery is done once both tasks are. No other task opens.',
     authority:
-      "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'.",
+      "Happened.occurrence in happenings.contract.ts: 'so that work reacts to it once, however many deliveries bring it'; react-to-happenings.service.spec.ts, 'has no second effect when the same delivery is received again' and 'is held back as a transient failure, so the delivery comes again once the turn is decided'; react-to-happenings.review.spec.ts, 'opens no second review when GitHub answers otherwise about the author as a delivery is tried again'.",
     limits:
-      'Up to three tries before one at which nobody decides. The activity is of a person. Checks that failed before they started are left out.',
+      'Up to three tries before one at which nobody decides. The activity is of a person. An opening, a label and checks that failed before they started are left out. A turn is decided within three minutes; after that Work no longer waits for it.',
   },
   owns: [
     'src/contexts/integrations/infrastructure/webhooks/github.webhook-provider.ts#GitHubWebhookProvider.read',
@@ -141,6 +144,7 @@ oracleProperty({
     }
 
     observe('steps', steps);
+    observe('tasks', spotlight.tasks);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -149,6 +153,12 @@ oracleProperty({
       'each task is told once',
       seen(observations, 'steps'),
       expected,
+    ) ??
+    differs(
+      'tasks',
+      'no other task opens',
+      seen(observations, 'tasks'),
+      TASKS,
     ) ??
     pass,
   calibrations: [
@@ -165,6 +175,12 @@ oracleProperty({
       corrupt: saying('steps', [
         { own: { 'checks failed': 2 }, review: {}, waits: false },
       ]),
+    },
+    {
+      name: 'a second review opens',
+      law: 'no other task opens',
+      history: { enumerated: 0 },
+      corrupt: saying('tasks', 3),
     },
   ],
 });
