@@ -194,7 +194,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'inverted-port', at: `${INSIGHTS_PORTS}/run-endings.port.ts` },
     ],
     consumers: ['replays', 'insights'],
-    names: ['outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    names: ['causeReadOf', 'outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
     rederivedIn: [],
   },
   'conflict-only-send-back': {
