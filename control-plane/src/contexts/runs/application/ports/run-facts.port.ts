@@ -31,6 +31,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'hosts-pull',
   'hosts-offline',
   'image-unavailable',
+  'no-default-image',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
