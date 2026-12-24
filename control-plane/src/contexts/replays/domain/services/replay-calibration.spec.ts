@@ -35,6 +35,7 @@ import {
   decidesFor,
   grownBy,
   growthHeld,
+  growthPaused,
   measuredBy,
   standsAsReading,
   passedEverySentBackSeen,
@@ -873,6 +874,24 @@ describe('growthHeld', () => {
         [onto('stopped', 'requested', ReplayId.of('replay_other'))],
       ),
     ).toBe(false);
+  });
+});
+
+describe('growthPaused', () => {
+  it('finds a growth of the reading that is paused at its ceiling, and no other replay', () => {
+    const read = { id: ReplayId.of('replay_read') };
+    const other = ReplayId.of('replay_other');
+
+    expect(growthPaused([read], [{ grows: read.id, isPaused: true }])).toBe(
+      true,
+    );
+    expect(growthPaused([read], [{ grows: read.id, isPaused: false }])).toBe(
+      false,
+    );
+    expect(growthPaused([read], [{ grows: other, isPaused: true }])).toBe(
+      false,
+    );
+    expect(growthPaused([read], [{ grows: null, isPaused: true }])).toBe(false);
   });
 });
 

@@ -228,7 +228,7 @@ export const endedCalibrationTitleOf = (
         ? 'Calibration stopped with no reading: runs cost more than planned'
         : `Calibration stopped with no reading: runs cost ${moneyOf(rates.measured)}, not ${moneyOf(rates.planned)}`;
     case 'judge-changed':
-      return "Calibration stopped with no reading: the team's judge changed";
+      return "Calibration stopped: the team's judge changed";
     case 'unread':
       return 'Calibration ended with no reading';
   }

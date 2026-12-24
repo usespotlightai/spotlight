@@ -31,6 +31,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
   liveChannel,
   liveNotice,
+  livePendingNotice,
 } from '@platform/persistence/drizzle/schemas/live.schema';
 import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
@@ -42,7 +43,7 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { inArray } from 'drizzle-orm';
 import fc from 'fast-check';
 import type { Subscription } from 'rxjs';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 
@@ -97,7 +98,7 @@ beforeAll(async () => {
   database = await openDatabase('live_sequence_races');
   db = database.db;
   context = new DrizzleContext(db);
-  log = new DrizzleLiveNoticeLog(db, logger);
+  log = new DrizzleLiveNoticeLog(context, logger);
 }, 60_000);
 
 afterAll(async () => {
@@ -552,4 +553,88 @@ describe('writers publishing live changes at the same moment', () => {
       RUNS,
     );
   }, 180_000);
+});
+
+describe('a process that stops after the commit and before the numbering', () => {
+  it('leaves its notices for the sweep, which numbers each of them once beside live writers', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 5 }),
+        fc.integer({ min: 0, max: 4 }),
+        fc.integer({ min: 1, max: 3 }),
+        async (left, writers, sweeps) => {
+          const workspaceIds = [
+            `ws_${randomUUID()}`,
+            `ws_${randomUUID()}`,
+          ] as const;
+          const channel = workspaceChannel(workspaceIds[0]);
+          const feed = new RecordingFeed();
+          const outbox = wiredTo(feed);
+          const notices = new LiveNotices(feed, log, logger);
+          const markers = Array.from({ length: left }, () => randomUUID());
+
+          for (const marker of markers) {
+            await context.inTransaction(() =>
+              log.hold([changedIn(workspaceIds[0], 'race', { marker })]),
+            );
+          }
+
+          const soon = new Date(Date.now() + 60_000);
+          const done = await Promise.all([
+            ...Array.from({ length: writers }, () =>
+              writing(outbox, workspaceIds, { on: [0], ending: 'commit' }),
+            ),
+            ...Array.from({ length: sweeps }, async () => {
+              await notices.publishLeft(soon, 100);
+              return null;
+            }),
+          ]);
+          const stored = await db
+            .select({ sequence: liveNotice.sequence, ids: liveNotice.ids })
+            .from(liveNotice)
+            .where(inArray(liveNotice.channel, [channel]));
+          const waiting = await db
+            .select({ id: livePendingNotice.id })
+            .from(livePendingNotice)
+            .where(inArray(livePendingNotice.channel, [channel]));
+          const expected = [
+            ...markers,
+            ...done.flatMap((each) =>
+              each === null ? [] : each.written.map((one) => one.marker),
+            ),
+          ];
+
+          return (
+            waiting.length === 0 &&
+            stored.length === expected.length &&
+            new Set(stored.map((row) => row.ids.marker)).size ===
+              expected.length &&
+            Math.max(...stored.map((row) => row.sequence)) ===
+              expected.length &&
+            feed.published.length === expected.length
+          );
+        },
+      ),
+      { numRuns: 30 },
+    );
+  }, 120_000);
+
+  it('holds no notice of a transaction that rolls back', async () => {
+    const workspaceId = `ws_${randomUUID()}`;
+
+    await context
+      .inTransaction(async () => {
+        await log.hold([changedIn(workspaceId, 'race', { marker: 'gone' })]);
+        throw new RolledBack();
+      })
+      .catch(() => undefined);
+
+    const changes = await log.changes(
+      workspaceChannel(workspaceId),
+      0,
+      ['race'],
+      100,
+    );
+    expect(changes).toEqual({ head: 0, complete: true, notices: [] });
+  });
 });

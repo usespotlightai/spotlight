@@ -92,8 +92,18 @@ export type TaskListing =
 
 export const TASK_READER = Symbol('TASK_READER');
 
+export interface BoardTaskSummary extends TaskSummary {
+  readonly rank: string;
+}
+
 export interface TaskReaderPort {
   listForTeam(teamId: TeamId, listing: TaskListing): Promise<Page<TaskSummary>>;
 
   findInTeam(teamId: TeamId, taskId: TaskId): Promise<TaskSummary | null>;
+
+  // Every task on the board, or only those of the given tasks that are on it.
+  onBoard(
+    teamId: TeamId,
+    only: readonly TaskId[] | null,
+  ): Promise<readonly BoardTaskSummary[]>;
 }

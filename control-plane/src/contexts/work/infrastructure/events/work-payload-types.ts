@@ -1,8 +1,10 @@
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
+import { ChatMarkedRead } from '@work/domain/events/chat-marked-read.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
 import { ChatMessagesAcknowledged } from '@work/domain/events/chat-messages-acknowledged.event';
 import { ChatPullRequestOpened } from '@work/domain/events/chat-pull-request-opened.event';
+import { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
@@ -13,6 +15,7 @@ import { DispatchEnded } from '@work/domain/events/dispatch-ended.event';
 import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
+import { InboxRequestAsksChanged } from '@work/domain/events/inbox-request-asks-changed.event';
 import { InboxRequestMarkedRead } from '@work/domain/events/inbox-request-marked-read.event';
 import { InboxRequestOpened } from '@work/domain/events/inbox-request-opened.event';
 import { InboxRequestReopened } from '@work/domain/events/inbox-request-reopened.event';
@@ -66,6 +69,8 @@ import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
+import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.event';
+import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
@@ -280,6 +285,8 @@ export const WORK_PAYLOAD_TYPES = [
   BriefedMemories,
   BriefedTask,
   ChatDeleted,
+  ChatMarkedRead,
+  ChatReopened,
   CoAuthors,
   ChatRunAssigned,
   ChatRunNotStarted,
@@ -332,6 +339,8 @@ export const WORK_PAYLOAD_TYPES = [
   TaskActedOn,
   TaskHeld,
   TaskNotedForChat,
+  TaskRunNotStarted,
+  TaskRunStartDropped,
   LineResumed,
   HoldId,
   TurnHeads,
@@ -345,6 +354,7 @@ export const WORK_PAYLOAD_TYPES = [
   NoticeReopened,
   NoticeResolved,
   InboxRequestResolved,
+  InboxRequestAsksChanged,
   InboxRequestMarkedRead,
   TaskDeleted,
   TaskProposedByRun,

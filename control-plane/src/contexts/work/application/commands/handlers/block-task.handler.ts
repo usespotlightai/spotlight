@@ -54,6 +54,10 @@ export class BlockTaskHandler implements CommandHandlerPort<
 
       await this.blocking.lockIn(task.workspaceId);
 
+      if (command.expectedBlockedBy !== undefined) {
+        task.assertBlockedBy(command.expectedBlockedBy.map(TaskId.of));
+      }
+
       const named = await this.blockers.named(command.blockedBy, viewer);
       const blockedBy = Blocking.forTask(
         task,

@@ -18,6 +18,7 @@ import {
   NoteResponseDto,
 } from '@work/presentation/http/dto/inbox.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
 export class RunStationResponseDto {
@@ -539,3 +540,8 @@ export class TeamRunResponseDto extends TaskRunResponseDto {
 }
 
 export const TeamRunPageResponseDto = pageResponseOf(TeamRunResponseDto);
+
+export const RunChangesResponseDto = listChangesResponseOf(
+  'RunChangesResponseDto',
+  TeamRunResponseDto,
+);
