@@ -47,6 +47,7 @@ const (
 	EgressAlias       = "egress"
 
 	heartbeatEvery  = 20 * time.Second
+	stoppingWait    = 5 * time.Second
 	readyBeat       = 90 * time.Second
 	refreshEvery    = time.Minute
 	imageGrace      = 15 * time.Minute
@@ -318,7 +319,7 @@ func (h *Host) Serve(ctx context.Context) error {
 		stopBeating()
 		reporting.Wait()
 	}()
-	reporting.Go(func() { h.report(beating, claiming, stop) })
+	reporting.Go(func() { h.report(ctx, beating, claiming, stop) })
 
 	if err := retried(claiming, h.log, "could not read what to serve, still trying", func() error {
 		return h.refresh(claiming, claiming, ctx, stop)
@@ -526,7 +527,8 @@ func (h *Host) watch(claiming, serving context.Context, stop func(error)) {
 	}
 }
 
-func (h *Host) report(ctx, claiming context.Context, stop func(error)) {
+// report sends the heartbeats until beating ends. Once serving ends, it says one last time that the host stops.
+func (h *Host) report(serving, beating, claiming context.Context, stop func(error)) {
 	every := h.opts.HeartbeatEvery
 	if every <= 0 {
 		every = heartbeatEvery
@@ -537,24 +539,46 @@ func (h *Host) report(ctx, claiming context.Context, stop func(error)) {
 
 	for {
 		select {
-		case <-ctx.Done():
-			return
+		case <-beating.Done():
 		case <-ticker.C:
 		case <-stopped:
 			stopped = nil
 			h.claimingEnded()
 		}
 
-		if _, err := h.sendHeartbeat(ctx); err != nil {
+		if serving.Err() != nil {
+			h.reportStopping(serving)
+			return
+		}
+		if beating.Err() != nil {
+			return
+		}
+
+		if _, err := h.sendHeartbeat(beating); err != nil {
 			if final(err) {
 				stop(err)
 				h.drainEvery()
 				return
 			}
-			if ctx.Err() == nil {
+			if beating.Err() == nil {
 				h.log.Warn("could not send a heartbeat", "error", err)
 			}
 		}
+	}
+}
+
+// reportStopping tells the control plane at once that the host stops, as its sandboxes may take minutes to. Serve waits
+// for it before it signs off: a report that arrives later would bring the host back.
+func (h *Host) reportStopping(serving context.Context) {
+	h.claimingEnded()
+	if h.current().handsOver() {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(serving), stoppingWait)
+	defer cancel()
+	if _, err := h.sendHeartbeat(ctx); err != nil {
+		h.log.Warn("could not say that the host stops", "error", err)
 	}
 }
 

@@ -408,6 +408,38 @@ func TestAnUpdateLetsTheRunItDeliversTakeItsAssignmentBeforeItRestarts(t *testin
 	}
 }
 
+func TestAHostStoppedWhileItHandsOverDoesNotSayItStops(t *testing.T) {
+	engine, pool, binary := harnessed(), newPool(), &updates{}
+	engine.keepsFile = true
+	opts := updating(t, binary, false)
+	opts.LeaseEvery = 5 * time.Millisecond
+	cancel, stopped := serving(t, opts, engine, pool)
+
+	pool.work <- inSandbox("runner_1", "sandbox_a")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+	id := engine.workSandboxes()[0]
+	pool.into <- reused("runner_2", "sandbox_a")
+	eventually(t, "the next run delivered", func() bool { return slices.Contains(engine.signalled(id), "SIGUSR1") })
+
+	// The handover waits for the runner to take its assignment, and the stop comes meanwhile.
+	beats := len(pool.heartbeatsSent())
+	binary.mu.Lock()
+	binary.replaced = true
+	binary.mu.Unlock()
+	eventually(t, "the heartbeat of the handover", func() bool { return len(pool.heartbeatsSent()) > beats })
+	cancel()
+
+	if err := stopped(); !errors.Is(err, serve.ErrRestart) {
+		t.Fatalf("stopped with %v", err)
+	}
+	if reports := pool.stoppingReports(); len(reports) != 0 {
+		t.Errorf("said %d times that it stops, so Spotlight would drain sandboxes the restarted host takes over", len(reports))
+	}
+	if off, _ := pool.signedOff(); off {
+		t.Error("the handover signed the host off")
+	}
+}
+
 func TestUpdatesBeforeItClaimsWhenItStartsOnAnotherRelease(t *testing.T) {
 	engine, pool, binary := harnessed(), newPool(), &updates{}
 	pool.release = "v0.7.0"
