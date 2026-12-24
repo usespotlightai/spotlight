@@ -8,7 +8,7 @@ export const REPLAY_REVISION_ATTEMPTS = 5;
 
 export const REPLAY_REVISION_PAUSE_MS = 25;
 
-const pauseBefore = (attempt: number): number =>
+export const pauseBefore = (attempt: number): number =>
   Math.floor(Math.random() * (attempt - 1) * REPLAY_REVISION_PAUSE_MS);
 
 export const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
