@@ -23,4 +23,13 @@ describe('HappenedMapper.toReceivedHappening', () => {
     expect(closedByBot({ ...CLOSED, closedByBot: true })).toBe(true);
     expect(closedByBot(CLOSED)).toBe(false);
   });
+
+  it('says when the pull request closed, if it is known', () => {
+    const closedAt = new Date('2026-09-29T12:00:00.000Z');
+    const closedAtOf = (happened: Happened) =>
+      HappenedMapper.toReceivedHappening(happened)?.payload.closedAt;
+
+    expect(closedAtOf({ ...CLOSED, closedAt })).toEqual(closedAt);
+    expect(closedAtOf(CLOSED)).toBeNull();
+  });
 });
