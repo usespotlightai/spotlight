@@ -10,8 +10,12 @@ import type {
 } from '@insights/domain/services/run-filter';
 import type { Window } from '@insights/domain/value-objects/insights-period.vo';
 import type { RunHumanAction } from '@insights/domain/value-objects/person-action.vo';
+import type { RunEnding } from '@insights/domain/value-objects/run-ending';
 import { usageOf } from '@insights/infrastructure/persistence/drizzle/mappers/run-parts.mapper';
-import { withResolution } from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
+import {
+  failed,
+  withResolution,
+} from '@insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql';
 import {
   runFact,
   taskAction,
@@ -125,6 +129,15 @@ const toolsWhere = (filter: RunFilter): (SQL | undefined)[] => {
   ];
 };
 
+// Failed lists what Insights counts as failed, so a run that timed out and then ended exhausted or cancelled is listed under both.
+const outcomeWhere = (outcome: RunEnding | null): SQL | undefined => {
+  if (outcome === null) {
+    return undefined;
+  }
+
+  return outcome === 'failed' ? failed : eq(runFact.ending, outcome);
+};
+
 const humanActionWhere = (action: RunHumanAction | null): SQL | undefined => {
   if (action === null) {
     return undefined;
@@ -150,7 +163,7 @@ const filtered = (window: TeamWindow, filter: RunFilter): SQL | undefined =>
     filter.stationId === null
       ? undefined
       : eq(runFact.stationId, filter.stationId),
-    filter.outcome === null ? undefined : eq(runFact.ending, filter.outcome),
+    outcomeWhere(filter.outcome),
     filter.harness === null ? undefined : eq(runFact.harness, filter.harness),
     modelWhere(filter.model),
     repositoryWhere(filter.repository),

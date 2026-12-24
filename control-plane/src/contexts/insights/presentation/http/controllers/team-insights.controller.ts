@@ -537,7 +537,8 @@ export class TeamInsightsController {
     name: 'outcome',
     required: false,
     enum: RUN_ENDINGS,
-    description: 'Only runs that ended this way',
+    description:
+      'Only runs that ended this way; failed lists every run Insights counts as failed, so also those that timed out and then ended exhausted or cancelled',
   })
   @FilterQuery('harness', 'Only runs on this harness')
   @FilterQuery(

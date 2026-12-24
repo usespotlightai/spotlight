@@ -1367,3 +1367,89 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
     }
   });
 });
+
+describe('the runs Insights counts as failed (e2e)', () => {
+  const asOtherOwner = (tab: string, query: string) =>
+    served(app)
+      .get(`/api/teams/${elsewhere.teamId.value}/insights/${tab}?${query}`)
+      .set(TEST_USER_HEADER, elsewhere.owner.value);
+
+  const listed = async (outcome: string) =>
+    bodyOf<InsightsTracesResponseDto>(
+      await asOtherOwner('traces', `range=7d&outcome=${outcome}`),
+    ).matched;
+
+  const ended = async (seed: {
+    readonly outcome: 'failed' | 'exhausted' | 'cancelled';
+    readonly failure: 'exited' | 'timed-out' | 'runner-lost' | null;
+  }) => {
+    const runId = RunId.of(randomUUID());
+    const task = TaskId.of(randomUUID());
+
+    await insertRuns(db, {
+      id: runId.value,
+      workspaceId: elsewhere.workspaceId.value,
+      harness: 'dev',
+      ...requestedByTask(task.value, { teamId: elsewhere.teamId.value }),
+      state: seed.outcome === 'cancelled' ? 'cancelled' : 'failed',
+      spec: SPEC,
+      createdAt: ago(100),
+      ranIn: RAN_IN,
+      startedAt: ago(99),
+      firstStartedAt: ago(99),
+      queuedMs: MINUTE,
+      runningMs: 9 * MINUTE,
+      endedAt: ago(90),
+      failure: seed.outcome === 'cancelled' ? 'cancelled' : seed.failure,
+    });
+    await db.insert(schema.dispatch).values(
+      aDispatch({
+        runId: runId.value,
+        workspaceId: elsewhere.workspaceId.value,
+        teamId: elsewhere.teamId.value,
+        taskId: task.value,
+        stationId: elsewhere.stationId.value,
+        orderedAt: ago(100),
+        endedAt: ago(90),
+        outcome: seed.outcome,
+        failure: seed.failure,
+      }),
+    );
+
+    const event: DispatchEndedIntegrationEvent = {
+      kind: DISPATCH_ENDED,
+      runId: runId.value,
+      workspaceId: elsewhere.workspaceId.value,
+      taskId: task.value,
+      stationId: elsewhere.stationId.value,
+      driver: 'line',
+      handsOver: false,
+      outcome: seed.outcome,
+      failure: seed.failure,
+      stopped: false,
+    };
+
+    await app.get(EventOutbox).record([event]);
+    await eventually(async () => {
+      await app.get(EventDelivery).drain(2_000);
+      return (await app.get(DrizzleRunRecordRepository).of(runId))?.hasEnded;
+    }, 60_000);
+  };
+
+  it('lists under Failed exactly the runs the Failed number counts, and those that timed out under how they ended too', async () => {
+    await ended({ outcome: 'failed', failure: 'exited' });
+    await ended({ outcome: 'exhausted', failure: 'timed-out' });
+    await ended({ outcome: 'cancelled', failure: 'timed-out' });
+    await ended({ outcome: 'exhausted', failure: 'runner-lost' });
+    await ended({ outcome: 'cancelled', failure: null });
+
+    const stations = bodyOf<InsightsStationsResponseDto>(
+      await asOtherOwner('stations', 'period=7d'),
+    );
+
+    expect(stations.team.failed).toBe(3);
+    expect(await listed('failed')).toBe(stations.team.failed);
+    expect(await listed('exhausted')).toBe(2);
+    expect(await listed('cancelled')).toBe(2);
+  }, 120_000);
+});

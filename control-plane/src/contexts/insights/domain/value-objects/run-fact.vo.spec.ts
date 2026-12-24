@@ -100,6 +100,26 @@ describe('RunFact', () => {
     expect(timedOut.failed).toBe(true);
   });
 
+  it.each([
+    ['completed', false],
+    ['failed', true],
+    ['stopped', false],
+    ['exhausted', true],
+    ['cancelled', true],
+    ['superseded', false],
+  ] as const)(
+    'counts a run that timed out and ended %s as failed, and then as one that ran: %s',
+    (ending, counted) => {
+      const fact = factOf(
+        endedRecord('run_1', { ending, failure: 'timed-out' }),
+      );
+
+      expect(fact.timedOut).toBe(counted);
+      expect(fact.failed).toBe(counted);
+      expect(fact.ran || !fact.failed).toBe(true);
+    },
+  );
+
   it('turned out as its run did', () => {
     const accepted = endedRecord('run_1', { ending: 'failed' }).recordAction(
       PersonAction.of('accepted', AT, ACTOR),

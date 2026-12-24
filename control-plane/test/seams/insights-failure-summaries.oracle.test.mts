@@ -139,7 +139,7 @@ oracleProperty({
     statement:
       'Failures of one source and code are one line: how many there were, the most in a row, and each task once, the most frequent first. A station with failures and no runs is still reported when its line is known. Only failed runs count as run failures.',
     authority:
-      "team-insights.e2e-spec.ts: 'shows each station’s tally and its task failures apart from its run failures'. station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, and names it'.",
+      "team-insights.e2e-spec.ts: 'shows each station’s tally and its task failures apart from its run failures'. station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, also one cancelled as it waited to try again, and names them'.",
     limits: 'Not which of two equally frequent failures comes first.',
   },
   owns: [
@@ -302,9 +302,9 @@ oracleProperty({
     statement:
       'Each failed run is in the line of its reason, and in no other: it failed, or it timed out, whether that ended it, was its last try, or it was cancelled while it waited to retry. The reason of each that timed out is timed-out. No other run is in any line, and the lines add up to the failed runs that the tally counts.',
     authority:
-      "station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, and names it'. run-tally.spec.ts: 'counts a run that timed out as failed, whether it failed or ran out of tries, and names it timed out'. run-fact.vo.spec.ts: 'counts a run cancelled while it waited to retry its own time-out as a timed-out run of its station'.",
+      "station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, also one cancelled as it waited to try again, and names them'. run-tally.spec.ts: 'counts a run that timed out as failed, whether it failed or ran out of tries, and names it timed out'. run-fact.vo.spec.ts: 'counts a run cancelled while it waited to retry its own time-out as a timed-out run of its station'. failure-summaries.spec.ts: 'leaves out a run that ran out of tries for another reason, and a cancelled one'.",
     limits:
-      'At most three runs, none of them superseded. Not the lists of the Insights pages, which the database sums up.',
+      'At most three runs, none of them superseded. Not the order of the lines. Not the lists of the Insights pages, which the database sums up.',
   },
   owns: [
     'src/contexts/insights/domain/services/failure-summaries.ts#runFailureSummaries',

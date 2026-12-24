@@ -24472,7 +24472,7 @@ export type ListInsightsTracesData = {
      */
     harness?: string;
     /**
-     * Only runs that ended this way
+     * Only runs that ended this way; failed lists every run Insights counts as failed, so also those that timed out and then ended exhausted or cancelled
      */
     outcome?: 'completed' | 'failed' | 'stopped' | 'exhausted' | 'cancelled' | 'superseded';
     /**

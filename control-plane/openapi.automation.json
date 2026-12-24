@@ -1226,7 +1226,7 @@
             "name": "outcome",
             "required": false,
             "in": "query",
-            "description": "Only runs that ended this way",
+            "description": "Only runs that ended this way; failed lists every run Insights counts as failed, so also those that timed out and then ended exhausted or cancelled",
             "schema": {
               "enum": [
                 "completed",
