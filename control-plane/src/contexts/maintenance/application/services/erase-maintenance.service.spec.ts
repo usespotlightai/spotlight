@@ -94,6 +94,7 @@ describe('erasing the maintenance of a deleted task', () => {
       }),
       partial<TaskGroupingRepository>({ ofTask: async () => null }),
       partial<GroupingSpendRepository>({}),
+      partial<RepositoryRefusalsRepository>({}),
       partial<RunDigestRepository>({ ofTask: async () => [] }),
       partial<LessonRepository>({}),
       { now: () => NOW, sleep: async () => {} },
