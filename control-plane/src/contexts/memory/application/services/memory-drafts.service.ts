@@ -165,10 +165,11 @@ export class MemoryDrafts {
     if (target) {
       return draftIn(
         target,
-        draftedName(
-          proposal.body.value,
-          new Set(target.memories.map((each) => each.name.value)),
-        ),
+        written?.name ??
+          draftedName(
+            proposal.body.value,
+            new Set(target.memories.map((each) => each.name.value)),
+          ),
         text,
         team.key,
       );
@@ -176,7 +177,9 @@ export class MemoryDrafts {
 
     const keys = placeKeysOf(proposal, team.lines);
     const name =
-      proposal.forgets?.key.name ?? draftedName(proposal.body.value, new Set());
+      proposal.forgets?.key.name ??
+      written?.name ??
+      draftedName(proposal.body.value, new Set());
 
     return {
       key: MemoryKey.of({ ...keys, name }).value,

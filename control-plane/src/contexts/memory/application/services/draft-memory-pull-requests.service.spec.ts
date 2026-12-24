@@ -331,9 +331,10 @@ const memorySet = (
   repository = HANDBOOK,
   holds = 'queues',
   path = 'memory',
+  id = `set_${teamId.value}`,
 ) =>
   MemorySet.create({
-    id: MemorySetId.of(`set_${teamId.value}`),
+    id: MemorySetId.of(id),
     workspaceId: WORKSPACE,
     teamId,
     keys: { line: null, station: null },
@@ -380,7 +381,11 @@ const drafting = () => {
   const sets = proposalSets();
   const writable = { now: true };
   /** The folder the team's memory set sends, and the memory it holds. */
-  const folder = { path: 'memory', holds: 'queues' };
+  const folder = {
+    path: 'memory',
+    holds: 'queues',
+    set: `set_${TEAM.value}`,
+  };
   const reported: unknown[] = [];
   const read: { hook: () => void } = { hook: () => undefined };
   /** Memory sets of teams that remember nothing here. */
@@ -390,7 +395,14 @@ const drafting = () => {
       const found = [
         teamId.equals(OTHER_TEAM)
           ? memorySet(writable.now, OTHER_TEAM, API)
-          : memorySet(writable.now, TEAM, HANDBOOK, folder.holds, folder.path),
+          : memorySet(
+              writable.now,
+              TEAM,
+              HANDBOOK,
+              folder.holds,
+              folder.path,
+              folder.set,
+            ),
       ];
 
       read.hook();
@@ -585,6 +597,11 @@ describe('drafting memory pull requests', () => {
     writable.now = false;
     expect((await shownFiles())[0]).toBe(shown[0]);
     writable.now = true;
+
+    // The team deletes its memory set and creates it anew at the same place.
+    folder.set = 'set_new';
+    expect((await shownFiles())[0]).toBe(shown[0]);
+    folder.set = `set_${TEAM.value}`;
 
     work.accept('proposal_2');
     await settle();
