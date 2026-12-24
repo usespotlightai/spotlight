@@ -79,6 +79,7 @@ describe('GitHubWebhookParser', () => {
         labelledWithOpening: false,
         details: null,
         reviewComment: null,
+        speaker: null,
         ignoredAsBot: false,
         sentByBot: false,
         checkSuite: null,
@@ -142,6 +143,38 @@ describe('GitHubWebhookParser', () => {
         ).toMatchObject({
           pullRequest: 'https://github.com/acme/api/pull/7',
           branch,
+        });
+      },
+    );
+
+    it.each([
+      ['public', { private: false }, 'NONE', true],
+      ['public', { private: false }, 'MEMBER', false],
+      ['private', { private: true }, 'NONE', true],
+      ['unsaid', {}, 'NONE', true],
+    ])(
+      'says who commented on a %s repository, and whether they are outside it (%o, %s)',
+      (visibility, repository, association, outside) => {
+        expect(
+          activity('issue_comment', {
+            action: 'created',
+            repository: { full_name: 'acme/api', ...repository },
+            issue: {
+              pull_request: { html_url: 'https://github.com/acme/api/pull/7' },
+            },
+            comment: {
+              body: 'Do it differently',
+              user: { login: 'octocat' },
+              author_association: association,
+            },
+          }),
+        ).toMatchObject({
+          activity: 'commented',
+          speaker: {
+            login: 'octocat',
+            outside,
+            repositoryIsPrivate: visibility === 'private',
+          },
         });
       },
     );
