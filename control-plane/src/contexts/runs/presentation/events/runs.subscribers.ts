@@ -16,6 +16,7 @@ import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import type { RunPaused } from '@runs/domain/events/run-paused.event';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
+import type { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
@@ -64,9 +65,29 @@ const LEFT_SHORT_OF_THE_LIMIT = [
   'run.lease-expired',
   'run.unfetched',
   'run.unclaimed',
+  'run.requeued',
+  'run.ended',
 ];
 
-type LeftShortOfTheLimit = RunLeaseExpired | RunUnfetched | RunUnclaimed;
+type LeftShortOfTheLimit =
+  | RunLeaseExpired
+  | RunUnfetched
+  | RunUnclaimed
+  | RunRequeued
+  | RunEnded;
+
+// An attempt given back to the queue does not say when it left.
+const leftAtOf = (event: LeftShortOfTheLimit, recordedAt: Date): Date => {
+  switch (event.kind) {
+    case 'run.unclaimed':
+    case 'run.requeued':
+      return recordedAt;
+    case 'run.ended':
+      return event.endedAt;
+    default:
+      return event.at;
+  }
+};
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;
@@ -101,13 +122,17 @@ export const runsSubscribers = (reactions: {
   subscribing<LeftShortOfTheLimit>(
     'runs.free-usage-limit-probe-of-left-run',
     LEFT_SHORT_OF_THE_LIMIT,
-    (event, record) =>
-      reactions.harnessHolds.probeLeft(
+    async (event, record) => {
+      if (event.kind === 'run.ended' && event.reported) {
+        return;
+      }
+
+      await reactions.harnessHolds.probeLeft(
         event.workspaceId,
         event.runId,
-        // A claim given back does not say when.
-        'at' in event ? event.at : record.recordedAt,
-      ),
+        leftAtOf(event, record.recordedAt),
+      );
+    },
   ),
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',
