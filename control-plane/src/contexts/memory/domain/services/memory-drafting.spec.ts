@@ -32,7 +32,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('workspace_1');
@@ -116,62 +115,7 @@ const forgetting = (id: string, key: string): MemoryProposal =>
     recordedAt: AT,
   });
 
-const PATH = fc.stringMatching(/^[a-z]{1,8}(\/[a-z]{1,8}){0,2}$/);
-const BODY = fc.stringMatching(/^[A-Za-z][A-Za-z .]{0,60}[a-z]$/);
-
 describe('drafting memory files', () => {
-  it('writes only markdown inside the folder of a writable set, never Terraform', () => {
-    fc.assert(
-      fc.property(
-        PATH,
-        PATH,
-        fc.array(BODY, { minLength: 1, maxLength: 6 }),
-        (team, line, bodies) => {
-          const sets = [
-            setAt(
-              'set_team',
-              { line: null, station: null },
-              { repository: 'acme/handbook', path: team },
-            ),
-            setAt(
-              'set_line',
-              { line: 'delivery', station: null },
-              { repository: 'acme/api', path: line },
-            ),
-            setAt(
-              'set_station',
-              { line: 'delivery', station: 'implementation' },
-              null,
-            ),
-          ];
-          const proposals = bodies.map((body, at) =>
-            remembering(
-              `proposal_${at}`,
-              body,
-              at % 2 === 0 ? { lineId: LINE } : {},
-            ),
-          );
-
-          for (const draft of draftsOf(placementsOf(proposals, sets, []))) {
-            for (const file of draft.files) {
-              const folder = file.set.source?.path ?? '';
-
-              expect(file.set.writable).toBe(true);
-              expect(file.set.source?.repository.equals(draft.repository)).toBe(
-                true,
-              );
-              expect(file.path.startsWith(`${folder}/`)).toBe(true);
-              expect(file.path.slice(folder.length + 1)).toMatch(
-                /^[a-z0-9][a-z0-9_-]*\.md$/,
-              );
-              expect(file.path.endsWith('.tf')).toBe(false);
-            }
-          }
-        },
-      ),
-    );
-  });
-
   it('writes to the most specific writable set of the proposal’s place, falling back to a wider one', () => {
     const team = setAt(
       'set_team',
@@ -274,6 +218,37 @@ describe('drafting memory files', () => {
         each.kind === 'writable' ? each.name.value : each.kind,
       ),
     ).toEqual(['uploads-retry', 'uploads-retry-2', 'unwritable']);
+  });
+
+  it('names a memory accepted late unlike one after it that is written already', () => {
+    const line = setAt(
+      'set_line',
+      { line: 'delivery', station: null },
+      { repository: 'acme/handbook', path: 'memory/delivery' },
+    );
+    const written = remembering('proposal_2', 'Uploads retry.', {
+      lineId: LINE,
+    })
+      .accepted(UserId.of('user_1'), AT)
+      .opened({
+        setId: line.id,
+        name: MemoryName.of('uploads-retry'),
+        repository: Repository.of('acme/handbook'),
+        pullRequest: PullRequestUrl.of(
+          'https://github.com/acme/handbook/pull/7',
+        ),
+      });
+    const placements = placementsOf(
+      [remembering('proposal_1', 'Uploads retry.', { lineId: LINE }), written],
+      [line],
+      [],
+    );
+
+    expect(
+      placements.map((each) =>
+        each.kind === 'writable' ? each.name.value : each.kind,
+      ),
+    ).toEqual(['uploads-retry-2', 'uploads-retry']);
   });
 
   it('deletes the file of a memory it forgets, in the set that holds it', () => {

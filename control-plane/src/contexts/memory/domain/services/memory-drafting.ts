@@ -142,7 +142,7 @@ const placedSetOf = (
 /**
  * Places proposals, in order, as files of the writable memory sets they belong in. A proposal written before keeps
  * its name; a new one is named after its first words, unlike any file of its set, any name another task's open pull
- * request adds there, and any name an earlier proposal here took. A proposal with no writable set is unwritable: it
+ * request adds there, any name a proposal here was written under, and any name an earlier one here took. A proposal with no writable set is unwritable: it
  * waits to be copied by hand.
  */
 export const placementsOf = (
@@ -158,6 +158,9 @@ export const placementsOf = (
         ...openElsewhere
           .filter((one) => one.setId.equals(each.id))
           .map((one) => one.name.value),
+        ...proposals.flatMap(({ written }) =>
+          written?.setId.equals(each.id) ? [written.name.value] : [],
+        ),
       ]),
     ]),
   );
