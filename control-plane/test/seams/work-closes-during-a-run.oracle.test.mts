@@ -191,7 +191,7 @@ oracleProperty({
       'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, no person holds the task, and nothing merges. What arrives after the run ends is not checked.',
   },
   owns: [
-    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor.happened',
+    'src/contexts/work/domain/services/reaction-for.ts#happened',
     'src/contexts/work/domain/services/deferred-moves.ts#moveDue',
     'src/contexts/work/domain/services/deferred-moves.ts#deferralIn',
     'src/contexts/work/domain/services/route-after-run.ts#routeAfterRun',
