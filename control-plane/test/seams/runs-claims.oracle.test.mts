@@ -47,7 +47,7 @@ oracleProperty({
   id: 'runs-claims',
   law: {
     statement:
-      'A run has a lease exactly while it is claimed: 60 seconds from its claim or its last renewal. Only the runner that claimed it acts on it, and only until it leaves that runner. It is claimed only off the queue, and after unanswered hooks only once its wait is over. The sweeper takes it from its runner only once its lease has run out. On the queue or paused it has no runner. Once ended it has no lease, and names a runner only if that one ended it, or was lost while it was asked to stop.',
+      'A run has a lease exactly while it is claimed: 60 seconds from its claim or its last renewal. Only the runner that claimed it acts on it, and only until it leaves that runner. It is claimed only off the queue, and after unanswered hooks only once its wait is over. The sweeper takes it from its runner only once its lease has run out. On the queue or suspended it has no runner. Once ended it has no lease, and names a runner only if that one ended it, or was lost while it was asked to stop.',
     authority:
       "run.aggregate.spec.ts: 'takes a claimant and a lease when claimed', 'cannot be claimed twice', 'cannot expire its lease while the lease is still valid', 'lets the runner that leases it push the lease out', 'rejects a lease renewal from a runner that does not lease it', 'lets nobody but its runner act on it', 'is unclaimed only by the runner that claimed it', 'cannot be claimed while it waits out its back-off', and 'was worked by nobody while it waits'. The runner named by a run that was lost while asked to stop, and the 60 seconds, are the code's own.",
     limits:

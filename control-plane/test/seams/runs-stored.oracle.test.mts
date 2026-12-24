@@ -200,7 +200,7 @@ oracleProperty({
   id: 'runs-stored',
   law: {
     statement:
-      'A run that is written to its row and read back after every step lives as the rules give it, however long: the same state, runner, lease, start, stop request, turn with its report, outcome and end, and the same answer to each step.',
+      'A run that is written to its row and read back after every step lives as the rules give it, however long: the same state, attempt, image, runner, lease, start, stop request, turn with its report, outcome and end, and the same answer to each step.',
     authority:
       "run-row.persistence.spec.ts: 'reads each stage with only its own data', and the test this one replaces, 'reads back from its row to the same stage'. The rules are those of runs-claims and runs-lives.",
     limits:

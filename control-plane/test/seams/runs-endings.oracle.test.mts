@@ -152,11 +152,11 @@ oracleProperty({
   id: 'runs-endings',
   law: {
     statement:
-      'A run that hands over pauses until its task keeps the turn for a person, lets it go on, or finishes it. A stop ends it as stopped wherever it would otherwise wait or run again, but what it handed over stands once its task finishes or cancels it. A cancelled run that a runner works on is stopped. It loses three runners at most, pauses not counted. Once ended it stays so, and it says once that it ended.',
+      'A run that hands over is suspended until its task keeps the turn for a person, lets it go on, or finishes it. A stop ends it as stopped wherever it would otherwise wait or run again, but what it handed over stands once its task finishes or cancels it. A cancelled run that a runner works on is stopped. It loses three runners at most, and being suspended does not count. Once ended it stays so, and it says once that it ended.',
     authority:
       "run.turn.spec.ts: 'suspends under a stop request too, so the hand-over still goes through its requester', 'ends stopped when a stop came in while its requester decided', 'ends stopped instead when a stop came in during the turn', 'completes as reported though a stop came in during the turn', 'ends stopped at once when it waits for a person', 'ends as its turn ended, pending or kept', and 'does not count waiting for a person against the attempts a lost runner is given'. That it stays ended and says so once is also the law of runs-lives. run.aggregate.spec.ts: 'only requests a stop of a run that is already being worked'.",
     limits:
-      'One runner. runs-retries covers the other reasons to try again. Not when it says that it paused.',
+      'One runner. runs-retries covers the other reasons to try again. Not when it says that it was suspended.',
   },
   owns: [
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.reportTurn',
