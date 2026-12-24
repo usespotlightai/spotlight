@@ -792,9 +792,9 @@ export class Sandbox extends EventRecorder {
     const holder = LeaseHolder.run(runId);
     const leases = this.state.leases.filter((each) => !each.isHeldBy(holder));
 
-    return leases.every((each) => each.isForArchive)
-      ? this.releasedTo(leases, at).drain()
-      : this.withLeases(leases, at);
+    const left = this.releasedTo(leases, at);
+
+    return left.isFreeAt(at) ? left.drain() : this.withLeases(leases, at);
   }
 
   holdArchiveOf(runId: RunId, attempt: number, at: Date): Sandbox {
@@ -1139,15 +1139,18 @@ export class Sandbox extends EventRecorder {
   }
 
   private retiredWhenFree(at: Date): Sandbox {
-    const free = !this.state.leases.some(
-      (each) => (each.isForRun || each.isAttached) && !each.expiredAt(at),
-    );
-
-    if (!this.isRetiring || !free) {
+    if (!this.isRetiring || !this.isFreeAt(at)) {
       return this;
     }
 
     return this.isPlaced ? this.drain() : this.lost(at);
+  }
+
+  // No run holds it, and nobody is attached to it: a lease that ran out counts no more, swept or not.
+  private isFreeAt(now: Date): boolean {
+    return !this.state.leases.some(
+      (each) => (each.isForRun || each.isAttached) && !each.expiredAt(now),
+    );
   }
 
   private requested(): Sandbox {
