@@ -172,6 +172,71 @@ describe('a refresh for a pattern search', () => {
     );
   });
 
+  it('brings in no run a plain refresh right after would trade a run of the pattern for, though that one was just pinned again', () => {
+    const minutesAgo = (minutes: number) =>
+      new Date(NOW.getTime() - minutes * 60 * 1_000);
+    const held = [
+      { run: 'p0', days: 40, addedAt: daysAgo(40) },
+      ...Array.from({ length: 14 }, (_, at) => ({
+        run: `accepted_${at}`,
+        days: 10 + at / 100,
+        addedAt: minutesAgo(5),
+      })),
+      ...Array.from({ length: 15 }, (_, at) => ({
+        run: `sent_${at}`,
+        days: 20 + at / 100,
+        addedAt: daysAgo(15),
+      })),
+    ];
+    const known = [...held.map((each) => each.run), 'sent_waiting', 'p1'];
+    const outcomes = new Map<string, OriginalOutcome>(
+      known.map((run) => [
+        run,
+        run.startsWith('sent') ? 'sent-back' : 'accepted',
+      ]),
+    );
+    const set = ReplaySet.rehydrate({
+      id: ReplaySetId.of('set_1'),
+      station: STATION,
+      entries: held.map((each) =>
+        ReplaySetEntry.of({
+          runId: RunId.of(each.run),
+          taskId: TaskId.of(each.run),
+          endedAt: daysAgo(each.days),
+          addedAt: each.addedAt,
+          reference: acceptedOf(RunId.of(each.run)),
+        }),
+      ),
+      createdAt: daysAgo(60),
+      refreshedAt: null,
+      lastRefresh: null,
+      failedRefreshes: null,
+      stationGoneAt: null,
+      dropped: [],
+      version: 0,
+    });
+    const recent = [ran('sent_waiting', 'sent_waiting', daysAgo(1))];
+    const originals = {
+      outcomes,
+      references: referencesOf(known),
+      firstRuns: new Set(known),
+      unresolved: new Set(['p0']),
+    };
+    const changes = withPatternTasks({
+      set,
+      changes: refreshOf(set, recent, originals, NOW),
+      newestFirst: [ran('p1', 'p1', daysAgo(2))],
+      tasks: tasks('p0', 'p1'),
+      taskCaused: new Set(),
+      originals,
+      recent,
+      at: NOW,
+    });
+
+    expect(changes.add.map((each) => each.runId.value)).toEqual(['p0']);
+    expect(changes.remove.map((each) => each.value)).toEqual(['p0']);
+  });
+
   it('takes no room from an entry the refresh pins again, but from the oldest other one', () => {
     const set = setOf(REPLAY_SET_SIZE);
     const kept = set.runs.map((each) => each.value);
