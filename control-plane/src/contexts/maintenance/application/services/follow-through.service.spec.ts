@@ -1853,6 +1853,50 @@ describe('following maintenance through', () => {
         expect(saved).toEqual([]);
       });
 
+      it.each([
+        [
+          'whose search has not ended',
+          (pattern: Pattern) => pattern,
+          {
+            state: 'ended',
+            reason: 'No change was better',
+            waitsFor: 'team',
+            comparedOn: null,
+            handOver: null,
+          },
+          { state: 'searching' },
+        ],
+        [
+          'whose search proposed the change that merged',
+          (pattern: Pattern) =>
+            searchedBeforeStationsWereKept(
+              pattern.configChangeMerged({
+                pullRequest: URL,
+                files: null,
+                mergedAt: MERGED_AT,
+                basedOn: null,
+                fingerprint: null,
+                liveSince: null,
+              }),
+            ),
+          { state: 'waiting', reason: 'Waiting for new tasks' },
+          merged(),
+        ],
+      ] as const)(
+        'is found, when two stations know one, at the one %s',
+        async (_which, made, atReview, atBuild) => {
+          const { service, saved } = following({
+            patterns: [made(old())],
+            progress: (station) => (station.equals(BUILD) ? atBuild : atReview),
+            now: MERGED_AT,
+          });
+
+          await service.searchSettled(WorkspaceId.of('ws_1'));
+
+          expect(itemAt(saved, 0)?.keptSearchStation).toEqual(BUILD);
+        },
+      );
+
       it('waits with the verdict on its change while another search is asked for, also when that ask was cut off', async () => {
         const unappliedAt = new Date(MERGED_AT.getTime() + 4 * DAY_MS);
         const asked = kept()

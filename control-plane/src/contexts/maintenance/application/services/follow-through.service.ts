@@ -67,6 +67,15 @@ const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
   return { from: since.getTime() < until.getTime() ? since : until, to: until };
 };
 
+const isOver = (progress: SearchProgress): boolean =>
+  progress.state === 'ended' ||
+  (progress.state === 'proposed' && progress.pullRequest.state === 'closed');
+
+const proposedFixOf = (progress: SearchProgress, pattern: Pattern): boolean =>
+  progress.state === 'proposed' &&
+  progress.pullRequest.state === 'merged' &&
+  pattern.searchFix?.pullRequest.equals(progress.pullRequest.url) === true;
+
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
 
@@ -540,7 +549,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: when their station does not know the search, its other ones are asked, and the one that does is kept.
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all of them are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search has not ended goes first.
   private async progressOf(
     pattern: Pattern,
   ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
@@ -552,15 +561,27 @@ export class FollowThrough implements PendingJobsPort {
       });
 
     if (pattern.missesSearchStation) {
+      const known: { station: StationId; progress: SearchProgress }[] = [];
+
       for (const station of pattern.stations) {
         const progress = await askedAt(station);
 
         if (progress.state !== 'gone') {
-          return { pattern: pattern.searchFoundAt(station), progress };
+          known.push({ station, progress });
         }
       }
 
-      return { pattern, progress: { state: 'gone' } };
+      const found =
+        pattern.searchFix === null
+          ? (known.find(({ progress }) => !isOver(progress)) ?? firstOf(known))
+          : known.find(({ progress }) => proposedFixOf(progress, pattern));
+
+      return found
+        ? {
+            pattern: pattern.searchFoundAt(found.station),
+            progress: found.progress,
+          }
+        : { pattern, progress: { state: 'gone' } };
     }
 
     return { pattern, progress: await askedAt(pattern.searchedStation) };
