@@ -62,6 +62,8 @@ import { mapOf, projectStations } from './support/stations';
 import { createTeam } from './support/team';
 
 const RUNNER = RunnerId.of('runner_reactions');
+const ALERT_RESOLVED = 'grafana.alert.resolved';
+
 const CHANGES_REQUESTED = 'github.pull_request.changes-requested';
 const CHANGES_ASKED_FOR = 'Changes were requested on the pull request.';
 const DEFERRED_MOVE_TO_CODE_REVIEW = `This arrived while a run was in progress on the task. If the run does not pass the task on, the task moves to Code Review when the run ends.\n\n${CHANGES_ASKED_FOR}`;
@@ -164,7 +166,7 @@ const happens = async (
   const happened: Happened = {
     happening,
     summary,
-    answers: happening === CHANGES_REQUESTED,
+    answers: happening === CHANGES_REQUESTED || happening === ALERT_RESOLVED,
     state: 'raised',
     correlationKeys: { branch: task.branch.value, marks: [] },
     message: message === null ? null : { body: message, spotlightAuthored },
@@ -350,6 +352,25 @@ describe('a happening that would move a task while a run works on it (e2e)', () 
       DEFERRED_MOVE_TO_CODE_REVIEW,
     ]);
     expect((await runOf(runId)).stopRequested).toBe(false);
+  });
+
+  it('tells the working run a message that no rule names (R11-I-14)', async () => {
+    const { task, runId } = await workingAt('implementation');
+    await claimed(runId);
+
+    await happens(
+      task,
+      ALERT_RESOLVED,
+      'The alert ended.',
+      'The alert ended at 09:14.',
+    );
+
+    const pending = await app
+      .get(RunWorks)
+      .pendingFor(runId.value, RUNNER.value);
+    expect(pending).toHaveLength(1);
+    expect(pending?.[0]?.body).toContain('The alert ended at 09:14.');
+    expect((await found(task.id)).currentRunId).toEqual(runId);
   });
 
   it('shows the inbox where the move waits, and where the message came from', async () => {

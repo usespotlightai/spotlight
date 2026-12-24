@@ -84,6 +84,9 @@ export class RunnerPools implements RunnerPoolsPort {
           allowsReviewWork: true,
           quiet: HostOutages.quietOf(ofSource, now),
           unstartable: UnstartableImages.of(ofSource, now),
+          defaultImages: ofSource
+            .filter((host) => host.isOnlineAt(now))
+            .map((host) => host.report.defaultImage),
         };
       }),
     };
