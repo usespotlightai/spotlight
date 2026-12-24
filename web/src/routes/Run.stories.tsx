@@ -20,6 +20,7 @@ type RunArgs = {
   readonly waiting:
     | 'none'
     | 'hosts-pull'
+    | 'no-default-image'
     | 'no-pool-has-room'
     | 'no-pool-keeps-its-working-copies'
     | 'no-pool-matches';
@@ -51,6 +52,7 @@ const meta = {
       waiting: choice('Why the working run waits', {
         none: 'It does not wait',
         'hosts-pull': 'For the hosts of a pull pool',
+        'no-default-image': 'For a host with a default image',
         'no-pool-has-room': 'For a full pool',
         'no-pool-keeps-its-working-copies': 'For a pool that keeps its store',
         'no-pool-matches': 'For a pool that fits',
@@ -184,6 +186,11 @@ export const Waiting: Story = {
 export const WaitingForTheHostsOfAPullPool: Story = {
   args: { run: 'run_retries_3', waiting: 'hosts-pull' },
   play: waitsBecause(/Only the hosts of a pull pool or a trust/),
+};
+
+export const WaitingForAHostWithADefaultImage: Story = {
+  args: { run: 'run_retries_3', waiting: 'no-default-image' },
+  play: waitsBecause(/no online host has one ready/),
 };
 
 export const WaitingForAPoolThatKeepsItsStore: Story = {

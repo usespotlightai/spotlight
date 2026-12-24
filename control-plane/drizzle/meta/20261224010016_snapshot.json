@@ -1,6 +1,6 @@
 {
-  "id": "68dc3898-e550-4a5b-8fb2-32efb7a70e04",
-  "prevId": "bdb0def4-a1c8-4622-90fc-5de104613ede",
+  "id": "5c75dcc3-4213-459a-8c3a-1bfb4458b0e9",
+  "prevId": "78cd2380-e041-470b-82cd-ffea687b2c6d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1028,19 +1028,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "withdrawn_with": {
-          "name": "withdrawn_with",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
         }
       },
       "indexes": {
@@ -1334,71 +1321,6 @@
           "columns": [
             "set_id",
             "repository"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.decision_set_pull_request": {
-      "name": "decision_set_pull_request",
-      "schema": "",
-      "columns": {
-        "set_id": {
-          "name": "set_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merged": {
-          "name": "merged",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "decision_set_pull_request_set_id_decision_set_id_fk": {
-          "name": "decision_set_pull_request_set_id_decision_set_id_fk",
-          "tableFrom": "decision_set_pull_request",
-          "tableTo": "decision_set",
-          "columnsFrom": [
-            "set_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "decision_set_pull_request_set_id_url_pk": {
-          "name": "decision_set_pull_request_set_id_url_pk",
-          "columns": [
-            "set_id",
-            "url"
           ]
         }
       },
@@ -2219,18 +2141,6 @@
         "edited_at": {
           "name": "edited_at",
           "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_on_github_at": {
-          "name": "changed_on_github_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answers_on_github": {
-          "name": "answers_on_github",
-          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -3447,6 +3357,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -14940,12 +14856,6 @@
         },
         "checked_at": {
           "name": "checked_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reopened_at": {
-          "name": "reopened_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -26454,8 +26364,8 @@
           "notNull": true,
           "default": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -28002,6 +27912,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",
@@ -28154,7 +28065,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {

@@ -377,8 +377,8 @@ describe('a decision set, recorded by its run', () => {
       FollowedPullRequest.rehydrate({
         url: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
         closedAt: null,
-        reopenedAt: null,
         merged: true,
+        stateAt: null,
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -654,8 +654,15 @@ describe('a decision set, closed without a merge', () => {
     expect(set.decisions).toHaveLength(1);
   });
 
-  it('takes a reopening in the second of the close as the later one, and one without a time after a close', () => {
-    expect(closed().reopened(pullOf(API), NOW).decisions).toHaveLength(1);
+  it('follows the order that closes and reopenings are told in, and takes a reopening without a place as later than a close', () => {
+    expect(closed().reopened(pullOf(API), NOW).decisions).toEqual([]);
+    expect(closed().reopened(pullOf(API), LATER).decisions).toHaveLength(1);
+    expect(
+      closed()
+        .reopened(pullOf(API), LATER)
+        .closedUnmerged(pullOf(API), LATER, knowing([pullOf(API)]), NOW)
+        .decisions,
+    ).toHaveLength(1);
     expect(closed().reopened(pullOf(API), null).decisions).toHaveLength(1);
   });
 

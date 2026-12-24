@@ -106,8 +106,8 @@ const toDecisionSet = (
       FollowedPullRequest.rehydrate({
         url: PullRequestUrl.of(each.url),
         closedAt: each.closedAt,
-        reopenedAt: each.reopenedAt,
         merged: each.merged,
+        stateAt: each.stateAt,
       }),
     ),
     version: row.version,
@@ -128,8 +128,8 @@ const pullRequestRows = (set: DecisionSet) =>
     setId: set.id.value,
     url: each.url.value,
     closedAt: each.closedAt,
-    reopenedAt: each.reopenedAt,
     merged: each.merged,
+    stateAt: each.stateAt,
   }));
 
 const decisionRows = (set: DecisionSet) =>

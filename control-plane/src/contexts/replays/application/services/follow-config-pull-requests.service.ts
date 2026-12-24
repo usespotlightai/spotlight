@@ -37,7 +37,11 @@ export interface HostPullRequestEvent {
   readonly at: Date | null;
 }
 
-export interface ClosedPullRequest extends HostPullRequestEvent {
+export interface ReopenedPullRequest extends HostPullRequestEvent {
+  readonly stateAt: Date | null;
+}
+
+export interface ClosedPullRequest extends ReopenedPullRequest {
   readonly merged: boolean;
 }
 
@@ -69,10 +73,13 @@ export class FollowConfigPullRequests {
   ) {}
 
   async closedOnHost(closed: ClosedPullRequest): Promise<void> {
+    const at = closed.at ?? this.clock.now();
+
     await this.changed(closed, async (pullRequest) => {
       const next = pullRequest.recordHostClose({
         merged: closed.merged,
-        at: closed.at ?? this.clock.now(),
+        at,
+        stateAt: closed.stateAt ?? at,
       });
 
       return next.current === 'merged' ? this.liveSeen(next) : next;
@@ -100,13 +107,15 @@ export class FollowConfigPullRequests {
     );
   }
 
-  async reopenedOnHost(reopened: HostPullRequestEvent): Promise<void> {
+  async reopenedOnHost(reopened: ReopenedPullRequest): Promise<void> {
+    const at = reopened.at ?? this.clock.now();
+
     try {
       await this.changed(reopened, async (pullRequest) =>
         !pullRequest.isOpen &&
         (await this.pullRequests.openAtStation(pullRequest.station.stationId))
           ? pullRequest
-          : pullRequest.reopened(reopened.at ?? this.clock.now()),
+          : pullRequest.reopened(at, reopened.stateAt ?? at),
       );
     } catch (error) {
       if (!(error instanceof PullRequestOpenAtStationError)) {

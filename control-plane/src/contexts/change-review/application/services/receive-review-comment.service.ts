@@ -2,7 +2,6 @@ import type { ReceivedReviewComment } from '@change-review/application/contracts
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
-import { earlyAnswersTo } from '@change-review/domain/services/early-answers';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -62,7 +61,6 @@ export class ReceiveReviewComment {
     });
   }
 
-  // Its creation may still be to come, so an edit or a deletion heard of first is stored too.
   private async received({
     workspaceId,
     action,
@@ -78,16 +76,15 @@ export class ReceiveReviewComment {
       return;
     }
 
-    const siblings = await this.comments.ofTask(task.id);
+    const onTask = await this.comments.ofTask(task.id);
+    const told = {
+      action,
+      anchor,
+      body: comment.body,
+      answers: comment.inReplyToId !== null,
+    };
 
-    // An edited copy no longer says what Spotlight sent, so its place alone has to do.
-    const own = siblings.some((each) =>
-      action === 'created'
-        ? each.isOwnPostedCopy(anchor, comment.body)
-        : each.mayBeCopiedAt(anchor, comment.inReplyToId !== null),
-    );
-
-    if (own) {
+    if (onTask.some((each) => each.isCopiedBy(told))) {
       return;
     }
 
@@ -96,27 +93,23 @@ export class ReceiveReviewComment {
         ? null
         : await this.comments.onGitHub(workspaceId, comment.inReplyToId);
 
-    const stored = ReviewComment.receive({
-      id: ReviewCommentId.of(this.ids.generate()),
-      workspaceId,
-      taskId: task.id,
-      anchor,
-      body: comment.body,
-      author: ReviewAuthor.onGitHub(comment.login),
-      inReplyTo: parent,
-      answersOnGitHub: comment.inReplyToId,
-      github: { id: comment.id, url: comment.url },
-      at: comment.writtenAt ?? this.clock.now(),
-      editedAt: action === 'edited' ? this.clock.now() : null,
-      changedOnGitHubAt: comment.updatedAt,
-    });
+    const now = this.clock.now();
 
     await this.comments.add(
-      action === 'deleted' ? stored.deletedOnGitHub() : stored,
+      ReviewComment.receive({
+        id: ReviewCommentId.of(this.ids.generate()),
+        workspaceId,
+        taskId: task.id,
+        anchor,
+        body: comment.body,
+        author: ReviewAuthor.onGitHub(comment.login),
+        inReplyTo: parent,
+        answersOnGitHub: comment.inReplyToId,
+        github: { id: comment.id, url: comment.url },
+        at: comment.writtenAt ?? now,
+        heardBy: { action, at: now },
+        changedOnGitHubAt: comment.updatedAt,
+      }),
     );
-
-    for (const answer of earlyAnswersTo(stored, siblings)) {
-      await this.comments.save(answer);
-    }
   }
 }

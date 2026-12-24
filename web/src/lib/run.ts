@@ -114,6 +114,8 @@ const WAIT_REASONS: Readonly<
 > = {
   'hosts-pull':
     'Only the hosts of a pull pool or a trust can take this run. It starts when one of these hosts takes it.',
+  'no-default-image':
+    'This run uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.',
   'no-pool-has-room':
     'The pools that can take this run are full. It starts when one of them has space.',
   'platform-pool-not-allowed':

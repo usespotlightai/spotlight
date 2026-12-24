@@ -216,9 +216,10 @@ export class DecisionSet extends EventRecorder {
       readonly pullRequests: readonly PullRequestUrl[];
       readonly openPullRequests: readonly PullRequestUrl[];
     },
+    stateAt: Date = at,
   ): DecisionSet {
     const known = this.followed(closed);
-    const closing = known.closed(at);
+    const closing = known.closed(at, stateAt);
 
     if (closing === known) {
       return this;
@@ -248,9 +249,9 @@ export class DecisionSet extends EventRecorder {
     });
   }
 
-  reopened(pullRequest: PullRequestUrl, at: Date | null): DecisionSet {
+  reopened(pullRequest: PullRequestUrl, stateAt: Date | null): DecisionSet {
     const known = this.followed(pullRequest);
-    const next = known.reopened(at);
+    const next = known.reopened(stateAt);
 
     return next === known ? this : this.restoredBy(next);
   }

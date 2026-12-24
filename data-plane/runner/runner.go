@@ -209,6 +209,15 @@ type runner struct {
 	// keepEarlierPauses paces the retries that keep earlier sandboxes'
 	// servers; the zero value uses the default pauses.
 	keepEarlierPauses keepEarlierPauses
+	// workspaceDisk replaces the check of the disk under the workspace in tests.
+	workspaceDisk func() error
+}
+
+func (r runner) diskFailed() error {
+	if r.workspaceDisk != nil {
+		return r.workspaceDisk()
+	}
+	return r.sandbox.DiskFailed()
 }
 
 func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) error {
@@ -253,6 +262,12 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 			}
 
 			r.stopLeftovers(ctx, log)
+
+			if err := r.diskFailed(); err != nil {
+				log.Error("the disk under the workspace failed, so the sandbox ends and the next run gets a new one", "error", err)
+				r.archiveSandbox(ctx, archives, log)
+				return nil
+			}
 		}
 
 		next, ok := r.nextAssignment(ctx, delivered, log)
@@ -416,7 +431,7 @@ func (r runner) archiveSandbox(ctx context.Context, archives *control.Sandbox, l
 		return
 	}
 
-	log.Info("the sandbox drains between runs, so it archives the workspace")
+	log.Info("the sandbox ends between runs, so it archives the workspace")
 	r.sandbox.Archive(ctx, r.sandboxOptions(archives, log))
 }
 

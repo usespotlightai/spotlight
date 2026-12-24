@@ -67,8 +67,8 @@ export const decisionSetPullRequest = pgTable(
       .references(() => decisionSet.id, { onDelete: 'cascade' }),
     url: text('url').notNull(),
     closedAt: timestamptz('closed_at'),
-    reopenedAt: timestamptz('reopened_at'),
     merged: boolean('merged').notNull(),
+    stateAt: timestamptz('state_at'),
   },
   (table) => [primaryKey({ columns: [table.setId, table.url] })],
 );

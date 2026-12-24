@@ -1,27 +1,25 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
-const latest = (...dates: readonly (Date | null)[]): number =>
-  Math.max(...dates.map((each) => each?.getTime() ?? -Infinity));
-
 // What the decisions of a task heard of one of its pull requests. It can hear of a close or reopening late, twice, or before the one it followed.
 export class FollowedPullRequest {
   private constructor(
     readonly url: PullRequestUrl,
     readonly closedAt: Date | null,
-    readonly reopenedAt: Date | null,
     readonly merged: boolean,
+    // When it last closed or reopened, in the order the GitHub context gives them.
+    readonly stateAt: Date | null,
   ) {}
 
   static of(url: PullRequestUrl): FollowedPullRequest {
-    return new FollowedPullRequest(url, null, null, false);
+    return new FollowedPullRequest(url, null, false, null);
   }
 
   static rehydrate(input: {
     readonly url: PullRequestUrl;
     readonly closedAt: Date | null;
-    readonly reopenedAt: Date | null;
     readonly merged: boolean;
+    readonly stateAt: Date | null;
   }): FollowedPullRequest {
     if (input.merged && input.closedAt === null) {
       throw new InconsistentStateError(
@@ -33,8 +31,8 @@ export class FollowedPullRequest {
     return new FollowedPullRequest(
       input.url,
       input.closedAt,
-      input.reopenedAt,
       input.merged,
+      input.stateAt,
     );
   }
 
@@ -42,29 +40,33 @@ export class FollowedPullRequest {
     return this.closedAt === null && !this.merged;
   }
 
-  closed(at: Date): FollowedPullRequest {
-    return this.merged || latest(this.closedAt, this.reopenedAt) >= at.getTime()
+  // `stateAt` is the place of the close in the order the GitHub context gives a pull request's closes and reopenings.
+  closed(at: Date, stateAt: Date = at): FollowedPullRequest {
+    return this.merged || !this.isNews(stateAt)
       ? this
-      : new FollowedPullRequest(this.url, at, this.reopenedAt, false);
+      : new FollowedPullRequest(this.url, at, false, stateAt);
   }
 
-  // Only a closed pull request reopens, so one in the second of its close came after it.
-  reopened(at: Date | null): FollowedPullRequest {
-    const over =
-      at === null
-        ? this.open
-        : latest(this.closedAt) > at.getTime() ||
-          latest(this.reopenedAt) >= at.getTime();
-
-    return this.merged || over
+  reopened(stateAt: Date | null): FollowedPullRequest {
+    return this.merged ||
+      !this.isNews(stateAt) ||
+      (stateAt === null && this.open)
       ? this
-      : new FollowedPullRequest(this.url, null, at ?? this.reopenedAt, false);
+      : new FollowedPullRequest(this.url, null, false, stateAt ?? this.stateAt);
   }
 
   // Nothing follows a merge. One after a close means that it was reopened in between.
   mergedAt(at: Date): FollowedPullRequest {
     return this.merged
       ? this
-      : new FollowedPullRequest(this.url, at, this.reopenedAt, true);
+      : new FollowedPullRequest(this.url, at, true, this.stateAt);
+  }
+
+  private isNews(stateAt: Date | null): boolean {
+    return (
+      stateAt === null ||
+      this.stateAt === null ||
+      stateAt.getTime() > this.stateAt.getTime()
+    );
   }
 }

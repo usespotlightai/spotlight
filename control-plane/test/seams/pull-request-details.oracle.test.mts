@@ -65,6 +65,7 @@ const everythingOf = (known: PullRequest) => ({
   state: known.state,
   closedAt: minuteOrNull(known.closedAt),
   updatedAt: minuteOf(known.updatedAt),
+  stateAt: minuteOrNull(known.stateAt),
   reverts: known.reverts && { ...known.reverts },
   revertReason: known.revertReason,
   reviews: known.reviews.map(({ id }) => id),
@@ -101,6 +102,7 @@ const LEAST: Everything = {
   state: 'open',
   closedAt: null,
   updatedAt: 0,
+  stateAt: null,
   reverts: null,
   revertReason: null,
   reviews: [],
@@ -139,6 +141,7 @@ const STORED_LEAST: Stored = {
   draftPeriods: [],
   stage: { kind: 'open' },
   updatedAt: minute(0),
+  stateAt: null,
   reverts: null,
   revertReason: null,
   reviews: [],
@@ -169,6 +172,7 @@ const STORED: Record<
       draftPeriods: [DraftPeriod.openedAt(minute(2))],
       stage: { kind: 'closed', closedAt: minute(3) },
       updatedAt: minute(4),
+      stateAt: minute(6),
       reverts: { kind: 'number', number: 5 },
       revertReason: 'It was slow.',
       reviews: [
@@ -220,6 +224,7 @@ const STORED: Record<
       state: 'closed',
       closedAt: 3,
       updatedAt: 4,
+      stateAt: 6,
       reverts: { kind: 'number', number: 5 },
       revertReason: 'It was slow.',
       reviews: [1],
@@ -315,7 +320,14 @@ const FIRST: Record<
   },
   closed: {
     says: { state: 'closed', closedAt: minute(3), updatedAt: minute(4) },
-    kept: { readyForReviewAt: 0, state: 'closed', closedAt: 3, updatedAt: 4 },
+    kept: {
+      readyForReviewAt: 0,
+      state: 'closed',
+      closedAt: 3,
+      updatedAt: 4,
+      // It closed at 3, whatever changed after.
+      stateAt: 3,
+    },
   },
 };
 

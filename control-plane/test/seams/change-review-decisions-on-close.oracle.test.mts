@@ -134,7 +134,7 @@ oracleProperty({
     authority:
       "Decided on 2026-12-23: closing unmerged hides that repository's decisions, reopening shows the same ones, disputes included, and a later merge marks them merged. follow-pull-requests.service.spec.ts: 'withdraws them when the last open pull request of the task closes unmerged' and 'withdraws only the decisions of the repository whose pull request closed unmerged first'. decision-set.aggregate.spec.ts: 'keeps a decision that is also on a repository still open'.",
     limits:
-      'One pull request in each repository, and no run records a decision between them. No two events in the same second.',
+      'One pull request in each repository, and no run records a decision between them. The GitHub context tells no two closes or reopenings of a pull request at one place; events from before it told their places can have the same time, and then the one heard first stays.',
   },
   owns: [
     'src/contexts/change-review/application/services/follow-pull-requests.service.ts#FollowPullRequests.closed',
@@ -243,14 +243,16 @@ oracleProperty({
         ? service.reopened({
             workspaceId: WORKSPACE,
             pullRequest: URLS[pull],
-            reopenedAt: at(minute),
+            stateAt: at(minute),
           })
         : service.closed({
             workspaceId: WORKSPACE,
             pullRequest: URLS[pull],
             repository: Repository.of(`acme/${pull}`),
             merge: what === 'merged' ? { commit: 'c'.repeat(40) } : null,
+            // GitHub's own time lies a little before the place it is told at.
             closedAt: at(minute),
+            stateAt: new Date(at(minute).getTime() + 1),
           }));
     }
 

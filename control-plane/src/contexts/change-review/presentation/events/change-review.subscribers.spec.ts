@@ -18,12 +18,14 @@ import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-sta
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
+import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
+import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { changeReviewSubscribers } from '@change-review/presentation/events/change-review.subscribers';
 import {
@@ -144,6 +146,39 @@ describe('change review receiving a review comment on GitHub', () => {
         comment: expect.objectContaining({ writtenAt: null }) as unknown,
       }),
     );
+  });
+});
+
+describe('change review knowing a comment on GitHub', () => {
+  it('threads its early answers outside a transaction, so each is saved in its own', async () => {
+    const onKnownOnGitHub = vi.fn(async () => {});
+    const subscriber = changeReviewSubscribers(
+      partial<ChangeStackReactions>({}),
+      partial<StickyCommentPosterPort>({}),
+      partial<TaskDeletionReactions>({}),
+      partial<TeamDeletionReactions>({}),
+      partial<ReviewReactions>({ onKnownOnGitHub }),
+      partial<ReceiveReviewComment>({}),
+      partial<SignalReviewing>({}),
+      partial<StackCheckReactions>({}),
+      partial<FollowPullRequests>({}),
+      partial<DecisionReactions>({}),
+      partial<ReviewWorkRunnersPort>({}),
+      partial<StackPushes>({}),
+      partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
+    ).find((each) => each.name === 'change-review.thread-early-answers');
+    const known = new ReviewCommentKnownOnGitHub(
+      ReviewCommentId.of('comment_1'),
+      WorkspaceId.of('ws_1'),
+      TaskId.of('task_1'),
+    );
+
+    await subscriber?.handle(known, anOutboxRecord());
+
+    expect(subscriber?.kinds).toEqual([known.kind]);
+    expect(subscriber?.callsOut).toBe(true);
+    expect(onKnownOnGitHub).toHaveBeenCalledWith(known);
   });
 });
 
@@ -331,6 +366,7 @@ describe('change review receiving a pull request close', () => {
       merged: true,
       mergeCommit: 'c'.repeat(40),
       closedAt: '2026-09-21T09:30:00.000Z',
+      stateAt: '2026-09-21T09:30:00.001Z',
     };
 
     await subscriber?.handle(merged, anOutboxRecord());
@@ -341,6 +377,7 @@ describe('change review receiving a pull request close', () => {
       repository: Repository.of('acme/api'),
       merge: { commit: 'c'.repeat(40) },
       closedAt: new Date('2026-09-21T09:30:00.000Z'),
+      stateAt: new Date('2026-09-21T09:30:00.001Z'),
     });
   });
 });

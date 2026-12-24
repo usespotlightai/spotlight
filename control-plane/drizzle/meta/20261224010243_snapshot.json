@@ -1,6 +1,6 @@
 {
-  "id": "9ebeefa8-0f7a-4f9d-8472-14d251947237",
-  "prevId": "68dc3898-e550-4a5b-8fb2-32efb7a70e04",
+  "id": "29b36b7b-4963-4010-b9e8-364af96a415b",
+  "prevId": "9231a849-c865-4db0-b756-14e8319be95d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1364,17 +1364,17 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "merged": {
           "name": "merged",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -3447,6 +3447,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -12493,67 +12499,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.repository_refusals": {
-      "name": "repository_refusals",
-      "schema": "",
-      "columns": {
-        "team_id": {
-          "name": "team_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repositories": {
-          "name": "repositories",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "since": {
-          "name": "since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "repository_refusals_workspace_idx": {
-          "name": "repository_refusals_workspace_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.review_to_reread": {
       "name": "review_to_reread",
       "schema": "",
@@ -15005,8 +14950,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -26515,8 +26460,8 @@
           "notNull": true,
           "default": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -28063,6 +28008,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",
@@ -28215,7 +28161,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {

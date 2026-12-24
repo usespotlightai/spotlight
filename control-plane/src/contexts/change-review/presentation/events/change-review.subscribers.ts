@@ -27,6 +27,7 @@ import type { PushDiffRecorded } from '@change-review/domain/events/push-diff-re
 import type { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
 import type { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import type { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
+import type { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import type { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import type { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
@@ -91,6 +92,13 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// An event of an older version doesn't say its place in the order, so GitHub's time stands in.
+const orderOf = (event: PullRequestReopenedIntegrationEvent): Date | null => {
+  const at = event.stateAt ?? event.reopenedAt;
+
+  return nonEmpty(at) ? new Date(at) : null;
+};
 
 export const changeReviewSubscribers = (
   reactions: ChangeStackReactions,
@@ -225,6 +233,7 @@ export const changeReviewSubscribers = (
         repository: Repository.of(event.repository),
         merge: event.merged ? { commit: event.mergeCommit } : null,
         closedAt: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
   ),
   subscribing<PullRequestReopenedIntegrationEvent>(
@@ -234,9 +243,7 @@ export const changeReviewSubscribers = (
       pullRequests.reopened({
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: PullRequestUrl.of(event.pullRequest),
-        reopenedAt: nonEmpty(event.reopenedAt)
-          ? new Date(event.reopenedAt)
-          : null,
+        stateAt: orderOf(event),
       }),
   ),
   subscribing<ChangeStackCompleted>(
@@ -359,6 +366,13 @@ export const changeReviewSubscribers = (
     'change-review.return-comment-to-draft',
     ['review.included-comment-returned'],
     (event) => reviews.onCommentReturned(event),
+  ),
+  // Calls out to nothing, but outside a transaction each answer is saved in its own.
+  subscribing<ReviewCommentKnownOnGitHub>(
+    'change-review.thread-early-answers',
+    ['review-comment.known-on-github'],
+    (event) => reviews.onKnownOnGitHub(event),
+    { callsOut: true },
   ),
   subscribing<ReviewCommentReplied>(
     'change-review.post-reply',

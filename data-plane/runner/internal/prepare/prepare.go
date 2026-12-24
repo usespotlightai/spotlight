@@ -161,10 +161,12 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 	case restored:
 		out.add("reusing %s", checkout.Path)
 		left, _ = repo.output("branch", "--show-current")
-		if err := git("remote", "set-url", "origin", checkout.Remote); err != nil {
-			if err := git("remote", "add", "origin", checkout.Remote); err != nil {
-				return err
-			}
+		pointing := "set-url"
+		if git("remote", "get-url", "origin") != nil {
+			pointing = "add"
+		}
+		if err := git("remote", pointing, "origin", checkout.Remote); err != nil {
+			return err
 		}
 		switch {
 		case past:

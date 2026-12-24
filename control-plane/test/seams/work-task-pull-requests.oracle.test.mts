@@ -1,5 +1,5 @@
 // What a task knows of its pull requests, whatever order it hears of them in. Each close and reopening comes in its own
-// event, and any of them can come late or twice.
+// event, and any of them can come late or twice. The GitHub context says which came after which.
 //
 //   closed at 10, reopened at 11            // → open
 //   reopened at 11, then closed at 10 late  // → open too
@@ -70,6 +70,10 @@ const NAMES = [
   'docs reopened at 12, in the same second',
 ] as const satisfies readonly Event[];
 
+// Its place in GitHub's order: the times of two of them can be the same, and their places never are.
+const placeOf = (event: Event): Date =>
+  new Date(at(EVENTS[event].hour).getTime() + NAMES.indexOf(event));
+
 const stateIn = (events: readonly Event[], url: PullRequestUrl) => {
   const last = NAMES.filter(
     (each) => EVENTS[each].url === url && events.includes(each),
@@ -85,10 +89,11 @@ oracleProperty({
   id: 'work-task-pull-requests',
   law: {
     statement:
-      'A pull request of a task is as the last thing GitHub did to it left it, whatever order the task hears of closes, merges and reopenings in, and however often. A reopening in the second of a close came after it.',
+      'A pull request of a task is as the last close, merge or reopening left it, in the order the GitHub context gives them, whatever order the task hears of them in, and however often.',
     authority:
-      "The state machine of the GitHub context, pull-request.aggregate.ts: 'A reopen of a merged pull request, or older than the close of a closed one, is over, so it changes nothing. One in the second of the close came after it, as only a closed pull request reopens.' track-task-pull-requests.handler.spec.ts: 'records the close on the task that owns the pull request, at the time GitHub closed it, and whether it merged', and 'records a reopen on the task that owns the pull request'.",
-    limits: 'Every event says when it happened.',
+      "context-map.ts: the GitHub context owns a pull request's state, and no other context derives it again. pull-request-closed.integration-event.ts, at stateAt: 'each is later than the one before, however late it arrives'. track-task-pull-requests.handler.spec.ts: 'records the close on the task that owns the pull request, at the time GitHub closed it, and whether it merged', and 'records a reopen on the task that owns the pull request'.",
+    limits:
+      'How the GitHub context orders them: pull-request-order.oracle.test.mts.',
   },
   owns: [
     'src/contexts/work/domain/value-objects/owned-pull-request.vo.ts#OwnedPullRequest.closed',
@@ -137,8 +142,8 @@ oracleProperty({
       const { url, hour, merged } = EVENTS[event];
 
       await (merged === null
-        ? tracking.reopened(WORKSPACE, url, at(hour))
-        : tracking.closed(WORKSPACE, url, at(hour), merged));
+        ? tracking.reopened(WORKSPACE, url, placeOf(event))
+        : tracking.closed(WORKSPACE, url, at(hour), merged, placeOf(event)));
     }
 
     const stateOf = (url: PullRequestUrl) => {

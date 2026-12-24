@@ -324,6 +324,17 @@ describe('waitReason', () => {
     ).toMatch(/Only the hosts of a pull pool or a trust/);
   });
 
+  it('says that no online host has a default image ready, and what to do if it stays so', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-default-image' },
+      }),
+    ).toBe(
+      'This run uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.',
+    );
+  });
+
   it('leaves a run that waits for offline hosts to the line that names them', () => {
     expect(
       waitReason({
