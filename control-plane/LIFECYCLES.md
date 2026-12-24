@@ -215,8 +215,8 @@ stateDiagram-v2
   surfaced --> filed: fileToTask
   surfaced --> fixing: fileToFix
   filed --> fixing: merge
+  dismissed --> fixing: merge
   filed --> dismissed: abandon
-  dismissed --> fixing: mergeAfterAll
   fixing --> surfaced: endSearch
   surfaced --> fixing: resumeSearch
   surfaced --> fixing: followOutsideChange

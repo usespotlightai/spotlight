@@ -2506,7 +2506,7 @@ export class Pattern extends EventRecorder {
       stage.surfacedAt !== null
       ? this.fixedByMerge(
           {
-            kind: PATTERN_LIFECYCLE.next('mergeAfterAll', stage.kind),
+            kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
             surfacedAt: stage.surfacedAt,
             route: { kind: 'task', taskId: stage.closedTask },
             fixProofs: [],
