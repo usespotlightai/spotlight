@@ -20,6 +20,7 @@ import { GitHubConnection } from '@github/domain/aggregates/github-connection.ag
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -615,7 +616,11 @@ describe('GitHubWebhooks', () => {
               draft: false,
               merged: false,
             },
-            speaker: { login: 'stranger', outside: true },
+            speaker: {
+              login: 'stranger',
+              outside: true,
+              repositoryIsPrivate: false,
+            },
             ...over,
           },
         },
@@ -634,6 +639,32 @@ describe('GitHubWebhooks', () => {
       },
     );
 
+    it('has the webhook retried when GitHub fails for a moment, so that no words of a member are lost', async () => {
+      const { service } = hooks(said(), {
+        roleOf: async () => {
+          throw new UpstreamError('GitHub would not return the role', '502');
+        },
+      });
+
+      await expect(service.activityIn(DELIVERY)).rejects.toBeInstanceOf(
+        UpstreamError,
+      );
+    });
+
+    it('passes over the words when the installation may not read who belongs', async () => {
+      const { service, logger } = hooks(said(), {
+        roleOf: async () => {
+          throw new CollaboratorRoleUnreadableError(
+            'GitHub would not return the role',
+            'Resource not accessible by integration',
+          );
+        },
+      });
+
+      expect(await service.activityIn(DELIVERY)).toEqual([]);
+      expect(logger.error).toHaveBeenCalledOnce();
+    });
+
     it('hears a member whose membership the webhook does not show', async () => {
       const { service, collaborators } = hooks(said(), {
         roleOf: async () => 'write',
@@ -648,11 +679,32 @@ describe('GitHubWebhooks', () => {
     });
 
     it.each([
-      ['a member', { speaker: { login: 'octocat', outside: false } }],
+      [
+        'a member',
+        {
+          speaker: {
+            login: 'octocat',
+            outside: false,
+            repositoryIsPrivate: false,
+          },
+        },
+      ],
       ['a bot, which is told apart later', { sentByBot: true }],
       [
+        'anyone on a private repository',
+        {
+          speaker: { login: 'guest', outside: true, repositoryIsPrivate: true },
+        },
+      ],
+      [
         'whoever opened the pull request',
-        { speaker: { login: 'Spotlight[bot]', outside: true } },
+        {
+          speaker: {
+            login: 'Spotlight[bot]',
+            outside: true,
+            repositoryIsPrivate: false,
+          },
+        },
       ],
     ])('hears %s without asking GitHub', async (_who, over) => {
       const { service, collaborators } = hooks(said(over));

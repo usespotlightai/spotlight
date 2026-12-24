@@ -221,9 +221,9 @@ const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
   return spoken
     ? {
         login: text(spoken.user?.login),
-        outside:
-          payload.repository?.private !== true &&
-          AuthorAssociation.of(text(spoken.author_association)).isOutside,
+        outside: AuthorAssociation.of(text(spoken.author_association))
+          .isOutside,
+        repositoryIsPrivate: payload.repository?.private === true,
       }
     : null;
 };

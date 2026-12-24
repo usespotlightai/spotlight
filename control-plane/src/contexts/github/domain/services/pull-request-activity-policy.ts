@@ -29,16 +29,23 @@ export const labelledWithOpening = (
   labelledAt !== null &&
   labelledAt.getTime() - openedAt.getTime() <= LABELLED_WITH_OPENING_MS;
 
-const SPOKEN: readonly PullRequestActivityKind[] = [
+const COMMENT_ACTIVITIES: readonly PullRequestActivityKind[] = [
   'commented',
   'changes-requested',
 ];
 
-// Anyone can comment on a public repository, and the words reach an agent. Who opened the pull request may speak on it.
-export const heardOnlyFromMembers = (
+export interface Commenter {
+  readonly login: string | null;
+  readonly repositoryIsPrivate: boolean;
+}
+
+// Anyone can comment on a public repository, and the words reach an agent. Who opened the pull request may comment on it.
+export const requiresMembership = (
   activity: PullRequestActivityKind,
-  speaker: string | null,
+  commenter: Commenter,
   author: string | null,
 ): boolean =>
-  SPOKEN.includes(activity) &&
-  (speaker === null || speaker.toLowerCase() !== author?.toLowerCase());
+  COMMENT_ACTIVITIES.includes(activity) &&
+  !commenter.repositoryIsPrivate &&
+  (commenter.login === null ||
+    commenter.login.toLowerCase() !== author?.toLowerCase());

@@ -128,11 +128,11 @@ describe('GitHubWebhookParser', () => {
     it.each([
       ['public', { private: false }, 'NONE', true],
       ['public', { private: false }, 'MEMBER', false],
-      ['private', { private: true }, 'NONE', false],
+      ['private', { private: true }, 'NONE', true],
       ['unsaid', {}, 'NONE', true],
     ])(
       'says who commented on a %s repository, and whether they are outside it (%o, %s)',
-      (_visibility, repository, association, outside) => {
+      (visibility, repository, association, outside) => {
         expect(
           activity('issue_comment', {
             action: 'created',
@@ -148,7 +148,11 @@ describe('GitHubWebhookParser', () => {
           }),
         ).toMatchObject({
           activity: 'commented',
-          speaker: { login: 'octocat', outside },
+          speaker: {
+            login: 'octocat',
+            outside,
+            repositoryIsPrivate: visibility === 'private',
+          },
         });
       },
     );
