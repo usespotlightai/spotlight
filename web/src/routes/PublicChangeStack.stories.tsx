@@ -5,10 +5,10 @@ import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
   title: 'Team/Runs/Change stack/Public',
-  ...pageStory({
+  ...pageStory<Pick<PageArgs, 'account'>>({
     states: ['data', 'loading', 'error'],
     at: '/w/acme/team/team_platform/runs/run_postgres_2/changes?layer=c1.l2',
-    args: { account: 'signed-out' as PageArgs['account'] },
+    args: { account: 'signed-out' },
   }),
 } satisfies Meta<PageArgs>;
 
