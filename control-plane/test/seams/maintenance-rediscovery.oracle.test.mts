@@ -2,23 +2,26 @@
 //
 //   18 of the last 30 runs read routes.ts first, on three tasks  // → found, in 60% of 30 runs
 //   17 of them                                                   // → not found
-import {
-  type EarlyRead,
-  earlyReadKeyOf,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type { EarlyRead } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { rediscoveryFindings } from '@maintenance/domain/services/usage-detectors/rediscovery';
 import type { RunEarlyReads } from '@maintenance/domain/value-objects/early-reads-run';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+import { oracleProperty } from '@tanstack/oracles';
 
-import { noting, saying, seen } from './histories';
+import { noting } from './histories';
+import {
+  DAY_MS,
+  factOf,
+  MINUTE_MS,
+  NOW,
+  observeInAnyOrder,
+  saidInAnyOrder,
+  STATION,
+} from './maintenance-usage-runs.mjs';
 
-const NOW = new Date('2026-11-30T12:00:00.000Z');
-const MINUTE_MS = 60_000;
-const DAYS_14_MS = 14 * 24 * 60 * MINUTE_MS;
+const DAYS_14_MS = 14 * DAY_MS;
 
 const READS = {
   routes: { kind: 'read', tool: 'Read', target: 'repo/src/routes.ts' },
@@ -105,20 +108,35 @@ const runsOf = (history: History): readonly Run[] => {
           })),
         )
       : []),
+    // One that could not be read, from before all of them but one exactly 14 days ago.
+    ...(history.others
+      ? [
+          {
+            msAgo: 13 * DAY_MS,
+            task: 'task_unlike',
+            reads: [],
+            state: 'unread' as const,
+          },
+        ]
+      : []),
   ];
 };
 
-const keyOf = (name: Read): string => earlyReadKeyOf(READS[name]);
+// How a finding names each read: what kind it is, with what tool when it searched, and what for.
+const KEYS = {
+  routes: '["read","repo/src/routes.ts"]',
+  grep: '["search","Grep","createRoute"]',
+} as const satisfies Record<Read, string>;
 
 oracleProperty({
   id: 'maintenance-rediscovery',
   law: {
     statement:
-      'Of the last 30 runs in 14 days that changed something, a read before the first change is reported when at least 60% of them made it, on three tasks or more, and there are at least 10 of them. The most repeated comes first, with its share. Runs that Spotlight could not read, or that changed nothing, do not count, and the order the runs come in does not matter.',
+      'Of the last 30 runs in 14 days that changed something, a read before the first change is reported when at least 60% of them made it, on three tasks or more, and there are at least 10 of them. The most repeated comes first, with its share. Runs that Spotlight could not read, or that changed nothing, do not count, and it says how many it could not read since the first of the runs that do. The order the runs come in does not matter.',
     authority:
       "rediscovery.spec.ts: 'judges only the last 30 runs in the last 14 days', 'leaves out runs it could not read' and 'leaves out the runs that change nothing'. The finding says 'The limit is 60% of the runs on 3 tasks.' The generated test it replaces: 'finds a pattern exactly when one read is in 60% or more of a window of 10 or more runs, and the runs with that read are on 3 or more tasks, whatever the order of the runs'.",
     limits:
-      'Two reads at most. What the finding says of calls and cost stays in rediscovery.spec.ts, and so does judging it after a memory.',
+      'Two reads at most. What the finding says of calls and cost stays in rediscovery.spec.ts, and so do judging it after a memory and the count of runs left out where some begin at the same moment.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/usage-detectors/rediscovery.ts#rediscoveryFindings',
@@ -127,6 +145,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/usage-detectors/rediscovery.ts#meetsEvidence',
     'src/contexts/maintenance/domain/services/usage-detectors/rediscovery.ts#changing',
     'src/contexts/maintenance/domain/services/usage-detectors/rediscovery.ts#percentOf',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#countFrom',
   ],
   histories: RECENT.flatMap((recent) =>
     SHARES.flatMap((share) =>
@@ -150,14 +169,13 @@ oracleProperty({
     `${share} of ${recent} runs read the routes on ${tasks} tasks${grep ? ', all search' : ''}; earlier runs: ${earlier}${others ? '; with unread, idle and later runs' : ''}`,
   resolve: (history) => history,
   model: (history) => {
-    const judged = runsOf(history)
-      .filter(
-        (each) =>
-          each.state === 'changing' &&
-          each.msAgo >= 0 &&
-          each.msAgo <= DAYS_14_MS,
-      )
+    const inTime = runsOf(history).filter(
+      (each) => each.msAgo >= 0 && each.msAgo <= DAYS_14_MS,
+    );
+    const judged = inTime
+      .filter((each) => each.state === 'changing')
       .slice(0, 30);
+    const earliest = Math.max(...judged.map((each) => each.msAgo));
     const repeated = (['routes', 'grep'] as const)
       .map((name) => {
         const made = judged.filter((each) => each.reads.includes(name));
@@ -178,11 +196,14 @@ oracleProperty({
       ? []
       : [
           {
-            reads: found.map((each) => keyOf(each.name)),
+            reads: found.map((each) => KEYS[each.name]),
             share: Math.round((first.runs * 100) / judged.length),
             limit: 60,
             runs: judged.length,
             tasks: new Set(judged.map((each) => each.task)).size,
+            notRead: inTime.filter(
+              (each) => each.state === 'unread' && each.msAgo < earliest,
+            ).length,
           },
         ];
   },
@@ -206,60 +227,29 @@ oracleProperty({
               droppedReads: 0,
             },
     }));
-    const found = [runs, [...runs].reverse()].map((each) => {
-      const findings = rediscoveryFindings({
-        station: { id: StationId.of('station_build'), name: 'Implementation' },
-        read: { kind: 'read', runs: each },
-        now: NOW,
-      });
 
-      return findings.kind === 'measured'
-        ? findings.findings.map((finding) => ({
-            reads: finding.targets,
-            share: finding.measure.value,
-            limit: finding.measure.threshold,
-            runs: finding.runs,
-            tasks: finding.tasks,
-          }))
-        : findings.kind;
-    });
-
-    observe('newest first', found[0]);
-    observe('oldest first', found[1]);
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        rediscoveryFindings({
+          station: STATION,
+          read: { kind: 'read', runs: inOrder(runs) },
+          now: NOW,
+        }),
+      (found) =>
+        found.kind === 'measured'
+          ? found.findings.map((finding) => ({
+              reads: finding.targets,
+              share: finding.measure.value,
+              limit: finding.measure.threshold,
+              runs: finding.runs,
+              tasks: finding.tasks,
+              notRead: Number(
+                factOf(finding, 'Runs not read')?.split(' ')[0] ?? 0,
+              ),
+            }))
+          : found.kind,
+    );
   }),
-  check: (_history, observations, expected): Verdict =>
-    differs('error', 'no errors', seen(observations, 'error'), null) ??
-    differs(
-      'newest first',
-      'read first by 60% of the runs, on three tasks',
-      seen(observations, 'newest first'),
-      expected,
-    ) ??
-    differs(
-      'oldest first',
-      'the same in any order',
-      seen(observations, 'oldest first'),
-      expected,
-    ) ??
-    pass,
-  calibrations: [
-    {
-      name: 'it fails',
-      law: 'no errors',
-      history: { enumerated: 1 },
-      corrupt: saying('error', 'Error'),
-    },
-    {
-      name: 'something else is found',
-      law: 'read first by 60% of the runs, on three tasks',
-      history: { enumerated: 1 },
-      corrupt: saying('newest first', ['something else']),
-    },
-    {
-      name: 'the order matters',
-      law: 'the same in any order',
-      history: { enumerated: 1 },
-      corrupt: saying('oldest first', ['something else']),
-    },
-  ],
+  ...saidInAnyOrder('read first by 60% of the runs, on three tasks'),
 });

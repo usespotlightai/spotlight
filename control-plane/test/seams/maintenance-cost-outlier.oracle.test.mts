@@ -11,10 +11,11 @@ import {
   factOf,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   STATION,
   usageRun,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 interface Runs {
   readonly count: number;
@@ -320,38 +321,41 @@ oracleProperty({
         ),
       ),
     ];
-    const saidOf = (given: readonly UsageRun[]) => {
-      const finding = costOutlierFinding({
-        station: STATION,
-        runs: given,
-        baselineRuns: BASELINE_RUNS,
-        now: NOW,
-      });
 
-      if (finding === null) {
-        return null;
-      }
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        costOutlierFinding({
+          station: STATION,
+          runs: inOrder(runs),
+          baselineRuns: BASELINE_RUNS,
+          now: NOW,
+        }),
+      (finding) => {
+        if (finding === null) {
+          return null;
+        }
 
-      const baseline = factOf(finding, 'Baseline') ?? '';
+        const baseline = factOf(finding, 'Baseline') ?? '';
 
-      return {
-        spent: finding.measure.value,
-        currency: finding.measure.currency,
-        runs: finding.runs,
-        tasks: finding.tasks,
-        limit: finding.measure.threshold,
-        over: Number(/over the (\d+) runs/u.exec(baseline)?.[1]),
-        afterFix: (
-          factOf(finding, 'Cost per successful run') ??
-          factOf(finding, 'Cost with no successful run') ??
-          'neither after the fix'
-        ).includes('after the fix'),
-        beforeSetupChanged: baseline.endsWith('before its agent setup changed'),
-      };
-    };
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+        return {
+          spent: finding.measure.value,
+          currency: finding.measure.currency,
+          runs: finding.runs,
+          tasks: finding.tasks,
+          limit: finding.measure.threshold,
+          over: Number(/over the (\d+) runs/u.exec(baseline)?.[1]),
+          afterFix: (
+            factOf(finding, 'Cost per successful run') ??
+            factOf(finding, 'Cost with no successful run') ??
+            'neither after the fix'
+          ).includes('after the fix'),
+          beforeSetupChanged: baseline.endsWith(
+            'before its agent setup changed',
+          ),
+        };
+      },
+    );
   }),
   ...saidInAnyOrder('twice the baseline or more per successful run'),
 });

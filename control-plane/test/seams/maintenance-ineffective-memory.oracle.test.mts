@@ -10,6 +10,7 @@ import {
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
   UsageMemory,
   UsageRun,
@@ -28,11 +29,12 @@ import {
   kindsIn,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   STATION,
   told,
   usageRun,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 const APPROVED_AT = new Date(NOW.getTime() - 10 * DAY_MS);
 
@@ -70,14 +72,13 @@ const correctionOf = (run: UsageRun): Correction =>
     at: run.beganAt,
   });
 
-// What the runs with and without the memory came to, or nothing where it is not found.
-const saidOf = (input: {
+const findingOf = (input: {
   readonly memory?: UsageMemory;
   readonly runs: readonly UsageRun[];
   readonly before?: readonly UsageRun[];
   readonly corrected?: readonly UsageRun[];
-}): readonly (string | undefined)[] | null => {
-  const finding = ineffectiveMemoryFinding({
+}): UsageFinding | null =>
+  ineffectiveMemoryFinding({
     station: STATION,
     memory: input.memory ?? MEMORY,
     runs: input.runs,
@@ -85,13 +86,16 @@ const saidOf = (input: {
     corrected: CorrectedRuns.of((input.corrected ?? []).map(correctionOf)),
   });
 
-  return finding === null
+// What the runs with and without the memory came to, or nothing where it is not found.
+const saidOf = (
+  finding: UsageFinding | null,
+): readonly (string | undefined)[] | null =>
+  finding === null
     ? null
     : [
         'Succeeded with no correction when briefed with it',
         'Succeeded with no correction without it',
       ].map((label) => factOf(finding, label)?.split(' runs')[0]);
-};
 
 interface Share {
   readonly succeeded: number;
@@ -284,8 +288,12 @@ oracleProperty({
       .map((each) => each.run);
     const given = runs.map((each) => each.run);
 
-    observe('said', saidOf({ runs: given, corrected }));
-    observe('reverse', saidOf({ runs: given.reverse(), corrected }));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        findingOf({ runs: inOrder(given), corrected: inOrder(corrected) }),
+      saidOf,
+    );
   }),
   ...saidInAnyOrder('at best under 10 points, or surely worse'),
 });
@@ -426,16 +434,22 @@ oracleProperty({
       ),
     );
     const judged = { ...MEMORY, standing: memory !== 'withdrawn' };
-    const answerOf = (
-      given: readonly UsageRun[],
-      earlierGiven: readonly UsageRun[],
-    ) => ({
-      asksForRunsBefore: runsBeforeOf(judged, given) !== null,
-      found: saidOf({ memory: judged, runs: given, before: earlierGiven }),
-    });
 
-    observe('said', answerOf(runs, earlier));
-    observe('reverse', answerOf([...runs].reverse(), [...earlier].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) => ({
+        asks: runsBeforeOf(judged, inOrder(runs)),
+        finding: findingOf({
+          memory: judged,
+          runs: inOrder(runs),
+          before: inOrder(earlier),
+        }),
+      }),
+      ({ asks, finding }) => ({
+        asksForRunsBefore: asks !== null,
+        found: saidOf(finding),
+      }),
+    );
   }),
   ...saidInAnyOrder('the runs before only while fewer than 10 came since'),
 });

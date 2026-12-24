@@ -14,7 +14,7 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
-import { DAY_MS, NOW, STATION } from './usage-runs.mjs';
+import { DAY_MS, NOW, STATION } from './maintenance-usage-runs.mjs';
 
 const DETECTORS = {
   'slow-setup': { find: slowSetupFindings, settle: slowSetupSettling },

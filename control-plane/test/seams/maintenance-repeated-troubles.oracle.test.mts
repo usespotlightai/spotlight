@@ -7,6 +7,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 import {
+  areTheSame,
   DETECTOR_NAMES,
   DETECTORS,
   type Detector,
@@ -61,6 +62,8 @@ const NAMES = [
 ] as const satisfies readonly Name[];
 
 const LIMIT = 3;
+const THE_SAME =
+  'the same finding, word for word, whatever order the runs come in';
 const ORDERS = ['forwards', 'backwards'] as const;
 
 oracleProperty({
@@ -160,7 +163,16 @@ oracleProperty({
       judged: ({ at }: Trouble) => at >= ago(14) && at <= NOW,
     };
 
-    observe('findings', found(all));
+    const answer = found(all);
+
+    observe('findings', answer.said);
+    observe(
+      'the same',
+      areTheSame(
+        found({ ...all, troubles: [...all.troubles].reverse() }),
+        answer,
+      ),
+    );
     observe('asks', asks && asks(all, null));
   }),
   check: (_history, observations, expected): Verdict =>
@@ -171,6 +183,7 @@ oracleProperty({
       seen(observations, 'findings'),
       expected.findings,
     ) ??
+    differs('the same', THE_SAME, seen(observations, 'the same'), true) ??
     differs(
       'asks',
       'names asked only of the tasks it was reported on, read far enough back',
@@ -190,6 +203,12 @@ oracleProperty({
       law: 'reported on three tasks in 14 days',
       history: { enumerated: 1 },
       corrupt: saying('findings', ['something else']),
+    },
+    {
+      name: 'the order of the runs changes the finding',
+      law: THE_SAME,
+      history: { enumerated: 1 },
+      corrupt: saying('the same', false),
     },
     {
       name: 'other names are asked for',

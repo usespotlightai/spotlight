@@ -23,11 +23,12 @@ import {
   kindsIn,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   settled,
   STATION,
   told,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 // The percent of its time that a run spends in setup, or nothing where it was not timed.
 const SHARES = {
@@ -110,6 +111,8 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#medianOf',
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#meetsEvidence',
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#inStartOrder',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#countFrom',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#placeOf',
   ],
   histories: blocksOf(KINDS, [1, 5, 9, 10, 20], 2).flatMap((blocks) =>
     OTHER_NAMES.flatMap((others) =>
@@ -181,20 +184,22 @@ oracleProperty({
         setup: setupOf(kind),
       })),
     ];
-    const saidOf = (given: readonly SetupRun[]) => {
-      const detected = slowSetupFindings({
-        station: STATION,
-        read: { kind: 'read', runs: given },
-        now: NOW,
-      });
-      const findings =
-        detected.kind === 'measured' ? detected.findings.map(said) : ['none'];
 
-      return findings.length > 1 ? findings : (findings[0] ?? null);
-    };
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        slowSetupFindings({
+          station: STATION,
+          read: { kind: 'read', runs: inOrder(runs) },
+          now: NOW,
+        }),
+      (detected) => {
+        const findings =
+          detected.kind === 'measured' ? detected.findings.map(said) : ['none'];
 
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+        return findings.length > 1 ? findings : (findings[0] ?? null);
+      },
+    );
   }),
   ...saidInAnyOrder('half of the time in setup, median of the last 20'),
 });
@@ -205,11 +210,12 @@ const BOUND_DAYS = 28;
 const DAYS_SINCE_FIX = [27, 28] as const;
 const THIRD_TASK = ['every third run', 'the last run', 'no run'] as const;
 
-// When the runs began: a minute apart from the fix on, the first as it was fixed, or the last just after the 28 days.
+// When the runs began: one after the other from the fix on, the first as it was fixed, the last just after the 28 days, or all at the same moment.
 const BEGAN = [
   'after the fix',
   'from the fix on',
   'to after the 28 days',
+  'together',
 ] as const;
 
 const taskAt = (
@@ -228,15 +234,17 @@ oracleProperty({
   id: 'maintenance-slow-setup-settling',
   law: {
     statement:
-      'A fix of slow setup is judged on the first timed runs that began after it, up to 28 days later, once there are 10 or more on 3 or more tasks: it did not work when they spend half or more of their time in setup, median. When the 28 days pass without such runs, nothing can be said of it.',
+      'A fix of slow setup is judged on the first timed runs that began after it, up to 28 days later, once there are 10 or more on 3 or more tasks: it did not work when they spend half or more of their time in setup, median. When the 28 days pass without such runs, nothing can be said of it. A finding says how many runs up to the last of them were not timed.',
     authority:
       "slow-setup.ts, in the task it files: 'Spotlight reads the runs after the merge until it has 10 or more on 3 or more tasks, for up to 28 days. The pattern settles when those runs spend less than 50% of their time in setup, median, and opens again when they spend 50% or more.' slow-setup.spec.ts: 'counts no run after the settle bound'.",
-    limits: 'The finding that was fixed has the limit of 50%.',
+    limits:
+      'The finding that was fixed has the limit of 50%. Of runs that begin at the same moment, the one with the lesser id is taken as the earlier.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#slowSetupSettling',
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#settleWindowOf',
     'src/contexts/maintenance/domain/services/usage-detectors/slow-setup.ts#waitingOf',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#countThrough',
   ],
   histories: blocksOf(KINDS, [1, 5, 9, 10], 2).flatMap((blocks) =>
     DAYS_SINCE_FIX.flatMap((days) =>
@@ -303,6 +311,9 @@ oracleProperty({
       if (began === 'from the fix on') {
         return FIXED_AT.getTime() + index;
       }
+      if (began === 'together') {
+        return FIXED_AT.getTime() + 1;
+      }
 
       return began === 'to after the 28 days'
         ? FIXED_AT.getTime() + BOUND_DAYS * DAY_MS + (index - kinds.length + 2)
@@ -337,21 +348,19 @@ oracleProperty({
       throw new Error('slow runs are not found');
     }
 
-    const saidOf = (given: readonly SetupRun[]) => {
-      const settling = slowSetupSettling({
-        station: STATION,
-        read: { kind: 'read', runs: given },
-        finding,
-        progress: { runs: 0, tasks: null, waitingFor: 'runs' },
-        fixingSince: FIXED_AT,
-        now: new Date(FIXED_AT.getTime() + days * DAY_MS),
-      });
-
-      return settled(settling, said);
-    };
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        slowSetupSettling({
+          station: STATION,
+          read: { kind: 'read', runs: inOrder(runs) },
+          finding,
+          progress: { runs: 0, tasks: null, waitingFor: 'runs' },
+          fixingSince: FIXED_AT,
+          now: new Date(FIXED_AT.getTime() + days * DAY_MS),
+        }),
+      (settling) => settled(settling, said),
+    );
   }),
   ...saidInAnyOrder('the first 10 timed runs on 3 tasks'),
 });

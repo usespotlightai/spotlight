@@ -24,12 +24,13 @@ import {
   kindsIn,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   settled,
   STATION,
   told,
   usageRun,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 const read = (tokens: number, overflowed = false): RunContext => ({
   tokens,
@@ -146,31 +147,32 @@ oracleProperty({
         ),
       ),
     ];
-    const saidOf = (given: readonly UsageRun[]) => {
-      const finding = contextPressureFinding({
-        station: STATION,
-        runs: given,
-        now: NOW,
-      });
 
-      return finding === null
-        ? null
-        : {
-            percent: finding.measure.value,
-            limit: finding.measure.threshold,
-            runs: finding.runs,
-            tasks: finding.tasks,
-            overflowed: Number(
-              factOf(finding, 'Runs that overflowed the context window')?.split(
-                ' ',
-              )[0] ?? 0,
-            ),
-            afterFix: isAfterFix(finding),
-          };
-    };
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        contextPressureFinding({
+          station: STATION,
+          runs: inOrder(runs),
+          now: NOW,
+        }),
+      (finding) =>
+        finding === null
+          ? null
+          : {
+              percent: finding.measure.value,
+              limit: finding.measure.threshold,
+              runs: finding.runs,
+              tasks: finding.tasks,
+              overflowed: Number(
+                factOf(
+                  finding,
+                  'Runs that overflowed the context window',
+                )?.split(' ')[0] ?? 0,
+              ),
+              afterFix: isAfterFix(finding),
+            },
+    );
   }),
   ...saidInAnyOrder('half of the last 10 runs at 60% or more'),
 });
@@ -320,24 +322,24 @@ oracleProperty({
       now: new Date(FIXED_AT.getTime() + days * DAY_MS),
       configChange: null,
     });
-    const saidOf = (afterFix: readonly UsageRun[]) => {
-      const settling = contextPressureSettling({
-        station: STATION,
-        afterFix,
-        finding,
-        scope,
-      });
 
-      return settled(settling, (each) => ({
-        percent: each.measure.value,
-        limit: each.measure.threshold,
-        runs: each.runs,
-        afterFix: isAfterFix(each),
-      }));
-    };
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        contextPressureSettling({
+          station: STATION,
+          afterFix: inOrder(runs),
+          finding,
+          scope,
+        }),
+      (settling) =>
+        settled(settling, (each) => ({
+          percent: each.measure.value,
+          limit: each.measure.threshold,
+          runs: each.runs,
+          afterFix: isAfterFix(each),
+        })),
+    );
   }),
   ...saidInAnyOrder('3 of the first 10 runs that count at 60% or more'),
 });

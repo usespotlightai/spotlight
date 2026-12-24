@@ -21,12 +21,13 @@ import {
   kindsIn,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   settled,
   STATION,
   told,
   usageRun,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 const PART_KINDS = ['skill', 'tool'] as const;
 
@@ -134,11 +135,13 @@ oracleProperty({
         changeOf(kind, part),
       ),
     );
-    const saidOf = (given: readonly UsageRun[]) =>
-      unusedSkillFindings({ station: STATION, runs: given }).map(said);
 
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        unusedSkillFindings({ station: STATION, runs: inOrder(runs) }),
+      (findings) => findings.map(said),
+    );
   }),
   ...saidInAnyOrder('30 runs in a row that had it and left it'),
 });
@@ -280,14 +283,18 @@ oracleProperty({
       now: new Date(FIXED_AT.getTime() + days * DAY_MS),
       configChange: null,
     });
-    const saidOf = (afterFix: readonly UsageRun[]) =>
-      settled(
-        unusedSkillSettling({ station: STATION, afterFix, finding, scope }),
-        said,
-      );
 
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        unusedSkillSettling({
+          station: STATION,
+          afterFix: inOrder(runs),
+          finding,
+          scope,
+        }),
+      (settling) => settled(settling, said),
+    );
   }),
   ...saidInAnyOrder('one use settles it, 30 in a row without one do not'),
 });

@@ -7,6 +7,7 @@ import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
 import {
+  areTheSame,
   DETECTOR_NAMES,
   DETECTORS,
   type Detector,
@@ -88,14 +89,16 @@ const SINCE = {
 } as const;
 
 const LIMIT = 3;
+const THE_SAME =
+  'the same finding, word for word, whatever order the runs come in';
 
 oracleProperty({
   id: 'maintenance-troubles-after-fix',
   law: {
     statement:
-      'A fixed trouble opens again once it was on three tasks after the fix and within 14 days of it. When the 14 days end with fewer, it has ended; until then Spotlight waits, and says on how many runs and tasks it was. When it could not read all the runs, or not even three quarters of them, it waits where it was, and cannot tell once the 14 days end. Only the tasks of a trouble that opens again are asked for their names, and runs are read since the fix, or for 14 days when that is longer.',
+      'A fixed trouble opens again once it was on three tasks after the fix and within 14 days of it, whatever order its runs are read in. When the 14 days end with fewer, it has ended; until then Spotlight waits, and says on how many runs and tasks it was. When it could not read all the runs, or not even three quarters of them, it waits where it was, and cannot tell once the 14 days end. Only the tasks of a trouble that opens again are asked for their names, and runs are read since the fix, or for 14 days when that is longer.',
     authority:
-      "CHECKS_AFTER_HAND_OVER_TASK, FAILING_TOOL_CALL_TASK and RETRY_LOOP_TASK: 'Spotlight watches this call for 14 days. The pattern settles when the call fails this way on fewer than 3 tasks in that time, and opens again when it fails on 3 or more.' hand-off-bounce.spec.ts: 'keeps waiting where it was on a read cut short before the window ends' and 'cannot compare on a read cut short once the window ends'. retry-loop.spec.ts: 'names only the tasks it shows, and reads back to the oldest fix it settles, or 14 days'. The generated test it replaces: 'resolves once the window ends under 3 tasks, and never waits past it'.",
+      "FAILING_TOOL_CALL_TASK: 'Spotlight watches this call for 14 days. The pattern settles when the call fails this way on fewer than 3 tasks in that time, and opens again when it fails on 3 or more.' CHECKS_AFTER_HAND_OVER_TASK and RETRY_LOOP_TASK state the same rule in their own terms. hand-off-bounce.spec.ts: 'keeps waiting where it was on a read cut short before the window ends' and 'cannot compare on a read cut short once the window ends'. retry-loop.spec.ts: 'names only the tasks it shows, and reads back to the oldest fix it settles, or 14 days'. The generated test it replaces: 'resolves once the window ends under 3 tasks, and never waits past it'.",
     limits:
       'A bounce is handed on and passed back at one moment here; one that a fix falls in the middle of is in hand-off-bounce.spec.ts.',
   },
@@ -186,7 +189,16 @@ oracleProperty({
     // Nothing had happened in the 14 days before the fix: only what came after it is named.
     const named = asks?.({ ...all, now: after(0, -1) }, FIXED);
 
-    observe('settled', settled(all, FIXED));
+    const answer = settled(all, FIXED);
+
+    observe('settled', answer.said);
+    observe(
+      'the same',
+      areTheSame(
+        settled({ ...all, troubles: [...all.troubles].reverse() }, FIXED),
+        answer,
+      ),
+    );
     observe(
       'asks',
       asks && { tasks: named?.tasks, since: asks(all, FIXED).since },
@@ -200,6 +212,7 @@ oracleProperty({
       seen(observations, 'settled'),
       expected.settled,
     ) ??
+    differs('the same', THE_SAME, seen(observations, 'the same'), true) ??
     differs(
       'asks',
       'names asked only of the tasks it was reported on, read far enough back',
@@ -219,6 +232,12 @@ oracleProperty({
       law: 'ended on fewer than three tasks in 14 days',
       history: { enumerated: 1 },
       corrupt: saying('settled', { kind: 'something else' }),
+    },
+    {
+      name: 'the order of the runs changes the finding',
+      law: THE_SAME,
+      history: { enumerated: 1 },
+      corrupt: saying('the same', false),
     },
     {
       name: 'other names are asked for',

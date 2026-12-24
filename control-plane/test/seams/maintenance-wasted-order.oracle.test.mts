@@ -21,11 +21,12 @@ import {
   kindsIn,
   MINUTE_MS,
   NOW,
+  observeInAnyOrder,
   saidInAnyOrder,
   settled,
   STATION,
   told,
-} from './usage-runs.mjs';
+} from './maintenance-usage-runs.mjs';
 
 const SEARCH: WastedLookup = {
   lookupKind: 'search',
@@ -110,9 +111,9 @@ oracleProperty({
     statement:
       'A lookup is found when it comes before the call that gives the same thing in half or more of the last 30 runs of the last 14 days, on 3 or more tasks, from 10 runs on 3 tasks. The lookup most runs show comes first. It says how many runs since the first of them could not be read.',
     authority:
-      "wasted-order.ts, in its finding: 'That is …% of the runs, on … tasks. The limit is 50% of the runs. … more runs could not be read, so the share leaves them out.' The window of 30 runs and 14 days, and the order, are the code's own. The generated test it replaces: 'finds a pair exactly when it is in 50% or more of a window of 10 or more runs on 3 or more tasks, on 3 or more tasks itself'.",
+      "wasted-order.ts, in its finding: 'That is …% of the runs, on … tasks. The limit is 50% of the runs. … more runs could not be read, so the share leaves them out.' The window of 30 runs and 14 days, and the order, are the code's own. The generated test it replaces: 'finds a pair exactly when it is in 50% or more of a window of 10 or more runs on 3 or more tasks, on 3 or more tasks itself, whatever the order of the runs'.",
     limits:
-      'Two lookups, where at most five are listed. The wording, costs and examples are left to wasted-order.spec.ts.',
+      'Two lookups, where at most five are listed. Of runs that begin at the same moment, the one with the lesser id is taken as the earlier. The wording, costs and examples are left to wasted-order.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#wastedOrderFindings',
@@ -120,13 +121,20 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#shownPairsOf',
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#meetsEvidence',
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#inStartOrder',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#countFrom',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#placeOf',
   ],
   histories: blocksOf(KINDS, [1, 9, 11, 21], 2).flatMap((blocks) =>
     OTHER_NAMES.flatMap((others) =>
-      TASKS.map((tasks) => ({ blocks, others, tasks })),
+      TASKS.map((tasks) => ({ blocks, others, tasks, began: 'apart' })).concat(
+        others === 'no others'
+          ? [{ blocks, others, tasks: '4 tasks', began: 'together' }]
+          : [],
+      ),
     ),
   ),
-  label: ({ blocks, others, tasks }) => `${told(blocks)}; ${others}; ${tasks}`,
+  label: ({ blocks, others, tasks, began }) =>
+    `${told(blocks)}; ${others}; ${tasks}; began ${began}`,
   resolve: (history) => history,
   model: ({ blocks, others, tasks }) => {
     const since = others === 'ten searches as the 14 days begin' ? 10 : 0;
@@ -172,7 +180,7 @@ oracleProperty({
       })
       .sort((a, b) => Number(b.shownBy) - Number(a.shownBy));
   },
-  driver: noting(({ blocks, others, tasks }, observe) => {
+  driver: noting(({ blocks, others, tasks, began }, observe) => {
     const at = OTHERS[others];
     const kinds = kindsIn(blocks);
     const runs: RunWastedLookups[] = [
@@ -187,24 +195,26 @@ oracleProperty({
         ...identityOf(
           10 + index,
           `task_${taskAt(index, tasks)}`,
-          new Date(NOW.getTime() - (kinds.length - 1 - index) * MINUTE_MS),
+          began === 'together'
+            ? NOW
+            : new Date(NOW.getTime() - (kinds.length - 1 - index) * MINUTE_MS),
         ),
         agentFingerprint: null,
         pairs: LOOKED_UP[kind],
       })),
     ];
-    const saidOf = (given: readonly RunWastedLookups[]) => {
-      const found = wastedOrderFindings({
-        station: STATION,
-        read: { kind: 'read', runs: given },
-        now: NOW,
-      });
 
-      return found.kind === 'measured' ? found.findings.map(said) : found.kind;
-    };
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
+        wastedOrderFindings({
+          station: STATION,
+          read: { kind: 'read', runs: inOrder(runs) },
+          now: NOW,
+        }),
+      (found) =>
+        found.kind === 'measured' ? found.findings.map(said) : found.kind,
+    );
   }),
   ...saidInAnyOrder('half of the last 30 runs, on 3 tasks'),
 });
@@ -239,11 +249,12 @@ const FIXED_KINDS = [
 const DAYS_SINCE_FIX = [27, 28] as const;
 const THIRD_TASK = ['every third run', 'the last run', 'no run'] as const;
 
-// A minute apart from the fix on, the first as it was fixed, or the last just after the 28 days.
+// One after the other from the fix on, the first as it was fixed, the last just after the 28 days, or all at the same moment.
 const BEGAN = [
   'after the fix',
   'from the fix on',
   'to after the 28 days',
+  'together',
 ] as const;
 
 const FOUND_ON = ['config_old', null] as const;
@@ -264,15 +275,17 @@ oracleProperty({
   id: 'maintenance-wasted-order-settling',
   law: {
     statement:
-      'A fix of a wasted lookup is judged on the first runs that could be read and began after it, up to 28 days later, once there are 10 or more on 3 or more tasks: it did not work when half or more of them still show the lookup. Only runs on another agent config count, or every run where the finding knows none. When the 28 days pass without such runs, nothing can be said of it.',
+      'A fix of a wasted lookup is judged on the first runs that could be read and began after it, up to 28 days later, once there are 10 or more on 3 or more tasks: it did not work when half or more of them still show the lookup. Only runs on another agent config count, or every run where the finding knows none. When the 28 days pass without such runs, nothing can be said of it. A finding says how many of the runs that count, up to the last one judged, could not be read.',
     authority:
       "wasted-order.spec.ts: 'gives up as incomparable when 28 days after the fix pass without such a window, or the digests could not be read', 'counts every run after the fix when the finding saw no agent config', and 'waits for another task once it has 10 runs on fewer than 3 tasks'. The rule is stated nowhere else.",
-    limits: 'One lookup. The finding that was fixed has the limit of 50%.',
+    limits:
+      'One lookup. The finding that was fixed has the limit of 50%. Of runs that begin at the same moment, the one with the lesser id is taken as the earlier.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#wastedOrderSettling',
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#settleWindowOf',
     'src/contexts/maintenance/domain/services/usage-detectors/wasted-order.ts#waitingOf',
+    'src/contexts/maintenance/domain/services/usage-detectors/run-window.ts#countThrough',
   ],
   histories: blocksOf(FIXED_KINDS, [1, 5, 10], 2).flatMap((blocks) =>
     DAYS_SINCE_FIX.flatMap((days) =>
@@ -355,12 +368,15 @@ oracleProperty({
       'after the fix': 1,
       'from the fix on': 0,
       'to after the 28 days': BOUND_DAYS * DAY_MS - kinds.length + 2,
+      together: 1,
     }[began];
     const runs: RunWastedLookups[] = kinds.map((kind, index) => ({
       ...identityOf(
         index,
         `task_${taskAfter(index, kinds.length, thirdTask)}`,
-        new Date(FIXED_AT.getTime() + first + index),
+        new Date(
+          FIXED_AT.getTime() + first + (began === 'together' ? 0 : index),
+        ),
       ),
       ...FIXED[kind],
     }));
@@ -385,21 +401,19 @@ oracleProperty({
       throw new Error('ten searches are not found');
     }
 
-    const saidOf = (given: readonly RunWastedLookups[]) =>
-      settled(
+    observeInAnyOrder(
+      observe,
+      (inOrder) =>
         wastedOrderSettling({
           station: STATION,
           finding: found.findings[0],
-          read: { kind: 'read', runs: given },
+          read: { kind: 'read', runs: inOrder(runs) },
           progress: { runs: 0, tasks: null, waitingFor: 'runs' },
           fixingSince: FIXED_AT,
           now: new Date(FIXED_AT.getTime() + days * DAY_MS),
         }),
-        said,
-      );
-
-    observe('said', saidOf(runs));
-    observe('reverse', saidOf([...runs].reverse()));
+      (settling) => settled(settling, said),
+    );
   }),
   ...saidInAnyOrder('the first 10 runs that count on 3 tasks'),
 });

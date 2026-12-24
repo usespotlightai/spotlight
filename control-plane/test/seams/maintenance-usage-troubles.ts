@@ -1,10 +1,11 @@
 // The four detectors that report the same trouble on several tasks, each told of a trouble in its own terms.
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   checksAfterHandOverFindings,
   checksAfterHandOverSettling,
   checksReadSince,
   checksTasksToName,
-  checkSubjectOf,
 } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import type { DigestDetection } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
@@ -89,6 +90,16 @@ const saidOf = (finding: UsageFinding) => ({
 
 const listOf = (findings: readonly UsageFinding[]) => findings.map(saidOf);
 
+// What a detector said, in short and as it said it.
+interface Answer {
+  readonly said: unknown;
+  readonly whole: unknown;
+}
+
+// Whether two answers are the same down to the wording and the examples.
+export const areTheSame = (one: Answer, other: Answer): boolean =>
+  isDeepStrictEqual(one.whole, other.whole);
+
 interface Asked {
   readonly tasks: readonly string[];
   readonly since: string;
@@ -97,8 +108,8 @@ interface Asked {
 export interface Detector {
   readonly readings: readonly Reading[];
   readonly subjects: Readonly<Record<Which, string>>;
-  readonly found: (seen: Seen) => unknown;
-  readonly settled: (seen: Seen, fixedAt: Date) => unknown;
+  readonly found: (seen: Seen) => Answer;
+  readonly settled: (seen: Seen, fixedAt: Date) => Answer;
   // Whose names it asks for, and since when it reads runs. Bounces name no task, and are read another way.
   readonly asks: ((seen: Seen, fixedAt: Date | null) => Asked) | null;
 }
@@ -107,10 +118,13 @@ type Settled =
   | { readonly kind: 'over'; readonly finding: UsageFinding }
   | { readonly kind: string; readonly progress?: unknown };
 
-const settledOf = (settled: Settled) =>
-  'finding' in settled
-    ? { kind: settled.kind, ...saidOf(settled.finding) }
-    : settled;
+const settledOf = (settled: Settled): Answer => ({
+  said:
+    'finding' in settled
+      ? { kind: settled.kind, ...saidOf(settled.finding) }
+      : settled,
+  whole: settled,
+});
 
 const askedOf = (
   fixedAt: Date | null,
@@ -154,11 +168,8 @@ const checksRead = ({ troubles, reading }: Seen) =>
 const checks: Detector = {
   readings: ['read', 'cut'],
   subjects: {
-    one: checkSubjectOf({ repository: 'acme/api', command: CHECKS.one }),
-    another: checkSubjectOf({
-      repository: 'acme/api',
-      command: CHECKS.another,
-    }),
+    one: JSON.stringify(['acme/api', CHECKS.one]),
+    another: JSON.stringify(['acme/api', CHECKS.another]),
   },
   found: (seen) => {
     const found = checksAfterHandOverFindings({
@@ -168,7 +179,10 @@ const checks: Detector = {
       now: seen.now,
     });
 
-    return found.kind === 'measured' ? listOf(found.findings) : found.kind;
+    return {
+      said: found.kind === 'measured' ? listOf(found.findings) : found.kind,
+      whole: found,
+    };
   },
   settled: (seen, fixedAt) => {
     const [finding] = foundFirst((troubles, now) => {
@@ -293,11 +307,15 @@ const digests = <Item extends RunIdentity>(input: {
         now: seen.now,
       });
 
-      return found.kind === 'measured'
-        ? listOf(found.findings)
-        : found.kind === 'unread'
-          ? `${found.counts.unread} of ${found.counts.attempts} unread`
-          : found.kind;
+      return {
+        said:
+          found.kind === 'measured'
+            ? listOf(found.findings)
+            : found.kind === 'unread'
+              ? `${found.counts.unread} of ${found.counts.attempts} unread`
+              : found.kind,
+        whole: found,
+      };
     },
     settled: (seen, fixedAt) => {
       const [finding] = foundFirst((troubles, now) => {
@@ -439,7 +457,7 @@ const bounces: Detector = {
   readings: ['read', 'cut'],
   subjects: { one: REVIEW.id.value, another: DOCS.id.value },
   found: (seen) => {
-    const { findings, unmeasured } = handOffBounceFindings({
+    const found = handOffBounceFindings({
       stations: [BUILD, REVIEW, DOCS],
       reads: [REVIEW, DOCS].map((each) =>
         bouncesRead(seen, each.id, byReceiver),
@@ -448,11 +466,17 @@ const bounces: Detector = {
       now: seen.now,
     });
 
-    return unmeasured.length === 0
-      ? listOf(findings)
-      : unmeasured.length === 2 && findings.length === 0
-        ? 'unmeasured'
-        : 'partly measured';
+    const { findings, unmeasured } = found;
+
+    return {
+      said:
+        unmeasured.length === 0
+          ? listOf(findings)
+          : unmeasured.length === 2 && findings.length === 0
+            ? 'unmeasured'
+            : 'partly measured',
+      whole: found,
+    };
   },
   settled: (seen, fixedAt) =>
     settledOf(

@@ -242,6 +242,20 @@ describe('the rediscovery detector', () => {
     });
   });
 
+  it('counts no unread run from before the first run it judges, also when all begin at the same moment', () => {
+    const at = () => hoursAgo(1);
+    const [finding] = findingsOf([
+      ...runs(2, () => null, at),
+      ...runs(12, () => [ROUTES], at),
+      ...runs(1, () => null, at),
+    ]);
+
+    expect(finding.facts).toContainEqual({
+      label: 'Runs not read',
+      value: '1 of 13 runs could not be read, left out',
+    });
+  });
+
   it('gives the reads, the share of runs, the calls and the cost before the first change, with a template summary', () => {
     const [finding] = findingsOf(
       runs(30, (index) =>
@@ -670,6 +684,20 @@ describe('settling a rediscovery pattern', () => {
     expect(FINDING.key).toBe(
       settling.kind === 'over' ? settling.finding.key : null,
     );
+  });
+
+  it('counts no unread run from after the last run it judges, also when all begin at the same moment', () => {
+    const at = () => hoursAfter(IN_PLACE, 1);
+    const settling = settle([
+      ...runs(1, () => null, at),
+      ...runs(10, () => [ROUTES], at),
+      ...runs(2, () => null, at),
+    ]);
+
+    expect(settling.kind === 'over' && settling.finding.facts).toContainEqual({
+      label: 'Runs not read',
+      value: '1 of 11 runs could not be read, left out',
+    });
   });
 
   it('settles on the reads the pattern found, not on another read the runs share', () => {

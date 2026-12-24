@@ -1,4 +1,6 @@
 // What the oracles of the usage detectors share: runs told as blocks of the same kind, from the first to the last.
+import { isDeepStrictEqual } from 'node:util';
+
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
@@ -7,7 +9,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { differs, pass, type Verdict } from '@tanstack/oracles';
 
-import { saying, seen, sequences } from './histories';
+import { type Observe, saying, seen, sequences } from './histories';
 
 export const MINUTE_MS = 60_000;
 export const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -122,6 +124,24 @@ interface SaidInAnyOrder {
   }[];
 }
 
+// Asks once with every list of runs as it is, and once with each from the last to the first: what each answer says, and
+// whether the two are the same down to the wording and the examples.
+export const observeInAnyOrder = <Answer,>(
+  observe: Observe,
+  answerOf: (inOrder: <Run>(runs: readonly Run[]) => readonly Run[]) => Answer,
+  saidOf: (answer: Answer) => unknown,
+): void => {
+  const answer = answerOf((runs) => runs);
+  const reversed = answerOf((runs) => [...runs].reverse());
+
+  observe('said', saidOf(answer));
+  observe('reverse', saidOf(reversed));
+  observe('the same', isDeepStrictEqual(reversed, answer));
+};
+
+const THE_SAME =
+  'the same finding, word for word, whatever order the runs come in';
+
 // What the driver saw is what the model expects, also when it is given the runs from the last to the first.
 export const saidInAnyOrder = (law: string): SaidInAnyOrder => {
   const reversed = `${law}, whatever order the runs come in`;
@@ -136,6 +156,7 @@ export const saidInAnyOrder = (law: string): SaidInAnyOrder => {
         seen(observations, 'reverse'),
         expected,
       ) ??
+      differs('the same', THE_SAME, seen(observations, 'the same'), true) ??
       pass,
     calibrations: [
       {
@@ -155,6 +176,12 @@ export const saidInAnyOrder = (law: string): SaidInAnyOrder => {
         law: reversed,
         history: { enumerated: 1 },
         corrupt: saying('reverse', 'something else'),
+      },
+      {
+        name: 'the order of the runs changes the finding',
+        law: THE_SAME,
+        history: { enumerated: 1 },
+        corrupt: saying('the same', false),
       },
     ],
   };
