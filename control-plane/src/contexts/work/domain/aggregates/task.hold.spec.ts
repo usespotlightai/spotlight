@@ -294,6 +294,23 @@ describe('a task a person puts on hold', () => {
     expect(lastOf(back)?.deferredMove?.to.equals(SHIP)).toBe(true);
   });
 
+  it('holds what a hook reports aside, and hands it to the agent once the line resumes (R11-I-20)', () => {
+    const reported = driving().notedByStation({
+      ...said('Deployed.', Voice.station()),
+      form: 'reported',
+    });
+    const pendingIn = (task: Task) =>
+      task.unacknowledged.filter((each) => each.body.value === 'Deployed.');
+
+    expect(pendingIn(reported)).toEqual([]);
+    expect(
+      reported.briefedOn(line).notes.map((each) => each.body),
+    ).not.toContain('Deployed.');
+    expect(pendingIn(resumption(turnDone(reported), 'continue'))).toHaveLength(
+      1,
+    );
+  });
+
   describe('keeps the happening of a move it holds until the line resumes (R11-P3-49)', () => {
     const conflicted = Happening.of('github.pull_request.conflicted');
     const WHY = 'The pull request conflicts with its base branch.';

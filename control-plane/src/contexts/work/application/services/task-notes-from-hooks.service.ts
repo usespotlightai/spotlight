@@ -48,6 +48,7 @@ export class TaskNotesFromHooks implements TaskNotesFromHooksPort {
     body: string,
     hook: string,
     receivedAs: string | null,
+    outsideRun: boolean,
   ): Promise<boolean> {
     const noteBody = TaskNoteBody.fromHook(hook, body);
 
@@ -75,6 +76,7 @@ export class TaskNotesFromHooks implements TaskNotesFromHooksPort {
         task.notedByStation({
           line,
           body: noteBody,
+          form: outsideRun ? 'reported' : 'words',
           at: this.clock.now(),
           voice: Voice.station(),
         }),
