@@ -51,6 +51,7 @@ import {
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
+import { searchesAreOff } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -306,6 +307,10 @@ export class PickSearchCandidates implements PendingJobsPort {
     if (!picks(seen)) {
       return null;
     }
+    // A decline from before stays as it was said while its gate may not reopen, so nothing is scored for it.
+    if (round === 'unproven' && (await this.stoppedMeanwhile(seen)) !== null) {
+      return seen.pick;
+    }
 
     const standard = await this.healths.standardAt(seen.station);
     const found = await this.candidates.findMany([
@@ -430,7 +435,7 @@ export class PickSearchCandidates implements PendingJobsPort {
         const now = this.clock.now();
         const why = await this.stoppedMeanwhile(search);
 
-        // A decline from before stays as it was said, and is looked at again.
+        // Also when it was stopped since it was scored.
         if (why !== null && round === 'unproven') {
           return search.pick;
         }
@@ -490,16 +495,14 @@ export class PickSearchCandidates implements PendingJobsPort {
     const { lineId, stationId } = search.station;
     const settings = await this.lines.stationSettings(lineId, stationId);
 
-    if (settings && !settings.search?.enabled) {
+    if (searchesAreOff(settings)) {
       return 'turned-off';
     }
 
     const reading = await this.judges.of(search.teamId);
     const seed = await this.replays.find(search.seed.replay.replayId);
 
-    return reading.status === 'set' &&
-      seed !== null &&
-      seed.judgedBy !== reading.judge.identity
+    return reading.status === 'set' && seed?.wasJudgedByAnother(reading.judge)
       ? 'judge-changed'
       : null;
   }

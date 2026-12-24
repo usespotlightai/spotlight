@@ -1,5 +1,6 @@
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { searchesAreOff } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -16,7 +17,7 @@ export class TurnOffSearches {
     for (const each of await this.searches.runningReplays({ lineId })) {
       const live = await this.configs.live(lineId, each.station.stationId);
 
-      if (!live || live.search?.enabled) {
+      if (!searchesAreOff(live)) {
         continue;
       }
 

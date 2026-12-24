@@ -1164,7 +1164,47 @@ describe('a proven pick that finds another config pull request open at its stati
     },
   );
 
-  it('leaves an older undecided decline as it was said while searches are off, and reopens its gate once they are on again', async () => {
+  it.each([
+    ['searches were turned off', 'turned-off'],
+    ['the team set another judge', 'judge-changed'],
+  ] as const)(
+    'waits for no new tasks when %s while its pick waited for another pull request',
+    async (_what, why) => {
+      const search = await provenSearch({ aim: PATTERN_OF_THREE });
+
+      await otherOpened(search);
+
+      const waiting = search.picked({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+      });
+
+      waiting.pullEvents();
+      memory.searches.set(search.id.value, waiting);
+      suppliers.lines.search = searchesOn(why !== 'turned-off');
+      if (why === 'judge-changed') {
+        judge = ANOTHER_JUDGE;
+      }
+      await otherMerged();
+      memory.events.splice(0);
+
+      await picking(UNDECIDED).pullRequestSettled(OTHER);
+
+      const stopped = present(memory.searches.get(search.id.value));
+
+      expect(stopped.runsReplays).toBe(false);
+      expect(stopped.gateStoppedFor).toBe(why);
+      expect(stopped.pick).toMatchObject({
+        outcome: 'declined',
+        reason: 'inconclusive',
+      });
+      expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+      expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
+    },
+  );
+
+  // An older decline as not proven, whose gate could not decide.
+  const undecidedDecline = async (): Promise<Search> => {
     const search = await provenSearch({ aim: PATTERN_OF_THREE });
     const declined = search.picked({
       outcome: 'declined',
@@ -1180,14 +1220,50 @@ describe('a proven pick that finds another config pull request open at its stati
 
     declined.pullEvents();
     memory.searches.set(search.id.value, declined);
+
+    return declined;
+  };
+
+  it.each([
+    ['searches are off', 'turned-off'],
+    ['the team set another judge', 'judge-changed'],
+  ] as const)(
+    'leaves an older undecided decline as it was said when %s, without scoring its replays again',
+    async (_what, why) => {
+      const declined = await undecidedDecline();
+      let scored = 0;
+
+      suppliers.lines.search = searchesOn(why !== 'turned-off');
+      if (why === 'judge-changed') {
+        judge = ANOTHER_JUDGE;
+      }
+      await picking(
+        partial<SignalledReplays>({
+          gatesOf: (...of) => {
+            scored += 1;
+            return UNDECIDED.gatesOf(...of);
+          },
+        }),
+      ).reconsiderNow();
+
+      expect(memory.searches.get(declined.id.value)).toBe(declined);
+      expect(scored).toBe(0);
+    },
+  );
+
+  it('reopens the gate of an older undecided decline once searches are on again', async () => {
+    const declined = await undecidedDecline();
+
     suppliers.lines.search = searchesOn(false);
     await picking(UNDECIDED).reconsiderNow();
 
-    expect(memory.searches.get(search.id.value)).toBe(declined);
+    expect(memory.searches.get(declined.id.value)).toBe(declined);
 
     suppliers.lines.search = searchesOn(true);
     await picking(UNDECIDED).reconsiderNow();
 
-    expect(memory.searches.get(search.id.value)?.waitsForGateTasks).toBe(true);
+    expect(memory.searches.get(declined.id.value)?.waitsForGateTasks).toBe(
+      true,
+    );
   });
 });

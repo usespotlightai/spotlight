@@ -34,13 +34,13 @@ export class StopReplaysOfChangedJudge {
       return;
     }
 
-    const judge = reading.judge.identity;
+    const { judge } = reading;
 
     // A search ranks every candidate against its seed: one the old judge scored ranks nothing the new one judges.
     for (const search of await this.searches.runningReplays({ teamId })) {
       const seed = await this.replays.find(search.seed.replay.replayId);
 
-      if (seed && seed.judgedBy !== judge) {
+      if (seed?.wasJudgedByAnother(judge)) {
         await this.transaction.inTransaction(async () => {
           const locked = await this.searches.locked(search.id);
 
@@ -60,7 +60,7 @@ export class StopReplaysOfChangedJudge {
       ...(await this.replays.inProgressOfTeam(teamId)),
       ...paused,
     ]) {
-      if (!replay.isStoppable || replay.judgedBy === judge) {
+      if (!replay.isStoppable || !replay.wasJudgedByAnother(judge)) {
         continue;
       }
 
@@ -70,7 +70,7 @@ export class StopReplaysOfChangedJudge {
         this.clock,
         () => this.replays.find(replay.id),
         (found) =>
-          found.isStoppable && found.judgedBy !== judge
+          found.isStoppable && found.wasJudgedByAnother(judge)
             ? found.stop(
                 this.clock.now(),
                 ChangeActor.spotlight(found.workspaceId),
