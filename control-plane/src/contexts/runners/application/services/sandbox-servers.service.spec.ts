@@ -421,10 +421,21 @@ describe('SandboxServers', () => {
       steps.push('reads the list');
       return keptWith(keptOf(VITE));
     });
+    const save = kept.save.getMockImplementation();
+    kept.save.mockImplementation(async (...written) => {
+      steps.push('writes the list');
+      return save?.(...written);
+    });
 
     await servers.keep('sandbox_1', 'token', [{ ...PREVIEW, label: null }]);
 
-    const attempt = ['begins', 'holds the sandbox', 'reads the list', 'ends'];
+    const attempt = [
+      'begins',
+      'holds the sandbox',
+      'reads the list',
+      'writes the list',
+      'ends',
+    ];
     expect(steps).toEqual([...attempt, ...attempt]);
     expect(kept.save).toHaveBeenCalledTimes(2);
   });
