@@ -2,6 +2,7 @@
 //
 //   waits for a and b: a completed, b completed  // → started, with one run
 //   waits for a and b: a completed, b deleted    // → stays in Backlog, and asks a person
+//   the same, b was completed when it was deleted  // → started, whichever of the two it hears first
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -62,6 +63,8 @@ const EVENTS = {
   'b completed': { blocker: 'b', how: 'completed' },
   'a deleted': { blocker: 'a', how: 'deleted' },
   'b deleted': { blocker: 'b', how: 'deleted' },
+  'a deleted once completed': { blocker: 'a', how: 'deleted once completed' },
+  'b deleted once completed': { blocker: 'b', how: 'deleted once completed' },
   'another completed': { blocker: null, how: 'completed' },
 } as const;
 
@@ -70,6 +73,8 @@ const NAMES = [
   'b completed',
   'a deleted',
   'b deleted',
+  'a deleted once completed',
+  'b deleted once completed',
   'another completed',
 ] as const satisfies readonly (keyof typeof EVENTS)[];
 
@@ -77,11 +82,11 @@ oracleProperty({
   id: 'work-blocked-tasks',
   law: {
     statement:
-      'A task starts once, with one run, when the last task it waits for is completed. When the last one is deleted instead, it stays in Backlog and asks a person. It keeps the link to a completed blocker until that one is deleted. Each time it says why it moved, or which wait ended, and announces what it still waits for. Hearing the same again, or of a task it does not wait for, changes nothing.',
+      'A task starts once, with one run, when the last task it waits for is completed. One that was completed when it was deleted counts as completed, whichever of the two it hears first. When the last one is deleted without being completed, it stays in Backlog and asks a person. It keeps the link to a completed blocker until that one is deleted. Each time it says why it moved, or which wait ended, and announces what it still waits for. Hearing the same again, or of a task it does not wait for, changes nothing.',
     authority:
-      "task.blocking.spec.ts: 'moves to the first station of its line when the last task it waits for is completed', 'ignores a completed task it does not wait for', 'stops waiting for its last, deleted blocker, stays in Backlog, and asks its creator to start or complete it', and 'asks nobody while it still waits for other tasks', which also state the notes. release-blocked-tasks.handler.spec.ts: 'keeps the completed blocker of a task it starts, so the link stays', 'forgets a completed blocker that is deleted, and says nothing about it', and 'starts nothing twice when the same completion comes again'.",
+      "Decided on 2026-12-23: the deletion of a blocker that was completed starts the task as its completion would, once, whichever event comes first. task.blocking.spec.ts: 'moves to the first station of its line when the last task it waits for is completed', 'ignores a completed task it does not wait for', 'stops waiting for its last, deleted blocker, stays in Backlog, and asks its creator to start or complete it', and 'asks nobody while it still waits for other tasks', which also state the notes. release-blocked-tasks.handler.spec.ts: 'keeps the completed blocker of a task it starts, so the link stays', 'forgets a completed blocker that is deleted, and says nothing about it', and 'starts nothing twice when the same completion comes again'.",
     limits:
-      'What the last event it hears decides, it decides: no source says what a deletion heard before the completion of the same task should do. Two blockers.',
+      'Two blockers. Not one that was moved out of Completed again before it was deleted.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.blockerCompleted',
@@ -106,7 +111,7 @@ oracleProperty({
         waits = waits.filter((each) => each !== blocker);
         done = how === 'completed' ? [...done, blocker] : done;
         state =
-          waits.length > 0 ? 'waits' : how === 'completed' ? 'started' : 'asks';
+          waits.length > 0 ? 'waits' : how === 'deleted' ? 'asks' : 'started';
         saves += 1;
         announced.push(waits);
         if (state === 'started') {
@@ -122,7 +127,7 @@ oracleProperty({
             '11: A task it waited for was deleted. It still waits for the others.',
           );
         }
-      } else if (how === 'deleted' && done.includes(blocker)) {
+      } else if (how !== 'completed' && done.includes(blocker)) {
         done = done.filter((each) => each !== blocker);
         saves += 1;
       }
@@ -183,7 +188,15 @@ oracleProperty({
 
       await (how === 'completed'
         ? handler.onCompleted(new TaskCompleted(id, WORKSPACE, stationId, AT))
-        : handler.onDeleted(new TaskDeleted(id, WORKSPACE, title, stationId)));
+        : handler.onDeleted(
+            new TaskDeleted(
+              id,
+              WORKSPACE,
+              title,
+              stationId,
+              how === 'deleted once completed',
+            ),
+          ));
     }
 
     observe('task', {

@@ -32,12 +32,11 @@ export const pullRequestActivityOf = (
     return reported.merged ? 'merged' : 'closed-unmerged';
   }
 
-  if (event === 'pull_request_review') {
+  // An edited review keeps its state, so only its submission says anything.
+  if (event === 'pull_request_review' && action === 'submitted') {
     return reported.reviewState === 'changes_requested'
       ? 'changes-requested'
-      : action === 'submitted'
-        ? 'commented'
-        : null;
+      : 'commented';
   }
 
   if (event === 'issue_comment') {

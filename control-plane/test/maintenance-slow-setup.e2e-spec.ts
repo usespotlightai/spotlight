@@ -600,6 +600,7 @@ describe('maintenance from runs that spend most of their time in setup', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     const fixing = await setupPattern();

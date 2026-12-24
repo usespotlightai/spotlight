@@ -431,7 +431,15 @@ const stageOf = (row: Row): PatternStage => {
         );
       }
 
-      return { kind: row.state, surfacedAt, dismissal };
+      return {
+        kind: row.state,
+        surfacedAt,
+        dismissal,
+        // Kept without a route kind, since a dismissed pattern goes nowhere.
+        closedTask: nonEmpty(row.routeTaskId)
+          ? TaskId.of(row.routeTaskId)
+          : null,
+      };
     case 'watching':
       return { kind: row.state };
   }
