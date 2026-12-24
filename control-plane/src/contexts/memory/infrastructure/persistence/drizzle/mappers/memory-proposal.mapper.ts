@@ -42,6 +42,7 @@ const writtenOf = (row: ProposalRow): WrittenMemory | null =>
     ? {
         setId: MemorySetId.of(row.writtenSetId),
         name: MemoryName.of(row.writtenName),
+        folder: row.writtenFolder,
         repository: Repository.of(row.pullRequestRepository),
         pullRequest: PullRequestUrl.of(row.pullRequestUrl),
       }
@@ -90,7 +91,13 @@ const stageOf = (row: ProposalRow): MemoryProposalStage => {
       if (!written || !row.settledAt || !acceptance) {
         throw malformed();
       }
-      return { kind: 'merged', written, at: row.settledAt, acceptance };
+      return {
+        kind: 'merged',
+        written,
+        at: row.settledAt,
+        acceptance,
+        applied: row.applied,
+      };
     case 'closed':
       if (!row.settledAt) {
         throw malformed();
@@ -158,6 +165,8 @@ export const proposalRowOf = (
     pullRequestUrl: written?.pullRequest.value ?? null,
     writtenSetId: written?.setId.value ?? null,
     writtenName: written?.name.value ?? null,
+    writtenFolder: written?.folder ?? null,
+    applied: stage.kind === 'merged' && stage.applied,
     settledAt: proposal.settledAt,
     closedById: stage.kind === 'closed' ? (stage.by?.value ?? null) : null,
     acceptedById: acceptance?.by.value ?? null,

@@ -197,6 +197,7 @@ describe('ListInboxHandler', () => {
               section: 'open',
               resolvable: true,
               reopenable: false,
+              ongoing: false,
             },
           ]),
         )
@@ -222,6 +223,7 @@ describe('ListInboxHandler', () => {
       section: 'open',
       resolvable: true,
       reopenable: false,
+      ongoing: false,
     });
   });
 

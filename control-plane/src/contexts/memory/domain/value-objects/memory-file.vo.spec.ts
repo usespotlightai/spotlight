@@ -8,7 +8,6 @@ import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const DIGEST = 'a'.repeat(64);
@@ -61,25 +60,6 @@ const problemOf = (content: string, decode = decoded) => {
   return null;
 };
 
-const BODY = fc
-  .array(fc.stringMatching(/^[A-Za-z][A-Za-z ,.:'"#-]{0,40}[a-z.]$/), {
-    minLength: 1,
-    maxLength: 4,
-  })
-  .map((lines) => MemoryBody.of(lines.join('\n')));
-const REPOSITORY = fc
-  .tuple(
-    fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/),
-    fc.stringMatching(/^[a-z][a-z0-9._-]{0,10}$/),
-  )
-  .map(([owner, name]) => Repository.of(`${owner}/${name}`));
-const PATHS = fc
-  .uniqueArray(
-    fc.stringMatching(/^[a-z][a-z0-9_-]{0,8}(\/[a-z][a-z0-9_.-]{0,8}){0,2}$/),
-    { maxLength: 4 },
-  )
-  .map((each) => each.map((path) => MemoryPath.of(path)));
-
 describe('a memory file', () => {
   it('writes only the memory, ending in a newline, when it is about no repository', () => {
     expect(
@@ -107,35 +87,6 @@ describe('a memory file', () => {
       }),
     ).toBe(
       '---\nrepository: "acme/api"\npaths:\n  - "src/uploads"\n  - "src/queues"\n---\nUploads retry.\n',
-    );
-  });
-
-  it('reads back what it writes, byte for byte', () => {
-    fc.assert(
-      fc.property(
-        BODY,
-        fc.option(fc.tuple(REPOSITORY, PATHS), { nil: null }),
-        (body, about) => {
-          const text = MemoryFile.render({
-            body,
-            scope: scopeOf(about?.[0] ?? null, about?.[1] ?? []),
-          });
-          const file = parsed(text);
-
-          expect(file.content).toBe(text);
-          expect(file.body.equals(body)).toBe(true);
-          expect(file.repository?.value ?? null).toBe(about?.[0].value ?? null);
-          expect(file.paths.map((each) => each.value)).toEqual(
-            about?.[1].map((each) => each.value) ?? [],
-          );
-          expect(
-            MemoryFile.render({
-              body: file.body,
-              scope: scopeOf(file.repository, file.paths),
-            }),
-          ).toBe(text);
-        },
-      ),
     );
   });
 

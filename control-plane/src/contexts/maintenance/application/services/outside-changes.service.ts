@@ -220,7 +220,7 @@ export class OutsideChanges implements PendingJobsPort {
     const [beforeRuns, settledRuns, reachingRuns] =
       await this.runCounts.atStation(
         pattern.searchedStation,
-        earlyWindowsOf(since, now),
+        earlyWindowsOf(since, since, now),
       );
 
     return earlyChangeVerdictOf(

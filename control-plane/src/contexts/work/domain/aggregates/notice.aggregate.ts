@@ -180,6 +180,32 @@ export class Notice extends EventRecorder {
           Notice.addressedTo(input.addressee, input.person);
   }
 
+  // What it is about goes on, and Spotlight resolves it once that ends: a person who read it has not settled it. One that a person reopened after its cause ended has nothing left to end.
+  static ongoing(notice: {
+    readonly autoResolve: boolean;
+    readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
+    readonly resolvedAt: Date | null;
+  }): boolean {
+    return (
+      notice.resolvedAt === null &&
+      (notice.autoResolve || notice.causeSince !== null) &&
+      !Notice.causeEnded(notice)
+    );
+  }
+
+  private static causeEnded(notice: {
+    readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
+  }): boolean {
+    const { causeSince, causeEndedAt } = notice;
+
+    return (
+      causeEndedAt !== null &&
+      (causeSince === null || causeEndedAt.getTime() >= causeSince.getTime())
+    );
+  }
+
   static unread(resolvedAt: Date | null): boolean {
     return resolvedAt === null;
   }
@@ -294,11 +320,17 @@ export class Notice extends EventRecorder {
   resolveByPerson(at: Date): Notice {
     this.assertChangedByPerson();
 
-    return this.resolve(at, null);
+    return this.settled(at, null);
   }
 
-  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open.
+  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open. So does one at an unknown time once the cause is known to have ended: a person reopened the notice after that.
   resolve(at: Date, endedAt: Date | null): Notice {
+    return endedAt === null && Notice.causeEnded(this.state)
+      ? this
+      : this.settled(at, endedAt);
+  }
+
+  private settled(at: Date, endedAt: Date | null): Notice {
     const { causeSince, causeEndedAt, createdAt, resolvedAt } = this.state;
     const endsLater =
       endedAt !== null &&
@@ -340,17 +372,18 @@ export class Notice extends EventRecorder {
     return resolved;
   }
 
-  // The cause of a notice that resolves itself came back at cameBackAt. A resolved notice whose cause ended before then is raised again: open, unread, with the wording and links of now. An open notice only keeps when its cause came back. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
+  // The cause of a notice that Spotlight resolves came back at cameBackAt, or another one joined it. A notice whose cause ended before then, or that a person resolved before then, is raised again: open, unread, with the wording and links of now. An open notice only keeps when its cause came back. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
   cameBack(as: {
     readonly link: NoticeLink;
     readonly externalLink: NoticeExternalLink | null;
     readonly wording: NoticeWording;
+    readonly autoResolve: boolean;
     readonly cameBackAt: Date;
     readonly at: Date;
   }): Notice {
     const { causeSince, causeEndedAt, resolvedAt } = this.state;
 
-    if (!this.state.autoResolve) {
+    if (!this.state.autoResolve && causeSince === null) {
       return this;
     }
 
@@ -362,12 +395,17 @@ export class Notice extends EventRecorder {
         return this;
       }
 
-      const kept = new Notice({ ...this.state, causeSince: as.cameBackAt });
+      const kept = new Notice({
+        ...this.state,
+        autoResolve: as.autoResolve,
+        causeSince: as.cameBackAt,
+      });
       kept.inheritEvents(this);
       return kept;
     }
 
-    const last = causeEndedAt ?? causeSince;
+    const last =
+      causeSince === null ? causeEndedAt : latestOf(causeEndedAt, causeSince);
 
     if (last !== null && as.cameBackAt.getTime() <= last.getTime()) {
       return this;
@@ -378,6 +416,7 @@ export class Notice extends EventRecorder {
       link: as.link,
       externalLink: as.externalLink,
       wording: as.wording,
+      autoResolve: as.autoResolve,
       causeSince: as.cameBackAt,
       createdAt: as.at,
       resolvedAt: null,

@@ -153,6 +153,7 @@ oracleProperty({
   owns: [
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.measured',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.measuresAfterFix',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.isAfterFix',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.configChangeLive',
   ],
   histories: FIX_NAMES.flatMap((fix): readonly History[] =>
