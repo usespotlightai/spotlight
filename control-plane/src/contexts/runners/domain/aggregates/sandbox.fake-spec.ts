@@ -152,6 +152,9 @@ export const storedSandboxes = (
       stored.set(saved.id.value, storedAs(savedAs(saved, saved.version + 1)));
     }),
     find: vi.fn(async (id: SandboxId) => stored.get(id.value) ?? null),
+    findToKeepServers: vi.fn(
+      async (id: SandboxId) => stored.get(id.value) ?? null,
+    ),
     openFor: vi.fn(
       async (workspaceId: WorkspaceId, key: SandboxKey) =>
         all().find(

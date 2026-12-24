@@ -743,6 +743,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleKeptServersRepository,
       ATTACHED_SANDBOXES,
       SANDBOX_TUNNELS,
+      TRANSACTION,
       CLOCK,
     ],
     useFactory: (
@@ -752,6 +753,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       kept: KeptServersRepository,
       attached: AttachedSandboxesPort,
       tunnels: SandboxTunnelsPort,
+      transaction: TransactionPort,
       clock: ClockPort,
     ) =>
       new SandboxServers(
@@ -761,6 +763,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         kept,
         attached,
         tunnels,
+        transaction,
         clock,
       ),
   },
