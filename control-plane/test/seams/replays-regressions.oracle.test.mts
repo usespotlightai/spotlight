@@ -175,6 +175,7 @@ const SIDES = {
     ...times(2, { passed: null, met: null }),
   ],
   unchecked: times(3, { passed: null, met: null }),
+  'unchecked, 12 times': times(12, { passed: null, met: null }),
   'met all claims, 3 times': judged(4, 4, 4),
   'met all claims, 5 times': judged(4, 4, 4, 4, 4),
   'met no claim, 3 times': judged(0, 0, 0),
@@ -218,6 +219,7 @@ const ALL: readonly Side[] = [
   'met no claim, 12 times',
   'passed 3 of 3, 2 more unchecked',
   'unchecked',
+  'unchecked, 12 times',
   'met all claims, 3 times',
   'met all claims, 5 times',
   'met no claim, 3 times',
@@ -346,12 +348,12 @@ oracleProperty({
     authority:
       "replay-results.ts: REGRESSED_AT. replay-results.spec.ts: 'no regression from one attempt against one', 'takes one lower score against one as noise', 'compares no scores the two judged by other rubrics', 'calls nothing a regression that neither side could score'. replay-results.property.spec.ts, which this replaces: 'compares the same way whatever order the entries come in' and 'leaves the other tasks as they were when one more task is compared'.",
     limits:
-      'Up to twelve attempts a side. That a better candidate, or a worse baseline, never makes a regression follows from the law above, on each pair of these sides. Costs, times and scores are in replays-task-comparisons.',
+      'Up to twelve attempts a side. That a better candidate, or a worse baseline, never makes a regression follows from the law above, on each pair of these sides. What else a comparison shows is in replays-task-comparisons.',
   },
   owns: [
     'src/contexts/replays/domain/services/replay-results.ts#taskComparisons',
     'src/contexts/replays/domain/services/replay-results.ts#clearlyWorse',
-    'src/contexts/replays/domain/services/replay-results.ts#scoresOf',
+    'src/contexts/replays/domain/services/replay-results.ts#isScoredWorse',
     'src/contexts/replays/domain/services/replay-results.ts#tallyOf',
     'src/contexts/replays/domain/services/replay-results.ts#scoreTallyOf',
     'src/contexts/replays/domain/services/replay-results.ts#judgedIn',
