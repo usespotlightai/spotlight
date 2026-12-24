@@ -1,6 +1,10 @@
 import type { LocatedFailure } from '@insights/domain/services/failure-summaries';
 import { rateOf } from '@insights/domain/services/measures';
-import type { TallyCounts } from '@insights/domain/services/run-tally';
+import {
+  costPerRunOf,
+  pricedRunsOf,
+  type TallyCounts,
+} from '@insights/domain/services/run-tally';
 import type { TeamCounts } from '@insights/domain/services/station-reports';
 import {
   LEFT_OUT_CAUSES,
@@ -63,7 +67,7 @@ const ratesOf = (tally: TallyCounts, taskFailures: number): Rates => ({
   ),
   'run-failures': rateOf(tally.failed, tally.runs),
   'task-failures': rateOf(taskFailures, tally.runs),
-  cost: tally.cost ? rateOf(tally.cost.amount, tally.runs) : null,
+  cost: costPerRunOf(tally),
 });
 
 const worseLineOf = (signal: StationSignal, than: number): number =>
@@ -139,7 +143,10 @@ export const stationsWorthImprovingFrom = (
         failingBefore,
         station.stationId,
       );
-      const now = tallyNow.rates;
+      const enoughPriced = pricedRunsOf(station.current) >= MIN_RUNS;
+      const now = enoughPriced
+        ? tallyNow.rates
+        : { ...tallyNow.rates, cost: null };
       const before = comparable(tallyBefore, tallyNow.currency);
       const team = comparable(teamTally, tallyNow.currency);
       const signals = STATION_SIGNALS.flatMap((signal): SignalReading[] => {

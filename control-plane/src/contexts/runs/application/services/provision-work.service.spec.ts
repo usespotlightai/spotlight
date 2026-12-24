@@ -131,12 +131,19 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
-const NONE_UNSTARTABLE = { images: [], byDefault: null };
+type HostImages = Pick<HostOfferAtWork, 'unstartable' | 'defaultImages'>;
+
+const READY: HostImages = {
+  unstartable: [],
+  defaultImages: [{ state: 'ready' }],
+};
+
+const NONE_ONLINE: HostImages = { unstartable: [], defaultImages: [] };
 
 const hostsServing = (
   labels: string[] = [],
   quiet: HostOfferAtWork['quiet'] = null,
-  unstartable: HostOfferAtWork['unstartable'] = NONE_UNSTARTABLE,
+  images: HostImages = quiet ? NONE_ONLINE : READY,
 ): HostOfferAtWork => ({
   workspaceId: WorkspaceId.of('ws_1'),
   labels: RunnerOffer.of(labels),
@@ -145,7 +152,7 @@ const hostsServing = (
   allowsSecrets: true,
   allowsReviewWork: true,
   quiet,
-  unstartable,
+  ...images,
 });
 
 const awaitingOf = (run: Run): AwaitingRun => ({
@@ -1170,8 +1177,8 @@ describe('ProvisionWork', () => {
           ['on-premises'],
           { hosts: [], since: null },
           {
-            images: [local],
-            byDefault: local,
+            unstartable: [local],
+            defaultImages: [{ state: 'unstartable', image: local }],
           },
         ),
       ],
@@ -1185,6 +1192,33 @@ describe('ProvisionWork', () => {
         noted.map((each) => [each.reason, each.image]),
       ),
     ).toEqual([['image-unavailable', local]]);
+  });
+
+  it('says a run that names no image waits while no online host reports a default image', async () => {
+    const { provisioner, provision, waits } = provisioning(
+      [waiting('run_1', ['on-premises'])],
+      [aPlatformPool(['on-premises'])],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [
+        hostsServing(['on-premises'], null, {
+          unstartable: [],
+          defaultImages: [{ state: 'missing' }],
+        }),
+      ],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => [each.reason, each.image]),
+      ),
+    ).toEqual([['no-default-image', null]]);
   });
 
   const ticksUntilProvisioned = async (
