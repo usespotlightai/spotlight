@@ -198,6 +198,22 @@ describe('refreshOf', () => {
     ]);
   });
 
+  it('fills a free place with a run whose outcome is known before a newer one nobody knows the outcome of', () => {
+    const accepted = runsNamed('accepted', REPLAY_SET_SIZE - 1);
+    const changes = refreshing(
+      setOf(accepted.map((run) => entry(run, NOW))),
+      [recent('unknown'), recent('accepted_later')],
+      outcomesOf(
+        Object.fromEntries(
+          [...accepted, 'accepted_later'].map((run) => [run, 'accepted']),
+        ),
+      ),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['accepted_later']);
+  });
+
   it('takes only runs whose task has an accepted change, lets go of kept ones without, and evens out the rest', () => {
     const changes = refreshing(
       setOf([entry('kept_failed', NOW), entry('kept_unaccepted', daysAgo(1))]),

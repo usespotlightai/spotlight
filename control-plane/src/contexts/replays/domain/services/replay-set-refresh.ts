@@ -106,6 +106,7 @@ interface Pickable {
 const isTooOld = (endedAt: Date, at: Date): boolean =>
   at.getTime() - endedAt.getTime() > KEPT_RUN_MAX_AGE_MS;
 
+// Fills the room with runs of the shortest outcomes; where none is short, with the newest run whose outcome is known, and only then with one nobody knows the outcome of.
 const filled = (
   setOutcomes: readonly OriginalOutcome[],
   newestFirst: readonly Pickable[],
@@ -117,7 +118,8 @@ const filled = (
 
   while (picks.length < room && left.length > 0) {
     const balancing = firstOf(balancingPicks(outcomes, left, 1));
-    const picked = balancing ?? left[0];
+    const picked =
+      balancing ?? left.find((each) => each.outcome !== 'other') ?? left[0];
 
     left.splice(left.indexOf(picked), 1);
     picks.push(picked);
