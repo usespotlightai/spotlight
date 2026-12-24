@@ -1283,6 +1283,56 @@ describe('following a config pull request after it opened', () => {
     expect(only().appliedAt).toEqual(now);
   });
 
+  it('reads the live config of a station once for all its merged pull requests', async () => {
+    for (const [nth, id] of ['pr_earlier', 'pr_later'].entries()) {
+      pullRequests.stored.set(
+        id,
+        ConfigPullRequest.pick({
+          id: ConfigPullRequestId.of(id),
+          searchId: search.id,
+          candidateId: TERSE,
+          station: search.station,
+          stationKey: 'build',
+          candidateName: CandidateName.rehydrate('terse'),
+          lineKey: 'delivery',
+          source: STATION_VIEW.source,
+          at: NOW,
+          by: BY,
+        })
+          .open(
+            {
+              url: PullRequestUrl.of(
+                `https://github.com/acme/platform/pull/${nth + 1}`,
+              ),
+              number: nth + 1,
+              hostId: 700 + nth,
+              repository: Repository.of('acme/platform'),
+              basedOn: FINGERPRINT,
+              proposing: PROPOSED,
+            },
+            later(5),
+          )
+          .recordHostClose({ merged: true, at: later(9) }),
+      );
+    }
+
+    liveIs(PROPOSED);
+
+    const { live } = suppliers.configs;
+    let reads = 0;
+
+    suppliers.configs.live = (...args) => {
+      reads += 1;
+      return live(...args);
+    };
+    await reconciling().processDue();
+
+    expect(reads).toBe(1);
+    expect(
+      [...pullRequests.stored.values()].map((each) => each.appliedAt),
+    ).toEqual([now, now]);
+  });
+
   it('records a check when GitHub says it is still open', async () => {
     await opened();
     now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);

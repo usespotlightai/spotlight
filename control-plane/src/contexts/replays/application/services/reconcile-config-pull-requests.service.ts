@@ -1,6 +1,7 @@
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import {
   type FollowConfigPullRequests,
+  type LiveConfigs,
   REVERT_WATCHED_FOR_MS,
 } from '@replays/application/services/follow-config-pull-requests.service';
 import type { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
@@ -64,10 +65,12 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
 
     this.#liveCheckedAt = now;
 
+    const live: LiveConfigs = new Map();
+
     for (const pullRequest of await this.pullRequests.mergedNotTaken(
       new Date(now.getTime() - REVERT_WATCHED_FOR_MS),
     )) {
-      const next = await this.liveSeen(pullRequest);
+      const next = await this.liveSeen(pullRequest, live);
 
       if (next !== pullRequest) {
         await this.saved(next);
@@ -77,9 +80,10 @@ export class ReconcileConfigPullRequests implements PendingJobsPort {
 
   private async liveSeen(
     merged: ConfigPullRequest,
+    live?: LiveConfigs,
   ): Promise<ConfigPullRequest> {
     try {
-      return await this.follow.liveSeen(merged);
+      return await this.follow.liveSeen(merged, live);
     } catch (error) {
       this.logger.warn(
         { err: error, pullRequestId: merged.id.value },

@@ -62,6 +62,9 @@ const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
         number: event.pullRequest.number,
       };
 
+// The live config of each station, read once for all the pull requests looked at together.
+export type LiveConfigs = Map<string, Promise<LiveConfig | null>>;
+
 export class FollowConfigPullRequests {
   constructor(
     private readonly pullRequests: ConfigPullRequestRepository,
@@ -135,22 +138,10 @@ export class FollowConfigPullRequests {
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
     );
-    const live = new Map<string, LiveConfig | null>();
+    const live: LiveConfigs = new Map();
 
     for (const pullRequest of merged) {
-      const { stationId } = pullRequest.station;
-
-      if (!live.has(stationId.value)) {
-        live.set(stationId.value, await this.configs.live(lineId, stationId));
-      }
-
-      const next = pullRequest.liveSeen(
-        await this.liveComparisonOf(
-          pullRequest,
-          live.get(stationId.value) ?? null,
-        ),
-        this.clock.now(),
-      );
+      const next = await this.liveSeen(pullRequest, live);
 
       if (next !== pullRequest) {
         await this.pullRequests.save(next);
@@ -159,12 +150,18 @@ export class FollowConfigPullRequests {
   }
 
   // Whether its station has the config of a merged pull request now.
-  async liveSeen(pullRequest: ConfigPullRequest): Promise<ConfigPullRequest> {
+  async liveSeen(
+    pullRequest: ConfigPullRequest,
+    known: LiveConfigs = new Map(),
+  ): Promise<ConfigPullRequest> {
     const { lineId, stationId } = pullRequest.station;
-    const live = await this.configs.live(lineId, stationId);
+    const live =
+      known.get(stationId.value) ?? this.configs.live(lineId, stationId);
+
+    known.set(stationId.value, live);
 
     return pullRequest.liveSeen(
-      await this.liveComparisonOf(pullRequest, live),
+      await this.liveComparisonOf(pullRequest, await live),
       this.clock.now(),
     );
   }
