@@ -43,6 +43,7 @@ const storedAndRead = (run: Run): Run =>
 const LONGEST = 50;
 
 const WAYS = {
+  'is reserved for a runner': ({ reservedFor }: Life) => reservedFor !== null,
   'waits on the queue again': ({ state, attempt }: Life) =>
     state === 'queued' && attempt > 1,
   'is claimed and started': ({ state, startedAt }: Life) =>
@@ -68,6 +69,7 @@ const WAYS = {
 type Way = keyof typeof WAYS;
 
 const STATES: readonly Way[] = [
+  'is reserved for a runner',
   'waits on the queue again',
   'is claimed and started',
   'is asked to stop while claimed',
@@ -137,6 +139,7 @@ const histories: GeneratedHistories<History> = {
   runs: 1_000,
   fixedSeeds: [20261224],
   constructed: [
+    starting('is reserved for a runner', 'a task', 'reserved for b'),
     starting('waits on the queue again', 'a task', ...SWEPT),
     starting('is claimed and started', 'a spec', 'a claims', 'a starts'),
     starting(
@@ -200,11 +203,11 @@ oracleProperty({
   id: 'runs-stored',
   law: {
     statement:
-      'A run that is written to its row and read back after every step lives as the rules give it, however long: the same state, attempt, image, runner, lease, start, stop request, turn with its report, outcome and end, and the same answer to each step.',
+      'A run that is written to its row and read back after every step lives as the rules give it, however long: the same state, attempt, image, runner, reservation, lease, start, stop request, turn with its report, outcome and end, and the same answer to each step.',
     authority:
       "run-row.persistence.spec.ts: 'reads each stage with only its own data', and the test this one replaces, 'reads back from its row to the same stage'. The rules are those of runs-claims and runs-lives.",
     limits:
-      'The columns of its stage, not the database or its other columns. No run is reserved for a runner, and no report has heads, files or a suggestion.',
+      'The columns of its stage, not the database or its other columns. No report has files or a suggestion.',
   },
   owns: [
     'src/contexts/runs/infrastructure/persistence/drizzle/run-row.persistence.ts#stageRowOf',
