@@ -131,6 +131,12 @@ const pullRequestAt = (
     : null;
 };
 
+// Whether the author is outside is asked of GitHub at each try of a delivery, so it says nothing of what happened.
+const opensOf = ({ opens }: Happened): object | null =>
+  opens?.review
+    ? { ...opens, review: { ...opens.review, outside: undefined } }
+    : opens;
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
@@ -138,7 +144,7 @@ const identityOf = (happened: Happened): string =>
     happened.state,
     happened.correlationKeys,
     happened.message,
-    happened.opens,
+    opensOf(happened),
     happened.chat,
     (happened.attachments ?? []).map((each) => each.name),
   ]);
