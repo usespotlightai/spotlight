@@ -82,7 +82,7 @@ oracleProperty({
     authority:
       "context-map.ts: the GitHub context owns a pull request's state, and no other context derives it again. pull-request-closed.integration-event.ts, at stateAt: 'each is later than the one before, however late it arrives'. config-pull-request.aggregate.spec.ts: 'records a merge on the code host while open, while closing, and after it closed for any reason', 'ignores a close on the code host once it merged or closed', and 'reopens once it closed'.",
     limits:
-      'Spotlight begins no close between them. How the GitHub context orders them: pull-request-order.oracle.test.mts.',
+      'Spotlight begins no close between them, and why it closed is the last it heard, not the last there was. How the GitHub context orders them: pull-request-order.oracle.test.mts.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/config-pull-request.aggregate.ts#ConfigPullRequest.recordHostClose',

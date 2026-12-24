@@ -87,7 +87,7 @@ export interface OpenedPullRequest {
 export interface HostClose {
   readonly merged: boolean;
   readonly at: Date;
-  // Its place among the pull request's closes, merges and reopens, as the GitHub context gives it. When Replays asked GitHub itself there is none, so its time stands in.
+  // Its place among the pull request's closes, merges and reopens, as the GitHub context gives it. When Replays asked GitHub itself there is none, so the second GitHub closed it in stands in.
   readonly stateAt?: Date;
 }
 
@@ -844,17 +844,18 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   closeFailed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
-    return this.ended('giveUpClosing', at, reason);
+    return this.ended('giveUpClosing', at, reason, null);
   }
 
-  closed(at: Date): ConfigPullRequest {
-    return this.ended('close', at, null);
+  // Spotlight closed it on the code host, which says at what time.
+  closed(at: Date, closedAt: Date | null): ConfigPullRequest {
+    return this.ended('close', at, null, closedAt);
   }
 
   // Closes and reopens can be heard of late, twice or in any order. Only one later than the last it knows of says something new. A merge is always the last.
   recordHostClose(close: HostClose): ConfigPullRequest {
     const { stage } = this.state;
-    const { at, stateAt = at } = close;
+    const { at, stateAt = this.placeOfClose(at) } = close;
 
     if (close.merged) {
       return CONFIG_PULL_REQUEST_LIFECYCLE.can('mergeOnHost', stage.kind)
@@ -912,6 +913,17 @@ export class ConfigPullRequest extends EventRecorder {
     );
 
     return reopened;
+  }
+
+  // GitHub answers with whole seconds. One it still shows as closed after a reopen in that second closed after the reopen.
+  private placeOfClose(at: Date): Date {
+    const last = this.stateAt;
+
+    return last !== null &&
+      this.isOpen &&
+      Math.floor(last.getTime() / 1000) === Math.floor(at.getTime() / 1000)
+      ? new Date(Math.max(last.getTime() + 1, at.getTime()))
+      : at;
   }
 
   private isNews(stateAt: Date): boolean {
@@ -978,8 +990,8 @@ export class ConfigPullRequest extends EventRecorder {
     event: ConfigPullRequestEndEvent,
     at: Date,
     closeFailure: ConfigPullRequestReason | null,
-    // Spotlight's own close has the time it was made.
-    stateAt: Date = at,
+    // Null when nothing closed on GitHub, or GitHub did not say when.
+    stateAt: Date | null,
   ): ConfigPullRequest {
     const from = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions[event].from,
@@ -987,7 +999,7 @@ export class ConfigPullRequest extends EventRecorder {
     const { station } = this.state;
     const onHost = {
       ...onHostOf(from),
-      stateAt: this.isNews(stateAt) ? stateAt : this.stateAt,
+      stateAt: stateAt && this.isNews(stateAt) ? stateAt : this.stateAt,
     };
 
     if (event === 'mergeOnHost') {

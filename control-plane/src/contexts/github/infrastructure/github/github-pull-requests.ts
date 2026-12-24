@@ -215,8 +215,8 @@ export class GitHubPullRequests implements PullRequestPort {
     };
   }
 
-  async close(at: PullRequestAt): Promise<void> {
-    await answered(
+  async close(at: PullRequestAt): Promise<Date | null> {
+    const closed = await answered<Opened>(
       await callRetrying(
         `${this.at(at.repository)}/pulls/${at.number}`,
         await this.tokenFor(at.workspaceId),
@@ -224,6 +224,8 @@ export class GitHubPullRequests implements PullRequestPort {
       ),
       `GitHub would not close ${at.repository.value}#${at.number}`,
     );
+
+    return dateOf(closed.closed_at);
   }
 
   async merge(at: PullRequestAt, head: string): Promise<void> {

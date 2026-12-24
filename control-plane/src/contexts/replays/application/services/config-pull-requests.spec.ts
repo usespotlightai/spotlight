@@ -173,7 +173,12 @@ class FakeConfigs implements ConfigRepositoryPort {
     }
 
     this.closings.push(at.number);
+
+    return this.closedAt;
   }
+
+  // When GitHub says it closed what Spotlight closes.
+  closedAt: Date | null = null;
 
   readonly mergings: number[] = [];
 
