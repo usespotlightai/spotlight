@@ -66,6 +66,7 @@ const setUp = (
     key?: string | null;
     open?: boolean;
     openAfter?: boolean;
+    removedAfter?: boolean;
     retiring?: boolean;
     found?: SandboxPorts | null;
     conflicts?: number;
@@ -88,9 +89,13 @@ const setUp = (
   });
   const isOpen = input.openAfter ?? input.open ?? true;
   const sandboxes = {
-    find: vi.fn(async () => partial<Sandbox>({ isOpen })),
+    find: vi.fn(async () =>
+      input.removedAfter ? null : partial<Sandbox>({ isOpen }),
+    ),
     findToKeepServers: vi.fn(async () =>
-      partial<Sandbox>({ keepsServers: isOpen && !input.retiring }),
+      input.removedAfter
+        ? null
+        : partial<Sandbox>({ keepsServers: isOpen && !input.retiring }),
     ),
     openFor: vi.fn(async () =>
       input.sandboxOpen === false
@@ -197,6 +202,20 @@ describe('SandboxServers', () => {
 
     expect(reports.save).toHaveBeenCalledTimes(1);
     expect(reports.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets what it wrote, and keeps no server, when the sandbox is removed meanwhile', async () => {
+    const { servers, reports, kept } = setUp({
+      removedAfter: true,
+      found: stored(),
+    });
+
+    expect(await servers.report('sandbox_1', 'token', [VITE])).toBe(true);
+    expect(reports.remove).toHaveBeenCalledTimes(1);
+    expect(
+      await servers.keep('sandbox_1', 'token', [{ ...VITE, label: null }]),
+    ).toBe(true);
+    expect(kept.add).not.toHaveBeenCalled();
   });
 
   it('refuses a token of another sandbox', async () => {
