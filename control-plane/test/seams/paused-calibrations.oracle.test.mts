@@ -274,7 +274,7 @@ oracleProperty({
     authority:
       "calibration-resume.ts: 'It stays valid only while the station's config and the team's judge are the ones it started under' and 'The team's judge now, set or not; null when the team has none', 'What the budget of a paused calibration waits for, also while a search measures the station; null when the budget holds nothing back', with the specs 'ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed' and 'waits while judging is held, a search measures the station, or the line has no replay_check'. stop-replays-of-changed-judge.service.ts: 'Judging merely held, with no judge set, waits for the judge instead.' replay-calibrations.service.ts: 'a plan asks the same, so the two cannot disagree'.",
     limits:
-      'One calibration of twelve tasks, under a ceiling that the line writes, with no run in flight and its judge unpriced. A ceiling sized from the search month, and its shares, are in plain tests. Where both the config and the judge changed, that a look or a start names the config is the order of the code. The histories end with the step that resumes or ends the calibration.',
+      'One calibration of twelve tasks, under a ceiling that the line writes, with no run in flight and its judge unpriced. A ceiling sized from the search month, and its shares, are in plain tests. Where both the config and the judge changed, that a look or a start names the config is the order of the code. The histories end with the step that resumes or ends the calibration. Searches that a change of judge ends, and how often Spotlight looks, are not covered.',
   },
   owns: [
     'src/contexts/replays/application/services/replay-calibrations.service.ts#ReplayCalibrations.start',
