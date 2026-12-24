@@ -401,6 +401,38 @@ describe('refreshOf', () => {
     expect(added(changes)).toEqual(['run_3']);
   });
 
+  it.each(['archive-gone', 'task-gone'] as const)(
+    'lets go of a kept run that can never be replayed again: %s',
+    (unreplayableReason) => {
+      const changes = refreshing(
+        setOf([entry('run_1', NOW)]),
+        [{ ...recent('run_1'), unreplayableReason, reason: 'It is gone.' }],
+        NO_OUTCOMES,
+        NOW,
+      );
+
+      expect(removed(changes)).toEqual(['run_1']);
+      expect(added(changes)).toEqual([]);
+    },
+  );
+
+  it('keeps a run while a file of its briefing cannot be found', () => {
+    const changes = refreshing(
+      setOf([entry('run_1', NOW)]),
+      [
+        {
+          ...recent('run_1'),
+          unreplayableReason: 'attachments-gone',
+          reason: 'A file is gone.',
+        },
+      ],
+      NO_OUTCOMES,
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual([]);
+  });
+
   it('lets go of a kept run that asked a person, though its pinned reference gives the judge nothing either', () => {
     const set = setOf([entry('run_1', NOW)]);
     const changes = refreshOf(

@@ -30,9 +30,11 @@ export const UNFILLED_SET_REFRESH_EVERY_MS = 15 * MINUTE_MS;
 // Later rounds of a task take room among recent runs, but only its first run can be picked.
 export const REPLAY_SET_PICKED_FROM = 200;
 
-// Kept runs that can never be replayed again, whatever the line becomes.
+// Kept runs that can never be replayed again, whatever the line becomes. Files gone from a briefing are more likely a fault of the storage, and a run without a briefing or a starting point never got in.
 const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'asked-a-person',
+  'archive-gone',
+  'task-gone',
 ]);
 
 export const replayableUpToTheirAsk = <Run extends Replayable>(
