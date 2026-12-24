@@ -487,6 +487,22 @@ describe('GitHubWebhookParser', () => {
       ).toMatchObject({ activity: 'commented' });
     });
 
+    it.each(['edited', 'dismissed'])(
+      'says nothing of a review requesting changes that is %s',
+      (action) => {
+        expect(
+          activity('pull_request_review', {
+            action,
+            pull_request: pull(),
+            review: {
+              state: 'changes_requested',
+              body: 'Handle the empty list.',
+            },
+          }),
+        ).toBeNull();
+      },
+    );
+
     it('reads a submitted review, its state, who wrote it and when', () => {
       expect(
         eventsOf('pull_request_review', {
