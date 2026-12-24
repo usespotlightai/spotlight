@@ -99,7 +99,7 @@ const recentCorrectionsOf = (
   pattern: Pattern,
   now: Date | null,
 ): PatternRecent | null => {
-  const station = pattern.searchedStation;
+  const station = pattern.mainStation;
   const recent = now
     ? pattern.members.filter(
         (each) =>
@@ -132,7 +132,7 @@ const correctionEvidenceOf = (
   corrected: readonly SearchedRun[],
 ): SearchEvidence | null => {
   const defined = patternSignalOf(pattern);
-  const station = pattern.searchedStation;
+  const station = pattern.mainStation;
   const tasks = [
     ...new Map(
       pattern.members

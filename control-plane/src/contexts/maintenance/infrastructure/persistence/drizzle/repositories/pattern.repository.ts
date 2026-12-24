@@ -185,6 +185,7 @@ const columnsOf = (written: Pattern) => {
     linkedAt: written.link?.at ?? null,
     separatedFrom: written.separatedFrom.map((each) => each.value),
     searchedWith: written.searchedWith?.value ?? null,
+    searchedStation: written.searchStation?.value ?? null,
     merges: written.merges.map((each) => ({
       summary: each.summary,
       reason: each.reason,

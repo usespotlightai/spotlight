@@ -428,6 +428,8 @@ export const pattern = pgTable(
     linkedAt: timestamptz('linked_at'),
     // The pattern of its link whose station search it went to, when it did not ask for that search itself; kept after the search ended.
     searchedWith: text('searched_with'),
+    // The station its search began at; null for a search from before Spotlight kept it.
+    searchedStation: text('searched_station'),
     // The patterns a person unlinked it from, which Spotlight never links it to again.
     separatedFrom: text('separated_from')
       .array()

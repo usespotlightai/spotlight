@@ -2,6 +2,7 @@ import type { ChangeOutcomesPort } from '@maintenance/application/ports/change-o
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
   RoutesPort,
+  SearchProgress,
   SearchPullRequest,
 } from '@maintenance/application/ports/routes.port';
 import type {
@@ -44,6 +45,7 @@ import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-j
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -471,22 +473,21 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
-  private async searchFollowed(pattern: Pattern): Promise<Pattern> {
-    if (pattern.state === 'surfaced' && pattern.searchEnd !== null) {
-      return this.searchLookedAgain(pattern);
+  private async searchFollowed(followed: Pattern): Promise<Pattern> {
+    if (followed.state === 'surfaced' && followed.searchEnd !== null) {
+      // A search asked for now replaces the one that ended.
+      return followed.filingBlock(this.clock.now()) === 'search-asked'
+        ? followed
+        : this.searchLookedAgain(followed);
     }
     if (
-      pattern.route?.kind !== 'search' ||
-      (pattern.state !== 'fixing' && pattern.state !== 'resolved')
+      followed.route?.kind !== 'search' ||
+      (followed.state !== 'fixing' && followed.state !== 'resolved')
     ) {
-      return pattern;
+      return followed;
     }
 
-    const progress = await this.routes.progress({
-      patternId: pattern.searchAsk,
-      workspaceId: pattern.workspaceId,
-      stationId: pattern.searchedStation,
-    });
+    const { pattern, progress } = await this.progressOf(followed);
 
     switch (progress.state) {
       case 'ended':
@@ -508,12 +509,8 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // A search that ended without a change and then reopened its gate (a) waits for new tasks or proposed a change: the pattern follows it again.
-  private async searchLookedAgain(pattern: Pattern): Promise<Pattern> {
-    const progress = await this.routes.progress({
-      patternId: pattern.searchAsk,
-      workspaceId: pattern.workspaceId,
-      stationId: pattern.searchedStation,
-    });
+  private async searchLookedAgain(ended: Pattern): Promise<Pattern> {
+    const { pattern, progress } = await this.progressOf(ended);
 
     switch (progress.state) {
       case 'waiting':
@@ -536,6 +533,32 @@ export class FollowThrough implements PendingJobsPort {
       case 'gone':
         return pattern;
     }
+  }
+
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: when their station does not know the search, its other ones are asked, and the one that does is kept.
+  private async progressOf(
+    pattern: Pattern,
+  ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
+    const askedAt = (stationId: StationId): Promise<SearchProgress> =>
+      this.routes.progress({
+        patternId: pattern.searchAsk,
+        workspaceId: pattern.workspaceId,
+        stationId,
+      });
+
+    if (pattern.missesSearchStation) {
+      for (const station of pattern.stations) {
+        const progress = await askedAt(station);
+
+        if (progress.state !== 'gone') {
+          return { pattern: pattern.searchFoundAt(station), progress };
+        }
+      }
+
+      return { pattern, progress: { state: 'gone' } };
+    }
+
+    return { pattern, progress: await askedAt(pattern.searchedStation) };
   }
 
   private async pullRequestFollowed(
@@ -595,7 +618,8 @@ export class FollowThrough implements PendingJobsPort {
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
-    if (!mergedAt) {
+    // While a search is asked for, the station is that one's; its filing drops this change, and its refusal gives the station back.
+    if (!mergedAt || pattern.filingBlock(now) === 'search-asked') {
       return pattern;
     }
 

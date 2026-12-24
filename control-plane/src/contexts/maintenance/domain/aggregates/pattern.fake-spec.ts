@@ -67,3 +67,24 @@ export const aSearchedPattern = (id: string, at: Date): Pattern =>
     .joined(memberOf(`${id}_2`, 'task_1', at), true)
     .joined(memberOf(`${id}_3`, 'task_2', at), true)
     .filed({ kind: 'search' }, at);
+
+// As stored before Spotlight kept the station of a search.
+export const searchedBeforeStationsWereKept = (pattern: Pattern): Pattern =>
+  Pattern.rehydrate({
+    id: pattern.id,
+    workspaceId: pattern.workspaceId,
+    teamId: pattern.teamId,
+    lineId: pattern.lineId,
+    key: pattern.key,
+    summary: pattern.summary,
+    type: pattern.type,
+    evidence: pattern.evidence,
+    stage: pattern.stage,
+    searchFix: pattern.searchFix,
+    canaryVerdict: pattern.canaryVerdict,
+    searchBlock: pattern.searchBlock,
+    searchPullRequest: pattern.searchPullRequest,
+    history: pattern.history,
+    version: pattern.version,
+    searchStation: null,
+  });

@@ -33,6 +33,7 @@ import {
   aFixingPattern,
   aSearchedPattern,
   memberOf,
+  searchedBeforeStationsWereKept,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
@@ -59,6 +60,7 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -1696,7 +1698,7 @@ describe('following maintenance through', () => {
 
     const following = (input: {
       patterns: readonly Pattern[];
-      progress: SearchProgress;
+      progress: SearchProgress | ((station: StationId) => SearchProgress);
       now?: Date;
       runs?: readonly number[];
       outcome?: StationOutcome;
@@ -1705,11 +1707,13 @@ describe('following maintenance through', () => {
       const saved: Pattern[] = [];
       const windows: unknown[] = [];
       const asked: ChangeOutcomeAsk[] = [];
+      const counted: string[] = [];
       const service = new FollowThrough(
         partial<PatternRepository>({
           fixing: async () =>
             input.patterns.filter((each) => each.state === 'fixing'),
-          afterEndedSearches: async () => [],
+          afterEndedSearches: async () =>
+            input.patterns.filter((each) => each.searchEnd !== null),
           filedToTasks: async () => [],
           closedInTasks: async () => [],
           followingSearches: async () => [...input.patterns],
@@ -1726,7 +1730,12 @@ describe('following maintenance through', () => {
         }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
-        partial<RoutesPort>({ progress: async () => input.progress }),
+        partial<RoutesPort>({
+          progress: async ({ stationId }) =>
+            typeof input.progress === 'function'
+              ? input.progress(stationId)
+              : input.progress,
+        }),
         partial<StationConfigChecks>({
           filesOfChange: async (_pattern, repository, path) =>
             repository === 'acme/config'
@@ -1737,7 +1746,8 @@ describe('following maintenance through', () => {
         NO_LINES,
         partial<PatternFiling>({}),
         partial<RunCountsPort>({
-          atStation: async (_station, read) => {
+          atStation: async (station, read) => {
+            counted.push(station.value);
             windows.push(...read);
             return input.runs ?? [];
           },
@@ -1761,8 +1771,113 @@ describe('following maintenance through', () => {
         quietLogger,
       );
 
-      return { service, saved, windows, asked };
+      return { service, saved, windows, asked, counted };
     };
+
+    describe('a search whose pattern has most of its corrections at another station since (R8-22)', () => {
+      const BUILD = StationId.of('station_build');
+      const REVIEW = StationId.of('station_review');
+      const movedToReview = (pattern: Pattern): Pattern =>
+        Array.from({ length: pattern.members.length + 1 }, (_, nth) => ({
+          ...memberOf(`moved_${nth}`, `task_moved_${nth}`, FIXED_AT),
+          stationId: REVIEW,
+        })).reduce((found, each) => found.joined(each, true), pattern);
+      const kept = () =>
+        movedToReview(aSearchedPattern('pattern_moved', FIXED_AT));
+      const old = () => searchedBeforeStationsWereKept(kept());
+      const knownAt =
+        (station: StationId, progress: SearchProgress) =>
+        (asked: StationId): SearchProgress =>
+          asked.equals(station) ? progress : { state: 'gone' };
+      const waiting: SearchProgress = {
+        state: 'waiting',
+        reason: 'Waiting for new tasks',
+      };
+
+      it.each([
+        ['kept', kept],
+        ['found at another of its stations', old],
+      ])(
+        'follows it at its own station, %s, and judges its change on the runs there',
+        async (_how, pattern) => {
+          const { service, saved, counted } = following({
+            patterns: [pattern()],
+            progress: knownAt(BUILD, merged()),
+            now: MERGED_AT,
+          });
+
+          await service.searchSettled(WorkspaceId.of('ws_1'));
+
+          const fixed = present(itemAt(saved, 0));
+
+          expect(fixed.fixingSince).toEqual(MERGED_AT);
+          expect(fixed.mainStation).toEqual(REVIEW);
+          expect(fixed.searchStation).toEqual(BUILD);
+
+          const judged = following({
+            patterns: [fixed],
+            progress: knownAt(BUILD, merged()),
+            now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS),
+            runs: [100, 100],
+          });
+
+          await judged.service.processDue();
+
+          expect(counted).toEqual([]);
+          expect(judged.counted).toEqual([BUILD.value]);
+        },
+      );
+
+      it('follows it again there when it looks again', async () => {
+        const { service, saved } = following({
+          patterns: [kept().searchEnded('No change was better', FIXED_AT)],
+          progress: knownAt(BUILD, waiting),
+        });
+
+        await service.processDue();
+
+        expect(itemAt(saved, 0)?.state).toBe('fixing');
+      });
+
+      it('stays as it is when no station of the pattern knows it', async () => {
+        const { service, saved } = following({
+          patterns: [old()],
+          progress: { state: 'gone' },
+        });
+
+        await service.searchSettled(WorkspaceId.of('ws_1'));
+
+        expect(saved).toEqual([]);
+      });
+
+      it.each([
+        [
+          'asks the other stations for one that ended and said what it compared on',
+          'tool-error',
+          'fixing',
+        ],
+        [
+          'does not for one whose end does not say, as the pattern may have left it',
+          null,
+          'surfaced',
+        ],
+      ] as const)('%s', async (_what, comparedOn, state) => {
+        const before = old().searchEnded(
+          'No change was better',
+          FIXED_AT,
+          'team',
+          comparedOn,
+        );
+        const { service, saved } = following({
+          patterns: [before],
+          progress: knownAt(BUILD, waiting),
+        });
+
+        await service.processDue();
+
+        expect((itemAt(saved, 0) ?? before).state).toBe(state);
+      });
+    });
 
     it('watches a pattern as fixing from the merge once its search’s config pull request merged, and checks the files the change made', async () => {
       const { service, saved } = following({

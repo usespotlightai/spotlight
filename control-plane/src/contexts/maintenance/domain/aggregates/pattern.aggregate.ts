@@ -466,6 +466,8 @@ interface PatternFields {
   readonly merges?: readonly PatternMerge[];
   // The pattern of its link whose station search it went to, when it did not ask for that search itself. Kept after the search ended, so that it follows that search if it looks again.
   readonly searchedWith?: PatternId | null;
+  // The station its search began at, from when that search was asked for: the search runs and ends there, wherever its corrections move meanwhile. Kept after the search ended or its change merged. Null when it never went to one, or went before Spotlight kept it.
+  readonly searchStation?: StationId | null;
   // Kept while its search waits on an outside change, once that resolved it, and while it waits for the team after the wait ended, so that the same change does not hold it again.
   readonly outsideChange?: PatternOutsideChange | null;
 }
@@ -1407,9 +1409,48 @@ export class Pattern extends EventRecorder {
       .map((each) => each.id);
   }
 
-  // The station whose config a search or a config fix changes for this pattern.
-  get searchedStation(): StationId {
+  // The station that made most of its mistakes: where a new search or a task finds them.
+  get mainStation(): StationId {
     return this.stations[0];
+  }
+
+  get searchStation(): StationId | null {
+    return this.s.searchStation ?? null;
+  }
+
+  // The station of the search it went to, also once that ended or its change merged.
+  get searchedStation(): StationId {
+    return this.searchStation ?? this.mainStation;
+  }
+
+  // The station a search for it runs at now, or else would be asked for at.
+  get stationToSearch(): StationId {
+    return this.awaitsConfigChange || this.searchClaimedAt !== null
+      ? this.searchedStation
+      : this.mainStation;
+  }
+
+  // The station whose config its fix changed.
+  get fixedStation(): StationId {
+    return this.route?.kind === 'search'
+      ? this.searchedStation
+      : this.mainStation;
+  }
+
+  // It follows a search from before Spotlight kept the station that search began at. An end that does not say what the search compared on may be one of the pattern itself, whose corrections moved to another station: it left that search.
+  get missesSearchStation(): boolean {
+    return (
+      this.searchStation === null &&
+      (this.awaitsConfigChange ||
+        (this.route?.kind === 'search' && this.s.searchFix !== null) ||
+        (this.searchEnd !== null && this.searchEnd.comparedOn !== null))
+    );
+  }
+
+  searchFoundAt(station: StationId): Pattern {
+    return this.missesSearchStation
+      ? this.with({ searchStation: station })
+      : this;
   }
 
   // Whether the team's pages list it: every pattern except one that watches. A memory
@@ -1800,10 +1841,17 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.with({ stage: { ...waiting, searchClaimedAt: now } });
+    return this.with({
+      stage: { ...waiting, searchClaimedAt: now },
+      searchStation: this.mainStation,
+    });
   }
 
-  claimReleased(claimedAt: Date): Pattern {
+  // searchedBefore: the station of its search before this claim, which its end and its change still belong to.
+  claimReleased(
+    claimedAt: Date,
+    searchedBefore: StationId | null = null,
+  ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting) {
@@ -1813,8 +1861,12 @@ export class Pattern extends EventRecorder {
     return this.broughtForwardBy(waiting, claimedAt)
       ? this.with({
           stage: { kind: PATTERN_LIFECYCLE.next('hold', waiting.kind) },
+          searchStation: searchedBefore,
         })
-      : this.with({ stage: { ...waiting, searchClaimedAt: null } });
+      : this.with({
+          stage: { ...waiting, searchClaimedAt: null },
+          searchStation: searchedBefore,
+        });
   }
 
   // The station refused the search Spotlight asked for by itself: the claim is let go, and the pattern keeps why, so that the team sees it and Spotlight asks again later.
@@ -1822,13 +1874,14 @@ export class Pattern extends EventRecorder {
     claimedAt: Date,
     refusal: Pick<PatternSearchRefusal, 'reason' | 'retryAt'>,
     now: Date,
+    searchedBefore: StationId | null = null,
   ): Pattern {
     const { reason, retryAt } = refusal;
 
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
-      return this.claimReleased(claimedAt);
+      return this.claimReleased(claimedAt, searchedBefore);
     }
 
     if (!nonEmpty(reason.trim())) {
@@ -1844,19 +1897,25 @@ export class Pattern extends EventRecorder {
         searchRefusal: { at: now, reason, retryAt },
         searchFailedAt: null,
       },
+      searchStation: searchedBefore,
     });
   }
 
   // Spotlight could not start the search it asked for by itself, by an error: the claim is let go, and the pattern keeps when, so the team sees it while Spotlight asks again at its next sweep.
-  searchFailed(claimedAt: Date, now: Date): Pattern {
+  searchFailed(
+    claimedAt: Date,
+    now: Date,
+    searchedBefore: StationId | null = null,
+  ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
-      return this.claimReleased(claimedAt);
+      return this.claimReleased(claimedAt, searchedBefore);
     }
 
     return this.with({
       stage: { ...waiting, searchClaimedAt: null, searchFailedAt: now },
+      searchStation: searchedBefore,
     });
   }
 
@@ -1890,7 +1949,10 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const filed = this.settledFiled(waiting, { kind: 'search' }, now);
+    const filed = this.settledFiled(waiting, { kind: 'search' }, now, {
+      station: this.searchedStation,
+      with: null,
+    });
 
     if (again && waiting.searchEnd !== null) {
       filed.record(
@@ -1916,7 +1978,7 @@ export class Pattern extends EventRecorder {
       asker.id.equals(this.s.id) ||
       !asker.lineId.equals(this.s.lineId) ||
       !asker.leadsSearch ||
-      !asker.searchedStation.equals(this.searchedStation) ||
+      !asker.searchedStation.equals(this.mainStation) ||
       (this.filesTo !== 'task' && this.filesTo !== 'search')
     ) {
       throw new InvalidPatternError(
@@ -1924,12 +1986,10 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.settledFiled(
-      this.fileable(now),
-      { kind: 'search' },
-      now,
-      asker.id,
-    );
+    return this.settledFiled(this.fileable(now), { kind: 'search' }, now, {
+      station: asker.searchedStation,
+      with: asker.id,
+    });
   }
 
   filed(route: PatternRoute, now: Date): Pattern {
@@ -1967,7 +2027,10 @@ export class Pattern extends EventRecorder {
     waiting: SurfacedStage,
     route: PatternRoute,
     now: Date,
-    searchedWith: PatternId | null = null,
+    search: {
+      readonly station: StationId;
+      readonly with: PatternId | null;
+    } = { station: this.mainStation, with: null },
   ): Pattern {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
     const { surfacedAt } = waiting;
@@ -2002,7 +2065,9 @@ export class Pattern extends EventRecorder {
           ? null
           : this.s.searchFix,
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
-      searchedWith,
+      searchedWith: search.with,
+      searchStation:
+        route.kind === 'search' ? search.station : this.searchStation,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
     return filed;
@@ -2217,6 +2282,7 @@ export class Pattern extends EventRecorder {
       },
       searchFix: null,
       canaryVerdict: null,
+      searchStation: this.mainStation,
       outsideChange: {
         ...change,
         until: outsideChangeDefersUntil(change.liveSince, now),
@@ -2787,7 +2853,7 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // Some of its corrections turned out to be about the work of another station. A search at the station it was searched at no longer fixes it: it waits for the team again, which can ask for a search where the mistakes were made.
+  // Some of its corrections turned out to be about the work of another station. Once that moves most of them, a search at the station it was searched at no longer fixes it: it leaves that search and waits for the team again, which can ask for a search where the mistakes were made.
   reattributed(
     stations: ReadonlyMap<string, StationId>,
     stationName: (stationId: StationId) => string,
@@ -2813,13 +2879,15 @@ export class Pattern extends EventRecorder {
 
     const moved = { evidence: { ...evidence, members } };
     const searched = this.searchedStation;
-    const searchedNow = this.with(moved).searchedStation;
+    const main = this.with(moved).mainStation;
 
-    return this.awaitsConfigChange && !searchedNow.equals(searched)
+    return this.awaitsConfigChange &&
+      !main.equals(this.mainStation) &&
+      !main.equals(searched)
       ? this.searchEnded(
-          `Its corrections are about work done at ${stationName(searchedNow)}, not at ${stationName(searched)}, where it was searched.`,
+          `Its corrections are about work done at ${stationName(main)}, not at ${stationName(searched)}, where it was searched.`,
           now,
-        ).with(moved)
+        ).with({ ...moved, searchStation: main })
       : this.with(moved);
   }
 

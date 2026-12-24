@@ -461,7 +461,7 @@ describe('a pattern from corrections', () => {
     const moved = one.reattributed(new Map([[second, review]]), nameOf, at(1));
 
     expect(moved.state).toBe('surfaced');
-    expect(moved.searchedStation).toEqual(review);
+    expect(moved.searchStation).toEqual(review);
     expect(moved.searchEnd).toEqual({
       at: at(1),
       comparedOn: null,
@@ -480,6 +480,42 @@ describe('a pattern from corrections', () => {
     expect(moved.reattributed(new Map(), nameOf, at(2))).toBe(moved);
     expect(fixing.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
     expect(moved.waitsForSearchAt(StationId.of('station_build'))).toBe(false);
+  });
+
+  it('keeps the station its search was asked for at, wherever its corrections move, until it leaves that search', () => {
+    const build = StationId.of('station_build');
+    const review = StationId.of('station_review');
+    const movedTo = (stationId: StationId, pattern: Pattern): Pattern =>
+      Array.from({ length: pattern.members.length + 1 }, (_, nth) => ({
+        ...member(`task_moved_${nth}`),
+        stationId,
+      })).reduce((found, each) => found.joined(each, true), pattern);
+    const claimed = movedTo(review, surfacedStation().claimedForSearch(NOW));
+
+    expect(claimed.mainStation).toEqual(review);
+
+    const searching = claimed.filedToSearch(NOW, NOW);
+
+    expect(searching.searchedStation).toEqual(build);
+
+    const ended = searching.searchEnded('No change was better', at(1));
+
+    expect(ended.searchedStation).toEqual(build);
+    expect(ended.stationToSearch).toEqual(review);
+
+    const again = ended.claimedForSearch(at(2));
+
+    expect(again.searchedStation).toEqual(review);
+
+    const refusal = { reason: 'Not now', retryAt: at(3) };
+
+    expect(
+      again.searchRefused(at(2), refusal, at(2), build).searchedStation,
+    ).toEqual(build);
+    expect(again.searchFailed(at(2), at(2), build).searchedStation).toEqual(
+      build,
+    );
+    expect(again.claimReleased(at(2), build).searchedStation).toEqual(build);
   });
 
   it('keeps its corrections where they are while it is being filed, or a filed task or config fix follows its station (R8-22)', () => {
