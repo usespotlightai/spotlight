@@ -157,13 +157,14 @@ export const ReactionFor = {
         return { kind: 'nothing' };
       }
 
-      // A run can close its own pull request to open a better one. Its hand-over says whether the task is complete.
+      // A run can close its own pull request to open a better one. Its hand-over says whether the task is complete, unless a completion already waits for the last pull request to close.
       if (
         closedUnmerged &&
         input.payload.closedByBot === true &&
         destination.isCompleted &&
         input.task.working &&
-        !input.task.onHold
+        !input.task.onHold &&
+        !input.task.moveHeldTo?.equals(destination.id)
       ) {
         return {
           kind: 'stays',

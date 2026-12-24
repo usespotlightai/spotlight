@@ -411,6 +411,10 @@ describe('a task a person puts on hold', () => {
           ownedPullRequests: open.map((each) => OwnedPullRequest.of(each, NOW)),
         });
 
+      expect(lastOf(heldWith(SHIP))?.body.value).toContain(
+        'when the line resumes if it has no open pull request then',
+      );
+
       const back = resumption(heldWith(SHIP), 'continue');
       expect(back.deferredMoveTo).toEqual(SHIP);
       expect(lastOf(back)?.body.value).toContain(

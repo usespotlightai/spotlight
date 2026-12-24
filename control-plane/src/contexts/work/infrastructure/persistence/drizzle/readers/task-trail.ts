@@ -251,7 +251,7 @@ type NoteRow = Pick<
 };
 
 // The tasks with a pull request that is not merged or closed.
-export const tasksWithOpenPullRequests = async (
+export const tasksWithUnsettledPullRequests = async (
   db: DrizzleDatabase,
   taskIds: readonly string[],
 ): Promise<ReadonlySet<string>> => {
@@ -275,7 +275,7 @@ const waitingDeferralsFor = async (
   db: DrizzleDatabase,
   taskIds: readonly string[],
 ): Promise<Map<string, number>> => {
-  const [stored, withOpenPullRequest] = await Promise.all([
+  const [stored, withUnsettledPullRequest] = await Promise.all([
     db
       .select({
         taskId: taskNote.taskId,
@@ -289,7 +289,7 @@ const waitingDeferralsFor = async (
       .innerJoin(task, eq(task.id, taskNote.taskId))
       .where(inArray(taskNote.taskId, [...taskIds]))
       .orderBy(asc(taskNote.taskId), asc(taskNote.position)),
-    tasksWithOpenPullRequests(db, taskIds),
+    tasksWithUnsettledPullRequests(db, taskIds),
   ]);
   const rows = stored.map((row) => ({
     ...row,
@@ -306,7 +306,7 @@ const waitingDeferralsFor = async (
       const waiting = deferralWaitingIn(
         notes,
         (notes[0]?.currentRunId ?? null) !== null,
-        withOpenPullRequest.has(taskId),
+        withUnsettledPullRequest.has(taskId),
       );
 
       return waiting ? [[taskId, waiting.position] as const] : [];

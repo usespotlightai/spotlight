@@ -78,6 +78,25 @@ describe('TaskNoteBody.deferredMove', () => {
   });
 });
 
+describe('TaskNoteBody.movesOnResume', () => {
+  const ARRIVED = TaskNoteBody.of(
+    'The pull request was closed without being merged.',
+  );
+  const BACKLOG = StationName.of('Backlog');
+
+  it('says where the task moves when the line resumes', () => {
+    expect(TaskNoteBody.movesOnResume(BACKLOG, ARRIVED).value).toBe(
+      'This arrived while the task was on hold. The task moves to Backlog when the line resumes, unless a later event asks for another move.\n\nThe pull request was closed without being merged.',
+    );
+  });
+
+  it('says that an open pull request keeps the task there where the move lapses with one', () => {
+    expect(TaskNoteBody.movesOnResume(BACKLOG, ARRIVED, true).value).toBe(
+      'This arrived while the task was on hold. The task moves to Backlog when the line resumes if it has no open pull request then, unless a later event asks for another move.\n\nThe pull request was closed without being merged.',
+    );
+  });
+});
+
 describe('TaskNoteBody.resumed', () => {
   const resumed = (into: { name: StationName; completed: boolean } | null) =>
     TaskNoteBody.resumed({

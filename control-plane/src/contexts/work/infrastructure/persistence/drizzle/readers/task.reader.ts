@@ -38,7 +38,7 @@ import {
   attachmentsOf,
   awaitedReviewsFor,
   stationsPerLine,
-  tasksWithOpenPullRequests,
+  tasksWithUnsettledPullRequests,
 } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -107,7 +107,7 @@ const searchedFor = (search: SearchWords | null): SQL | undefined =>
 // The move that the line still makes when it resumes.
 const heldMoveOf = (
   row: OpenHoldRow,
-  hasOpenPullRequest: boolean,
+  hasUnsettledPullRequest: boolean,
 ): string | null =>
   nonEmpty(row.heldMoveTo)
     ? (moveDue(
@@ -116,21 +116,21 @@ const heldMoveOf = (
           why: row.heldMoveWhy,
           happening: row.heldMoveHappening,
         }),
-        hasOpenPullRequest,
+        hasUnsettledPullRequest,
       )?.to.value ?? null)
     : null;
 
 const holdOf = (
   row: OpenHoldRow | null,
   person: (id: string) => HoldPerson,
-  hasOpenPullRequest: boolean,
+  hasUnsettledPullRequest: boolean,
 ): TaskHoldSummary | null =>
   row
     ? {
         by: person(row.heldBy),
         startedAt: row.startedAt,
         runId: row.turnRunIds[row.turnRunIds.length - 1] ?? null,
-        heldMoveTo: heldMoveOf(row, hasOpenPullRequest),
+        heldMoveTo: heldMoveOf(row, hasUnsettledPullRequest),
         chatId: row.chatId,
       }
     : null;
@@ -265,7 +265,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
       progressOf,
       links,
       lastRanOn,
-      withOpenPullRequest,
+      withUnsettledPullRequest,
     ] = await Promise.all([
       this.latestNotes(rows.map((row) => row.id)),
       this.ownedPullRequests(rows.map((row) => row.id)),
@@ -294,7 +294,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
           nonEmpty(row.currentRunId) || nonEmpty(row.sessionId) ? [row.id] : [],
         ),
       ),
-      tasksWithOpenPullRequests(
+      tasksWithUnsettledPullRequests(
         this.db,
         rows.flatMap((row) => (nonEmpty(row.hold?.heldMoveTo) ? [row.id] : [])),
       ),
@@ -335,7 +335,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         note: notes.get(rest.id) ?? null,
         source: TaskOrigin.decode(openedFrom).integration?.value ?? null,
         origin: TaskOrigin.decode(openedFrom).kind,
-        hold: holdOf(hold, person, withOpenPullRequest.has(rest.id)),
+        hold: holdOf(hold, person, withUnsettledPullRequest.has(rest.id)),
         runNotStarted:
           nonEmpty(notStartedHarness) &&
           notStartedStationId === rest.stationId &&

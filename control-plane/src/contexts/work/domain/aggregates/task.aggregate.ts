@@ -919,6 +919,7 @@ export class Task extends EventRecorder {
         body: TaskNoteBody.movesOnResume(
           Task.stationOn(line, to).name,
           newNote.body,
+          move.lapsesWithOpenPullRequest,
         ),
       }).with({
         holds: this.replacedHold(hold.holdingMove(move)),

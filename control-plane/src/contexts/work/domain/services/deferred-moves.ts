@@ -10,20 +10,20 @@ export interface DeferralFacts {
 // The deferred move that is still to make. One that waits for a closed pull request is dropped while the task has an open one: that one's own close or merge says where the task goes.
 export const moveDue = (
   move: DeferredMove | null,
-  hasOpenPullRequest: boolean,
+  hasUnsettledPullRequest: boolean,
 ): DeferredMove | null =>
-  hasOpenPullRequest && move?.lapsesWithOpenPullRequest ? null : move;
+  hasUnsettledPullRequest && move?.lapsesWithOpenPullRequest ? null : move;
 
 const drops = (note: DeferralFacts): boolean =>
   note.kind === 'passed' || (note.kind === 'asked' && note.approval === null);
 
 export const deferralIn = <T extends DeferralFacts>(
   notes: readonly T[],
-  hasOpenPullRequest: boolean,
+  hasUnsettledPullRequest: boolean,
 ): T | null => {
   for (const note of [...notes].reverse()) {
     if (note.deferredMove !== null) {
-      return moveDue(note.deferredMove, hasOpenPullRequest) ? note : null;
+      return moveDue(note.deferredMove, hasUnsettledPullRequest) ? note : null;
     }
 
     if (drops(note)) {
@@ -37,5 +37,5 @@ export const deferralIn = <T extends DeferralFacts>(
 export const deferralWaitingIn = <T extends DeferralFacts>(
   notes: readonly T[],
   running: boolean,
-  hasOpenPullRequest: boolean,
-): T | null => (running ? deferralIn(notes, hasOpenPullRequest) : null);
+  hasUnsettledPullRequest: boolean,
+): T | null => (running ? deferralIn(notes, hasUnsettledPullRequest) : null);

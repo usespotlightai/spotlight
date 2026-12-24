@@ -232,9 +232,17 @@ export class TaskNoteBody {
     );
   }
 
-  static movesOnResume(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static movesOnResume(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const resumes = lapsesWithOpenPullRequest
+      ? 'when the line resumes if it has no open pull request then'
+      : 'when the line resumes';
+
     return TaskNoteBody.of(
-      `This arrived while the task was on hold. The task moves to ${to.value} when the line resumes, unless a later event asks for another move.\n\n${account.value}`,
+      `This arrived while the task was on hold. The task moves to ${to.value} ${resumes}, unless a later event asks for another move.\n\n${account.value}`,
     );
   }
 

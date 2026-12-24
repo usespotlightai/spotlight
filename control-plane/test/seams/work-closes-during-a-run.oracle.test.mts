@@ -184,13 +184,14 @@ oracleProperty({
   id: 'work-closes-during-a-run',
   law: {
     statement:
-      'While its run works, a task stays where it is when a pull request of it closes without a merge and the line leads that to Backlog. As the run ends, what it passes on wins. Otherwise the task moves to Backlog if a pull request closed and none is open, and stays if one is, finished there if the run is done. Where the line leads such a close to Completed, a close by a person that leaves none open completes the task at once, and a close by a bot does not. A completion that waited for the other pull request comes with the last close, whoever makes it, unless one opened again.',
+      'While its run works, a task stays where it is when a pull request of it closes without a merge and the line leads that to Backlog. As the run ends, what it passes on wins. Otherwise the task moves to Backlog if a pull request closed and none is open, and stays if one is, finished there if the run is done. Where the line leads such a close to Completed, a close by a person that leaves none open completes the task at once, and a close by a bot does not: the task goes where the run passes it, or stays, finished there if the run is done. A completion that waited for the other pull request comes with the last close, whoever makes it, unless one opened again.',
     authority:
       "reaction-for.spec.ts: 'waits to move the task until the run ends, before the close itself is recorded too', 'drops the move once the task has another pull request open, and takes it up when that one closes too', 'drops the move once the same pull request is open again', 'does not complete the task when a bot closes its pull request, and keeps a note' and 'completes the task at once when a person closes its pull request'.",
     limits:
-      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, no person holds the task, and nothing merges.',
+      'Two pull requests in two repositories, up to four openings and closes, each told before the next. Spotlight knows of each opening before the run ends. The run does not fail, no person holds the task, and nothing merges. What arrives after the run ends is not checked.',
   },
   owns: [
+    'src/contexts/work/domain/services/reaction-for.ts#ReactionFor.happened',
     'src/contexts/work/domain/services/deferred-moves.ts#moveDue',
     'src/contexts/work/domain/services/deferred-moves.ts#deferralIn',
     'src/contexts/work/domain/services/route-after-run.ts#routeAfterRun',
