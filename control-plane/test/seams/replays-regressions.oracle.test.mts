@@ -166,11 +166,16 @@ const SIDES = {
   'passed 6 of 6': checked(6, 0),
   'passed 4 of 6': checked(4, 2),
   'passed 2 of 6': checked(2, 4),
+  'passed 12 of 12': checked(12, 0),
+  'passed 0 of 12': checked(0, 12),
+  'met all claims, 12 times': judged(...Array.from({ length: 12 }, () => 4)),
+  'met no claim, 12 times': judged(...Array.from({ length: 12 }, () => 0)),
   'passed 3 of 3, 2 more unchecked': [
     ...checked(3, 0),
     ...times(2, { passed: null, met: null }),
   ],
   unchecked: times(3, { passed: null, met: null }),
+  'unchecked, 12 times': times(12, { passed: null, met: null }),
   'met all claims, 3 times': judged(4, 4, 4),
   'met all claims, 5 times': judged(4, 4, 4, 4, 4),
   'met no claim, 3 times': judged(0, 0, 0),
@@ -208,8 +213,13 @@ const ALL: readonly Side[] = [
   'passed 6 of 6',
   'passed 4 of 6',
   'passed 2 of 6',
+  'passed 12 of 12',
+  'passed 0 of 12',
+  'met all claims, 12 times',
+  'met no claim, 12 times',
   'passed 3 of 3, 2 more unchecked',
   'unchecked',
+  'unchecked, 12 times',
   'met all claims, 3 times',
   'met all claims, 5 times',
   'met no claim, 3 times',
@@ -262,7 +272,7 @@ const outcomeOf = (
   const originals = sides.map((_, at) => RunId.of(`original_${at}`));
   const entries = sides.flatMap((side, at) =>
     SIDES[side].map((attempt: Attempt, repeat): EntryOutcome => ({
-      position: at * 10 + repeat,
+      position: at * 20 + repeat,
       original: originals[at],
       taskId: TaskId.of(`task_${at}`),
       repeat: repeat + 1,
@@ -334,16 +344,16 @@ oracleProperty({
   id: 'replays-regressions',
   law: {
     statement:
-      'A task regressed when the candidate is worse at it than the baseline with more than nine chances in ten, by how many attempts passed, or by how many claims a judge of the same rubric found met. An attempt that nobody checked or judged counts for neither, and none regressed while an attempt has still to conclude. Regressed tasks come first, then each in its place. Other tasks, and the order the attempts come in, change nothing.',
+      'A task regressed when the candidate is worse at it than the baseline with more than nine chances in ten, by how many attempts passed, or by how many claims a judge of the same rubric found met. An attempt that nobody checked or judged counts for neither, so a side with none checked or judged is no worse and no better however many it tried, and none regressed while an attempt has still to conclude. Regressed tasks come first, then each in its place. Other tasks, and the order the attempts come in, change nothing.',
     authority:
-      "replay-results.ts: REGRESSED_AT. replay-results.spec.ts: 'no regression from one attempt against one', 'takes one lower score against one as noise', 'compares no scores the two judged by other rubrics', 'calls nothing a regression that neither side could score'. replay-results.property.spec.ts, which this replaces: 'compares the same way whatever order the entries come in' and 'leaves the other tasks as they were when one more task is compared'.",
+      "replay-results.ts: REGRESSED_AT. replay-results.spec.ts: 'finds no regression in one attempt against one', 'takes one lower score against one as noise', 'compares no scores the two judged by other rubrics', 'calls nothing a regression that neither side could score'. replay-results.property.spec.ts, which this replaces: 'compares the same way whatever order the entries come in' and 'leaves the other tasks as they were when one more task is compared'.",
     limits:
-      'Up to six attempts a side. That a better candidate, or a worse baseline, never makes a regression follows from the law above, on each pair of these sides. Costs and times are in plain tests.',
+      'Up to twelve attempts a side. That a better candidate, or a worse baseline, never makes a regression follows from the law above, on each pair of these sides. What else a comparison shows is in replays-task-comparisons.',
   },
   owns: [
     'src/contexts/replays/domain/services/replay-results.ts#taskComparisons',
     'src/contexts/replays/domain/services/replay-results.ts#clearlyWorse',
-    'src/contexts/replays/domain/services/replay-results.ts#scoresOf',
+    'src/contexts/replays/domain/services/replay-results.ts#isScoredWorse',
     'src/contexts/replays/domain/services/replay-results.ts#tallyOf',
     'src/contexts/replays/domain/services/replay-results.ts#scoreTallyOf',
     'src/contexts/replays/domain/services/replay-results.ts#judgedIn',

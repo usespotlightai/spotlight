@@ -14,6 +14,7 @@ import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-p
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import { HostOutages } from '@runners/domain/services/host-outages';
+import { StartableImages } from '@runners/domain/services/startable-images';
 import { UnstartableImages } from '@runners/domain/services/unstartable-images';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
@@ -84,6 +85,7 @@ export class RunnerPools implements RunnerPoolsPort {
           allowsReviewWork: true,
           quiet: HostOutages.quietOf(ofSource, now),
           unstartable: UnstartableImages.of(ofSource, now),
+          startable: StartableImages.of(ofSource, now),
           defaultImages: ofSource
             .filter((host) => host.isOnlineAt(now))
             .map((host) => host.report.defaultImage),

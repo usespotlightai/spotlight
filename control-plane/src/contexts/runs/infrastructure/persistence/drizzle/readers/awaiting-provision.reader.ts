@@ -118,7 +118,6 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
     page: {
       readonly after: ClaimCursor | null;
       readonly max: number;
-      readonly withSecrets: boolean;
       readonly avoiding: readonly WorkingCopyKey[];
     },
   ): Promise<AwaitingRuns> {
@@ -129,7 +128,6 @@ export class DrizzleAwaitingProvision implements AwaitingProvisionPort {
         and(
           eq(run.workspaceId, workspaceId.value),
           awaitingAt(now),
-          page.withSecrets ? undefined : eq(run.injectsSecrets, false),
           avoidingKeys(page.avoiding),
           page.after ? claimedAfter(page.after) : undefined,
         ),

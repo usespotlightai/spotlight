@@ -372,13 +372,14 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return opened;
     }
     try {
-      if (await this.refreshing.refreshBefore(set.id, aim?.tasks ?? [])) {
-        return { ...opened, set: await this.sets.find(set.id) };
+      if (!(await this.refreshing.refreshBefore(set.id, aim?.tasks ?? []))) {
+        this.logger.info(
+          { setId: set.id.value },
+          'A replay set was not refreshed; the check replays it as last pinned',
+        );
       }
-      this.logger.info(
-        { setId: set.id.value },
-        'A replay set in use was not refreshed; the check replays it as last pinned',
-      );
+
+      return { ...opened, set: await this.sets.find(set.id) };
     } catch (error) {
       this.logger.warn(
         { setId: set.id.value, error },

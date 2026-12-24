@@ -1,4 +1,5 @@
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
+import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
@@ -11,9 +12,12 @@ import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposa
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import { DrizzleMemoryProposalSetRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory-proposal-set.repository';
+import { DrizzleMemorySets } from '@memory/infrastructure/persistence/drizzle/repositories/memory-set.repository';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -166,6 +170,7 @@ describe('storing a task’s memory proposal set', () => {
                 proposal: proposal?.id ?? MemoryProposalId.of('none'),
                 setId: MemorySetId.of('memory_set_1'),
                 name: MemoryName.of('upload-403'),
+                folder: 'memory',
               },
             ],
           },
@@ -187,7 +192,7 @@ describe('storing a task’s memory proposal set', () => {
 
     await sets.save(
       drafted.applied({
-        setId: MemorySetId.of('memory_set_1'),
+        set: { id: MemorySetId.of('memory_set_1'), source: null },
         stood: [MemoryName.of('upload-403')],
         gone: [],
         at: NOW,
@@ -195,6 +200,125 @@ describe('storing a task’s memory proposal set', () => {
     );
 
     expect(firstOf((await stored(set)).proposals)?.state).toBe('merged');
+  });
+
+  it('finds a set by the folder it wrote into, from any memory set that sends it, until an apply brings it in', async () => {
+    const set = newSet();
+    await sets.add(set);
+    const read = await stored(set);
+    const id = MemoryProposalId.of(`${set.id.value}_shared`);
+    const url = PullRequestUrl.of('https://github.com/acme/handbook/pull/8');
+    const source = MemorySetSource.of({
+      repository: 'Acme/Handbook',
+      path: 'shared/memory',
+    });
+    const other = MemorySetId.of('memory_set_other');
+    const found = async (
+      workspace = 'ws_1',
+      path = source.path,
+    ): Promise<string[]> =>
+      (
+        await sets.writtenTo(other, {
+          workspaceId: WorkspaceId.of(workspace),
+          source: MemorySetSource.of({ repository: 'Acme/Handbook', path }),
+        })
+      ).map((each) => each.id.value);
+
+    await sets.save(
+      read
+        .remember(remembering(read, 'shared'))
+        .accept({ runId: FIRST, id, by: UserId.of('user_1'), at: NOW })
+        .drafted({
+          opened: [
+            {
+              pullRequest: {
+                repository: HANDBOOK,
+                branch: 'spotlight/memory-shared',
+                number: 8,
+                url,
+              },
+              written: [
+                {
+                  proposal: id,
+                  setId: MemorySetId.of('memory_set_gone'),
+                  name: MemoryName.of('upload-403'),
+                  folder: 'shared/memory',
+                },
+              ],
+            },
+          ],
+          found: [],
+          held: [],
+          emptied: [],
+          unwritable: [],
+          failed: [],
+          at: NOW,
+        }),
+    );
+    expect(await found()).toEqual([set.id.value]);
+    expect(await found('ws_2')).toEqual([]);
+    expect(await found('ws_1', 'shared')).toEqual([]);
+    expect(await sets.writtenTo(other, null)).toEqual([]);
+
+    await sets.save(
+      (await stored(set)).pullRequestSettled({ url, merged: true, at: NOW }),
+    );
+    expect(await found()).toEqual([set.id.value]);
+
+    await sets.save(
+      (await stored(set)).applied({
+        set: { id: other, source },
+        stood: [MemoryName.of('upload-403')],
+        gone: [],
+        at: NOW,
+      }),
+    );
+    expect(await found()).toEqual([]);
+  });
+
+  it('finds every memory set of a workspace that sends a folder, whatever its team', async () => {
+    const memorySets = new DrizzleMemorySets(new DrizzleContext(database.db), {
+      dispatch: async () => {},
+    });
+    const sent = async (id: string, workspace: string, path: string) => {
+      const workspaceId = WorkspaceId.of(workspace);
+
+      await memorySets.save(
+        MemorySet.create({
+          id: MemorySetId.of(id),
+          workspaceId,
+          teamId: TeamId.of(`team_of_${id}`),
+          keys: { line: null, station: null },
+          source: MemorySetSource.of({ repository: 'acme/handbook', path }),
+          files: [],
+          writable: true,
+          lines: [],
+          revisions: () => {
+            throw new Error('it has no file');
+          },
+          at: NOW,
+          by: ChangeActor.spotlight(workspaceId),
+        }),
+      );
+    };
+
+    await sent('sending_1', 'ws_sending', 'memory');
+    await sent('sending_2', 'ws_sending', 'memory');
+    await sent('sending_3', 'ws_sending', 'memory/delivery');
+    await sent('sending_4', 'ws_other', 'memory');
+
+    const found = await memorySets.sending({
+      workspaceId: WorkspaceId.of('ws_sending'),
+      source: MemorySetSource.of({
+        repository: 'Acme/Handbook',
+        path: 'memory',
+      }),
+    });
+
+    expect(found.map((each) => each.id.value).sort()).toEqual([
+      'sending_1',
+      'sending_2',
+    ]);
   });
 
   it('lists a set whose accepted proposal waits with no drafting due as stalled', async () => {

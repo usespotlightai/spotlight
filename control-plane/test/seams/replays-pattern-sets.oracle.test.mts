@@ -232,10 +232,11 @@ oracleProperty({
       version: 0,
     });
     const { newestFirst, originals } = station;
+    const runs = { recent: newestFirst, held: newestFirst };
 
     // Whether the search changed the set.
     const asked = (tasks: readonly TaskId[], at: Date): boolean => {
-      const plain = refreshOf(set, newestFirst, originals, at);
+      const plain = refreshOf(set, runs, originals, at);
 
       set = set.refresh(
         tasks.length === 0
@@ -243,7 +244,7 @@ oracleProperty({
           : withPatternTasks({
               set,
               changes: plain,
-              recent: newestFirst,
+              runs,
               newestFirst,
               tasks,
               taskCaused: new Set(),

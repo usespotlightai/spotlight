@@ -23,6 +23,7 @@ import {
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -75,6 +76,8 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
         harness: run.harness,
         queuedAt: run.queuedAt,
         reserved: isNotNull(run.reservedFor).mapWith(Boolean),
+        provisionAttempts: run.provisionAttempts,
+        nextProvisionAttemptAt: run.nextProvisionAttemptAt,
       })
       .from(run)
       .where(and(inArray(run.id, wanted), eq(run.state, 'queued')));
@@ -85,6 +88,10 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
       harness: HarnessId.of(row.harness),
       queuedAt: row.queuedAt,
       reserved: row.reserved,
+      provisioning: Provisioning.rehydrate(
+        row.provisionAttempts,
+        row.nextProvisionAttemptAt,
+      ),
     }));
   }
 

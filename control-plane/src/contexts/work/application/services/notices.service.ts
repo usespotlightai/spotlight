@@ -22,7 +22,7 @@ import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 
 const cameBackOf = (input: NoticeResolving): Date | null =>
-  input.autoResolve ? input.cameBackAt : null;
+  input.cameBackAt ?? null;
 
 const FORMS: Readonly<Record<NoticeFormName, NoticeForm>> = {
   ended: 'ended',
@@ -90,6 +90,7 @@ export class Notices implements NoticesPort {
         link: created.link,
         externalLink: created.externalLink,
         wording: created.wording,
+        autoResolve: created.autoResolve,
         cameBackAt,
         at: created.createdAt,
       });

@@ -1,11 +1,12 @@
 // What fails at each station, summed up from the failures of its tasks and runs.
 //
 //   loop in task 1 (2 in a row), loop in task 2 (5 in a row)  // → one line: 2 failures, 5 in a row
+//   a run that timed out on its last try, one cancelled while it waited to retry  // → timed-out: 2 failed runs
 import {
   runFailureSummaries,
   taskFailureSummaries,
 } from '@insights/domain/services/failure-summaries';
-import { NO_RUNS } from '@insights/domain/services/run-tally';
+import { NO_RUNS, runTally } from '@insights/domain/services/run-tally';
 import { stationReportsFrom } from '@insights/domain/services/station-reports';
 import { FailureOccurrence } from '@insights/domain/value-objects/failure-occurrence.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
@@ -55,6 +56,53 @@ const FAILURES = {
 
 type Name = keyof typeof FAILURES;
 
+// How a run ended, and why it failed if it is a failed run: 'none given' if it never said.
+const ENDED = {
+  exited: { ending: 'failed', failure: 'exited', failedFor: 'exited' },
+  'failed, no reason': {
+    ending: 'failed',
+    failure: null,
+    failedFor: 'none given',
+  },
+  'timed out': {
+    ending: 'failed',
+    failure: 'timed-out',
+    failedFor: 'timed-out',
+  },
+  'timed out on its last try': {
+    ending: 'exhausted',
+    failure: 'timed-out',
+    failedFor: 'timed-out',
+  },
+  'timed out, then cancelled': {
+    ending: 'cancelled',
+    failure: 'timed-out',
+    failedFor: 'timed-out',
+  },
+  'lost its host on its last try': {
+    ending: 'exhausted',
+    failure: 'runner-lost',
+    failedFor: null,
+  },
+  cancelled: { ending: 'cancelled', failure: null, failedFor: null },
+  stopped: { ending: 'stopped', failure: null, failedFor: null },
+  completed: { ending: 'completed', failure: null, failedFor: null },
+} as const;
+
+type Ended = keyof typeof ENDED;
+
+const ENDED_NAMES = [
+  'exited',
+  'failed, no reason',
+  'timed out',
+  'timed out on its last try',
+  'timed out, then cancelled',
+  'lost its host on its last try',
+  'cancelled',
+  'stopped',
+  'completed',
+] as const satisfies readonly Ended[];
+
 const NAMES = [
   'loop in task 1',
   'loop in task 2',
@@ -91,7 +139,7 @@ oracleProperty({
     statement:
       'Failures of one source and code are one line: how many there were, the most in a row, and each task once, the most frequent first. A station with failures and no runs is still reported when its line is known. Only failed runs count as run failures.',
     authority:
-      "team-insights.e2e-spec.ts: 'shows each station’s tally and its task failures apart from its run failures'. station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, and names it'.",
+      "team-insights.e2e-spec.ts: 'shows each station’s tally and its task failures apart from its run failures'. station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, also one cancelled as it waited to try again, and names them'.",
     limits: 'Not which of two equally frequent failures comes first.',
   },
   owns: [
@@ -244,6 +292,85 @@ oracleProperty({
       law: 'one line for each kind',
       history: { enumerated: 1 },
       corrupt: saying('failures', 'nothing'),
+    },
+  ],
+});
+
+oracleProperty({
+  id: 'insights-run-failure-reasons',
+  law: {
+    statement:
+      'Each failed run is in the line of its reason, and in no other: it failed, or it timed out, whether that ended it, was its last try, or it was cancelled while it waited to retry. The reason of each that timed out is timed-out. No other run is in any line, and the lines add up to the failed runs that the tally counts.',
+    authority:
+      "station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, also one cancelled as it waited to try again, and names them'. run-tally.spec.ts: 'counts a run that timed out as failed, whether it failed or ran out of tries, and names it timed out'. run-fact.vo.spec.ts: 'counts a run cancelled while it waited to retry its own time-out as a timed-out run of its station'. failure-summaries.spec.ts: 'leaves out a run that ran out of tries for another reason, and a cancelled one'.",
+    limits:
+      'At most three runs, none of them superseded. Not the order of the lines. Not the lists of the Insights pages, which the database sums up.',
+  },
+  owns: [
+    'src/contexts/insights/domain/services/failure-summaries.ts#runFailureSummaries',
+  ],
+  histories: sequences(ENDED_NAMES, 3),
+  label: (names) => names.join('; ') || 'no runs',
+  resolve: (names) => names,
+  model: (names) => {
+    const failed = names.flatMap((each, index) => {
+      const { failedFor } = ENDED[each];
+
+      return failedFor === null ? [] : [{ failedFor, run: `run_${index}` }];
+    });
+
+    return {
+      lines: inOrder(
+        [...new Set(failed.map((each) => each.failedFor))].map((reason) => {
+          const runIds = failed.flatMap((each) =>
+            each.failedFor === reason ? [each.run] : [],
+          );
+
+          return { reason, runs: runIds.length, runIds };
+        }),
+      ),
+      tallied: failed.length,
+    };
+  },
+  driver: noting((names, observe) => {
+    const facts = names.map((name, index) => {
+      const { ending, failure } = ENDED[name];
+
+      return factOf(endedRecord(`run_${index}`, { ending, failure }));
+    });
+
+    observe('reasons', {
+      lines: inOrder(
+        runFailureSummaries(facts).map(({ failure, runs, runIds }) => ({
+          reason: failure ?? 'none given',
+          runs,
+          runIds,
+        })),
+      ),
+      tallied: runTally(facts).failed,
+    });
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'reasons',
+      'each failed run under its reason',
+      seen(observations, 'reasons'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 1 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'nothing is told',
+      law: 'each failed run under its reason',
+      history: { enumerated: 1 },
+      corrupt: saying('reasons', 'nothing'),
     },
   ],
 });

@@ -119,7 +119,11 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     }
 
     const memorySets = await this.memorySetsOf(settled, settled.toWrite);
-    const placements = await placementsIn(this.proposals, settled, memorySets);
+    const placements = await placementsIn(
+      { proposals: this.proposals, sets: this.sets },
+      settled,
+      memorySets,
+    );
     const drafts = draftsOf(placements);
     const outcomes: Outcome[] = [];
 
@@ -363,6 +367,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         proposal: each.proposal.id,
         setId: each.set.id,
         name: each.name,
+        folder: each.folder,
       }));
     const written = writtenOf(draft.files);
 

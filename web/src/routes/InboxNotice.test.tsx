@@ -60,6 +60,7 @@ const notice = (over: Record<string, unknown> = {}) => ({
   unread: true,
   resolved: false,
   resolvable: true,
+  ongoing: false,
   ...over,
 });
 
@@ -346,6 +347,18 @@ describe('InboxNotice', () => {
 
     it('leaves open a notice that you cannot resolve, such as one that resolves itself when its cause ends', () => {
       waiting.mockReturnValue([notice({ resolvable: false })]);
+      const { unmount } = renderNotice();
+
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      unmount();
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('leaves open a notice about something that still goes on', () => {
+      waiting.mockReturnValue([notice({ ongoing: true })]);
       const { unmount } = renderNotice();
 
       act(() => {
