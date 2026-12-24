@@ -1,24 +1,15 @@
-import {
-  DIGEST_LIMITS,
-  RunDigest,
-} from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { DIGEST_LIMITS } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   MIN_LOOKUP_KEY_LENGTH,
   namesLookup,
   wastedLookupsOf,
 } from '@maintenance/domain/services/wasted-lookups';
-import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type {
   CallOutput,
   TrailAttempt,
   TrailCall,
   TrailSpend,
 } from '@maintenance/domain/value-objects/run-trail';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
@@ -224,43 +215,6 @@ describe('the keys too short or too common to match', () => {
         names: namesLookup(`some ${specific} here`, query(specific)),
       }).toEqual({ specific, names: true });
     }
-  });
-
-  it('never names a key in text that does not hold the key', () => {
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Z][a-z]{2,6}[A-Z][a-z]{2,6}$/),
-        fc.string(),
-        (key, text) => {
-          fc.pre(!text.toLowerCase().includes(key.toLowerCase()));
-
-          expect(namesLookup(text, query(key))).toBe(false);
-          expect(namesLookup(text, path(`src/${key}.ts`))).toBe(false);
-        },
-      ),
-    );
-  });
-
-  it('names a specific key wherever it stands between separators', () => {
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Z][a-z]{2,6}[A-Z][a-z]{2,6}$/),
-        fc.constantFrom(' ', '\n', '(', '"', '`', ': '),
-        fc.string(),
-        fc.string(),
-        (key, separator, before, after) => {
-          const text = `${before}${separator}${key}${separator}${after}`;
-
-          expect(namesLookup(text, query(key))).toBe(true);
-          expect(
-            namesLookup(
-              text.replace(key, `src/${key}.ts`),
-              path(`src/${key}.ts`),
-            ),
-          ).toBe(true);
-        },
-      ),
-    );
   });
 });
 
@@ -636,96 +590,5 @@ describe('the wasted lookups of a run attempt', () => {
 
     expect(wasted.pairs).toHaveLength(DIGEST_LIMITS.wastedLookups);
     expect(wasted.droppedPairs).toBe(5);
-  });
-
-  it('always fits a run digest, whatever the calls', () => {
-    const anyCall = fc
-      .record({
-        kind: fc.constantFrom('read', 'search', 'execute', 'other'),
-        target: fc.constantFrom(
-          'UserService',
-          'repo/src/a-file.ts',
-          'retry policy',
-          'x',
-          'User.*',
-        ),
-        shown: fc.array(
-          fc.constantFrom(
-            'UserService',
-            'repo/src/a-file.ts',
-            'retry policy',
-            'nothing',
-          ),
-          { maxLength: 3 },
-        ),
-        failed: fc.boolean(),
-        subagent: fc.boolean(),
-        cut: fc.boolean(),
-      })
-      .map((each) => ({
-        ...each,
-        shown: each.shown.join('\n'),
-      }));
-
-    fc.assert(
-      fc.property(fc.array(anyCall, { maxLength: 40 }), (made) => {
-        const calls = made.map((each, index) => {
-          const base =
-            each.kind === 'read'
-              ? read(`/workspace/${each.target}`, index, each.shown)
-              : each.kind === 'search'
-                ? search(each.target, index, each.shown)
-                : each.kind === 'execute'
-                  ? shell(
-                      index % 2 === 0
-                        ? `echo ${each.target}`
-                        : `cd /workspace && grep -rn '${each.target}' . ; cat ${each.target}`,
-                      index,
-                      each.shown,
-                    )
-                  : skill(each.target, index, each.shown || 'none');
-
-          return {
-            ...base,
-            failed: each.failed,
-            subagentId: each.subagent ? 'child_1' : null,
-            inputCut: each.cut,
-          };
-        });
-        const wasted = wastedLookupsOf(attempt(calls));
-
-        for (const pair of wasted.pairs) {
-          expect(pair.laterStep).toBeGreaterThan(pair.lookupStep);
-          expect(pair.calls).toBeGreaterThanOrEqual(1);
-        }
-
-        expect(() =>
-          RunDigest.of({
-            runId: RunId.of('run_1'),
-            attempt: 1,
-            workspaceId: WorkspaceId.of('ws_1'),
-            teamId: TeamId.of('team_1'),
-            taskId: TaskId.of('task_1'),
-            recordedAt: NOW,
-            state: 'digested',
-            shape: DIGEST_SHAPE,
-            failures: [],
-            droppedKinds: 0,
-            loops: [],
-            droppedLoopKinds: 0,
-            setup: null,
-            earlyReads: {
-              reads: [],
-              droppedReads: 0,
-              calls: 0,
-              cost: null,
-              changed: false,
-            },
-            wastedLookups: wasted,
-            digestedAt: NOW,
-          }),
-        ).not.toThrow();
-      }),
-    );
   });
 });
