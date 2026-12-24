@@ -592,6 +592,7 @@ describe('Sandbox', () => {
     ).toThrow(InconsistentStateError);
     expect(() => withLeases([], null)).toThrow(InconsistentStateError);
   });
+
   it('is refused when it is stored with an impossible version, or held by a run while no host started it', () => {
     const sandbox = started();
     const stored: Parameters<typeof Sandbox.rehydrate>[0] = {
