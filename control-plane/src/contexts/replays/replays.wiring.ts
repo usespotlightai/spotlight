@@ -734,6 +734,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
       DrizzleReplayJudgeSpends,
+      DrizzleLineSearchBudgetRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -743,6 +744,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
       replaySpends: DrizzleReplayJudgeSpends,
+      budgets: DrizzleLineSearchBudgetRepository,
     ) =>
       new SearchMonths(
         searches,
@@ -752,6 +754,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         replaySpends,
+        budgets,
       ),
   },
   {
@@ -2692,7 +2695,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchRunDispatch,
       ReplayCalibrations,
       SearchMonths,
-      DrizzleLineSearchBudgetRepository,
       HASH,
       ID_GENERATOR,
       CLOCK,
@@ -2704,7 +2706,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       searchRuns: SearchRunDispatch,
       calibrations: ReplayCalibrations,
       months: SearchMonths,
-      budgets: DrizzleLineSearchBudgetRepository,
       hash: HashPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -2716,7 +2717,6 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         searchRuns,
         calibrations,
         months,
-        budgets,
         hash,
         ids,
         clock,
