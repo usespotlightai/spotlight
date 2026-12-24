@@ -57,7 +57,10 @@ const answers = (entry: InboxConversation): boolean =>
   entry.standing === 'asked' ||
   entry.standing === 'team';
 
-type StoredNotice = Omit<InboxNoticeResponseDto, Shown | 'resolvable'>;
+type StoredNotice = Omit<
+  InboxNoticeResponseDto,
+  Shown | 'resolvable' | 'ongoing'
+>;
 
 type StoredRun = Omit<InboxRunResponseDto, Shown>;
 
@@ -122,7 +125,9 @@ export type ShownConversation = InboxConversation &
 
 type ShownEntry =
   | ShownConversation
-  | (StoredNotice & Showing & Pick<InboxNoticeResponseDto, 'resolvable'>)
+  | (StoredNotice &
+      Showing &
+      Pick<InboxNoticeResponseDto, 'resolvable' | 'ongoing'>)
   | (StoredRun & Showing)
   | (StoredChat & Showing);
 
@@ -146,7 +151,12 @@ export const shown = (entry: InboxEntry): ShownEntry => {
     return shownConversation(entry);
   }
   if (entry.kind === 'notice') {
-    return { ...entry, ...showing(entry), resolvable: !entry.resolved };
+    return {
+      ...entry,
+      ...showing(entry),
+      resolvable: !entry.resolved,
+      ongoing: false,
+    };
   }
 
   return { ...entry, ...showing(entry) };

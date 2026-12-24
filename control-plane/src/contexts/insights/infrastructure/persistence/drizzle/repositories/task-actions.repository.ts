@@ -23,7 +23,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 
 type TaskActionsRow = typeof taskAction.$inferSelect;
 
@@ -170,6 +170,25 @@ export class DrizzleTaskActionsRepository implements TaskActionsRepository {
           taskIds.map((each) => each.value),
         ),
       );
+
+    return rows.map(toTaskActions);
+  }
+
+  async sentBackAfter(
+    after: TaskId | null,
+    max: number,
+  ): Promise<readonly TaskActions[]> {
+    const rows = await this.context.db
+      .select()
+      .from(taskAction)
+      .where(
+        and(
+          sql`${taskAction.actions} @> '[{"kind":"sent-back"}]'::jsonb`,
+          after ? gt(taskAction.taskId, after.value) : undefined,
+        ),
+      )
+      .orderBy(asc(taskAction.taskId))
+      .limit(max);
 
     return rows.map(toTaskActions);
   }

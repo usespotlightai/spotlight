@@ -6,6 +6,7 @@ import type {
   PullRequestActivity,
   PullRequestDetails,
   PullRequestReviewComment,
+  PullRequestSpeaker,
 } from '@github/application/dto/pull-request-activity.dto';
 import type {
   ParsedDelivery,
@@ -17,9 +18,11 @@ import type {
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import {
+  failedSuiteConclusionOf,
   ignoredAsBot,
   labelledWithOpening,
 } from '@github/domain/services/pull-request-activity-policy';
+import { repositoryBranchOf } from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
@@ -73,6 +76,7 @@ interface Payload {
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly private?: unknown;
     readonly id?: unknown;
     readonly full_name?: unknown;
     readonly html_url?: unknown;
@@ -84,6 +88,7 @@ interface Payload {
 // no html_url, so the pull request's address is built from the repository's.
 interface CheckSuitePull {
   readonly number?: unknown;
+  readonly head?: { readonly repo?: { readonly id?: unknown } | null };
   readonly base?: {
     readonly ref?: unknown;
     readonly repo?: { readonly id?: unknown };
@@ -112,11 +117,15 @@ interface Pull extends DetailsPayload {
   readonly additions?: unknown;
   readonly deletions?: unknown;
   readonly changed_files?: unknown;
-  readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
+  readonly head?: {
+    readonly ref?: unknown;
+    readonly sha?: unknown;
+    readonly repo?: { readonly id?: unknown } | null;
+  };
   readonly base?: {
     readonly ref?: unknown;
     readonly sha?: unknown;
-    readonly repo?: { readonly full_name?: unknown };
+    readonly repo?: { readonly id?: unknown; readonly full_name?: unknown };
   };
   readonly labels?: readonly { readonly name?: unknown }[];
 }
@@ -135,6 +144,7 @@ interface CommentPayload {
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
   readonly commit_id?: unknown;
+  readonly updated_at?: unknown;
 }
 
 interface ReviewComment {
@@ -213,6 +223,28 @@ const reviewCommentOf = (
       }
     : null;
 
+const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
+  const spoken = payload.comment ?? payload.review;
+
+  return spoken
+    ? {
+        login: text(spoken.user?.login),
+        outside: AuthorAssociation.of(text(spoken.author_association))
+          .isOutside,
+        repositoryIsPrivate: payload.repository?.private === true,
+      }
+    : null;
+};
+
+const branchOf = (pull: Pull | undefined): string | null =>
+  repositoryBranchOf(
+    {
+      ref: text(pull?.head?.ref),
+      repository: pull?.head?.repo && at(pull.head.repo.id),
+    },
+    at(pull?.base?.repo?.id),
+  );
+
 const mergedIn = (payload: Payload): boolean =>
   payload.pull_request?.merged === true ||
   nonEmpty(text(payload.pull_request?.merged_at)) ||
@@ -251,13 +283,38 @@ const checkSuitePullOf = (payload: Payload): CheckSuitePull | null => {
       ) ?? null);
 };
 
+const checkSuiteBranchOf = (payload: Payload): string | null => {
+  const head = checkSuitePullOf(payload)?.head;
+
+  return repositoryBranchOf(
+    {
+      ref: text(payload.check_suite?.head_branch),
+      repository: head?.repo && at(head.repo.id),
+    },
+    at(payload.repository?.id),
+  );
+};
+
+// GitHub names no time of completion: a completed suite last changed as it completed.
+const suiteCompletedAt = (payload: Payload): Date | null =>
+  writtenAt(payload.check_suite?.updated_at);
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
   const base = text(checkSuitePullOf(payload)?.base?.ref);
 
   return id !== null && repository !== null && repository !== ''
-    ? { id, repository, base: nonEmpty(base) ? base : null }
+    ? {
+        id,
+        repository,
+        base: nonEmpty(base) ? base : null,
+        head: commit(payload.check_suite?.head_sha),
+        conclusion: failedSuiteConclusionOf(
+          text(payload.check_suite?.conclusion),
+        ),
+        completedAt: suiteCompletedAt(payload),
+      }
     : null;
 };
 
@@ -274,7 +331,7 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   const id = at(suite?.id);
   const pullRequest = checkSuitePullRequestOf(payload);
   const head = commit(suite?.head_sha);
-  const completedAt = writtenAt(suite?.updated_at);
+  const completedAt = suiteCompletedAt(payload);
 
   if (
     payload.action !== 'completed' ||
@@ -342,9 +399,7 @@ const pullRequestActivity = (
 
   const read: PullRequestActivity = {
     activity,
-    branch:
-      text(payload.pull_request?.head?.ref) ??
-      text(payload.check_suite?.head_branch),
+    branch: branchOf(payload.pull_request) ?? checkSuiteBranchOf(payload),
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
@@ -364,6 +419,7 @@ const pullRequestActivity = (
       detailsOf(payload.issue, mergedIn(payload)),
     reviewComment:
       reviewCommentOf(payload.comment) ?? reviewCommentOf(payload.review),
+    speaker: speakerOf(payload),
     ignoredAsBot: ignoredAsBot(activity, sentByBot(payload)),
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
@@ -451,7 +507,7 @@ const snapshotIn = (
       body: text(pull.body),
       author: text(pull.user?.login),
       authorIsBot: pull.user?.type === 'Bot',
-      branch: text(pull.head?.ref),
+      branch: branchOf(pull),
       base: text(pull.base?.ref),
       size: sizeOf(pull),
       openedAt,
@@ -544,6 +600,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        updatedAt: writtenAt(comment.updated_at),
         commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),
@@ -666,6 +723,7 @@ const pullRequestReopened = (payload: Payload): WebhookEvent[] => {
       repository,
       gitHubId: at(pull.id),
       reopenedAt: writtenAt(pull.updated_at),
+      snapshot: snapshotOf(payload),
     },
   ];
 };
@@ -817,10 +875,10 @@ const eventsIn = (
     ...(event === 'pull_request_review_comment' ? reviewComment(payload) : []),
     ...(event === 'issue_comment' ? conversationComment(payload) : []),
     ...(event === 'pull_request_review_thread' ? reviewThread(payload) : []),
-    // The close goes first, so that it, and not the snapshot after it, announces the close.
+    // The close or reopen goes first, so that it, and not the snapshot after it, announces the change.
     ...(event === 'pull_request' ? pullRequestClosed(payload) : []),
-    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestReopened(payload) : []),
+    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestPushed(payload) : []),
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),
     ...(event === 'pull_request_review' ? reviewDismissed(payload) : []),

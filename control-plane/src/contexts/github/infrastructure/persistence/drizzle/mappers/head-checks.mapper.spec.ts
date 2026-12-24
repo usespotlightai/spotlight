@@ -1,4 +1,4 @@
-import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
+import { PullRequestChecks } from '@github/domain/value-objects/pull-request-checks.vo';
 import {
   headChecksOf,
   storedHeadChecksOf,
@@ -30,7 +30,7 @@ describe('headChecksOf', () => {
 
   it('takes back the head, whether a push named it, and each suite with its completion time', () => {
     expect(headChecksOf(stored)).toEqual(
-      HeadCheckSuites.of({
+      PullRequestChecks.of({
         head: 'abc123',
         pushed: true,
         suites: [
@@ -55,6 +55,49 @@ describe('headChecksOf', () => {
 
   it('takes back the failed checks of the head', () => {
     expect(headChecksOf(stored)?.failed).toEqual(['api / test']);
+  });
+});
+
+describe('checks that wait for the push of their commit', () => {
+  it('are stored with the time of the last push, and taken back the same', () => {
+    const waiting: StoredHeadChecks = {
+      ...stored,
+      suites: [],
+      reruns: [],
+      pushedAt: '2027-05-30T09:59:00.000Z',
+      elsewhere: [
+        {
+          head: 'def456',
+          suites: [
+            {
+              id: 3,
+              app: 'CodeQL',
+              conclusion: 'failure',
+              completedAt: COMPLETED,
+              failed: [],
+            },
+          ],
+          reruns: [
+            {
+              suite: 3,
+              runs: [31],
+              checks: ['codeql'],
+              failedAt: COMPLETED,
+              dueAt: COMPLETED,
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(storedHeadChecksOf(headChecksOf(waiting))).toEqual(waiting);
+  });
+
+  it('are none where the checks were stored before Spotlight kept them', () => {
+    expect(headChecksOf(stored)).toMatchObject({
+      pushedAt: null,
+      elsewhere: [],
+    });
   });
 });
 

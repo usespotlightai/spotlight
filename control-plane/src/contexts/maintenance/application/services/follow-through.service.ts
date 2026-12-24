@@ -2,9 +2,13 @@ import type { ChangeOutcomesPort } from '@maintenance/application/ports/change-o
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
   RoutesPort,
+  SearchProgress,
   SearchPullRequest,
 } from '@maintenance/application/ports/routes.port';
-import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type {
+  CountWindow,
+  RunCountsPort,
+} from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
@@ -12,7 +16,6 @@ import type { RecordCorrections } from '@maintenance/application/services/record
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
-  type FixPullRequest,
   ON_STATION_SUCCESS,
   type Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -23,6 +26,7 @@ import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
+  untakenVerdictOf,
   earlyChangeVerdictOf,
   earlyWindowsOf,
   harmVerdictOf,
@@ -32,12 +36,17 @@ import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import {
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -46,8 +55,30 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 // How long after the outbox recorded that a pull request closed Spotlight lets the outbox deliver the event again when GitHub does not send the files of the fix. The outbox's retries reach past it, so the last ones follow the fix without checking its config, rather than leave the pattern unfollowed.
 const CONFIG_FILES_RETRIED_WITHIN_MS = 3 * 60 * 1000;
 
+// How long after a fix merged the hourly sweep asks GitHub again for its files. After that it follows the fix without checking its config, since a deleted repository or a removed GitHub App never answers.
+const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
+
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
+
+// The window after its search's change, from when the station took it. Empty when Spotlight did not see that, or only after the window ended.
+const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
+  const since = pattern.fixRunsSince ?? until;
+
+  return { from: since.getTime() < until.getTime() ? since : until, to: until };
+};
+
+const hasMerged = (progress: SearchProgress): boolean =>
+  progress.state === 'proposed' && progress.pullRequest.state === 'merged';
+
+const isOver = (progress: SearchProgress): boolean =>
+  progress.state === 'ended' ||
+  (progress.state === 'proposed' && progress.pullRequest.state === 'closed');
+
+const proposedFixOf = (progress: SearchProgress, pattern: Pattern): boolean =>
+  progress.state === 'proposed' &&
+  progress.pullRequest.state === 'merged' &&
+  pattern.searchFix?.pullRequest.equals(progress.pullRequest.url) === true;
 
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
@@ -75,6 +106,8 @@ export class FollowThrough implements PendingJobsPort {
     workspaceId: WorkspaceId;
     pullRequest: string;
     merged: boolean;
+    // When GitHub closed it, as the sweep reads it from the task; null when GitHub did not say.
+    closedAt: Date | null;
     // When the outbox recorded that the pull request closed.
     recordedAt: Date;
   }): Promise<void> {
@@ -92,8 +125,13 @@ export class FollowThrough implements PendingJobsPort {
       (each) => each.url !== input.pullRequest,
     );
     const pullRequests = [
-      ...others,
-      { url: input.pullRequest, merged: input.merged, closed: true },
+      ...(await this.dated(taskId, others)),
+      {
+        url: input.pullRequest,
+        merged: input.merged,
+        closed: true,
+        mergedAt: input.merged ? (input.closedAt ?? input.recordedAt) : null,
+      },
     ];
 
     // Read first, since it can throw for the outbox to deliver the event again.
@@ -232,9 +270,10 @@ export class FollowThrough implements PendingJobsPort {
           now,
         )
       ).quiet(now);
+      const left = await this.untakenLeft(next, now);
 
-      if (next !== pattern) {
-        await this.savedUnlessChanged(next);
+      if (left !== pattern) {
+        await this.savedUnlessChanged(left);
       }
     }
 
@@ -272,16 +311,81 @@ export class FollowThrough implements PendingJobsPort {
 
         if (next !== pattern) {
           await this.savedUnlessChanged(next);
+          continue;
+        }
+
+        const followed = await this.endedFixFollowed(pattern, now);
+
+        if (followed !== pattern) {
+          await this.savedUnlessChanged(followed);
         } else if (pattern.fixedIn) {
           await this.turnAwaited(pattern.fixedIn);
         }
       } catch (error) {
         this.logger.warn(
           { err: error, patternId: pattern.id.value },
-          'Not following through a pattern whose task may have completed',
+          'Not following through a pattern whose task may have completed or whose pull requests may have ended; Spotlight tries again at its next sweep',
         );
       }
     }
+
+    for (const pattern of await this.patterns.closedInTasks(now)) {
+      try {
+        const followed = await this.endedFixFollowed(pattern, now);
+
+        if (followed !== pattern) {
+          await this.savedUnlessChanged(followed);
+        }
+      } catch (error) {
+        this.logger.warn(
+          { err: error, patternId: pattern.id.value },
+          'Not following through a dismissed pattern whose fix may have merged after all; Spotlight tries again at its next sweep',
+        );
+      }
+    }
+  }
+
+  // Every pull request of its task ended, but the pattern still counts as filed, or as dismissed although one merged after all: each end was heard while the task did not have that pull request yet or still had another one open, or its event ran out of retries.
+  private async endedFixFollowed(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Pattern> {
+    const taskId = pattern.fixedIn ?? pattern.closedTask;
+    const task = taskId && (await this.work.task(taskId));
+
+    if (!taskId || !task || !pattern.missedEndOf(task.pullRequests)) {
+      return pattern;
+    }
+
+    const pullRequests = await this.dated(taskId, task.pullRequests);
+    const mergedAt = lastMergedAt(pullRequests);
+    const configFiles = await this.configFilesChangedBy(
+      pattern,
+      pullRequests,
+      mergedAt === null ||
+        now.getTime() - mergedAt.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS,
+    );
+
+    // As when the end is heard: the corrections of the task are grouped only once it is decided.
+    await this.recording.decided(taskId);
+
+    return pattern.followed(pullRequests, now, configFiles);
+  }
+
+  // The pull requests of the task, each with when it merged.
+  private async dated<T extends FixPullRequest & { readonly url: string }>(
+    taskId: TaskId,
+    pullRequests: readonly T[],
+  ): Promise<readonly (T & { readonly mergedAt: Date | null })[]> {
+    const merges = pullRequests.some((each) => each.merged)
+      ? await this.work.mergedPullRequests([taskId])
+      : [];
+
+    return pullRequests.map((each) => ({
+      ...each,
+      mergedAt:
+        merges.find((merge) => merge.url === each.url)?.mergedAt ?? null,
+    }));
   }
 
   private followedSince(): Date {
@@ -348,15 +452,27 @@ export class FollowThrough implements PendingJobsPort {
     pullRequests: readonly { url: string; merged: boolean }[],
     givingUp: boolean,
   ): Promise<readonly string[]> {
-    const pattern = await this.patterns.fixedIn(taskId);
+    const fixed = await this.patterns.fixedIn(taskId);
+    const pattern =
+      fixed?.state === 'filed'
+        ? fixed
+        : firstOf(await this.patterns.allClosedIn(taskId));
 
-    return pattern?.state === 'filed'
-      ? this.configs.configFilesOf(
-          pattern,
-          pullRequests.filter((each) => each.merged).map((each) => each.url),
-          givingUp,
-        )
+    return pattern
+      ? this.configFilesChangedBy(pattern, pullRequests, givingUp)
       : [];
+  }
+
+  private configFilesChangedBy(
+    pattern: Pattern,
+    pullRequests: readonly { url: string; merged: boolean }[],
+    givingUp: boolean,
+  ): Promise<readonly string[]> {
+    return this.configs.configFilesOf(
+      pattern,
+      pullRequests.filter((each) => each.merged).map((each) => each.url),
+      givingUp,
+    );
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
@@ -371,22 +487,21 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
-  private async searchFollowed(pattern: Pattern): Promise<Pattern> {
-    if (pattern.state === 'surfaced' && pattern.searchEnd !== null) {
-      return this.searchLookedAgain(pattern);
+  private async searchFollowed(followed: Pattern): Promise<Pattern> {
+    if (followed.state === 'surfaced' && followed.searchEnd !== null) {
+      // A search asked for now replaces the one that ended.
+      return followed.filingBlock(this.clock.now()) === 'search-asked'
+        ? followed
+        : this.searchLookedAgain(followed);
     }
     if (
-      pattern.route?.kind !== 'search' ||
-      (pattern.state !== 'fixing' && pattern.state !== 'resolved')
+      followed.route?.kind !== 'search' ||
+      (followed.state !== 'fixing' && followed.state !== 'resolved')
     ) {
-      return pattern;
+      return followed;
     }
 
-    const progress = await this.routes.progress({
-      patternId: pattern.searchAsk,
-      workspaceId: pattern.workspaceId,
-      stationId: pattern.searchedStation,
-    });
+    const { pattern, progress } = await this.progressOf(followed);
 
     switch (progress.state) {
       case 'ended':
@@ -408,21 +523,22 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   // A search that ended without a change and then reopened its gate (a) waits for new tasks or proposed a change: the pattern follows it again.
-  private async searchLookedAgain(pattern: Pattern): Promise<Pattern> {
-    const progress = await this.routes.progress({
-      patternId: pattern.searchAsk,
-      workspaceId: pattern.workspaceId,
-      stationId: pattern.searchedStation,
-    });
+  private async searchLookedAgain(ended: Pattern): Promise<Pattern> {
+    const { pattern, progress } = await this.progressOf(ended);
 
     switch (progress.state) {
       case 'waiting':
-        return pattern.searchResumed(this.clock.now());
+        return pattern.searchResumed(this.clock.now(), null);
       case 'proposed':
         return progress.pullRequest.state === 'closed'
           ? pattern
           : this.pullRequestFollowed(
-              pattern.searchResumed(this.clock.now()),
+              pattern.searchResumed(
+                this.clock.now(),
+                progress.pullRequest.state === 'merged'
+                  ? progress.pullRequest.mergedAt
+                  : null,
+              ),
               progress.pullRequest,
             );
       // Only the search whose end the pattern keeps: an end of its own, such as a station move, gives none.
@@ -436,6 +552,48 @@ export class FollowThrough implements PendingJobsPort {
       case 'gone':
         return pattern;
     }
+  }
+
+  // A pattern that went to its search before Spotlight kept that station may have its corrections elsewhere by now: all its stations are asked, and the one that knows the search is kept. Once its change merged, that is the station whose search proposed it; before, one whose search still goes on goes first, then one whose change merged.
+  private async progressOf(
+    pattern: Pattern,
+  ): Promise<{ pattern: Pattern; progress: SearchProgress }> {
+    const askedAt = (stationId: StationId): Promise<SearchProgress> =>
+      this.routes.progress({
+        patternId: pattern.searchAsk,
+        workspaceId: pattern.workspaceId,
+        stationId,
+      });
+
+    if (pattern.missesSearchStation) {
+      const known: { station: StationId; progress: SearchProgress }[] = [];
+
+      for (const station of pattern.stations) {
+        const progress = await askedAt(station);
+
+        if (progress.state !== 'gone') {
+          known.push({ station, progress });
+        }
+      }
+
+      const found =
+        pattern.searchFix === null
+          ? (known.find(
+              ({ progress }) => !isOver(progress) && !hasMerged(progress),
+            ) ??
+            known.find(({ progress }) => hasMerged(progress)) ??
+            firstOf(known))
+          : known.find(({ progress }) => proposedFixOf(progress, pattern));
+
+      return found
+        ? {
+            pattern: pattern.searchFoundAt(found.station),
+            progress: found.progress,
+          }
+        : { pattern, progress: { state: 'gone' } };
+    }
+
+    return { pattern, progress: await askedAt(pattern.searchedStation) };
   }
 
   private async pullRequestFollowed(
@@ -469,11 +627,11 @@ export class FollowThrough implements PendingJobsPort {
               mergedAt: pullRequest.mergedAt,
               basedOn: pullRequest.basedOn,
               fingerprint: pullRequest.fingerprint,
-              liveSince: pullRequest.appliedAt ?? now,
+              takenAt: pullRequest.appliedAt,
             })
           : pattern;
         const live = pullRequest.appliedAt
-          ? merged.configChangeLive(pullRequest.url, pullRequest.appliedAt)
+          ? merged.configChangeTaken(pullRequest.url, pullRequest.appliedAt)
           : merged;
         const { revert } = pullRequest;
 
@@ -491,13 +649,16 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // How often the pattern came back per run of its station since its search's change merged, against the window before: early once it is clear, else at the window end.
-  private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
-    const mergedAt = pattern.searchFix?.mergedAt;
+  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end. Nothing to judge when Spotlight did not see the station take it by then.
+  private async changeJudged(due: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = due.searchFix?.mergedAt;
 
-    if (!mergedAt) {
-      return pattern;
+    // While a search is asked for, also by an ask that was cut off, the station is that one's; its filing drops this change, and its refusal gives the station back.
+    if (!mergedAt || due.searchClaimedAt !== null) {
+      return due;
     }
+
+    const pattern = await this.takeFollowed(due);
 
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
@@ -505,10 +666,23 @@ export class FollowThrough implements PendingJobsPort {
       return this.harmJudged(pattern, mergedAt, ends, now);
     }
 
+    const take = pattern.takeBy(ends);
+
     if (now.getTime() < ends.getTime()) {
+      if (take === 'not-known') {
+        return pattern;
+      }
+
       return pattern.evidence.source === 'usage'
         ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
+    }
+
+    if (take !== 'seen') {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf(take, now, false)),
+        now,
+      );
     }
 
     const windows = [
@@ -516,7 +690,7 @@ export class FollowThrough implements PendingJobsPort {
         from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
         to: mergedAt,
       },
-      { from: mergedAt, to: ends },
+      afterChangeOf(pattern, ends),
     ];
 
     if (pattern.evidence.source === 'usage') {
@@ -551,6 +725,41 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // Back to the team once its station ran without the change for longer than Spotlight waits to see it taken. A station that ran nothing since the merge may still take it.
+  private async untakenLeft(pattern: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = pattern.searchFix?.mergedAt;
+
+    if (!mergedAt || !pattern.missedItsTake) {
+      return pattern;
+    }
+
+    const runs = firstOf(
+      await this.runCounts.atStation(pattern.searchedStation, [
+        { from: mergedAt, to: now },
+      ]),
+    );
+
+    return (runs ?? 0) > 0 ? pattern.changeLeftUntaken(now) : pattern;
+  }
+
+  // Whether its station took the merged change by now, also once the pattern is back with the team, whose search is not followed: its change still gets a verdict.
+  private async takeFollowed(due: Pattern): Promise<Pattern> {
+    if (!due.missesSearchStation && !due.awaitsTake) {
+      return due;
+    }
+
+    const { pattern, progress } = await this.progressOf(due);
+
+    return progress.state === 'proposed' &&
+      progress.pullRequest.state === 'merged' &&
+      progress.pullRequest.appliedAt !== null
+      ? pattern.configChangeTaken(
+          progress.pullRequest.url,
+          progress.pullRequest.appliedAt,
+        )
+      : pattern;
+  }
+
   private async changeJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -560,16 +769,17 @@ export class FollowThrough implements PendingJobsPort {
       new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
       mergedAt,
     );
-    const afterCount = pattern.recurrencesBetween(mergedAt, now);
+    const since = afterChangeOf(pattern, now);
+    const afterCount = pattern.recurrencesBetween(since.from, since.to);
 
-    if (beforeCount === null || afterCount === null) {
+    if (pattern.awaitsTake || beforeCount === null || afterCount === null) {
       return pattern;
     }
 
     const [beforeRuns, settledRuns, reachingRuns] =
       await this.runCounts.atStation(
         pattern.searchedStation,
-        earlyWindowsOf(mergedAt, now),
+        earlyWindowsOf(mergedAt, since.from, now),
       );
     const verdict = earlyChangeVerdictOf(
       { count: beforeCount, runs: beforeRuns },
@@ -600,11 +810,23 @@ export class FollowThrough implements PendingJobsPort {
       pullRequest: fix.pullRequest,
     });
     const ended = now.getTime() >= ends.getTime();
+    const take = pattern.takeBy(ends);
+
+    // Insights measures only once a run took the change, whatever Spotlight saw.
+    if (ended && outcome.kind === 'unseen' && take === 'not-seen') {
+      return this.untakenLeft(
+        pattern.changeJudged(untakenVerdictOf(take, now, true)),
+        now,
+      );
+    }
+
     const ranAfter =
-      ended && outcome.kind === 'measuring'
+      ended && outcome.kind === 'unseen'
         ? ((
             await this.runCounts.atStation(pattern.searchedStation, [
-              { from: mergedAt, to: ends },
+              take === 'not-known'
+                ? { from: mergedAt, to: ends }
+                : afterChangeOf(pattern, ends),
             ])
           )[0] ?? 0) > 0
         : true;
@@ -613,7 +835,7 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
-  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.
+  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the station took the change slides, which an always-valid bound does not allow.
   private async usageJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -641,7 +863,7 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? read.pattern.changeJudged(verdict) : read.pattern;
   }
 
-  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since; null when it has none.
+  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since the station took the change; null when it has none.
   // The window before is kept on the pattern as read on the most runs, and read no more once digests from before the merge are being purged.
   private async usageRecurrences(
     pattern: Pattern,
@@ -665,7 +887,7 @@ export class FollowThrough implements PendingJobsPort {
       known !== undefined &&
       this.clock.now().getTime() >=
         mergedAt.getTime() + RUN_DIGEST_RETENTION_MS - CHANGE_VERDICT_WINDOW_MS;
-    const after = { from: mergedAt, to: until };
+    const after = afterChangeOf(pattern, until);
     const read = await this.signals.recurrencesAtStation(
       {
         workspaceId: pattern.workspaceId,
@@ -737,7 +959,10 @@ export class FollowThrough implements PendingJobsPort {
     return this.transaction.inTransaction(async () => {
       const now = this.clock.now();
 
-      for (const pattern of await this.patterns.allFixedIn(taskId)) {
+      for (const pattern of [
+        ...(await this.patterns.allFixedIn(taskId)),
+        ...(await this.patterns.allClosedIn(taskId)),
+      ]) {
         const next = change(pattern, now);
 
         if (next !== pattern) {

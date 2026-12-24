@@ -191,10 +191,10 @@ export const candidateOf = (
       });
 };
 
-export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
+export const aSet = (count = 0, id = 'set_1', station = STATION): ReplaySet => {
   const kept = ReplaySet.create({
     id: ReplaySetId.of(id),
-    station: STATION,
+    station,
     at: NOW,
   });
 
@@ -205,7 +205,7 @@ export const aSet = (count = 0, id = 'set_1'): ReplaySet => {
           add: Array.from({ length: count }, (_, at) => ({
             runId: RunId.of(`original_${at}`),
             taskId: TaskId.of(`task_${at}`),
-            stationId: STATION.stationId,
+            stationId: station.stationId,
             unreplayableReason: null,
             reason: null,
             endedAt: NOW,

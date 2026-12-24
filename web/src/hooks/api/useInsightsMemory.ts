@@ -4,6 +4,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { readInsightsMemory } from '@/lib/api';
 import type { InsightsPeriod } from '@/lib/insights';
 import type { InsightsMemory } from '@/lib/insights-memory';
@@ -15,10 +16,10 @@ const insightsMemoryKeys = {
     ['insights', 'memory', teamId ?? null, period] as const,
 };
 
-const insightsMemoryQuery = (
+export const insightsMemoryQuery = (
   teamId: string | undefined,
   period: InsightsPeriod,
-) =>
+): SharedQuery<InsightsMemory, ReturnType<typeof insightsMemoryKeys.forTeam>> =>
   queryOptions({
     queryKey: insightsMemoryKeys.forTeam(teamId, period),
     enabled: Boolean(teamId),

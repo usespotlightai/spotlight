@@ -63,6 +63,13 @@ describe('HeadChecks', () => {
     ).toBe(false);
   });
 
+  it('judges a check that ended by its conclusion alone', () => {
+    expect(HeadChecks.stateOfConclusion('success')).toBe('passed');
+    expect(HeadChecks.stateOfConclusion('stale')).toBe('cancelled');
+    expect(HeadChecks.stateOfConclusion('timed_out')).toBe('failed');
+    expect(HeadChecks.stateOfConclusion(null)).toBe('pending');
+  });
+
   it('rolls the checks up the way GitHub does', () => {
     const passed = { status: 'completed', conclusion: 'success' };
     const running = { status: 'in_progress', conclusion: null };

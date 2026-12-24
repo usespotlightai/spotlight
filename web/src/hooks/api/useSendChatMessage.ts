@@ -6,15 +6,12 @@ import {
 
 import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
+import { useStillOpen } from '@/hooks/useStillOpen';
 import { sendChatMessage } from '@/lib/api';
-import {
-  type Chat,
-  type SentMessage,
-  sentTo,
-  withoutMessage,
-} from '@/lib/chat';
+import type { SentMessage } from '@/lib/chat';
 import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
+import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
 
 type SendChatMessageInput = {
   teamId: string;
@@ -24,65 +21,65 @@ type SendChatMessageInput = {
   model: string;
   effort: string;
   shown: SentMessage;
+  // The last message that the person saw.
+  after: number;
 };
 
 export function useSendChatMessage(): UseMutationResult<
-  void,
+  SendResult,
   Error,
-  SendChatMessageInput,
-  { position: number | null }
+  SendChatMessageInput
 > {
   const queryClient = useQueryClient();
+  const stillOpen = useStillOpen();
 
   return useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       teamId,
       chatId,
       body,
       attachments,
-      model,
-      effort,
+      shown,
+      after,
+      ...chosen
     }: SendChatMessageInput) => {
-      const { response } = await sendChatMessage({
-        path: { teamId, chatId },
-        body: {
+      const model = chosen.model || null;
+      const effort = chosen.effort || null;
+
+      return sentOrKept(
+        queryClient,
+        {
+          kind: 'chat-message',
+          shown,
+          after,
+          sentAt: Date.now(),
+          teamId,
+          chatId,
           body,
           attachments,
-          model: model || null,
-          effort: effort || null,
+          model,
+          effort,
         },
-        throwOnError: true,
-      });
-      void refreshAfterWrite(queryClient, response, [
-        chatKeys.one(chatId),
-        inboxKeys.all,
-        chatKeys.forTeam(teamId),
-      ]);
+        async (sender) => {
+          const { response } = await sendChatMessage({
+            ...sender,
+            path: { teamId, chatId },
+            body: { body, attachments, model, effort },
+            throwOnError: true,
+          });
+          void refreshAfterWrite(queryClient, response, [
+            chatKeys.one(chatId),
+            inboxKeys.all,
+            chatKeys.forTeam(teamId),
+          ]);
+        },
+        { stillOpen, message: { body, files: shown.attachments } },
+      );
     },
-    onMutate: async ({ chatId, shown }) => {
-      const key = chatKeys.one(chatId);
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<Chat>(key);
-      if (!before) {
-        return { position: null };
+    onSuccess: (sent) => {
+      if (sent === 'confirmed' || sent === 'direct') {
+        void countSentMessage();
       }
-
-      const after = sentTo(before, shown, new Date().toISOString());
-      queryClient.setQueryData<Chat>(key, after);
-
-      return { position: after.messages.at(-1)?.position ?? null };
-    },
-    onSuccess: () => void countSentMessage(),
-    onError: (_error, { chatId }, context) => {
-      const key = chatKeys.one(chatId);
-      const position = context?.position;
-      if (position !== null && position !== undefined) {
-        queryClient.setQueryData<Chat>(
-          key,
-          (chat) => chat && withoutMessage(chat, position),
-        );
-      }
-      void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 }

@@ -96,7 +96,7 @@ export class StationConfigChecks {
     completedAt: Date,
   ): Promise<Date | null> {
     return this.applies.firstAppliedAt(
-      pattern.searchedStation,
+      pattern.fixedStation,
       openedAt,
       completedAt,
     );
@@ -110,7 +110,7 @@ export class StationConfigChecks {
     const place = {
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
-      stationId: pattern.searchedStation,
+      stationId: pattern.fixedStation,
     };
     const before = firstOf(
       await this.runs.between(place, {

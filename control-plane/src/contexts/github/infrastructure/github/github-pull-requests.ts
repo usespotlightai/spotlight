@@ -13,6 +13,7 @@ import {
   type RepositoryAccessPort,
 } from '@github/application/ports/repository-access.port';
 import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
+import { repositoryBranchOf } from '@github/domain/services/pull-request-branch';
 import { pullRequestStateOf } from '@github/domain/value-objects/pull-request-state.vo';
 import {
   answered,
@@ -49,10 +50,14 @@ interface Opened {
   readonly closed_at?: string | null;
   readonly mergeable?: boolean | null;
   readonly merge_commit_sha?: string | null;
-  readonly head?: { readonly ref?: string; readonly sha?: string };
+  readonly head?: {
+    readonly ref?: string;
+    readonly sha?: string;
+    readonly repo?: { readonly id?: number } | null;
+  };
   readonly base?: {
     readonly ref?: string;
-    readonly repo?: { readonly full_name?: string };
+    readonly repo?: { readonly id?: number; readonly full_name?: string };
   };
 }
 
@@ -209,14 +214,20 @@ export class GitHubPullRequests implements PullRequestPort {
         mergedAt: found.merged_at ?? null,
       }),
       mergeable: typeof found.mergeable === 'boolean' ? found.mergeable : null,
-      branch: found.head?.ref ?? null,
+      branch: repositoryBranchOf(
+        {
+          ref: found.head?.ref ?? null,
+          repository: found.head?.repo && (found.head.repo.id ?? null),
+        },
+        found.base?.repo?.id ?? null,
+      ),
       base: found.base?.ref ?? null,
       head: found.head?.sha ?? null,
     };
   }
 
-  async close(at: PullRequestAt): Promise<void> {
-    await answered(
+  async close(at: PullRequestAt): Promise<Date | null> {
+    const closed = await answered<Opened>(
       await callRetrying(
         `${this.at(at.repository)}/pulls/${at.number}`,
         await this.tokenFor(at.workspaceId),
@@ -224,6 +235,8 @@ export class GitHubPullRequests implements PullRequestPort {
       ),
       `GitHub would not close ${at.repository.value}#${at.number}`,
     );
+
+    return dateOf(closed.closed_at);
   }
 
   async merge(at: PullRequestAt, head: string): Promise<void> {

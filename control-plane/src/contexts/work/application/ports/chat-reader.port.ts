@@ -92,6 +92,12 @@ export interface ChatOwnership {
 export interface ChatReaderPort {
   ownershipOf(chatId: ChatId): Promise<ChatOwnership | null>;
 
+  startedByAmong(
+    teamId: TeamId,
+    userId: UserId,
+    chatIds: readonly ChatId[],
+  ): Promise<ChatSummary[]>;
+
   // The chats the person started on the team, latest first: only those whose title holds each word of the search, when there is one.
   startedBy(
     teamId: TeamId,

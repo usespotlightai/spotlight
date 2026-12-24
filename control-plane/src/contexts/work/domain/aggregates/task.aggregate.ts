@@ -51,10 +51,13 @@ import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { TaskRunEnded } from '@work/domain/events/task-run-ended.event';
+import { TaskRunNotStarted } from '@work/domain/events/task-run-not-started.event';
+import { TaskRunStartDropped } from '@work/domain/events/task-run-start-dropped.event';
 import { TaskSessionKept } from '@work/domain/events/task-session-kept.event';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
 import { TaskTurnAwaited } from '@work/domain/events/task-turn-awaited.event';
 import { AssignedToAnotherPersonError } from '@work/domain/exceptions/assigned-to-another-person.error';
+import { ConversationMovedOnError } from '@work/domain/exceptions/conversation-moved-on.error';
 import { DraftAlreadySentError } from '@work/domain/exceptions/draft-already-sent.error';
 import { HeldForAgentChatError } from '@work/domain/exceptions/held-for-agent-chat.error';
 import { InvalidApprovalAnswerError } from '@work/domain/exceptions/invalid-approval-answer.error';
@@ -73,6 +76,7 @@ import { ReopenedByNobodyError } from '@work/domain/exceptions/reopened-by-nobod
 import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { StaleTaskRevisionError } from '@work/domain/exceptions/stale-task-revision.error';
 import { TaskBlockedError } from '@work/domain/exceptions/task-blocked.error';
+import { TaskChangedMeanwhileError } from '@work/domain/exceptions/task-changed-meanwhile.error';
 import { TaskNotReopenableError } from '@work/domain/exceptions/task-not-reopenable.error';
 import { TaskOnHoldError } from '@work/domain/exceptions/task-on-hold.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
@@ -91,7 +95,7 @@ import {
   reopenable,
   worksOn,
 } from '@work/domain/services/conversations';
-import { deferralIn } from '@work/domain/services/deferred-moves';
+import { deferralIn, moveDue } from '@work/domain/services/deferred-moves';
 import {
   blockedMoveTo,
   HandMoves,
@@ -318,10 +322,11 @@ export class Task extends EventRecorder {
     branch?: Branch | null;
     base?: RequestedBase | null;
     blockedBy?: readonly TaskId[];
+    id?: TaskId;
     now: Date;
     newId: () => string;
   }): Task {
-    const id = TaskId.of(input.newId());
+    const id = input.id ?? TaskId.of(input.newId());
     const blockers = Task.distinct(input.blockedBy ?? []);
     const station = Task.stationOn(
       input.line,
@@ -706,6 +711,28 @@ export class Task extends EventRecorder {
     return task;
   }
 
+  assertAssignedTo(person: UserId | null): void {
+    const same = person
+      ? this.assignee?.equals(person) === true
+      : this.assignee === null;
+
+    if (!same) {
+      throw new TaskChangedMeanwhileError();
+    }
+  }
+
+  assertBlockedBy(blockers: readonly TaskId[]): void {
+    const same =
+      blockers.length === this.blockedBy.length &&
+      blockers.every((each) =>
+        this.blockedBy.some((blocker) => blocker.equals(each)),
+      );
+
+    if (!same) {
+      throw new TaskChangedMeanwhileError();
+    }
+  }
+
   assertRevision(revision: TaskRevision): Task {
     if (!this.revision.equals(revision)) {
       throw new StaleTaskRevisionError(
@@ -892,6 +919,7 @@ export class Task extends EventRecorder {
         body: TaskNoteBody.movesOnResume(
           Task.stationOn(line, to).name,
           newNote.body,
+          move.lapsesWithOpenPullRequest,
         ),
       }).with({
         holds: this.replacedHold(hold.holdingMove(move)),
@@ -928,7 +956,14 @@ export class Task extends EventRecorder {
   }
 
   private get deferredMove(): DeferredMove | null {
-    return deferralIn(this.notes)?.deferredMove ?? null;
+    return (
+      deferralIn(this.notes, !this.pullRequestsSettled)?.deferredMove ?? null
+    );
+  }
+
+  // The move that the hold kept for when the line resumes.
+  private moveKeptBy(hold: Hold | null): DeferredMove | null {
+    return moveDue(hold?.heldMove ?? null, !this.pullRequestsSettled);
   }
 
   // Who makes the deferred move: the line, for the happening that deferred it.
@@ -1661,14 +1696,23 @@ export class Task extends EventRecorder {
     at: Date,
     heldMoveOn: HeldMoveOn,
     merged = false,
+    stateAt: Date = at,
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    if (!owned?.open) {
+    const changed = owned?.closed(at, merged, stateAt);
+
+    if (!owned || !changed || changed === owned) {
       return this;
     }
 
-    const closed = this.withOwned(owned.closed(at, merged));
+    const closed = this.withOwned(changed);
+
+    // A later close of one already closed only says when it last closed.
+    if (!owned.open && !merged) {
+      return closed;
+    }
+
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
     return closed.pullRequestsSettled
@@ -1735,12 +1779,17 @@ export class Task extends EventRecorder {
     });
   }
 
-  pullRequestReopened(url: PullRequestUrl): Task {
+  pullRequestReopened(url: PullRequestUrl, stateAt: Date | null): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
-    const changed = owned?.reopened();
+    const changed = owned?.reopened(stateAt);
 
-    if (!changed || changed === owned) {
+    if (!owned || !changed || changed === owned) {
       return this;
+    }
+
+    // The close it followed is still to come: the task keeps the time to know that close by.
+    if (!owned.settled) {
+      return this.withOwned(changed);
     }
 
     const reopened = this.withOwned(changed).with({
@@ -1810,6 +1859,31 @@ export class Task extends EventRecorder {
 
   get reviewedHead(): ReviewedHead | null {
     return this.reviewedPullRequest?.reviewedHead ?? null;
+  }
+
+  assertNothingNewSince(after: number, person: UserId): void {
+    const news = this.notes.some(
+      (note) =>
+        note.position.value > after &&
+        !(note.voice.author?.equals(person) ?? false),
+    );
+
+    if (news) {
+      throw new ConversationMovedOnError();
+    }
+  }
+
+  /** The sender of a late message did not see the run that it would stop. */
+  assertStopsNothing(holds: boolean): void {
+    if (holds && this.running) {
+      throw new ConversationMovedOnError();
+    }
+  }
+
+  assertStillAt(stationId: StationId): void {
+    if (!this.stationId.equals(stationId)) {
+      throw new ConversationMovedOnError();
+    }
   }
 
   sendDraft(generation: DraftGeneration | null): Task {
@@ -2025,11 +2099,13 @@ export class Task extends EventRecorder {
     return this.hold({ ...start, by: sender.person }).addMessage(newNote);
   }
 
+  // Sent back is the run whose work a message that names no run sends back. The task cannot tell, as a run may leave it without a note.
   receiveMessage(
     by: RunId | null,
     newNote: NewNote,
     at: StationId | null,
     sender: ConversationViewer,
+    sentBack: RunId | null = null,
   ): Task {
     this.assertSends(sender, newNote.voice);
 
@@ -2074,7 +2150,7 @@ export class Task extends EventRecorder {
           this.stationId,
           'sent-back',
           sender.person,
-          by,
+          by ?? sentBack,
           newNote.at,
           null,
           this.noteAddedBy(withMessage),
@@ -2379,15 +2455,33 @@ export class Task extends EventRecorder {
   notStartedOn(line: LineMap): Task {
     const harness = line.stationAt(this.stationId)?.harness;
 
-    return harness
-      ? this.with({ runNotStarted: RunNotStarted.at(this.stationId, harness) })
-      : this.withoutAgentOn(line);
+    if (!harness) {
+      return this.withoutAgentOn(line);
+    }
+
+    const waiting = this.with({
+      runNotStarted: RunNotStarted.at(this.stationId, harness),
+    });
+
+    waiting.record(
+      new TaskRunNotStarted(this.id, this.workspaceId, this.stationId),
+    );
+
+    return waiting;
   }
 
   withoutAgentOn(line: LineMap): Task {
-    return this.runNotStarted && !line.stationAt(this.stationId)?.harness
-      ? this.with({ runNotStarted: null })
-      : this;
+    if (!this.runNotStarted || line.stationAt(this.stationId)?.harness) {
+      return this;
+    }
+
+    const dropped = this.with({ runNotStarted: null });
+
+    dropped.record(
+      new TaskRunStartDropped(this.id, this.workspaceId, this.stationId),
+    );
+
+    return dropped;
   }
 
   get runNotStartedHere(): RunNotStarted | null {
@@ -2551,14 +2645,14 @@ export class Task extends EventRecorder {
           ending.newNote,
           null,
           input.next === 'continue'
-            ? (hold.heldMove?.mover ?? byTheLine())
+            ? (this.moveKeptBy(hold)?.mover ?? byTheLine())
             : input.run
               ? BY_A_RUN
               : byAPerson(input.by),
         )
       : ending.closed
           .withHeldNotesFor(hold)
-          .continuedAfter(input.line, ending.newNote, hold.heldMove);
+          .continuedAfter(input.line, ending.newNote, this.moveKeptBy(hold));
 
     return this.recordedResume(
       resumed,
@@ -2597,9 +2691,8 @@ export class Task extends EventRecorder {
     at: Date;
   }): { closed: Task; ended: Hold; newNote: NewNote } {
     const here = Task.stationOn(input.line, this.stationId);
-    const held = input.hold.heldMove
-      ? (input.line.stationAt(input.hold.heldMove.to) ?? null)
-      : null;
+    const kept = this.moveKeptBy(input.hold);
+    const held = kept ? (input.line.stationAt(kept.to) ?? null) : null;
     const ended = input.hold.ended({
       end: input.next,
       verdict: input.verdict,
@@ -2687,7 +2780,7 @@ export class Task extends EventRecorder {
     to: StationId | null,
   ): Station | null {
     if (next === 'continue') {
-      const held = this.openHold?.heldMove?.to;
+      const held = this.moveKeptBy(this.openHold)?.to;
 
       return held && line.completed.id.equals(held) ? line.completed : null;
     }
@@ -2735,7 +2828,10 @@ export class Task extends EventRecorder {
       ? continued.noted(
           {
             line,
-            body: TaskNoteBody.movesAfterHold(to.name),
+            body: TaskNoteBody.movesAfterHold(
+              to.name,
+              held.lapsesWithOpenPullRequest,
+            ),
             at: newNote.at,
             voice: Voice.world(),
           },
@@ -2770,7 +2866,7 @@ export class Task extends EventRecorder {
     return (
       putOnHold !== null &&
       note.position.value > putOnHold.value &&
-      !note.voice.isStation &&
+      note.isNewsToTheAgent &&
       !hold.takesTurnsFrom(note.voice)
     );
   }
@@ -3082,7 +3178,7 @@ export class Task extends EventRecorder {
         .filter((note) => !hold || !this.heldAsideBy(hold, note))
         .map((note) => ({
           station: note.station?.value ?? null,
-          body: note.toldOn(line).value,
+          body: this.tells(note, line).value,
           attachments: note.attachments,
         })),
       openReviewComments: this.openReviewComments.map((each) => ({
@@ -3168,6 +3264,25 @@ export class Task extends EventRecorder {
 
   get unacknowledged(): readonly TaskNote[] {
     return this.trail.unacknowledged;
+  }
+
+  /** What an agent hears of a note. A note that decided a request keeps the person's own words, which may not say how. */
+  tells(note: TaskNote, line: LineMap | null): TaskNoteBody {
+    const told = note.toldOn(line);
+    const decision = note.form === 'decision' ? this.decisionOf(note) : null;
+
+    return decision ? TaskNoteBody.decided(decision, told) : told;
+  }
+
+  private decisionOf(note: TaskNote): ApprovalDecision | null {
+    const asked = [...this.notes]
+      .reverse()
+      .find(
+        (each) => each.approval && each.position.isAtOrBefore(note.position),
+      );
+    const status = asked?.approval?.status ?? 'pending';
+
+    return status === 'pending' ? null : status;
   }
 
   pendingFor(runId: RunId): readonly TaskNote[] {
@@ -4108,6 +4223,21 @@ export class Task extends EventRecorder {
     );
   }
 
+  // Its completion may be heard later, and then changes nothing.
+  completedBlockerDeleted(
+    blocker: TaskId,
+    line: LineMap,
+    ranksAtRelease: readonly TaskRank[],
+    at: Date,
+  ): Task {
+    return this.blockerCompleted(
+      blocker,
+      line,
+      ranksAtRelease,
+      at,
+    ).blockerDeleted(blocker, line, at);
+  }
+
   blockerDeleted(
     blocker: TaskId,
     line: LineMap,
@@ -4181,11 +4311,17 @@ export class Task extends EventRecorder {
     );
   }
 
-  deleted(): Task {
+  deleted(line: LineMap): Task {
     const gone = this.with({ currentRunId: null }).detachRun(this.currentRunId);
 
     gone.record(
-      new TaskDeleted(this.id, this.workspaceId, this.title, this.stationId),
+      new TaskDeleted(
+        this.id,
+        this.workspaceId,
+        this.title,
+        this.stationId,
+        this.completedOn(line),
+      ),
     );
 
     return gone;

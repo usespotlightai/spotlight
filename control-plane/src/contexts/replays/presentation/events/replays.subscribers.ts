@@ -650,6 +650,8 @@ export const replaysSubscribers = (
     [TEAM_JUDGE_CHANGED],
     (event) =>
       reactions.startingSearchReplays.judgeChanged(TeamId.of(event.teamId)),
+    // Each start is its own transaction, so it never holds one search while it waits for another.
+    { callsOut: true },
   ),
   subscribing<TeamJudgeChangedIntegrationEvent>(
     'replays.start-check-replays-held-for-the-team-judge',
@@ -807,6 +809,7 @@ export const replaysSubscribers = (
         hostId: event.gitHubId,
         merged: event.merged,
         at: nonEmpty(event.closedAt) ? new Date(event.closedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
   ),
   subscribing<PullRequestReopenedIntegrationEvent>(
@@ -819,6 +822,7 @@ export const replaysSubscribers = (
         pullRequest: PullRequestUrl.of(event.pullRequest),
         hostId: event.gitHubId,
         at: nonEmpty(event.reopenedAt) ? new Date(event.reopenedAt) : null,
+        stateAt: nonEmpty(event.stateAt) ? new Date(event.stateAt) : null,
       }),
     { callsOut: true },
   ),
@@ -940,6 +944,12 @@ export const replaysSubscribers = (
     'replays.cancel-ended-search',
     ['search.ended'],
     (event) => reactions.cancellingSearches.ended(event),
+    { callsOut: true },
+  ),
+  subscribing<SearchGateSettled>(
+    'replays.cancel-replays-of-stopped-gate',
+    ['search.gate-settled'],
+    (event) => reactions.cancellingSearches.gateSettled(event),
     { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(

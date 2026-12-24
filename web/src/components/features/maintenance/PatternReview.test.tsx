@@ -683,23 +683,27 @@ describe('PatternReview', () => {
       calibration: null,
       checks: [],
     };
-    showing(
-      usage({
-        state: 'fixing',
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-      }),
-    );
+    const bySearch = {
+      state: 'fixing',
+      route: {
+        kind: 'search',
+        taskId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
+    } as const;
+    const progress = 'Calibrating the station, $4.53 of $12.00 spent';
+    const searched = showing(usage(bySearch));
 
-    expect(
-      screen.getByText('Calibrating the station, $4.53 of $12.00 spent'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(progress)).toBeInTheDocument();
+    searched.unmount();
+
+    // Once its search fixed it, what the station searches now is for another pattern.
+    showing(usage({ ...bySearch, fixingSince: '2026-11-28T10:00:00.000Z' }));
+
+    expect(screen.queryByText(progress)).toBeNull();
     runningAt.data = undefined;
   });
 
@@ -1352,6 +1356,45 @@ describe('PatternReview', () => {
     expect(
       screen.getByText(
         'The last search of the station ended without a config change: Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says that the station was not seen taking the change of its search, and asks to apply it', () => {
+    const reason =
+      'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: { ...SEARCH_END, reason, waitsFor: 'apply' },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        `${reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Search the station again' }),
+    ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('says that the station took the change of its search since, and no longer asks to apply it', () => {
+    const reason =
+      'Not exercised: Spotlight had not seen the station take the change 28 days after it merged, so it could not tell whether it helped.';
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: { ...SEARCH_END, reason, waitsFor: 'applied' },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        `${reason} The station has taken it since. Dismiss the pattern if that fixed it, or search the station again.`,
       ),
     ).toBeInTheDocument();
   });

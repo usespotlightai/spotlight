@@ -75,6 +75,7 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 	var fresh, stale, kept []*served
 	for _, want := range wanted {
 		if each, ok := h.served[want.Image]; ok {
+			each.isDefault = want.IsDefault
 			if each.unavailableReason != "" || each.judged != judging {
 				stale = append(stale, each)
 			} else {

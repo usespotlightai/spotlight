@@ -749,3 +749,60 @@ describe('a message to a task whose run waits on an approval', () => {
     ).toThrow(/run_1/);
   });
 });
+
+describe('telling the agent what a person decided (R11-I-24)', () => {
+  const heard = (decision: 'approved' | 'dismissed', words?: string) => {
+    const { task } = decided(decision, words);
+
+    return {
+      pending: task.pendingFor(RUN).map((note) => task.tells(note, line).value),
+      briefed: task.briefedOn(line).notes.slice(-1)[0]?.body,
+      written: task.notes.slice(-1)[0]?.body.value,
+    };
+  };
+
+  it('says it was dismissed before the reason, and keeps the person’s own words', () => {
+    const told = 'Dismissed.\n\nThe report is still late.';
+
+    expect(heard('dismissed', 'The report is still late.')).toEqual({
+      pending: [told],
+      briefed: told,
+      written: 'The report is still late.',
+    });
+  });
+
+  it('tells each of two requests with its own decision', () => {
+    const { task } = decided('dismissed', 'Use another issue.');
+    const other = ApprovalSubject.toolCall(
+      ToolCall.of(Tool.of('linear.close'), ToolInputs.of({ issue: 'ENG-13' })),
+    );
+    const again = clear(task, other).task;
+    const at = again.pendingConversation?.from;
+
+    if (!at) {
+      throw new Error('nothing was asked');
+    }
+
+    const both = again.answerAs(
+      member(),
+      at,
+      person('Yes, that one.'),
+      'approved',
+    );
+    const told = both.briefedOn(line).notes.map((each) => each.body);
+
+    expect(told).toContain('Dismissed.\n\nUse another issue.');
+    expect(told).toContain('Approved.\n\nYes, that one.');
+  });
+
+  it('says it was approved before a comment', () => {
+    expect(heard('approved', 'Mention the PR.').pending).toEqual([
+      'Approved.\n\nMention the PR.',
+    ]);
+  });
+
+  it('says it once where the person gave no words', () => {
+    expect(heard('approved').pending).toEqual(['Approved.']);
+    expect(heard('dismissed').pending).toEqual(['Dismissed.']);
+  });
+});

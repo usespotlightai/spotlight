@@ -1400,6 +1400,8 @@ describe('InboxItem', () => {
         itemId: 'task_1:0',
         body: 'The retry queue.',
         attachments: [],
+        files: [],
+        after: 0,
       },
       expect.anything(),
     );

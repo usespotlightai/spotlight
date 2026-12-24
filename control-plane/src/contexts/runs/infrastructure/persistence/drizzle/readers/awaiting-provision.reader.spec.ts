@@ -9,6 +9,7 @@ describe('the columns the provision tick reads of a queued run', () => {
         'claimableFrom',
         'createdAt',
         'exclusive',
+        'harness',
         'id',
         'injectsSecrets',
         'nextProvisionAttemptAt',

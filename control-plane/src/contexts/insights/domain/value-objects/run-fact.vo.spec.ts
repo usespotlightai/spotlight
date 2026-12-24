@@ -1,4 +1,5 @@
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
+import { RUN_ENDINGS } from '@insights/domain/value-objects/run-ending';
 import { MemoryReference } from '@insights/domain/value-objects/run-memories.vo';
 import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import {
@@ -99,6 +100,40 @@ describe('RunFact', () => {
     expect(timedOut.timedOut).toBe(true);
     expect(timedOut.failed).toBe(true);
   });
+
+  it.each([
+    ['completed', false],
+    ['failed', true],
+    ['stopped', false],
+    ['exhausted', true],
+    ['cancelled', true],
+    ['superseded', false],
+  ] as const)(
+    'a run that timed out and ended %s counts as failed: %s',
+    (ending, counted) => {
+      const fact = factOf(
+        endedRecord('run_1', { ending, failure: 'timed-out' }),
+      );
+
+      expect(fact.timedOut).toBe(counted);
+      expect(fact.failed).toBe(counted);
+    },
+  );
+
+  it.each(
+    RUN_ENDINGS.flatMap((ending) =>
+      ([null, 'exited', 'runner-lost', 'timed-out'] as const).map(
+        (failure) => [ending, failure] as const,
+      ),
+    ),
+  )(
+    'counts a run as failed only if it ran: ended %s, failure %s',
+    (ending, failure) => {
+      const fact = factOf(endedRecord('run_1', { ending, failure }));
+
+      expect(fact.ran || !fact.failed).toBe(true);
+    },
+  );
 
   it('turned out as its run did', () => {
     const accepted = endedRecord('run_1', { ending: 'failed' }).recordAction(

@@ -4,7 +4,7 @@ import type {
   StoredPullRequestSummary,
 } from '@github/application/ports/pull-request-summary-reader.port';
 import { StoredPullRequestSummaries } from '@github/application/services/stored-pull-request-summaries.service';
-import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
+import { PullRequestChecks } from '@github/domain/value-objects/pull-request-checks.vo';
 import type { PullRequestStatus } from '@github/domain/value-objects/pull-request-state.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -115,7 +115,7 @@ describe('StoredPullRequestSummaries', () => {
   });
 
   it('gives what GitHub reported of the checks on the head while the pull request is open, and nothing once it merged', async () => {
-    const headChecks = HeadCheckSuites.first({
+    const headChecks = PullRequestChecks.first({
       id: 7,
       head: 'b0236dc6',
       app: 'GitHub Actions',

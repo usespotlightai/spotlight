@@ -99,7 +99,7 @@ describe('StationAlertState', () => {
 
     const again = fired.check([rising(2, 0.7, 0.3)], atRun(2), next);
 
-    expect(again).toBe(fired);
+    expect(kinds(again)).toEqual([]);
     expect(again.open).toHaveLength(1);
   });
 
@@ -130,6 +130,44 @@ describe('StationAlertState', () => {
 
     expect(again).toBe(once);
     expect(again.open[0]?.clearRuns).toBe(1);
+  });
+
+  it('counts a measured run once even when it is the newest again after a later run stopped counting', () => {
+    const alertState = checkedAlong(begun(), ids(), [
+      read(PRICEY, 1, 3),
+      read(PRICEY, 2, 1),
+      read(PRICEY, 3, 1),
+      read(PRICEY, 2, 1),
+    ]);
+
+    expect(alertState.open[0]?.clearRuns).toBe(2);
+  });
+
+  it('does not count a run that crossed once it is corrected, only a further one', () => {
+    const next = ids();
+    const corrected = checkedAlong(begun(), next, [
+      read(PRICEY, 1, 3),
+      read(PRICEY, 2, 3),
+      read(PRICEY, 2, 1),
+      read(PRICEY, 1, 1),
+    ]);
+
+    expect(corrected.open[0]?.clearRuns).toBe(0);
+    expect(
+      checkedAlong(corrected, next, [read(PRICEY, 3, 1)]).open[0]?.clearRuns,
+    ).toBe(1);
+  });
+
+  it('remembers the newest 200 runs of an alert that stays open', () => {
+    const open = checkedAlong(
+      begun(),
+      ids(),
+      Array.from({ length: 205 }, (_, index) => read(PRICEY, index + 1, 3)),
+    ).open[0];
+
+    expect(open.seen.map((each) => each.value)).toEqual(
+      Array.from({ length: 200 }, (_, index) => `run_${index + 6}`),
+    );
   });
 
   it('starts counting again when the reading crosses while it is resolving', () => {
@@ -291,7 +329,7 @@ describe('StationAlertState', () => {
     expect(resolved.open).toEqual([]);
   });
 
-  it('changes only the alerts it fired, resolved or re-judged', () => {
+  it('changes only the alerts that read something new', () => {
     const next = ids();
     const original = StationAlertState.rehydrate({
       station: begun().station,
@@ -300,7 +338,7 @@ describe('StationAlertState', () => {
     });
 
     const priced = original.check(
-      [rising(2, 0.7, 0.3), read(PRICEY, 2, 3)],
+      [rising(1, 0.7, 0.3), read(PRICEY, 2, 3)],
       atRun(2),
       next,
     );

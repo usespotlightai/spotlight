@@ -29,7 +29,9 @@ import { EgressId } from '@runners/domain/value-objects/egress-id.vo';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,6 +91,7 @@ const pooling = (
 const THROUGH_POOL: AuthenticatedHost = {
   source: { kind: 'pool', id: POOL_ID.value },
   workspaceId: WORKSPACE,
+  offer: RunnerOffer.none(),
   workingCopies: null,
 };
 
@@ -138,6 +141,7 @@ describe('RunnerPools', () => {
       const { pools, find } = pooling({
         source: { kind: 'trust', id: 'trust_1' },
         workspaceId: WORKSPACE,
+        offer: RunnerOffer.none(),
         workingCopies: null,
       });
 
@@ -287,6 +291,32 @@ describe('RunnerPools', () => {
       ).toEqual([{ hosts: ['dev-host'], since: minutesAfter(0) }, null]);
     });
 
+    it('says the default image of each online host, and nothing of one that is offline', async () => {
+      const trust = aTrust();
+      const { pools } = pooling(null, {
+        provisioning: [aPullPool()],
+        trusts: [trust],
+        hosts: [
+          aNamedHost('dev-host'),
+          aNamedHost('gh-host', { through: trust, lastAt: 30 }),
+          aNamedHost('ci-host', { through: trust, lastAt: 30, images: [] }),
+        ],
+        now: minutesAfter(30),
+      });
+
+      expect(
+        (await pools.offersIn([WORKSPACE])).hostOffers.map(
+          (each) => each.defaultImages,
+        ),
+      ).toEqual([
+        [],
+        [
+          { state: 'ready', harnesses: [HarnessId.of('claude-code')] },
+          { state: 'unknown' },
+        ],
+      ]);
+    });
+
     it('counts a pull pool with no host as quiet, as nothing can take its work', async () => {
       const { pools } = pooling(null, { provisioning: [aPullPool()] });
 
@@ -355,7 +385,11 @@ describe('RunnerPools', () => {
 
     it('is none while the pool waits out a 429, and back after', async () => {
       const { pools, fullPools } = pooling(null, { pool: aPushPool() });
-      fullPools.noteFull(POOL_ID.value, NOW, 10_000);
+      fullPools.noteFull(POOL_ID.value, {
+        calledAt: NOW,
+        answeredAt: NOW,
+        retryAfterMs: 10_000,
+      });
 
       await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBe(0);
       await expect(

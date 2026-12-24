@@ -29,6 +29,7 @@ export interface LineMapsPort {
 
   findByStation(stationId: StationId): Promise<LineMap | null>;
 
+  // Oldest first.
   ofTeam(teamId: TeamId): Promise<readonly LineMap[]>;
 
   ofWorkspace(workspaceId: WorkspaceId): Promise<readonly LineMap[]>;

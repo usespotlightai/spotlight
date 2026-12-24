@@ -935,12 +935,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     const network = request.fromNetwork;
 
     if (network) {
-      return this.sentFromNetwork(
-        request,
-        network.timeoutMs,
-        bindings,
-        callAuth,
-      );
+      return this.sentFromNetwork(request, network, bindings, callAuth);
     }
 
     return this.onBehalfOf(callAuth, () =>
@@ -950,7 +945,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
 
   private async sentFromNetwork(
     request: RequestIR,
-    timeoutMs: number,
+    network: NonNullable<RequestIR['fromNetwork']>,
     bindings: Bindings,
     callAuth: CallAuth,
   ): Promise<Sent> {
@@ -962,7 +957,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         bindings,
         callAuth.credentials,
         workspace.value,
-        timeoutMs,
+        network,
       ),
       bindings,
     };

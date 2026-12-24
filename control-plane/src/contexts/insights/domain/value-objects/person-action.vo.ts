@@ -83,6 +83,14 @@ export class PersonAction {
       : null;
   }
 
+  equals(other: PersonAction): boolean {
+    return (
+      this.kind === other.kind &&
+      this.at.getTime() === other.at.getTime() &&
+      this.by.equals(other.by)
+    );
+  }
+
   precedes(other: PersonAction): boolean {
     const sooner = this.at.getTime() - other.at.getTime();
 

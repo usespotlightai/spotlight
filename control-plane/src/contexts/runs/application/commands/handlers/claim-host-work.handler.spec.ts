@@ -162,6 +162,7 @@ const pulling = (
         : {
             source: { kind: 'pool' as const, id: 'pool_1' },
             workspaceId: WorkspaceId.of('ws_1'),
+            offer: RunnerOffer.none(),
             workingCopies: null,
           },
     ),

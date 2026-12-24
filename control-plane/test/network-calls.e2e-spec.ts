@@ -11,6 +11,8 @@ import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/d
 import { networkCall } from '@runs/infrastructure/persistence/drizzle/schemas/network-call.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { pushSchema } from 'drizzle-kit/api';
@@ -30,7 +32,12 @@ let claims: NetworkCallClaims;
 let ids = 0;
 
 const queued = async (
-  over: { workspace?: string; at?: Date; expiresAt?: Date } = {},
+  over: {
+    workspace?: string;
+    at?: Date;
+    expiresAt?: Date;
+    placement?: RunnerPlacement;
+  } = {},
 ): Promise<NetworkCall> => {
   const at = over.at ?? NOW;
   const call = NetworkCall.queue({
@@ -43,6 +50,7 @@ const queued = async (
       body: new TextEncoder().encode(`{"call":${ids}}`),
       timeoutMs: 10_000,
     }),
+    placement: over.placement ?? RunnerPlacement.anywhere(),
     expiresAt: over.expiresAt ?? new Date(at.getTime() + 15_000),
     now: at,
   });
@@ -79,6 +87,8 @@ beforeEach(async () => {
   await database.db.delete(networkCall);
 });
 
+const NO_LABELS = RunnerOffer.none();
+
 describe('DrizzleNetworkCallRepository', () => {
   it('reads back a call as it was queued', async () => {
     const call = await queued();
@@ -101,7 +111,13 @@ describe('DrizzleNetworkCallRepository', () => {
     const oldest = await queued({ at: later(-2_000) });
     await queued({ at: later(-1_000) });
 
-    const claimed = await claims.next(WorkspaceId.of('ws_1'), HOST, NOW, TOKEN);
+    const claimed = await claims.next(
+      WorkspaceId.of('ws_1'),
+      HOST,
+      NO_LABELS,
+      NOW,
+      TOKEN,
+    );
 
     expect(claimed?.id).toEqual(oldest.id);
     expect((await calls.find(oldest.id))?.progress).toEqual({
@@ -111,11 +127,28 @@ describe('DrizzleNetworkCallRepository', () => {
     });
   });
 
+  it('hands a call that names labels only to a host with one of them', async () => {
+    const placed = await queued({
+      at: later(-2_000),
+      placement: RunnerPlacement.of(['eu', 'vpc-internal']),
+    });
+    const anywhere = await queued({ at: later(-1_000) });
+    const next = (offer: RunnerOffer) =>
+      claims.next(WorkspaceId.of('ws_1'), HOST, offer, NOW, TOKEN);
+
+    expect((await next(RunnerOffer.of(['gpu'])))?.id).toEqual(anywhere.id);
+    expect(await next(NO_LABELS)).toBeNull();
+    expect((await calls.find(placed.id))?.placement).toEqual(placed.placement);
+    expect((await next(RunnerOffer.of(['vpc-internal'])))?.id).toEqual(
+      placed.id,
+    );
+  });
+
   it('never hands out a call that expired', async () => {
     await queued({ at: later(-20_000), expiresAt: later(-1) });
 
     expect(
-      await claims.next(WorkspaceId.of('ws_1'), HOST, NOW, TOKEN),
+      await claims.next(WorkspaceId.of('ws_1'), HOST, NO_LABELS, NOW, TOKEN),
     ).toBeNull();
   });
 
@@ -129,6 +162,7 @@ describe('DrizzleNetworkCallRepository', () => {
         claims.next(
           WorkspaceId.of('ws_1'),
           CallingHost.of(`host_${each}`),
+          NO_LABELS,
           NOW,
           TOKEN,
         ),
@@ -142,7 +176,7 @@ describe('DrizzleNetworkCallRepository', () => {
 
   it('stores the response, and does not write over a call that changed', async () => {
     const call = await queued();
-    await claims.next(WorkspaceId.of('ws_1'), HOST, NOW, TOKEN);
+    await claims.next(WorkspaceId.of('ws_1'), HOST, NO_LABELS, NOW, TOKEN);
     const claimed = await calls.find(call.id);
     const response = NetworkResponse.of({
       status: 200,
@@ -182,7 +216,7 @@ describe('DrizzleNetworkCallRepository', () => {
 
   it('stores no header or body of a call once it is answered or expired', async () => {
     const answered = await queued();
-    await claims.next(WorkspaceId.of('ws_1'), HOST, NOW, TOKEN);
+    await claims.next(WorkspaceId.of('ws_1'), HOST, NO_LABELS, NOW, TOKEN);
     const claimed = await calls.find(answered.id);
 
     if (!claimed) {
@@ -240,7 +274,13 @@ describe('DrizzleNetworkCallRepository', () => {
 
   it('remembers that a host claimed a call that expired unanswered', async () => {
     const call = await queued({ workspace: 'ws_unanswered' });
-    await claims.next(WorkspaceId.of('ws_unanswered'), HOST, NOW, TOKEN);
+    await claims.next(
+      WorkspaceId.of('ws_unanswered'),
+      HOST,
+      NO_LABELS,
+      NOW,
+      TOKEN,
+    );
     const claimed = await calls.find(call.id);
     await calls.save(present(claimed).expire(later(15_000)));
 

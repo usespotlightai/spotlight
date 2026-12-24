@@ -50,6 +50,7 @@ import { GracefulShutdown } from '@platform/lifecycle/graceful-shutdown';
 import { ChangeNotices } from '@platform/live/change-notices';
 import { DrizzleLiveNoticeLog } from '@platform/live/drizzle-live-notice-log';
 import { InMemoryLiveFeed } from '@platform/live/in-memory-live-feed';
+import { LeftNoticesWorker } from '@platform/live/left-notices.worker';
 import { LIVE_FEED } from '@platform/live/live-feed.port';
 import { LIVE_NOTICE_LOG } from '@platform/live/live-notice-log.port';
 import { LiveNoticeRetentionWorker } from '@platform/live/live-notice-retention.worker';
@@ -256,6 +257,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     },
     { provide: LIVE_NOTICE_LOG, useClass: DrizzleLiveNoticeLog },
     LiveNoticeRetentionWorker,
+    LeftNoticesWorker,
     LiveNotices,
     { provide: LIVE_RANDOM, useValue: Math.random },
     LiveStreams,
@@ -352,6 +354,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     EventProjections,
     ChangeNotices,
     LIVE_FEED,
+    LIVE_NOTICE_LOG,
     WorkSignalMappers,
     WORK_SIGNALS,
     LiveStreams,

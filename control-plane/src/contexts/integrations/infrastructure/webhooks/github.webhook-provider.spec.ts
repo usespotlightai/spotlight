@@ -19,6 +19,7 @@ const MERGED: PullRequestActivity = {
   labelledWithOpening: false,
   details: null,
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -42,6 +43,7 @@ const OPENED: PullRequestActivity = {
     merged: false,
   },
   reviewComment: null,
+  speaker: null,
   ignoredAsBot: false,
   sentByBot: false,
   checkSuite: null,
@@ -103,6 +105,16 @@ describe('GitHubWebhookProvider', () => {
       closedPullRequest: MERGED.pullRequest,
       closedUnmerged: true,
     });
+  });
+
+  it('says that a bot closed a pull request, only of a close that a bot sent', async () => {
+    const closed = { ...MERGED, activity: 'closed-unmerged' } as const;
+
+    expect(await readOne({ ...closed, sentByBot: true })).toMatchObject({
+      closedUnmerged: true,
+      closedByBot: true,
+    });
+    expect(await readOne(closed)).not.toHaveProperty('closedByBot');
   });
 
   it('names each kind of activity by its word', async () => {
@@ -241,7 +253,7 @@ describe('GitHubWebhookProvider', () => {
     );
   });
 
-  it('names no close it does not know the time of, nor anything but a close', async () => {
+  it('names no close it does not know the time of, nor a review', async () => {
     const occurrencesOf = async (activity: PullRequestActivity) =>
       (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
         (each) => each.occurrence,
@@ -255,6 +267,71 @@ describe('GitHubWebhookProvider', () => {
         closedAt: null,
       }),
     ).not.toContainEqual(expect.any(String));
+  });
+
+  it('names one failure of a check suite the same whatever GitHub answers about it, and its next failure apart', async () => {
+    const failing = (
+      completedAt: string,
+      log: string,
+    ): PullRequestActivity => ({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'failure',
+        completedAt: new Date(completedAt),
+      },
+      failedChecks: [
+        {
+          name: 'api / test',
+          step: 'Test',
+          summary: null,
+          log,
+          tests: [],
+          failures: [],
+          tested: 'head',
+          cause: 'code',
+        },
+      ],
+    });
+    const occurrencesOf = async (activity: PullRequestActivity) =>
+      (await providerOver([activity]).provider.read(DELIVERED)).happenings.map(
+        (each) => each.occurrence,
+      );
+    const first = await occurrencesOf(failing('2026-11-30T22:59:00Z', 'one'));
+
+    expect(first).toEqual([
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-task',
+      'check-suite-failure\n42\n2026-11-30T22:59:00.000Z\nits-review',
+    ]);
+    expect(await occurrencesOf(failing('2026-11-30T22:59:00Z', 'two'))).toEqual(
+      first,
+    );
+    expect(
+      await occurrencesOf(failing('2026-11-30T23:10:00Z', 'one')),
+    ).not.toEqual(first);
+  });
+
+  it('says that GitHub could not start the workflow when it lists no check of the suite', async () => {
+    const happened = await readOne({
+      ...MERGED,
+      activity: 'checks-failed',
+      checkSuite: {
+        id: 42,
+        repository: 'acme/api',
+        base: 'main',
+        head: null,
+        conclusion: 'startup_failure',
+        completedAt: null,
+      },
+    });
+
+    expect(happened.message?.body).toContain(
+      'GitHub could not start the workflow.',
+    );
   });
 
   it('raises a close without a merge whose webhook never came', () => {
@@ -317,7 +394,14 @@ describe('GitHubWebhookProvider', () => {
         await readOne({
           ...MERGED,
           activity: 'checks-failed',
-          checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+          checkSuite: {
+            id: 42,
+            repository: 'acme/api',
+            base: 'main',
+            head: null,
+            conclusion: 'failure',
+            completedAt: null,
+          },
           failedChecks: [
             {
               name: 'check',
@@ -423,9 +507,9 @@ describe('GitHubWebhookProvider', () => {
   });
 
   it('marks what a bot did as Spotlight’s own', async () => {
-    expect(await readOne({ ...MERGED, ignoredAsBot: true })).toMatchObject({
-      ourOwn: true,
-    });
+    expect(
+      await readOne({ ...MERGED, activity: 'commented', ignoredAsBot: true }),
+    ).toMatchObject({ ourOwn: true });
   });
 
   it('fails on activity it should have understood and could not', async () => {
