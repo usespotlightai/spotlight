@@ -6,6 +6,9 @@ export type RunWaiting = RunWaitingResponseDto;
 
 export type QuietHosts = QuietHostsResponseDto;
 
+// The queued work a wait is about, as its words name it.
+export type WaitingWork = 'chat' | 'run' | 'judging run' | 'replay run';
+
 // The control plane says a queued run waits for hosts that are all offline, and names them.
 export const quietHostsOf = (
   waiting: RunWaiting | null | undefined,
@@ -71,7 +74,7 @@ export const secretsPath = (slug: string): string =>
 
 export const offlineWordsOf = (
   quiet: QuietHosts,
-  what: 'chat' | 'run',
+  what: WaitingWork,
 ): string => {
   const only = quiet.hosts.at(0);
   const since = quiet.since === null ? '' : ` since ${offlineAt(quiet.since)}`;

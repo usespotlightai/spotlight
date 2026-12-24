@@ -57,6 +57,7 @@ const browserWith = (permission: NotificationPermission) => {
     value: {
       register: async () => registration,
       getRegistration: async () => registration,
+      ready: Promise.resolve(registration),
     },
   });
 

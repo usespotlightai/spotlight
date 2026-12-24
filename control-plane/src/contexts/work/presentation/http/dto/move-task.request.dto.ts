@@ -32,4 +32,10 @@ export class MoveTaskRequestDto {
       'Why the person moves the task. It goes on the task, so the next run reads it.',
   })
   readonly reason?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'True to refuse the request with 422 when it would start or stop an agent. Use it for a request that waited for a connection',
+  })
+  readonly onlyWithoutAgent?: boolean;
 }
