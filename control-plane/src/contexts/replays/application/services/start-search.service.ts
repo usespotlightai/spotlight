@@ -109,7 +109,7 @@ export class StartSearch {
     await this.admitted(beginning, at);
 
     try {
-      // Asked before anything is reserved, so an automatic search can still postpone its station.
+      // Asked before the schedule changes, so an automatic search can still postpone its station.
       await this.refuseInUse(beginning.set);
 
       const split = await this.scheduled(beginning, candidates, at);

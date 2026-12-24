@@ -110,6 +110,8 @@ interface ReadinessAsk {
   readonly live: LiveConfig;
   readonly request: StationChangeTestRequest;
   readonly aim: PatternAim | null;
+  // A scheduled search still holds the station and would give way.
+  readonly givingWay: boolean;
 }
 
 // Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason.
@@ -332,6 +334,7 @@ export class StationChangeTests {
             policy,
             live,
             request,
+            givingWay: givingWay !== null,
           })
         : stepped;
     const refusal = requestRefusalOf({
@@ -374,6 +377,7 @@ export class StationChangeTests {
         live,
         request,
         aim,
+        givingWay: refresh.kind === 'before',
         refresh,
         month: await this.monthRoomOf(request.lineId, policy, poolOf(aim)),
       });
@@ -399,7 +403,7 @@ export class StationChangeTests {
     };
 
     if (givingWay) {
-      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
+      // Checked on the set as it is, so that a search refused on that set does not stop the scheduled one. The set takes the pattern's tasks in only once it stopped: where those tasks let a reading near its bar grow, the pattern's search still waits for that growth after the stop.
       const before = await readyFor({ kind: 'before' });
 
       if ('outcome' in before) {
@@ -935,9 +939,7 @@ export class StationChangeTests {
     );
   }
 
-  private readinessOf(
-    input: ReadinessAsk & { readonly refresh: SetRefresh },
-  ): Promise<SearchReadiness> {
+  private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {
     const { aim } = input;
 
     return this.readiness.check({
@@ -949,8 +951,7 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
-      // Before the refresh it is only checked, and a scheduled search may still hold the station.
-      givingWay: input.refresh.kind === 'before',
+      givingWay: input.givingWay,
     });
   }
 

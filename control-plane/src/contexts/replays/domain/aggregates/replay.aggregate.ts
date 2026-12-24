@@ -1179,6 +1179,13 @@ export class Replay extends EventRecorder {
     return this.state.entries.filter((each) => each.runsOnResume).length;
   }
 
+  // The measured runs that a resume keeps: the mean cost it goes on with is over these.
+  get keptMeasuredRuns(): number {
+    return this.state.entries.filter(
+      (each) => each.runSpent !== null && !each.runsOnResume,
+    ).length;
+  }
+
   // The runs the judge already judged once.
   get judgedRuns(): number {
     return this.state.entries.filter((each) => each.verdict !== null).length;

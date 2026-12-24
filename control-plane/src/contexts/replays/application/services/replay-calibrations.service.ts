@@ -755,6 +755,10 @@ export class ReplayCalibrations {
     // The search that holds the station gives way to the one that asks, so the gate is the one that search then meets.
     givingWay = false,
   ): Promise<CalibrationGate> {
+    if (givingWay && (await this.growthResumes(set))) {
+      return { kind: 'calibrating' };
+    }
+
     const gate = calibrationGateOf(
       status,
       this.standard,
@@ -811,12 +815,14 @@ export class ReplayCalibrations {
   private async growthOf(
     set: ReplaySet,
     status: CalibrationStatus,
+    givingWay = false,
   ): Promise<readonly RunId[]> {
     if (
       status.kind !== 'borderline' ||
       status.measuring ||
       !(await this.ceilingOf(set)) ||
-      (await this.searches.activeAtStation(set.station.stationId))
+      (!givingWay &&
+        (await this.searches.activeAtStation(set.station.stationId)))
     ) {
       return [];
     }
@@ -858,7 +864,17 @@ export class ReplayCalibrations {
 
     return paused.length > 0
       ? paused.some((each) => !each.isStuck)
-      : (await this.growthOf(set, status)).length > 0;
+      : (await this.growthOf(set, status, givingWay)).length > 0;
+  }
+
+  // Whether a paused growth of the set resumes once the station is free, whatever the reading beside it: no search starts while it replays.
+  private async growthResumes(set: ReplaySet): Promise<boolean> {
+    return (await this.pausedCalibrationsOf(set)).some(
+      ({ replay, resume }) =>
+        replay.grows !== null &&
+        resume.kind === 'resumes' &&
+        replay.isResumable,
+    );
   }
 
   // The paused calibrations of the set that hold a growth back, as they stand once no search holds the station.
@@ -1286,7 +1302,7 @@ export class ReplayCalibrations {
         tasks: replay.originals.length,
         runsLeft: replay.runsLeft,
         judgedRuns: replay.judgedRuns,
-        measuredRuns: replay.measuredRuns,
+        measuredRuns: replay.keptMeasuredRuns,
         runsSpent: replay.charged,
         judgingSpent,
         judgedBy: replay.judgedBy,

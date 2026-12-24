@@ -1509,8 +1509,11 @@ describe('StationChangeTests', () => {
       expect(searches().map((each) => each.isActive)).toEqual([true]);
     });
 
-    // A reading near its bar, 13 of 20, and its growth paused with one of four runs done, which cost all of its ceiling.
-    const pausedGrowth = async (ceiling: number) => {
+    // A reading of ten of the set's twelve tasks: 13 of 20 runs succeed, near its bar, unless the test says which fail.
+    const read = async (
+      ceiling: number,
+      failing = ['original_0', 'original_1', 'original_2'],
+    ) => {
       const live = candidateOf(
         'live',
         'candidate_live',
@@ -1552,13 +1555,19 @@ describe('StationChangeTests', () => {
             null,
           ),
           (original, repeat) =>
-            ['original_0', 'original_1', 'original_2'].includes(original) ||
+            failing.includes(original) ||
             (original === 'original_3' && repeat === 1)
               ? 'failed'
               : 'completed',
         ),
       );
 
+      return live;
+    };
+
+    // Its growth, paused with one of four runs done, which cost all of its ceiling.
+    const pausedGrowth = async (ceiling: number, failing?: string[]) => {
+      const live = await read(ceiling, failing);
       const reserving = aReplay({
         id: 'replay_growth',
         count: 12,
@@ -1590,6 +1599,33 @@ describe('StationChangeTests', () => {
         code: 'calibrating',
       });
       expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when a raised growth would resume beside a reading that tracks live, as no search starts while it replays', async () => {
+      await pausedGrowth(100, []);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when its own seed read near the bar with tasks unread, as the pattern’s search would first grow that reading', async () => {
+      await read(100);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+      expect(
+        [...memory.replays.values()].filter((each) => each.grows !== null),
+      ).toEqual([]);
     });
 
     it('gives the station to a pattern’s search while the growth it went past is still stuck at its ceiling', async () => {

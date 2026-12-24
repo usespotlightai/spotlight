@@ -131,7 +131,7 @@ export interface ReadinessInput {
   readonly perIteration?: number | null;
   readonly agentless: boolean;
   readonly aim?: PatternAim | null;
-  // It is only checked: a scheduled search that would give way to it may still hold the station.
+  // It is only checked: a scheduled search still holds the station and would give way to it.
   readonly givingWay?: boolean;
 }
 

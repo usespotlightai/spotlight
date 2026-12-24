@@ -1058,6 +1058,56 @@ describe('ReplayCalibrations', () => {
       expect(memory.replays.size).toBe(2);
     });
 
+    it('asks for a raise that starts the next run, though runs cancelled at the pause cost nothing', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+      const out = growth.reserving(slots(4), runIds(), NOW);
+      const [run, ...cancelled] = out.runsInFlight;
+      const paused = cancelled.reduce(
+        (replay, each) =>
+          replay
+            .recordRunEnd(each, endOf('cancelled'))
+            .measure(each, measuresOf(0), NOW),
+        out
+          .confirm(run, FINGERPRINT, NOW)
+          .recordRunEnd(run, endOf('completed'))
+          .recordReview(run, PASSED, null, NOW)
+          .measure(run, measuresOf(5.6), NOW)
+          .recordVerdict(run, REFERENCE_MET, NOW),
+      );
+
+      expect(paused).toMatchObject({ current: 'paused', runsLeft: 3 });
+      await memory.replayRepository.save(paused);
+
+      const asked = present(await calibrations.pauseOf(SET)).pause;
+
+      if (asked.kind !== 'ceiling') {
+        throw new Error(`it waits for ${asked.kind}`);
+      }
+
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: asked.raiseTo.amount,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+
+      expect(await calibrations.grow(SET)).toEqual(growth.id);
+
+      const resumed = present(memory.replays.get(growth.id.value));
+
+      expect(resumed.ceilingReachedAt(NOW).current).toBe('queued');
+      expect(
+        resumed.reserving(slots(1), () => RunId.of('run_next'), NOW)
+          .runsInFlight,
+      ).toHaveLength(1);
+    });
+
     it('waits for a paused growth whose last run is still out, as it finishes without a raise', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();

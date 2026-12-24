@@ -22,7 +22,7 @@ export interface PausedCalibration {
   // The runs it replays again on resume, and those the judge already judged once.
   readonly runsLeft: number;
   readonly judgedRuns: number;
-  // The runs whose cost is known.
+  // The runs it keeps on resume whose cost is known; one its ceiling cancelled runs again.
   readonly measuredRuns: number;
   // What its runs, and judging them, spent so far.
   readonly runsSpent: Money;
