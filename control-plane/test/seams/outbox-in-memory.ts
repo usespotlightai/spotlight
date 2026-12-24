@@ -38,20 +38,21 @@ type Row = Readonly<Record<string, unknown>>;
 const dialect = new PgDialect();
 
 // The key of a column in a row, by the name that it has in SQL.
-const KEYS: Readonly<Record<string, ReadonlyMap<string, string>>> = {
-  event_delivery: new Map(
-    Object.entries(getTableColumns(eventDelivery)).map(([key, column]) => [
-      column.name,
-      key,
-    ]),
-  ),
-  event_outbox: new Map(
-    Object.entries(getTableColumns(eventOutbox)).map(([key, column]) => [
-      column.name,
-      key,
-    ]),
-  ),
-};
+const KEYS: Readonly<Record<string, ReadonlyMap<string, string> | undefined>> =
+  {
+    event_delivery: new Map(
+      Object.entries(getTableColumns(eventDelivery)).map(([key, column]) => [
+        column.name,
+        key,
+      ]),
+    ),
+    event_outbox: new Map(
+      Object.entries(getTableColumns(eventOutbox)).map(([key, column]) => [
+        column.name,
+        key,
+      ]),
+    ),
+  };
 
 const valueIn = (delivery: Row, event: Row, column: string): unknown => {
   const [table = '', name = ''] = column.slice(1, -1).split('"."');
