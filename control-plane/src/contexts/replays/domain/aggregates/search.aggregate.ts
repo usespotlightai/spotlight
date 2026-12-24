@@ -2269,7 +2269,7 @@ export class Search extends EventRecorder {
         'replays its gate tasks only while it waits for them',
       );
     }
-    if (tasks.length < gate.needed) {
+    if (!gate.isEnough(tasks)) {
       throw new InvalidSearchError(
         `replays at least ${gate.needed} gate tasks, not ${tasks.length}`,
       );
@@ -2332,14 +2332,18 @@ export class Search extends EventRecorder {
   }
 
   // Too few gate tasks came within the wait: the search ends, or a finished one picks, saying it could not prove the fix.
-  gateTimedOut(at: Date): Search {
+  // replayable: the gate tasks the replay set holds once it was refreshed for them, and those it could take in once it has room; a task whose run is gone is none of them.
+  gateTimedOut(
+    at: Date,
+    replayable: readonly GateTask[] = this.state.gate?.tasks ?? [],
+  ): Search {
     const { stage, gate } = this.state;
 
-    if (!gate?.timedOut(at) || !this.waitsForGateTasks) {
+    if (!gate?.timedOut(at, replayable) || !this.waitsForGateTasks) {
       return this;
     }
 
-    const closed = this.with({ gate: gate.close() });
+    const closed = this.with({ gate: gate.closedWith(replayable) });
 
     return stage.kind === 'waiting'
       ? closed.endedAs('finish', stage.stopReason, at)

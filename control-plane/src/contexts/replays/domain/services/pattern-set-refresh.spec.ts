@@ -7,6 +7,7 @@ import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   MOST_PATTERN_ENTRIES,
+  takeablePatternTasks,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
 import { refreshOf } from '@replays/domain/services/replay-set-refresh';
@@ -442,5 +443,62 @@ describe('a refresh for a pattern search', () => {
       expect.arrayContaining(['p1_run', 'p2_run', 'accepted_old_0']),
     );
     expect(set.runs.map((each) => each.value)).not.toContain('sent_0');
+  });
+});
+
+describe('the tasks a pattern search’s set could still take in', () => {
+  // A full set of ten runs of each outcome, eleven tasks of the pattern, all sent back, and one accepted run a plain refresh would trade for.
+  const pattern = Array.from({ length: 11 }, (_, at) => `p${at}`);
+  const kept = Array.from({ length: REPLAY_SET_SIZE }, (_, at) => `kept_${at}`);
+  const originals = {
+    outcomes: new Map<string, OriginalOutcome>([
+      ...kept.map((each, at): [string, OriginalOutcome] => [
+        each,
+        (['accepted', 'sent-back', 'failed'] as const)[at % 3],
+      ]),
+      ...pattern.map((each): [string, OriginalOutcome] => [each, 'sent-back']),
+      ['spare', 'accepted'],
+    ]),
+    references: referencesOf([...kept, ...pattern, 'spare']),
+    firstRuns: new Set([...kept, ...pattern, 'spare']),
+  };
+  const asked = (set: ReplaySet) => ({
+    set,
+    runs: { recent: [ran('spare', 'spare_task')], held: [] },
+    newestFirst: pattern.map((each) => ran(each, each)),
+    tasks: tasks(...pattern),
+    taskCaused: new Set<string>(),
+    originals,
+    at: NOW,
+  });
+  const taken = (set: ReplaySet) => {
+    const input = asked(set);
+
+    return withPatternTasks({
+      ...input,
+      changes: refreshOf(set, input.runs, originals, NOW),
+    });
+  };
+  const patternTasksIn = (set: ReplaySet) =>
+    set.entries.filter((each) => pattern.includes(each.taskId.value)).length;
+
+  it('are none once a plain refresh would give one more up again', () => {
+    const set = setOf(REPLAY_SET_SIZE);
+    const refreshed = set.refresh(taken(set), NOW, SetUsers.none());
+
+    expect(patternTasksIn(refreshed)).toBe(10);
+    expect(takeablePatternTasks(asked(refreshed))).toEqual([]);
+  });
+
+  it('are those whose room only runs taken in lately hold', () => {
+    const minutesAgo = (minutes: number) =>
+      new Date(NOW.getTime() - minutes * 60_000);
+    // Of runs all taken in lately, a pattern takes room only from the first fill: here one run that was sent back.
+    const set = setOf(REPLAY_SET_SIZE, (at) => minutesAgo(at === 1 ? 10 : 5));
+
+    expect(taken(set).add).toHaveLength(1);
+    expect(takeablePatternTasks(asked(set))).toEqual(
+      tasks(...pattern.slice(0, 10)),
+    );
   });
 });

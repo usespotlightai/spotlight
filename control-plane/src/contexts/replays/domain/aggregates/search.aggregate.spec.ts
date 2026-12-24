@@ -4322,6 +4322,22 @@ describe('a pattern search that gates on new tasks', () => {
     expect(gating.held.amount).toBe(0);
   });
 
+  it('ends once its wait ran out when too few of its tasks can still be replayed, and keeps nothing of the month', () => {
+    const tasks = [1, 2, 3].map(gateTask);
+    const enough = waiting().gateTasksFound(tasks);
+    const replayable = tasks.slice(0, 2);
+
+    expect(enough.gateTimedOut(later(20 * DAY), replayable)).toBe(enough);
+    expect(enough.gateTimedOut(later(22 * DAY), tasks)).toBe(enough);
+
+    const ended = enough.gateTimedOut(later(22 * DAY), replayable);
+
+    expect(ended.current).toBe('finished');
+    expect(ended.gateShort).toBe(true);
+    expect(ended.gate?.tasks).toEqual(replayable);
+    expect(ended.held.amount).toBe(0);
+  });
+
   it('reopens its gate once after it finished, when its tasks could not decide gate (a), and picks once the kept candidate replayed on new tasks (DOP-13)', () => {
     const tasks = [1, 2, 3].map(gateTask);
     const runIds = searchRunIds();

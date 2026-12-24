@@ -457,7 +457,7 @@ describe('SearchResultWording', () => {
         gateShort: { needed: 6, found: 2, days: 21 },
       }),
     ).toBe(
-      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came. It is not known whether a candidate fixes the pattern.',
+      'Inconclusive: the search waited 21 days for 6 tasks the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only 2 came that it could replay. It is not known whether a candidate fixes the pattern.',
     );
   });
 
