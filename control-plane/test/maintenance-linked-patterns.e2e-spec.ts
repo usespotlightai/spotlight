@@ -399,6 +399,54 @@ describe('patterns of one fault with Spotlight’s own tools (R11-P3-22)', () =>
     expect(follower.waitingReason).toBeNull();
   });
 
+  it('finds a pattern dismissed as its pull requests closed by that task, until the dismissal ends or the task is left', async () => {
+    maintained = lineWith(false);
+    const now = new Date();
+    const taskId = TaskId.of(randomUUID());
+    const closed = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'failing-tool-call',
+      command: `lint-${randomUUID().slice(0, 6)}`,
+      tasks: [1, 2, 3].map(() => `task_${randomUUID()}`),
+      at: now,
+      station: STATION.id.value,
+      place: {
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: team.line.id,
+      },
+    })
+      .filed({ kind: 'task', taskId }, now)
+      .followed([{ merged: false, closed: true }], now);
+    const idsOf = (found: readonly Pattern[]) =>
+      found.map((each) => each.id.value);
+
+    await patterns.add(closed);
+
+    const found = await patterns.allClosedIn(taskId);
+
+    expect(idsOf(found)).toEqual([closed.id.value]);
+
+    const [kept] = found;
+
+    if (!kept.dismissal) {
+      throw new Error('the pattern is not dismissed');
+    }
+    expect(kept.closedTask).toEqual(taskId);
+    expect(await patterns.allFixedIn(taskId)).toEqual([]);
+    expect(idsOf(await patterns.closedInTasks(now))).toContain(kept.id.value);
+    expect(
+      idsOf(await patterns.closedInTasks(kept.dismissal.until)),
+    ).not.toContain(kept.id.value);
+
+    await patterns.save(kept.closedTaskLeft());
+
+    expect(await patterns.allClosedIn(taskId)).toEqual([]);
+    expect(idsOf(await patterns.closedInTasks(now))).not.toContain(
+      kept.id.value,
+    );
+  });
+
   it('says why a surfaced pattern waits when the line routes nothing of its kind', async () => {
     maintained = lineWith(false);
     const { failing } = await oneCause(`lint-${randomUUID().slice(0, 6)}`);
