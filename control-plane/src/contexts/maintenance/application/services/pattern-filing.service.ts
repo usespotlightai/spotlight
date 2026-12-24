@@ -706,7 +706,9 @@ export class PatternFiling {
       at: now,
       source: line.source,
       again,
-      searchedBefore: pattern.keptSearchStation,
+      // An ask that was cut off left its own station there.
+      searchedBefore:
+        pattern.searchClaimedAt === null ? pattern.keptSearchStation : null,
     };
   }
 
