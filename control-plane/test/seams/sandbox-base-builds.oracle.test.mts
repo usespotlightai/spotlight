@@ -199,9 +199,10 @@ const expectedOf = (history: History): readonly Outcome[] => {
   });
 };
 
-const HISTORIES: readonly History[] = sequences(STEPS, 3).flatMap((history) =>
-  history.length > 0 ? [history, ['a host takes it' as const, ...history]] : [],
-);
+const HISTORIES: readonly History[] = sequences(STEPS, 3).flatMap((history) => [
+  ...(history.length > 0 ? [history] : []),
+  ...(history.length === 3 ? [['a host takes it' as const, ...history]] : []),
+]);
 
 const START = Date.UTC(2026, 11, 24);
 
@@ -376,11 +377,11 @@ oracleProperty({
   id: 'sandbox-base-builds',
   law: {
     statement:
-      'An ordered base is building until its host says how it ended, and no later word changes that. It fails when no host takes it within 15 minutes of the order, when its host says nothing within 2 hours of taking it, or when its host loses the sandbox before that. Whoever reads it sees so from that moment on, whether Spotlight cleared up in between or not. While it builds, nobody can order the same name again. Once it is built, nobody can for 24 hours. Once it failed, anybody can at once, and a late word of the host of the first order changes nothing about the new build. Spotlight knows a build no more when it clears up a day after its sandbox was gone, never while the name is held.',
+      'An ordered base is building until its host says how it ended, and no later word changes that. It fails when no host takes it within 15 minutes of the order, when its host says nothing within 2 hours of taking it, or when its host loses the sandbox before that. Whoever ordered it sees so from that moment on, whether Spotlight cleared up in between or not. While it builds, nobody can order the same name again. Once it is built, nobody can for 24 hours. Once it failed, anybody can at once, and a late word of the host of the first order changes nothing about the new build. Spotlight knows a build no more when it clears up a day after its sandbox was gone, never while the name is held.',
     authority:
       "base-build.vo.spec.ts: 'fails when no host takes it within 15 minutes of the order', 'fails when no host reports it within 2 hours of taking it, counted from the take', 'keeps an ended build as it ended' and 'holds its name in its store for 24 hours once built'. base-builds.service.spec.ts: 'takes the name again once the build of it failed', 'refuses a name that the store already holds as a built base' and 'still finds a build, and holds its name, once its host lost the drained sandbox'. host-base-builds.e2e-spec.ts: 'records a built report with its timings, drains the sandbox, and refuses a second report' and 'fails a build whose sandbox the host lost, so the name can be built again'. sandbox.aggregate.spec.ts: 'is purged once it has been gone for a day, not before'.",
     limits:
-      'One name in one store, ordered by one pool with one host that stays online. At most three steps after the order, or three after a host took it. No two steps happen at once. That the database refuses a second build of a name while one is stored as building is written into the fake; host-base-builds.e2e-spec.ts races two orders on the real index. An order that arrives between the end of a build and its check for built names is not here.',
+      'One name in one store, ordered by one pool with one host that stays online. At most three steps after the order, or three after a host took it. No history is long enough to clear up a built base a day after its sandbox was gone. No two steps happen at once. That the database refuses a second build of a name while one is stored as building is written into the fake; host-base-builds.e2e-spec.ts races two orders on the real index. An order that arrives between the end of a build and its check for built names is not here.',
   },
   owns: [
     'src/contexts/runners/application/services/base-builds.service.ts#BaseBuilds.request',

@@ -175,11 +175,10 @@ const expectedOf = (history: History): readonly Outcome[] => {
   });
 };
 
-const HISTORIES: readonly History[] = sequences(STEPS, 3).flatMap((history) =>
-  history.length > 0
-    ? [history, ['a host starts one' as const, ...history]]
-    : [],
-);
+const HISTORIES: readonly History[] = sequences(STEPS, 3).flatMap((history) => [
+  ...(history.length > 0 ? [history] : []),
+  ...(history.length === 3 ? [['a host starts one' as const, ...history]] : []),
+]);
 
 const START = Date.UTC(2026, 11, 24);
 
@@ -333,6 +332,7 @@ oracleProperty({
       'One line that starts with two, and one host that stays online and has room. At most three steps, or three after a host started one, a minute or more apart, each followed by the clean-up and by one round of keeping. No two steps happen at once: warm-sandbox-races.e2e-spec.ts has those. One that no host started for a day counts as lost, so its line gets none for 15 minutes too. A wait after a loss also holds back sandboxes of a new setup. Both are what the code does. The queries are those of the fakes.',
   },
   owns: [
+    'src/contexts/runs/domain/services/warm-sandbox-demand.ts#WarmSandboxDemands.of',
     'src/contexts/runs/application/services/warm-sandbox-keeping.service.ts#WarmSandboxKeeping.keep',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.kept',
     'src/contexts/runners/application/services/warm-sandboxes.service.ts#WarmSandboxes.linesLostSince',
