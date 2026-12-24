@@ -631,7 +631,7 @@ describe('a station’s replay calibration', () => {
       )
       .expect(404);
 
-    const stopped = await whileSaved(db, replayId, () =>
+    const stopped = await whileSaved(app, replayId, () =>
       bearing(planToken)
         .post(stopPath(replayId))
         .then((answer) => answer),

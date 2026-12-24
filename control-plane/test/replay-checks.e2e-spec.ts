@@ -537,7 +537,8 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('a replay check', () => {
+// A test that ran out of time would go on inside the next one, at the same station, and its check would keep the next one's baseline running.
+describe('a replay check', { timeout: 180_000 }, () => {
   it('answers no-runs-to-replay, saying why, when the station has no replay set yet', async () => {
     const rejected = (await bearing(planToken)
       .post(`${teamPath()}/replay-checks`, checkBody(planned()))
@@ -1186,16 +1187,17 @@ describe('a replay check', () => {
         .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
         .then((answer) => answer);
 
-    const answer = await whileSaved(db, check.replayId, () =>
-      whileSaved(db, present(baseline), stop),
+    const answer = await whileSaved(app, check.replayId, () =>
+      whileSaved(app, present(baseline), stop),
     );
 
     expect(answer.status).toBe(200);
     expect(bodyOf(answer)).toMatchObject({
       result: 'undecided',
       undecidedBecause: 'stopped',
-      candidate: { state: 'stopped' },
-      baseline: { state: 'stopped' },
+      candidate: { state: 'stopped', stoppedBecause: 'requested' },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+      stopNote: null,
     });
   });
 
@@ -1209,7 +1211,7 @@ describe('a replay check', () => {
 
     expect(await baselineOf(two)).toBe(shared);
 
-    const answers = await duringASave(db, shared, 2, () =>
+    const answers = await duringASave(app, shared, 2, () =>
       Promise.all(
         [one, two].map((each) =>
           bearing(planToken)
