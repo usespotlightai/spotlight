@@ -271,3 +271,9 @@ export type InboxEntryDto =
   | InboxNoticeDto
   | InboxRunDto
   | InboxChatDto;
+
+export interface OpenInboxEntryDto {
+  readonly subject: string;
+  readonly at: string;
+  readonly entry: InboxEntryDto;
+}

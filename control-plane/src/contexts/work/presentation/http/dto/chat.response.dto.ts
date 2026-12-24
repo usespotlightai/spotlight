@@ -8,6 +8,7 @@ import { AttachmentResponseDto } from '@work/presentation/http/dto/attachment.re
 import { InboxAuthorResponseDto } from '@work/presentation/http/dto/inbox.response.dto';
 import { ProposalResponseDto } from '@work/presentation/http/dto/proposal.response.dto';
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
+import { listChangesResponseOf } from '@work/presentation/http/list-changes';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
 export class ChatTargetStationResponseDto {
@@ -327,5 +328,10 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
 }
 
 export const ChatSummaryPageResponseDto = pageResponseOf(
+  ChatSummaryResponseDto,
+);
+
+export const ChatChangesResponseDto = listChangesResponseOf(
+  'ChatChangesResponseDto',
   ChatSummaryResponseDto,
 );

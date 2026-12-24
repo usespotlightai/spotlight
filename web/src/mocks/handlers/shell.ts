@@ -57,6 +57,23 @@ export const shellHandlers = [
     json(world().members[String(params.teamId)] ?? []),
   ),
 
+  api.get('/teams/:teamId/board-changes', ({ params }) => {
+    const teamId = String(params.teamId);
+    const completed = completedStationsOf(teamId, null);
+
+    return json({
+      whole: true,
+      tasks: (world().tasks[teamId] ?? [])
+        .filter((task) => !completed.has(task.stationId))
+        .map((task, at) => ({
+          rank: String(at).padStart(6, '0'),
+          task: withHandMoves(teamId, task),
+        })),
+      removed: [],
+      position: '1.0.member',
+    });
+  }),
+
   api.get('/teams/:teamId/tasks', ({ params, request }) => {
     const teamId = String(params.teamId);
     const query = new URL(request.url).searchParams;

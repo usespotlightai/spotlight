@@ -5,6 +5,10 @@ import {
   counted,
   plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  countFrom,
+  countThrough,
+} from '@maintenance/domain/services/usage-detectors/run-window';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
 import {
   type FindingProse,
@@ -401,12 +405,7 @@ export const slowSetupFindings = (input: {
   );
   const recent = measured(inWindow).slice(-SLOW_SETUP_RECENT_RUNS);
   const first = firstOf(recent);
-  const timed =
-    first === undefined
-      ? 0
-      : inWindow.filter(
-          (each) => each.beganAt.getTime() >= first.beganAt.getTime(),
-        ).length;
+  const timed = first === undefined ? 0 : countFrom(inWindow, first);
 
   if (
     !meetsEvidence(recent) ||
@@ -495,9 +494,7 @@ export const slowSetupSettling = (input: {
     finding: findingOf({
       station: input.station,
       runs: window,
-      read: inWindow.filter(
-        (each) => each.beganAt.getTime() <= last.beganAt.getTime(),
-      ).length,
+      read: countThrough(inWindow, last),
       threshold,
       afterFix: true,
     }),

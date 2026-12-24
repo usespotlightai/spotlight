@@ -51,8 +51,20 @@ class SteppedLog implements LiveNoticeLogPort {
   stopped = false;
   prunedAfterStop = false;
 
+  hold(): never {
+    throw new Error('Retention never holds.');
+  }
+
   append(): never {
     throw new Error('Retention never appends.');
+  }
+
+  appendLeft(): never {
+    throw new Error('Retention never appends.');
+  }
+
+  changes(): never {
+    throw new Error('Retention never reads.');
   }
 
   logs(): never {

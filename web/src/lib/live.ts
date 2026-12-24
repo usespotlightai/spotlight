@@ -117,7 +117,7 @@ export const setLive = (live: boolean): void => {
   }
 };
 
-const watch = (watcher: () => void): (() => void) => {
+export const watchLive = (watcher: () => void): (() => void) => {
   watchers.add(watcher);
   return () => watchers.delete(watcher);
 };
@@ -125,7 +125,7 @@ const watch = (watcher: () => void): (() => void) => {
 export const isLive = (): boolean => connected;
 
 function useLive(): boolean {
-  return useSyncExternalStore(watch, isLive, () => false);
+  return useSyncExternalStore(watchLive, isLive, () => false);
 }
 
 export function useLivePoll(pollMs: number): number {

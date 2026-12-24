@@ -109,6 +109,18 @@ class SteppedLog implements LiveNoticeLogPort {
   rows: Row[] = [];
   now = START;
 
+  hold(): never {
+    throw new Error('Streams never hold.');
+  }
+
+  appendLeft(): never {
+    throw new Error('Streams never append what was left.');
+  }
+
+  changes(): never {
+    throw new Error('Streams never read changes.');
+  }
+
   append(
     notices: readonly ChangeNotice[],
   ): Promise<readonly SequencedNotice[]> {
@@ -471,7 +483,7 @@ class World {
       return notice;
     });
 
-    this.notices.publish(changes);
+    this.notices.publish(changes.map((notice, id) => ({ ...notice, id })));
   }
 
   open(client: Client, since: Since): void {

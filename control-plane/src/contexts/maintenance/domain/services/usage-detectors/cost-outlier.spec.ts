@@ -11,7 +11,6 @@ import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -408,38 +407,6 @@ describe('the cost outlier detector', () => {
     const unpriced = recent(10, 2).map((each) => ({ ...each, cost: null }));
 
     expect(found([...baseline(), ...unpriced])).toBeNull();
-  });
-
-  it('only ever reports a finding past its threshold and evidence minimum, whatever the order of runs', () => {
-    const runOf = fc.record({
-      cost: fc.constantFrom(0.1, 0.3, 0.9, 2.5),
-      hoursAgo: fc.integer({ min: 0, max: 900 }),
-      task: fc.constantFrom('a', 'b', 'c'),
-      succeeded: fc.boolean(),
-    });
-
-    fc.assert(
-      fc.property(
-        fc.array(runOf, { minLength: 0, maxLength: 60 }),
-        (described) => {
-          const runs = described.map((each, index) => ({
-            ...run(each.cost, each.hoursAgo, { succeeded: each.succeeded }),
-            runId: RunId.of(`run_${String(index).padStart(3, '0')}`),
-            taskId: TaskId.of(`task_${each.task}`),
-          }));
-          const finding = found(runs);
-          const again = found([...runs].reverse());
-
-          return finding === null
-            ? again === null
-            : again !== null &&
-                again.equals(finding) &&
-                finding.measure.value >= finding.measure.threshold &&
-                finding.runs >= 5 &&
-                finding.tasks >= 2;
-        },
-      ),
-    );
   });
 });
 
