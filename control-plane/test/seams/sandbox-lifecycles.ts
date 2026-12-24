@@ -417,7 +417,7 @@ const acted = (world: World, act: Act): Outcome => {
 
       const without = letGo(sandbox, { run: null }, now);
 
-      return Object.keys(editors).length === 0 ? closed(without, now) : without;
+      return liveEditors(without, now) ? without : closed(without, now);
     }
     case 'archive': {
       const kept = swept(sandbox, now);
