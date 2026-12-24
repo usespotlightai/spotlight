@@ -875,6 +875,7 @@ describe('PullRequest', () => {
       body: 'Why not a constant?',
       outside: false,
       writtenAt: at(1),
+      updatedAt: at(1),
       commitId: 'abc1234',
     };
 

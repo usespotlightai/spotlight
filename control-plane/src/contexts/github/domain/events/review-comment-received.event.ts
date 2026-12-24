@@ -21,6 +21,8 @@ export type ReceivedComment = {
   readonly byBot: boolean;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  // When GitHub last changed it: at its latest edit, or when it was written.
+  readonly updatedAt: Date | null;
   readonly commitId: string | null;
 } & CommentPlace;
 
