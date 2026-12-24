@@ -161,7 +161,7 @@ describe('change review knowing a comment on GitHub', () => {
       partial<ReceiveReviewComment>({}),
       partial<SignalReviewing>({}),
       partial<StackCheckReactions>({}),
-      partial<ApplyPullRequestClose>({}),
+      partial<FollowPullRequests>({}),
       partial<DecisionReactions>({}),
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
