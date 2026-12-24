@@ -21,7 +21,7 @@ oracleProperty({
     authority:
       "warm-slots.spec.ts: 'has room for a warm sandbox only while a slot stays free past the one the claim holds'. host-slot-holders.spec.ts: 'lets a host\u2019s open claim hold no slot', 'gives an idle sandbox one slot however many runners wait in it' and 'counts a runner that waits in a sandbox that is not idle'.",
     limits:
-      'At most three sandboxes and three runners, all of one pool on one host that stays online. Hosts of one to four slots. Which of two requested sandboxes starts first is not a rule: the first in the list does.',
+      'At most three sandboxes and three runners, all of one pool on one host that stays online. Hosts of one to four slots. Runners work on runs only. Which of two requested sandboxes starts first is not a rule: the first in the list does.',
   },
   owns: [
     'src/contexts/runners/domain/services/warm-slots.ts#WarmSlots.roomForWarm',

@@ -18,11 +18,11 @@ oracleProperty({
   id: 'runner-slot-admission',
   law: {
     statement:
-      'A pool lets a runner in exactly when, with it, no more slots are taken than the pool may run at once. Each runner that is alive takes one, and so does each idle sandbox that none of them entered. So the first runner to enter an idle sandbox takes no slot more, and a second one does. A runner enters only a sandbox that could take a run.',
+      'A pool that is neither disabled nor deleted lets a runner in exactly when, with it, no more slots are taken than the pool may run at once. Each runner that is alive takes one, and so does each idle sandbox that none of them entered. So the first runner to enter an idle sandbox takes no slot more, and a second one does. A runner enters only a sandbox that could take a run.',
     authority:
       "pool-occupancy.vo.spec.ts: 'counts an idle sandbox and the runner that enters it as one' and 'counts every runner and every idle sandbox no runner enters'. runner-pool.aggregate.spec.ts: 'gives a runner that enters an idle sandbox the slot of that sandbox'.",
     limits:
-      'At most three sandboxes and three runners, all of one pool on one host that stays online. A pool of one to four runs, for hosts that pull from it.',
+      'At most three sandboxes and three runners, all of one pool on one host that stays online. A pool of one to four runs, for hosts that pull from it. Runners work on runs only.',
   },
   owns: [
     'src/contexts/runners/domain/aggregates/runner-pool.aggregate.ts#RunnerPool.capacity',

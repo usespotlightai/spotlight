@@ -18,11 +18,11 @@ oracleProperty({
   id: 'runner-slot-drains',
   law: {
     statement:
-      'For a queued run, a sandbox drains only when every slot of its host is taken and none on it drains yet. It is the oldest warm one that could take its first run, or else, of those kept for a follow-up that no editor holds, the one idle the longest. Of two as old, the one with the lesser name.',
+      'For a queued run, a sandbox drains only when every slot of its host is taken and none on it drains yet. It is the oldest warm one that could take its first run, or else, of those kept for a follow-up that no editor holds, the one idle the longest. Of two idle as long, it is the older one, and of two as old, the one with the lesser id.',
     authority:
-      "warm-slots.spec.ts: 'drains the oldest ready warm sandbox once its host has no free slot', 'drains the sandbox idle the longest once its host has no free slot and holds no warm one', 'drains a warm sandbox before an idle one, and never one an editor holds', 'drains nothing while its host has a free slot' and 'drains nothing more while a sandbox on its host drains'. The lesser name of two as old is oldestFirst in warm-slots.ts.",
+      "warm-slots.spec.ts: 'drains the oldest ready warm sandbox once its host has no free slot', 'drains the sandbox idle the longest once its host has no free slot and holds no warm one', 'drains a warm sandbox before an idle one, and never one an editor holds', 'drains nothing while its host has a free slot' and 'drains nothing more while a sandbox on its host drains'. The older of two idle as long, and the lesser id of two as old, are longestIdleFirst and oldestFirst in warm-slots.ts.",
     limits:
-      'At most three sandboxes and three runners, all of one pool on one host that stays online. Hosts of one to three slots.',
+      'At most three sandboxes and three runners, all of one pool on one host that stays online. Hosts of one to three slots. Not a sandbox that builds a base, or one that a port forward holds. Runners work on runs only.',
   },
   owns: [
     'src/contexts/runners/domain/services/warm-slots.ts#WarmSlots.toDrainForQueuedRun',

@@ -22,7 +22,7 @@ oracleProperty({
     authority:
       "sandbox.aggregate.spec.ts: 'is gone once the host it is on stops reporting it, and ignores another host', 'gives a sandbox a minute to appear in its host\u2019s report before it counts as gone', 'is lost when its host is gone or silent past the online window, and kept while the host is online', 'is purged once it has been gone for a day, not before' and 'does not drain twice and is never drained once gone'.",
     limits:
-      'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts. ',
+      'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts.',
   },
   owns: [
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.droppedBy',
