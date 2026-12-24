@@ -74,9 +74,10 @@ interface StationMeasured {
   readonly runsAfter: number;
 }
 
-/** The windows of runs an early look counts: before the merge, since it until a correction lag ago, and since a correction lag before it. */
+/** The windows of runs an early look counts: before the merge, since the station took the change until a correction lag ago, and since a correction lag before it took it. */
 export const earlyWindowsOf = (
   mergedAt: Date,
+  since: Date,
   now: Date,
 ): readonly { readonly from: Date; readonly to: Date }[] => [
   {
@@ -84,20 +85,18 @@ export const earlyWindowsOf = (
     to: mergedAt,
   },
   {
-    from: mergedAt,
-    to: new Date(
-      Math.max(mergedAt.getTime(), now.getTime() - CORRECTION_LAG_MS),
-    ),
+    from: since,
+    to: new Date(Math.max(since.getTime(), now.getTime() - CORRECTION_LAG_MS)),
   },
-  { from: new Date(mergedAt.getTime() - CORRECTION_LAG_MS), to: now },
+  { from: new Date(since.getTime() - CORRECTION_LAG_MS), to: now },
 ];
 
-/** The recurrences since the merge while the window runs, and the runs they are read against. */
+/** The recurrences since the station took the change while the window runs, and the runs they are read against. */
 export interface RecurrencesSoFar {
   readonly count: number;
-  // Runs since the merge that had the correction lag to be corrected.
+  // Runs since then that had the correction lag to be corrected.
   readonly settledRuns: number;
-  // Runs since the correction lag before the merge, whose corrections may come after it.
+  // Runs since the correction lag before then, whose corrections may come after it.
   readonly reachingRuns: number;
 }
 

@@ -4,7 +4,10 @@ import type {
   RoutesPort,
   SearchPullRequest,
 } from '@maintenance/application/ports/routes.port';
-import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type {
+  CountWindow,
+  RunCountsPort,
+} from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
@@ -54,6 +57,13 @@ const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
+
+// The window after its search's change, from when the station took it. Empty while the station took it only after the window ended.
+const afterChangeOf = (pattern: Pattern, until: Date): CountWindow => {
+  const since = pattern.changeCountsSince ?? until;
+
+  return { from: since.getTime() < until.getTime() ? since : until, to: until };
+};
 
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
@@ -581,7 +591,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // How often the pattern came back per run of its station since its search's change merged, against the window before: early once it is clear, else at the window end.
+  // How often the pattern came back per run of its station since the station took its search's change, against the window before the merge: early once it is clear, else at the window end.
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
@@ -606,7 +616,7 @@ export class FollowThrough implements PendingJobsPort {
         from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
         to: mergedAt,
       },
-      { from: mergedAt, to: ends },
+      afterChangeOf(pattern, ends),
     ];
 
     if (pattern.evidence.source === 'usage') {
@@ -650,7 +660,8 @@ export class FollowThrough implements PendingJobsPort {
       new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
       mergedAt,
     );
-    const afterCount = pattern.recurrencesBetween(mergedAt, now);
+    const since = afterChangeOf(pattern, now);
+    const afterCount = pattern.recurrencesBetween(since.from, since.to);
 
     if (beforeCount === null || afterCount === null) {
       return pattern;
@@ -659,7 +670,7 @@ export class FollowThrough implements PendingJobsPort {
     const [beforeRuns, settledRuns, reachingRuns] =
       await this.runCounts.atStation(
         pattern.searchedStation,
-        earlyWindowsOf(mergedAt, now),
+        earlyWindowsOf(mergedAt, since.from, now),
       );
     const verdict = earlyChangeVerdictOf(
       { count: beforeCount, runs: beforeRuns },
@@ -694,7 +705,7 @@ export class FollowThrough implements PendingJobsPort {
       ended && outcome.kind === 'measuring'
         ? ((
             await this.runCounts.atStation(pattern.searchedStation, [
-              { from: mergedAt, to: ends },
+              afterChangeOf(pattern, ends),
             ])
           )[0] ?? 0) > 0
         : true;
@@ -755,7 +766,7 @@ export class FollowThrough implements PendingJobsPort {
       known !== undefined &&
       this.clock.now().getTime() >=
         mergedAt.getTime() + RUN_DIGEST_RETENTION_MS - CHANGE_VERDICT_WINDOW_MS;
-    const after = { from: mergedAt, to: until };
+    const after = afterChangeOf(pattern, until);
     const read = await this.signals.recurrencesAtStation(
       {
         workspaceId: pattern.workspaceId,

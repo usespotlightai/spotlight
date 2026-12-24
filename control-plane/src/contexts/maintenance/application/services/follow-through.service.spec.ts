@@ -2038,6 +2038,38 @@ describe('following maintenance through', () => {
       });
     });
 
+    it('counts neither corrections nor runs from before the station took the change', async () => {
+      const takenAt = new Date(MERGED_AT.getTime() + 3 * DAY_MS);
+      const fixing = aSearchedPattern('pattern_late', FIXED_AT)
+        .configChangeMerged({
+          pullRequest: URL,
+          files: null,
+          mergedAt: MERGED_AT,
+          basedOn: null,
+          fingerprint: 'config_fix',
+          liveSince: takenAt,
+        })
+        .joined(
+          memberOf('between', 'task_9', new Date(takenAt.getTime() - DAY_MS)),
+          true,
+        );
+      const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+      const { service, saved, windows } = following({
+        patterns: [fixing],
+        progress: merged(),
+        now: due,
+        runs: [40, 40],
+      });
+
+      await service.processDue();
+
+      expect(windows[1]).toEqual({ from: takenAt, to: due });
+      expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
+        before: { count: 3, runs: 40 },
+        after: { count: 0, runs: 40 },
+      });
+    });
+
     describe('while the window runs (DOP-23)', () => {
       const NOW = new Date(MERGED_AT.getTime() + 10 * DAY_MS);
       const fixing = () =>
