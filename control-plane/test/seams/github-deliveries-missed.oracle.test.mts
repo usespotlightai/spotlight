@@ -82,8 +82,8 @@ const attemptsWithinThreeDays = (steps: readonly Step[]): boolean => {
   });
 };
 
-// Spotlight reads a first failure, and the delivery fails again two days later.
-const FAILS_FOR_DAYS: readonly (readonly Step[])[] = (
+// Spotlight reads a first attempt that did not reach it, and another comes two days later.
+const TWO_DAYS_APART: readonly (readonly Step[])[] = (
   ['fails', 'is refused', 'is lost'] as const
 ).flatMap((first) =>
   ATTEMPTS.flatMap((again) =>
@@ -111,11 +111,11 @@ oracleProperty({
   id: 'github-deliveries-missed',
   law: {
     statement:
-      'When Spotlight checks the log, it takes in a delivery whose latest attempt failed, until three days after it first failed, or that another server answered in the last hour, unless it has the delivery already. It leaves one whose latest attempt it refused itself, unless another server answered it in the last hour. It counts from the first failure since another server last answered, as far as it has read the log: after a restart it reads back three days. However a delivery comes in, the task is told once.',
+      'When Spotlight checks the log, it takes in a delivery whose latest attempt failed, until three days after it first failed or was refused, or that another server answered in the last hour, unless it has the delivery already. It leaves one whose latest attempt it refused itself, unless another server answered it in the last hour. It counts from the first failure or refusal since another server last answered, as far as it has read the log: after a restart it reads back three days. However a delivery comes in, the task is told once.',
     authority:
       "hook-redeliveries.service.ts: 'An answered delivery is checked against the receiver this long after GitHub logged it'; recover-missed-deliveries.service.ts: 'GitHub counts a delivery another server answered as delivered, so only the deliveries held here tell it apart'; hook-redeliveries.service.spec.ts, 'names the deliveries that failed and did not get through since, oldest first'.",
     limits:
-      'One delivery, a first attempt and up to three steps. Not when Spotlight stops trying to read the log, which takes three checks in vain, nor when it asks GitHub to deliver again. No attempt comes after three days, as GitHub keeps no delivery that long.',
+      'One delivery, a first attempt and up to three steps, and longer ones in which a second attempt comes two days after the first. The log fits in what Spotlight reads at once. Not when Spotlight stops trying to read the log, which takes three checks in vain, nor when it asks GitHub to deliver again. No attempt comes after three days, as GitHub keeps no delivery that long.',
   },
   owns: [
     'src/contexts/github/application/services/hook-redeliveries.service.ts#HookRedeliveries.missed',
@@ -131,7 +131,7 @@ oracleProperty({
         'checked',
       ]),
     ),
-    ...FAILS_FOR_DAYS,
+    ...TWO_DAYS_APART,
   ].filter(
     (steps) =>
       steps.filter((each) => each === 'checked in vain').length < 3 &&
