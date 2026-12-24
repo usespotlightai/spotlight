@@ -620,6 +620,33 @@ describe('GitHubWebhookParser', () => {
       });
     });
 
+    it('reads no branch of a failing check suite whose pull request comes from a fork', () => {
+      expect(
+        activity('check_suite', {
+          action: 'completed',
+          check_suite: {
+            conclusion: 'failure',
+            head_branch: 'spotlight/task_1',
+            pull_requests: [
+              {
+                number: 7,
+                head: { repo: { id: 99 } },
+                base: { ref: 'main', repo: { id: 1 } },
+              },
+            ],
+          },
+          repository: {
+            id: 1,
+            full_name: 'acme/api',
+            html_url: 'https://github.com/acme/api',
+          },
+        }),
+      ).toMatchObject({
+        branch: null,
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      });
+    });
+
     it('names no pull request for a check suite that lists none of its repository', () => {
       expect(
         activity('check_suite', {

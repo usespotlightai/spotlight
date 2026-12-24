@@ -314,11 +314,12 @@ describe('GitHubWebhooks', () => {
       ['a branch the repository does not have', 'bad5678', null],
       ['a commit GitHub does not name', null, 'abc1234'],
     ])('passes over those of %s', async (_from, head, tip) => {
-      const { service, checkRuns } = hooks(ranOn(head), {
+      const { service, checkRuns, logger } = hooks(ranOn(head), {
         branchHead: async () => tip,
       });
 
       expect(await service.activityIn(DELIVERY)).toEqual([]);
+      expect(logger.info).toHaveBeenCalledOnce();
       expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
     });
 

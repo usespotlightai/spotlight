@@ -85,6 +85,15 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     const read = await Promise.all(
       activities.map(async (activity) => {
         if (await this.ranOnForkBranch(delivery, activity)) {
+          this.logger.info(
+            {
+              repository: activity.checkSuite?.repository,
+              suite: activity.checkSuite?.id,
+              branch: activity.branch,
+            },
+            'Passed over failed checks of a commit that is not the latest of the branch in the repository',
+          );
+
           return null;
         }
 

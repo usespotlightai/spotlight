@@ -85,6 +85,7 @@ interface Payload {
 // no html_url, so the pull request's address is built from the repository's.
 interface CheckSuitePull {
   readonly number?: unknown;
+  readonly head?: { readonly repo?: { readonly id?: unknown } | null };
   readonly base?: {
     readonly ref?: unknown;
     readonly repo?: { readonly id?: unknown };
@@ -265,6 +266,18 @@ const checkSuitePullOf = (payload: Payload): CheckSuitePull | null => {
       ) ?? null);
 };
 
+const checkSuiteBranchOf = (payload: Payload): string | null => {
+  const head = checkSuitePullOf(payload)?.head;
+
+  return repositoryBranchOf(
+    {
+      ref: text(payload.check_suite?.head_branch),
+      repository: head?.repo && at(head.repo.id),
+    },
+    at(payload.repository?.id),
+  );
+};
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
@@ -361,8 +374,7 @@ const pullRequestActivity = (
 
   const read: PullRequestActivity = {
     activity,
-    branch:
-      branchOf(payload.pull_request) ?? text(payload.check_suite?.head_branch),
+    branch: branchOf(payload.pull_request) ?? checkSuiteBranchOf(payload),
     pullRequest:
       text(payload.pull_request?.html_url) ??
       text(payload.issue?.pull_request?.html_url) ??
