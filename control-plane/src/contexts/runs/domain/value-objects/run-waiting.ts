@@ -54,6 +54,18 @@ export const WAIT_REASONS = [
 
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
+// The waits in which a run only waits its turn: for a host to pull it, or for room in a full pool. Any other reason, a new one too, keeps the run from starting, and so does a hold on its harness, also one that ends at a set time.
+const TURN_REASONS = [
+  'hosts-pull',
+  'no-pool-has-room',
+] as const satisfies readonly WaitReason[];
+
+type TurnReason = (typeof TURN_REASONS)[number];
+
+export const waitsItsTurn = (
+  reason: WaitReason | HoldCause,
+): reason is TurnReason => (TURN_REASONS as readonly string[]).includes(reason);
+
 // The hosts that a run waits for while none of them reports in.
 export interface QuietHosts {
   readonly hosts: readonly string[];

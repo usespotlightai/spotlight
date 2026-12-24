@@ -8,8 +8,10 @@ import {
   type Unjudged,
 } from '@replays/domain/value-objects/entry-judging.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -146,6 +148,12 @@ export class OwnWorkJudgment extends EventRecorder {
 
   get isPending(): boolean {
     return this.state.judging.pending;
+  }
+
+  get awaitedJudging(): RunJudging | null {
+    return this.isPending
+      ? { runId: this.state.original, judging: OWN_WORK_ATTEMPT }
+      : null;
   }
 
   get verdict(): JudgeVerdict | null {

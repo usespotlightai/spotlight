@@ -123,6 +123,8 @@ class FakeRuns implements RunsPort {
     return this.queued;
   };
 
+  waitsOf = async () => [];
+
   statuses = async (runs: readonly RunId[]): Promise<RunStatus[]> =>
     runs
       .filter((each) => this.known.has(each.value))

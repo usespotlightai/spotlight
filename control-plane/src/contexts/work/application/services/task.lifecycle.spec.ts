@@ -716,7 +716,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
     case 'pr-closed':
       return prClosed(world, services, PULL_REQUESTS[each.repo]);
     case 'pr-reopened':
-      return task.pullRequestReopened(PULL_REQUESTS[each.repo]);
+      return task.pullRequestReopened(PULL_REQUESTS[each.repo], null);
     case 'hook-failed':
       return hookFailed(world, services);
     case 'run-dropped': {

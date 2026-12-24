@@ -12,5 +12,7 @@ export class PullRequestReopened implements DomainEvent {
     readonly repository: Repository,
     readonly gitHubId: number | null,
     readonly reopenedAt: Date | null,
+    // Later than every close, merge and reopen before it.
+    readonly stateAt: Date,
   ) {}
 }

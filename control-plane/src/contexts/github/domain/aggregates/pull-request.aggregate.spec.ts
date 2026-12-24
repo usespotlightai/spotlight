@@ -107,6 +107,7 @@ const stored = (pullRequest: PullRequest) =>
     draftPeriods: pullRequest.draftPeriods,
     stage: pullRequest.stage,
     updatedAt: pullRequest.updatedAt,
+    stateAt: pullRequest.stateAt,
     reverts: pullRequest.reverts,
     revertReason: pullRequest.revertReason,
     reviews: pullRequest.reviews,
@@ -897,6 +898,7 @@ describe('PullRequest', () => {
           707,
           { commit: 'c'.repeat(40) },
           at(10),
+          at(10),
         ),
       );
       const known = stored(closed);
@@ -967,6 +969,7 @@ describe('PullRequest', () => {
           707,
           { commit: 'c'.repeat(40) },
           at(10),
+          at(10),
           true,
         ),
       ]);
@@ -989,6 +992,7 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           null,
           null,
+          at(10),
           at(10),
           true,
         ),
@@ -1088,6 +1092,7 @@ describe('PullRequest', () => {
           707,
           { commit: 'c'.repeat(40) },
           at(10),
+          at(10),
         ),
       ]);
     });
@@ -1135,6 +1140,7 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           707,
           { commit: 'c'.repeat(40) },
+          at(2),
           at(2),
           true,
         ),
