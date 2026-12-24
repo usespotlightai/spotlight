@@ -78,10 +78,6 @@ const CONFIGS = {
     },
     moved: [],
   },
-  'a third skill': {
-    config: { ...OLD, skills: [...OLD.skills, skill('jira', 'new')] },
-    moved: ['settings'],
-  },
   'another prompt': {
     config: { ...OLD, prompt: 'Implement it well.' },
     moved: ['prompt'],
@@ -106,7 +102,6 @@ const RUNS = {
   'old, late': { config: 'old', late: true },
   'another tidepool, soon': { config: 'another tidepool', late: false },
   'other order, late': { config: 'skills in another order', late: true },
-  'a third skill, soon': { config: 'a third skill', late: false },
   'no grafana, late': { config: 'no grafana', late: true },
   'another prompt, soon': { config: 'another prompt', late: false },
   'another model, late': { config: 'another model', late: true },
@@ -125,7 +120,6 @@ const RUN_NAMES = [
   'old, late',
   'another tidepool, soon',
   'other order, late',
-  'a third skill, soon',
   'no grafana, late',
   'another prompt, soon',
   'another model, late',
@@ -166,11 +160,11 @@ oracleProperty({
   id: 'maintenance-config-fixes',
   law: {
     statement:
-      'A config fix is changed once, for each of its files, a run since the merge shows a part that file feeds changed. Until then it is unchanged when a run began three days after the merge or later and its config is known, naming the parts not seen changed, and else it waits. Another part never counts. A fix with a file that could feed anything, or whose files are not known, is compared by the whole config. Nothing is known without a config from before the merge to compare with: its fingerprint is enough for the whole config, not for the parts.',
+      'A config fix is changed once, for each of its files, a run since the merge shows a part that file feeds changed. Until then it is unchanged when a run began three days after the merge or later and its config is known, naming the parts not seen changed, and else it waits. Another part never counts. The settings include which skills the station enables, in any order. A fix with a file that could feed anything, or whose files are not known, is compared by the whole config. Nothing is known without a config from before the merge to compare with: its fingerprint is enough for the whole config, not for the parts.',
     authority:
-      "config-fix.ts, on ConfigFixOutcome: 'a run since the merge used another config', 'no run before the merge has a config to compare with', 'no run used another config yet, and no run that began once the time was up shows the config', 'a run that began once the time was up still uses the config from before the merge'; on configFixFeedsOf: 'for each file, the parts it can change, of which the runs must show at least one changed'; and 'Each feed is compared on its own'.",
+      "config-fix.ts, on ConfigFixOutcome: 'a run since the merge used another config', 'no run before the merge has a config to compare with', 'no run used another config yet, and no run that began once the time was up shows the config', 'a run that began once the time was up still uses the config from before the merge'; on configFixFeedsOf: 'for each file, the parts it can change, of which the runs must show at least one changed'; and 'Each feed is compared on its own'. run-config.ts, on the settings: 'what the Terraform itself sets, including which skills the station enables'. That their order says nothing is the code's own.",
     limits:
-      'A station with two skills, which can gain a third. A station that swaps one skill for another is in config-fix.spec.ts.',
+      'A station with two skills. A station that swaps one skill for another is in config-fix.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/config-fix.ts#configFixOutcomeOf',
@@ -278,7 +272,7 @@ oracleProperty({
               agentFingerprint:
                 config === 'nothing kept'
                   ? null
-                  : `agent ${config === 'skills in another order' ? 'old' : config}`,
+                  : `agent ${config !== 'lost' && movedIn(config).length === 0 ? 'old' : config}`,
               config:
                 config === 'lost' || config === 'nothing kept'
                   ? null

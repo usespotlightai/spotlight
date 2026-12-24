@@ -53,7 +53,7 @@ const FORMS = {
     JSON.stringify({ timeout: 60, command }, null, 2),
   'json, described': (command: string) =>
     JSON.stringify({ command, description: 'Look', timeout: 60 }),
-  'json, longer': (command: string) =>
+  'json, longer timeout': (command: string) =>
     JSON.stringify({ command, timeout: 600 }),
   'json, no timeout': (command: string) =>
     JSON.stringify({ command, timeout: null }),
@@ -70,7 +70,7 @@ const FORM_NAMES = [
   'json',
   'json, other order',
   'json, described',
-  'json, longer',
+  'json, longer timeout',
   'json, no timeout',
   'json, nested',
   'json, nested, other words',
@@ -94,7 +94,7 @@ oracleProperty({
     statement:
       'Two calls have one key exactly when they differ only in spaces, a time, a numbered temp path, the order of fields or what describes a shell command. A key is never longer than 300 characters, an input that was cut has none, and a call without an input has that of an empty one.',
     authority:
-      "call-input-keys.spec.ts: 'joins inputs that differ only in timestamps, times of day or numbered temp paths', 'joins JSON inputs that differ only in key order', 'leaves out the description of a shell call only', 'keeps different reads apart: other files, offsets, commits, run ids, uuids and numbers' and 'gives an input cut at the trail limit no key, so it joins no other call'.",
+      "call-input-keys.spec.ts: 'joins inputs that differ only in timestamps, times of day or numbered temp paths', 'joins JSON inputs that differ only in key order', 'leaves out the description of a shell call only', 'keeps different reads apart: other files, offsets, commits, run ids, uuids and numbers' and 'gives an input cut at the trail limit no key, so it joins no other call'; the last also expects the empty key for a call without an input.",
     limits:
       'Two long inputs are told apart by a hash of 32 bits, which can clash.',
   },
@@ -144,10 +144,10 @@ oracleProperty({
       'within the limit',
       keys.every((each) => each !== null && each.length <= LONGEST_KEY),
     );
-    observe(
-      'no input',
-      inputKeyOf({ input: null, inputCut: false, shell }) === keyOf('raw', ''),
-    );
+    observe('no input', [
+      inputKeyOf({ input: null, inputCut: false, shell }),
+      keyOf('raw', ''),
+    ]);
     observe('cut', keyOf(forms[0], first, true));
   }),
   check: (_history, observations, expected): Verdict =>
@@ -157,7 +157,7 @@ oracleProperty({
       'no input',
       'no input as an empty one',
       seen(observations, 'no input'),
-      true,
+      ['', ''],
     ) ??
     differs(
       'within the limit',
@@ -189,7 +189,7 @@ oracleProperty({
       name: 'no input has a key of its own',
       law: 'no input as an empty one',
       history: { enumerated: 0 },
-      corrupt: saying('no input', false),
+      corrupt: saying('no input', ['none', '']),
     },
     {
       name: 'a key is too long',
