@@ -523,7 +523,15 @@ describe('following maintenance through', () => {
 
     const SKILL_FILE = 'skills/core/tidepool-conventions/SKILL.md';
 
-    const merging = (configFiles: readonly string[] | Error) => {
+    const merging = (
+      configFiles: readonly string[] | Error,
+      others: readonly {
+        url: string;
+        merged: boolean;
+        closed: boolean;
+        mergedAt: Date;
+      }[] = [],
+    ) => {
       const filed = aFiledPattern('pattern_config', FIXED_AT);
       const saved: Pattern[] = [];
       const asked: string[][] = [];
@@ -545,7 +553,18 @@ describe('following maintenance through', () => {
         }),
         partial<WorkPort>({
           taskWithPullRequest: async () => TaskId.of('fix_pattern_config'),
-          task: async () => null,
+          task: async (taskId) => ({
+            id: taskId,
+            workspaceId: filed.workspaceId,
+            teamId: filed.teamId,
+            lineId: filed.lineId,
+            title: 'Fix it',
+            pullRequests: others,
+          }),
+          mergedPullRequests: async (taskIds) =>
+            taskIds.flatMap((taskId) =>
+              others.map(({ url, mergedAt }) => ({ taskId, url, mergedAt })),
+            ),
         }),
         partial<RoutesPort>({}),
         partial<StationConfigChecks>({
@@ -572,6 +591,30 @@ describe('following maintenance through', () => {
 
       return { following, saved, asked, givingUp, decided: () => decided };
     };
+
+    it('counts a fix from its merge when another pull request of its task closed later', async () => {
+      const mergedAt = new Date(FIXED_AT.getTime() - 5 * 24 * 60 * 60 * 1000);
+      const { following, saved } = merging(
+        [SKILL_FILE],
+        [
+          {
+            url: 'https://github.com/acme/api/pull/160',
+            merged: true,
+            closed: true,
+            mergedAt,
+          },
+        ],
+      );
+
+      await following.closed({
+        workspaceId: WorkspaceId.of('ws_1'),
+        pullRequest: PULL_REQUEST,
+        merged: false,
+        recordedAt: FIXED_AT,
+      });
+
+      expect(saved.map((each) => each.configFix?.mergedAt)).toEqual([mergedAt]);
+    });
 
     it('checks the config of a merged fix that changed files of the station config', async () => {
       const { following, saved, asked } = merging([SKILL_FILE]);
@@ -988,7 +1031,7 @@ describe('following maintenance through', () => {
         }),
       }),
       partial<RoutesPort>({}),
-      partial<StationConfigChecks>({ configFilesOf: async () => [] }),
+      partial<StationConfigChecks>({}),
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
@@ -1208,29 +1251,117 @@ describe('following maintenance through', () => {
     expect(saved[0]?.configFix).toBeNull();
   });
 
-  it('follows on its sweep a fix whose every pull request ended while each end was heard too early', async () => {
-    const ended = async (
-      ...pullRequests: readonly { merged: boolean; closed: boolean }[]
+  describe('a filed pattern whose task’s pull requests all ended unheard', () => {
+    const MERGED_AT = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
+    const CLOSED = { merged: false, closed: true };
+    const MERGED = { merged: true, closed: true };
+    const OPEN = { merged: false, closed: false };
+
+    const sweeping = (
+      ends: readonly { merged: boolean; closed: boolean }[],
+      hoursSinceMerge = 1,
+      configFiles: readonly string[] | Error = [],
     ) => {
+      const filed = aFiledPattern('pattern_missed', FIXED_AT);
+      const pullRequests = ends.map((each, at) => ({
+        url: `https://github.com/acme/api/pull/${at + 1}`,
+        ...each,
+      }));
       const saved: Pattern[] = [];
+      const decided: string[] = [];
+      const following = new FollowThrough(
+        partial<PatternRepository>({
+          filedToTasks: async () => [filed],
+          followingSearches: async () => [],
+          resolvedBySearch: async () => [],
+          awaitingChangeVerdict: async () => [],
+          fixing: async () => [],
+          afterEndedSearches: async () => [],
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<CorrectionRepository>({}),
+        partial<RecordCorrections>({
+          decided: async (taskId) => {
+            decided.push(taskId.value);
+          },
+        }),
+        partial<WorkPort>({
+          completedTask: async () => null,
+          handBackAwaited: async () => null,
+          task: async (taskId) => ({
+            id: taskId,
+            workspaceId: filed.workspaceId,
+            teamId: filed.teamId,
+            lineId: filed.lineId,
+            title: 'Fix it',
+            pullRequests,
+          }),
+          mergedPullRequests: async (taskIds) =>
+            taskIds.flatMap((taskId) =>
+              pullRequests
+                .filter((each) => each.merged)
+                .map(({ url }) => ({ taskId, url, mergedAt: MERGED_AT })),
+            ),
+        }),
+        partial<RoutesPort>({}),
+        partial<StationConfigChecks>({
+          configFilesOf: async (_pattern, _merged, givesUp) => {
+            if (configFiles instanceof Error) {
+              if (!givesUp) {
+                throw configFiles;
+              }
 
-      await followingHandBacks(
-        aFiledPattern('pattern_missed', FIXED_AT),
-        pullRequests.map((each, at) => ({
-          url: `https://github.com/acme/api/pull/${at + 1}`,
-          ...each,
-        })),
-        saved,
-      ).processDue();
+              return [];
+            }
 
-      return saved.map((each) => [each.state, each.holdsSlot]);
+            return configFiles;
+          },
+        }),
+        NO_LINES,
+        partial<PatternFiling>({}),
+        partial<RunCountsPort>({}),
+        outcomesFake,
+        partial<PatternSignals>({}),
+        {
+          now: () =>
+            new Date(MERGED_AT.getTime() + hoursSinceMerge * 60 * 60 * 1000),
+          sleep: async () => {},
+        },
+        { inTransaction: (work) => work() },
+        quietLogger,
+      );
+
+      return { following, saved, decided };
     };
-    const merged = { merged: true, closed: true };
-    const closed = { merged: false, closed: true };
 
-    expect(await ended(merged, closed)).toEqual([['fixing', false]]);
-    expect(await ended(closed)).toEqual([['dismissed', false]]);
-    expect(await ended(merged, { merged: false, closed: false })).toEqual([]);
+    it('follows on its sweep a fix whose every pull request ended while each end was heard too early', async () => {
+      const ended = async (
+        ...ends: readonly { merged: boolean; closed: boolean }[]
+      ) => {
+        const { following, saved } = sweeping(ends);
+
+        await following.processDue();
+
+        return saved.map((each) => [each.state, each.holdsSlot]);
+      };
+
+      expect(await ended(MERGED, CLOSED)).toEqual([['fixing', false]]);
+      expect(await ended(CLOSED)).toEqual([['dismissed', false]]);
+      expect(await ended(MERGED, OPEN)).toEqual([]);
+    });
+
+    it('checks the config of a fix it follows weeks late against the runs before its merge', async () => {
+      const { following, saved } = sweeping([MERGED], 24 * 14, ['delivery.tf']);
+
+      await following.processDue();
+
+      expect(saved.map((each) => each.fixingSince)).toEqual([MERGED_AT]);
+      expect(saved.map((each) => each.configFix?.mergedAt)).toEqual([
+        MERGED_AT,
+      ]);
+    });
   });
 
   it('keeps sweeping fixing patterns and other filed ones when reading one completed task fails', async () => {

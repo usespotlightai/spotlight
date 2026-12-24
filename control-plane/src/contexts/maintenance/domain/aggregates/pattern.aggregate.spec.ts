@@ -872,6 +872,23 @@ describe('a pattern from corrections', () => {
     expect(filed.followed([closed, closed], NOW).state).toBe('dismissed');
   });
 
+  it('counts its fix from the last merge of its task, however late Spotlight follows it', () => {
+    const followed = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed(
+        [
+          { merged: true, closed: true, mergedAt: at(3) },
+          { merged: true, closed: true, mergedAt: at(2) },
+          { merged: false, closed: true, mergedAt: null },
+        ],
+        at(20),
+        ['delivery.tf'],
+      );
+
+    expect(followed.fixingSince).toEqual(at(3));
+    expect(followed.configFix?.mergedAt).toEqual(at(3));
+  });
+
   it('watches a fix made without a pull request once its task completed, and frees its slot', () => {
     const filed = surfaced().filed(TASK_ROUTE, NOW);
     const fixing = filed.taskCompleted([], at(1), null);

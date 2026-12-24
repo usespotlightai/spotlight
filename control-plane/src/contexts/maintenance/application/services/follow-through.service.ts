@@ -12,7 +12,6 @@ import type { RecordCorrections } from '@maintenance/application/services/record
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
-  type FixPullRequest,
   ON_STATION_SUCCESS,
   type Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -32,6 +31,7 @@ import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
+import type { FixPullRequest } from '@maintenance/domain/value-objects/fix-pull-request';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -92,8 +92,13 @@ export class FollowThrough implements PendingJobsPort {
       (each) => each.url !== input.pullRequest,
     );
     const pullRequests = [
-      ...others,
-      { url: input.pullRequest, merged: input.merged, closed: true },
+      ...(await this.dated(taskId, others)),
+      {
+        url: input.pullRequest,
+        merged: input.merged,
+        closed: true,
+        mergedAt: input.merged ? input.recordedAt : null,
+      },
     ];
 
     // Read first, since it can throw for the outbox to deliver the event again.
@@ -285,33 +290,48 @@ export class FollowThrough implements PendingJobsPort {
       } catch (error) {
         this.logger.warn(
           { err: error, patternId: pattern.id.value },
-          'Not following through a pattern whose task may have completed',
+          'Not following through a pattern whose task may have completed or whose pull requests may have ended; Spotlight tries again at its next sweep',
         );
       }
     }
   }
 
-  // Every pull request of its task ended, but the pattern still counts as filed: each end was heard while the task did not have that pull request yet, or still had another one open.
+  // Every pull request of its task ended, but the pattern still counts as filed: each end was heard while the task did not have that pull request yet or still had another one open, or its event ran out of retries.
   private async endedFixFollowed(
     pattern: Pattern,
     now: Date,
   ): Promise<Pattern> {
-    const task = pattern.fixedIn && (await this.work.task(pattern.fixedIn));
-    const pullRequests = task?.pullRequests ?? [];
+    const taskId = pattern.fixedIn;
+    const task = taskId && (await this.work.task(taskId));
 
-    if (pattern.followed(pullRequests, now) === pattern) {
+    if (!taskId || !task || !pattern.missedEndOf(task.pullRequests)) {
       return pattern;
     }
 
-    return pattern.followed(
+    const pullRequests = await this.dated(taskId, task.pullRequests);
+    const configFiles = await this.configFilesChangedBy(
+      pattern,
       pullRequests,
-      now,
-      await this.configs.configFilesOf(
-        pattern,
-        pullRequests.filter((each) => each.merged).map((each) => each.url),
-        false,
-      ),
+      false,
     );
+
+    return pattern.followed(pullRequests, now, configFiles);
+  }
+
+  // The pull requests of the task, each with when it merged.
+  private async dated<T extends FixPullRequest & { readonly url: string }>(
+    taskId: TaskId,
+    pullRequests: readonly T[],
+  ): Promise<readonly (T & { readonly mergedAt: Date | null })[]> {
+    const merges = pullRequests.some((each) => each.merged)
+      ? await this.work.mergedPullRequests([taskId])
+      : [];
+
+    return pullRequests.map((each) => ({
+      ...each,
+      mergedAt:
+        merges.find((merge) => merge.url === each.url)?.mergedAt ?? null,
+    }));
   }
 
   private followedSince(): Date {
@@ -381,12 +401,20 @@ export class FollowThrough implements PendingJobsPort {
     const pattern = await this.patterns.fixedIn(taskId);
 
     return pattern?.state === 'filed'
-      ? this.configs.configFilesOf(
-          pattern,
-          pullRequests.filter((each) => each.merged).map((each) => each.url),
-          givingUp,
-        )
+      ? this.configFilesChangedBy(pattern, pullRequests, givingUp)
       : [];
+  }
+
+  private configFilesChangedBy(
+    pattern: Pattern,
+    pullRequests: readonly { url: string; merged: boolean }[],
+    givingUp: boolean,
+  ): Promise<readonly string[]> {
+    return this.configs.configFilesOf(
+      pattern,
+      pullRequests.filter((each) => each.merged).map((each) => each.url),
+      givingUp,
+    );
   }
 
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {

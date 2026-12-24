@@ -46,6 +46,11 @@ import {
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
+import {
+  allEnded,
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -287,11 +292,6 @@ export interface PatternHistory {
   readonly merged: number;
   readonly closed: number;
   readonly dismissed: number;
-}
-
-export interface FixPullRequest {
-  readonly merged: boolean;
-  readonly closed: boolean;
 }
 
 const NO_HISTORY: PatternHistory = {
@@ -2587,20 +2587,23 @@ export class Pattern extends EventRecorder {
     return this.dismissedAt('abandon', null, now);
   }
 
+  // Whether it still counts as filed although every pull request of its task ended.
+  missedEndOf(pullRequests: readonly FixPullRequest[]): boolean {
+    return this.state === 'filed' && allEnded(pullRequests);
+  }
+
+  // Its fix counts from its last merge, not from when Spotlight heard of it: the runs and corrections in between came after the fix.
   followed(
     pullRequests: readonly FixPullRequest[],
     now: Date,
     configFiles: readonly string[] = [],
   ): Pattern {
-    if (
-      pullRequests.length === 0 ||
-      !pullRequests.every((each) => each.merged || each.closed)
-    ) {
+    if (!allEnded(pullRequests)) {
       return this;
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now, configFiles)
+      ? this.merged(lastMergedAt(pullRequests) ?? now, configFiles)
       : this.abandoned(now);
   }
 
@@ -2835,7 +2838,7 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      // A correction after the fix that waits for the verdict on its change ends the quiet days too.
+      // A correction after the fix that waits for the verdict on its change starts the quiet days again.
       now.getTime() -
         Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
         RESOLVED_AFTER_MS
