@@ -1,16 +1,18 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { DeleteHostCommand } from '@runners/application/commands/host.commands';
 import type { HostDeletedDto } from '@runners/application/dto/host-heartbeat.dto';
+import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
 import { endOutageIfLastHostOf } from '@runners/application/services/end-outage-if-last-host-of';
 import { deregisterHost } from '@runners/application/services/runner-host-revisions';
+import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { HostOutageRepository } from '@runners/domain/repositories/host-outage.repository';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
+import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
-import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 
 export class DeleteHostHandler implements CommandHandlerPort<
   DeleteHostCommand,
@@ -20,7 +22,7 @@ export class DeleteHostHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly hosts: RunnerHostRepository,
     private readonly outages: HostOutageRepository,
-    private readonly transaction: TransactionPort,
+    private readonly locks: HostOutageLocksPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -40,20 +42,46 @@ export class DeleteHostHandler implements CommandHandlerPort<
         return forbiddenTo('runners');
       }
 
-      await this.transaction.inTransaction(async () => {
-        await deregisterHost(this.hosts, id, (current) =>
-          current.belongsTo(known.workspaceId),
-        );
-        await endOutageIfLastHostOf(known.source, {
-          hosts: this.hosts,
-          outages: this.outages,
-          now: this.clock.now(),
-        });
-      });
+      await this.deleted(known);
 
       return { outcome: 'deleted' };
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  // The host can move to another pool or trust until its lock is held. It is then deleted there.
+  private async deleted(known: RunnerHost): Promise<void> {
+    const { id, workspaceId } = known;
+    let host: RunnerHost | null = known;
+
+    while (host?.belongsTo(workspaceId)) {
+      if (await this.deletedFrom(host.source, known)) {
+        return;
+      }
+
+      host = await this.hosts.find(id);
+    }
+  }
+
+  private deletedFrom(
+    source: CredentialSource,
+    { id, workspaceId }: RunnerHost,
+  ): Promise<boolean> {
+    return this.locks.holding(source, async () => {
+      const removed = await deregisterHost(this.hosts, id, (current) =>
+        current.admits(source, workspaceId),
+      );
+
+      if (removed) {
+        await endOutageIfLastHostOf(source, {
+          hosts: this.hosts,
+          outages: this.outages,
+          now: this.clock.now(),
+        });
+      }
+
+      return removed;
+    });
   }
 }

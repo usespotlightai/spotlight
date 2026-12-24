@@ -3,7 +3,7 @@ import type { HostOutageRepository } from '@runners/domain/repositories/host-out
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 
-// After a host left its pull pool or trust: a person deleted it, or it moved to another one. The caller runs it in the transaction in which the host left.
+// After a host left its pull pool or trust: a person deleted it, or it moved to another one. The caller holds the outage lock of the source since before the host left, so that of two hosts that leave at once the later one sees that it is the last.
 export const endOutageIfLastHostOf = async (
   source: CredentialSource,
   input: {

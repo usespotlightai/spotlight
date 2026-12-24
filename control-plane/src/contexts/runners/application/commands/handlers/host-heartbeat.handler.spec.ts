@@ -93,7 +93,7 @@ const reporting = (
   );
   const outages = { open: input.outage ?? null };
   const ended: DomainEvent[] = [];
-  const transactions = { count: 0 };
+  const locked: CredentialSource[] = [];
   let now = STARTED_AT;
   let authenticated =
     input.authenticated === undefined ? aPullPool() : input.authenticated;
@@ -124,8 +124,8 @@ const reporting = (
       },
     }),
     {
-      inTransaction: async (work) => {
-        transactions.count += 1;
+      holding: async (source, work) => {
+        locked.push(source);
         return work();
       },
     },
@@ -137,7 +137,7 @@ const reporting = (
     hosts,
     outages,
     ended,
-    transactions,
+    locked,
     placed: placed.stored,
     sandboxes: placed.sandboxes,
     authenticate,
@@ -288,12 +288,12 @@ describe('HostHeartbeatHandler', () => {
     expect(host?.lastHeartbeatAt).toEqual(later(90_000));
   });
 
-  it('ends the outage of the pool or trust that its last host moved away from, in one transaction with the move', async () => {
+  it('ends the outage of the pool or trust that its last host moved away from, under the lock of that one', async () => {
     for (const [from, to] of [
       [aPullPool(), aTrust()],
       [aTrust(), aPullPool()],
     ] as const) {
-      const { report, outages, ended, transactions, at } = reporting({
+      const { report, outages, ended, locked, at } = reporting({
         authenticated: to,
         known: aHost({ through: from }),
         others: [aNamedHost('broken-host', { through: from, harnesses: [] })],
@@ -310,7 +310,7 @@ describe('HostHeartbeatHandler', () => {
           at: later(180_000),
         }),
       ]);
-      expect(transactions.count).toBe(1);
+      expect(locked).toEqual([CredentialSource.ofId(from.id)]);
     }
   });
 
@@ -329,7 +329,7 @@ describe('HostHeartbeatHandler', () => {
   });
 
   it('looks at no outage when the host reports through the same pool or trust', async () => {
-    const { report, outages, transactions, at } = reporting({
+    const { report, outages, locked, at } = reporting({
       known: aHost(),
       outage: anOutageOf(aPullPool()),
     });
@@ -338,7 +338,7 @@ describe('HostHeartbeatHandler', () => {
     await report();
 
     expect(outages.open).not.toBeNull();
-    expect(transactions.count).toBe(0);
+    expect(locked).toEqual([]);
   });
 
   it('answers which reported sandboxes to drain, keeps what the host reports, and writes no sandbox', async () => {

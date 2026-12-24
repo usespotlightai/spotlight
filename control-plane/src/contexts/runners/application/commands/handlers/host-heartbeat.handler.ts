@@ -1,5 +1,6 @@
 import type { HostHeartbeatCommand } from '@runners/application/commands/host.commands';
 import type { HostHeartbeatDto } from '@runners/application/dto/host-heartbeat.dto';
+import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
 import { endOutageIfLastHostOf } from '@runners/application/services/end-outage-if-last-host-of';
@@ -16,7 +17,6 @@ import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
-import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 
 export class HostHeartbeatHandler implements CommandHandlerPort<
   HostHeartbeatCommand,
@@ -27,7 +27,7 @@ export class HostHeartbeatHandler implements CommandHandlerPort<
     private readonly hosts: RunnerHostRepository,
     private readonly sandboxes: SandboxUpkeepPort,
     private readonly outages: HostOutageRepository,
-    private readonly transaction: TransactionPort,
+    private readonly locks: HostOutageLocksPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -103,7 +103,7 @@ export class HostHeartbeatHandler implements CommandHandlerPort<
       return;
     }
 
-    await this.transaction.inTransaction(async () => {
+    await this.locks.holding(known.source, async () => {
       await this.hosts.save(changed);
       await endOutageIfLastHostOf(known.source, {
         hosts: this.hosts,

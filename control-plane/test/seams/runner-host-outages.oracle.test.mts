@@ -13,6 +13,7 @@ import {
   DeregisterHostCommand,
   HostHeartbeatCommand,
 } from '@runners/application/commands/host.commands';
+import type { HostOutageLocksPort } from '@runners/application/ports/host-outage-locks.port';
 import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
 import { PurgeStaleHosts } from '@runners/application/services/purge-stale-hosts.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
@@ -26,7 +27,6 @@ import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-p
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import {
   actorFor,
@@ -305,8 +305,8 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       workingCopies: null,
     }),
   };
-  const transaction: TransactionPort = {
-    inTransaction: async (work) => work(),
+  const locks: HostOutageLocksPort = {
+    holding: async (_source, work) => work(),
   };
   const failures: unknown[] = [];
 
@@ -320,7 +320,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       hosts,
       partial<SandboxUpkeepPort>({ toDrainOn: async () => [] }),
       outages,
-      transaction,
+      locks,
       clock,
     ).execute(
       new HostHeartbeatCommand(
@@ -361,7 +361,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
       }),
       hosts,
       outages,
-      transaction,
+      locks,
       clock,
     ).execute(new DeleteHostCommand('acme', idOf(name), actorFor().principal));
   };
@@ -371,6 +371,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     partial<RunnerPoolRepository>({ find: async () => pool }),
     partial<RunnerTrustRepository>({ find: async () => TRUST }),
     { waitingIn: async () => ({ couldBeTakenWith: () => workWaits }) },
+    locks,
     { generate: () => `outage_${++ids}` },
     clock,
     partial<LoggerPort>({
@@ -437,9 +438,9 @@ oracleProperty({
     statement:
       'Spotlight begins one outage of a pull pool or a trust, naming its hosts and when it last heard from one of them, once none of its hosts that can start work has reported in for two minutes while work waits that they could take. It begins no second one while that one is open. The outage ends once such a host reports in, once the pool is deleted, or once the last such host leaves: an admin deletes it, or it reports in through another pool or trust. While a host is online, it stays where it is. It does not end when work stops waiting, when a host stops, when Spotlight forgets a host after a day, or when a host reports in that can start no image.',
     authority:
-      "host-outage.aggregate.ts: 'It lasts until a host of the source reports in again, a person deletes its last host, that host moves to another pool or trust, or the source is gone' and 'Hosts that Spotlight forgot after a day of silence do not end it.' host-outages.ts: 'A host that serves no harness takes no work, so it neither counts nor keeps the others from being quiet.' watch-host-outages.service.spec.ts: 'raises an outage two minutes after the only host goes quiet while work waits that it could take, and only once', 'raises no outage while no work waits that the hosts could take, however long they are offline', 'ends the outage once a host comes back, and raises it again when the host goes again' and 'keeps the outage when Spotlight forgets its hosts after a day, and ends it once the pool is deleted'. host-heartbeat.handler.spec.ts: 'ends the outage of the pool or trust that its last host moved away from, in one transaction with the move', 'keeps the outage while another offline host that can work is left where the host moved away from' and 'does not accept a host that reports through another pool or trust while it is still online through the first'.",
+      "host-outage.aggregate.ts: 'It lasts until a host of the source reports in again, a person deletes its last host, that host moves to another pool or trust, or the source is gone' and 'Hosts that Spotlight forgot after a day of silence do not end it.' host-outages.ts: 'A host that serves no harness takes no work, so it neither counts nor keeps the others from being quiet.' watch-host-outages.service.spec.ts: 'raises an outage two minutes after the only host goes quiet while work waits that it could take, and only once', 'raises no outage while no work waits that the hosts could take, however long they are offline', 'ends the outage once a host comes back, and raises it again when the host goes again' and 'keeps the outage when Spotlight forgets its hosts after a day, and ends it once the pool is deleted'. host-heartbeat.handler.spec.ts: 'ends the outage of the pool or trust that its last host moved away from, under the lock of that one', 'keeps the outage while another offline host that can work is left where the host moved away from' and 'does not accept a host that reports through another pool or trust while it is still online through the first'.",
     limits:
-      'One pull pool with two hosts that start online, and one trust that only one of them can move to. At most four steps, or one step after that host moved to the trust and went quiet there, each followed by the clean-up of old hosts and by a sweep. The two minutes count from the last report of the hosts that Spotlight still knows: when the last online host stops while another has been down for long, the outage begins at once. That is what the code does, not a rule. In four steps, the host tries to move only after time passed. A host that Spotlight forgot after a day is new where it reports in, so it moves from nowhere and ends no outage. No host reports twice at the same moment, and no two sweeps run at once. Whether the waiting work fits the pool or the trust is given, not checked. Repositories are in memory, so that a move and the end of an outage are saved together is left to the handler spec. The notice that the admins get is not part of it.',
+      'One pull pool with two hosts that start online, and one trust that only one of them can move to. At most four steps, or one step after that host moved to the trust and went quiet there, each followed by the clean-up of old hosts and by a sweep. The two minutes count from the last report of the hosts that Spotlight still knows: when the last online host stops while another has been down for long, the outage begins at once. That is what the code does, not a rule. In four steps, the host tries to move only after time passed. A host that Spotlight forgot after a day is new where it reports in, so it moves from nowhere and ends no outage. No host reports twice at the same moment, no two sweeps run at once, and no two hosts leave at once or while a sweep runs: host-outages.e2e-spec.ts has those, with the real locks. Whether the waiting work fits the pool or the trust is given, not checked. Repositories are in memory, so that a move and the end of an outage are saved together is left to that test too. The notice that the admins get is not part of it.',
   },
   owns: [
     'src/contexts/runners/application/services/watch-host-outages.service.ts#WatchHostOutages.sweep',
