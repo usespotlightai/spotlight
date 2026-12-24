@@ -725,6 +725,7 @@ describe('a pattern from corrections', () => {
     for (const each of [
       filed.dismissed(UserId.of('user_1'), at(1)),
       filed.abandoned(at(1)),
+      closed.abandoned(at(2)),
       closed.closedTaskLeft(),
       closed.fixReverted(REVERT, at(2)),
     ]) {

@@ -313,7 +313,7 @@ oracleProperty({
   id: 'maintenance-filed-fixes',
   law: {
     statement:
-      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. A correction made after the fix sends it back to the team too, even when Spotlight took it in before it followed the fix; one made before leaves it as it is. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, none dismissed so of which one merged, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
+      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands, even when the task is dismissed only after its pull requests closed. It is being fixed too once the task completes with no pull request, dismissed with its task, and back with the team once its fix is reverted, even when the revert is heard before the merge, once the task has that pull request. A correction made after the fix sends it back to the team too, even when Spotlight took it in before it followed the fix; one made before leaves it as it is. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed whose task’s pull requests all ended, none dismissed so of which one merged, or whose task completed with none. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
     authority:
       "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'is fixed after all when a pull request of its task merges once all had closed', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it', 'opens again on a correction made after its fix merged, though Spotlight followed the merge only later' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
     limits:
@@ -393,7 +393,10 @@ oracleProperty({
           place = at('dismissed');
         }
       } else if (step === 'the task is dismissed') {
-        place = place.state === 'filed' ? at('dismissed') : place;
+        place =
+          place.state === 'filed' || place.closedUnmerged
+            ? at('dismissed')
+            : place;
       } else if (step === 'a person dismisses it') {
         place = place.state === 'filed' ? at('dismissed') : place;
       } else if (step === 'the task completes') {
