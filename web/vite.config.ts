@@ -10,7 +10,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
-import { QUERY_RESULT_SHAPE_VERSION } from './src/lib/query-result-shape.ts';
+import { dataShapeOf } from './src/lib/query-result-shape.ts';
 import { apiUnavailable } from './vite/api-unavailable.ts';
 import { appFiles } from './vite/app-files.ts';
 
@@ -21,7 +21,7 @@ const apiShape = createHash('sha256')
     readFileSync(
       path.resolve(import.meta.dirname, 'src/lib/api/types.gen.ts'),
       'utf8',
-    ).replaceAll(/\/\*[\s\S]*?\*\//g, ''),
+    ).replaceAll(/^\s*\/\*\*[\s\S]*?\*\/\s*$/gm, ''),
   )
   .digest('hex')
   .slice(0, 16);
@@ -44,10 +44,7 @@ export default defineConfig(({ command }) => ({
     }),
     tailwindcss(),
     apiUnavailable(),
-    appFiles(
-      path.resolve(import.meta.dirname, 'src'),
-      `${QUERY_RESULT_SHAPE_VERSION}-${apiShape}`,
-    ),
+    appFiles(path.resolve(import.meta.dirname, 'src'), dataShapeOf(apiShape)),
     sentryVitePlugin({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,

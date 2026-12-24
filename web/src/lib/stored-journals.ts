@@ -181,15 +181,14 @@ export const createStoredJournals = (
         (query) => now() - query.state.dataUpdatedAt <= maxAge,
       ),
     prune: async (): Promise<void> => {
-      const newestFirst = (await safe.saved()).toSorted(
-        ([, a], [, b]) => b - a,
-      );
+      const saved = await safe.saved();
+      const old = saved.filter(([, at]) => now() - at > maxAge);
+      const tooMany = saved
+        .filter(([key]) => key.startsWith(prefix))
+        .toSorted(([, a], [, b]) => b - a)
+        .slice(maxCount);
 
-      await remove(
-        newestFirst
-          .filter(([, at], index) => index >= maxCount || now() - at > maxAge)
-          .map(([key]) => key),
-      );
+      await remove([...old, ...tooMany].map(([key]) => key));
     },
     forgetOtherShapes: async (): Promise<void> => {
       await remove(

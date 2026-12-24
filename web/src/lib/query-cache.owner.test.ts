@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { persistQueryClientSave } from '@tanstack/react-query-persist-client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { completeShape, keepCompleteShape } from '@/lib/complete-shape';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/lib/query-cache';
 
 const saved = vi.hoisted(() => new Map<string, unknown>());
+const failing = vi.hoisted(() => ({ now: false }));
 
 vi.mock('idb-keyval', async (importOriginal) => ({
   ...(await importOriginal<typeof import('idb-keyval')>()),
@@ -23,6 +24,9 @@ vi.mock('idb-keyval', async (importOriginal) => ({
     }
   },
   update: async (key: string, changed: (value: unknown) => unknown) => {
+    if (failing.now) {
+      throw new Error('quota');
+    }
     saved.set(key, changed(saved.get(key)));
   },
 }));
@@ -69,32 +73,70 @@ describe('the saved cache of a browser that two people use', () => {
   });
 });
 
+const saveInTurn = async () => {
+  const saving = save();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await saving;
+};
+
+const complete = async () => {
+  const completing = savedDataIsComplete();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await completing;
+};
+
 const BEFORE = 'spotlight:query-cache:2-before';
 
 describe('the saved cache of a version with another API', () => {
+  let now = Date.now();
+
+  beforeEach(() => {
+    now += 60_000;
+    vi.useFakeTimers({ now });
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('stays until this version has loaded its own data', async () => {
     ownQueryCache('cleo');
     keepCompleteShape('2-before');
     saved.set(BEFORE, 'saved before');
     saved.set('spotlight:task-writes', 'not sent yet');
 
-    await save();
+    await saveInTurn();
     expect(saved.get(BEFORE)).toBe('saved before');
 
-    await savedDataIsComplete();
+    await complete();
     expect(saved.has(BEFORE)).toBe(false);
     expect(saved.get('spotlight:task-writes')).toBe('not sent yet');
     expect(completeShape()).toBe(DATA_SHAPE);
     expect(await persister.restoreClient()).toBeDefined();
   });
 
+  it('stays when the data of this version could not be stored', async () => {
+    ownQueryCache('eve');
+    keepCompleteShape('2-before');
+    saved.set(BEFORE, 'saved before');
+    failing.now = true;
+
+    await saveInTurn();
+    await complete();
+    expect(saved.get(BEFORE)).toBe('saved before');
+    expect(completeShape()).toBe('2-before');
+
+    failing.now = false;
+    await saveInTurn();
+    await complete();
+    expect(saved.has(BEFORE)).toBe(false);
+  });
+
   it('is not dropped again by a tab that finished earlier', async () => {
     ownQueryCache('dana');
-    await savedDataIsComplete();
+    await saveInTurn();
+    await complete();
 
     keepCompleteShape('2-newer');
     saved.set('spotlight:query-cache:2-newer', 'saved by a newer version');
-    await savedDataIsComplete();
+    await complete();
 
     expect(saved.has('spotlight:query-cache:2-newer')).toBe(true);
     expect(completeShape()).toBe('2-newer');

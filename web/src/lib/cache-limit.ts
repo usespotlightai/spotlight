@@ -1,6 +1,7 @@
 import type { Query, QueryClient } from '@tanstack/react-query';
 
 import { CACHE_MAX_AGE_MS } from '@/lib/query-cache';
+import { whenIdle } from '@/lib/when-idle';
 
 const CACHE_MAX_CHARACTERS = 10_000_000;
 const FIRST_LIMIT_AFTER_MS = 60_000;
@@ -52,6 +53,10 @@ export const limitCache = (
 };
 
 export const keepCacheLimited = (client: QueryClient): void => {
-  setTimeout(() => limitCache(client), FIRST_LIMIT_AFTER_MS);
-  setInterval(() => limitCache(client), LIMIT_EVERY_MS);
+  const limit = () => {
+    whenIdle(() => limitCache(client));
+  };
+
+  setTimeout(limit, FIRST_LIMIT_AFTER_MS);
+  setInterval(limit, LIMIT_EVERY_MS);
 };

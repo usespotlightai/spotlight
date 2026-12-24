@@ -44,6 +44,15 @@ describe('starting a new version that cannot read the saved data', () => {
     expect(askWorker).not.toHaveBeenCalled();
   });
 
+  it('opens the version before while the server is down', async () => {
+    keepCompleteShape('2-before');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, { status: 502 }),
+    );
+
+    expect(await start()).toHaveBeenCalledOnce();
+  });
+
   it('stays when the version before is not kept', async () => {
     keepCompleteShape('2-before');
     offline();

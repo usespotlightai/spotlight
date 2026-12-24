@@ -7,13 +7,13 @@ const ANSWERED_WITHIN_MS = 5_000;
 
 const isServerReachable = async (): Promise<boolean> => {
   try {
-    const { ok } = await fetch('/index.html', {
+    const { status } = await fetch('/index.html', {
       method: 'HEAD',
       cache: 'no-cache',
       signal: AbortSignal.timeout(REACHED_WITHIN_MS),
     });
 
-    return ok;
+    return status < 500;
   } catch {
     return false;
   }

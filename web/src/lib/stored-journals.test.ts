@@ -176,7 +176,7 @@ describe('stored journals', () => {
     ]);
   });
 
-  it('removes the journals saved longest ago when there are too many', async () => {
+  it('removes the journals saved longest ago when there are too many, and none of another API', async () => {
     let time = 0;
     const now = () => time;
     const { storage, items } = memoryStorage(now);
@@ -187,6 +187,12 @@ describe('stored journals', () => {
       now,
     });
 
+    const before = createStoredJournals(storage, {
+      buster: 'api_0',
+      maxAge: 24 * HOUR,
+    });
+    await before.keep(['journal', 'run_0'], ['run_0']);
+
     for (const runId of ['run_1', 'run_2', 'run_3']) {
       time += 1;
       await stored.keep(['journal', runId], [runId]);
@@ -194,6 +200,7 @@ describe('stored journals', () => {
     await stored.prune();
 
     expect([...items.values()].map(({ state }) => state.data)).toEqual([
+      ['run_0'],
       ['run_2'],
       ['run_3'],
     ]);

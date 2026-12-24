@@ -12,7 +12,7 @@ import {
   forgetCompleteShape,
   keepCompleteShape,
 } from '@/lib/complete-shape';
-import { QUERY_RESULT_SHAPE_VERSION } from '@/lib/query-result-shape';
+import { dataShapeOf } from '@/lib/query-result-shape';
 import { createCacheMerge, isOwnedBy } from '@/lib/shared-cache';
 import {
   createStoredJournals,
@@ -36,10 +36,7 @@ const RESTORE_WAIT_MS = 3000;
 
 const RESTORED_JOURNALS = 8;
 
-const shapeOver = (apiShape: string) =>
-  `${QUERY_RESULT_SHAPE_VERSION}-${apiShape}`;
-
-export const DATA_SHAPE = shapeOver(import.meta.env.VITE_API_SHAPE);
+export const DATA_SHAPE = dataShapeOf(import.meta.env.VITE_API_SHAPE);
 
 // Each shape has a place of its own, so the data of the version before stays until this one has loaded.
 const SAVED_CACHE_KEY = `${CACHE_KEY}:${DATA_SHAPE}`;
@@ -65,13 +62,19 @@ const merged = createCacheMerge({
   maxAge: CACHE_MAX_AGE_MS,
 });
 
+const SAVED_WITHIN_MS = 5_000;
+
+let lastSaveWorked = false;
+
 const cachePersister = createAsyncStoragePersister({
   key: SAVED_CACHE_KEY,
   storage: {
     getItem: async (key) => (await get<string>(key)) ?? null,
     setItem: async (key, value) => {
       if (ownsSavedCache()) {
+        lastSaveWorked = false;
         await update<string>(key, (stored) => merged(value, stored));
+        lastSaveWorked = true;
       }
     },
     removeItem: async (key) => del(key),
@@ -202,7 +205,7 @@ export const persistOptions = (
   apiShape: string,
 ): Omit<PersistQueryClientOptions, 'queryClient'> => ({
   persister,
-  buster: shapeOver(apiShape),
+  buster: dataShapeOf(apiShape),
   maxAge: CACHE_MAX_AGE_MS,
   dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
 });
@@ -286,12 +289,23 @@ export const savedDataIsComplete = async (): Promise<void> => {
     return;
   }
 
-  completedFor = tabOwner;
-
   if (completeShape() === DATA_SHAPE) {
+    completedFor = tabOwner;
     return;
   }
 
+  const owner = tabOwner;
+
+  // Saving lags behind loading. The data of the version before goes only after this data is stored.
+  await new Promise((resolve) => {
+    setTimeout(resolve, SAVED_WITHIN_MS);
+  });
+
+  if (!lastSaveWorked || tabOwner !== owner || !ownsSavedCache()) {
+    return;
+  }
+
+  completedFor = owner;
   keepCompleteShape(DATA_SHAPE);
   await Promise.all([
     forgetSavedCaches(SAVED_CACHE_KEY),
