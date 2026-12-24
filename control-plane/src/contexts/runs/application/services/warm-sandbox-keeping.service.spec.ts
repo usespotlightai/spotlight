@@ -20,7 +20,7 @@ const keepingWith = (over: { requestFails?: boolean } = {}) => {
         placed: true,
       },
     ]),
-    linesLostSince: vi.fn(async () => []),
+    lostSince: vi.fn(async () => []),
     request: vi.fn(async () => {
       if (over.requestFails) {
         throw new Error('runners down');
@@ -44,12 +44,12 @@ const keepingWith = (over: { requestFails?: boolean } = {}) => {
 };
 
 describe('WarmSandboxKeeping', () => {
-  it('retires the outdated warm sandboxes and requests the missing ones, backing off from lines lost in the last 15 minutes', async () => {
+  it('retires the outdated warm sandboxes and requests the missing ones, backing off after the losses of the last 15 minutes', async () => {
     const { keeping, sandboxes } = keepingWith();
 
     await keeping.keep();
 
-    expect(sandboxes.linesLostSince).toHaveBeenCalledWith(
+    expect(sandboxes.lostSince).toHaveBeenCalledWith(
       new Date(NOW.getTime() - 15 * 60_000),
     );
     expect(sandboxes.retire).toHaveBeenCalledWith('sandbox_old');

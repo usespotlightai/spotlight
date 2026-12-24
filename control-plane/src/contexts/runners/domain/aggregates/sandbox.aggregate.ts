@@ -59,6 +59,11 @@ export type SandboxStatus = LiveSandboxStatus | 'gone';
 
 const START_WINDOW_MS = 60_000;
 
+const BASE_LOST = 'The host lost the sandbox before it reported the build.';
+
+// The host may have finished the base before it went silent.
+const BASE_LOST_IN_SILENCE = `${BASE_LOST} The store may already hold this base. Check the store, or choose another name.`;
+
 export const GONE_RETENTION_MS = 24 * 60 * 60_000;
 
 // workingCopies is where the host opens the sandbox's working copy, and the base it opens it from: the store of the
@@ -487,8 +492,14 @@ export class Sandbox extends EventRecorder {
     return this.isWarm && !this.buildsBase;
   }
 
+  // A host started it, and lost it before a run took it. One that no host started just grew too old.
   get lostWhileWarm(): boolean {
-    return this.warm !== null && this.current === 'gone' && !this.buildsBase;
+    return (
+      this.warm !== null &&
+      this.current === 'gone' &&
+      this.isPlaced &&
+      !this.buildsBase
+    );
   }
 
   get isOpen(): boolean {
@@ -618,6 +629,7 @@ export class Sandbox extends EventRecorder {
 
     return (
       this.warmFits(offer) &&
+      !host.isStopping &&
       (base === null || (base.isBuilding && base.isOrderedBy(host.source)))
     );
   }
@@ -662,7 +674,7 @@ export class Sandbox extends EventRecorder {
     if (!this.warmFitsOn(host, offer, at)) {
       throw new InconsistentStateError(
         'sandbox',
-        'is not a requested warm sandbox for a placement the host offers, or builds a base for another pool',
+        'is not a requested warm sandbox for a placement the host offers, or builds a base for another pool, or the host stops',
       );
     }
 
@@ -937,7 +949,11 @@ export class Sandbox extends EventRecorder {
   strandedOn(host: RunnerHost | null, now: Date): Sandbox {
     const stranded = this.isLive && this.isPlaced && !this.isLiveOn(host, now);
 
-    return stranded ? this.lost(now) : this;
+    if (!stranded) {
+      return this;
+    }
+
+    return this.lostWith(host === null ? BASE_LOST : BASE_LOST_IN_SILENCE, now);
   }
 
   replacedForRun(): Sandbox {
@@ -958,6 +974,10 @@ export class Sandbox extends EventRecorder {
   }
 
   lost(at: Date): Sandbox {
+    return this.lostWith(BASE_LOST, at);
+  }
+
+  private lostWith(baseError: string, at: Date): Sandbox {
     const { stage } = this.state;
 
     if (stage.kind === 'gone') {
@@ -973,13 +993,7 @@ export class Sandbox extends EventRecorder {
         placement: stage.placement,
       },
       base: base?.isBuilding
-        ? base.ended(
-            BaseBuildReport.failed(
-              'The host lost the sandbox before it reported the build.',
-              base.timings,
-            ),
-            at,
-          )
+        ? base.ended(BaseBuildReport.failed(baseError, base.timings), at)
         : base,
     });
     lost.record(new SandboxLost(this.state.id, this.state.workspaceId));
@@ -1022,6 +1036,11 @@ export class Sandbox extends EventRecorder {
     return this.takesFirstRunOn(host, now) || this.waitsForFollowUpOn(host, now)
       ? this.drain()
       : this;
+  }
+
+  // A host that stops on purpose takes down the warm sandboxes that wait on it. They drain as soon as it says so: what it drops afterwards is no loss.
+  drainedByStopOf(hostId: HostId): Sandbox {
+    return this.keptForRuns && this.isOn(hostId) ? this.drain() : this;
   }
 
   drainedWhenPlaced(): Sandbox {

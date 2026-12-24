@@ -124,6 +124,12 @@ describe('a sandbox that builds a base', () => {
     expect(placed().isOn(HOST)).toBe(true);
   });
 
+  it('starts on no host that stops', () => {
+    const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+    expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+  });
+
   it('fetches the line’s repositories only once placed, and only while it builds', () => {
     expect(requested().fetchesForBaseAt(later(MINUTE))).toBe(false);
     expect(placed().fetchesForBaseAt(later(MINUTE))).toBe(true);
@@ -202,6 +208,19 @@ describe('a sandbox that builds a base', () => {
     ).toBe('built');
   });
 
+  it('says that the store may hold the base only when the host went silent while it built', () => {
+    const lost = 'The host lost the sandbox before it reported the build.';
+    const at = later(5 * MINUTE);
+    const without = aHost({ at, id: HOST });
+
+    expect(placed().strandedOn(reporting, at).base?.error).toBe(
+      `${lost} The store may already hold this base. Check the store, or choose another name.`,
+    );
+    expect(placed().droppedBy(HOST, at).base?.error).toBe(lost);
+    expect(placed().unreportedOn(without, at).base?.error).toBe(lost);
+    expect(placed().strandedOn(null, at).base?.error).toBe(lost);
+  });
+
   it('takes a report only from the host it was placed on, once placed', () => {
     const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
 
@@ -265,6 +284,12 @@ describe('a sandbox that builds a base', () => {
     expect(() =>
       due.endBase(BaseBuildReport.built(timings), HOST, later(121 * MINUTE)),
     ).toThrow(BaseBuildEndedError);
+  });
+
+  it('goes on when its host stops, which ends the build itself', () => {
+    const sandbox = placed();
+
+    expect(sandbox.drainedByStopOf(HOST)).toBe(sandbox);
   });
 
   it('is never warm for its line once gone', () => {

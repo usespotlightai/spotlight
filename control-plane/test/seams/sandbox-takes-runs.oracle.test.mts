@@ -18,9 +18,9 @@ oracleProperty({
   id: 'sandbox-takes-runs',
   law: {
     statement:
-      'A sandbox takes a run only while it is open, idle and on a host that is online, reports it and does not stop. A warm one takes a first run of its own line, setup and workspace that has a key, and from then on it has that key and is warm no more. One with a key takes only runs of that key and workspace. One that waits for a host starts on one once, a warm one only where its placement fits. A run that takes it is the only one that holds it, and it is no longer retiring.',
+      'A sandbox takes a run only while it is open, idle and on a host that is online, reports it and does not stop. A warm one takes a first run of its own line, setup and workspace that has a key, and from then on it has that key and is warm no more. One with a key takes only runs of that key and workspace. One that waits for a host starts on one once, a warm one only where its placement fits and the host does not stop. A run that takes it is the only one that holds it, and it is no longer retiring.',
     authority:
-      "sandbox.aggregate.spec.ts: 'takes the next run on its host once ready and idle, and holds it', 'takes the run of its own key and workspace only, on the host that reports it', 'takes a first run once ready, and the run\u2019s key adopts it', 'is adopted at most once, and never while it starts, by a keyless run or by another workspace', 'is adopted by no run of another line, or of no line', 'starts only on a host that offers its placement' and 'stops retiring when a new run takes it'.",
+      "sandbox.aggregate.spec.ts: 'takes the next run on its host once ready and idle, and holds it', 'takes the run of its own key and workspace only, on the host that reports it', 'takes a first run once ready, and the run\u2019s key adopts it', 'is adopted at most once, and never while it starts, by a keyless run or by another workspace', 'is adopted by no run of another line, or of no line', 'starts only on a host that offers its placement', 'starts on no host that stops' and 'stops retiring when a new run takes it'.",
     limits:
       'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts. A run that starts a sandbox on its host is taken as it comes: its key and workspace are for the caller to check.',
   },
@@ -40,6 +40,7 @@ oracleProperty({
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.statusOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.statusFrom',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.warmFits',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.warmFitsOn',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.rehydrate',
   ],
   histories: historiesOf(TAKING_RUNS),
