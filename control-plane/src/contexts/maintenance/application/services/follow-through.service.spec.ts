@@ -1362,6 +1362,20 @@ describe('following maintenance through', () => {
         MERGED_AT,
       ]);
     });
+
+    it('asks GitHub for the files of the fix for a day after its merge, then follows it without them', async () => {
+      const gone = new Error('GitHub no longer has the repository');
+      const early = sweeping([MERGED], 23, gone);
+      const late = sweeping([MERGED], 24, gone);
+
+      await early.following.processDue();
+      await late.following.processDue();
+
+      expect(early.saved).toEqual([]);
+      expect(late.saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
   });
 
   it('keeps sweeping fixing patterns and other filed ones when reading one completed task fails', async () => {

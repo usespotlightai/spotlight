@@ -31,7 +31,10 @@ import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
-import type { FixPullRequest } from '@maintenance/domain/value-objects/fix-pull-request';
+import {
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -45,6 +48,9 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 // How long after the outbox recorded that a pull request closed Spotlight lets the outbox deliver the event again when GitHub does not send the files of the fix. The outbox's retries reach past it, so the last ones follow the fix without checking its config, rather than leave the pattern unfollowed.
 const CONFIG_FILES_RETRIED_WITHIN_MS = 3 * 60 * 1000;
+
+// How long after a fix merged the hourly sweep asks GitHub again for its files. After that it follows the fix without checking its config, since a deleted repository or a removed GitHub App never answers.
+const CONFIG_FILES_SWEPT_WITHIN_MS = 24 * 60 * 60 * 1000;
 
 const UNDONE_BY_APPLY =
   'An apply brought back the station config from before the change.';
@@ -309,10 +315,12 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     const pullRequests = await this.dated(taskId, task.pullRequests);
+    const mergedAt = lastMergedAt(pullRequests);
     const configFiles = await this.configFilesChangedBy(
       pattern,
       pullRequests,
-      false,
+      mergedAt === null ||
+        now.getTime() - mergedAt.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS,
     );
 
     return pattern.followed(pullRequests, now, configFiles);
