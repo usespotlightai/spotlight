@@ -78,6 +78,11 @@ const queued = (harness = 'claude-code') =>
 
 const taken = () => queued().claim(claimer(POOLED), NOW);
 
+const takenAgain = () =>
+  taken()
+    .timedOut(POOLED, new Date(NOW.getTime() - 60 * 60_000))
+    .claim(claimer(POOLED), NOW);
+
 const aCheck: ClaimedCheck = {
   kind: 'check',
   checkId: ReviewWorkId.of('stack_1'),
@@ -514,6 +519,17 @@ describe('ClaimHostWorkHandler', () => {
         runId: 'run_1',
         attempt: 1,
       },
+      NOW,
+    );
+  });
+
+  it('holds the sandbox for the attempt it claimed, so that late word of the one before does not free it', async () => {
+    const { handler, sandboxes } = pulling({ run: takenAgain() });
+
+    await handler.execute(pull());
+
+    expect(sandboxes.holdForRun).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run_1', attempt: 2 }),
       NOW,
     );
   });

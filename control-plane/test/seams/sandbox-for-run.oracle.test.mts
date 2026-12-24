@@ -595,6 +595,8 @@ oracleProperty({
     'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.takingRuns',
     'src/contexts/runners/application/services/sandboxes.service.ts#Sandboxes.releaseRun',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.isKeptFrom',
+    'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.releaseRun',
+    'src/contexts/runners/domain/value-objects/sandbox-lease.vo.ts#SandboxLease.isOfLaterAttemptThan',
     'src/contexts/runs/application/services/sandbox-leases.service.ts#SandboxLeases.runLeft',
   ],
   histories: HISTORIES,

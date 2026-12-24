@@ -515,6 +515,19 @@ describe('PushDiff', () => {
       expect(failed.failure).toBe('No runner made the diff in time.');
       expect(failed.claim.claimedBy).toBeNull();
     });
+
+    it('drops a reservation that is still there past the hour', () => {
+      const later = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
+      const failed = recorded()
+        .reservedFor(RUNNER, POOL, NOW)
+        .expireWait(later);
+
+      expect(failed.status).toBe('failed');
+      expect(failed.reservation).toBeNull();
+      expect(failed.pullEvents()).toEqual([
+        new PushDiffReservationDropped(failed.id, failed.workspaceId, RUNNER),
+      ]);
+    });
   });
 
   describe('read back from what was stored', () => {

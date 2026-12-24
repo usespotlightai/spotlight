@@ -116,6 +116,23 @@ describe('ReviewReactions', () => {
     expect(comments.get('comment_3')?.state).toBe('sending');
   });
 
+  it('leaves a comment that is gone', async () => {
+    const { reactions, comments, enqueue } = reacting();
+
+    await reactions.onCommentPosted(
+      new IncludedCommentPosted(REVIEW, COMMENT, null),
+    );
+    await reactions.onCommentReturned(
+      new IncludedCommentReturned(REVIEW, COMMENT),
+    );
+    await reactions.onKnownOnGitHub(
+      new ReviewCommentKnownOnGitHub(COMMENT, WORKSPACE, TASK),
+    );
+
+    expect(comments.size).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it('has an edit to send to GitHub that was made while the review was on its way', async () => {
     const sending = draft('comment_1')
       .submittedIn(REVIEW)

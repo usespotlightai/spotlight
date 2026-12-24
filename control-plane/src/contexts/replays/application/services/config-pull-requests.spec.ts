@@ -1057,8 +1057,10 @@ describe('following a config pull request after it opened', () => {
     await pick();
     liveMovedOn();
     await opening().processDue();
-    await following().check(only().id);
 
+    // It says that Spotlight closes it, also when it already does.
+    expect(await following().check(only().id)).toBe(true);
+    expect(await following().check(only().id)).toBe(true);
     expect(only()).toMatchObject({
       current: 'closing',
       closedBecause: 'stale',
@@ -1072,7 +1074,9 @@ describe('following a config pull request after it opened', () => {
       judge: { claims: ['The change keeps the build green.'] },
     });
     await opening().processDue();
-    await following().check(only().id);
+
+    expect(await following().check(only().id)).toBe(false);
+
     await following().lineChanged(STATION_VIEW.lineId);
     await closing().processDue();
 

@@ -10,7 +10,9 @@ const NOW = new Date('2026-11-08T12:00:00.000Z');
 
 const line = warmLineOf({ warm: 2 });
 
-const keepingWith = (over: { requestFails?: boolean } = {}) => {
+const keepingWith = (
+  over: { requestFails?: boolean; retireFails?: boolean } = {},
+) => {
   const sandboxes = {
     kept: vi.fn(async () => [
       {
@@ -26,7 +28,11 @@ const keepingWith = (over: { requestFails?: boolean } = {}) => {
         throw new Error('runners down');
       }
     }),
-    retire: vi.fn(async () => {}),
+    retire: vi.fn(async () => {
+      if (over.retireFails) {
+        throw new Error('runners down');
+      }
+    }),
   } satisfies WarmSandboxKeepingPort;
   const logger = partial<LoggerPort>({
     info: vi.fn(),
@@ -60,12 +66,30 @@ describe('WarmSandboxKeeping', () => {
     );
   });
 
+  it('goes on with the requests when a retirement fails, and reports it', async () => {
+    const { keeping, sandboxes, logger } = keepingWith({ retireFails: true });
+
+    await keeping.keep();
+
+    expect(sandboxes.request).toHaveBeenCalledTimes(2);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      { err: new Error('runners down'), sandboxId: 'sandbox_old' },
+      'Retiring a warm sandbox',
+    );
+  });
+
   it('goes on with the next request when one fails, and reports it', async () => {
-    const { keeping, sandboxes, logger } = keepingWith({ requestFails: true });
+    const { keeping, sandboxes, logger } = keepingWith({
+      requestFails: true,
+    });
 
     await keeping.keep();
 
     expect(sandboxes.request).toHaveBeenCalledTimes(2);
     expect(logger.error).toHaveBeenCalledTimes(2);
+    expect(logger.error).toHaveBeenLastCalledWith(
+      { err: new Error('runners down'), lineId: line.id.value },
+      'Requesting a warm sandbox',
+    );
   });
 });
