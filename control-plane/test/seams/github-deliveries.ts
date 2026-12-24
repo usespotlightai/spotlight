@@ -244,6 +244,11 @@ export const commentEvent = (action: string, body: string): Webhook => ({
   },
 });
 
+// The commit that the check suites ran on, and one that a push put in its place.
+const SUITE_HEAD = 'b'.repeat(40);
+
+const NEWER_HEAD = 'c'.repeat(40);
+
 export const suiteEvent = (
   id: number,
   completedAt: string,
@@ -257,7 +262,7 @@ export const suiteEvent = (
       id,
       conclusion,
       head_branch: PULL.head.ref,
-      head_sha: 'b'.repeat(40),
+      head_sha: SUITE_HEAD,
       updated_at: completedAt,
       app: { name: 'CI' },
       pull_requests: [
@@ -301,6 +306,8 @@ const LOG: Record<Exclude<GitHubSays, 'nothing'>, string> = {
   'base runs': '1 test failed',
   'base passes': '1 test failed\nCleaned up',
 };
+
+export type BranchHead = 'the commit' | 'a newer commit' | 'gone' | 'unread';
 
 const failedCheck = (log: string): SuiteFailedCheckDto => ({
   name: 'api / test',
@@ -416,6 +423,9 @@ export class SpotlightHearing {
   deciding: readonly Listener[] = [];
 
   says: GitHubSays = 'base runs';
+
+  // The latest commit of the branch that the check suites ran on, as GitHub says.
+  head: BranchHead = 'the commit';
 
   readonly deliveries = new InboundDeliveriesInMemory();
 
@@ -551,6 +561,7 @@ export class SpotlightHearing {
       }),
       QUIET,
       partial<GitHub[5]>({
+        branchHead: () => this.branchHead(),
         failedInSuite: (_at, _repository, suite) =>
           this.says === 'nothing'
             ? Promise.reject(new Error('GitHub did not answer.'))
@@ -571,6 +582,19 @@ export class SpotlightHearing {
       partial<GitHub[7]>({}),
       partial<GitHub[8]>({ roleOf: () => answering('write' as const) }),
     );
+  }
+
+  private branchHead(): Promise<string | null> {
+    switch (this.head) {
+      case 'the commit':
+        return Promise.resolve(SUITE_HEAD);
+      case 'a newer commit':
+        return Promise.resolve(NEWER_HEAD);
+      case 'gone':
+        return Promise.resolve(null);
+      case 'unread':
+        return Promise.reject(new Error('GitHub did not answer.'));
+    }
   }
 
   private work(clock: Work[5]): ReactToHappenings {

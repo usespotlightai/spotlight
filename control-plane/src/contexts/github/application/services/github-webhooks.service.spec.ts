@@ -360,6 +360,116 @@ describe('GitHubWebhooks', () => {
       },
     };
 
+    describe('when the branch may have a newer commit', () => {
+      const FAILING = 'a'.repeat(40);
+      const NEWER = 'b'.repeat(40);
+      const ranOn = (
+        head: string | null,
+        branch: string | null = 'feat/a',
+      ) => ({
+        installation: '158876513',
+        events: [
+          {
+            ...FAILED,
+            activity: {
+              ...FAILED.activity,
+              branch,
+              checkSuite: FAILED.activity.checkSuite && {
+                ...FAILED.activity.checkSuite,
+                head,
+              },
+            },
+          },
+        ],
+      });
+
+      it('passes over the checks of a commit that a push replaced, and neither reads their logs nor runs them again', async () => {
+        const { service, checkRuns, sync, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(checkRuns.branchHead).toHaveBeenCalledWith(
+          WORKSPACE,
+          expect.objectContaining({ value: 'acme/api' }),
+          'feat/a',
+        );
+        expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalled();
+      });
+
+      it('hears those of the latest commit, also one whose push Spotlight has not heard of', async () => {
+        const { service, sync } = hooks(ranOn(NEWER), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        expect(sync.pushed).not.toHaveBeenCalled();
+      });
+
+      it('hears them once more when a forced push brings the commit back', async () => {
+        let head = NEWER;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        head = FAILING;
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      });
+
+      it('passes over them at a later try, once a push came between', async () => {
+        let head = FAILING;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        head = NEWER;
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+      });
+
+      it('hears them when GitHub does not say what the latest commit is', async () => {
+        const { service, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => {
+            throw new UpstreamError(
+              'GitHub would not return the branch',
+              '502',
+            );
+          },
+        });
+
+        expect(
+          firstOf(await service.activityIn(DELIVERY))?.failedChecks,
+        ).toHaveLength(1);
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('hears them when the branch is gone', async () => {
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => null,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      });
+
+      it.each([
+        ['commit', ranOn(null)],
+        ['branch', ranOn(FAILING, null)],
+      ])(
+        'hears them, and asks nothing, when no %s is named',
+        async (_, read) => {
+          const { service, checkRuns } = hooks(read, {
+            branchHead: async () => NEWER,
+          });
+
+          expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+          expect(checkRuns.branchHead).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it('asks GitHub which checks of the suite failed, at which step, and how their logs end', async () => {
       const { service, checkRuns } = hooks({
         installation: '158876513',

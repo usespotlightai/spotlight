@@ -15,3 +15,7 @@ export const repositoryBranchOf = (
   head: PullRequestHead,
   base: number | null,
 ): string | null => (isFork(head, base) ? null : head.ref);
+
+// Whether a commit is no longer the latest of its branch. A branch that is gone has no later commit.
+export const replacedBy = (latest: string | null, commit: string): boolean =>
+  latest !== null && latest !== commit;

@@ -1,4 +1,7 @@
-import { repositoryBranchOf } from '@github/domain/services/pull-request-branch';
+import {
+  replacedBy,
+  repositoryBranchOf,
+} from '@github/domain/services/pull-request-branch';
 import { describe, expect, it } from 'vitest';
 
 describe('repositoryBranchOf', () => {
@@ -12,4 +15,17 @@ describe('repositoryBranchOf', () => {
       branch,
     );
   });
+});
+
+describe('replacedBy', () => {
+  it.each([
+    ['another commit is the latest', 'def4567', true],
+    ['it is the latest itself', 'abc1234', false],
+    ['the branch is gone', null, false],
+  ])(
+    'says whether a commit was replaced when %s',
+    (_when, latest, replaced) => {
+      expect(replacedBy(latest, 'abc1234')).toBe(replaced);
+    },
+  );
 });

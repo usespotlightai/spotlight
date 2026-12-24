@@ -27,6 +27,7 @@ import {
   failedOnInfrastructure,
 } from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
+import { replacedBy } from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -84,12 +85,16 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     const read = await Promise.all(
       activities.map(async (activity) => {
-        if (await this.ranOnForkBranch(delivery, activity)) {
+        if (
+          (await this.ranOnForkBranch(delivery, activity)) ||
+          (await this.ranOnReplacedCommit(delivery, activity))
+        ) {
           this.logger.info(
             {
               repository: activity.checkSuite?.repository,
               suite: activity.checkSuite?.id,
               branch: activity.branch,
+              head: activity.checkSuite?.head,
             },
             'Passed over failed checks of a commit that is not the latest of the branch in the repository',
           );
@@ -134,6 +139,50 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
           branch,
         ))
     );
+  }
+
+  // Deliveries come in any order, so GitHub says which commit is the latest: the stored one can be older than the one that failed. When GitHub cannot say, the failure counts.
+  private async ranOnReplacedCommit(
+    delivery: GitHubDelivery,
+    { activity, pullRequest, branch, checkSuite }: PullRequestActivity,
+  ): Promise<boolean> {
+    if (
+      activity !== 'checks-failed' ||
+      !nonEmpty(pullRequest) ||
+      !nonEmpty(branch) ||
+      !nonEmpty(checkSuite?.head)
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (!workspaceId) {
+      return false;
+    }
+
+    try {
+      return replacedBy(
+        await this.checkRuns.branchHead(
+          workspaceId,
+          Repository.of(checkSuite.repository),
+          branch,
+        ),
+        checkSuite.head,
+      );
+    } catch (error) {
+      this.logger.warn(
+        {
+          suite: checkSuite.id,
+          repository: checkSuite.repository,
+          branch,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Could not read the latest commit of the branch whose checks failed',
+      );
+
+      return false;
+    }
   }
 
   private async withAuthorBelonging(
