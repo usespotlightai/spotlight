@@ -146,7 +146,7 @@ const REFUSALS = ['PushDiffStateConflictError', 'PushDiffNotLeasedError'];
 
 const viewed = (diff: PushDiff, now: Date) => ({
   status: diff.status,
-  failed: diff.failure !== null,
+  failed: Boolean(diff.failure),
   holder: diff.beingDiffedBy(A, now)
     ? 'a'
     : diff.beingDiffedBy(B, now)
@@ -394,6 +394,7 @@ oracleProperty({
       'waiting',
       'claimed',
       'reserved',
+      'reserved for more than an hour',
       'on its last attempt',
       'held for an hour',
       'waiting for its fifth runner',

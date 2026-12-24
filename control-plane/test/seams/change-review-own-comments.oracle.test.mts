@@ -2,6 +2,7 @@
 // the number of its own comment there yet.
 //
 //   answered, its number learned      // → one thread
+//   another written on its line       // → both kept
 //   both at the same time, unseen by each other  // → one thread
 import type { ReceivedReviewComment } from '@change-review/application/contracts/received-review-comment.contract';
 import type { WorkPort } from '@change-review/application/ports/work.port';
@@ -29,6 +30,7 @@ const REVIEW = ReviewId.of('review_1');
 const OWN = ReviewCommentId.of('comment_own');
 const ROOT = 300;
 const ANSWER = 301;
+const OTHER = 302;
 
 const EVENTS = {
   'its number learned': null,
@@ -36,6 +38,7 @@ const EVENTS = {
   'edited on GitHub': { id: ROOT, action: 'edited', body: 'B' },
   answered: { id: ANSWER, action: 'created', body: 'R' },
   'answer edited': { id: ANSWER, action: 'edited', body: 'S' },
+  'another written on its line': { id: OTHER, action: 'created', body: 'N' },
 } as const;
 
 type Event = keyof typeof EVENTS;
@@ -59,6 +62,7 @@ const NAMES = [
   'edited on GitHub',
   'answered',
   'answer edited',
+  'another written on its line',
   'answered as its number is learned',
   'its number learned as it is answered',
 ] as const satisfies readonly Step[];
@@ -70,9 +74,9 @@ oracleProperty({
   id: 'change-review-own-comments',
   law: {
     statement:
-      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. An answer to it is in its thread once Spotlight knows that number, also when it learns of both at the same time.',
+      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. One that someone else writes on its line is kept too. An answer to it is in its thread once Spotlight knows that number, also when it learns of both at the same time.',
     authority:
-      "receive-review-comment.service.spec.ts: 'ignores its own copy of a comment that Spotlight is posting', 'stores no second copy when its own comment is edited on GitHub while Spotlight is posting it' and 'threads a reply under the comment it answers'. review-reactions.handler.spec.ts: 'stores where GitHub put each comment its review contains' and 'threads an early answer and the replies to it, told of its answer'.",
+      "receive-review-comment.service.spec.ts: 'ignores its own copy of a comment that Spotlight is posting', 'stores no second copy when its own comment is edited on GitHub while Spotlight is posting it', 'threads a reply under the comment it answers' and 'where someone else writes on the line of a comment that Spotlight is posting'. review-reactions.handler.spec.ts: 'stores where GitHub put each comment its review contains' and 'threads an early answer and the replies to it, told of its answer'.",
     limits:
       'At most two events at the same time. Not what the comments say, nor their deletion.',
   },
@@ -91,6 +95,7 @@ oracleProperty({
 
     return {
       onItsLine: 1,
+      others: events.includes('another written on its line') ? 1 : 0,
       answers:
         events.includes('answered') || events.includes('answer edited')
           ? [events.includes('its number learned') ? 'its thread' : 'its own']
@@ -178,9 +183,11 @@ oracleProperty({
 
     const all = comments.all();
     const isAnswer = (each: ReviewComment) => each.github?.id === ANSWER;
+    const isOther = (each: ReviewComment) => each.github?.id === OTHER;
 
     observe('comments', {
-      onItsLine: all.filter((each) => !isAnswer(each)).length,
+      onItsLine: all.filter((each) => !isAnswer(each) && !isOther(each)).length,
+      others: all.filter(isOther).length,
       answers: all
         .filter(isAnswer)
         .map((each) =>

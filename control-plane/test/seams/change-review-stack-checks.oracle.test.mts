@@ -77,6 +77,13 @@ type Step = (typeof STEPS)[number];
 const CHECKED = {
   redrafting: ['a claims', 'a layer fails'],
   'redrafted once': ['a claims', 'a layer fails', 'redrafted'],
+  'redrafted after more than an hour': [
+    'a claims',
+    'a layer fails',
+    'an hour',
+    '5 seconds',
+    'redrafted',
+  ],
   passed: ['a claims', 'passes'],
   'checked again': ['a claims', 'passes', 'checked again', 'a claims'],
 } as const satisfies Record<string, readonly Step[]>;
@@ -183,6 +190,13 @@ const REFUSALS = ['InvalidStackCheckError', 'StackCheckNotLeasedError'];
 
 const viewed = (check: StackCheck, now: Date) => ({
   status: check.status,
+  ended: check.outcome && {
+    as: check.outcome.status,
+    skippedFor: check.outcome.skip === null ? null : check.outcome.skip.code,
+    at: (check.outcome.checkedAt.getTime() - START) / 1000,
+    foundOfWhole: check.outcome.whole !== null,
+    foundOfLayers: check.outcome.layers.length,
+  },
   whole: check.outcome?.whole?.passed ?? null,
   failedLayers: check.failedLayers().length,
   second: check.recheck,
@@ -241,6 +255,13 @@ const readBack = (check: StackCheck): StackCheck => {
 
 const owed = ({ start, trial, steps }: History) => {
   let status: 'waiting' | 'redrafting' | 'checked' | 'skipped' = 'waiting';
+  let ended: {
+    as: 'checked' | 'skipped';
+    skippedFor: string | null;
+    at: number;
+    foundOfWhole: boolean;
+    foundOfLayers: number;
+  } | null = null;
   let whole: boolean | null = null;
   let failedLayers = 0;
   let second = false;
@@ -256,9 +277,16 @@ const owed = ({ start, trial, steps }: History) => {
       work = { ...work, reserved: null };
     }
   };
-  const skip = () => {
+  const skip = (skippedFor: string) => {
     drop();
     status = 'skipped';
+    ended = {
+      as: 'skipped',
+      skippedFor,
+      at: now,
+      foundOfWhole: false,
+      foundOfLayers: 0,
+    };
     work = letGo(work);
     told.push('ended null');
   };
@@ -312,7 +340,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = byA;
 
         if (taken) {
-          skip();
+          skip('checkout-failed');
         }
         break;
       case 'passes':
@@ -322,6 +350,13 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           whole = step !== 'the whole fails';
+          ended = {
+            as: 'checked',
+            skippedFor: null,
+            at: now,
+            foundOfWhole: true,
+            foundOfLayers: whole ? 2 : 0,
+          };
           failedLayers = step === 'a layer fails' ? 1 : 0;
           work = letGo(work);
 
@@ -352,7 +387,7 @@ const owed = ({ start, trial, steps }: History) => {
             drop();
             work = next;
           } else {
-            skip();
+            skip('provision-failed');
           }
         }
         break;
@@ -360,7 +395,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = waiting && waitedOutAt(work, now);
 
         if (taken) {
-          skip();
+          skip('queue-timeout');
         }
         break;
       case 'redrafted':
@@ -368,6 +403,7 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           status = 'waiting';
+          ended = null;
           whole = null;
           failedLayers = 0;
           redrafts += 1;
@@ -388,6 +424,7 @@ const owed = ({ start, trial, steps }: History) => {
 
         if (taken) {
           status = 'waiting';
+          ended = null;
           whole = null;
           failedLayers = 0;
           second = true;
@@ -416,6 +453,7 @@ const owed = ({ start, trial, steps }: History) => {
     told,
     view: {
       status,
+      ended,
       whole,
       failedLayers,
       second,
@@ -446,7 +484,7 @@ oracleProperty({
   id: 'change-review-stack-checks',
   law: {
     statement:
-      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Outside a trial, it is redrafted at most once, when only a layer fails. A trial is checked once more, from the start, when asked. It tells that it ended once.',
+      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Outside a trial, it is redrafted at most once, when only a layer fails. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped.',
     authority:
       "stack-check.aggregate.spec.ts; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
     limits:
@@ -485,10 +523,12 @@ oracleProperty({
     ...(
       [
         'reserved',
+        'reserved for more than an hour',
         'on its last attempt',
         'held for an hour',
         'waiting for its fifth runner',
         'redrafted once',
+        'redrafted after more than an hour',
       ] as const
     ).flatMap((start) =>
       sequences(STEPS, 2).map((steps) => ({ start, trial: false, steps })),
