@@ -56,6 +56,9 @@ const TROUBLES = [
   'its task is blamed',
   'it was a later round',
   'it went on with a person’s answer',
+  'its archive is gone',
+  'its task was deleted',
+  'a file of its briefing is gone',
   'the line has a repository it ran without',
 ] as const;
 
@@ -96,18 +99,28 @@ const referenceOf = (pin: Pin): AcceptedReference =>
     stacks: WORKS[pin].stacks,
   });
 
+const REASONS: Partial<Record<History['trouble'], UnreplayableReason>> = {
+  'it went on with a person’s answer': 'asked-a-person',
+  'its archive is gone': 'archive-gone',
+  'its task was deleted': 'task-gone',
+  'a file of its briefing is gone': 'attachments-gone',
+  'the line has a repository it ran without': 'repository-missing',
+};
+
 const LETS_GO: readonly History['trouble'][] = [
   'it is too old',
   'its task is blamed',
   'it was a later round',
   'it went on with a person’s answer',
+  'its archive is gone',
+  'its task was deleted',
 ];
 
 oracleProperty({
   id: 'replays-set-pins',
   law: {
     statement:
-      'A run the set holds stays pinned to the accepted change it came in with. Only three things pin it to the change accepted now: the judge can no longer read the one it is pinned to; it was pinned with no stacks and there are some now; or it was pinned to its own work, people sent that back, and a later run’s work was accepted. Being pinned again saves no run from leaving: one that is too old, blamed, a later round, or that went on with a person’s answer goes, and so does one with no accepted change now. The next refresh changes nothing more.',
+      'A run the set holds stays pinned to the accepted change it came in with. Only three things pin it to the change accepted now: the judge can no longer read the one it is pinned to; it was pinned with no stacks and there are some now; or it was pinned to its own work, people sent that back, and a later run’s work was accepted. Being pinned again saves no run from leaving: one that is too old, blamed, a later round, that went on with a person’s answer, or whose archive or task is gone goes, and so does one with no accepted change now. The next refresh changes nothing more.',
     authority:
       "replay-set-refresh.ts, at repinsOf: 'An entry re-pins when its pinned reference gives the judge nothing, when it was pinned with no stacks and its run has some now, or when it was pinned to its own work and is now on the sent-back side', and at RETIRING_REASONS: 'Kept runs that can never be replayed again, whatever the line becomes.' replay-set.aggregate.spec.ts: 'pins each run to the accepted change it had when added, and keeps that pin through later refreshes'.",
     limits:
@@ -175,12 +188,7 @@ oracleProperty({
       endedAt: new Date(NOW.getTime() - (at + 1) * DAY_MS),
     }));
     const waiting = { name: NEWER, endedAt: NOW };
-    const reason: UnreplayableReason | null =
-      history.trouble === 'it went on with a person’s answer'
-        ? 'asked-a-person'
-        : history.trouble === 'the line has a repository it ran without'
-          ? 'repository-missing'
-          : null;
+    const reason = REASONS[history.trouble] ?? null;
     const names = [RUN, NEWER, ...beside];
     const refreshed = (set: ReplaySet, at: Date, readable: boolean) =>
       set.refresh(

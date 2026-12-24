@@ -149,11 +149,11 @@ oracleProperty({
   id: 'replays-pattern-room',
   law: {
     statement:
-      'In a full set, a search’s pattern takes its room first from other runs the same refresh would add, the oldest of them first, and only then from other tasks’ runs in the set. Those leave the set as evenly shared as they can, the oldest first. Runs the set took in under 15 minutes ago do not go, unless it holds none for longer: then those it took in first can. A run that is pinned to another change by the same refresh is one the set holds, not one it would add, and never goes.',
+      'In a full set, a search’s pattern takes its room first from other runs the same refresh would add, the one it chose last first, and only then from other tasks’ runs in the set. Those leave the set as evenly shared as they can, the oldest first. Runs the set took in under 15 minutes ago do not go, unless every other task’s run that may go is that new: then those it took in first can. A run that is pinned to another change by the same refresh is one the set holds, not one it would add, and never goes.',
     authority:
       "pattern-set-refresh.ts, at withPatternTasks: 'It makes room by leaving out runs the refresh would add for other tasks, then the other tasks' entries a full set gives up first: the oldest of the outcome it holds most of' and 'It never takes room from a run the set took in lately, which may be another pattern's', and at givable: 'those the set has held a while, else, in a set it filled lately, the runs of that fill'. replay-set-refresh.ts, at tradedFor: 'Re-pinned and added runs count towards the balance but are never given up.'",
     limits:
-      'The pattern has at most four new runs, newer than any the set holds, so a plain refresh gives none of them up: that fewer come in where it would is in replays-pattern-sets.',
+      'The pattern has at most four new runs, newer than any the set holds, so a plain refresh gives none of them up: that fewer come in where it would is in replays-pattern-sets. The waiting runs are all of one outcome.',
   },
   owns: [
     'src/contexts/replays/domain/services/pattern-set-refresh.ts#withPatternTasks',

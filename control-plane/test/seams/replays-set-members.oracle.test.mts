@@ -32,11 +32,11 @@ const HAPPENINGS = [
   'a person drops the run',
   'a reflection blames its task',
   'a later reflection clears its task',
-  'its accepted change is gone',
-  'its change is accepted',
+  'its change is accepted, or no longer',
   'its question turns out to have been answered',
-  'the line gets a repository it ran without',
-  'the line loses that repository again',
+  'its archive is gone',
+  'the line gets a repository it ran without, or loses it again',
+  'newer runs take its place among the recent ones',
   '45 days pass',
   'a moment passes',
 ] as const;
@@ -55,6 +55,9 @@ interface Standing {
   readonly blamed: boolean;
   readonly answered: boolean;
   readonly unfit: boolean;
+  readonly archiveGone: boolean;
+  // Whether a refresh still picks from it.
+  readonly recent: boolean;
   // When each other task's run ended.
   readonly others: readonly number[];
   readonly dropsNow: boolean;
@@ -70,6 +73,8 @@ const standingsOf = ({
     blamed: false,
     answered: false,
     unfit: false,
+    archiveGone: false,
+    recent: true,
     others: [],
     dropsNow: false,
   };
@@ -83,16 +88,16 @@ const standingsOf = ({
         return { blamed: true };
       case 'a later reflection clears its task':
         return { blamed: false };
-      case 'its accepted change is gone':
-        return { accepted: false };
-      case 'its change is accepted':
-        return { accepted: true };
+      case 'its change is accepted, or no longer':
+        return { accepted: !now.accepted };
       case 'its question turns out to have been answered':
         return { answered: true };
-      case 'the line gets a repository it ran without':
-        return { unfit: true };
-      case 'the line loses that repository again':
-        return { unfit: false };
+      case 'its archive is gone':
+        return { archiveGone: true };
+      case 'the line gets a repository it ran without, or loses it again':
+        return { unfit: !now.unfit };
+      case 'newer runs take its place among the recent ones':
+        return { recent: false };
       case '45 days pass':
         return { at: now.at + 45 * DAY_MS };
       case 'a moment passes':
@@ -124,12 +129,22 @@ const REFUSED = {
   stationless: 'without_a_station',
 } as const;
 
+const theRunAt = (standing: Standing): Replayable => {
+  const reason: UnreplayableReason | null = standing.archiveGone
+    ? 'archive-gone'
+    : standing.answered
+      ? 'asked-a-person'
+      : standing.unfit
+        ? 'repository-missing'
+        : null;
+
+  return replayable(
+    { name: RUN, endedAt: NOW },
+    { unreplayableReason: reason, reason },
+  );
+};
+
 const recentAt = (standing: Standing): readonly Replayable[] => {
-  const reason: UnreplayableReason | null = standing.answered
-    ? 'asked-a-person'
-    : standing.unfit
-      ? 'repository-missing'
-      : null;
   const dayBefore = new Date(NOW.getTime() - DAY_MS);
 
   return newestFirst([
@@ -139,10 +154,7 @@ const recentAt = (standing: Standing): readonly Replayable[] => {
         endedAt: new Date(endedAt),
       }),
     ),
-    replayable(
-      { name: RUN, endedAt: NOW },
-      { unreplayableReason: reason, reason },
-    ),
+    ...(standing.recent ? [theRunAt(standing)] : []),
     replayable({ name: REFUSED.laterRound, endedAt: dayBefore }),
     replayable(
       { name: REFUSED.elsewhere, endedAt: dayBefore },
@@ -171,7 +183,9 @@ const refreshedAt = (set: ReplaySet, standing: Standing): ReplaySet => {
       set,
       {
         recent,
-        held: recent.filter((each) => set.includes(each.runId)),
+        held: [theRunAt(standing), ...recent].filter((each) =>
+          set.includes(each.runId),
+        ),
       },
       {
         outcomes: new Map(names.map((name) => [name, 'accepted'])),
@@ -192,11 +206,11 @@ oracleProperty({
   id: 'replays-set-members',
   law: {
     statement:
-      'While it has room, each refresh leaves a station’s replay set with every run it may hold: the station’s first run of a task, whose task has an accepted change and was not blamed by a reflection, that ended 90 days ago or less. A run comes in only when it can be replayed. One it holds stays while the line may fit it again, and goes when it went on with a person’s answer. A run a person dropped never comes back; any other does once nothing speaks against it. The runs it holds keep their places and new ones follow, newest first.',
+      'While it has room, each refresh leaves a station’s replay set with every run it may hold: the station’s first run of a task, whose task has an accepted change and was not blamed by a reflection, that ended 90 days ago or less. A run comes in only when it can be replayed and is among the recent ones the refresh picks from. One it holds stays while the line may fit it again, and goes when it went on with a person’s answer or its archive is gone, also when it is no longer a recent one. A run a person dropped never comes back; any other does once nothing speaks against it. The runs it holds keep their places and new ones follow, newest first.',
     authority:
-      "replay-set-refresh.spec.ts: 'picks the station’s first run of each task, never a send-back, rebase or retry round (DOP-60)', 'takes only runs whose task has an accepted change, lets go of kept ones without, and evens out the rest', 'skips runs that cannot be replayed, worked no task or worked elsewhere', 'lets go of a kept run that asked a person, and keeps one the line may still fit again', 'lets go of a run whose task a reflection blamed, and never takes that task back', 'never takes a run that ended too long ago, so a retired run never comes back', 'never takes back a run a person dropped, and fills its place with the next eligible run'.",
+      "replay-set-refresh.spec.ts: 'picks the station’s first run of each task, never a send-back, rebase or retry round (DOP-60)', 'takes only runs whose task has an accepted change, lets go of kept ones without, and evens out the rest', 'skips runs that cannot be replayed, worked no task or worked elsewhere', 'lets go of a kept run that asked a person, and keeps one the line may still fit again', 'lets go of a kept run that can never be replayed again: %s', 'lets go of a held run that went on with an answer though it is not among the recent ones, and keeps one nothing is known of', 'lets go of a run whose task a reflection blamed, and never takes that task back', 'never takes a run that ended too long ago, so a retired run never comes back', 'never takes back a run a person dropped, and fills its place with the next eligible run'.",
     limits:
-      'At most five runs that the set could hold, all accepted, so there is always room: who gets the last places is in replays-set-shares. Every pin holds: re-pinning is in replays-set-pins. That a blamed task stays out for good is the reflections’ to say, not the refresh’s: here a later one clears it.',
+      'At most five runs that the set could hold, all accepted, so there is always room: who gets the last places is in replays-set-shares. Every pin holds: re-pinning is in replays-set-pins. That a blamed task stays out for good is the reflections’ to say, not the refresh’s: here a later one clears it. A refresh picks from the 200 newest runs of the station: which ones it is given is the service’s part, not checked here.',
   },
   owns: [
     'src/contexts/replays/domain/services/replay-set-refresh.ts#refreshOf',
@@ -228,6 +242,7 @@ oracleProperty({
         standing.accepted &&
         !standing.blamed &&
         !standing.answered &&
+        !standing.archiveGone &&
         isYoung(NOW.getTime());
       const eligible = [
         ...standing.others.flatMap((endedAt, at) =>
@@ -236,7 +251,13 @@ oracleProperty({
             : [],
         ),
         ...(mayStay
-          ? [{ name: RUN, endedAt: NOW.getTime(), comesIn: !standing.unfit }]
+          ? [
+              {
+                name: RUN,
+                endedAt: NOW.getTime(),
+                comesIn: !standing.unfit && standing.recent,
+              },
+            ]
           : []),
       ];
       const stays = held.filter((name) =>

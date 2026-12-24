@@ -76,11 +76,11 @@ oracleProperty({
   id: 'replays-pattern-runs',
   law: {
     statement:
-      'A search for a pattern brings in the station’s first run of each of the pattern’s tasks the set lacks, newest first, when the plain refresh could take it too: its task has an accepted change and was not blamed, it can be replayed, it ended 90 days ago or less, and no person dropped it. With those the set still holds after the plain refresh, they take at most half the set. What the plain refresh takes in comes in as well. A plain refresh a day later keeps each of them that is not too old by then.',
+      'A search for a pattern brings in the station’s first run of each of the pattern’s tasks the set lacks, newest first, when the plain refresh could take it too: its task has an accepted change and was not blamed, it can be replayed, it ended 90 days ago or less, and no person dropped it. It brings none in beyond half the set, counting those the set still holds. What the plain refresh takes in comes in as well. A plain refresh a day later keeps each of them that is not too old by then.',
     authority:
       "pattern-set-refresh.ts, at withPatternTasks: 'A refresh that also brings in a run of each of the pattern's tasks the set lacks, newest first, so its seed replays them', and at MOST_PATTERN_ENTRIES: 'A pattern's tasks take at most half the set'. pattern-set-refresh.spec.ts: 'brings in the station’s first run of a pattern task, not a later round of it (DOP-60)', 'never brings back a run a person dropped, though it is a pattern task’s newest run (R11 F6)', 'gives the pattern at most half the set'.",
     limits:
-      'The set has room and every run was accepted as it was: who makes room is in replays-pattern-room. The runs ended before those a plain refresh looks at.',
+      'The set has room and every run was accepted as it was: who makes room is in replays-pattern-room. The runs ended before those a plain refresh picks from. A search picks from the 500 newest runs of the station: here it is given all.',
   },
   owns: [
     'src/contexts/replays/domain/services/pattern-set-refresh.ts#withPatternTasks',

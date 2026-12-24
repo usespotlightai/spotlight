@@ -59,14 +59,12 @@ const HAPPENINGS = {
   '3 runs are sent back': ['sent-back', 3],
   '2 runs ask': ['asked', 2],
   '12 runs fail': ['failed', 12],
+  '6 runs end that nobody knows of': [null, 6],
   'a person drops the newest run': null,
   'the changes of the accepted runs held are pinned again': null,
   'the oldest 5 runs held turn out to be sent back': null,
   'a month passes': null,
-} as const satisfies Record<
-  string,
-  readonly [Exclude<Run['outcome'], null>, number] | null
->;
+} as const satisfies Record<string, readonly [Run['outcome'], number] | null>;
 
 type Happening = keyof typeof HAPPENINGS;
 
@@ -224,11 +222,11 @@ oracleProperty({
   id: 'replays-set-shares',
   law: {
     statement:
-      'Each refresh fills all 30 places while there are runs for them, and shares them as evenly among the outcomes as the runs allow. Of an outcome that grows the newest runs come in, of one that shrinks the oldest go, and none goes for one alike. A run that is pinned again keeps its place, and counts. A refresh right after changes nothing.',
+      'Each plain refresh fills all 30 places while there are runs for them, and shares them as evenly among the outcomes as the runs allow. Of an outcome that grows the newest runs come in, of one that shrinks the oldest go, and none goes for one alike. A run whose outcome nobody knows comes in only for a place no other can fill. A run that is pinned again stays, and counts. A refresh right after changes nothing.',
     authority:
-      "replay-set-refresh.ts, at tradedFor: 'A full set gives up its oldest runs of its most common outcome for newer runs of a short one, while that evens the set out, so runs people send back still reach a set full of accepted ones. Re-pinned and added runs count towards the balance but are never given up.' replay-set-refresh.spec.ts: 'evens out how the runs of the set turned out, accepted ones first', 'stops giving up runs once that would no longer even the set out'.",
+      "replay-set-refresh.ts, at tradedFor: 'A full set gives up its oldest runs of its most common outcome for the newest runs it lacks of a short one, even if older than those given up, while that evens the set out, so runs people send back still reach a set full of accepted ones. Re-pinned and added runs count towards the balance but are never given up.' At filled: 'Fills the room with runs of the shortest outcomes; where none is short, with the newest run whose outcome is known, and only then with one nobody knows the outcome of.' replay-set-refresh.spec.ts: 'evens out how the runs of the set turned out, accepted ones first', 'stops giving up runs once that would no longer even the set out'.",
     limits:
-      'Which of two outcomes gets the last place, where both are as even, is in plain tests. Runs nobody knows the outcome of are held from the start, and one that was given up comes back only for a place no other run can fill: that rule is the code’s own. A run is new when it was not held, so one that is older than those given up can come in.',
+      'Which of two outcomes gets the last place, where both are as even, is in plain tests. What a search for a pattern takes in is in replays-pattern-room.',
   },
   owns: [
     'src/contexts/replays/domain/services/replay-set-refresh.ts#refreshOf',

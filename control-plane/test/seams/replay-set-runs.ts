@@ -19,7 +19,7 @@ export interface EndedRun {
   readonly endedAt: Date;
 }
 
-// Each run worked a task of its own, unless it names one.
+// Each run worked a task of its own.
 export const taskOf = (name: string): TaskId => TaskId.of(`task_of_${name}`);
 
 export const replayable = (
