@@ -129,22 +129,40 @@ export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
   return changes;
 };
 
-// Those of the pattern's tasks the set lacks that a refresh would bring in once no run it took in lately holds its room: the only obstacle that passes by itself.
+// How many refreshes ahead `takeablePatternTasks` looks. A set settles in a few, as each changes the mix of outcomes the next evens out; the limit only makes sure that it answers.
+const REFRESHES_AHEAD = 10;
+
+// Those of the pattern's tasks the set lacks that refreshes to come would bring in, with the runs known now: one after another until none changes the set, each late enough that no run the one before took in still holds its room.
 export const takeablePatternTasks = (
   input: Omit<PatternRefresh, 'changes'>,
 ): readonly TaskId[] => {
-  const { set, runs, originals, taskCaused } = input;
-  const at = new Date(input.at.getTime() + PATTERN_ROOM_HELD_MS);
-  const { add } = withPatternTasks({
-    ...input,
-    changes: refreshOf(set, runs, originals, at, taskCaused),
-    at,
-  });
+  let { set, at, originals } = input;
+
+  for (let ahead = 0; ahead < REFRESHES_AHEAD; ahead += 1) {
+    at = new Date(at.getTime() + PATTERN_ROOM_HELD_MS);
+
+    const { add, remove, references } = withPatternTasks({
+      ...input,
+      set,
+      originals,
+      changes: refreshOf(set, input.runs, originals, at, input.taskCaused),
+      at,
+    });
+
+    if (add.length === 0 && remove.length === 0) {
+      break;
+    }
+
+    set = set.refresh({ add, remove, references }, at, SetUsers.none());
+    // Every pin was made readable by this refresh.
+    originals = { ...originals, unresolved: new Set() };
+  }
+
+  const holds = (held: ReplaySet, task: TaskId): boolean =>
+    held.entries.some((each) => each.taskId.equals(task));
 
   return input.tasks.filter(
-    (task) =>
-      !set.entries.some((each) => each.taskId.equals(task)) &&
-      add.some((each) => each.taskId?.equals(task) === true),
+    (task) => holds(set, task) && !holds(input.set, task),
   );
 };
 

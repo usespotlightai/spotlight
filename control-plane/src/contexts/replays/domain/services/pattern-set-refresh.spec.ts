@@ -501,4 +501,64 @@ describe('the tasks a pattern search’s set could still take in', () => {
       tasks(...pattern.slice(0, 10)),
     );
   });
+
+  it('are those only the refresh after the next brings in, as each changes the mix of outcomes', () => {
+    const outcomes = ['accepted', 'sent-back', 'failed'] as const;
+    const twelve = Array.from({ length: 12 }, (_, at) => `p${at}`);
+    const held = Array.from({ length: 10 }, (_, at) => `kept_${at}`);
+    const recent = Array.from({ length: 20 }, (_, at) => `recent_${at}`);
+    const names = [...twelve, ...held, ...recent];
+    const mixed = (each: string, at: number): [string, OriginalOutcome] => [
+      each,
+      outcomes[at % 3],
+    ];
+    const known = {
+      outcomes: new Map<string, OriginalOutcome>([
+        ...held.map(mixed),
+        ...recent.map(mixed),
+        ...twelve.map((each): [string, OriginalOutcome] => [each, 'accepted']),
+      ]),
+      references: referencesOf(names),
+      firstRuns: new Set(names),
+    };
+    const input = {
+      runs: {
+        recent: recent.map((each, at) =>
+          ran(each, `${each}_task`, daysAgo(at / 10)),
+        ),
+        held: [],
+      },
+      newestFirst: twelve.map((each) => ran(each, each)),
+      tasks: tasks(...twelve),
+      taskCaused: new Set<string>(),
+      originals: known,
+    };
+    const refreshedAfter = (set: ReplaySet, minutes: number): ReplaySet => {
+      const at = new Date(NOW.getTime() + minutes * 60_000);
+
+      return set.refresh(
+        withPatternTasks({
+          ...input,
+          set,
+          changes: refreshOf(set, input.runs, known, at),
+          at,
+        }),
+        at,
+        SetUsers.none(),
+      );
+    };
+    const heldOf = (set: ReplaySet): number =>
+      set.entries.filter((each) => twelve.includes(each.taskId.value)).length;
+    const first = refreshedAfter(setOf(10), 0);
+    const second = refreshedAfter(first, 15);
+
+    expect([
+      heldOf(first),
+      heldOf(second),
+      heldOf(refreshedAfter(second, 30)),
+    ]).toEqual([11, 11, 12]);
+    expect(
+      takeablePatternTasks({ ...input, set: first, at: NOW }),
+    ).toHaveLength(1);
+  });
 });
