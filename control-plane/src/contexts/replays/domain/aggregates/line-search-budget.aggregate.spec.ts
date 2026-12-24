@@ -216,6 +216,36 @@ describe('LineSearchBudget', () => {
     ).toEqual([]);
   });
 
+  it('warns by what the month spent, not by what second judgings hold for some days, so the real four fifths are still told', () => {
+    const ceilings = monthCeilingsOf(
+      SearchPolicy.of({ ...POLICY_INPUT, monthlyCeiling: 100 }),
+      Money.none('USD'),
+    );
+    const during = opened().admit(
+      admission('search_a', NOW),
+      STATION.stationId,
+      ceilings,
+      {
+        ...NOTHING_SPENT,
+        calibrationJudging: Money.of(64, 'USD'),
+        secondJudgings: Money.of(6, 'USD'),
+      },
+    );
+
+    expect(during.pullEvents()).toEqual([]);
+    expect(during.warned).toBe(false);
+
+    const [warning] = during
+      .admit(admission('search_b', NOW), STATION.stationId, ceilings, {
+        ...NOTHING_SPENT,
+        calibrationJudging: Money.of(66, 'USD'),
+        secondJudgings: Money.of(3, 'USD'),
+      })
+      .pullEvents();
+
+    expect(warning).toMatchObject({ committed: Money.of(86, 'USD') });
+  });
+
   it('withdraws exactly the one admission', () => {
     const admitted = opened()
       .admit(

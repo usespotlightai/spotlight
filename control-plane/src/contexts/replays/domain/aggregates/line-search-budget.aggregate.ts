@@ -201,9 +201,10 @@ export class LineSearchBudget extends EventRecorder {
       );
     }
 
+    // What second judgings hold for some days is not spent, and the team is told only once a month.
     const after = monthTallyOf(
       {
-        ...spending,
+        ...withoutSecondJudgings(spending),
         searches: [
           ...counted,
           {
