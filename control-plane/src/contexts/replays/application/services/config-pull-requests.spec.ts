@@ -960,12 +960,15 @@ describe('following a config pull request after it opened', () => {
 
     configs.closeFailing = null;
     now = new Date(now.getTime() + 60 * 60_000);
+    configs.closedAt = new Date(now.getTime() - 3000);
     await closing().processDue();
 
     expect(only()).toMatchObject({
       current: 'closed',
       closedBecause: 'stale',
       closeFailure: null,
+      // GitHub's time, not Spotlight's.
+      stateAt: configs.closedAt,
     });
     expect(configs.closings).toEqual([1]);
     expect(configs.comments).toEqual([
