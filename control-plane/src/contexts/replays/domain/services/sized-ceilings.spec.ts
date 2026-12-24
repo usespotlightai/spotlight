@@ -471,10 +471,36 @@ describe('what of a sized calibration the line’s month pays for now (R11)', ()
   it('is refused while what is left holds no task’s judging, or the whole month never holds what it expects', () => {
     expect(
       calibrationMonthShareOf(thresholdOf(true), judging, 20, month(100, 1)),
-    ).toEqual({ kind: 'over-month', needed: usd(40), left: usd(1) });
+    ).toEqual({
+      kind: 'over-month',
+      needed: usd(40),
+      left: usd(1),
+      awaitsVerdicts: false,
+    });
     expect(
       calibrationMonthShareOf(thresholdOf(true), judging, 20, month(25, 10)),
-    ).toEqual({ kind: 'over-month', needed: usd(40), left: usd(10) });
+    ).toEqual({
+      kind: 'over-month',
+      needed: usd(40),
+      left: usd(10),
+      awaitsVerdicts: false,
+    });
+  });
+
+  it('awaits verdicts when only what second judgings hold keeps it out', () => {
+    const awaits = (ceiling: number, onceJudged: number) => {
+      const share = calibrationMonthShareOf(thresholdOf(true), judging, 20, {
+        ...month(ceiling, 1),
+        onceJudged: usd(onceJudged),
+      });
+
+      return share.kind === 'over-month' && share.awaitsVerdicts;
+    };
+
+    expect(awaits(100, 10)).toBe(true);
+    expect(awaits(100, 50)).toBe(true);
+    expect(awaits(100, 1)).toBe(false);
+    expect(awaits(25, 10)).toBe(false);
   });
 
   it('replays under what it spent and that share of the runs and judging left', () => {
