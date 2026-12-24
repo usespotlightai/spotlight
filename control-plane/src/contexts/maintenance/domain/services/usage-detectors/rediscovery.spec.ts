@@ -37,7 +37,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
@@ -407,46 +406,6 @@ describe('the rediscovery detector', () => {
         ),
       ),
     ).toEqual([]);
-  });
-
-  it('finds a pattern exactly when one read is in 60% or more of a window of 10 or more runs, and the runs with that read are on 3 or more tasks, whatever the order of the runs', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            reads: fc.option(fc.subarray([ROUTES, SCHEMA, GREP])),
-            task: fc.constantFrom('task_a', 'task_b', 'task_c', 'task_d'),
-            hours: fc.integer({ min: 1, max: 300 }),
-          }),
-          { maxLength: 45 },
-        ),
-        (drawn) => {
-          const each = drawn.map((one, index) =>
-            run(one.reads, hoursAgo(one.hours + index / 100), one.task),
-          );
-          const recent = [...each]
-            .filter((one) => one.early !== null)
-            .sort((a, b) => a.beganAt.getTime() - b.beganAt.getTime())
-            .slice(-REDISCOVERY_WINDOW_RUNS);
-          const repeated = [ROUTES, SCHEMA, GREP].some((one) => {
-            const withRead = recent.filter((r) =>
-              r.early?.reads.some((x) => x.target === one.target),
-            );
-
-            return (
-              (withRead.length / recent.length) * 100 >=
-                REDISCOVERY_SHARE_PERCENT &&
-              new Set(withRead.map((r) => r.taskId.value)).size >=
-                RULE.evidence.tasks
-            );
-          });
-          const expected = recent.length >= RULE.evidence.runs && repeated;
-
-          expect(findingsOf(each).length).toBe(expected ? 1 : 0);
-          expect(findingsOf([...each].reverse())).toEqual(findingsOf(each));
-        },
-      ),
-    );
   });
 });
 

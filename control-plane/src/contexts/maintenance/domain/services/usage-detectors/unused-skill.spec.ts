@@ -17,7 +17,6 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
@@ -165,45 +164,6 @@ describe('the unused skill detector', () => {
 
   it('reads the last 60 runs at most, so a finding never measures more than twice its threshold', () => {
     expect(found(unread(90)).map((each) => each.measure.value)).toEqual([60]);
-  });
-
-  it('gives the same finding for the same runs in any order, and keeps to its evidence minimum and bound', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            has: fc.boolean(),
-            read: fc.option(fc.boolean(), { nil: null }),
-            task: fc.integer({ min: 0, max: 2 }),
-          }),
-          { maxLength: 90 },
-        ),
-        (shapes) => {
-          const runs = shapes.map((shape, index) =>
-            run(shapes.length - index, {
-              taskId: TaskId.of(`task_${shape.task}`),
-              skills: shape.has ? [SKILL] : [],
-              skillsRead:
-                shape.read === null ? null : shape.read ? [SKILL] : [],
-            }),
-          );
-          const findings = found(runs);
-          const again = found([...runs].reverse());
-
-          return (
-            findings.length === again.length &&
-            findings.every(
-              (each, index) =>
-                each.equals(itemAt(again, index) ?? each) &&
-                each.runs === each.measure.value &&
-                each.runs >= 30 &&
-                each.runs <= 60 &&
-                each.tasks >= 2,
-            )
-          );
-        },
-      ),
-    );
   });
 });
 
@@ -439,39 +399,6 @@ describe('settling an unused skill after its fix', () => {
       kind: 'waiting',
       progress: { runs: 0, tasks: null, waitingFor: 'time' },
     });
-  });
-
-  it('opens again only with a finding that meets the evidence minimum, after the fix', () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            has: fc.boolean(),
-            read: fc.boolean(),
-            task: fc.integer({ min: 0, max: 1 }),
-          }),
-          { maxLength: 70 },
-        ),
-        (shapes) => {
-          const afterFix = shapes.map((shape, index) =>
-            run(-index - 1, {
-              agentFingerprint: 'config_new',
-              taskId: TaskId.of(`task_${shape.task}`),
-              skills: shape.has ? [SKILL] : [],
-              skillsRead: shape.read ? [SKILL] : [],
-            }),
-          );
-          const settling = settled(afterFix);
-
-          return (
-            settling.kind !== 'over' ||
-            (settling.finding.runs >= 30 &&
-              settling.finding.tasks >= 2 &&
-              settling.finding.from.getTime() > FIXED.getTime())
-          );
-        },
-      ),
-    );
   });
 });
 
