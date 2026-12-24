@@ -29,6 +29,7 @@ import {
 import { agentStationOn } from './support/agent-station';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -203,6 +204,12 @@ const noticeRaised = async (): Promise<string> => {
   return id;
 };
 
+// A change is listed from its commit on and gets its number a moment later, so a reader that asked in between is told of it twice.
+const changesNumbered = () =>
+  eventually(
+    async () => (await db.select().from(schema.livePendingNotice)).length === 0,
+  );
+
 beforeAll(async () => {
   app = await openApp();
   db = app.get(DRIZZLE);
@@ -365,6 +372,7 @@ describe('the changes of the inbox, the runs and the chats', () => {
 
   it('are empty when nothing changed', async () => {
     await noticeRaised();
+    await changesNumbered();
     const start = await changesAt(`${inboxPath()}/changes`, null);
 
     expect(
