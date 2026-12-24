@@ -100,7 +100,9 @@ const typeAddresses = async (
 const openedInvite = async (user: Parameters<Interaction>[1]) => {
   await expect(await screen.findByText('jordan.lee@acme.dev')).toBeVisible();
   await openInvite(screen, user);
-  return screen.findByRole('dialog', { name: 'Invite people' });
+  const dialog = await screen.findByRole('dialog', { name: 'Invite people' });
+  await waitFor(() => expect(dialog).toBeVisible());
+  return dialog;
 };
 
 const showsFailure = async () => {
@@ -428,8 +430,9 @@ export const InvitingAgainStartsAfresh: Story = {
     );
     const done = await within(dialog).findByRole('button', { name: 'Done' });
     await expect(done).toHaveFocus();
-    const invited = within(dialog).getByRole('heading', { name: '1 invited' });
-    await waitFor(() => expect(invited).toBeVisible());
+    await expect(
+      within(dialog).getByRole('heading', { name: '1 invited' }),
+    ).toBeVisible();
 
     await userEvent.click(done);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
