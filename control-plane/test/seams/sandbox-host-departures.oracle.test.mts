@@ -155,6 +155,8 @@ const HISTORIES: readonly History[] = HOLDERS.flatMap((holder) =>
     .map((steps) => ({ holder, steps })),
 );
 
+const LATE_REPORT = 'the host signs off; the host says that it stops';
+
 const START = Date.UTC(2026, 11, 24);
 const RUN = RunId.of('run_1');
 const SANDBOX = 'sandbox_1';
@@ -337,7 +339,7 @@ oracleProperty({
     authority:
       "deregister-host.handler.spec.ts: 'ends the sandboxes of a host after it drained the warm ones, and before it removes the host'. host-heartbeat.handler.spec.ts: 'takes a deleted host back when it says that it stops while a run works on it, so that the run can finish' and 'does not bring back a host whose report that it stops arrives after it left'. host-arrivals.spec.ts. sandbox.aggregate.spec.ts: 'is lost when its host is gone or silent past the online window, and kept while the host is online' and 'drains when its host stops, so that it does not count as lost'.",
     limits:
-      "One host with one sandbox, one run and one archive of it, at most four steps. A known gap: when a sweep falls between the deletion of a host and the next report of that host, it ends the sandbox with the run in it, here in 'an admin deletes the host; Spotlight sweeps'. Another one: when no report of a deleted host arrives before it signs off, the sign-off finds no host and ends nothing, so a report that arrives after that can bring the host back until the next sweep. The host is deleted in the store, not by an admin's command. That the run itself goes on with its next attempt is decided by its own lease in the Runs context, not here. No two steps happen at once: host-heartbeat.handler.spec.ts has a report that meets a sign-off. The store and the queries are those of the fakes.",
+      "One host with one sandbox, one run and one archive of it, at most four steps. A known gap, and not a rare one: when a sweep, every 30 seconds, falls between the deletion of a host and the next contact of that host, at most about 10 seconds later, it ends the sandbox with the run in it, here in 'an admin deletes the host; Spotlight sweeps'. Another one: when no report of a deleted host arrives before it signs off, the sign-off finds no host and ends nothing, so a report that arrives after that and before the next sweep can bring the host back; it then counts as online for 90 seconds and stays listed as offline for up to a day. The rule covers only reports that say that the host stops: an ordinary one that is still being handled when the host signs off can add it again too. The host is deleted in the store, not by an admin's command. That the run itself goes on with its next attempt is decided by its own lease in the Runs context, not here. No two steps happen at once: host-heartbeat.handler.spec.ts has a report that meets a sign-off. The store and the queries are those of the fakes.",
   },
   owns: [
     'src/contexts/runners/application/commands/handlers/deregister-host.handler.ts#DeregisterHostHandler.execute',
@@ -373,6 +375,32 @@ oracleProperty({
       law: 'the host and its sandbox after each step',
       history: { enumerated: 0 },
       corrupt: saying('steps', []),
+    },
+    {
+      name: 'a late report brings back a host that signed off',
+      law: 'the host and its sandbox after each step',
+      history: {
+        enumerated: HISTORIES.findIndex(
+          ({ holder, steps }) =>
+            holder === 'a run' && steps.join('; ') === LATE_REPORT,
+        ),
+      },
+      corrupt: saying('steps', [
+        {
+          host: 'unknown',
+          sandbox: 'gone',
+          losses: 1,
+          lostWhileWarm: false,
+          toldToStop: false,
+        },
+        {
+          host: 'stopping',
+          sandbox: 'gone',
+          losses: 1,
+          lostWhileWarm: false,
+          toldToStop: true,
+        },
+      ]),
     },
   ],
 });
