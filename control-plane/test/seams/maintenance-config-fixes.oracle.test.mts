@@ -71,6 +71,17 @@ const CONFIGS = {
     config: { ...OLD, skills: [skill('tidepool', 'old')] },
     moved: ['settings', 'skill:grafana'],
   },
+  'skills in another order': {
+    config: {
+      ...OLD,
+      skills: [skill('grafana', 'old'), skill('tidepool', 'old')],
+    },
+    moved: [],
+  },
+  'a third skill': {
+    config: { ...OLD, skills: [...OLD.skills, skill('jira', 'new')] },
+    moved: ['settings'],
+  },
   'another prompt': {
     config: { ...OLD, prompt: 'Implement it well.' },
     moved: ['prompt'],
@@ -94,6 +105,8 @@ const RUNS = {
   'old, soon': { config: 'old', late: false },
   'old, late': { config: 'old', late: true },
   'another tidepool, soon': { config: 'another tidepool', late: false },
+  'other order, late': { config: 'skills in another order', late: true },
+  'a third skill, soon': { config: 'a third skill', late: false },
   'no grafana, late': { config: 'no grafana', late: true },
   'another prompt, soon': { config: 'another prompt', late: false },
   'another model, late': { config: 'another model', late: true },
@@ -111,6 +124,8 @@ const RUN_NAMES = [
   'old, soon',
   'old, late',
   'another tidepool, soon',
+  'other order, late',
+  'a third skill, soon',
   'no grafana, late',
   'another prompt, soon',
   'another model, late',
@@ -155,7 +170,7 @@ oracleProperty({
     authority:
       "config-fix.ts, on ConfigFixOutcome: 'a run since the merge used another config', 'no run before the merge has a config to compare with', 'no run used another config yet, and no run that began once the time was up shows the config', 'a run that began once the time was up still uses the config from before the merge'; on configFixFeedsOf: 'for each file, the parts it can change, of which the runs must show at least one changed'; and 'Each feed is compared on its own'.",
     limits:
-      'A station with two skills. A station that swaps one skill for another is in config-fix.spec.ts.',
+      'A station with two skills, which can gain a third. A station that swaps one skill for another is in config-fix.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/config-fix.ts#configFixOutcomeOf',
@@ -261,7 +276,9 @@ oracleProperty({
             return {
               // The whole config moved whenever a part did.
               agentFingerprint:
-                config === 'nothing kept' ? null : `agent ${config}`,
+                config === 'nothing kept'
+                  ? null
+                  : `agent ${config === 'skills in another order' ? 'old' : config}`,
               config:
                 config === 'lost' || config === 'nothing kept'
                   ? null
