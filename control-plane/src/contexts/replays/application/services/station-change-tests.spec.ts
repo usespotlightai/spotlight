@@ -35,6 +35,8 @@ import {
   BY,
   candidateOf,
   replayedAs,
+  REFERENCE_MET,
+  replayFor,
   endOf,
   JUDGE,
   LIVE_FINGERPRINT,
@@ -48,6 +50,7 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -58,6 +61,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -98,6 +102,7 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
+let standard: CalibrationStandard;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
 
@@ -163,7 +168,7 @@ const tests = () => {
         memory.searchRepository,
         healths,
         suppliers.dispatch,
-        calibrationsFor(memory, suppliers),
+        calibrationsFor(memory, suppliers, standard),
         memory.months(),
         memory.budgetRepository,
         { sha256: (text: string) => text },
@@ -334,6 +339,7 @@ const judgedTwice = async (
 beforeEach(async () => {
   harnessModels = [];
   drift = { kind: 'matches' };
+  standard = CalibrationStandard.of({ refuses: false });
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -1501,6 +1507,98 @@ describe('StationChangeTests', () => {
         code: 'no-agent',
       });
       expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    // A reading near its bar, 13 of 20, and its growth paused with one of four runs done, which cost all of its ceiling.
+    const pausedGrowth = async (ceiling: number) => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+      const liveConfig = suppliers.configs.live;
+
+      standard = CalibrationStandard.of({});
+      // Runs cost up to 5 USD here, so the search needs room for them.
+      policy = policyOf({ ceiling: 400, monthlyCeiling: 1000 });
+      suppliers.configs.live = async (...args) => {
+        const config = await liveConfig(...args);
+
+        return (
+          config && {
+            ...config,
+            threshold: ReplayThreshold.of({
+              maxRegressions: 0,
+              ceiling,
+              currency: 'USD',
+              minGain: 0.05,
+            }),
+          }
+        );
+      };
+      await withSet(aSet(12));
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(
+            aSet(10),
+            'replay_read',
+            live.id.value,
+            null,
+            true,
+            2,
+            null,
+          ),
+          (original, repeat) =>
+            ['original_0', 'original_1', 'original_2'].includes(original) ||
+            (original === 'original_3' && repeat === 1)
+              ? 'failed'
+              : 'completed',
+        ),
+      );
+
+      const reserving = aReplay({
+        id: 'replay_growth',
+        count: 12,
+        candidate: live,
+        repeats: 2,
+        ceiling: 5,
+        runSubset: [RunId.of('original_10'), RunId.of('original_11')],
+        grows: 'replay_read',
+      }).reserving(slots(1), runIds(), NOW);
+      const run = present(reserving.runsInFlight[0]);
+      const paused = reserving
+        .confirm(run, LIVE_FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, NOW)
+        .measure(run, measuresOf(5), NOW)
+        .recordVerdict(run, REFERENCE_MET, NOW);
+
+      expect(paused.current).toBe('paused');
+      await memory.replayRepository.add(paused);
+    };
+
+    it('stays when a growth it went past was raised meanwhile, as the pattern’s search would then wait for that growth', async () => {
+      await pausedGrowth(100);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('gives the station to a pattern’s search while the growth it went past is still stuck at its ceiling', async () => {
+      await pausedGrowth(5);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ outcome: 'started' });
+      expect(searches().map((each) => each.isActive)).toEqual([false, true]);
     });
 
     it('stays when the pattern’s search is refused before it would start', async () => {

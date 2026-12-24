@@ -935,7 +935,9 @@ export class StationChangeTests {
     );
   }
 
-  private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {
+  private readinessOf(
+    input: ReadinessAsk & { readonly refresh: SetRefresh },
+  ): Promise<SearchReadiness> {
     const { aim } = input;
 
     return this.readiness.check({
@@ -947,6 +949,8 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
+      // Before the refresh it is only checked, and a scheduled search may still hold the station.
+      givingWay: input.refresh.kind === 'before',
     });
   }
 

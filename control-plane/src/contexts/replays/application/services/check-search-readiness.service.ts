@@ -131,6 +131,8 @@ export interface ReadinessInput {
   readonly perIteration?: number | null;
   readonly agentless: boolean;
   readonly aim?: PatternAim | null;
+  // It is only checked: a scheduled search that would give way to it may still hold the station.
+  readonly givingWay?: boolean;
 }
 
 export class CheckSearchReadiness {
@@ -160,7 +162,14 @@ export class CheckSearchReadiness {
     const set = (await this.sets.find(input.set.id)) ?? input.set;
     const standard = await this.healths.standardAt(set.station);
     const aim = input.aim ?? null;
-    const gates = await this.gatesOf(set, standard, policy.objective, aim);
+    const givingWay = input.givingWay ?? false;
+    const gates = await this.gatesOf(
+      set,
+      standard,
+      policy.objective,
+      aim,
+      givingWay,
+    );
     const { calibration, gate, objective } = gates;
     const asked = input.agentless
       ? SearchBudget.agentless({
@@ -293,7 +302,7 @@ export class CheckSearchReadiness {
       !calibration.measuring;
     const unheld = setVerdict({ ...verdictInput, calibrating: false });
 
-    if (growing && !overMonth && unheld.kind === 'go') {
+    if (growing && !givingWay && !overMonth && unheld.kind === 'go') {
       await this.calibrations.grow(set);
     }
 
@@ -465,11 +474,12 @@ export class CheckSearchReadiness {
     standard: LiveStandard,
     requested: SearchObjective | null,
     aim: PatternAim | null,
+    givingWay = false,
   ): Promise<SearchGates> {
     const health = await this.healths.ofSet(set, standard);
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration
-      ? await this.calibrations.gateOf(set, calibration, aim)
+      ? await this.calibrations.gateOf(set, calibration, aim, givingWay)
       : null;
     const objective = objectiveFor(requested, health, aim !== null);
     const warnings = [

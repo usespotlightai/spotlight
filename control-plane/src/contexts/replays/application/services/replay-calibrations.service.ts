@@ -111,10 +111,7 @@ import {
   calibrationShareCeilingOf,
   type SearchMonthLeft,
 } from '@replays/domain/services/sized-ceilings';
-import {
-  endedCalibrationsShownSince,
-  replaySpentSoFar,
-} from '@replays/domain/services/spent-so-far';
+import { endedCalibrationsShownSince } from '@replays/domain/services/spent-so-far';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
@@ -259,6 +256,7 @@ export interface StationPause {
 
 interface HeldCalibration {
   readonly replay: Replay;
+  readonly resume: CalibrationResume;
   readonly isStuck: boolean;
 }
 
@@ -754,6 +752,8 @@ export class ReplayCalibrations {
     set: ReplaySet,
     status: CalibrationStatus,
     aim: PatternAim | null = null,
+    // The search that holds the station gives way to the one that asks, so the gate is the one that search then meets.
+    givingWay = false,
   ): Promise<CalibrationGate> {
     const gate = calibrationGateOf(
       status,
@@ -761,7 +761,7 @@ export class ReplayCalibrations {
       set.entries.length,
       await this.remeasures(set, status),
       await this.sideTasksOf(set),
-      await this.awaitsReading(set, status),
+      await this.awaitsReading(set, status, givingWay),
       set.referenceQuestion,
     );
 
@@ -844,10 +844,12 @@ export class ReplayCalibrations {
   private async awaitsReading(
     set: ReplaySet,
     status: CalibrationStatus,
+    givingWay: boolean,
   ): Promise<boolean> {
     if (
       status.kind !== 'borderline' ||
-      (await this.searches.activeAtStation(set.station.stationId))
+      (!givingWay &&
+        (await this.searches.activeAtStation(set.station.stationId)))
     ) {
       return false;
     }
@@ -859,7 +861,7 @@ export class ReplayCalibrations {
       : (await this.growthOf(set, status)).length > 0;
   }
 
-  // The paused calibrations of the set that hold a growth back.
+  // The paused calibrations of the set that hold a growth back, as they stand once no search holds the station.
   private async pausedCalibrationsOf(
     set: ReplaySet,
   ): Promise<readonly HeldCalibration[]> {
@@ -868,20 +870,16 @@ export class ReplayCalibrations {
     for (const replay of await this.replays.pausedAtStation(
       set.station.stationId,
     )) {
-      const resume = await this.resumeOf(replay, set);
+      const terms = await this.resumeTermsOf(replay, set);
+      const resume = calibrationResumeOf({ ...terms, searching: false });
 
       if (holdsGrowth(set.id, { setId: replay.setId, resume })) {
-        const judged = await this.spends.ofReplays([replay.id]);
+        const { runsSpent, judgingSpent } = terms.paused;
 
         paused.push({
           replay,
-          isStuck: replay.isStuck(
-            resume,
-            replaySpentSoFar(
-              replay,
-              judged.map((each) => each.spent),
-            ),
-          ),
+          resume,
+          isStuck: replay.isStuck(resume, runsSpent.plus(judgingSpent)),
         });
       }
     }
@@ -894,21 +892,23 @@ export class ReplayCalibrations {
     paused: readonly HeldCalibration[],
     set: ReplaySet,
   ): Promise<ReplayId | null> {
-    for (const { replay } of paused.filter(
-      (each) => !each.isStuck && each.replay.isResumable,
-    )) {
-      const { kind } = await this.takeUp(
-        replay,
-        set,
-        ChangeActor.spotlight(set.workspaceId),
-      );
+    const first = paused.find(
+      (each) => each.resume.kind === 'resumes' && each.replay.isResumable,
+    );
 
-      if (kind === 'resumes') {
-        return replay.id;
-      }
+    if (!first) {
+      return null;
     }
 
-    return null;
+    await this.replays.save(
+      first.replay.takenUp(
+        first.resume,
+        this.clock.now(),
+        ChangeActor.spotlight(set.workspaceId),
+      ),
+    );
+
+    return first.replay.id;
   }
 
   // A borderline reading first replays the set's tasks it has not read, so
@@ -1286,6 +1286,7 @@ export class ReplayCalibrations {
         tasks: replay.originals.length,
         runsLeft: replay.runsLeft,
         judgedRuns: replay.judgedRuns,
+        measuredRuns: replay.measuredRuns,
         runsSpent: replay.charged,
         judgingSpent,
         judgedBy: replay.judgedBy,

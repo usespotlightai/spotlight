@@ -52,7 +52,7 @@ export class ResumePausedCalibrations implements PendingJobsPort {
     await this.lookAt((each) => each.station.lineId.equals(lineId));
   }
 
-  // A search that ended gives its station back: the calibrations it kept waiting are looked at now, before another search starts.
+  // A search that ended gives its station back, so the calibrations it kept waiting are looked at at once. That no other search starts first is the gate's to see to, not this look's. A search that starts to wait for new failing runs gives its station back too, but does not end: the timed look finds what it kept waiting.
   async searchEnded(workspaceId: WorkspaceId): Promise<void> {
     await this.lookAt((each) => each.workspaceId.equals(workspaceId));
   }
