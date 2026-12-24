@@ -77,6 +77,7 @@ import {
 import {
   grownBy,
   growthHeld,
+  growthPaused,
   standsAsReading,
   growthRunsOf,
   MOST_GROWTHS,
@@ -802,10 +803,26 @@ export class ReplayCalibrations {
     );
   }
 
+  private async isGrowthPaused(
+    set: ReplaySet,
+    reading: StationCalibration,
+  ): Promise<boolean> {
+    const read = await this.replays.find(reading.replayId);
+    const chain = read ? await this.chainOf(read) : null;
+
+    return (
+      chain !== null &&
+      growthPaused(
+        replaysOf(chain),
+        await this.replays.pausedAtStation(set.station.stationId),
+      )
+    );
+  }
+
   // A borderline reading first replays the set's tasks it has not read, so
   // its figures near their bar are read on more of them, on the set as a
   // refresh leaves it. Null when nothing was started: the reading does not
-  // grow, or a search or replay is on.
+  // grow, a search or replay is on, or a growth of it is paused at its ceiling.
   async grow(set: ReplaySet): Promise<ReplayId | null> {
     if (!(await this.ceilingOf(set))) {
       return null;
@@ -823,7 +840,11 @@ export class ReplayCalibrations {
       const status = await this.statusOf(locked);
       const runs = status ? await this.growthOf(locked, status) : [];
 
-      if (status?.kind !== 'borderline' || runs.length === 0) {
+      if (
+        status?.kind !== 'borderline' ||
+        runs.length === 0 ||
+        (await this.isGrowthPaused(locked, status.calibration))
+      ) {
         return null;
       }
 

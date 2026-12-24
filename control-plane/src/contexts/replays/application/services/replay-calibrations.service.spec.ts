@@ -943,6 +943,30 @@ describe('ReplayCalibrations', () => {
       });
     });
 
+    it('starts no other growth of a reading while one is paused at its ceiling', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+      const reserving = growth.reserving(slots(1), runIds(), NOW);
+      const run = present(reserving.runsInFlight[0]);
+      const paused = reserving
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, NOW)
+        .measure(run, measuresOf(5), NOW)
+        .recordVerdict(run, REFERENCE_MET, NOW);
+
+      expect(paused.current).toBe('paused');
+      await memory.replayRepository.save(paused);
+
+      expect(await calibrations.grow(SET)).toBeNull();
+      expect(memory.replays.size).toBe(2);
+    });
+
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await ended('replay_live', [
