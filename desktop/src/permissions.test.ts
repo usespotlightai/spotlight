@@ -5,11 +5,7 @@ import { grants } from './permissions';
 const ORIGIN = 'https://app.usespotlight.tech';
 
 describe('grants', () => {
-  it.each([
-    'notifications',
-    'clipboard-sanitized-write',
-    'persistent-storage',
-  ])(
+  it.each(['notifications', 'clipboard-sanitized-write', 'persistent-storage'])(
     'grants %s to the app',
     (permission) => {
       expect(grants(permission, `${ORIGIN}/w/acme`, ORIGIN)).toBe(true);
