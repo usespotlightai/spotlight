@@ -10,6 +10,7 @@ import {
 } from '@/lib/api';
 import {
   inTextOrder,
+  readSynced,
   type SyncedList,
   syncedListKeys,
 } from '@/lib/synced-list';
@@ -72,6 +73,15 @@ const chatList = (teamId: string): SyncedList<ChatSummaryResponseDto> => ({
     return data;
   },
 });
+
+export const chatsQuery = (
+  teamId: string,
+): SharedQuery<ChatSummaryResponseDto[], ReturnType<typeof chatKeys.forTeam>> =>
+  queryOptions({
+    queryKey: chatKeys.forTeam(teamId),
+    queryFn: ({ client, signal }) =>
+      readSynced(client, chatList(teamId), signal),
+  });
 
 export function useChats(
   teamId: string | undefined,
