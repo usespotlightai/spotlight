@@ -191,10 +191,12 @@ oracleProperty({
           page: () =>
             Promise.resolve({ attempts: [...log].reverse(), next: null }),
           redeliver: () => Promise.resolve(),
-          requestOf: () => {
+          // GitHub gives the request of an attempt in its log, and of no other.
+          requestOf: (attemptId) => {
+            const logged = log.some((each) => each.id === attemptId);
             const { headers, body, raw } = deliveredAs(GUID, COMMENT);
 
-            return readable && raw
+            return readable && logged && raw
               ? Promise.resolve({
                   headers: Object.fromEntries(
                     Object.entries(headers).map(([name, value]) => [
