@@ -219,6 +219,19 @@ export const growthHeld = (
     );
   });
 
+// A growth paused at its ceiling waits for its budget and then goes on, so no other replays the same tasks beside it.
+export const growthPaused = (
+  chain: readonly { readonly id: ReplayId }[],
+  replays: readonly {
+    readonly grows: ReplayId | null;
+    readonly isPaused: boolean;
+  }[],
+): boolean =>
+  replays.some(
+    ({ grows, isPaused }) =>
+      isPaused && chain.some((read) => grows?.equals(read.id) === true),
+  );
+
 // A reading grown by more replays reads their entries as one replay's: the
 // positions of each follow on from the replay before.
 export const grownEntriesOf = (
