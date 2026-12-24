@@ -569,6 +569,13 @@ export class Search extends EventRecorder {
     return this.state.aim;
   }
 
+  // The pattern its replays are scored on: none without an aim, or where a canary proves the change.
+  get scoredPattern(): PatternAim | null {
+    const { aim } = this.state;
+
+    return aim?.provesOnCanary === false ? aim : null;
+  }
+
   get gate(): SearchGate | null {
     return this.state.gate;
   }
@@ -594,7 +601,11 @@ export class Search extends EventRecorder {
 
   // It still runs replays: while it searches, or a finished search's reopened gate.
   get runsReplays(): boolean {
-    return this.isActive || this.state.gate?.isPending === true;
+    return (
+      this.isActive ||
+      (this.state.stage.kind === 'finished' &&
+        this.state.gate?.isPending === true)
+    );
   }
 
   // What a waiting search keeps of the line's month for its gate replays, or an ended one for a seed it keeps.
@@ -617,9 +628,7 @@ export class Search extends EventRecorder {
     return (
       this.state.stage.kind === 'seeding' &&
       this.state.seed.replay.hasEnded &&
-      this.state.aim !== null &&
-      !this.state.aim.provesOnCanary &&
-      this.state.aim.reproduction === null
+      this.scoredPattern?.reproduction === null
     );
   }
 
@@ -1468,6 +1477,20 @@ export class Search extends EventRecorder {
     return paired.length > 0 ? paired : runs;
   }
 
+  // A cost ladder replays one rung at a time: a rung waits for the one before it (R11-P2-75).
+  private get waitingRungs(): readonly SearchProposal[] {
+    return this.stepsDownTheLadder
+      ? this.proposals.filter((each) => !each.replay.hasEnded).slice(1)
+      : [];
+  }
+
+  // Those of its replays that have not started and may start now.
+  get startableReplays(): readonly ReplayId[] {
+    return this.replaysAwaitingStart.filter(
+      (replayId) => !this.waitingRungs.some((each) => each.replay.is(replayId)),
+    );
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
@@ -1623,17 +1646,19 @@ export class Search extends EventRecorder {
       ),
     );
 
-    // A cost ladder replays one rung at a time: a rung waits for the one before it, and goes untried once one passed (R11-P2-75).
-    if (this.stepsDownTheLadder) {
-      if (this.proposals.some((each) => each.improved === true)) {
-        return accepted.untried([proposal.replayId]);
-      }
-      if (this.proposals.some((each) => !each.replay.hasEnded)) {
-        return accepted;
-      }
+    // On a cost ladder, a rung goes untried once one passed (R11-P2-75).
+    if (
+      this.stepsDownTheLadder &&
+      this.proposals.some((each) => each.improved === true)
+    ) {
+      return accepted.untried([proposal.replayId]);
     }
 
-    return accepted.planning([proposal.replayId]);
+    return accepted.waitingRungs.some((each) =>
+      each.replay.is(proposal.replayId),
+    )
+      ? accepted
+      : accepted.planning([proposal.replayId]);
   }
 
   get stepsDownTheLadder(): boolean {
@@ -2742,7 +2767,7 @@ export class Search extends EventRecorder {
     return withdrawn;
   }
 
-  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.
+  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops. One that finished and gates again on new tasks goes on, and may then compare runs that two judges marked.
   judgeChanged(at: Date): Search {
     return this.isActive ? this.cutShort('judge-changed', at) : this;
   }
