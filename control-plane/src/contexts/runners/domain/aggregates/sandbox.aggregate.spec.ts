@@ -592,6 +592,36 @@ describe('Sandbox', () => {
     ).toThrow(InconsistentStateError);
     expect(() => withLeases([], null)).toThrow(InconsistentStateError);
   });
+  it('is refused when it is stored with an impossible version, or held by a run while no host started it', () => {
+    const sandbox = started();
+    const stored: Parameters<typeof Sandbox.rehydrate>[0] = {
+      id: sandbox.id,
+      workspaceId: sandbox.workspaceId,
+      key: sandbox.key,
+      stage: sandbox.stage,
+      leases: sandbox.leases,
+      idleSince: sandbox.idleSince,
+      hostMissedSince: sandbox.hostMissedSince,
+      startedAt: sandbox.startedAt,
+      base: sandbox.base,
+      version: 0,
+    };
+
+    expect(Sandbox.rehydrate(stored).version).toBe(0);
+    expect(() => Sandbox.rehydrate({ ...stored, version: -1 })).toThrow(
+      'has an impossible version (-1)',
+    );
+    expect(() => Sandbox.rehydrate({ ...stored, version: 0.5 })).toThrow(
+      'has an impossible version (0.5)',
+    );
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stored,
+        stage: { kind: 'open', warm: null, retiring: false, placement: null },
+      }),
+    ).toThrow('while no host started it');
+  });
+
   describe('kept for a follow-up', () => {
     const RUN = RunId.of('run_1');
 
