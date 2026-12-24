@@ -532,6 +532,33 @@ describe('Sandbox', () => {
       expect(released.idleSince).toEqual(later(5_000));
     });
 
+    it('stays open when its work goes on before its run or its editors let go, and keeps servers again', () => {
+      const goesOn = started().retire(later(500)).stayOpen();
+
+      expect(goesOn.isRetiring).toBe(false);
+      expect(goesOn.keepsServers).toBe(true);
+      expect(goesOn.releaseRun(RUN, later(1_000)).current).toBe('open');
+
+      const edited = idle()
+        .holdAttached(editor('conn_1'), later(1_500))
+        .retire(later(2_000))
+        .stayOpen()
+        .releaseAttached(editor('conn_1'), later(3_000));
+
+      expect(edited.current).toBe('open');
+      expect(edited.idleSince).toEqual(later(3_000));
+    });
+
+    it('never opens again once it drains or is gone, and changes nothing while it does not retire', () => {
+      const draining = idle().retire(later(2_000));
+      const gone = started().retire(later(500)).lost(later(2_000));
+      const open = started();
+
+      expect(draining.stayOpen()).toBe(draining);
+      expect(gone.stayOpen()).toBe(gone);
+      expect(open.stayOpen()).toBe(open);
+    });
+
     it('is lost when it waits for a host and nothing holds it', () => {
       const requested = Sandbox.request({
         id: SandboxId.of('sandbox_r'),

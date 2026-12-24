@@ -27,6 +27,7 @@ import { requestedBy } from '@work/application/ports/runs.fake-spec';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
 import { describe, expect, it, vi } from 'vitest';
@@ -54,7 +55,25 @@ describe('workSubscribers', () => {
     expect(forWorkspace).toHaveBeenCalledWith(WorkspaceId.of('ws_1'));
   });
 
-  it('retires the sandbox of a chat when it is resolved, when its run ends and when it is deleted', async () => {
+  it('hears of a task that finished and one that reopened with the same handler', async () => {
+    const taskSandbox = { onFinishedOrReopened: vi.fn(async () => {}) };
+    const retiring = workSubscribers(
+      partial<Reactions>({
+        taskSandbox: partial<Reactions['taskSandbox']>(taskSandbox),
+      }),
+    ).find((each) => each.name === 'work.retire-sandbox-of-finished-task');
+    const reopened = new TaskReopened(
+      TaskId.of('task_1'),
+      WorkspaceId.of('ws_1'),
+    );
+
+    await retiring?.handle(reopened, anOutboxRecord());
+
+    expect(retiring?.kinds).toEqual(['task.finished', 'task.reopened']);
+    expect(taskSandbox.onFinishedOrReopened).toHaveBeenCalledWith(reopened);
+  });
+
+  it('settles the sandbox of a chat when it is resolved or reopened, when its run ends and when it is deleted', async () => {
     const chatSandbox = { on: vi.fn(async () => {}) };
     const retiring = workSubscribers(
       partial<Reactions>({
@@ -72,6 +91,7 @@ describe('workSubscribers', () => {
 
     expect(retiring?.kinds).toEqual([
       'chat.resolved',
+      'chat.reopened',
       'chat.run-ended',
       'chat.deleted',
     ]);

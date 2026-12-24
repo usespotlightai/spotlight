@@ -104,6 +104,7 @@ import type { TakeTurn } from '@work/application/services/take-turn.service';
 import type { ToolUsedHooks } from '@work/application/services/tool-used-hooks.service';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { ChatDeleted } from '@work/domain/events/chat-deleted.event';
+import type { ChatReopened } from '@work/domain/events/chat-reopened.event';
 import type { ChatResolved } from '@work/domain/events/chat-resolved.event';
 import type { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRunEnded } from '@work/domain/events/chat-run-ended.event';
@@ -122,6 +123,7 @@ import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskMarked } from '@work/domain/events/task-marked.event';
 import type { TaskNotedForChat } from '@work/domain/events/task-noted-for-chat.event';
 import type { TaskOpened } from '@work/domain/events/task-opened.event';
+import type { TaskReopened } from '@work/domain/events/task-reopened.event';
 import type { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import type { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import type { ToolUsed } from '@work/domain/events/tool-used.event';
@@ -460,19 +462,19 @@ export const workSubscribers = (reactions: {
     (event) => reactions.blockedTasks.onDeleted(event),
     { callsOut: true },
   ),
-  subscribing<TaskFinished>(
+  subscribing<TaskFinished | TaskReopened>(
     'work.retire-sandbox-of-finished-task',
-    ['task.finished'],
-    (event) => reactions.taskSandbox.onFinished(event),
+    ['task.finished', 'task.reopened'],
+    (event) => reactions.taskSandbox.onFinishedOrReopened(event),
   ),
   subscribing<TaskDeleted>(
     'work.retire-sandbox-of-deleted-task',
     ['task.deleted'],
     (event) => reactions.taskSandbox.onDeleted(event),
   ),
-  subscribing<ChatResolved | ChatRunEnded | ChatDeleted>(
+  subscribing<ChatResolved | ChatReopened | ChatRunEnded | ChatDeleted>(
     'work.retire-sandbox-of-resolved-chat',
-    ['chat.resolved', 'chat.run-ended', 'chat.deleted'],
+    ['chat.resolved', 'chat.reopened', 'chat.run-ended', 'chat.deleted'],
     (event) => reactions.chatSandbox.on(event),
   ),
   subscribing<ChatDeleted>(

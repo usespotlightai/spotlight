@@ -10,14 +10,16 @@ export class RetireChatSandbox {
     private readonly sandboxes: SandboxRetirementPort,
   ) {}
 
+  // Goes by the chat as it is now, so events that come late or in another order do no harm.
   async on(event: { chatId: ChatId; workspaceId: WorkspaceId }): Promise<void> {
-    const chat = await this.chats.find(event.chatId);
+    const chat = await this.chats.findUnchanging(event.chatId);
+    const workspaceId = event.workspaceId.value;
+    const key = WorkRequesters.chatWorkingCopyKey(event.chatId);
 
     if (!chat || chat.keepsNoLiveWorkingCopy) {
-      await this.sandboxes.retire(
-        event.workspaceId.value,
-        WorkRequesters.chatWorkingCopyKey(event.chatId),
-      );
+      await this.sandboxes.retire(workspaceId, key);
+    } else {
+      await this.sandboxes.keepOpen(workspaceId, key);
     }
   }
 }

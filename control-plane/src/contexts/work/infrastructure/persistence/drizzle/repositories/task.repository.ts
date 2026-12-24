@@ -822,6 +822,16 @@ export class DrizzleTaskRepository implements TaskRepository {
     return found ? ((await this.whole([found]))[0] ?? null) : null;
   }
 
+  async findUnchanging(id: TaskId): Promise<Task | null> {
+    const found = await this.context.db
+      .select()
+      .from(task)
+      .where(eq(task.id, id.value))
+      .for('share');
+
+    return (await this.whole(found))[0] ?? null;
+  }
+
   async findByCorrelation(
     workspaceId: WorkspaceId,
     correlationKeys: CorrelationKeys,
