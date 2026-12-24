@@ -25,7 +25,6 @@ export interface AwaitingProvisionPort {
     page: {
       readonly after: ClaimCursor | null;
       readonly max: number;
-      readonly withSecrets: boolean;
       readonly avoiding: readonly WorkingCopyKey[];
     },
   ): Promise<AwaitingRuns>;

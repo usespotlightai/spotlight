@@ -262,7 +262,6 @@ const awaitingProvision = async () =>
     await awaitingRuns.awaiting(team.workspaceId, new Date(), {
       after: null,
       max: 1_000,
-      withSecrets: false,
       avoiding: [],
     }),
     new Date(),
