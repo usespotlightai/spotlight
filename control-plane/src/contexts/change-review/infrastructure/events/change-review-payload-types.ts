@@ -5,6 +5,7 @@ import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
 import { DecisionsRecorded } from '@change-review/domain/events/decisions-recorded.event';
+import { DecisionsRestored } from '@change-review/domain/events/decisions-restored.event';
 import { IncludedCommentPosted } from '@change-review/domain/events/included-comment-posted.event';
 import { IncludedCommentReturned } from '@change-review/domain/events/included-comment-returned.event';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
@@ -40,6 +41,7 @@ import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-fa
 import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
+import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
 import { GradingRound } from '@change-review/domain/value-objects/grading-round.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
@@ -109,12 +111,14 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   CommitSha,
   Pusher,
   FilePath,
+  FollowedPullRequest,
   WorkingCopyPath,
   DecisionSetId,
   DecisionStatus,
   DeliveryAttempts,
   DeliveryFailure,
   DecisionsRecorded,
+  DecisionsRestored,
   DecisionDisputeId,
   DecisionDisputed,
   TeamStanding,
