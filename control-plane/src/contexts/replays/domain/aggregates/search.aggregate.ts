@@ -1477,14 +1477,17 @@ export class Search extends EventRecorder {
     return paired.length > 0 ? paired : runs;
   }
 
-  // Those of its replays that have not ended and may run now: on a cost ladder, a rung waits for the one before it (R11-P2-75).
-  get startableReplays(): readonly ReplayId[] {
-    const waiting = this.stepsDownTheLadder
+  // A cost ladder replays one rung at a time: a rung waits for the one before it (R11-P2-75).
+  private get waitingRungs(): readonly SearchProposal[] {
+    return this.stepsDownTheLadder
       ? this.proposals.filter((each) => !each.replay.hasEnded).slice(1)
       : [];
+  }
 
-    return this.unendedReplays.filter(
-      (replayId) => !waiting.some((each) => each.replay.is(replayId)),
+  // Those of its replays that have not started and may start now.
+  get startableReplays(): readonly ReplayId[] {
+    return this.replaysAwaitingStart.filter(
+      (replayId) => !this.waitingRungs.some((each) => each.replay.is(replayId)),
     );
   }
 
@@ -1643,17 +1646,19 @@ export class Search extends EventRecorder {
       ),
     );
 
-    // A cost ladder replays one rung at a time: a rung waits for the one before it, and goes untried once one passed (R11-P2-75).
-    if (this.stepsDownTheLadder) {
-      if (this.proposals.some((each) => each.improved === true)) {
-        return accepted.untried([proposal.replayId]);
-      }
-      if (this.proposals.some((each) => !each.replay.hasEnded)) {
-        return accepted;
-      }
+    // On a cost ladder, a rung goes untried once one passed (R11-P2-75).
+    if (
+      this.stepsDownTheLadder &&
+      this.proposals.some((each) => each.improved === true)
+    ) {
+      return accepted.untried([proposal.replayId]);
     }
 
-    return accepted.planning([proposal.replayId]);
+    return accepted.waitingRungs.some((each) =>
+      each.replay.is(proposal.replayId),
+    )
+      ? accepted
+      : accepted.planning([proposal.replayId]);
   }
 
   get stepsDownTheLadder(): boolean {
