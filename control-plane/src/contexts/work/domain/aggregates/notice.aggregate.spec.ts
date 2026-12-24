@@ -371,6 +371,16 @@ describe('a notice about the whole workspace', () => {
       expect(Notice.ongoing(ended.reopen(T(3)).cameBack(again(4)))).toBe(true);
     });
 
+    it('stays open when a person reopened it after its cause ended, until the person or a later end resolves it', () => {
+      const reopened = dismissible().resolve(T(2), T(2)).reopen(T(3));
+
+      expect(reopened.resolve(T(4), null)).toBe(reopened);
+      expect(reopened.resolveByPerson(T(4)).resolvedAt).toEqual(T(4));
+      expect(
+        reopened.cameBack(again(5)).resolve(T(6), T(6)).resolvedAt,
+      ).toEqual(T(6));
+    });
+
     it('stays resolved for what it already told, and is raised again by something later', () => {
       const dismissed = dismissible().resolveByPerson(T(2));
 

@@ -187,13 +187,23 @@ export class Notice extends EventRecorder {
     readonly causeEndedAt: Date | null;
     readonly resolvedAt: Date | null;
   }): boolean {
-    const { autoResolve, causeSince, causeEndedAt, resolvedAt } = notice;
-    const followed = autoResolve || causeSince !== null;
-    const ended =
-      causeEndedAt !== null &&
-      (causeSince === null || causeEndedAt.getTime() >= causeSince.getTime());
+    return (
+      notice.resolvedAt === null &&
+      (notice.autoResolve || notice.causeSince !== null) &&
+      !Notice.causeEnded(notice)
+    );
+  }
 
-    return resolvedAt === null && followed && !ended;
+  private static causeEnded(notice: {
+    readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
+  }): boolean {
+    const { causeSince, causeEndedAt } = notice;
+
+    return (
+      causeEndedAt !== null &&
+      (causeSince === null || causeEndedAt.getTime() >= causeSince.getTime())
+    );
   }
 
   static unread(resolvedAt: Date | null): boolean {
@@ -310,11 +320,17 @@ export class Notice extends EventRecorder {
   resolveByPerson(at: Date): Notice {
     this.assertChangedByPerson();
 
-    return this.resolve(at, null);
+    return this.settled(at, null);
   }
 
-  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open.
+  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open. So does one at an unknown time once the cause is known to have ended: a person reopened the notice after that.
   resolve(at: Date, endedAt: Date | null): Notice {
+    return endedAt === null && Notice.causeEnded(this.state)
+      ? this
+      : this.settled(at, endedAt);
+  }
+
+  private settled(at: Date, endedAt: Date | null): Notice {
     const { causeSince, causeEndedAt, createdAt, resolvedAt } = this.state;
     const endsLater =
       endedAt !== null &&
