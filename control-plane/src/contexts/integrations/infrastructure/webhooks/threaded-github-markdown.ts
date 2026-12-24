@@ -15,7 +15,11 @@ interface ConversionLimits {
 }
 
 // Real descriptions and reviews of 65,000 characters, the most GitHub takes, need up to a quarter of a second of work, the start of the thread included.
-const LIMITS: ConversionLimits = { withinMs: 10_000, workingMs: 500 };
+const LIMITS: ConversionLimits = {
+  withinMs: 10_000,
+  // A thread that runs from source needs up to half a second to start.
+  workingMs: extname(WORKER) === '.ts' ? 1_500 : 500,
+};
 
 const REMEMBERED = 500;
 

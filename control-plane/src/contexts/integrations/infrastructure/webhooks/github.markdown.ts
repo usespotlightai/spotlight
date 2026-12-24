@@ -31,9 +31,11 @@ const MOST_NESTED = 200;
 
 const OPENED_OR_CLOSED = /<(\/?)([a-z][a-z0-9]*)/gi;
 
-// Tags that need no end tag, so many of them in a row are not nested.
+// Tags that need no end tag, or that a drawing closes in themselves, so many of them in a row are not nested.
 const ENDS_ITSELF = new Set(
-  'br hr img input source p li td th tr thead tbody tfoot'.split(' '),
+  'br hr img input source p li td th tr thead tbody tfoot path circle ellipse line polygon polyline rect use stop'.split(
+    ' ',
+  ),
 );
 
 const isNestedTooDeeply = (html: string): boolean => {

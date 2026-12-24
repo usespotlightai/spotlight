@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 const provider = new GitHubWebhookProvider(
   partial<GitHubWebhooksPort>({}),
-  new ThreadedGitHubMarkdown(partial<LoggerPort>({})),
+  new ThreadedGitHubMarkdown(partial<LoggerPort>({ warn: () => undefined })),
 );
 
 const raised = provider.happenings.map((each) => each.happening.value);

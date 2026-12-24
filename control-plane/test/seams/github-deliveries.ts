@@ -453,7 +453,9 @@ export class SpotlightHearing {
     };
     const provider = new GitHubWebhookProvider(
       this.github(),
-      new ThreadedGitHubMarkdown(partial<LoggerPort>({})),
+      new ThreadedGitHubMarkdown(
+        partial<LoggerPort>({ warn: () => undefined }),
+      ),
     );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),

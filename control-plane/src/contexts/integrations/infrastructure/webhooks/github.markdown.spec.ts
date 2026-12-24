@@ -185,6 +185,12 @@ describe('markdownFromHtml', () => {
     expect(markdownFromHtml(text)).toBe(markdown);
   });
 
+  it('converts a text around a drawing of many shapes', () => {
+    const drawing = `<svg>${'<path d="M0 0"/>'.repeat(300)}</svg>`;
+
+    expect(markdownFromHtml(`<b>a</b> ${drawing} b`)).toMatch(/^\*\*a\*\*.*b$/);
+  });
+
   it('numbers a list of many items quickly', () => {
     const list = `<ol start="3">${'<li>a'.repeat(26_000)}</ol>`;
 
