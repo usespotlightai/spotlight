@@ -303,6 +303,17 @@ describe('waitReason', () => {
     ).toMatch(/store that the run’s working copy is in/);
   });
 
+  it('names an egress among what a pool can lack when no pool can take the run', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-pool-matches' },
+      }),
+    ).toBe(
+      'No pool can take this run. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.',
+    );
+  });
+
   it('names the image that no online host can start (R11-P2-54)', () => {
     expect(
       waitReason({

@@ -128,7 +128,7 @@ const WAIT_REASONS: Readonly<
   'no-pool-matches': (what) =>
     what === 'judging run'
       ? 'No pool or host can take this judging run. Connect one.'
-      : `No pool can take this ${what}. Add a pool that has the labels and the image that the run needs.`,
+      : `No pool can take this ${what}. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.`,
   'no-default-image': (what) =>
     `This ${what} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.`,
 };
