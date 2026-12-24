@@ -21,7 +21,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 
 type AlertStateRow = typeof stationAlertState.$inferSelect;
 
@@ -179,9 +179,33 @@ export class DrizzleStationAlertStateRepository implements StationAlertStateRepo
             .from(stationAlertState)
             .where(inScope(stationAlertState, scope))
             .limit(max);
-    const states = await Promise.all(
-      rows.map((row) => this.of(StationId.of(row.stationId))),
-    );
+
+    return this.ofStations(rows.map((row) => StationId.of(row.stationId)));
+  }
+
+  async withOpenAlerts(
+    after: StationId | null,
+    max: number,
+  ): Promise<readonly StationAlertState[]> {
+    const rows = await this.context.db
+      .selectDistinct({ stationId: stationAlert.stationId })
+      .from(stationAlert)
+      .where(
+        and(
+          isNull(stationAlert.resolvedAt),
+          after ? gt(stationAlert.stationId, after.value) : undefined,
+        ),
+      )
+      .orderBy(asc(stationAlert.stationId))
+      .limit(max);
+
+    return this.ofStations(rows.map((row) => StationId.of(row.stationId)));
+  }
+
+  private async ofStations(
+    stationIds: readonly StationId[],
+  ): Promise<readonly StationAlertState[]> {
+    const states = await Promise.all(stationIds.map((each) => this.of(each)));
 
     return states.filter((each) => each !== null);
   }

@@ -1,5 +1,6 @@
 import type { LineSettingsPort } from '@insights/application/ports/line-settings.port';
 import type { StationFactsPort } from '@insights/application/ports/station-facts.port';
+import type { StationWatchLocksPort } from '@insights/application/ports/station-watch-locks.port';
 import type { FactRecorder } from '@insights/application/services/fact-recorder.service';
 import {
   type RuleReading,
@@ -30,6 +31,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 export interface WatchSources {
   readonly facts: StationFactsPort;
   readonly alertStates: StationAlertStateRepository;
+  readonly locks: StationWatchLocksPort;
 }
 
 export interface LineChanged {
@@ -103,9 +105,12 @@ export class WatchStations {
     }
   }
 
+  recheck(station: WatchedStation): Promise<void> {
+    return this.watch(station);
+  }
+
   private async watch(station: WatchedStation): Promise<void> {
     const { workspaceId, teamId } = station;
-    const rules = (await this.lines.alertsAt(station.stationId)) ?? [];
 
     await this.transaction.inTransaction(async () => {
       if (
@@ -114,6 +119,10 @@ export class WatchStations {
         return;
       }
 
+      // Two watches of a station take turns, and each reads the rules in its turn: one that read them before they changed cannot fire after the watch that ends the alerts on them.
+      await this.sources.locks.hold(station.stationId);
+
+      const rules = (await this.lines.alertsAt(station.stationId)) ?? [];
       const existing = await this.sources.alertStates.of(station.stationId);
 
       if (!existing && rules.length === 0) {

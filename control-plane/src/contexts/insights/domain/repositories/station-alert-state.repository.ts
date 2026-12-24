@@ -10,5 +10,11 @@ export interface StationAlertStateRepository extends ScopedRemoval<StationAlertS
 
   of(stationId: StationId): Promise<StationAlertState | null>;
 
+  // By station, from the one after this.
+  withOpenAlerts(
+    after: StationId | null,
+    max: number,
+  ): Promise<readonly StationAlertState[]>;
+
   ofAlert(alertId: AlertId): Promise<StationAlertState | null>;
 }

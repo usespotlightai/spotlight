@@ -59,6 +59,10 @@ import {
 } from '@insights/application/ports/station-facts.port';
 import { STATION_RUN_COUNTS } from '@insights/application/ports/station-run-counts.port';
 import { STATION_RUN_USAGE } from '@insights/application/ports/station-run-usage.port';
+import {
+  STATION_WATCH_LOCKS,
+  type StationWatchLocksPort,
+} from '@insights/application/ports/station-watch-locks.port';
 import { STATION_WINDOW_RUNS } from '@insights/application/ports/station-window-runs.port';
 import { WORK, type WorkPort } from '@insights/application/ports/work.port';
 import { ListInsightsPullRequestsHandler } from '@insights/application/queries/handlers/list-insights-pull-requests.handler';
@@ -101,6 +105,7 @@ import { LinkConfigChangePullRequests } from '@insights/application/services/lin
 import { ProjectPullRequestFacts } from '@insights/application/services/project-pull-request-facts.service';
 import { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
+import { RecheckOpenAlerts } from '@insights/application/services/recheck-open-alerts.service';
 import { RecordAskingRun } from '@insights/application/services/record-asking-run.service';
 import { RecordChangeChecks } from '@insights/application/services/record-change-checks.service';
 import { RecordChangeShape } from '@insights/application/services/record-change-shape.service';
@@ -157,6 +162,7 @@ import { DrizzleStationAlertStateRepository } from '@insights/infrastructure/per
 import { DrizzleTaskActionsRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-actions.repository';
 import { DrizzleTaskChangeShapeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-change-shape.repository';
 import { DrizzleTaskFailuresRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-failures.repository';
+import { DrizzleStationWatchLocks } from '@insights/infrastructure/persistence/drizzle/station-watch-locks';
 import { insightsProjections } from '@insights/presentation/events/insights.projections';
 import { insightsSubscribers } from '@insights/presentation/events/insights.subscribers';
 import { AdminSendBacksController } from '@insights/presentation/http/controllers/admin-send-backs.controller';
@@ -329,6 +335,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     STATION_FACTS,
     CLOCK,
   ]),
+  { provide: STATION_WATCH_LOCKS, useClass: DrizzleStationWatchLocks },
   {
     provide: WatchStations,
     inject: [
@@ -339,6 +346,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       ID_GENERATOR,
       CLOCK,
+      STATION_WATCH_LOCKS,
     ],
     useFactory: (
       lines: LineSettingsPort,
@@ -348,10 +356,11 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
+      locks: StationWatchLocksPort,
     ) =>
       new WatchStations(
         lines,
-        { facts, alertStates },
+        { facts, alertStates, locks },
         recorder,
         transaction,
         ids,
@@ -458,6 +467,16 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     ) => new PurgeExpiredTombstones(records, transaction, clock),
   },
   {
+    provide: RecheckOpenAlerts,
+    inject: [DrizzleStationAlertStateRepository, WatchStations, CLOCK, LOGGER],
+    useFactory: (
+      alertStates: DrizzleStationAlertStateRepository,
+      watching: WatchStations,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new RecheckOpenAlerts(alertStates, watching, clock, logger),
+  },
+  {
     provide: ProjectRunFacts,
     inject: [
       DrizzleRunRecordRepository,
@@ -516,6 +535,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     provide: PendingJobWorker,
     inject: [
       PurgeExpiredTombstones,
+      RecheckOpenAlerts,
       CheckRunFacts,
       LinkConfigChangePullRequests,
       RemeasureConfigChangeOutcomes,
@@ -524,6 +544,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       tombstones: PurgeExpiredTombstones,
+      openAlerts: RecheckOpenAlerts,
       facts: CheckRunFacts,
       pullRequestLinks: LinkConfigChangePullRequests,
       remeasures: RemeasureConfigChangeOutcomes,
@@ -531,7 +552,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
-        [tombstones, facts, pullRequestLinks, remeasures, comments],
+        [tombstones, openAlerts, facts, pullRequestLinks, remeasures, comments],
         logger,
       ),
   },
