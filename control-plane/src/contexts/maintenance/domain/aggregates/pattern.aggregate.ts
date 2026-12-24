@@ -3027,10 +3027,13 @@ export class Pattern extends EventRecorder {
     );
   }
 
+  // A config change fixes nothing until its station took it, which may be long after it merged.
   private measuresAfterFix(finding: UsageFinding): boolean {
-    const since = this.fixingSince;
+    const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
 
-    return since === null || finding.from.getTime() > since.getTime();
+    return [this.fixingSince, liveSince].every(
+      (since) => since === null || finding.from.getTime() > since.getTime(),
+    );
   }
 
   private comesBack(finding: UsageFinding, now: Date): boolean {

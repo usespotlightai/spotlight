@@ -1807,6 +1807,32 @@ describe('a pattern from usage', () => {
     ).toBe('surfaced');
   });
 
+  it('never opens again once resolved on runs from between the merge of its search’s change and the station taking it', () => {
+    const resolved = searched()
+      .configChangeMerged({
+        pullRequest: CONFIG_CHANGE,
+        files: null,
+        mergedAt: NOW,
+        basedOn: 'config_found',
+        fingerprint: 'config_new',
+        liveSince: at(3),
+      })
+      .changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 30, runs: 40 },
+        after: { count: 2, runs: 40 },
+        pValue: null,
+        at: at(5),
+      })
+      .settledBy({ kind: 'under' }, at(5));
+    const beforeLive = findingOf({ from: at(2), to: at(5) });
+    const sinceLive = findingOf({ from: at(4), to: at(5) });
+
+    expect(resolved.measured(beforeLive, at(6), true)).toBe(resolved);
+    expect(resolved.measured(sinceLive, at(6), true).state).toBe('surfaced');
+  });
+
   it('comes back from a dismissal at twice its threshold on runs after it, or once the dismissal ends', () => {
     const dismissed = found().dismissed(UserId.of('user_1'), NOW);
     const higher = (value: number, from = at(1)) =>
