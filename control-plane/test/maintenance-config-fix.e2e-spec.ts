@@ -380,7 +380,8 @@ const mergedFix = async (
     workspaceId: team.workspaceId,
     pullRequest,
     merged: true,
-    recordedAt: new Date(),
+    closedAt: null,
+    recordedAt: clock.now(),
   });
 
   return { patternId: pattern.id.value, stationId };

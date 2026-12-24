@@ -383,7 +383,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
 
     await block(web, [api]);
     await context.inTransaction(async () =>
-      tasks.remove((await found(api.id)).deleted()),
+      tasks.remove((await found(api.id)).deleted(line)),
     );
 
     for (const each of committed) {
@@ -411,6 +411,30 @@ describe('what blocks what, against Postgres (e2e)', () => {
     expect(
       open.some((each) => each.kind === 'task' && each.taskId === web.id.value),
     ).toBe(true);
+  });
+
+  it('starts a task whose blocker was completed and then deleted, though it hears of the deletion first', async () => {
+    const api = await inBacklog('Add the API');
+    const web = await inBacklog('Show it on the web');
+
+    await block(web, [api]);
+    await completing(api);
+    await context.inTransaction(async () =>
+      tasks.remove((await found(api.id)).deleted(line)),
+    );
+
+    for (const each of committed) {
+      if (each instanceof TaskDeleted && each.taskId.equals(api.id)) {
+        await release().onDeleted(each);
+      }
+    }
+    const started = await found(web.id);
+    await releasedFor(api);
+
+    expect(started.stationId).toEqual(line.entry?.id);
+    expect(started.awaitingReview).toBe(false);
+    expect(started.currentRunId).not.toBeNull();
+    expect((await found(web.id)).currentRunId).toEqual(started.currentRunId);
   });
 
   it('starts one run for a released task whose save first lost to another write', async () => {

@@ -104,6 +104,10 @@ export class EraseMaintenance {
         }
       }
 
+      for (const closed of await this.patterns.allClosedIn(taskId)) {
+        await this.patterns.save(closed.closedTaskLeft());
+      }
+
       for (const pattern of await this.patterns.withTask(taskId)) {
         await this.patterns.save(pattern.forgot(taskId, this.clock.now()));
       }

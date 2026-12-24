@@ -1,6 +1,7 @@
 // What Spotlight reads of the positions that a browser sends when it connects again.
 //
 //   since=workspace:ws_1@12,person:user_1@3    // → 12 and 3
+//   since=workspace:ws_1@    // no sequence → nothing
 //   since=workspace:ws_9@4    // not a channel of theirs → nothing
 import type { LiveChannel } from '@platform/live/live-feed.port';
 import { sinceOf } from '@platform/live/live-replay';
@@ -30,6 +31,8 @@ const PARTS = [
   { says: 'workspace:ws_9@4', gives: null },
   { says: 'workspace:ws_1@-1', gives: null },
   { says: 'workspace:ws_2@x', gives: null },
+  { says: 'workspace:ws_1@', gives: null },
+  { says: 'person:user_1@ ', gives: null },
   { says: 'person:user_1@1.5', gives: null },
   { says: '@3', gives: null },
   { says: 'nonsense', gives: null },
@@ -83,11 +86,11 @@ oracleProperty({
   id: 'live-positions',
   law: {
     statement:
-      'Every position given on a channel that the person watches is read as it was given, however the positions are ordered and spread over the values. Anything else is passed over, and does not spoil the others: a channel they do not watch, a sequence that is not a whole number from 0 on, or no position at all.',
+      'Every position given on a channel that the person watches is read as it was given, however the positions are ordered and spread over the values. Anything else is passed over, and does not spoil the others: a channel they do not watch, a sequence that is not a whole number from 0 on or is left out, or no position at all.',
     authority:
-      "live-replay.spec.ts, at sinceOf: 'reads the sequences of watched channels and drops the rest'.",
+      "live-replay.spec.ts, at sinceOf: 'reads the sequences of watched channels and drops the rest' and 'reads no position where nothing follows the @, and keeps an earlier one'.",
     limits:
-      'One position for each channel. How a number that is not in plain digits, or a channel with nothing after the @, is read is not said.',
+      'One position for each channel. How a number that is not in plain digits is read is not said.',
   },
   owns: ['src/platform/live/live-replay.ts#sinceOf'],
   histories: [

@@ -46,6 +46,11 @@ import {
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
+import {
+  allEnded,
+  type FixPullRequest,
+  lastMergedAt,
+} from '@maintenance/domain/value-objects/fix-pull-request';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -289,11 +294,6 @@ export interface PatternHistory {
   readonly dismissed: number;
 }
 
-export interface FixPullRequest {
-  readonly merged: boolean;
-  readonly closed: boolean;
-}
-
 const NO_HISTORY: PatternHistory = {
   filed: 0,
   merged: 0,
@@ -388,7 +388,12 @@ export type PatternStage = StateOf<
     };
     fixing: { surfacedAt: Date } & FixingRoute;
     resolved: Fixed;
-    dismissed: { surfacedAt: Date | null; dismissal: PatternDismissal };
+    // closedTask: the task it was filed to, when Spotlight dismissed it because every pull request of that task closed without a merge.
+    dismissed: {
+      surfacedAt: Date | null;
+      dismissal: PatternDismissal;
+      closedTask: TaskId | null;
+    };
   }
 >;
 
@@ -897,6 +902,18 @@ export class Pattern extends EventRecorder {
     }
 
     if (
+      stage.kind === 'dismissed' &&
+      stage.closedTask !== null &&
+      (stage.dismissal.by !== null ||
+        stage.surfacedAt === null ||
+        routeKindOf(fields.type, fields.evidence) !== 'task')
+    ) {
+      throw inconsistent(
+        'keeps a task whose pull requests closed while a person dismissed it, before it surfaced, or while it does not go to a task',
+      );
+    }
+
+    if (
       route !== null &&
       !routeFits(route, routeKindOf(fields.type, fields.evidence))
     ) {
@@ -1036,6 +1053,11 @@ export class Pattern extends EventRecorder {
     }
 
     return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
+  }
+
+  // From when runs and corrections count as after its search's merged change, for the before and after verdict: once the station took it, or from the merge when Spotlight does not know the config. Until Spotlight sees the station take it, from when it heard of the merge. An early worse also counts the runs of the correction lag before, whose corrections may come after.
+  get changeCountsSince(): Date | null {
+    return this.fixRunsSince ?? this.s.searchFix?.mergedAt ?? null;
   }
 
   // The station config its search's change replaced: none of its runs count for the change.
@@ -1220,16 +1242,22 @@ export class Pattern extends EventRecorder {
     return this.waitingForTheTeam?.searchFailedAt ?? null;
   }
 
-  // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
+  // Its inbox notice stays open while it waits for the team, while its search waits on an outside change, or while it settles by how the team works.
   get keepsNoticeOpen(): boolean {
     return (
       this.state === 'surfaced' ||
+      this.waitsOnOutsideChange ||
       (this.state === 'fixing' && this.route?.kind === 'team')
     );
   }
 
   get dismissal(): PatternDismissal | null {
     return this.s.stage.kind === 'dismissed' ? this.s.stage.dismissal : null;
+  }
+
+  // The task whose pull requests all closed, for which Spotlight dismissed it: one of them can still merge, reopened or as a second one. It is not filed there, so it holds no slot and goes nowhere meanwhile.
+  get closedTask(): TaskId | null {
+    return this.s.stage.kind === 'dismissed' ? this.s.stage.closedTask : null;
   }
 
   get history(): PatternHistory {
@@ -1559,7 +1587,7 @@ export class Pattern extends EventRecorder {
           : this;
       case 'dismissed':
         return surfaces && this.comesBack(finding, now)
-          ? this.foundAgain(finding).surfaced('comeBack', now)
+          ? this.closedTaskLeft().foundAgain(finding).surfaced('comeBack', now)
           : this.foundAgain(finding);
     }
   }
@@ -2096,7 +2124,7 @@ export class Pattern extends EventRecorder {
     return resumed;
   }
 
-  // The config pull request of its search merged: the pattern is fixing from the merge, so its recurrence watch and settling count only runs and corrections after it, and Spotlight checks that the station's runs took the config.
+  // The config pull request of its search merged: the pattern is fixing from the merge, and Spotlight checks that the station's runs took the config. Its recurrence watch and settling count only runs and corrections from after the station took it, or from after the merge when Spotlight kept no fingerprint of it.
   configChangeMerged(change: MergedConfigChange): Pattern {
     const { evidence, history, stage } = this.s;
 
@@ -2456,19 +2484,55 @@ export class Pattern extends EventRecorder {
 
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
-    const { stage } = this.s;
+    const { history, stage } = this.s;
 
-    if (stage.kind !== 'filed') {
-      return this;
+    if (stage.kind === 'filed') {
+      return this.fixedByMerge(
+        {
+          kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+          surfacedAt: stage.surfacedAt,
+          route: stage.route,
+          fixProofs: stage.fixProofs,
+        },
+        history,
+        now,
+        configFiles,
+      );
     }
 
+    // It was counted as closed when it was dismissed, but the fix merged after all.
+    return stage.kind === 'dismissed' &&
+      stage.closedTask !== null &&
+      stage.surfacedAt !== null
+      ? this.fixedByMerge(
+          {
+            kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+            surfacedAt: stage.surfacedAt,
+            route: { kind: 'task', taskId: stage.closedTask },
+            fixProofs: [],
+          },
+          { ...history, closed: Math.max(0, history.closed - 1) },
+          now,
+          configFiles,
+        )
+      : this;
+  }
+
+  private fixedByMerge(
+    fix: {
+      readonly kind: 'fixing';
+      readonly surfacedAt: Date;
+      readonly route: TaskRoute;
+      readonly fixProofs: readonly PatternFixProof[];
+    },
+    history: PatternHistory,
+    now: Date,
+    configFiles: readonly string[],
+  ): Pattern {
     return this.with({
       stage: {
-        kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
-        surfacedAt: stage.surfacedAt,
-        route: stage.route,
+        ...fix,
         fixingSince: now,
-        fixProofs: stage.fixProofs,
         configFix:
           configFiles.length > 0
             ? {
@@ -2479,8 +2543,19 @@ export class Pattern extends EventRecorder {
               }
             : null,
       },
-      history: { ...this.s.history, merged: this.s.history.merged + 1 },
-    });
+      history: { ...history, merged: history.merged + 1 },
+    }).reopenedWhenCorrected();
+  }
+
+  // Corrections it took in before Spotlight followed the merge, made after the fix, open it again as they would have then.
+  private reopenedWhenCorrected(): Pattern {
+    const corrected = this.members
+      .filter((each) => this.reopensOn(each))
+      .map((each) => each.at.getTime());
+
+    return corrected.length > 0
+      ? this.reopened(new Date(Math.min(...corrected)))
+      : this;
   }
 
   // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.
@@ -2539,7 +2614,8 @@ export class Pattern extends EventRecorder {
       (state === 'fixing' || state === 'resolved');
 
     if (!ofTask && !ofSearch) {
-      return this;
+      // A revert heard before the late merge it undoes: that merge no longer counts as a fix.
+      return this.closedTaskLeft();
     }
 
     const fix = revert.fix ?? (ofSearch ? searchFix.pullRequest : null);
@@ -2580,27 +2656,50 @@ export class Pattern extends EventRecorder {
 
   abandoned(now: Date): Pattern {
     if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
-      return this;
+      return this.closedTaskLeft();
     }
 
     return this.dismissedAt('abandon', null, now);
   }
 
+  // Whether it still counts as filed although every pull request of its task ended, or as dismissed although one of them merged after all.
+  missedEndOf(pullRequests: readonly FixPullRequest[]): boolean {
+    return (
+      allEnded(pullRequests) &&
+      (this.state === 'filed' ||
+        (this.closedTask !== null && pullRequests.some((each) => each.merged)))
+    );
+  }
+
+  // Its fix counts from its last merge, not from when Spotlight heard of it: the runs and corrections in between came after the fix.
   followed(
     pullRequests: readonly FixPullRequest[],
     now: Date,
     configFiles: readonly string[] = [],
   ): Pattern {
-    if (
-      pullRequests.length === 0 ||
-      !pullRequests.every((each) => each.merged || each.closed)
-    ) {
+    if (!allEnded(pullRequests)) {
       return this;
     }
 
     return pullRequests.some((each) => each.merged)
-      ? this.merged(now, configFiles)
-      : this.abandoned(now);
+      ? this.merged(lastMergedAt(pullRequests) ?? now, configFiles)
+      : this.closedUnmerged(now);
+  }
+
+  // Every pull request of its task closed without a merge: as abandoned, but one of them can still merge.
+  private closedUnmerged(now: Date): Pattern {
+    return PATTERN_LIFECYCLE.can('abandon', this.state)
+      ? this.dismissedAt('abandon', null, now, undefined, null, this.fixedIn)
+      : this;
+  }
+
+  // The task whose pull requests closed is dismissed or deleted, or the fix that merged there was reverted: no merge of it fixes the pattern any more.
+  closedTaskLeft(): Pattern {
+    const { stage } = this.s;
+
+    return stage.kind === 'dismissed' && stage.closedTask !== null
+      ? this.with({ stage: { ...stage, closedTask: null } })
+      : this;
   }
 
   // The task it was filed to completed without a pull request: a person fixed it by hand, often in the station config, or found it fixed already. It is watched as any fix is.
@@ -2834,7 +2933,10 @@ export class Pattern extends EventRecorder {
       // Quiet days are no measure of an outside change: only fewer corrections on its runs are.
       this.outsideFix !== null ||
       stage.fixingSince === null ||
-      now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
+      // A correction after the fix that waits for the verdict on its change starts the quiet days again.
+      now.getTime() -
+        Math.max(stage.fixingSince.getTime(), this.lastSeenAt.getTime()) <
+        RESOLVED_AFTER_MS
     ) {
       return this;
     }
@@ -2985,6 +3087,7 @@ export class Pattern extends EventRecorder {
   private retyped(finding: UsageFinding): PatternType {
     const unrouted =
       this.route === null &&
+      this.closedTask === null &&
       this.searchClaimedAt === null &&
       this.searchEnd === null &&
       this.fixRevert === null &&
@@ -3027,9 +3130,16 @@ export class Pattern extends EventRecorder {
   }
 
   private measuresAfterFix(finding: UsageFinding): boolean {
-    const since = this.fixingSince;
+    return this.isAfterFix(finding.from);
+  }
 
-    return since === null || finding.from.getTime() > since.getTime();
+  // A config change fixes nothing until its station took it, which may be long after it merged.
+  private isAfterFix(at: Date): boolean {
+    const liveSince = this.fixedByConfigChange ? this.fixRunsSince : null;
+
+    return [this.fixingSince, liveSince].every(
+      (since) => since === null || at.getTime() > since.getTime(),
+    );
   }
 
   private comesBack(finding: UsageFinding, now: Date): boolean {
@@ -3061,12 +3171,7 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    const since = this.fixingSince;
-
-    return (
-      !this.awaitsConfigChange &&
-      (since === null || member.at.getTime() > since.getTime())
-    );
+    return !this.awaitsConfigChange && this.isAfterFix(member.at);
   }
 
   private dismissedAt(
@@ -3075,6 +3180,7 @@ export class Pattern extends EventRecorder {
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
     reason: string | null = null,
+    closedTask: TaskId | null = null,
   ): Pattern {
     const history =
       by === null && event !== 'keep'
@@ -3086,6 +3192,7 @@ export class Pattern extends EventRecorder {
         kind: PATTERN_LIFECYCLE.next(event, this.state),
         surfacedAt: this.surfacedAt,
         dismissal: { by, at: now, until, reason },
+        closedTask,
       },
     });
     dismissed.record(

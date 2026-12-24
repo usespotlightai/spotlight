@@ -30,7 +30,9 @@ describe('recording a pattern search’s replay that ended', () => {
     const search = partial<Search>({
       id: SearchId.of('search_1'),
       budget: partial<Search['budget']>({ ceiling: Money.ceiling(100, 'USD') }),
-      aim: partial<NonNullable<Search['aim']>>({ reproduction: null }),
+      scoredPattern: partial<NonNullable<Search['aim']>>({
+        reproduction: null,
+      }),
       proposals: [
         partial<Search['proposals'][number]>({
           candidateId: CandidateId.of('candidate_fix'),
@@ -87,7 +89,7 @@ describe('recording a pattern search’s replay that ended', () => {
           is: (other: ReplayId) => other.equals(seedId),
         }),
       }),
-      aim: partial<NonNullable<Search['aim']>>({
+      scoredPattern: partial<NonNullable<Search['aim']>>({
         reproduction: null,
         provesOnCanary: false,
         gate: 'conditional',
@@ -164,6 +166,12 @@ describe('recording a pattern search’s replay that ended', () => {
         }),
       }),
       aim: partial<NonNullable<Search['aim']>>({
+        reproduction: null,
+        provesOnCanary: false,
+        gate: 'yes',
+        isPatternTask: (task: TaskId) => task.equals(own),
+      }),
+      scoredPattern: partial<NonNullable<Search['aim']>>({
         reproduction: null,
         provesOnCanary: false,
         gate: 'yes',
