@@ -12,6 +12,7 @@ import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import type { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 const SAVE_ATTEMPTS = 3;
@@ -33,16 +34,10 @@ export class ReleaseBlockedTasks {
       event.workspaceId,
       event.taskId,
       async (task, line) => {
-        const ranks = line.entry
-          ? (await this.placements.placementsAt(line.entry.id)).map(
-              (each) => each.rank,
-            )
-          : [];
-
         const next = task.blockerCompleted(
           event.taskId,
           line,
-          ranks,
+          await this.ranksAtEntry(line),
           this.clock.now(),
         );
 
@@ -52,6 +47,25 @@ export class ReleaseBlockedTasks {
   }
 
   onDeleted(event: TaskDeleted): Promise<void> {
+    if (event.completed) {
+      return this.releaseWaitingFor(
+        event.workspaceId,
+        event.taskId,
+        async (task, line) => {
+          const next = task.completedBlockerDeleted(
+            event.taskId,
+            line,
+            await this.ranksAtEntry(line),
+            this.clock.now(),
+          );
+
+          return task.waitsFor(event.taskId)
+            ? handedToRun(this.dispatch, next, line)
+            : next;
+        },
+      );
+    }
+
     return this.releaseWaitingFor(
       event.workspaceId,
       event.taskId,
@@ -63,6 +77,14 @@ export class ReleaseBlockedTasks {
           await this.titleOnTeamOf(event, line),
         ),
     );
+  }
+
+  private async ranksAtEntry(line: LineMap): Promise<readonly TaskRank[]> {
+    return line.entry
+      ? (await this.placements.placementsAt(line.entry.id)).map(
+          (each) => each.rank,
+        )
+      : [];
   }
 
   private async titleOnTeamOf(
