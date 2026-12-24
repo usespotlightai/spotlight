@@ -30,6 +30,7 @@ import {
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
+import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
@@ -1159,6 +1160,72 @@ describe('ReactionFor.happened for a pull request closed unmerged that a reactio
 
   const on = (line: LineMap, task: Task, payload = closedUnmerged) =>
     ReactionFor.happened({ task, line, payload, anchor: null });
+
+  describe('while a run works', () => {
+    const DEFERS = Task.rehydrate({
+      ...handed('station_1'),
+      ownedPullRequests: [OwnedPullRequest.of(API, NOW)],
+    });
+    const closedInRun = () =>
+      present(DEFERS.reactTo(on(TO_BACKLOG, DEFERS), ON));
+    const and = (task: Task, url: PullRequestUrl) =>
+      Task.rehydrate({
+        ...task,
+        ownedPullRequests: [
+          ...task.ownedPullRequests,
+          OwnedPullRequest.of(url, NOW),
+        ],
+      });
+
+    it('waits to move the task until the run ends, before the close itself is recorded too', () => {
+      expect(closedInRun().deferredMoveTo?.value).toBe('station_0');
+      expect(
+        closedInRun().pullRequestClosed(API, NOW, NOTHING_HELD).deferredMoveTo
+          ?.value,
+      ).toBe('station_0');
+    });
+
+    it('drops the move once the task has another pull request open, and takes it up when that one closes too', () => {
+      const another = and(closedInRun(), DOCS);
+
+      expect(another.deferredMoveTo).toBeNull();
+      expect(
+        another.pullRequestClosed(DOCS, NOW, NOTHING_HELD).deferredMoveTo
+          ?.value,
+      ).toBe('station_0');
+    });
+
+    it('drops the move once the same pull request is open again', () => {
+      expect(
+        closedInRun()
+          .pullRequestClosed(API, NOW, NOTHING_HELD)
+          .pullRequestReopened(API, new Date(NOW.getTime() + 1_000))
+          .deferredMoveTo,
+      ).toBeNull();
+    });
+
+    it('asks a person when the run fails, instead of moving the task, while another is open', () => {
+      const failed = (task: Task) =>
+        task.failed(
+          TaskFailure.fromRun('exited'),
+          {
+            line: TO_BACKLOG,
+            body: TaskNoteBody.of('Exit 1.'),
+            at: NOW,
+            voice: Voice.world(),
+          },
+          null,
+          TO_BACKLOG,
+          TaskRank.of('m'),
+        );
+
+      expect(failed(closedInRun()).stationId.value).toBe('station_0');
+      expect(failed(and(closedInRun(), DOCS)).stationId.value).toBe(
+        'station_1',
+      );
+      expect(failed(and(closedInRun(), DOCS)).awaitingReview).toBe(true);
+    });
+  });
 
   it('moves the task, says why, and asks its person what to do', () => {
     const outcome = on(TO_BACKLOG, finishedInReview());

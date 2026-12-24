@@ -1,20 +1,29 @@
 import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
+import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 
 export interface DeferralFacts {
   readonly kind: TaskNoteKind;
   readonly approval: unknown;
-  readonly deferredMove: unknown;
+  readonly deferredMove: DeferredMove | null;
 }
+
+// The deferred move that is still to make. One that waits for a closed pull request is dropped while the task has an open one: that one's own close or merge says where the task goes.
+export const moveDue = (
+  move: DeferredMove | null,
+  hasOpenPullRequest: boolean,
+): DeferredMove | null =>
+  hasOpenPullRequest && move?.lapsesWithOpenPullRequest ? null : move;
 
 const drops = (note: DeferralFacts): boolean =>
   note.kind === 'passed' || (note.kind === 'asked' && note.approval === null);
 
 export const deferralIn = <T extends DeferralFacts>(
   notes: readonly T[],
+  hasOpenPullRequest: boolean,
 ): T | null => {
   for (const note of [...notes].reverse()) {
     if (note.deferredMove !== null) {
-      return note;
+      return moveDue(note.deferredMove, hasOpenPullRequest) ? note : null;
     }
 
     if (drops(note)) {
@@ -28,4 +37,5 @@ export const deferralIn = <T extends DeferralFacts>(
 export const deferralWaitingIn = <T extends DeferralFacts>(
   notes: readonly T[],
   running: boolean,
-): T | null => (running ? deferralIn(notes) : null);
+  hasOpenPullRequest: boolean,
+): T | null => (running ? deferralIn(notes, hasOpenPullRequest) : null);

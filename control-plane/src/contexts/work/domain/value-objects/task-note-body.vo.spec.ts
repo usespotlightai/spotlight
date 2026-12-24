@@ -60,6 +60,22 @@ describe('TaskNoteBody.deferredMove', () => {
       ].join('\n'),
     );
   });
+
+  it('says that an open pull request keeps the task there where the move lapses with one', () => {
+    expect(
+      TaskNoteBody.deferredMove(
+        StationName.of('Backlog'),
+        TaskNoteBody.of('The pull request was closed without being merged.'),
+        true,
+      ).value,
+    ).toBe(
+      [
+        'This arrived while a run was in progress on the task. If the run does not pass the task on and the task has no open pull request when the run ends, the task moves to Backlog.',
+        '',
+        'The pull request was closed without being merged.',
+      ].join('\n'),
+    );
+  });
 });
 
 describe('TaskNoteBody.resumed', () => {

@@ -29,13 +29,16 @@ import type {
   TaskHoldSummary,
 } from '@work/application/ports/task-reader.port';
 import type { RanOn } from '@work/domain/services/config-drift';
+import { moveDue } from '@work/domain/services/deferred-moves';
 import { TaskOrigin } from '@work/domain/value-objects/task-origin.vo';
+import { toDeferredMove } from '@work/infrastructure/persistence/drizzle/mappers/deferred-move.mapper';
 import { progressOfCurrentRuns } from '@work/infrastructure/persistence/drizzle/readers/current-progress';
 import {
   attachmentsFor,
   attachmentsOf,
   awaitedReviewsFor,
   stationsPerLine,
+  tasksWithOpenPullRequests,
 } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -91,6 +94,8 @@ interface OpenHoldRow {
   readonly startedAt: Date;
   readonly turnRunIds: readonly string[];
   readonly heldMoveTo: string | null;
+  readonly heldMoveWhy: string | null;
+  readonly heldMoveHappening: string | null;
   readonly chatId: string | null;
 }
 
@@ -99,16 +104,33 @@ type HoldPerson = TaskHoldSummary['by'];
 const searchedFor = (search: SearchWords | null): SQL | undefined =>
   holdsEachWord(search, [task.title, task.description]);
 
+// The move that the line still makes when it resumes.
+const heldMoveOf = (
+  row: OpenHoldRow,
+  hasOpenPullRequest: boolean,
+): string | null =>
+  nonEmpty(row.heldMoveTo)
+    ? (moveDue(
+        toDeferredMove({
+          to: row.heldMoveTo,
+          why: row.heldMoveWhy,
+          happening: row.heldMoveHappening,
+        }),
+        hasOpenPullRequest,
+      )?.to.value ?? null)
+    : null;
+
 const holdOf = (
   row: OpenHoldRow | null,
   person: (id: string) => HoldPerson,
+  hasOpenPullRequest: boolean,
 ): TaskHoldSummary | null =>
   row
     ? {
         by: person(row.heldBy),
         startedAt: row.startedAt,
         runId: row.turnRunIds[row.turnRunIds.length - 1] ?? null,
-        heldMoveTo: row.heldMoveTo,
+        heldMoveTo: heldMoveOf(row, hasOpenPullRequest),
         chatId: row.chatId,
       }
     : null;
@@ -218,6 +240,8 @@ export class DrizzleTaskReader implements TaskReaderPort {
           startedAt: taskHold.startedAt,
           turnRunIds: taskHold.turnRunIds,
           heldMoveTo: taskHold.heldMoveTo,
+          heldMoveWhy: taskHold.heldMoveWhy,
+          heldMoveHappening: taskHold.heldMoveHappening,
           chatId: taskHold.chatId,
         },
       })
@@ -241,6 +265,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
       progressOf,
       links,
       lastRanOn,
+      withOpenPullRequest,
     ] = await Promise.all([
       this.latestNotes(rows.map((row) => row.id)),
       this.ownedPullRequests(rows.map((row) => row.id)),
@@ -268,6 +293,10 @@ export class DrizzleTaskReader implements TaskReaderPort {
         rows.flatMap((row) =>
           nonEmpty(row.currentRunId) || nonEmpty(row.sessionId) ? [row.id] : [],
         ),
+      ),
+      tasksWithOpenPullRequests(
+        this.db,
+        rows.flatMap((row) => (nonEmpty(row.hold?.heldMoveTo) ? [row.id] : [])),
       ),
     ]);
     const person = (id: string) => ({
@@ -306,7 +335,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         note: notes.get(rest.id) ?? null,
         source: TaskOrigin.decode(openedFrom).integration?.value ?? null,
         origin: TaskOrigin.decode(openedFrom).kind,
-        hold: holdOf(hold, person),
+        hold: holdOf(hold, person, withOpenPullRequest.has(rest.id)),
         runNotStarted:
           nonEmpty(notStartedHarness) &&
           notStartedStationId === rest.stationId &&

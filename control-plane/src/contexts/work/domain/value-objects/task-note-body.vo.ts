@@ -145,9 +145,17 @@ export class TaskNoteBody {
     );
   }
 
-  static deferredMove(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static deferredMove(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the run does not pass the task on and the task has no open pull request when the run ends, the task moves to ${to.value}.`
+      : `If the run does not pass the task on, the task moves to ${to.value} when the run ends.`;
+
     return TaskNoteBody.of(
-      `This arrived while a run was in progress on the task. If the run does not pass the task on, the task moves to ${to.value} when the run ends.\n\n${account.value}`,
+      `This arrived while a run was in progress on the task. ${moves}\n\n${account.value}`,
     );
   }
 
@@ -224,9 +232,16 @@ export class TaskNoteBody {
     );
   }
 
-  static movesAfterHold(to: StationName): TaskNoteBody {
+  static movesAfterHold(
+    to: StationName,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the next run does not pass the task on and the task has no open pull request when that run ends, the task moves to ${to.value}.`
+      : `If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`;
+
     return TaskNoteBody.of(
-      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`,
+      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. ${moves}`,
     );
   }
 
