@@ -683,23 +683,27 @@ describe('PatternReview', () => {
       calibration: null,
       checks: [],
     };
-    showing(
-      usage({
-        state: 'fixing',
-        route: {
-          kind: 'search',
-          taskId: null,
-          proposalId: null,
-          revisionId: null,
-          retirementId: null,
-          pullRequest: null,
-        },
-      }),
-    );
+    const bySearch = {
+      state: 'fixing',
+      route: {
+        kind: 'search',
+        taskId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
+    } as const;
+    const progress = 'Calibrating the station, $4.53 of $12.00 spent';
+    const searched = showing(usage(bySearch));
 
-    expect(
-      screen.getByText('Calibrating the station, $4.53 of $12.00 spent'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(progress)).toBeInTheDocument();
+    searched.unmount();
+
+    // Once its search fixed it, what the station searches now is for another pattern.
+    showing(usage({ ...bySearch, fixingSince: '2026-11-28T10:00:00.000Z' }));
+
+    expect(screen.queryByText(progress)).toBeNull();
     runningAt.data = undefined;
   });
 
