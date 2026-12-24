@@ -449,6 +449,30 @@ describe('AutoSearches', () => {
       ).toBe(false);
     });
 
+    it('looks again in an hour while a growth replays, though the reading tracks live and its gate says go', async () => {
+      await calibrated(18);
+      vi.spyOn(
+        memory.replayRepository,
+        'dispatchingAtStation',
+      ).mockImplementation(async () => [
+        aReplay({
+          id: 'replay_growth',
+          candidate: candidateOf('live'),
+          repeats: 2,
+          runSubset: [RunId.of('original_0')],
+          grows: 'replay_calibration',
+        }),
+      ]);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip).toBeNull();
+      expect(schedule().checkAfter).toEqual(
+        new Date(now.getTime() + 60 * 60_000),
+      );
+    });
+
     it('starts once it tracks live, and starts a station never measured, whose seed measures it', async () => {
       await auto().processDue();
 
@@ -1343,24 +1367,41 @@ describe('AutoSearches', () => {
     expect(schedule().lastStartedAt).toEqual(now);
   });
 
-  it('starts no search when a growth of the set started since it checked the station, and leaves the station due for its next look', async () => {
-    vi.spyOn(memory.replayRepository, 'dispatchingAtStation').mockResolvedValue(
-      [
-        aReplay({
-          id: 'replay_growth',
-          candidate: candidateOf('live'),
-          repeats: 2,
-          runSubset: [RunId.of('original_0')],
-          grows: 'replay_calibration',
-        }),
-      ],
-    );
+  describe('while a growth of the set replays, which its gate did not see', () => {
+    const growths = () => [
+      aReplay({
+        id: 'replay_growth',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        runSubset: [RunId.of('original_0')],
+        grows: 'replay_calibration',
+      }),
+    ];
 
-    await auto().processDue();
+    it('looks again in an hour, reserving nothing', async () => {
+      vi.spyOn(
+        memory.replayRepository,
+        'dispatchingAtStation',
+      ).mockImplementation(async () => growths());
 
-    expect(searches()).toEqual([]);
-    expect(schedule().lastStartedAt).toBeNull();
-    expect(schedule().checkAfter).toEqual(now);
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastStartedAt).toBeNull();
+      expect(schedule().checkAfter).toEqual(new Date(now.getTime() + HOUR));
+    });
+
+    it('starts no search when the growth started only after the start reserved its place', async () => {
+      vi.spyOn(memory.replayRepository, 'dispatchingAtStation')
+        .mockImplementation(async () => growths())
+        .mockImplementationOnce(async () => []);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastStartedAt).toBeNull();
+      expect(schedule().checkAfter).toEqual(now);
+    });
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {

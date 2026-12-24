@@ -109,9 +109,8 @@ export class StartSearch {
     await this.admitted(beginning, at);
 
     try {
-      if (await this.searches.activeAtStation(stationId)) {
-        throw new SearchInProgressError(stationId);
-      }
+      // Asked before anything is reserved, so an automatic search can still postpone its station.
+      await this.refuseInUse(beginning.set);
 
       const split = await this.scheduled(beginning, candidates, at);
 
@@ -241,17 +240,8 @@ export class StartSearch {
       if (!set) {
         throw new UnknownReplaySetError(beginning.set.id.value);
       }
-      if (await this.searches.activeAtStation(set.station.stationId)) {
-        throw new SearchInProgressError(set.station.stationId);
-      }
-      // A growth that started or resumed since readiness was checked would change the reading midway through the search.
-      if (
-        (await this.replays.dispatchingAtStation(set.station.stationId)).some(
-          (each) => each.grows !== null && each.setId.equals(set.id),
-        )
-      ) {
-        throw new CalibrationInProgressError(set.station.stationId);
-      }
+      // Asked again under the set lock, which a search and a growth both start under.
+      await this.refuseInUse(set);
 
       await this.searches.add(
         Search.start({
@@ -281,5 +271,22 @@ export class StartSearch {
         }),
       );
     });
+  }
+
+  // A search holds the station, or a growth of the set replays, which would change the reading midway through a search. A full calibration is left to readiness: one resumed just after that check is not seen here.
+  private async refuseInUse({
+    id,
+    station: { stationId },
+  }: ReplaySet): Promise<void> {
+    if (await this.searches.activeAtStation(stationId)) {
+      throw new SearchInProgressError(stationId);
+    }
+    if (
+      (await this.replays.dispatchingAtStation(stationId)).some(
+        (each) => each.grows !== null && each.setId.equals(id),
+      )
+    ) {
+      throw new CalibrationInProgressError(stationId);
+    }
   }
 }
