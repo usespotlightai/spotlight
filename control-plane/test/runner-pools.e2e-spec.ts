@@ -1169,6 +1169,7 @@ describe('runner pools (e2e)', () => {
             resume: {},
             injectedSecrets: ['LINEAR_API_KEY'],
           },
+          injectsSecrets: true,
         });
         const plain = await queue([['sandbox']]);
 
