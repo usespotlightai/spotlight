@@ -193,7 +193,7 @@ const answeredWithNothingToDecide = (chatId: string): boolean => {
   }
 
   const found = Object.values(teamChats())
-    .flat()
+    .flatMap((chats) => chats ?? [])
     .find((each) => each.chat.id === chatId)?.chat;
 
   return (
@@ -383,7 +383,7 @@ const conversationHandlers = [
     const chatId = param(params, 'chatId');
     const chat = chatOf(chatId);
     const known = Object.values(teamChats()).some((chats) =>
-      chats.some((each) => each.chat.id === chatId),
+      chats?.some((each) => each.chat.id === chatId),
     );
 
     if (!isOurs(params) || (!chat && !known)) {

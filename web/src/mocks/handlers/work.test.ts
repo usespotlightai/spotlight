@@ -41,7 +41,7 @@ describe('the mock work area', () => {
           })
         ).data,
     );
-    const inWorld = world().tasks[teamId].flatMap(
+    const inWorld = (world().tasks[teamId] ?? []).flatMap(
       (task) => world().runs[task.id] ?? [],
     );
     const past = runsOfTeam(teamId).filter(

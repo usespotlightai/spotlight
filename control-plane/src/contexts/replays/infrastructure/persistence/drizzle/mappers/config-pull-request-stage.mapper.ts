@@ -291,7 +291,7 @@ export const configPullRequestStageOf = (
 
       return {
         kind: state,
-        source: repository && path ? { repository, path } : null,
+        source: repository && path !== null ? { repository, path } : null,
         reason,
       };
     }
