@@ -397,6 +397,57 @@ describe('a sandbox that builds a base', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('refuses a stored build that is gone and has a key or a run', () => {
+    const { placement } = placed();
+    const gone = {
+      ...stateOf(placed()),
+      stage: { kind: 'gone', at: later(MINUTE), warm: null, placement },
+    } as const;
+    const refusal = 'builds a base while it has a key, a run or an archive';
+
+    expect(Sandbox.rehydrate(gone).current).toBe('gone');
+    expect(() =>
+      Sandbox.rehydrate({ ...gone, key: SandboxKey.of('work/task-task_1') }),
+    ).toThrow(refusal);
+    expect(() =>
+      Sandbox.rehydrate({
+        ...gone,
+        leases: [
+          SandboxLease.of(LeaseHolder.run(RunId.of('run_1')), STARTED_AT),
+        ],
+        idleSince: null,
+      }),
+    ).toThrow(refusal);
+  });
+
+  it('names the checkouts of the line, and where it keeps its working copies, when a build does not fit them', () => {
+    const other = warmIn(WorkingCopyStoreName.of('s3://team-b'));
+    const sandbox = requested();
+
+    expect(() =>
+      Sandbox.orderBase({
+        id: SandboxId.of('sandbox_b'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        warm: warmPart,
+        name: SnapshotName.of('base-v1'),
+        from: null,
+        store: STORE,
+        requester: CredentialSource.ofId(PoolId.of('pool_1')),
+        repositories: [],
+        at: STARTED_AT,
+      }),
+    ).toThrow('for each checkout of its line: widgets.');
+    expect(() => requested(other)).toThrow(
+      'the line keeps its working copies in s3://team-b.',
+    );
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(sandbox),
+        stage: { kind: 'open', warm: other, retiring: false, placement: null },
+      }),
+    ).toThrow('its line keeps working copies in s3://team-b');
+  });
+
   it('refuses a stored build that a host took while it has no host, or that has a host that never took it', () => {
     const sandbox = requested();
     const onHost = placed();
