@@ -297,13 +297,22 @@ export class Chat extends EventRecorder {
       return this;
     }
 
-    const reopened = this.with({ resolvedAt: null, reopenedAt: at });
+    return this.with({ reopenedAt: at }).notResolvedFrom(at);
+  }
 
-    reopened.record(
+  // The only way back from resolved, so none goes without its event.
+  private notResolvedFrom(at: Date): Chat {
+    if (!this.resolvedAt) {
+      return this;
+    }
+
+    const open = this.with({ resolvedAt: null });
+
+    open.record(
       new ChatReopened(this.id, this.workspaceId, this.startedBy, at),
     );
 
-    return reopened;
+    return open;
   }
 
   markRead(by: UserId, at: Date): Chat {
@@ -459,8 +468,7 @@ export class Chat extends EventRecorder {
       messages: [...this.messages, ChatMessage.sent({ ...input, position })],
       model: input.model,
       effort: input.effort,
-      resolvedAt: null,
-    });
+    }).notResolvedFrom(input.at);
 
     sent.record(
       new ChatMessageSent(this.id, this.workspaceId, position, input.by),
@@ -544,13 +552,14 @@ export class Chat extends EventRecorder {
     wakes: boolean;
     at: Date;
   }): Chat {
-    const told = this.with({
+    const noted = this.with({
       messages: [
         ...this.messages,
         ChatMessage.happened({ ...input, position: this.nextPosition }),
       ],
-      ...(input.wakes ? { resolvedAt: null } : {}),
     });
+    const told = input.wakes ? noted.notResolvedFrom(input.at) : noted;
+
     told.record(
       new ChatHeardFromTask(
         this.id,
@@ -670,7 +679,9 @@ export class Chat extends EventRecorder {
     }
 
     return this.resolvedAt
-      ? this.with({ resolvedAt: null, reopenedAt: ending.endedAt })
+      ? this.with({ reopenedAt: ending.endedAt }).notResolvedFrom(
+          ending.endedAt,
+        )
       : this;
   }
 
@@ -800,10 +811,9 @@ export class Chat extends EventRecorder {
         input.blockedBy ?? [],
       ),
     });
-    const proposed = replaced.chat.with({
-      messages: [...replaced.chat.messages, message],
-      resolvedAt: null,
-    });
+    const proposed = replaced.chat
+      .with({ messages: [...replaced.chat.messages, message] })
+      .notResolvedFrom(input.at);
 
     if (replaced.positions.length > 0) {
       proposed.record(
@@ -922,7 +932,7 @@ export class Chat extends EventRecorder {
 
     const proposal = this.replaceProposal(accepted.reopen());
     const reopened = proposal.resolvedAt
-      ? proposal.with({ resolvedAt: null, reopenedAt: at })
+      ? proposal.with({ reopenedAt: at }).notResolvedFrom(at)
       : proposal;
 
     reopened.record(
@@ -959,9 +969,10 @@ export class Chat extends EventRecorder {
   restoreProposal(position: MessagePosition, by: UserId, at: Date): Chat {
     this.assertStarter(by);
 
-    const restored = this.replaceProposal(
-      this.proposalAt(position).restore(),
-    ).with(this.resolvedAt ? { resolvedAt: null, reopenedAt: at } : {});
+    const proposal = this.replaceProposal(this.proposalAt(position).restore());
+    const restored = proposal.resolvedAt
+      ? proposal.with({ reopenedAt: at }).notResolvedFrom(at)
+      : proposal;
 
     restored.record(
       new ProposalRestored(this.id, this.workspaceId, this.startedBy, position),

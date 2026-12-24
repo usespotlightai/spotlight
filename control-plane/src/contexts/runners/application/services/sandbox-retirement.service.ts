@@ -12,6 +12,10 @@ export class SandboxRetirement implements SandboxRetirementPort {
     await this.servers.forgetKept(workspaceId, key);
   }
 
+  keepOpen(workspaceId: string, key: string): Promise<void> {
+    return this.sandboxes.keepOpen(workspaceId, key);
+  }
+
   async replace(workspaceId: string, key: string): Promise<void> {
     await this.sandboxes.replace(workspaceId, key);
     await this.servers.forgetKept(workspaceId, key);

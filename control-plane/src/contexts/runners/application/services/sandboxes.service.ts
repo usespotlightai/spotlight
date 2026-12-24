@@ -329,6 +329,19 @@ export class Sandboxes
     }
   }
 
+  async keepOpen(workspaceId: string, key: string): Promise<void> {
+    const open = await this.sandboxes.openFor(
+      WorkspaceId.of(workspaceId),
+      SandboxKey.of(key),
+    );
+
+    if (open) {
+      await reviseSandbox(this.sandboxes, open, (sandbox) =>
+        sandbox.stayOpen(),
+      );
+    }
+  }
+
   async replace(workspaceId: string, key: string): Promise<void> {
     const open = await this.sandboxes.openFor(
       WorkspaceId.of(workspaceId),
