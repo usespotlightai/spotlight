@@ -30,6 +30,7 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import type { Happened } from '@work/application/contracts/happenings.contract';
 import {
   HAPPENING_REACTIONS,
@@ -604,6 +605,41 @@ describe('a deferred move and what ends the run (e2e)', () => {
     expect(moved.currentRunId).not.toBeNull();
     expect(moved.currentRunId).not.toEqual(runId);
     await eventually(async () => (await runOf(runId)).hasEnded);
+  });
+});
+
+describe('a hook that writes a note while a run works (e2e)', () => {
+  const noted = (task: Task, body: string, outsideRun: boolean) =>
+    app
+      .get<TaskNotesFromHooksPort>(TASK_NOTES_FROM_HOOKS)
+      .noted(task.id.value, body, 'core/deploy', null, outsideRun);
+
+  const pendingFor = async (runId: RunId) =>
+    (await app.get(RunWorks).pendingFor(runId.value, RUNNER.value))?.map(
+      (each) => each.body,
+    );
+
+  it('hands the run the note of an event outside it, once (R11-I-20)', async () => {
+    const { task, runId } = await workingAt('implementation');
+    await claimed(runId);
+
+    await noted(task, 'Used a tool.', false);
+    expect(await pendingFor(runId)).toEqual([]);
+
+    await noted(task, 'Deployed.', true);
+    expect(await pendingFor(runId)).toEqual([
+      'From the hook core/deploy:\n\nDeployed.',
+    ]);
+
+    const { notes } = await found(task.id);
+    const last = present(notes[notes.length - 1]);
+    await app
+      .get(CommandBus)
+      .execute(
+        new AckMessagesCommand(runId.value, RUNNER.value, last.position.value),
+      );
+    expect(await pendingFor(runId)).toEqual([]);
+    expect((await found(task.id)).currentRunId).toEqual(runId);
   });
 });
 

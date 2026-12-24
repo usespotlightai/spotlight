@@ -1,6 +1,6 @@
 {
-  "id": "8d561287-9b0e-4ce1-aa67-872b98c7d0d0",
-  "prevId": "1ed6fe91-bea8-44ce-a882-106025e6d046",
+  "id": "c07589af-06ad-480d-a564-e9f8001d3b32",
+  "prevId": "2886ceac-c022-4e06-8c9e-8c3934321779",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -28123,7 +28123,8 @@
         "failure",
         "connection",
         "held",
-        "resumed"
+        "resumed",
+        "reported"
       ]
     },
     "public.task_note_kind": {
