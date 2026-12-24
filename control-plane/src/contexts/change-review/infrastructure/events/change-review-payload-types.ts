@@ -16,6 +16,7 @@ import { PushDiffReservationDropped } from '@change-review/domain/events/push-di
 import { PushDiffUnclaimed } from '@change-review/domain/events/push-diff-unclaimed.event';
 import { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
+import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { ReviewPosted } from '@change-review/domain/events/review-posted.event';
 import { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
@@ -100,6 +101,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   IncludedCommentReturned,
   IncludedCommentPosted,
   ReviewCommentDeleted,
+  ReviewCommentKnownOnGitHub,
   ReviewCommentReplied,
   ReviewCommentEdited,
   ReviewPosted,

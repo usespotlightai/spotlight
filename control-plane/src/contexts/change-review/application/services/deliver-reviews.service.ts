@@ -18,7 +18,6 @@ import type { ReviewComment } from '@change-review/domain/aggregates/review-comm
 import { ReviewCommentVersionConflictError } from '@change-review/domain/exceptions/review-comment-version-conflict.error';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
-import { earlyAnswersTo } from '@change-review/domain/services/early-answers';
 import {
   type PullRequestRoute,
   pullRequestsOf,
@@ -425,8 +424,6 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     target: PostingTarget,
   ): Promise<void> {
     if (!comment.sending) {
-      // It was posted before, but threading its answers may have failed.
-      await this.threadEarlyAnswers(comment.id);
       return;
     }
     if (comment.state === 'deleted') {
@@ -443,24 +440,6 @@ export class DeliverReviews implements ReviewDeliveryWorkPort {
     );
 
     await this.saveWithRetry(comment.id, (latest) => latest.postedAs(posted));
-    await this.threadEarlyAnswers(comment.id);
-  }
-
-  private async threadEarlyAnswers(id: ReviewComment['id']): Promise<void> {
-    const posted = await this.comments.find(id);
-
-    if (!posted) {
-      return;
-    }
-
-    for (const answer of earlyAnswersTo(
-      posted,
-      await this.comments.ofTask(posted.taskId),
-    )) {
-      await this.saveWithRetry(answer.id, (latest) =>
-        latest.threadedUnder(posted),
-      );
-    }
   }
 
   private async saveWithRetry(

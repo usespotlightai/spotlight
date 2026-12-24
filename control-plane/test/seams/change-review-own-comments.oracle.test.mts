@@ -1,15 +1,13 @@
 // A comment of a review Spotlight posts, and an answer to it on GitHub. GitHub tells of both while Spotlight may not know
 // the number of its own comment there yet.
 //
-//   answered, its number learned  // → one thread
+//   answered, its number learned      // → one thread
+//   both at the same time, unseen by each other  // → one thread
 import type { ReceivedReviewComment } from '@change-review/application/contracts/received-review-comment.contract';
-import { ReviewReactions } from '@change-review/application/events/handlers/review-reactions.handler';
-import type { ReviewDeliveriesPort } from '@change-review/application/ports/review-deliveries.port';
 import type { WorkPort } from '@change-review/application/ports/work.port';
 import { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import { ReviewComment } from '@change-review/domain/aggregates/review-comment.aggregate';
 import { IncludedCommentPosted } from '@change-review/domain/events/included-comment-posted.event';
-import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -22,6 +20,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen, sequences } from './histories';
+import { reviewCommentsInMemory } from './review-comments-in-memory';
 
 const NOW = new Date(Date.UTC(2026, 8, 30, 12));
 const WORKSPACE = WorkspaceId.of('workspace_1');
@@ -41,13 +40,28 @@ const EVENTS = {
 
 type Event = keyof typeof EVENTS;
 
+// Two handled at the same time, neither seeing the other. The first one commits first.
+const AT_ONCE = {
+  'answered as its number is learned': ['answered', 'its number learned'],
+  'its number learned as it is answered': ['its number learned', 'answered'],
+} as const satisfies Record<string, readonly Event[]>;
+
+type Step = Event | keyof typeof AT_ONCE;
+
+const isAtOnce = (step: Step): step is keyof typeof AT_ONCE => step in AT_ONCE;
+
+const eventsOf = (step: Step): readonly Event[] =>
+  isAtOnce(step) ? AT_ONCE[step] : [step];
+
 const NAMES = [
   'its number learned',
   'written',
   'edited on GitHub',
   'answered',
   'answer edited',
-] as const satisfies readonly Event[];
+  'answered as its number is learned',
+  'its number learned as it is answered',
+] as const satisfies readonly Step[];
 
 const urlOf = (id: number): string =>
   `https://github.com/acme/web/pull/7#discussion_r${id}`;
@@ -56,69 +70,53 @@ oracleProperty({
   id: 'change-review-own-comments',
   law: {
     statement:
-      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. An answer to it is in its thread once Spotlight knows that number.',
+      'A comment Spotlight posts is kept once, also when GitHub tells of it before Spotlight knows its number there. An answer to it is in its thread once Spotlight knows that number, also when it learns of both at the same time.',
     authority:
-      "receive-review-comment.service.spec.ts: 'ignores its own copy of a comment that Spotlight is posting', 'stores no second copy when its own comment is edited on GitHub while Spotlight is posting it' and 'threads a reply under the comment it answers'. review-reactions.handler.spec.ts: 'stores where GitHub put each comment its review contains'.",
+      "receive-review-comment.service.spec.ts: 'ignores its own copy of a comment that Spotlight is posting', 'stores no second copy when its own comment is edited on GitHub while Spotlight is posting it' and 'threads a reply under the comment it answers'. review-reactions.handler.spec.ts: 'stores where GitHub put each comment its review contains' and 'threads an early answer and the replies to it, told of its answer'.",
     limits:
-      'Events handled one at a time. Not what the comments say, nor their deletion.',
+      'At most two events at the same time. Not what the comments say, nor their deletion.',
   },
   owns: [
     'src/contexts/change-review/application/services/receive-review-comment.service.ts#ReceiveReviewComment.received',
     'src/contexts/change-review/application/events/handlers/review-reactions.handler.ts#ReviewReactions.onCommentPosted',
+    'src/contexts/change-review/application/events/handlers/review-reactions.handler.ts#ReviewReactions.onKnownOnGitHub',
+    'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.isCopiedBy',
     'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.threadedUnder',
   ],
   histories: sequences(NAMES, 5),
-  label: (events) => events.join('; ') || 'nothing',
-  resolve: (events) => events,
-  model: (events) => ({
-    onItsLine: 1,
-    answers:
-      events.includes('answered') || events.includes('answer edited')
-        ? [events.includes('its number learned') ? 'its thread' : 'its own']
-        : [],
-  }),
-  driver: noting(async (events, observe) => {
-    const stored = new Map([
-      [
-        OWN.value,
-        ReviewComment.draft({
-          id: OWN,
-          workspaceId: WORKSPACE,
-          taskId: TASK,
-          anchor: ReviewAnchor.onLines({
-            path: 'src/a.ts',
-            side: 'new',
-            line: 12,
-          }),
-          body: 'A',
-          author: ReviewAuthor.person(
-            UserId.of('user_ada'),
-            AuthorName.of('Ada'),
-          ),
-          now: NOW,
-        }).submittedIn(REVIEW),
-      ],
-    ]);
-    const keep = async (comment: ReviewComment) => {
-      stored.set(comment.id.value, comment);
-    };
-    const comments = partial<ReviewCommentRepository>({
-      add: keep,
-      save: keep,
-      find: async (id: ReviewCommentId) => stored.get(id.value) ?? null,
-      onGitHub: async (_workspaceId: WorkspaceId, id: number) =>
-        [...stored.values()].find((each) => each.github?.id === id) ?? null,
-      ofTask: async () => [...stored.values()],
-    });
-    let generated = 0;
-    const ids = {
-      generate: () => {
-        generated += 1;
+  label: (steps) => steps.join('; ') || 'nothing',
+  resolve: (steps) => steps.map(eventsOf),
+  model: (steps) => {
+    const events = steps.flat();
 
-        return `comment_${generated}`;
-      },
+    return {
+      onItsLine: 1,
+      answers:
+        events.includes('answered') || events.includes('answer edited')
+          ? [events.includes('its number learned') ? 'its thread' : 'its own']
+          : [],
     };
+  },
+  driver: noting(async (steps, observe) => {
     const clock = { now: () => NOW, sleep: async () => undefined };
+    const comments = reviewCommentsInMemory(clock, [
+      ReviewComment.draft({
+        id: OWN,
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor: ReviewAnchor.onLines({
+          path: 'src/a.ts',
+          side: 'new',
+          line: 12,
+        }),
+        body: 'A',
+        author: ReviewAuthor.person(
+          UserId.of('user_ada'),
+          AuthorName.of('Ada'),
+        ),
+        now: NOW,
+      }).submittedIn(REVIEW),
+    ]);
     const receiving = new ReceiveReviewComment(
       partial<WorkPort>({
         taskWithPullRequest: async (workspaceId, pullRequest) => ({
@@ -132,29 +130,23 @@ oracleProperty({
           currentRunId: null,
         }),
       }),
-      comments,
+      comments.repository,
       { inTransaction: (work) => work() },
-      ids,
-      clock,
-    );
-    const reactions = new ReviewReactions(
-      comments,
-      partial<ReviewDeliveriesPort>({}),
-      ids,
+      comments.ids,
       clock,
     );
 
-    for (const name of events) {
+    const handle = async (name: Event): Promise<void> => {
       const heard = EVENTS[name];
 
       if (heard === null) {
-        await reactions.onCommentPosted(
+        await comments.reactions.onCommentPosted(
           new IncludedCommentPosted(REVIEW, OWN, {
             id: ROOT,
             url: urlOf(ROOT),
           }),
         );
-        continue;
+        return;
       }
 
       const received: ReceivedReviewComment = {
@@ -178,9 +170,13 @@ oracleProperty({
       };
 
       await receiving.receive(received);
+    };
+
+    for (const events of steps) {
+      await comments.overlapping(...events.map((name) => () => handle(name)));
     }
 
-    const all = [...stored.values()];
+    const all = comments.all();
     const isAnswer = (each: ReviewComment) => each.github?.id === ANSWER;
 
     observe('comments', {

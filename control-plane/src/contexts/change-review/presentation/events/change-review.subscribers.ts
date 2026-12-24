@@ -27,6 +27,7 @@ import type { PushDiffRecorded } from '@change-review/domain/events/push-diff-re
 import type { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
 import type { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import type { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
+import type { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import type { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import type { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
@@ -365,6 +366,13 @@ export const changeReviewSubscribers = (
     'change-review.return-comment-to-draft',
     ['review.included-comment-returned'],
     (event) => reviews.onCommentReturned(event),
+  ),
+  // Calls out to nothing, but outside a transaction each answer is saved in its own.
+  subscribing<ReviewCommentKnownOnGitHub>(
+    'change-review.thread-early-answers',
+    ['review-comment.known-on-github'],
+    (event) => reviews.onKnownOnGitHub(event),
+    { callsOut: true },
   ),
   subscribing<ReviewCommentReplied>(
     'change-review.post-reply',

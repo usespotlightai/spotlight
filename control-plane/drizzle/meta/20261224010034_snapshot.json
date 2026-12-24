@@ -1,6 +1,6 @@
 {
-  "id": "ea845b4c-3071-4887-95fc-76b94e3779fc",
-  "prevId": "cb952bcb-3de4-4427-8820-61460229eb38",
+  "id": "cae6f8e8-22a2-4b76-aba8-594fa85f2aaf",
+  "prevId": "5c75dcc3-4213-459a-8c3a-1bfb4458b0e9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -27918,6 +27918,7 @@
         "hosts-pull",
         "hosts-offline",
         "image-unavailable",
+        "no-default-image",
         "no-pool-has-room",
         "platform-pool-not-allowed",
         "no-pool-keeps-its-working-copies",

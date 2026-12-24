@@ -2,8 +2,8 @@ CREATE TABLE "decision_set_pull_request" (
 	"set_id" text NOT NULL,
 	"url" text NOT NULL,
 	"closed_at" timestamp (3) with time zone,
-	"reopened_at" timestamp (3) with time zone,
 	"merged" boolean NOT NULL,
+	"state_at" timestamp (3) with time zone,
 	CONSTRAINT "decision_set_pull_request_set_id_url_pk" PRIMARY KEY("set_id","url")
 );
 --> statement-breakpoint

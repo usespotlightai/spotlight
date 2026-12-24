@@ -5,6 +5,7 @@ import { IncludedCommentPosted } from '@change-review/domain/events/included-com
 import { IncludedCommentReturned } from '@change-review/domain/events/included-comment-returned.event';
 import { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
+import { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/review-comment-known-on-github.event';
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
@@ -40,19 +41,23 @@ const draft = (id: string) =>
 const reacting = (stored: readonly ReviewComment[] = []) => {
   const comments = new Map(stored.map((each) => [each.id.value, each]));
   const enqueue = vi.fn(async () => {});
+  const repository = partial<ReviewCommentRepository>({
+    find: async (id: ReviewCommentId) => comments.get(id.value) ?? null,
+    save: async (comment: ReviewComment) =>
+      void comments.set(comment.id.value, comment),
+    ofTask: async () => [...comments.values()],
+    onGitHub: async (_: WorkspaceId, githubId: number) =>
+      [...comments.values()].find((each) => each.github?.id === githubId) ??
+      null,
+  });
   const reactions = new ReviewReactions(
-    partial<ReviewCommentRepository>({
-      find: async (id: ReviewCommentId) => comments.get(id.value) ?? null,
-      save: async (comment: ReviewComment) =>
-        void comments.set(comment.id.value, comment),
-      ofTask: async () => [...comments.values()],
-    }),
+    repository,
     partial<ReviewDeliveriesPort>({ enqueue }),
     { generate: () => 'sync_1' },
     { now: () => NOW, sleep: async () => {} },
   );
 
-  return { reactions, comments, enqueue };
+  return { reactions, comments, enqueue, repository };
 };
 
 describe('ReviewReactions', () => {
@@ -126,6 +131,7 @@ describe('ReviewReactions', () => {
     );
 
     expect(comments.get('comment_1')?.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'review-comment.known-on-github' }),
       expect.objectContaining({
         kind: 'review-comment.edited',
         onGitHub: true,
@@ -164,5 +170,82 @@ describe('ReviewReactions', () => {
     );
 
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  describe('once a comment is known on GitHub', () => {
+    const received = (id: number, answersOnGitHub: number | null) =>
+      ReviewComment.receive({
+        id: ReviewCommentId.of(`comment_${id}`),
+        workspaceId: WORKSPACE,
+        taskId: TASK,
+        anchor: ReviewAnchor.onLines({
+          path: 'src/a.ts',
+          side: 'new',
+          line: 3,
+        }),
+        body: 'From GitHub',
+        author: ReviewAuthor.onGitHub('octocat'),
+        inReplyTo: null,
+        answersOnGitHub,
+        github: { id, url: `https://github.com/c/${id}` },
+        at: NOW,
+      });
+    const parent = received(300, null);
+    const early = received(301, 300);
+    const reply = early.replied({
+      id: ReviewCommentId.of('comment_reply'),
+      body: 'Good point',
+      author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
+      now: NOW,
+    });
+    const known = (comment: ReviewComment) =>
+      new ReviewCommentKnownOnGitHub(comment.id, WORKSPACE, TASK);
+
+    it.each([
+      ['the comment', parent],
+      ['its answer', early],
+    ])(
+      'threads an early answer and the replies to it, told of %s',
+      async (_, told) => {
+        const { reactions, comments } = reacting([early, reply, parent]);
+
+        await reactions.onKnownOnGitHub(known(told));
+
+        expect(comments.get('comment_301')?.replyTo?.value).toBe('comment_300');
+        expect(comments.get('comment_reply')?.replyTo?.value).toBe(
+          'comment_300',
+        );
+      },
+    );
+
+    it('finishes what a failure left, whichever save it was', async () => {
+      for (const failing of [1, 2]) {
+        const { reactions, comments, repository } = reacting([
+          early,
+          reply,
+          parent,
+        ]);
+        const { save } = repository;
+        let saves = 0;
+
+        repository.save = async (comment) => {
+          saves += 1;
+          if (saves === failing) {
+            throw new Error('The database could not be reached.');
+          }
+          await save(comment);
+        };
+
+        await expect(reactions.onKnownOnGitHub(known(parent))).rejects.toThrow(
+          'The database could not be reached.',
+        );
+        await reactions.onKnownOnGitHub(known(parent));
+
+        expect(comments.get('comment_301')?.replyTo?.value).toBe('comment_300');
+        expect(comments.get('comment_reply')?.replyTo?.value).toBe(
+          'comment_300',
+        );
+      }
+    });
   });
 });

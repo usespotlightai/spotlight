@@ -174,7 +174,6 @@ const delivering = (over: {
         }
         comments.set(comment.id.value, comment);
       },
-      ofTask: async () => [...comments.values()],
     }),
     {
       run: async () => null,
@@ -692,7 +691,7 @@ describe('DeliverReviews', () => {
     expect(delivered.github.commentOnFile).toHaveBeenCalledTimes(1);
   });
 
-  it('takes an answer heard of before GitHub gave the comment its number into its thread', async () => {
+  it('tells that a comment on a file is known on GitHub, so answers heard of before join its thread', async () => {
     const onFile = ReviewComment.draft({
       id: ReviewCommentId.of('comment_3'),
       workspaceId: WORKSPACE,
@@ -702,28 +701,16 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       now: NOW,
     }).submittedIn(ReviewId.of('review_1'));
-    const answer = ReviewComment.receive({
-      id: ReviewCommentId.of('comment_4'),
-      workspaceId: WORKSPACE,
-      taskId: TASK,
-      anchor: ReviewAnchor.onFile('src/a.ts'),
-      body: 'Why?',
-      author: ReviewAuthor.onGitHub('octocat'),
-      inReplyTo: null,
-      answersOnGitHub: 777,
-      github: { id: 778, url: 'https://github.com/c/778' },
-      at: NOW,
-    });
     const delivered = delivering({
       delivery: { kind: 'file', subjectId: 'comment_3', attempts: 0 },
-      comments: [onFile, answer],
+      comments: [onFile],
     });
 
     await delivered.service.deliverDue();
 
-    expect(delivered.comments.get('comment_4')?.replyTo?.value).toBe(
-      'comment_3',
-    );
+    expect(delivered.comments.get('comment_3')?.pullEvents()).toEqual([
+      expect.objectContaining({ kind: 'review-comment.known-on-github' }),
+    ]);
   });
 
   it('replies in the thread once the comment it answers is on GitHub', async () => {
