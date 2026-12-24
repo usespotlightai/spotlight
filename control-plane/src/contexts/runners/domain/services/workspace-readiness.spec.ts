@@ -61,6 +61,16 @@ describe('WorkspaceReadiness', () => {
     );
   });
 
+  it('is not ready with a limited platform pool that stays while no provisioner is set', () => {
+    const limited = facts({
+      pools: [aPlatformPool({ maxRuns: 5 })],
+      platform: { poolSet: false, poolStartsDisabled: false, egressSet: true },
+    });
+
+    expect(WorkspaceReadiness.readyToRun(limited)).toBe(false);
+    expect(WorkspaceReadiness.hasPlatformRunners(limited)).toBe(false);
+  });
+
   it('is ready with a pool that provisions, as RunnerPool.canProvision decides', () => {
     expect(WorkspaceReadiness.readyToRun(facts({ pools: [aPushPool()] }))).toBe(
       true,

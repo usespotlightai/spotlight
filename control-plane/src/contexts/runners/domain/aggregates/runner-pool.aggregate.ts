@@ -71,13 +71,10 @@ export interface PlatformPoolDefinition {
 
 const SECRET_FIELD = 'provision.secret';
 
-const sameEgress = (
-  one: EgressReference | null,
-  other: EgressReference | null,
+const same = <Value extends { equals(other: Value): boolean }>(
+  one: Value | null,
+  other: Value | null,
 ): boolean =>
-  one === null || other === null ? one === other : one.equals(other);
-
-const sameLimit = (one: MaxRuns | null, other: MaxRuns | null): boolean =>
   one === null || other === null ? one === other : one.equals(other);
 
 export class RunnerPool extends EventRecorder {
@@ -477,7 +474,7 @@ export class RunnerPool extends EventRecorder {
             secretRotated:
               accessInput.mode === 'push' && accessInput.secret !== null,
             egressChanged:
-              !sameEgress(this.egress, updated.egress) ||
+              !same(this.egress, updated.egress) ||
               !this.egressTraffic.equals(updated.egressTraffic),
             workingCopiesChanged: !sameWorkingCopyStore(
               this.workingCopies,
@@ -494,7 +491,7 @@ export class RunnerPool extends EventRecorder {
   // Gives the platform pool the labels and egress that the deployment sets now.
   reconcile(definition: PlatformPoolDefinition, by: ChangeActor): RunnerPool {
     const access = this.assertPlatform();
-    const egressChanged = !sameEgress(access.egress, definition.egress);
+    const egressChanged = !same(access.egress, definition.egress);
 
     if (definition.labels.equals(this.labels) && !egressChanged) {
       return this;
@@ -532,7 +529,7 @@ export class RunnerPool extends EventRecorder {
       ...(next.allowsReviewWork === access.allowsReviewWork
         ? {}
         : { allowsReviewWork: next.allowsReviewWork }),
-      ...(sameLimit(maxRuns, this.maxRuns)
+      ...(same(maxRuns, this.maxRuns)
         ? {}
         : { maxRuns: maxRuns?.value ?? null }),
     };
