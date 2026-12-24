@@ -651,12 +651,13 @@ const doneToPaused = (
 
       const resumed = telling(nextAttempt(known), 'run.resumed');
 
-      if (step === 'messaged') {
-        return paused(resumed, now, true);
+      // Kept, it showed its pause already.
+      if (turn.decided === 'kept') {
+        return resumed;
       }
 
-      return turn.decided === 'kept'
-        ? resumed
+      return step === 'messaged'
+        ? paused(resumed, now, true)
         : paused(resumed, turn.at, false);
     }
     case 'finished':

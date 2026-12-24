@@ -288,6 +288,18 @@ describe('the turn of a run that holds it', () => {
       expect(events(run)).toEqual([new RunResumed(RUN, WORKSPACE)]);
     });
 
+    it('goes back on the queue when messages came in after its requester kept the turn, marking no second pause', () => {
+      const run = quiet(kept()).resumed(
+        RunAttempt.of(RUN, 1),
+        'messages',
+        [],
+        later(60_000),
+      );
+
+      expect(run.attempt.number).toBe(2);
+      expect(events(run)).toEqual([new RunResumed(RUN, WORKSPACE)]);
+    });
+
     it('marks the pause it never marked when an answer comes before its requester kept it', () => {
       const pendingRun = pending();
       pendingRun.pullEvents();
