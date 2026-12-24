@@ -21,7 +21,7 @@ import (
 const (
 	checkSettings  = "settings"
 	checkService   = "service"
-	checkStopLimit = "stop limit"
+	checkStop      = "stop"
 	checkSpotlight = "spotlight"
 	checkRuntime   = "runtime"
 	checkImage     = "image"
@@ -129,9 +129,8 @@ func inspected(ctx context.Context, version string, reach bool) report {
 		add(checkService, failed, "The host does not run, and it is not installed as a service.", "spotlight host init")
 	}
 
-	if limit, short := shortStop(ctx, cfg); short {
-		add(checkStopLimit, warned, "The service kills the host "+limit+" after a stop, but saving a large workspace may take up to 4 minutes.",
-			shortStopFix+". "+shortStopSafe+".")
+	if faults := harmfulStop(ctx, cfg); faults != "" {
+		add(checkStop, warned, "The service "+faults+harmfulStopWhy+".", harmfulStopFix+". "+harmfulStopSafe+".")
 	}
 
 	if strings.HasPrefix(cfg.Images.Default, config.Image+":") {

@@ -129,7 +129,7 @@ func run(version string) error {
 	}
 
 	live := liveSettings(cfg, version)
-	warnOfShortStop(ctx, cfg, log.With("host", id))
+	warnOfHarmfulStop(ctx, cfg, log.With("host", id))
 	host := serve.New(serve.Options{
 		HostID:        id,
 		Name:          live.Name,

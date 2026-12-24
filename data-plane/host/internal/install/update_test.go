@@ -216,43 +216,65 @@ func TestLeavesAServiceFileThatAPersonChangedAndPrintsTheLines(t *testing.T) {
 	}
 }
 
-func TestSaysWhenAnotherFileStillLimitsTheStop(t *testing.T) {
-	m := newMachine(t, "linux", 0)
-	put(t, m.unit(), read(t, lastUnit))
-	m.answers["systemctl show spotlight-host --property=TimeoutStopUSec"] = "TimeoutStopUSec=1min\n"
+const asksHowItStops = "show spotlight-host --property=TimeoutStopUSec --property=KillMode"
 
-	var out bytes.Buffer
-	if err := m.Update(&out, idle); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"60 seconds", "systemctl cat spotlight-host"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("lacks %q: %q", want, out.String())
-		}
+func TestSaysWhenAnotherFileStillEndsTheHostOrItsHookTooSoon(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer string
+		want, not    []string
+	}{
+		{"a short limit", "TimeoutStopUSec=1min\nKillMode=mixed\n", []string{"60 seconds", "systemctl cat spotlight-host"}, []string{"KillMode"}},
+		{"a hook that ends", "TimeoutStopUSec=4min\nKillMode=control-group\n", []string{"KillMode=control-group", "systemctl cat spotlight-host"}, []string{"seconds"}},
+		{"both", "TimeoutStopUSec=1min\nKillMode=control-group\n", []string{"60 seconds", "KillMode=control-group"}, nil},
+		{"neither", "TimeoutStopUSec=4min\nKillMode=mixed\n", nil, []string{"Another systemd file"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMachine(t, "linux", 0)
+			put(t, m.unit(), read(t, lastUnit))
+			m.answers["systemctl "+asksHowItStops] = tc.answer
+
+			var out bytes.Buffer
+			if err := m.Update(&out, idle); err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("lacks %q: %q", want, out.String())
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(out.String(), not) {
+					t.Errorf("says %q: %q", not, out.String())
+				}
+			}
+			if strings.Count(out.String(), "Another systemd file") > 1 {
+				t.Errorf("says it twice: %q", out.String())
+			}
+		})
 	}
 }
 
-func TestReadsTheLimitInEffect(t *testing.T) {
+func TestReadsHowTheServiceStops(t *testing.T) {
 	for _, tc := range []struct {
 		answer string
-		limit  time.Duration
-		known  bool
+		want   install.Stop
 	}{
-		{"TimeoutStopUSec=1min 30s\n", 90 * time.Second, true},
-		{"TimeoutStopUSec=4min\n", 4 * time.Minute, true},
-		{"TimeoutStopUSec=1h 2min 3.500s\n", time.Hour + 2*time.Minute + 3500*time.Millisecond, true},
-		{"TimeoutStopUSec=500ms\n", 500 * time.Millisecond, true},
-		{"TimeoutStopUSec=1d\n", 24 * time.Hour, true},
-		{"TimeoutStopUSec=infinity\n", install.NoLimit, true},
-		{"TimeoutStopUSec=soon\n", 0, false},
-		{"TimeoutStopUSec=\n", 0, false},
-		{"", 0, false},
+		{"TimeoutStopUSec=1min 30s\nKillMode=control-group\n", install.Stop{Limit: 90 * time.Second, EndsHook: true}},
+		{"KillMode=mixed\nTimeoutStopUSec=4min\n", install.Stop{Limit: 4 * time.Minute}},
+		{"TimeoutStopUSec=1h 2min 3.500s\nKillMode=process\n", install.Stop{Limit: time.Hour + 2*time.Minute + 3500*time.Millisecond}},
+		{"TimeoutStopUSec=1min\nKillMode=none\n", install.Stop{Limit: install.NoLimit}},
+		{"TimeoutStopUSec=500ms\n", install.Stop{Limit: 500 * time.Millisecond}},
+		{"TimeoutStopUSec=1d\n", install.Stop{Limit: 24 * time.Hour}},
+		{"TimeoutStopUSec=infinity\nKillMode=control-group\n", install.Stop{Limit: install.NoLimit, EndsHook: true}},
+		{"TimeoutStopUSec=soon\nKillMode=control-group\n", install.Stop{Limit: install.NoLimit, EndsHook: true}},
+		{"TimeoutStopUSec=\nKillMode=\n", install.Stop{Limit: install.NoLimit}},
+		{"", install.Stop{Limit: install.NoLimit}},
 	} {
 		m := newMachine(t, "linux", 501)
 		put(t, m.unit(), "a unit of a customer")
-		m.answers["systemctl --user show spotlight-host --property=TimeoutStopUSec"] = tc.answer
-		if limit, known := m.LimitInEffect(context.Background()); limit != tc.limit || known != tc.known {
-			t.Errorf("%q: %s, %t", tc.answer, limit, known)
+		m.answers["systemctl --user "+asksHowItStops] = tc.answer
+		if stop := m.StopInEffect(context.Background()); stop != tc.want {
+			t.Errorf("%q: %+v", tc.answer, stop)
 		}
 	}
 
@@ -260,12 +282,12 @@ func TestReadsTheLimitInEffect(t *testing.T) {
 		"<plist><dict><key>ExitTimeOut</key>\n\t<integer>90</integer></dict></plist>": 90 * time.Second,
 		"<plist><dict><key>ExitTimeOut</key><integer>0</integer></dict></plist>":      install.NoLimit,
 		"<plist><dict></dict></plist>":                                                20 * time.Second,
-		"bplist00":                                                                    0,
+		"bplist00":                                                                    install.NoLimit,
 	} {
 		m := newMachine(t, "darwin", 501)
 		put(t, m.agent(), body)
-		if limit, known := m.LimitInEffect(context.Background()); limit != want || known != (want != 0) {
-			t.Errorf("%q: %s, %t", body, limit, known)
+		if stop := m.StopInEffect(context.Background()); stop != (install.Stop{Limit: want}) {
+			t.Errorf("%q: %+v", body, stop)
 		}
 		if len(m.ran) != 0 {
 			t.Errorf("ran %q", m.ran)
@@ -276,8 +298,8 @@ func TestReadsTheLimitInEffect(t *testing.T) {
 func TestWithoutAServiceThereIsNoLimitAndNothingToUpdate(t *testing.T) {
 	for _, system := range []string{"linux", "darwin", "plan9"} {
 		m := newMachine(t, system, 0)
-		if limit, known := m.LimitInEffect(context.Background()); known {
-			t.Errorf("%s: %s", system, limit)
+		if stop := m.StopInEffect(context.Background()); stop != (install.Stop{Limit: install.NoLimit}) {
+			t.Errorf("%s: %+v", system, stop)
 		}
 		if err := m.Update(new(bytes.Buffer), idle); err == nil {
 			t.Errorf("%s: updated nothing and said nothing", system)

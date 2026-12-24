@@ -14,8 +14,8 @@ import (
 	"usespotlight.ai/data-plane/host/internal/install"
 )
 
-// serviced stands in for this machine, with a service whose limit in effect is given.
-func serviced(t *testing.T, limit string) {
+// serviced stands in for this machine, with a service whose limit and KillMode in effect are given.
+func serviced(t *testing.T, limit, killMode string) {
 	t.Helper()
 	home, before := t.TempDir(), here
 	unit := filepath.Join(home, ".config/systemd/user/spotlight-host.service")
@@ -28,7 +28,7 @@ func serviced(t *testing.T, limit string) {
 	here = func() install.System {
 		return install.System{OS: "linux", UID: 501, Home: home, Run: func(_ context.Context, _ string, args ...string) (string, error) {
 			if slices.Contains(args, "show") {
-				return "TimeoutStopUSec=" + limit + "\n", nil
+				return "TimeoutStopUSec=" + limit + "\nKillMode=" + killMode + "\n", nil
 			}
 			return "", nil
 		}}
@@ -36,36 +36,42 @@ func serviced(t *testing.T, limit string) {
 	t.Cleanup(func() { here = before })
 }
 
-func TestWarnsOfAServiceThatMayKillTheHostBeforeItSavedAWorkspace(t *testing.T) {
+func TestWarnsOfAServiceThatMayEndTheHostOrItsHookBeforeAWorkspaceIsSaved(t *testing.T) {
 	const (
 		noHook   = "SPOTLIGHT_URL=https://spotlight.test\nSPOTLIGHT_POOL_TOKEN=pool-token\n"
 		withHook = noHook + "SPOTLIGHT_WORKING_COPY_HOOK=/usr/local/bin/working-copy-hook\n"
 	)
 
 	for _, tc := range []struct {
-		name, settings, limit string
-		warns                 bool
+		name, settings, limit, killMode string
+		// What the warning names, or nothing when there is none.
+		wants, not []string
 	}{
-		{"a short limit", withHook, "1min 30s", true},
-		{"a short override", withHook, "3min 59s", true},
-		{"the limit of this release", withHook, "4min", false},
-		{"a longer override", withHook, "10min", false},
-		{"no limit", withHook, "infinity", false},
-		{"an answer it cannot read", withHook, "?", false},
-		{"no hook", noHook, "1min 30s", false},
+		{"the unit of an earlier release", withHook, "1min 30s", "control-group", []string{"90 seconds after a stop", "KillMode=control-group"}, nil},
+		{"a short limit", withHook, "3min 59s", "mixed", []string{"239 seconds after a stop"}, []string{"KillMode"}},
+		{"a long override that still ends the hook", withHook, "10min", "control-group", []string{"KillMode=control-group"}, []string{"seconds"}},
+		{"a limit it cannot read, and a hook that ends", withHook, "?", "control-group", []string{"KillMode=control-group"}, []string{"seconds"}},
+		{"a short limit that spares the hook", withHook, "1min 30s", "process", []string{"90 seconds after a stop"}, []string{"KillMode"}},
+		{"the unit of this release", withHook, "4min", "mixed", nil, nil},
+		{"a longer override", withHook, "10min", "process", nil, nil},
+		{"no limit", withHook, "infinity", "mixed", nil, nil},
+		{"a service that kills nothing", withHook, "1min 30s", "none", nil, nil},
+		{"an answer it cannot read", withHook, "?", "?", nil, nil},
+		{"no hook", noHook, "1min 30s", "control-group", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			settled(t, tc.settings)
 			t.Setenv("SPOTLIGHT_WORKING_COPY_HOOK", "")
-			serviced(t, tc.limit)
+			serviced(t, tc.limit, tc.killMode)
+			warns := tc.wants != nil
 
 			var stop []check
 			for _, each := range inspected(context.Background(), "v1", false).Checks {
-				if each.Name == checkStopLimit {
+				if each.Name == checkStop {
 					stop = append(stop, each)
 				}
 			}
-			if (len(stop) == 1) != tc.warns || len(stop) > 1 {
+			if (len(stop) == 1) != warns || len(stop) > 1 {
 				t.Fatalf("checks %+v", stop)
 			}
 
@@ -74,11 +80,11 @@ func TestWarnsOfAServiceThatMayKillTheHostBeforeItSavedAWorkspace(t *testing.T) 
 				t.Fatal(err)
 			}
 			var log bytes.Buffer
-			warnOfShortStop(context.Background(), cfg, slog.New(slog.NewTextHandler(&log, nil)))
-			if lines := strings.Count(log.String(), "level=WARN"); (lines == 1) != tc.warns || lines > 1 {
+			warnOfHarmfulStop(context.Background(), cfg, slog.New(slog.NewTextHandler(&log, nil)))
+			if lines := strings.Count(log.String(), "level=WARN"); (lines == 1) != warns || lines > 1 {
 				t.Errorf("logged %q", log.String())
 			}
-			if !tc.warns {
+			if !warns {
 				return
 			}
 
@@ -86,9 +92,14 @@ func TestWarnsOfAServiceThatMayKillTheHostBeforeItSavedAWorkspace(t *testing.T) 
 				t.Errorf("level %s", stop[0].Level)
 			}
 			for _, text := range []string{stop[0].Message + stop[0].Fix, log.String()} {
-				for _, want := range []string{"spotlight host update-service", "spotlight host restart", "without --now"} {
+				for _, want := range append(tc.wants, "spotlight host update-service", "spotlight host restart", "without --now") {
 					if !strings.Contains(text, want) {
 						t.Errorf("lacks %q: %s", want, text)
+					}
+				}
+				for _, not := range tc.not {
+					if strings.Contains(text, not) {
+						t.Errorf("says %q: %s", not, text)
 					}
 				}
 			}

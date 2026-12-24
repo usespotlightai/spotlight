@@ -15,7 +15,6 @@ import (
 	"usespotlight.ai/data-plane/console"
 	"usespotlight.ai/data-plane/flagset"
 	"usespotlight.ai/data-plane/host/internal/config"
-	"usespotlight.ai/data-plane/host/internal/install"
 )
 
 func restart(version string, args []string) error {
@@ -171,27 +170,23 @@ func busy(running int, err error) error {
 }
 
 const (
-	shortStopFix  = "spotlight host update-service"
-	shortStopSafe = "Until then, restart with spotlight host restart, without --now"
+	harmfulStopWhy  = ", but saving a large workspace may take up to 4 minutes"
+	harmfulStopFix  = "spotlight host update-service"
+	harmfulStopSafe = "Until then, restart with spotlight host restart, without --now"
 )
 
-// shortStop gives the limit of a service that may kill the host before it has saved a large workspace.
-func shortStop(ctx context.Context, cfg config.Config) (string, bool) {
+// harmfulStop names how a stop of the service may lose a workspace that the hook is still saving, or nothing.
+func harmfulStop(ctx context.Context, cfg config.Config) string {
 	if cfg.WorkingCopyHook == "" {
-		return "", false
+		return ""
 	}
-	limit, known := here().LimitInEffect(ctx)
-	if !known || limit >= install.StopLimit {
-		return "", false
-	}
-	return install.Seconds(limit), true
+	return here().StopInEffect(ctx).Faults()
 }
 
-func warnOfShortStop(ctx context.Context, cfg config.Config, log *slog.Logger) {
+func warnOfHarmfulStop(ctx context.Context, cfg config.Config, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if limit, short := shortStop(ctx, cfg); short {
-		log.Warn("the service kills the host "+limit+" after a stop, but saving a large workspace may take up to 4 minutes. "+
-			"To fix it, run "+shortStopFix+". "+shortStopSafe, "limit", limit)
+	if faults := harmfulStop(ctx, cfg); faults != "" {
+		log.Warn("the service " + faults + harmfulStopWhy + ". To fix it, run " + harmfulStopFix + ". " + harmfulStopSafe)
 	}
 }

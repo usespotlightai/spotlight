@@ -95,22 +95,68 @@ func agentForms(stop string) []*regexp.Regexp {
 	return forms
 }
 
-// LimitInEffect is how long the installed service lets the host stop. It is not known without a service, or when the
-// service manager does not say.
-func (m System) LimitInEffect(ctx context.Context) (time.Duration, bool) {
+// Stop is what the service manager does to the host and to its working copy hook when the service stops.
+type Stop struct {
+	// Limit is how long the host may take before it is killed: NoLimit also when the service manager does not say.
+	Limit time.Duration
+	// EndsHook says that a hook that is still saving is told to end together with the host.
+	EndsHook bool
+}
+
+// Faults names what may lose a workspace that is still being saved, to follow the words "the service".
+func (s Stop) Faults() string {
+	var faults []string
+	if s.Limit < StopLimit {
+		faults = append(faults, "kills the host "+Seconds(s.Limit)+" after a stop")
+	}
+	if s.EndsHook {
+		faults = append(faults, "ends the working copy hook as soon as a stop begins (KillMode=control-group)")
+	}
+	return strings.Join(faults, " and ")
+}
+
+// StopInEffect is how the installed service stops the host, with any setting of a customer that overrides its file.
+func (m System) StopInEffect(ctx context.Context) Stop {
+	stop := Stop{Limit: NoLimit}
 	path, installed := m.Installed()
 	if !installed {
-		return 0, false
+		return stop
 	}
 
-	if m.OS == "linux" {
-		shown, err := m.Run(ctx, "systemctl", append(m.scope(), "show", unitName, "--property=TimeoutStopUSec")...)
-		if err != nil {
-			return 0, false
+	if m.OS != "linux" {
+		if limit, known := agentLimit(path); known {
+			stop.Limit = limit
 		}
-		return timeSpan(strings.TrimPrefix(strings.TrimSpace(shown), "TimeoutStopUSec="))
+		return stop
 	}
 
+	shown, err := m.Run(ctx, "systemctl", append(m.scope(), "show", unitName, "--property=TimeoutStopUSec", "--property=KillMode")...)
+	if err != nil {
+		return stop
+	}
+	killMode := ""
+	for _, line := range strings.Split(shown, "\n") {
+		if limit, ok := strings.CutPrefix(line, "TimeoutStopUSec="); ok {
+			if limit, known := timeSpan(strings.TrimSpace(limit)); known {
+				stop.Limit = limit
+			}
+		}
+		if mode, ok := strings.CutPrefix(line, "KillMode="); ok {
+			killMode = strings.TrimSpace(mode)
+		}
+	}
+
+	// See systemd.kill(5). mixed and process signal only the host, and mixed kills the rest once the host has ended.
+	switch killMode {
+	case "control-group":
+		stop.EndsHook = true
+	case "none":
+		stop.Limit = NoLimit
+	}
+	return stop
+}
+
+func agentLimit(path string) (time.Duration, bool) {
 	body, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(body), "<plist") {
 		return 0, false
@@ -194,9 +240,9 @@ func (m System) Update(out io.Writer, idle func() error) error {
 	} else {
 		console.Step(out, "The service file "+path+" is up to date")
 	}
-	if limit, known := m.LimitInEffect(context.Background()); known && limit < StopLimit {
-		fmt.Fprintf(out, "  Another systemd file still limits the stop to %s. To see it: %s\n",
-			Seconds(limit), strings.Join(append(append([]string{"systemctl"}, m.scope()...), "cat", unitName), " "))
+	if faults := m.StopInEffect(context.Background()).Faults(); faults != "" {
+		fmt.Fprintf(out, "  Another systemd file changes this: the service still %s. To see it: %s\n",
+			faults, strings.Join(append(append([]string{"systemctl"}, m.scope()...), "cat", unitName), " "))
 	}
 	return nil
 }
