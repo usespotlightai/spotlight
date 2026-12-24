@@ -39,8 +39,22 @@ describe('compiling an expression', () => {
     expect(() => compile(`"${'a'.repeat(2_100)}"`)).toThrow(/longer than/);
   });
 
+  it('takes one of 2,000 characters, and names the start of a longer one', () => {
+    const longest = `"${'a'.repeat(1_998)}"`;
+
+    expect(compile(longest).evaluate({})).toBe('a'.repeat(1_998));
+    expect(() => compile(`${longest} `)).not.toThrow();
+    expect(() => compile(`"${'a'.repeat(1_999)}"`)).toThrow(
+      `"${'a'.repeat(39)}: is longer than 2000 characters`,
+    );
+  });
+
   it('carries the reason it would not parse', () => {
-    expect(() => compile('body.data. ==')).toThrow(/body\.data/);
+    expect(() => compile('body.data. ==')).toThrow(/^body\.data\. ==: \S/);
+  });
+
+  it('keeps what was written, without the spaces around it', () => {
+    expect(compile('  body.type ').source).toBe('body.type');
   });
 });
 
@@ -223,6 +237,44 @@ describe('sanitizing a payload for CEL', () => {
     ).toThrow(/longer list/);
   });
 
+  it('reads a payload as deep, as long and as big as it may be, and no more', () => {
+    const nested = (levels: number, inner: (each: unknown) => unknown) =>
+      Array.from({ length: levels }).reduce<unknown>(inner, 1);
+    const inLists = (each: unknown) => [each];
+    const inMaps = (each: unknown) => new Map([['a', each]]);
+    const inObjects = (each: unknown) => ({ a: each });
+    // The value itself, 40 lists, and what is in them.
+    const values = (count: number) =>
+      Array.from({ length: 40 }, (_, at) =>
+        Array.from({ length: at === 0 ? count - 41 - 39 * 499 : 499 }, () => 1),
+      );
+
+    for (const inner of [inLists, inMaps, inObjects]) {
+      expect(() => sanitizedForCel(nested(24, inner))).not.toThrow();
+      expect(() => sanitizedForCel(nested(25, inner))).toThrow(/nested deeper/);
+    }
+
+    expect(sanitizedForCel(Array.from({ length: 512 }, () => 1))).toHaveLength(
+      512,
+    );
+    expect(() => sanitizedForCel(Array.from({ length: 513 }, () => 1))).toThrow(
+      /longer list/,
+    );
+    expect(() => sanitizedForCel(values(20_000))).not.toThrow();
+    expect(() => sanitizedForCel(values(20_001))).toThrow(
+      /more than can be read/,
+    );
+  });
+
+  it('drops the names that go past a plain object in lists and maps also', () => {
+    const unsafe: unknown = JSON.parse(
+      '{"__proto__":1,"constructor":2,"prototype":3,"ok":4}',
+    );
+    const value = sanitizedForCel([unsafe, new Map([['a', unsafe]])]);
+
+    expect(value).toEqual([{ ok: 4 }, new Map([['a', { ok: 4 }]])]);
+  });
+
   it('rejects a payload that has more than can be read', () => {
     const wide = Object.fromEntries(
       Array.from({ length: 400 }, (_, at) => [
@@ -318,6 +370,19 @@ describe('suggesting what a misspelling meant', () => {
     expect(suggestion('issue.state.nmae')).toBe('issue.state.name');
   });
 
+  it('suggests nothing for a field of an item that only the expression names', () => {
+    const checked = expressions.check(
+      'issues.filter(each, each.state.nmae == "Done")',
+      scope.and({ issues: 'list<Issue>' }),
+    );
+
+    expect(checked).toMatchObject({
+      valid: false,
+      reason: 'No such key: nmae',
+      suggestion: null,
+    });
+  });
+
   it('suggests nothing where nothing declared is near', () => {
     expect(suggestion('whatever.line')).toBeNull();
     expect(suggestion('task.somethingelse')).toBeNull();
@@ -377,6 +442,19 @@ describe('checking an expression without compiling it', () => {
   it('rejects one that will not parse', () => {
     expect(expressions.check('task. ==', scope)).toMatchObject({
       valid: false,
+    });
+  });
+
+  it('takes one of 2,000 characters, and says only that a longer one is too long', () => {
+    expect(expressions.check(`"${'a'.repeat(1_998)}"`, scope)).toEqual({
+      valid: true,
+      type: 'string',
+    });
+    expect(expressions.check(`"${'a'.repeat(1_999)}"`, scope)).toEqual({
+      valid: false,
+      reason: 'is longer than 2000 characters',
+      span: null,
+      suggestion: null,
     });
   });
 });

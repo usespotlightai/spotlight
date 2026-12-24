@@ -534,7 +534,7 @@ oracleProperty({
     ) ??
     differs(
       'released',
-      'the stations it drops are released',
+      'the stations it drops, and no others, are released',
       seen(observations, 'released'),
       expected.released,
     ) ??
@@ -563,8 +563,8 @@ oracleProperty({
     },
     {
       name: 'a line is without its routes',
-      law: 'a line is as the last change that was taken left it',
-      history: { enumerated: 0 },
+      law: 'the line is as the last change that was taken left it',
+      history: { enumerated: 1 },
       corrupt: (trace) =>
         trace.map((each) =>
           each.checkpoint === 'lives' && Array.isArray(each.value)
@@ -580,7 +580,7 @@ oracleProperty({
     },
     {
       name: 'a station that nobody dropped is released',
-      law: 'the stations a change drops, and no others, are released',
+      law: 'the stations it drops, and no others, are released',
       history: { enumerated: 0 },
       corrupt: saying('released', ['backlog 0']),
     },
