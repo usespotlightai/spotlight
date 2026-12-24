@@ -667,6 +667,16 @@ const isSubordinate = (clause: string): boolean => {
 // Code and quotations are words the note shows, not what it says happened: "added a `merged` flag".
 const QUOTED = /`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g;
 
+// An opening quote with no end on its line opens nothing, so it is written as another one and its end is not looked for.
+const endedQuotes = (line: string): string => {
+  const end = line.lastIndexOf('”') + 1;
+
+  return line.slice(0, end) + line.slice(end).replaceAll('“', '‘');
+};
+
+const withoutQuotes = (note: string): string =>
+  note.split('\n').map(endedQuotes).join('\n').replace(QUOTED, ' ');
+
 // `#699`, `acme/widgets#699`, or a link's `acme/widgets/pull/699`, with the repository where the note names it.
 // An owner is read from its first letter only, or from right after another pull request's number.
 const OWNER_START = String.raw`(?:\b(?=\w)(?<=(?<![\w.-])[.-]*)|(?=[.-])(?<=[#/]\d+))`;
@@ -695,9 +705,7 @@ const labelOf = (url: PullRequestUrl): string =>
 const stateClaimsIn = (
   note: string,
 ): readonly { claim: ClaimedState; named: readonly NamedPullRequest[] }[] =>
-  note
-    .toLowerCase()
-    .replace(QUOTED, ' ')
+  withoutQuotes(note.toLowerCase())
     .split(CLAUSES)
     .flatMap((clause) => {
       if (STATE_DOUBTED.test(clause) || isSubordinate(clause)) {
@@ -776,15 +784,13 @@ const COMPLETION_DOUBTED =
 // A code block or a quoted line is words the run shows, not what it says: a quoted `spotlight handover --next done`.
 const FENCED = /```[\s\S]*?(?:```|$)/g;
 
-const BLOCK_QUOTED = /^[^\S\r\n]*>.*$/gm;
+const BLOCK_QUOTED = /^[ \t]*>.*$/gm;
 
 // Words that claim the work is complete, unless they end in a question: a run still asking claims nothing yet.
 const saysComplete = (words: string | null): boolean => {
-  const clauses = (words ?? '')
-    .toLowerCase()
-    .replace(FENCED, ' ')
-    .replace(BLOCK_QUOTED, ' ')
-    .replace(QUOTED, ' ')
+  const clauses = withoutQuotes(
+    (words ?? '').toLowerCase().replace(FENCED, ' ').replace(BLOCK_QUOTED, ' '),
+  )
     .split(CLAUSES)
     .map((clause) => clause.trim())
     .filter((clause) => clause !== '');

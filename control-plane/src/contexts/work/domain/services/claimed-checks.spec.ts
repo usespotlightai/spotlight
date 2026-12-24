@@ -458,6 +458,7 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
   it.each([
     ['words joined by dashes', `merged ${'a-'.repeat(33_000)}`],
     ['times', `merged pr ${'after '.repeat(40_000)}`],
+    ['opening quotes', `merged ${'“'.repeat(100_000)}`],
   ])('reads a long note of %s quickly', (_, note) => {
     const open = [pullRequest(699, 'open')];
 
@@ -475,6 +476,18 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
     expect(
       misstatedPullRequests(note, [pullRequest(699, 'open')]),
     ).toMatchObject([{ claim: 'merged', pullRequest: '#699' }]);
+  });
+
+  it('reads what a quote with no end on its line holds, and not what one with an end does', () => {
+    const open = [pullRequest(699, 'open')];
+
+    expect(misstatedPullRequests('It says “PR #699 merged', open)).toHaveLength(
+      1,
+    );
+    expect(misstatedPullRequests('It says “PR #699 merged”', open)).toEqual([]);
+    expect(
+      misstatedPullRequests('It says “PR #699 merged” and “more', open),
+    ).toEqual([]);
   });
 
   it('leaves a pull request of another repository to that one', () => {
