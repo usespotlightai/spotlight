@@ -1,6 +1,10 @@
 // An outbox database in memory for the oracles of event delivery. It reads the conditions as the SQL that Spotlight writes for
 // Postgres, so a condition that is lost or changed shows, and it refuses SQL that it does not know.
 //
+// It refuses another join, table or lock than the outbox uses, a write to a row that another server has locked (Postgres would wait), and every
+// statement after one that failed until a savepoint is rolled back. It does not check the types and lengths of values, the constraints of the
+// tables, or the columns that a select asks for, it has no limit on the number of parameters, and it knows no deadlock and no broken snapshot.
+//
 // It takes these for granted of Postgres: a transaction is seen whole once it commits, or not at all; a row that a transaction
 // has locked is skipped by a claim until that transaction ends; a savepoint undoes only what came after it.
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -97,6 +101,8 @@ const conditionsOf = (text: string): string[] => {
   return found.length === 1 ? found : found.flatMap(conditionsOf);
 };
 
+const JOIN = '"event_outbox"."id" = "event_delivery"."event_id"';
+
 const comparable = (value: unknown): unknown =>
   value instanceof Date ? value.getTime() : value;
 
@@ -173,6 +179,8 @@ export type Trouble =
   | 'an answer is lost';
 
 interface Transaction {
+  // A statement failed: Postgres refuses the next ones until a rollback, and a commit stores nothing.
+  isAborted: boolean;
   deliveries: Map<string, DeliveryRow>;
   events: Map<string, OutboxRow>;
   readonly locked: Set<string>;
@@ -183,6 +191,8 @@ export class OutboxInMemory {
   deliveries = new Map<string, DeliveryRow>();
   events = new Map<string, OutboxRow>();
   trouble: Trouble | null = null;
+  // What happens between the commit and the moment that its server hears that the answer is lost.
+  meanwhile: (() => Promise<void>) | null = null;
   readonly locked = new Set<string>();
 
   // What one server has of it. A server that stopped can do nothing more.
@@ -227,6 +237,7 @@ export class OutboxConnection {
 
     this.reached();
     const transaction: Transaction = {
+      isAborted: false,
       deliveries: new Map(),
       events: new Map(),
       locked: new Set(),
@@ -236,7 +247,7 @@ export class OutboxConnection {
 
     try {
       const result = await work();
-      this.committed(transaction);
+      await this.committed(transaction);
       this.#transaction = null;
       transaction.committed.forEach((each) => {
         each();
@@ -252,8 +263,15 @@ export class OutboxConnection {
     }
   }
 
-  private committed({ deliveries, events }: Transaction): void {
-    this.reached();
+  private async committed(transaction: Transaction): Promise<void> {
+    const { deliveries, events, isAborted, locked } = transaction;
+
+    if (this.isStopped) {
+      throw new Error('this server has stopped');
+    }
+    if (isAborted) {
+      return;
+    }
 
     const trouble = this.outbox.trouble;
     const isHit =
@@ -272,6 +290,12 @@ export class OutboxConnection {
     deliveries.forEach((row, key) => this.outbox.deliveries.set(key, row));
 
     if (isHit) {
+      locked.forEach((key) => this.outbox.locked.delete(key));
+      locked.clear();
+      this.#transaction = null;
+      const { meanwhile } = this.outbox;
+      this.outbox.meanwhile = null;
+      await meanwhile?.();
       throw new Error('the connection to the database is gone');
     }
   }
@@ -283,6 +307,7 @@ export class OutboxConnection {
       return this.inTransaction(work);
     }
 
+    this.reached();
     const { deliveries, events, committed } = transaction;
     transaction.deliveries = new Map(deliveries);
     transaction.events = new Map(events);
@@ -294,6 +319,7 @@ export class OutboxConnection {
       transaction.deliveries = deliveries;
       transaction.events = events;
       transaction.committed = committed;
+      transaction.isAborted = false;
       throw error;
     }
   }
@@ -302,6 +328,17 @@ export class OutboxConnection {
     if (this.isStopped) {
       throw new Error('this server has stopped');
     }
+    if (this.#transaction?.isAborted) {
+      throw new Error('current transaction is aborted');
+    }
+  }
+
+  private failed(reason: string): Error {
+    if (this.#transaction) {
+      this.#transaction.isAborted = true;
+    }
+
+    return new Error(reason);
   }
 
   // As this server sees it: what is committed, and what its own transaction wrote.
@@ -327,6 +364,11 @@ export class OutboxConnection {
     this.reached();
 
     for (const row of rows) {
+      const key = keyOf(row);
+
+      if (this.outbox.locked.has(key) && !this.#transaction?.locked.has(key)) {
+        throw this.failed('A write waits for a row that another server locked');
+      }
       (this.#transaction ?? this.outbox).deliveries.set(keyOf(row), row);
     }
   }
@@ -360,22 +402,46 @@ export class OutboxConnection {
         },
       })),
       select: partial<DrizzleContext['db']['select']>(() => ({
-        from: () => ({
-          innerJoin: () => ({
+        from: (table: unknown) => ({
+          innerJoin: (joined: unknown, on: SQL) => ({
             where: (where: SQL) => ({
               orderBy: (...order: SQL[]) => ({
                 limit: (most: number) => ({
-                  for: async (_strength: string, options: unknown) =>
-                    this.claimed(where, order, most, options),
+                  for: async (
+                    strength: string,
+                    options: { of?: unknown; skipLocked?: boolean } = {},
+                  ) => {
+                    if (
+                      table !== eventDelivery ||
+                      joined !== eventOutbox ||
+                      dialect.sqlToQuery(on).sql !== JOIN ||
+                      strength !== 'update' ||
+                      options.of !== eventDelivery
+                    ) {
+                      throw this.failed(
+                        'The outbox in memory joins or locks only as a claim does',
+                      );
+                    }
+
+                    return this.claimed(
+                      where,
+                      order,
+                      most,
+                      options.skipLocked === true,
+                    );
+                  },
                 }),
               }),
             }),
           }),
         }),
       })),
-      update: partial<DrizzleContext['db']['update']>(() => ({
+      update: partial<DrizzleContext['db']['update']>((table: unknown) => ({
         set: (values: Partial<DeliveryRow>) => ({
           where: (where: SQL) => {
+            if (table !== eventDelivery) {
+              throw this.failed('The outbox in memory updates only deliveries');
+            }
             const written = this.updated(values, where);
 
             return Object.assign(written, { returning: () => written });
@@ -389,7 +455,7 @@ export class OutboxConnection {
     where: SQL,
     order: readonly SQL[],
     most: number,
-    options: unknown,
+    skipsLocked: boolean,
   ): readonly Row[] {
     this.reached();
 
@@ -422,13 +488,8 @@ export class OutboxConnection {
       ([delivery]) => !this.outbox.locked.has(keyOf(delivery)),
     );
 
-    if (
-      free.length < due.length &&
-      !JSON.stringify(options, (key, value: unknown) =>
-        key === 'of' ? undefined : value,
-      ).includes('"skipLocked":true')
-    ) {
-      throw new Error('A claim waits for the claim of another server');
+    if (free.length < due.length && !skipsLocked) {
+      throw this.failed('A claim waits for the claim of another server');
     }
 
     const taken = free.slice(0, most);
@@ -449,7 +510,7 @@ export class OutboxConnection {
 
     if (this.outbox.trouble === 'a write fails') {
       this.outbox.trouble = null;
-      throw new Error('the database refuses the write');
+      throw this.failed('the database refuses the write');
     }
 
     const isMatching = matching(where);

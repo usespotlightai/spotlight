@@ -21,6 +21,7 @@ const STEPS = [
   'A renews, but its answer is lost',
   'A renews, and the answer takes 6 seconds',
   'A stops',
+  'A stops, but Redis never hears so',
   'A dies',
   'B renews',
   'B stops',
@@ -85,8 +86,12 @@ const expectedOf = (history: History): readonly string[] => {
       asks('A');
     } else if (step === 'A stops' || step === 'B stops') {
       ends(step === 'A stops' ? 'A' : 'B', true);
-    } else if (step === 'A dies' || step === 'B dies') {
-      ends(step === 'A dies' ? 'A' : 'B', false);
+    } else if (
+      step === 'A dies' ||
+      step === 'B dies' ||
+      step === 'A stops, but Redis never hears so'
+    ) {
+      ends(step === 'B dies' ? 'B' : 'A', false);
     } else if (step === 'Redis loses the lease') {
       lease = { of: 'one that died', until: 0 };
     }
@@ -175,6 +180,11 @@ const walked = async (history: History): Promise<readonly string[]> => {
       case 'B renews':
         await servers[name].renew();
         break;
+      case 'A stops, but Redis never hears so':
+        link = 'is cut';
+        await servers.A.beforeApplicationShutdown();
+        servers.A = starts();
+        break;
       case 'A stops':
       case 'B stops':
         await servers[name].beforeApplicationShutdown();
@@ -205,7 +215,7 @@ oracleProperty({
   id: 'leadership',
   law: {
     statement:
-      'At most one server leads while Redis keeps the lease. A server leads for 25 seconds from the moment it sent the last renewal that Redis granted, and stops at once when Redis says that another has the lease. A renewal that never arrives, or whose answer is lost, gives no more time and takes none away; a slow answer counts from when it was asked for. When a leader stops, the next server that asks leads at once. When it dies, or cannot reach Redis, nobody else leads until 30 seconds after Redis last granted it. Only when Redis itself loses the lease can two servers lead, until the first of them is refused or its 25 seconds end.',
+      'At most one server leads while Redis keeps the lease. A server leads for 25 seconds from the moment it sent the last renewal that Redis granted, and stops at once when Redis says that another has the lease. A renewal that never arrives, or whose answer is lost, gives no more time and takes none away; a slow answer counts from when it was asked for. When a leader stops, the next server that asks leads at once. When it dies, or cannot reach Redis to renew or to give the lease back, nobody else leads until 30 seconds after Redis last granted it. Only when Redis itself loses the lease can two servers lead, until the first of them is refused or its 25 seconds end.',
     authority:
       "leadership.spec.ts: 'leads once the store grants the lease, and not before', 'does not lead while another instance holds the lease', 'stops leading before the lease can expire when renewals stall', 'keeps leading through a failed renewal until its deadline', 'gives the lease back when it stops' and 'lets one instance lead on a shared store, and the next one after it stops'.",
     limits:
