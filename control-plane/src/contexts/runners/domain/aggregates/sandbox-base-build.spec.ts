@@ -202,6 +202,19 @@ describe('a sandbox that builds a base', () => {
     ).toBe('built');
   });
 
+  it('says that the store may hold the base only when the host went silent while it built', () => {
+    const lost = 'The host lost the sandbox before it reported the build.';
+    const at = later(5 * MINUTE);
+    const without = aHost({ at, id: HOST });
+
+    expect(placed().strandedOn(reporting, at).base?.error).toBe(
+      `${lost} The store may already hold this base. Check the store, or choose another name.`,
+    );
+    expect(placed().droppedBy(HOST, at).base?.error).toBe(lost);
+    expect(placed().unreportedOn(without, at).base?.error).toBe(lost);
+    expect(placed().strandedOn(null, at).base?.error).toBe(lost);
+  });
+
   it('takes a report only from the host it was placed on, once placed', () => {
     const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
 
