@@ -21,13 +21,24 @@ export class WorkspacePlatformPoolResponseDto {
   })
   readonly allowsReviewWork: boolean;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 5,
+    description:
+      'The most runs that the platform pool runs at a time for the workspace, or null with no limit',
+  })
+  readonly maxRuns: number | null;
+
   constructor(
     enabled: boolean,
     allowsSecrets: boolean,
     allowsReviewWork: boolean,
+    maxRuns: number | null,
   ) {
     this.enabled = enabled;
     this.allowsSecrets = allowsSecrets;
     this.allowsReviewWork = allowsReviewWork;
+    this.maxRuns = maxRuns;
   }
 }

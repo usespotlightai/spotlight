@@ -14,21 +14,27 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
     readonly allowsSecrets: boolean | null = null,
     readonly allowsReviewWork: boolean | null = null,
     readonly workingCopiesChanged = false,
+    // The run limit that the operator set on the platform pool. Null: the operator removed it. Undefined: it did not change.
+    readonly maxRuns?: number | null,
   ) {}
 
-  // A platform pool records the work it takes from the start.
+  // A platform pool records the work it takes from the start, and that it starts disabled.
   static created(
     mode: PoolMode,
-    allows: { allowsSecrets: boolean; allowsReviewWork: boolean } | null = null,
+    start: {
+      disabled: boolean;
+      allowsSecrets: boolean;
+      allowsReviewWork: boolean;
+    } | null = null,
   ): RunnerPoolChangeDetail {
     return new RunnerPoolChangeDetail(
       mode,
       false,
       false,
       false,
-      null,
-      allows?.allowsSecrets ?? null,
-      allows?.allowsReviewWork ?? null,
+      start?.disabled === true ? true : null,
+      start?.allowsSecrets ?? null,
+      start?.allowsReviewWork ?? null,
     );
   }
 
@@ -42,6 +48,7 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
       allowsSecrets?: boolean;
       allowsReviewWork?: boolean;
       workingCopiesChanged?: boolean;
+      maxRuns?: number | null;
     },
   ): RunnerPoolChangeDetail {
     return new RunnerPoolChangeDetail(
@@ -53,6 +60,7 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
       moved.allowsSecrets ?? null,
       moved.allowsReviewWork ?? null,
       moved.workingCopiesChanged ?? false,
+      moved.maxRuns,
     );
   }
 
@@ -72,6 +80,7 @@ export class RunnerPoolChangeDetail implements ChangeDetail {
       ...(typeof this.allowsReviewWork === 'boolean'
         ? { allowsReviewWork: this.allowsReviewWork }
         : {}),
+      ...(this.maxRuns === undefined ? {} : { maxRuns: this.maxRuns }),
     };
   }
 }

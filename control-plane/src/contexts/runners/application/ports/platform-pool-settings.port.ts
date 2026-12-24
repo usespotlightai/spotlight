@@ -10,6 +10,8 @@ export interface PlatformPoolSettings extends PlatformPoolDefinition {
   readonly secret: SigningSecret;
   // The images that the platform pool runs. Null: any image.
   readonly images: readonly RunnerImage[] | null;
+  // The platform pool of a new workspace takes no work until the operator enables it. An existing platform pool keeps what the operator chose.
+  readonly startsDisabled: boolean;
   // The work that the platform pool of a new workspace takes from the start. An existing platform pool keeps what the operator chose.
   readonly allows: PlatformPoolAllowances;
 }

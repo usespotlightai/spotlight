@@ -11,6 +11,7 @@ import {
 import { RunnerPoolAlreadyExistsError } from '@runners/domain/exceptions/runner-pool-already-exists.error';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
+import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import { PoolKey } from '@runners/domain/value-objects/pool-key.vo';
 import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
@@ -22,6 +23,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const WS_1 = WorkspaceId.of('ws_1');
 const WS_2 = WorkspaceId.of('ws_2');
+const WS_3 = WorkspaceId.of('ws_3');
 
 const SETTINGS: PlatformPoolSettings = {
   url: ProvisionUrl.of('https://provision.deployment.example.com/runs'),
@@ -29,6 +31,7 @@ const SETTINGS: PlatformPoolSettings = {
   labels: RunnerLabels.of(['linux']),
   egress: EgressReference.platform(),
   images: null,
+  startsDisabled: false,
   allows: {},
 };
 
@@ -167,6 +170,23 @@ describe('PlatformPools', () => {
       expect(kept.saved.every((each) => !each.allowsSecrets)).toBe(true);
     });
 
+    it('starts a new platform pool disabled where the deployment says so, and leaves an existing one enabled', async () => {
+      const { platform, added, saved } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+        stored: [settled(aPlatformPool())],
+        workspaces: [WS_1, WS_2],
+      });
+
+      await platform.reconcile();
+
+      expect(
+        added.map((each) => [each.workspaceId.value, each.isDisabled]),
+      ).toEqual([['ws_2', true]]);
+      expect(
+        saved.map((each) => [each.workspaceId.value, each.isDisabled]),
+      ).toEqual([['ws_1', false]]);
+    });
+
     it('saves nothing for a platform pool that is already as the deployment sets it', async () => {
       const { platform, saved } = platformPools({
         stored: [
@@ -199,13 +219,14 @@ describe('PlatformPools', () => {
       );
     });
 
-    it('deletes the platform pools that are on while the deployment sets no platform provisioner, and keeps the disabled ones', async () => {
+    it('deletes the platform pools while the deployment sets no platform provisioner, and keeps the ones that are disabled or have a run limit', async () => {
       const on = settled(aPlatformPool());
       const off = settled(aPlatformPool({ workspaceId: WS_2, disabled: true }));
+      const limited = settled(aPlatformPool({ workspaceId: WS_3, maxRuns: 5 }));
       const { platform, added, saved } = platformPools({
-        stored: [on, off],
+        stored: [on, off, limited],
         settings: null,
-        workspaces: [WS_1, WS_2],
+        workspaces: [WS_1, WS_2, WS_3],
       });
 
       await platform.reconcile();
@@ -316,6 +337,7 @@ describe('PlatformPools', () => {
         outcome: 'disabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(saved[0]?.isDisabled).toBe(true);
     });
@@ -329,6 +351,7 @@ describe('PlatformPools', () => {
         outcome: 'enabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(saved[0]?.isDisabled).toBe(false);
     });
@@ -340,6 +363,7 @@ describe('PlatformPools', () => {
         outcome: 'disabled',
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       expect(added[0]?.isDisabled).toBe(true);
     });
@@ -390,6 +414,34 @@ describe('PlatformPools', () => {
     });
   });
 
+  describe('limiting the runs of the platform pool of a workspace', () => {
+    it('enables a pool that started disabled and limits it, in one change', async () => {
+      const { platform, added } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: true, maxRuns: MaxRuns.of(5) }),
+      ).resolves.toEqual({
+        outcome: 'enabled',
+        allowsSecrets: false,
+        allowsReviewWork: false,
+        maxRuns: 5,
+      });
+      expect(added[0]?.maxRuns?.value).toBe(5);
+    });
+
+    it('keeps the limit that the change does not give', async () => {
+      const { platform } = platformPools({
+        stored: [settled(aPlatformPool({ maxRuns: 5 }))],
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: false }),
+      ).resolves.toMatchObject({ outcome: 'disabled', maxRuns: 5 });
+    });
+  });
+
   describe('allowing the platform pool of a workspace work', () => {
     it('allows secrets, keeps review work as it is, and records the change as made by Spotlight', async () => {
       const { platform, saved } = platformPools({
@@ -404,6 +456,7 @@ describe('PlatformPools', () => {
         outcome: 'enabled',
         allowsSecrets: true,
         allowsReviewWork: true,
+        maxRuns: null,
       });
       const events = saved[0]?.pullEvents() ?? [];
 

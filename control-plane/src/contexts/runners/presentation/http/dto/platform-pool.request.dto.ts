@@ -22,4 +22,15 @@ export class SetWorkspacePlatformPoolRequestDto {
       'True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default',
   })
   readonly allowsReviewWork?: boolean;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: 10_000,
+    example: 5,
+    description:
+      'The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default',
+  })
+  readonly maxRuns?: number | null;
 }

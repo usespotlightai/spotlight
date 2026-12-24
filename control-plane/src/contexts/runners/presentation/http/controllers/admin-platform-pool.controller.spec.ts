@@ -11,7 +11,11 @@ import type { SetWorkspacePlatformPoolRequestDto } from '@runners/presentation/h
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
-const NONE = { allowsSecrets: false, allowsReviewWork: false } as const;
+const NONE = {
+  allowsSecrets: false,
+  allowsReviewWork: false,
+  maxRuns: null,
+} as const;
 
 const bodyWith = (
   field: string,
@@ -47,6 +51,7 @@ describe('AdminPlatformPoolController', () => {
       enabled: false,
       allowsSecrets: false,
       allowsReviewWork: false,
+      maxRuns: null,
     });
     expect(sent).toEqual([
       new SetPlatformPoolCommand('ws_1', { enabled: false }),
@@ -58,6 +63,7 @@ describe('AdminPlatformPoolController', () => {
       outcome: 'enabled',
       allowsSecrets: false,
       allowsReviewWork: true,
+      maxRuns: null,
     });
 
     await expect(
@@ -69,6 +75,7 @@ describe('AdminPlatformPoolController', () => {
       enabled: true,
       allowsSecrets: false,
       allowsReviewWork: true,
+      maxRuns: null,
     });
     expect(sent).toEqual([
       new SetPlatformPoolCommand('ws_1', {
@@ -78,7 +85,24 @@ describe('AdminPlatformPoolController', () => {
     ]);
   });
 
-  it('refuses a body that sets no field to true or false, sending nothing', async () => {
+  it('sets the run limit, and removes it with null', async () => {
+    const { controller, sent } = answering({
+      outcome: 'enabled',
+      ...NONE,
+      maxRuns: 5,
+    });
+
+    await expect(
+      controller.setPlatformPool('ws_1', { maxRuns: 5 }),
+    ).resolves.toMatchObject({ enabled: true, maxRuns: 5 });
+    await controller.setPlatformPool('ws_1', { maxRuns: null });
+    expect(sent).toEqual([
+      new SetPlatformPoolCommand('ws_1', { maxRuns: 5 }),
+      new SetPlatformPoolCommand('ws_1', { maxRuns: null }),
+    ]);
+  });
+
+  it('refuses a body that sets no field to a value it takes, sending nothing', async () => {
     const { controller, sent } = answering({ outcome: 'enabled', ...NONE });
 
     await expect(
@@ -89,6 +113,9 @@ describe('AdminPlatformPoolController', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       controller.setPlatformPool('ws_1', bodyWith('allowsSecrets', 1)),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.setPlatformPool('ws_1', bodyWith('maxRuns', '5')),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(sent).toEqual([]);
   });

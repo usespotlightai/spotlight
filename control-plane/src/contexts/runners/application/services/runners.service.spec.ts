@@ -92,6 +92,7 @@ const PROVISIONER: PlatformPoolSettings = {
   labels: RunnerLabels.none(),
   egress: EgressReference.platform(),
   images: null,
+  startsDisabled: false,
   allows: {},
 };
 
