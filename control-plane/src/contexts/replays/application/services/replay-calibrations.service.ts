@@ -77,6 +77,7 @@ import {
 import {
   grownBy,
   growthHeld,
+  growthPaused,
   standsAsReading,
   growthRunsOf,
   MOST_GROWTHS,
@@ -147,6 +148,11 @@ interface LiveKey {
   readonly agentFingerprint: StationFingerprint;
   readonly rubricVersion: RubricVersion | null;
 }
+
+// A config that replays measured, live or not; only the live one's agent is known.
+type MeasuredKey = Omit<LiveKey, 'agentFingerprint'> & {
+  readonly agentFingerprint: StationFingerprint | null;
+};
 
 export type CalibrationStart =
   | {
@@ -487,10 +493,29 @@ export class ReplayCalibrations {
   async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {
     const key = await this.liveKeyOf(set);
 
-    if (!key) {
-      return null;
-    }
+    return key && this.keyStatusOf(set, key);
+  }
 
+  // The calibration of the station under the config and the judge that a replay ran under, which may be live no longer.
+  async configStatusOf(replay: Replay): Promise<CalibrationStatus | null> {
+    const set = await this.sets.find(replay.setId);
+    const candidate = await this.candidates.find(replay.candidateId);
+
+    return (
+      set &&
+      candidate &&
+      this.keyStatusOf(set, {
+        fingerprint: candidate.fingerprint,
+        agentFingerprint: null,
+        rubricVersion: replay.rubricVersion,
+      })
+    );
+  }
+
+  private async keyStatusOf(
+    set: ReplaySet,
+    key: MeasuredKey,
+  ): Promise<CalibrationStatus> {
     const { stationId } = set.station;
     const stored = await this.readingOn(
       set,
@@ -802,10 +827,26 @@ export class ReplayCalibrations {
     );
   }
 
+  private async isGrowthPaused(
+    set: ReplaySet,
+    reading: StationCalibration,
+  ): Promise<boolean> {
+    const read = await this.replays.find(reading.replayId);
+    const chain = read ? await this.chainOf(read) : null;
+
+    return (
+      chain !== null &&
+      growthPaused(
+        replaysOf(chain),
+        await this.replays.pausedAtStation(set.station.stationId),
+      )
+    );
+  }
+
   // A borderline reading first replays the set's tasks it has not read, so
   // its figures near their bar are read on more of them, on the set as a
   // refresh leaves it. Null when nothing was started: the reading does not
-  // grow, or a search or replay is on.
+  // grow, a search or replay is on, or a growth of it is paused at its ceiling.
   async grow(set: ReplaySet): Promise<ReplayId | null> {
     if (!(await this.ceilingOf(set))) {
       return null;
@@ -823,7 +864,11 @@ export class ReplayCalibrations {
       const status = await this.statusOf(locked);
       const runs = status ? await this.growthOf(locked, status) : [];
 
-      if (status?.kind !== 'borderline' || runs.length === 0) {
+      if (
+        status?.kind !== 'borderline' ||
+        runs.length === 0 ||
+        (await this.isGrowthPaused(locked, status.calibration))
+      ) {
         return null;
       }
 
@@ -1165,8 +1210,8 @@ export class ReplayCalibrations {
       sameConfig:
         config !== null &&
         candidate !== null &&
-        candidate.fingerprint.equals(config.fingerprint) &&
-        replay.rubricVersion === config.scoring.rubricVersion,
+        candidate.fingerprint.equals(config.fingerprint),
+      sameRubric: replay.rubricVersion === config?.scoring.rubricVersion,
       judge: judgeOf(reading)?.identity ?? null,
       judging: judgeIfSet(reading) !== null,
       threshold,

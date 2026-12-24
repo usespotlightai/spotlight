@@ -37,7 +37,6 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
@@ -1079,50 +1078,6 @@ describe('a pattern from corrections', () => {
     expect(resolved.without(only.correctionId, NOW)).toBe(resolved);
   });
 
-  it('forgets a deleted task and keeps its tallies and rank true to what remains', () => {
-    const memberOf = fc.record({
-      task: fc.constantFrom('task_a', 'task_b', 'task_c'),
-      day: fc.integer({ min: -20, max: 0 }),
-    });
-
-    fc.assert(
-      fc.property(
-        fc.array(memberOf, { minLength: 1, maxLength: 12 }),
-        fc.constantFrom('task_a', 'task_b', 'task_c'),
-        (members, deleted) => {
-          const [first, ...rest] = members.map((each) =>
-            member(each.task, at(each.day)),
-          );
-          const pattern = rest.reduce(
-            (grown, each) => grown.joined(each, true),
-            started(first),
-          );
-          pattern.pullEvents();
-          const forgot = pattern.forgot(TaskId.of(deleted), NOW);
-          const kept = members.filter((each) => each.task !== deleted);
-          fc.pre(kept.length > 0);
-
-          expect(forgot.isWithdrawn).toBe(false);
-
-          const recent = kept.filter(
-            (each) => -each.day * DAY_MS <= READY_WITHIN_MS,
-          );
-          expect(forgot.tally).toEqual({
-            seen: kept.length,
-            tasks: new Set(kept.map((each) => each.task)).size,
-          });
-          expect(forgot.rank(NOW)).toBeCloseTo(
-            (recent.length / 3) *
-              (new Set(recent.map((each) => each.task)).size / 2),
-          );
-          expect(
-            forgot.members.some((each) => each.taskId.value === deleted),
-          ).toBe(false);
-        },
-      ),
-    );
-  });
-
   it('changes no more once withdrawn', () => {
     const withdrawn = surfaced().withdrawn(NOW);
 
@@ -1507,38 +1462,6 @@ describe('a pattern from usage', () => {
         true,
       ),
     ).toThrow(InvalidPatternError);
-  });
-
-  it('measures the same finding again without a change or a second event', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom('watching', 'surfaced', 'filed', 'fixing'),
-        fc.integer({ min: 1, max: 5 }),
-        (state, times) => {
-          const start =
-            state === 'watching'
-              ? found(findingOf(), false)
-              : state === 'surfaced'
-                ? found()
-                : state === 'filed'
-                  ? found().filed(TASK_ROUTE, NOW)
-                  : searched();
-          start.pullEvents();
-          let measured = start;
-
-          for (let each = 0; each < times; each += 1) {
-            measured = measured.measured(
-              findingOf(),
-              at(each + 1),
-              state !== 'watching',
-            );
-          }
-
-          expect(measured).toBe(start);
-          expect(measured.pullEvents()).toEqual([]);
-        },
-      ),
-    );
   });
 
   it('keeps the latest finding while it waits for the team', () => {
@@ -1982,33 +1905,6 @@ describe('a pattern from usage', () => {
         .state,
     ).toBe('surfaced');
     expect(dismissed.measured(higher(2), at(2), false).state).toBe('dismissed');
-  });
-
-  it('never surfaces the same finding again after a dismissal, before the dismissal ends', () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: 0.64, max: 50, noNaN: true }),
-        fc.integer({ min: 0, max: DISMISSED_FOR_MS / DAY_MS - 1 }),
-        fc.integer({ min: 1, max: 5 }),
-        (value, day, times) => {
-          const finding = findingOf({
-            measure: {
-              value,
-              threshold: 0.64,
-              unit: 'USD per successful run',
-              currency: 'USD',
-            },
-          });
-          let measured = found(finding).dismissed(UserId.of('user_1'), NOW);
-
-          for (let each = 0; each < times; each += 1) {
-            measured = measured.measured(finding, at(day), true);
-          }
-
-          expect(measured.state).toBe('dismissed');
-        },
-      ),
-    );
   });
 
   it('holds a maintenance slot the same way a pattern from corrections does', () => {

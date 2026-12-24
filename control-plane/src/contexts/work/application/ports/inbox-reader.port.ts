@@ -259,7 +259,31 @@ export interface InboxScope {
   readonly isAdmin: boolean;
 }
 
+export interface InboxSubjects {
+  readonly taskIds: readonly string[];
+  readonly chatIds: readonly string[];
+  readonly noticeIds: readonly string[];
+}
+
+export interface OpenInboxEntry {
+  readonly subject: string;
+  readonly at: Date;
+  readonly entry: InboxEntrySummary;
+}
+
+export const INBOX_SUBJECT = {
+  task: (id: string): string => `task:${id}`,
+  chat: (id: string): string => `chat:${id}`,
+  notice: (id: string): string => `notice:${id}`,
+} as const;
+
 export interface InboxReaderPort {
+  // The open entries about these subjects, or all of them.
+  openAbout(
+    scope: InboxScope,
+    subjects: InboxSubjects | null,
+  ): Promise<OpenInboxEntry[]>;
+
   open(scope: InboxScope): Promise<InboxEntrySummary[]>;
 
   resolved(
