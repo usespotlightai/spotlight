@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -425,6 +426,8 @@ beforeAll(async () => {
       .overrideProvider(ATTACHMENT_STORE)
       .useValue(attachmentStore),
   );
+  // No replay here gets runs: its workspace has no GitHub, so they would fail at once and finish the replay before a test stops or ends it.
+  app.get(DispatchReplayRuns).processDue = async () => {};
   db = app.get(DRIZZLE);
   team = await createTeam(
     db,
