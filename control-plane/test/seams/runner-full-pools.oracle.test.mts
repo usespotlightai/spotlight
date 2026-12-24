@@ -3,7 +3,29 @@
 //   429; 429 as soon as the wait is over                    // → 5 seconds, then 10
 //   two calls at once: 429, 429                             // → 5 seconds, counted from the last
 //   two calls at once: 429 with Retry-After 30, accepted    // → the 30 seconds still hold
+import type {
+  ProvisionAnswer,
+  ProvisionCallsPort,
+} from '@runners/application/ports/provision-calls.port';
+import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
+import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
+import { Runners } from '@runners/application/services/runners.service';
+import {
+  aPushPool,
+  POOL_ID,
+  secretOf,
+} from '@runners/domain/aggregates/runner-pool.fake-spec';
+import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
+import type { EgressRepository } from '@runners/domain/repositories/egress.repository';
+import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
+import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
+import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
+import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
+import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, saying, seen } from './histories';
@@ -29,8 +51,9 @@ const EACH: readonly Answer[] = [
   '429 for a day',
 ];
 
-// When Spotlight calls again, counted from when it may. The first answer then comes just within a minute, or at a full minute.
+// When Spotlight provisions again, counted from when it may call the pool. The first answer then comes just within a minute, or at a full minute.
 const AGAIN = {
+  'before the wait is over': -1,
   'at once': 0,
   'within a minute': MINUTE - SECOND - 1,
   'after a minute': MINUTE - SECOND,
@@ -38,9 +61,14 @@ const AGAIN = {
 
 type Again = keyof typeof AGAIN;
 
-const WHEN: readonly Again[] = ['at once', 'within a minute', 'after a minute'];
+const WHEN: readonly Again[] = [
+  'before the wait is over',
+  'at once',
+  'within a minute',
+  'after a minute',
+];
 
-// Calls made at the same moment. Each answers a second after the one before it.
+// Runners provisioned at the same moment. The pool answers each call a second after the one before it.
 interface Turn {
   readonly again: Again;
   readonly answers: readonly Answer[];
@@ -76,21 +104,32 @@ const HISTORIES: readonly History[] = [
   Array.from({ length: 6 }, () => first(['429'])),
 ];
 
-// How long the pool is left alone, counted from each answer.
-const expectedOf = (history: History): readonly number[] => {
-  const waits: number[] = [];
+interface Outcome {
+  readonly called: boolean;
+  // How long the pool is left alone, counted from the answer.
+  readonly wait: number;
+}
+
+const expectedOf = (history: History): readonly Outcome[] => {
+  const outcomes: Outcome[] = [];
   let now = 0;
   let free = 0;
   let last429: number | null = null;
   let inARow = 0;
 
   for (const { again, answers } of history) {
-    const called = Math.max(now, free) + AGAIN[again];
+    const called = Math.max(now, Math.max(now, free) + AGAIN[again]);
+    const isLeftAlone = called < free;
     now = called;
 
     for (const answer of answers) {
       now += SECOND;
       const full = ANSWERS[answer];
+
+      if (isLeftAlone) {
+        outcomes.push({ called: false, wait: Math.max(0, free - now) });
+        continue;
+      }
 
       if (full !== null) {
         const isCounted = last429 !== null && called < last429;
@@ -111,11 +150,11 @@ const expectedOf = (history: History): readonly number[] => {
         free = now;
       }
 
-      waits.push(Math.max(0, free - now));
+      outcomes.push({ called: true, wait: Math.max(0, free - now) });
     }
   }
 
-  return waits;
+  return outcomes;
 };
 
 const START = Date.UTC(2026, 11, 20);
@@ -130,7 +169,7 @@ const freeFrom = (pools: FullPools, now: number): number => {
   while (free - held > 1) {
     const middle = Math.floor((held + free) / 2);
 
-    if (pools.holds('pool_1', dated(middle))) {
+    if (pools.holds(POOL_ID.value, dated(middle))) {
       held = middle;
     } else {
       free = middle;
@@ -140,50 +179,126 @@ const freeFrom = (pools: FullPools, now: number): number => {
   return free;
 };
 
-const walked = (history: History): readonly number[] => {
-  const pools = new FullPools();
-  const waits: number[] = [];
+const answerOf = (answer: Answer): ProvisionAnswer => {
+  const full = ANSWERS[answer];
+
+  return full === null
+    ? { outcome: 'accepted' }
+    : { outcome: 'full', retryAfterMs: full.retryAfterMs };
+};
+
+const walked = async (history: History): Promise<readonly Outcome[]> => {
+  const fullPools = new FullPools();
+  const stored = new Map<string, Runner>();
+  const called = new Set<string>();
+  // The answer of the pool to the call for each runner, once it comes.
+  const answered = new Map<string, Promise<ProvisionAnswer>>();
   let now = 0;
+  let ids = 0;
+
+  const keep = async (runner: Runner): Promise<void> => {
+    stored.set(runner.id.value, runner);
+  };
+  const runners = new Runners(
+    partial<RunnerPoolRepository>({ findForStart: async () => aPushPool() }),
+    partial<RunnerTrustRepository>({}),
+    partial<RunnerHostRepository>({}),
+    partial<RunnerRepository>({
+      aliveIn: async () => [],
+      add: keep,
+      save: keep,
+      find: async (id) => stored.get(id.value) ?? null,
+    }),
+    partial<SandboxRepository>({}),
+    partial<SandboxPlacementsPort>({ idleInPool: async () => [] }),
+    partial<EgressRepository>({}),
+    partial<ProvisionCallsPort>({
+      call: async ({ runnerId }) => {
+        called.add(runnerId);
+        return answered.get(runnerId) ?? { outcome: 'accepted' };
+      },
+    }),
+    partial<ProvisionSecretsPort>({ decrypt: async () => secretOf('s') }),
+    { insecureAllowed: false, platformEgress: null, platformPool: null },
+    {
+      issue: () => ({ token: 'one-run-token', hash: 'c'.repeat(64) }),
+      hash: () => 'c'.repeat(64),
+    },
+    { generate: () => 'unused' },
+    { inTransaction: async (work) => work() },
+    partial<LoggerPort>({}),
+    fullPools,
+    { now: () => dated(now), sleep: async () => {} },
+  );
+  const outcomes: Outcome[] = [];
 
   for (const { again, answers } of history) {
-    const called = freeFrom(pools, now) + AGAIN[again];
-    now = called;
+    now = Math.max(now, freeFrom(fullPools, now) + AGAIN[again]);
 
-    for (const answer of answers) {
+    const provisioned = answers.map((answer) => {
+      const runnerId = RunnerId.of(`runner_${++ids}`);
+      let comes = (): void => {};
+      answered.set(
+        runnerId.value,
+        new Promise((resolve) => {
+          comes = () => {
+            resolve(answerOf(answer));
+          };
+        }),
+      );
+
+      return {
+        runnerId,
+        comes,
+        done: runners.provision(
+          {
+            poolId: POOL_ID.value,
+            runnerId,
+            work: { kind: 'run', id: `run_${ids}` },
+            tags: {},
+            labels: [],
+            image: null,
+            needsEgress: false,
+            claimBy: dated(now + 60 * MINUTE),
+          },
+          dated(now),
+        ),
+      };
+    });
+
+    for (const { runnerId, comes, done } of provisioned) {
       now += SECOND;
-      const full = ANSWERS[answer];
-
-      if (full === null) {
-        pools.noteAccepted('pool_1', dated(called));
-      } else {
-        pools.noteFull('pool_1', {
-          calledAt: dated(called),
-          answeredAt: dated(now),
-          retryAfterMs: full.retryAfterMs,
-        });
-      }
-
-      waits.push(freeFrom(pools, now) - now);
+      comes();
+      await done;
+      outcomes.push({
+        called: called.has(runnerId.value),
+        wait: freeFrom(fullPools, now) - now,
+      });
     }
   }
 
-  return waits;
+  return outcomes;
 };
 
 oracleProperty({
   id: 'runner-full-pools',
   law: {
     statement:
-      'After its provision URL answers 429, a push pool is left alone for its Retry-After, kept between 1 second and 10 minutes. Without one, it is left alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended.',
+      'After its provision URL answers 429, Spotlight calls a push pool no more for its Retry-After, kept between 1 second and 10 minutes. Without one, it leaves the pool alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended.',
     authority:
-      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'.",
+      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait'.",
     limits:
-      'One pool, on one instance. At most two calls at once. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
+      'One pool with no run limit, on one instance. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
   },
   owns: [
+    'src/contexts/runners/application/services/runners.service.ts#Runners.provision',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.noteFull',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.noteAccepted',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.holds',
+    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.first',
+    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.after',
+    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.holdsAt',
+    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.isOverOnceAccepted',
     'src/contexts/runners/domain/services/full-pool-wait.ts#fullPoolWaitMs',
   ],
   histories: HISTORIES,
@@ -192,15 +307,15 @@ oracleProperty({
       .map(({ again, answers }) => `${again}: ${answers.join(' and ')}`)
       .join('; '),
   model: expectedOf,
-  driver: noting((history, observe) => {
-    observe('waits', walked(history));
+  driver: noting(async (history, observe) => {
+    observe('outcomes', await walked(history));
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
-      'waits',
-      'how long the pool is left alone after each answer',
-      seen(observations, 'waits'),
+      'outcomes',
+      'whether Spotlight calls the pool, and how long it then leaves it alone',
+      seen(observations, 'outcomes'),
       expected,
     ) ??
     pass,
@@ -213,9 +328,18 @@ oracleProperty({
     },
     {
       name: 'the pool is held although it accepted the work',
-      law: 'how long the pool is left alone after each answer',
+      law: 'whether Spotlight calls the pool, and how long it then leaves it alone',
       history: { enumerated: 0 },
-      corrupt: saying('waits', [5 * SECOND]),
+      corrupt: saying('outcomes', [{ called: true, wait: 5 * SECOND }]),
+    },
+    {
+      name: 'a call made before the 429 ends the wait once the pool accepts it',
+      law: 'whether Spotlight calls the pool, and how long it then leaves it alone',
+      history: { enumerated: 'at once: 429 for 30 seconds and accepted' },
+      corrupt: saying('outcomes', [
+        { called: true, wait: 30 * SECOND },
+        { called: true, wait: 0 },
+      ]),
     },
   ],
 });

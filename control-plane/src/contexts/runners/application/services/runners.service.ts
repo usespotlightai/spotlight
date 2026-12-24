@@ -249,6 +249,11 @@ export class Runners implements RunnersPort {
     request: ProvisionRequest,
     at: Date,
   ): Promise<ProvisionedRunner> {
+    // Another call can have found the pool full since the caller chose it.
+    if (this.fullPools.holds(request.poolId, this.clock.now())) {
+      return { outcome: 'full' };
+    }
+
     const issued = this.tokens.issue();
     let credential: NewToken | null = null;
     const began = await this.beganThroughPool(
