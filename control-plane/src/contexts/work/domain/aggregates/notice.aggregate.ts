@@ -180,12 +180,20 @@ export class Notice extends EventRecorder {
           Notice.addressedTo(input.addressee, input.person);
   }
 
-  // Spotlight follows its cause, which goes on: a person who read it has not settled it.
+  // What it is about goes on, and Spotlight resolves it once that ends: a person who read it has not settled it. One that a person reopened after its cause ended has nothing left to end.
   static ongoing(notice: {
+    readonly autoResolve: boolean;
     readonly causeSince: Date | null;
+    readonly causeEndedAt: Date | null;
     readonly resolvedAt: Date | null;
   }): boolean {
-    return notice.causeSince !== null && notice.resolvedAt === null;
+    const { autoResolve, causeSince, causeEndedAt, resolvedAt } = notice;
+    const followed = autoResolve || causeSince !== null;
+    const ended =
+      causeEndedAt !== null &&
+      (causeSince === null || causeEndedAt.getTime() >= causeSince.getTime());
+
+    return resolvedAt === null && followed && !ended;
   }
 
   static unread(resolvedAt: Date | null): boolean {

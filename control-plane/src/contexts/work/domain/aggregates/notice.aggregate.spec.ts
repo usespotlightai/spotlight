@@ -361,6 +361,16 @@ describe('a notice about the whole workspace', () => {
       expect(Notice.ongoing(aboutWorkspace(null, false))).toBe(false);
     });
 
+    it('is ongoing when a person reopens it, only while its cause has not ended', () => {
+      const ended = dismissible().resolve(T(2), T(2));
+
+      expect(
+        Notice.ongoing(dismissible().resolveByPerson(T(2)).reopen(T(3))),
+      ).toBe(true);
+      expect(Notice.ongoing(ended.reopen(T(3)))).toBe(false);
+      expect(Notice.ongoing(ended.reopen(T(3)).cameBack(again(4)))).toBe(true);
+    });
+
     it('stays resolved for what it already told, and is raised again by something later', () => {
       const dismissed = dismissible().resolveByPerson(T(2));
 
@@ -376,6 +386,12 @@ describe('a notice about the whole workspace', () => {
 
       expect(dismissed.cameBack(again(3))).toBe(dismissed);
     });
+  });
+
+  it('is ongoing until its cause ends when it resolves itself, also when nobody knows since when', () => {
+    expect(comesBack().causeSince).toBeNull();
+    expect(Notice.ongoing(comesBack())).toBe(true);
+    expect(Notice.ongoing(comesBack().resolve(T(1), null))).toBe(false);
   });
 
   it('does not come back when it follows no cause', () => {
