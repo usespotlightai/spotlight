@@ -5,6 +5,7 @@ import type {
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof pattern.$inferSelect;
@@ -135,6 +136,21 @@ describe('toPattern', () => {
     expect(read({ ...SURFACED_ROW, state: 'dismissed' })).toThrow(
       rejection('is dismissed without a dismissal, or the other way round'),
     );
+  });
+
+  it('keeps the task whose pull requests closed on a dismissed pattern, which goes nowhere', () => {
+    const dismissed = read({
+      state: 'dismissed',
+      routeKind: null,
+      routeTaskId: 'task_9',
+      fixingSince: null,
+      dismissedAt: FIXING,
+      dismissedUntil: LATER,
+      closedCount: 1,
+    })();
+
+    expect(dismissed.closedTask).toEqual(TaskId.of('task_9'));
+    expect(dismissed.route).toBeNull();
   });
 
   it('rejects a dismissal while the pattern is not dismissed', () => {

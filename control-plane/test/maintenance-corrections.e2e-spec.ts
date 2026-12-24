@@ -802,6 +802,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: PULL_REQUEST,
       merged: true,
+      closedAt: null,
       recordedAt: new Date(),
     });
     expect(
@@ -819,6 +820,7 @@ describe('maintenance from corrections', () => {
       workspaceId: team.workspaceId,
       pullRequest: OTHER_PULL_REQUEST,
       merged: false,
+      closedAt: null,
       recordedAt: new Date(),
     });
     const fixing = (await linePatterns()).patterns.find(

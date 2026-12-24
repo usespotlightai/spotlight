@@ -1,4 +1,5 @@
 import { cut } from '@shared-kernel/domain/cut';
+import { withoutEscapeCodes } from '@shared-kernel/domain/services/escape-codes';
 
 const MAX_FAILED_TESTS = 10;
 
@@ -9,10 +10,6 @@ const MAX_LINE = 200;
 const MAX_TAIL_LINES = 10;
 
 const MESSAGE_LINES = 3;
-
-const ESCAPE = String.fromCharCode(27);
-
-const ANSI = new RegExp(`${ESCAPE}\\[[0-9;?]*[A-Za-z]`, 'g');
 
 export type CheckFailure =
   | {
@@ -55,8 +52,7 @@ const FRAME = /^\s*(?:\d+\s*)?\|/;
 const SEPARATOR = /^\s*[⎯─-]{3,}/;
 
 const plainOf = (output: string): string[] =>
-  output
-    .replace(ANSI, '')
+  withoutEscapeCodes(output)
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((each) => each.replace(/\s+$/, ''));
