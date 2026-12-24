@@ -13,7 +13,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 // A busy machine can need long to start a thread.
-const UNHURRIED_MS = 30_000;
+const UNHURRIED = { withinMs: 30_000, workingMs: 30_000 };
 
 const DELIVERED = { headers: {}, body: {}, raw: null };
 
@@ -75,7 +75,7 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
 
   const markdown = new ThreadedGitHubMarkdown(
     partial<LoggerPort>({ warn: vi.fn() }),
-    UNHURRIED_MS,
+    UNHURRIED,
   );
 
   return {

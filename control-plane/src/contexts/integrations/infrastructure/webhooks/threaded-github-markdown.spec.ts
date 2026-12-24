@@ -5,18 +5,20 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
 
-// A busy machine can need long to start a thread.
-const UNHURRIED_MS = 30_000;
+// A busy machine can need long to start a thread, and one that runs from source needs more work for it.
+const UNHURRIED = { withinMs: 30_000, workingMs: 30_000 };
 
-const reading = (withinMs = UNHURRIED_MS) => {
+const NO_ROWS = 'See <table></table> there';
+
+// Marked looks for the end of each of these from each of them.
+const LABORIOUS = `<br>${'![**http://'.repeat(20_000)}`;
+
+const reading = (limits = UNHURRIED) => {
   const warn = vi.fn<LoggerPort['warn']>();
 
   return {
     warn,
-    markdown: new ThreadedGitHubMarkdown(
-      partial<LoggerPort>({ warn }),
-      withinMs,
-    ),
+    markdown: new ThreadedGitHubMarkdown(partial<LoggerPort>({ warn }), limits),
   };
 };
 
@@ -35,15 +37,16 @@ describe('ThreadedGitHubMarkdown', () => {
       'Fix **uploads**',
     );
     expect(warn).not.toHaveBeenCalled();
-  });
+  }, 30_000);
 
   it.each([
-    ['takes too long to convert', `a${'<br>'.repeat(16_000)}b`, 300],
-    ['has a table without rows', 'See <table></table> there', UNHURRIED_MS],
+    ['takes too much work', LABORIOUS, { ...UNHURRIED, workingMs: 100 }],
+    ['is late', NO_ROWS, { ...UNHURRIED, withinMs: 1 }],
+    ['has a table without rows', NO_ROWS, UNHURRIED],
   ])(
     'keeps a text word for word that %s',
-    async (_, text, withinMs) => {
-      const { markdown, warn } = reading(withinMs);
+    async (_, text, limits) => {
+      const { markdown, warn } = reading(limits);
 
       await expect(markdown.read(text)).resolves.toBe(text);
       expect(warn).toHaveBeenCalledWith(
@@ -51,21 +54,32 @@ describe('ThreadedGitHubMarkdown', () => {
         'A text from GitHub stays unconverted',
       );
     },
-    UNHURRIED_MS,
+    30_000,
   );
 
-  it(
-    'leaves the main thread free while it converts',
-    async () => {
-      const text = `<ul><li>a${'<br>'.repeat(16_000)}b</li></ul>`;
-      const before = performance.eventLoopUtilization();
+  it('does not try a text again that took too much work', async () => {
+    const { markdown, warn } = reading({ ...UNHURRIED, workingMs: 100 });
 
-      await reading(3_000).markdown.read(text);
+    await markdown.read(LABORIOUS);
+    await expect(markdown.read(LABORIOUS)).resolves.toBe(LABORIOUS);
 
-      expect(performance.eventLoopUtilization(before).active).toBeLessThan(
-        1_500,
-      );
-    },
-    UNHURRIED_MS,
-  );
+    expect(warn).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it('tries a text again that was only late', async () => {
+    const { markdown, warn } = reading({ ...UNHURRIED, withinMs: 1 });
+
+    await markdown.read(NO_ROWS);
+    await markdown.read(NO_ROWS);
+
+    expect(warn).toHaveBeenCalledTimes(2);
+  }, 30_000);
+
+  it('leaves the main thread free while it converts', async () => {
+    const before = performance.eventLoopUtilization();
+
+    await reading({ ...UNHURRIED, workingMs: 3_000 }).markdown.read(LABORIOUS);
+
+    expect(performance.eventLoopUtilization(before).active).toBeLessThan(1_500);
+  }, 30_000);
 });

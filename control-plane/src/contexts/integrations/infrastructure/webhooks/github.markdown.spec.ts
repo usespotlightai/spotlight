@@ -102,6 +102,89 @@ describe('markdownFromHtml', () => {
     ).toBe('Fix');
   });
 
+  it.each([
+    ['line breaks', '<br>', ''],
+    ['line breaks in a list item', '<br>', '<ul><li>a'],
+    ['blank characters', '\u00a0', '<p>a'],
+    ['empty lines in code', '\n', '<pre>a'],
+  ])('converts many %s quickly', (_, each, start) => {
+    const text = `${start}${each.repeat(65_000 / each.length)}b`;
+
+    expect(
+      cpuMsOf(() => {
+        expect(markdownFromHtml(text)).toMatch(/b$/);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it('keeps no more than 500 spaces in a row, and reads them quickly', () => {
+    const spaced = (spaces: number) =>
+      markdownFromHtml(`<p>Fix</p>\n\n\`\`\`\na${' '.repeat(spaces)}b\n\`\`\``);
+
+    expect(spaced(499)).toContain(`a${' '.repeat(499)}b`);
+    expect(
+      cpuMsOf(() => {
+        expect(spaced(65_000)).toBe(spaced(500));
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it.each(['![**http://', '.__', '~1. ', 'a**b', '*|-'])(
+    'reads many starts of an emphasis with no end quickly: %s',
+    (start) => {
+      expect(
+        cpuMsOf(() => {
+          markdownFromHtml(`<br>\n\n${start.repeat(65_000 / start.length)}`);
+        }),
+      ).toBeLessThan(LINEAR_WITHIN_MS);
+    },
+  );
+
+  it('links each address in a long paragraph whole', () => {
+    const address = 'someone.with.a.name@example.com';
+    const text = `words and ${address} `.repeat(200);
+
+    expect(markdownFromHtml(text)).toBe(
+      `words and [${address}](mailto:${address}) `.repeat(200).trim(),
+    );
+  });
+
+  it('keeps an emphasis of up to 2,000 characters, and the text of a longer one', () => {
+    const words = (many: number) => 'word '.repeat(many).trim();
+
+    expect(markdownFromHtml(`**${words(390)}** a`)).toBe(`**${words(390)}** a`);
+    expect(markdownFromHtml(`**${words(500)}** a`)).toContain(words(500));
+  });
+
+  it('converts what is nested 200 levels deep and refuses more', () => {
+    const nested = (levels: number) =>
+      `${'<div>'.repeat(levels)}a${'</div>'.repeat(levels)}`;
+
+    expect(markdownFromHtml(nested(200))).toBe('a');
+    expect(() => markdownFromHtml(nested(201))).toThrow(
+      'is nested more than 200 levels deep',
+    );
+    expect(markdownFromHtml('<p>a'.repeat(300))).toMatch(/^a(\n\na)+$/);
+  });
+
+  it('refuses a text of tags without an end quickly', () => {
+    expect(
+      cpuMsOf(() => {
+        expect(() => markdownFromHtml('<div>'.repeat(13_000))).toThrow(
+          'is nested more than 200 levels deep',
+        );
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
+  it.each([
+    ['<canvas>a</canvas><p>b</p>', 'a\n\nb'],
+    ['a</canvas><p>b</p>', 'a\n\nb'],
+    ['<p>Use `</canvas>` here</p>', 'Use \\`\\` here'],
+  ])('converts %j whole', (text, markdown) => {
+    expect(markdownFromHtml(text)).toBe(markdown);
+  });
+
   it('numbers a list of many items quickly', () => {
     const list = `<ol start="3">${'<li>a'.repeat(26_000)}</ol>`;
 
