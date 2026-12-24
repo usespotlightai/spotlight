@@ -226,7 +226,7 @@ describe('a running calibration', () => {
     );
   });
 
-  it('names the agent that no online host can run for its judging or its replays', () => {
+  it('names the agent that no online host has for its judging or its replays', () => {
     const lacking = {
       ...WAITING,
       reason: 'harness-unavailable',
@@ -237,7 +237,7 @@ describe('a running calibration', () => {
     expect(
       calibrationWaitOf({ ...CALIBRATION, waiting: lacking }, agents),
     ).toMatch(
-      /^Waiting since .+\. No online host can run Codex, which this judging run uses\.$/,
+      /^Waiting since .+\. No online host has Codex in the image that this judging run uses\. Add it to that image, or start a host that has it\.$/,
     );
     expect(
       calibrationWaitOf(
@@ -245,7 +245,7 @@ describe('a running calibration', () => {
         agents,
       ),
     ).toMatch(
-      /which this replay run uses\. Add it to a host’s image, or change the station’s agent\.$/,
+      /in the image that this replay run uses\. Add it to that image, or start a host that has it\.$/,
     );
   });
 

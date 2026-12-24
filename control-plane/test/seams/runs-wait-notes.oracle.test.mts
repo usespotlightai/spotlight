@@ -58,7 +58,7 @@ interface Said {
   // The hour in which the reason was first noted.
   readonly since: number;
   readonly hosts: readonly string[] | null;
-  // The harness that no online host has.
+  // The harness that no online host has in the run's image.
   readonly harness: string | null;
 }
 

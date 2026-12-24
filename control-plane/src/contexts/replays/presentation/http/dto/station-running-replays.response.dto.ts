@@ -405,7 +405,7 @@ export class CalibrationWaitingResponseDto {
     type: String,
     nullable: true,
     description:
-      'The held harness, for usage-limit and rejected-credential; the harness that no online host has, for harness-unavailable',
+      'The held harness, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable',
   })
   readonly harness: string | null;
 

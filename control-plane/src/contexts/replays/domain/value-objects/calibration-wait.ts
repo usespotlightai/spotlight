@@ -34,7 +34,7 @@ export interface StuckRun {
   readonly image: RunnerImage | null;
   // Until when its harness is held.
   readonly until: Date | null;
-  // The harness that is held, or that no online host has.
+  // The harness that is held, or that no online host has in the run's image.
   readonly harness: HarnessId | null;
 }
 

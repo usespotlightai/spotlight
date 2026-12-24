@@ -197,7 +197,9 @@ export const WaitingForAHostWithADefaultImage: Story = {
 
 export const WaitingForAHostThatHasItsAgent: Story = {
   args: { run: 'run_retries_3', waiting: 'harness-unavailable' },
-  play: waitsBecause(/No online host can run Codex, which this run uses/),
+  play: waitsBecause(
+    /No online host has Codex in the image that this run uses/,
+  ),
 };
 
 export const WaitingForAPoolThatKeepsItsStore: Story = {

@@ -137,12 +137,12 @@ const imageWords = (image: string | null, what: WaitingWork): string =>
 const hasWords = (reason: string): reason is keyof typeof WAIT_REASONS =>
   Object.hasOwn(WAIT_REASONS, reason);
 
-// Only work at a station can get another agent there.
+// Queued work keeps the agent it was queued with. Only a run at a station can start over, with the agent that the station has then.
 const harnessWords = (agent: string, what: WaitingWork): string =>
-  `No online host can run ${agent}, which this ${what} uses.${
-    what === 'run' || what === 'replay run'
-      ? ' Add it to a host’s image, or change the station’s agent.'
-      : ''
+  `No online host has ${agent} in the image that this ${what} uses. ${
+    what === 'run'
+      ? 'Add it to that image, start a host that has it, or change the station’s agent and start the run over.'
+      : 'Add it to that image, or start a host that has it.'
   }`;
 
 // Why queued work waits, in words that name the work; null for a reason that its own line says, such as offline hosts.
@@ -164,6 +164,21 @@ export const waitWordsOf = (
 
   return hasWords(reason) ? WAIT_REASONS[reason](what) : null;
 };
+
+const TURNS: readonly string[] = [
+  'hosts-pull',
+  'no-pool-has-room',
+] satisfies readonly WaitReason[];
+
+// Why queued work cannot start until something changes; null while it only waits its turn.
+export const stuckWordsOf = (
+  waiting: RunWaiting | null | undefined,
+  what: WaitingWork,
+  harnesses?: readonly NamedHarness[],
+): string | null =>
+  !waiting || TURNS.includes(waiting.reason)
+    ? null
+    : waitWordsOf(waiting, what, harnesses);
 
 export const waitReason = (
   run: Pick<Run, 'state' | 'waiting'>,

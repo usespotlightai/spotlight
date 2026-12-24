@@ -68,7 +68,7 @@ export interface RunWaitFact {
   readonly image: RunnerImage | null;
   // Until when its harness's model account is held at a usage limit, or for a rejected credential; set for usage-limit and rejected-credential.
   readonly until: Date | null;
-  // The held harness, so that a person can retry it, for usage-limit and rejected-credential (R11-P3-91); the run's harness, which no online host has, for harness-unavailable.
+  // The held harness, so that a person can retry it, for usage-limit and rejected-credential (R11-P3-91); the run's harness, which no online host has in the run's image, for harness-unavailable.
   readonly harness: HarnessId | null;
 }
 

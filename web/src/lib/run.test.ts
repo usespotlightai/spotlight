@@ -349,21 +349,21 @@ describe('waitReason', () => {
     );
   });
 
-  it('names the agent that no online host can run, and what to do', () => {
+  it('names the agent that no online host has in the image, and what to do', () => {
     const lacking = {
       state: 'queued',
       waiting: { ...waiting, reason: 'harness-unavailable', harness: 'codex' },
     } as const;
 
     expect(waitReason(lacking, [{ id: 'codex', name: 'Codex' }])).toBe(
-      'No online host can run Codex, which this run uses. Add it to a host’s image, or change the station’s agent.',
+      'No online host has Codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
     );
     expect(waitReason(lacking)).toBe(
-      'No online host can run codex, which this run uses. Add it to a host’s image, or change the station’s agent.',
+      'No online host has codex in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.',
     );
   });
 
-  it('leaves the station’s agent out for work that no station runs', () => {
+  it('leaves the station’s agent out for work that cannot start over', () => {
     const lacking = {
       reason: 'harness-unavailable',
       image: null,
@@ -371,10 +371,10 @@ describe('waitReason', () => {
     } as const;
 
     expect(waitWordsOf(lacking, 'chat')).toBe(
-      'No online host can run codex, which this chat uses.',
+      'No online host has codex in the image that this chat uses. Add it to that image, or start a host that has it.',
     );
     expect(waitWordsOf(lacking, 'judging run')).toBe(
-      'No online host can run codex, which this judging run uses.',
+      'No online host has codex in the image that this judging run uses. Add it to that image, or start a host that has it.',
     );
   });
 

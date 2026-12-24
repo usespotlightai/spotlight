@@ -75,7 +75,7 @@ export class RunWaitingResponseDto {
     nullable: true,
     example: 'claude-code',
     description:
-      'The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has, for harness-unavailable',
+      'The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable',
   })
   readonly harness: string | null;
 

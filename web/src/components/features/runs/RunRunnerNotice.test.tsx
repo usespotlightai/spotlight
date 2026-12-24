@@ -86,7 +86,7 @@ describe('RunRunnerNotice of a run whose agent no online host has', () => {
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      /^Waiting: No online host can run Codex, which this run uses\. Add it to a host’s image, or change the station’s agent\./,
+      /^Waiting: No online host has Codex in the image that this run uses\. Add it to that image, start a host that has it, or change the station’s agent and start the run over\./,
     );
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });

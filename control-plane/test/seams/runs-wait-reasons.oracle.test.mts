@@ -64,8 +64,10 @@ const kindsOf = (starts: readonly Starts[]): readonly HostKind[] => [
   ...starts.flatMap((byDefault) =>
     starts.map((other) => ({ online: true, byDefault, other })),
   ),
-  { online: false, byDefault: 'with the harness', other: 'with the harness' },
-  { online: false, byDefault: 'fails', other: 'fails' },
+  // An offline host says the same of both images.
+  ...starts
+    .filter((each) => each !== 'unreported')
+    .map((each) => ({ online: false, byDefault: each, other: each })),
 ];
 
 const SOURCES = ['pool', 'trust'] as const;
@@ -312,11 +314,11 @@ oracleProperty({
   id: 'runs-wait-reasons',
   law: {
     statement:
-      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when online hosts can start that image and none of them has the harness of the run in it, it waits for a host that has it; the harnesses of other images do not count. Otherwise, when no online host can start any image that has a harness, it waits for the offline hosts that could, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing.',
+      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when online hosts can start that image and none of them has the harness of the run in it, it waits for a host that has it; the harnesses of other images do not count. Otherwise, when no online host can start any image that has a harness, it waits for the offline hosts that could, whichever harness that is, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing.',
     authority:
       "pool-choice.spec.ts: 'names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', 'names no image while one host offer that fits the work can start it', 'names the image also next to hosts that are offline or have not looked at it yet', 'gives the same reason whether the hosts share one offer or have one each', 'says so, also next to hosts that are offline', 'says so when no online host that can start the named image has the harness in it', 'looks at the harnesses of the image the run names, not at those of another image', 'says so when no default image that is ready has the harness', 'says so also when the online host has no harness at all, and that the hosts are offline when none is online', 'still says the hosts are offline when none of them takes work now', 'says hosts pull the work while one host offer that fits it reports in' and 'says the pools are full when a pool of its own fits the work and no online host can take it'. run.ts of the web: 'No online host can start this run's image'.",
     limits:
-      'One pull pool and one trust, both with the labels of the run. At most three hosts, two next to a push pool or when an image that starts lacks the harness of the run. The run carries no secret.',
+      'One pull pool and one trust, both with the labels of the run. At most three hosts, two next to a push pool or when an image that starts lacks the harness of the run. An offline host says the same of both images. The run carries no secret.',
   },
   owns: [
     'src/contexts/runs/domain/services/pool-choice.ts#waitReasonFor',
@@ -361,6 +363,15 @@ oracleProperty({
       name: 'it says a host pulls the run while there is none',
       law: 'why the run waits',
       history: { enumerated: 0 },
+      corrupt: saying('wait', because('hosts-pull')),
+    },
+    {
+      name: 'it says a host pulls the run while none has its harness',
+      law: 'why the run waits',
+      history: {
+        enumerated:
+          'no image, no push pool: online of the pool (default with another harness, other unreported)',
+      },
       corrupt: saying('wait', because('hosts-pull')),
     },
   ],

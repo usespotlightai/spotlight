@@ -123,7 +123,7 @@ export const WaitCauses = {
   },
 };
 
-// Why a queued run waits, and since when, with its harness when no online host has it; or that its harness is held, at a usage limit or for a rejected credential, until a time, so that a person can retry that harness (R11-P3-4, R11-P3-14, R11-P3-91).
+// Why a queued run waits, and since when, with its harness when no online host has it in the run's image; or that its harness is held, at a usage limit or for a rejected credential, until a time, so that a person can retry that harness (R11-P3-4, R11-P3-14, R11-P3-91).
 export type RunWait =
   | (WaitCause & {
       readonly since: Date;

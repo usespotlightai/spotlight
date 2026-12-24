@@ -3425,7 +3425,7 @@ export type RunWaitingResponseDto = {
    */
   until: string | null;
   /**
-   * The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has, for harness-unavailable
+   * The held harness, which a retry lets start its next run, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable
    */
   harness: string | null;
 };
@@ -12198,7 +12198,7 @@ export type CalibrationWaitingResponseDto = {
    */
   until: string | null;
   /**
-   * The held harness, for usage-limit and rejected-credential; the harness that no online host has, for harness-unavailable
+   * The held harness, for usage-limit and rejected-credential; the harness that no online host has in the run’s image, for harness-unavailable
    */
   harness: string | null;
 };
