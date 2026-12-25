@@ -297,7 +297,12 @@ const waitOf = async ({ hosts, push, wants }: History): Promise<Wait> => {
     RunnerPlacement.of(LABELS).in(image),
     pools.map((each) => ({ ...each, pool: PoolId.of(each.poolId) })),
     hostOffers,
-    { secrets: false, reviewWork: false, harness: HarnessId.of(HARNESS) },
+    {
+      secrets: false,
+      egress: false,
+      reviewWork: false,
+      harness: HarnessId.of(HARNESS),
+    },
   );
 
   return {

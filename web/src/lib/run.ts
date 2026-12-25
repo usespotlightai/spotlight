@@ -115,7 +115,7 @@ const WAIT_REASONS: Readonly<
   'no-pool-has-room': (what) =>
     `The pools that can take this ${what} are full or not ready for its image. It starts when one of them can take it.`,
   'platform-pool-not-allowed': (what) =>
-    `Only the platform pool can take this ${what}, and the operator of this deployment does not let it take this kind of run.`,
+    `Only the platform pool can take this ${what}, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.`,
   'no-pool-keeps-its-working-copies': (what) =>
     `No pool or trust keeps its working copies where this ${what} needs them. Give a pool or trust the store that the run’s working copy is in.`,
   // A judging run names no label and no image, so this reason means that no pool or host is connected.

@@ -12,7 +12,7 @@ export class SetWorkspacePlatformPoolRequestDto {
   @ApiPropertyOptional({
     example: true,
     description:
-      'True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default',
+      'True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default',
   })
   readonly allowsSecrets?: boolean;
 

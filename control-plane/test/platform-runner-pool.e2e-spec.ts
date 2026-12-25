@@ -51,6 +51,7 @@ interface ProvisionCall {
     readonly runId: string;
     readonly pool: string;
     readonly workspaceId: string;
+    readonly runner: { readonly token: string };
   };
 }
 
@@ -96,7 +97,10 @@ describe('platform runner pool (e2e)', () => {
 
   const platformPools = () => app.get(PlatformPools);
 
-  const queue = async (placement: string[][] = []) => {
+  const queue = async (
+    placement: string[][] = [],
+    sandboxEnv: { variable: string; secret: string }[] = [],
+  ) => {
     const id = randomUUID();
 
     await db.insert(schema.run).values({
@@ -111,6 +115,7 @@ describe('platform runner pool (e2e)', () => {
         briefing: 'do the thing',
         handover: { options: [], noteLimit: 0 },
         resume: {},
+        sandboxEnv,
       },
     });
 
@@ -285,6 +290,118 @@ describe('platform runner pool (e2e)', () => {
       pool: 'spotlight',
       workspaceId,
     });
+  });
+
+  it('keeps a run with a real secret value in its sandbox waiting until the operator allows the platform pool secrets, also when its row does not say so', async () => {
+    const runId = await queue(
+      [],
+      [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+    );
+
+    const wait = await eventually(async () =>
+      firstOf(
+        await db
+          .select({ reason: schema.runWait.reason })
+          .from(schema.runWait)
+          .where(eq(schema.runWait.runId, runId)),
+      ),
+    );
+
+    expect(wait).toEqual({ reason: 'platform-pool-not-allowed' });
+    expect(platformEndpoint.calls.map(runIdOf)).not.toContain(runId);
+    expect(
+      await db
+        .select({
+          state: schema.run.state,
+          reservedFor: schema.run.reservedFor,
+          usesSecrets: schema.run.usesSecrets,
+        })
+        .from(schema.run)
+        .where(eq(schema.run.id, runId)),
+    ).toEqual([{ state: 'queued', reservedFor: null, usesSecrets: true }]);
+
+    await db
+      .update(schema.runnerPool)
+      .set({ allowsSecrets: true })
+      .where(eq(schema.runnerPool.workspaceId, workspaceId));
+
+    await eventually(async () =>
+      platformEndpoint.calls.some((each) => runIdOf(each) === runId),
+    );
+
+    const slug = firstOf(
+      await db
+        .select({ slug: schema.workspace.slug })
+        .from(schema.workspace)
+        .where(eq(schema.workspace.id, workspaceId)),
+    )?.slug;
+    const fleet = await http()
+      .get(`/api/workspaces/${slug}/runners`)
+      .set(TEST_USER_HEADER, owner)
+      .expect(200);
+
+    expect(
+      bodyOf<{ runners: { source: { platform: unknown } }[] }>(
+        fleet,
+      ).runners.map((each) => each.source.platform),
+    ).toContainEqual({ egress: false, allowsSecrets: true });
+  });
+
+  it('gives no secret value to a runner of the platform pool once the operator took the permission away, and lets the run wait again', async () => {
+    const allowSecrets = (allowsSecrets: boolean) =>
+      app
+        .get(CommandBus)
+        .execute(new SetPlatformPoolCommand(workspaceId, { allowsSecrets }));
+
+    await allowSecrets(true);
+    const runId = await queue(
+      [],
+      [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+    );
+    const call = await eventually(async () =>
+      platformEndpoint.calls.find((each) => runIdOf(each) === runId),
+    );
+    const { token } = parsedAs<ProvisionCall>(call.body).data.runner;
+
+    await http()
+      .post('/api/runners/register')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ harnesses: [{ id: 'dev', models: [] }] })
+      .expect(201);
+    await http()
+      .post('/api/runners/claim')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    await allowSecrets(false);
+
+    const refused = await http()
+      .post(`/api/runs/${runId}/sandbox-env`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ attempt: 1 })
+      .expect(409);
+
+    expect(JSON.stringify(refused.body)).toContain('waits in the queue again');
+
+    const wait = await eventually(async () =>
+      firstOf(
+        await db
+          .select({ reason: schema.runWait.reason })
+          .from(schema.runWait)
+          .where(eq(schema.runWait.runId, runId)),
+      ),
+    );
+
+    expect(wait).toEqual({ reason: 'platform-pool-not-allowed' });
+    expect(
+      await db
+        .select({
+          state: schema.run.state,
+          attempt: schema.run.attempt,
+          reservedFor: schema.run.reservedFor,
+        })
+        .from(schema.run)
+        .where(eq(schema.run.id, runId)),
+    ).toEqual([{ state: 'queued', attempt: 1, reservedFor: null }]);
   });
 
   it('keeps a run that a pull pool of the workspace fits off the platform pool', async () => {
@@ -498,6 +615,53 @@ describe('platform runner pool (e2e)', () => {
         return provisioned(runs).length === 2;
       });
       expect(await platformRow()).toMatchObject({ maxRuns: null });
+    });
+
+    it('says why a run that uses secrets waits while the pool is disabled, and gives it no runner once the pool is enabled with a run limit but without the permission for secrets', async () => {
+      const change = (body: object) =>
+        served(app)
+          .put(`/api/admin/workspaces/${workspaceId}/platform-pool`)
+          .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+          .send(body)
+          .expect(200);
+      const waitsFor = (runId: string, reason: string) =>
+        eventually(async () => {
+          await app.get(ProvisionWork).due();
+
+          return (
+            firstOf(
+              await db
+                .select({ reason: schema.runWait.reason })
+                .from(schema.runWait)
+                .where(eq(schema.runWait.runId, runId)),
+            )?.reason === reason
+          );
+        });
+      const provisioned = (runId: string) =>
+        platformEndpoint.calls.some((each) => runIdOf(each) === runId);
+
+      await change({ enabled: false });
+      const withSecret = await queue(
+        [],
+        [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+      );
+      await waitsFor(withSecret, 'no-pool-matches');
+
+      await change({ enabled: true, maxRuns: 1 });
+      await waitsFor(withSecret, 'platform-pool-not-allowed');
+
+      // The run that waits for the permission takes none of the room.
+      const withoutSecret = await queue();
+      await eventually(async () => provisioned(withoutSecret));
+      await waitsFor(withSecret, 'platform-pool-not-allowed');
+      expect(provisioned(withSecret)).toBe(false);
+
+      await change({ allowsSecrets: true });
+      await waitsFor(withSecret, 'no-pool-has-room');
+      expect(provisioned(withSecret)).toBe(false);
+
+      await change({ maxRuns: null });
+      await eventually(async () => provisioned(withSecret));
     });
 
     it('refuses a body without enabled, and finds no workspace that names none', async () => {

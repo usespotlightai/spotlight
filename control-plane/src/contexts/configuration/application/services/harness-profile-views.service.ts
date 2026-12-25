@@ -6,6 +6,7 @@ import type { SecretsAwaitingValuePort } from '@configuration/application/ports/
 import { HarnessProfileProblems } from '@configuration/application/rendering/harness-profile-problems';
 import { awaitingSecrets } from '@configuration/domain/services/awaiting-secrets';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -22,6 +23,10 @@ export class HarnessProfileViews {
     private readonly teams: TeamDirectoryPort,
     private readonly compiler: HarnessProfileCompilerPort,
     private readonly awaitingValue: SecretsAwaitingValuePort,
+    private readonly runners: Pick<
+      RunnerReadinessPort,
+      'secretsWaitForTheOperator'
+    >,
   ) {}
 
   async of(
@@ -53,15 +58,20 @@ export class HarnessProfileViews {
       ),
     );
 
+    const secretsWait =
+      profiles.some(({ record }) => record.settings.putsSecretsInSandbox) &&
+      (await this.runners.secretsWaitForTheOperator(workspaceId));
+
     return profiles.map(({ record, teamKey }) =>
-      this.viewed(
-        record,
-        teamKey,
-        HarnessProfileProblems.awaitingValue(
+      this.viewed(record, teamKey, [
+        ...HarnessProfileProblems.awaitingValue(
           record.key.value,
           awaitingSecrets(record.settings, awaiting),
         ),
-      ),
+        ...(secretsWait && record.settings.putsSecretsInSandbox
+          ? [HarnessProfileProblems.secretsWaitForTheOperator(record.key.value)]
+          : []),
+      ]),
     );
   }
 

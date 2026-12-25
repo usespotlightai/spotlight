@@ -271,6 +271,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
             tags: {},
             labels: [],
             image: null,
+            usesSecrets: false,
             needsEgress: false,
             claimBy: dated(now + 60 * MINUTE),
           },

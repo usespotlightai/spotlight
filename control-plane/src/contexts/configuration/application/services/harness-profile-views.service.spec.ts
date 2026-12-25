@@ -18,6 +18,7 @@ const profile = (
   key: string,
   secrets: string[],
   env: Record<string, string> = {},
+  sandbox: Record<string, string> = {},
 ): HarnessProfileRecord => ({
   id: `profile_${key}`,
   version: 1,
@@ -31,11 +32,12 @@ const profile = (
         : [],
     native: {},
     secrets,
-    env: {},
+    env: sandbox,
   }),
 });
 
-const setUp = (awaiting: readonly string[]) => {
+const setUp = (awaiting: readonly string[], secretsWait = false) => {
+  const secretsWaitForTheOperator = vi.fn(async () => secretsWait);
   const awaitingValueIn = vi.fn(
     async (_workspace: WorkspaceId, names: readonly SecretName[]) =>
       names.filter((each) => awaiting.includes(each.value)),
@@ -46,9 +48,10 @@ const setUp = (awaiting: readonly string[]) => {
       warningsOf: () => [],
     }),
     { awaitingValueIn } satisfies SecretsAwaitingValuePort,
+    { secretsWaitForTheOperator },
   );
 
-  return { views, awaitingValueIn };
+  return { views, awaitingValueIn, secretsWaitForTheOperator };
 };
 
 const warned = (view: HarnessProfileResourceDto) =>
@@ -104,6 +107,42 @@ describe('HarnessProfileViews', () => {
 
     expect(viewed.warnings).toEqual([]);
     expect(viewed.secrets).toEqual(['STAGING_VIEWER']);
+  });
+
+  it('warns that the runs of a profile that puts a secret in the sandbox will wait, only while that is so', async () => {
+    const signing = {
+      record: profile('signing', [], {}, { APP_KEY: 'DEV_APP_KEY' }),
+      teamKey: 'core',
+    };
+    const staging = {
+      record: profile('staging', ['STAGING_VIEWER']),
+      teamKey: 'core',
+    };
+    const waiting = setUp([], true);
+
+    const [warnedOf, silent] = await waiting.views.inWorkspace(WORKSPACE, [
+      signing,
+      staging,
+    ]);
+
+    expect(warned(warnedOf)).toEqual([
+      {
+        at: 'env',
+        reason:
+          'Runs of this profile get the real value of a secret. No runner pool or host of this workspace can take them, and the operator does not let the platform pool take runs that use secrets, so they will wait.',
+        warning: true,
+      },
+    ]);
+    expect(silent.warnings).toEqual([]);
+
+    const [taken] = await setUp([]).views.inWorkspace(WORKSPACE, [signing]);
+
+    expect(taken.warnings).toEqual([]);
+
+    const none = setUp([], true);
+    await none.views.inWorkspace(WORKSPACE, [staging]);
+
+    expect(none.secretsWaitForTheOperator).not.toHaveBeenCalled();
   });
 
   it('exports a profile without asking whether its secrets have a value', () => {

@@ -5,6 +5,7 @@ import type {
   IdleSandboxResponseDto,
   LeasedRunResponseDto,
   LiveRunnerResponseDto,
+  PlatformPoolSourceResponseDto,
   RunnerActivityResponseDto,
   RunnerFleetResponseDto,
 } from '@/lib/api';
@@ -238,11 +239,28 @@ export const PLATFORM_POOL_WITH_EGRESS = `${PLATFORM_POOL} with egress`;
 const PLATFORM_POOL_TIP =
   'Spotlight adds this pool to each workspace. Spotlight sends work to this pool only when no other pool or host of this workspace fits the work.';
 
-export const SPOTLIGHT_EGRESS_TIP =
-  'The runs of this pool go out through the Spotlight egress. Runs whose secrets egress injects can run here.';
+const THROUGH_SPOTLIGHT_EGRESS =
+  'The runs of this pool go out through the Spotlight egress.';
 
-export const platformPoolTip = (egress: boolean): string =>
-  egress ? `${PLATFORM_POOL_TIP} ${SPOTLIGHT_EGRESS_TIP}` : PLATFORM_POOL_TIP;
+export const SPOTLIGHT_EGRESS_TIP = `${THROUGH_SPOTLIGHT_EGRESS} Runs whose secrets egress injects can run here.`;
+
+const NO_SECRETS_TIP =
+  'It takes no runs that use secrets. The operator of this deployment can allow them.';
+
+export const platformPoolTip = (
+  platform: PlatformPoolSourceResponseDto,
+): string =>
+  [
+    PLATFORM_POOL_TIP,
+    ...(platform.allowsSecrets
+      ? platform.egress
+        ? [SPOTLIGHT_EGRESS_TIP]
+        : []
+      : [
+          ...(platform.egress ? [THROUGH_SPOTLIGHT_EGRESS] : []),
+          NO_SECRETS_TIP,
+        ]),
+  ].join(' ');
 
 export const poolStatus = (pool: PushPool): string => {
   const running = pool.runners.filter(

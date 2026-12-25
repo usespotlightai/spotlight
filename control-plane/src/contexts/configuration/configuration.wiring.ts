@@ -227,6 +227,10 @@ import {
   type RunnerConfigurationPort,
 } from '@runners/application/ports/runner-configuration.port';
 import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
+import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
@@ -372,12 +376,18 @@ const adapters: Provider[] = [
   },
   {
     provide: HarnessProfileViews,
-    inject: [TEAM_DIRECTORY, HARNESS_PROFILE_COMPILER, SECRETS_AWAITING_VALUE],
+    inject: [
+      TEAM_DIRECTORY,
+      HARNESS_PROFILE_COMPILER,
+      SECRETS_AWAITING_VALUE,
+      RUNNER_READINESS,
+    ],
     useFactory: (
       teams: TeamDirectoryPort,
       compiler: HarnessProfileCompilerPort,
       awaitingValue: SecretsAwaitingValuePort,
-    ) => new HarnessProfileViews(teams, compiler, awaitingValue),
+      runners: RunnerReadinessPort,
+    ) => new HarnessProfileViews(teams, compiler, awaitingValue, runners),
   },
   {
     provide: ExportableConfigurations,
