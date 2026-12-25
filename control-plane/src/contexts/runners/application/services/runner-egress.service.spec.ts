@@ -233,7 +233,7 @@ describe('RunnerEgress', () => {
       ).resolves.toMatchObject({ egressId: 'spotlight', work: null });
     });
 
-    it('authorizes a runner of the platform pool, and takes its connection records, only while the deployment sets the platform provisioner, so that it gets no secret after', async () => {
+    it('authorizes a runner of the platform pool only while the deployment sets the platform provisioner, so that it gets no secret after, and still takes its connection records', async () => {
       const spotlight = { egressId: 'spotlight' };
       const egress = EgressReference.platform();
 
@@ -257,7 +257,7 @@ describe('RunnerEgress', () => {
             'proxy-credential',
             later(2),
           ),
-        ).resolves.toBeNull();
+        ).resolves.toMatchObject({ work: { kind: 'run', id: 'run_1' } });
       }
     });
 

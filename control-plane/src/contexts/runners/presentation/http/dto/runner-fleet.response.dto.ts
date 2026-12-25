@@ -19,9 +19,17 @@ export class PlatformPoolSourceResponseDto {
   })
   readonly allowsSecrets: boolean;
 
+  @ApiProperty({
+    example: true,
+    description:
+      'This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work',
+  })
+  readonly hasProvisioner: boolean;
+
   constructor(fields: PlatformPoolSourceResponseDto) {
     this.egress = fields.egress;
     this.allowsSecrets = fields.allowsSecrets;
+    this.hasProvisioner = fields.hasProvisioner;
   }
 }
 

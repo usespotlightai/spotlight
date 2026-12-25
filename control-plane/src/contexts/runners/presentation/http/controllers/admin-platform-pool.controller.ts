@@ -24,7 +24,7 @@ import { SetWorkspacePlatformPoolRequestDto } from '@runners/presentation/http/d
 import { WorkspacePlatformPoolResponseDto } from '@runners/presentation/http/dto/platform-pool.response.dto';
 
 const UNSET =
-  'Sorry, this deployment adds no platform pool to its workspaces. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.';
+  'Sorry, this workspace has no platform pool, and this deployment adds none. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.';
 
 const KEY_TAKEN =
   'Sorry, this workspace has its own runner pool with the key spotlight, so it has no platform pool.';
@@ -96,7 +96,7 @@ export class AdminPlatformPoolController {
     summary:
       'Enable or disable the platform pool of a workspace, and set its run limit and the work it takes',
     description:
-      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that use secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
+      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. While the deployment sets no SPOTLIGHT_PLATFORM_POOL_URL, Spotlight keeps the pool and gives it no new work, and this call can still change it. It takes runs that use secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
   })
   @ApiParam({
     name: 'workspaceId',
@@ -113,7 +113,7 @@ export class AdminPlatformPoolController {
   })
   @ApiConflictResponse({
     description:
-      'This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time',
+      'The workspace has no platform pool and this deployment adds none, or the workspace has its own pool with the key spotlight, or the pool changed at the same time',
   })
   @ApiNotFoundResponse({
     description: 'No such workspace, or no admin token is set',

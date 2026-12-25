@@ -100,10 +100,6 @@ export class PlatformPools {
       return null;
     }
 
-    if (!this.settings) {
-      return { outcome: 'unset' };
-    }
-
     const by = ChangeActor.spotlight(workspaceId);
 
     const found = await this.platformKeyHolder(workspaceId);
@@ -112,17 +108,15 @@ export class PlatformPools {
       return { outcome: 'key-taken' };
     }
 
+    // The operator can change a platform pool that Spotlight keeps while the deployment sets no platform provisioner, before it takes work again.
     const pool =
       found ??
-      RunnerPool.createPlatform({
-        id: PoolId.of(this.ids.generate()),
-        workspaceId,
-        labels: this.settings.labels,
-        egress: this.settings.egress,
-        disabled: this.settings.startsDisabled,
-        allows: this.settings.allows,
-        by,
-      });
+      (this.settings && this.newPlatformPool(workspaceId, this.settings));
+
+    if (!pool) {
+      return { outcome: 'unset' };
+    }
+
     const changed = apply(pool, by);
 
     if (!found || changed !== pool) {
@@ -163,11 +157,11 @@ export class PlatformPools {
     return open;
   }
 
-  private async create(
+  private newPlatformPool(
     workspaceId: WorkspaceId,
     settings: PlatformPoolSettings,
-  ): Promise<void> {
-    const pool = RunnerPool.createPlatform({
+  ): RunnerPool {
+    return RunnerPool.createPlatform({
       id: PoolId.of(this.ids.generate()),
       workspaceId,
       labels: settings.labels,
@@ -176,6 +170,13 @@ export class PlatformPools {
       allows: settings.allows,
       by: ChangeActor.spotlight(workspaceId),
     });
+  }
+
+  private async create(
+    workspaceId: WorkspaceId,
+    settings: PlatformPoolSettings,
+  ): Promise<void> {
+    const pool = this.newPlatformPool(workspaceId, settings);
 
     await this.transaction.inTransaction(() => this.pools.add(pool));
     this.logger.info(

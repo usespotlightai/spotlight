@@ -352,7 +352,11 @@ describe('platform runner pool (e2e)', () => {
       bodyOf<{ runners: { source: { platform: unknown } }[] }>(
         fleet,
       ).runners.map((each) => each.source.platform),
-    ).toContainEqual({ egress: false, allowsSecrets: true });
+    ).toContainEqual({
+      egress: false,
+      allowsSecrets: true,
+      hasProvisioner: true,
+    });
   });
 
   it('gives no secret value to a runner of the platform pool once the operator took the permission away, and lets the run wait again', async () => {
@@ -412,7 +416,7 @@ describe('platform runner pool (e2e)', () => {
     ).toEqual([{ state: 'queued', attempt: 1, reservedFor: null }]);
   });
 
-  it('keeps the platform pool, with the permission that the operator took away, while the deployment sets no platform provisioner, and gives its live runners no secret value then', async () => {
+  it('keeps the platform pool, with the permission that the operator took away, while the deployment sets no platform provisioner, gives its live runners no secret value then, and still lets the operator change the pool', async () => {
     const allowSecrets = (allowsSecrets: boolean) =>
       app
         .get(CommandBus)
@@ -447,23 +451,48 @@ describe('platform runner pool (e2e)', () => {
       .expect(201);
 
     const kept = await platformRow();
-    const unset = await startedWith({});
+    const unset = await startedWith({ SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN });
 
     try {
       expect(await platformRow()).toEqual(kept);
       expect(kept).toMatchObject({ allowsSecrets: true });
+
+      const slug = firstOf(
+        await db
+          .select({ slug: schema.workspace.slug })
+          .from(schema.workspace)
+          .where(eq(schema.workspace.id, workspaceId)),
+      )?.slug;
+      const fleet = await served(unset)
+        .get(`/api/workspaces/${slug}/runners`)
+        .set(TEST_USER_HEADER, owner)
+        .expect(200);
+
+      expect(
+        bodyOf<{ runners: { source: { platform: unknown } }[] }>(
+          fleet,
+        ).runners.map((each) => each.source.platform),
+      ).toContainEqual({
+        egress: false,
+        allowsSecrets: true,
+        hasProvisioner: false,
+      });
 
       await served(unset)
         .post(`/api/runs/${runId}/sandbox-env`)
         .set('Authorization', `Bearer ${token}`)
         .send({ attempt: 1 })
         .expect(409);
+
+      await served(unset)
+        .put(`/api/admin/workspaces/${workspaceId}/platform-pool`)
+        .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+        .send({ allowsSecrets: false })
+        .expect(200);
     } finally {
       await unset.close();
     }
 
-    await allowSecrets(false);
-    await (await startedWith({})).close();
     const setAgain = await startedWith({
       ...platformEnv(),
       SPOTLIGHT_PLATFORM_POOL_ALLOWS: ['secrets'],
@@ -831,7 +860,7 @@ describe('platform runner pool (e2e)', () => {
 
         expect(refused.status).toBe(409);
         expect(JSON.stringify(refused.body)).toContain(
-          'this deployment adds no platform pool',
+          'this workspace has no platform pool, and this deployment adds none',
         );
         await seat.unseat();
       } finally {

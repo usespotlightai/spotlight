@@ -2428,6 +2428,10 @@ export type PlatformPoolSourceResponseDto = {
    * The operator of this deployment lets the pool take runs that use secrets
    */
   allowsSecrets: boolean;
+  /**
+   * This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work
+   */
+  hasProvisioner: boolean;
 };
 
 export type CredentialSourceResponseDto = {
@@ -20067,7 +20071,7 @@ export type SetWorkspacePlatformPoolErrors = {
    */
   404: unknown;
   /**
-   * This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time
+   * The workspace has no platform pool and this deployment adds none, or the workspace has its own pool with the key spotlight, or the pool changed at the same time
    */
   409: unknown;
   /**

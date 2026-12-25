@@ -301,9 +301,9 @@ export class RunnerPool extends EventRecorder {
     return this.access.kind !== 'platform' || this.access.allowsReviewWork;
   }
 
-  // The deployment backs the platform pool with a provisioner. While it sets none, Spotlight keeps the pool with the choices of the operator, but the pool provisions nothing and its live runners get no secrets.
-  isBacked(platformPoolSet: boolean): boolean {
-    return platformPoolSet || !this.isPlatform;
+  // The deployment sets no platform provisioner, which only the platform pool needs. Spotlight keeps the pool with the choices of the operator, but the pool provisions nothing, its live runners get no secrets, and the shared egress opens no new connection for them.
+  lacksProvisioner(platformPoolSet: boolean): boolean {
+    return this.isPlatform && !platformPoolSet;
   }
 
   canProvision(platformPoolSet: boolean): boolean {
@@ -311,7 +311,7 @@ export class RunnerPool extends EventRecorder {
       !this.isDeleted &&
       this.mode === 'push' &&
       !this.isDisabled &&
-      this.isBacked(platformPoolSet)
+      !this.lacksProvisioner(platformPoolSet)
     );
   }
 

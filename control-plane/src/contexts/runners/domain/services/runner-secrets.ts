@@ -8,6 +8,6 @@ export const runnerMayUseSecrets = (input: {
   readonly platformPoolSet: boolean;
 }): boolean =>
   input.pool
-    ? input.pool.isBacked(input.platformPoolSet) &&
+    ? !input.pool.lacksProvisioner(input.platformPoolSet) &&
       input.pool.takes({ kind: 'run', usesSecrets: true })
     : !input.runner.isPlatform;

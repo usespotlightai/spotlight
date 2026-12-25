@@ -615,11 +615,11 @@ describe('RunnerPool for the platform', () => {
     expect(pool.configure({ maxRuns: null }, BY)).toBe(pool);
   });
 
-  it('is backed while the deployment sets the platform provisioner, and a pool of the workspace always is', () => {
-    expect(aPlatformPool().isBacked(true)).toBe(true);
-    expect(aPlatformPool().isBacked(false)).toBe(false);
-    expect(aPushPool().isBacked(false)).toBe(true);
-    expect(aPullPool().isBacked(false)).toBe(true);
+  it('lacks its provisioner while the deployment sets no platform provisioner, and a pool of the workspace never does', () => {
+    expect(aPlatformPool().lacksProvisioner(true)).toBe(false);
+    expect(aPlatformPool().lacksProvisioner(false)).toBe(true);
+    expect(aPushPool().lacksProvisioner(false)).toBe(false);
+    expect(aPullPool().lacksProvisioner(false)).toBe(false);
   });
 
   it('records one change when the operator disables the pool and allows it work in one step', () => {

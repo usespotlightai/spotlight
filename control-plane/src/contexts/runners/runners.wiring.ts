@@ -1049,14 +1049,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RUNNER_READER,
-    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS],
+    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS, PLATFORM_POOL],
     useFactory: (
       db: DrizzleDatabase,
       clock: ClockPort,
       platformEgress: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
       new DrizzleRunnerReader(db, clock, {
         platformEgressSet: platformEgress !== null,
+        platformPoolSet: platformPool !== null,
       }),
   },
   {

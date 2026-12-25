@@ -9880,11 +9880,17 @@
             "type": "boolean",
             "example": false,
             "description": "The operator of this deployment lets the pool take runs that use secrets"
+          },
+          "hasProvisioner": {
+            "type": "boolean",
+            "example": true,
+            "description": "This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work"
           }
         },
         "required": [
           "egress",
-          "allowsSecrets"
+          "allowsSecrets",
+          "hasProvisioner"
         ]
       },
       "CredentialSourceResponseDto": {

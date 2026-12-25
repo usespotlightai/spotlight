@@ -465,12 +465,49 @@ describe('PlatformPools', () => {
       expect(saved).toEqual([]);
     });
 
-    it('says so while the deployment sets no platform provisioner', async () => {
-      const { platform } = platformPools({ settings: null });
+    it('says so while the deployment sets no platform provisioner and the workspace has no platform pool, and adds none', async () => {
+      const { platform, added } = platformPools({ settings: null });
 
       await expect(platform.set(WS_1, { enabled: true })).resolves.toEqual({
         outcome: 'unset',
       });
+      expect(added).toEqual([]);
+    });
+
+    it('changes the platform pool that Spotlight keeps while the deployment sets no platform provisioner, so that it takes no work once the provisioner is set again', async () => {
+      const pool = settled(aPlatformPool({ allows: { allowsSecrets: true } }));
+      const { platform, saved, added } = platformPools({
+        stored: [pool],
+        settings: null,
+      });
+
+      await expect(
+        platform.set(WS_1, { enabled: false, allowsSecrets: false }),
+      ).resolves.toEqual({
+        outcome: 'disabled',
+        allowsSecrets: false,
+        allowsReviewWork: false,
+        maxRuns: null,
+      });
+      expect(added).toEqual([]);
+      expect(saved.map((each) => each.id)).toEqual([pool.id]);
+
+      const [setAgain] = await afterStarts(saved[0], [SETTINGS]);
+
+      expect(setAgain.canProvision(true)).toBe(false);
+      expect(setAgain.allowsSecrets).toBe(false);
+    });
+
+    it('says that the workspace has its own pool with the key, also while the deployment sets no platform provisioner', async () => {
+      const { platform, saved } = platformPools({
+        stored: [settled(anOwnPoolWithThePlatformKey())],
+        settings: null,
+      });
+
+      await expect(platform.set(WS_1, { enabled: true })).resolves.toEqual({
+        outcome: 'key-taken',
+      });
+      expect(saved).toEqual([]);
     });
 
     it('answers nothing for a workspace that is not open, also while the deployment sets no platform provisioner', async () => {
