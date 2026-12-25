@@ -180,6 +180,19 @@ describe('Task blocked by other tasks', () => {
     expect(Task.opensAt(LINE, TRIAGE, [])).toEqual(TRIAGE);
   });
 
+  it('is not moved to a work station by a happening while it waits', () => {
+    const waiting = opened('task_2', { blockedBy: [opened('task_1')] });
+
+    expect(() =>
+      waiting.react(LINE, TRIAGE, TaskRank.of('m'), {
+        line: LINE,
+        body: TaskNoteBody.of('Someone asked for it.'),
+        at: NOW,
+        voice: Voice.world(),
+      }),
+    ).toThrow(TaskBlockedError);
+  });
+
   it('is not blocked by a completed task', () => {
     const first = completed(opened('task_1'));
     const second = opened('task_2', { at: TRIAGE, blockedBy: [first] });
@@ -209,9 +222,14 @@ describe('Task blocked by other tasks', () => {
 
     const done = completed(finished);
 
+    const completing = done.pullEvents();
+
     expect(done.completedOn(LINE)).toBe(true);
-    expect(done.pullEvents()).toContainEqual(
+    expect(completing).toContainEqual(
       new TaskCompleted(done.id, done.workspaceId, DONE, NOW),
+    );
+    expect(completing).toContainEqual(
+      new TaskFinished(done.id, done.workspaceId, DONE, NOW),
     );
   });
 

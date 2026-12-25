@@ -813,6 +813,18 @@ describe('a task a person drives', () => {
     );
   });
 
+  it('is not passed on by a run while it is on hold', () => {
+    expect(() =>
+      driving().passedOn(
+        TURN,
+        line,
+        REVIEW,
+        TaskRank.of('m'),
+        said('Passing it on.', Voice.station(TURN)),
+      ),
+    ).toThrow('on hold');
+  });
+
   it('is not finished by a run while it is on hold', () => {
     expect(() =>
       driving().finishHere(TURN, line, said('Done.', Voice.station(TURN))),

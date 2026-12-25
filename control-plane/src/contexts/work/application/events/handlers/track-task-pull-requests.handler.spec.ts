@@ -356,6 +356,14 @@ describe('TrackTaskPullRequests', () => {
       expect(saved).toEqual([]);
     });
 
+    it('saves nothing for a pull request whose branch it is not told', async () => {
+      const { handler, saved } = tracking([closedOwner()]);
+
+      await handler.updated(WORKSPACE, { url: PERSONS, open: true }, null);
+
+      expect(saved).toEqual([]);
+    });
+
     it('saves nothing for a branch that no task works on', async () => {
       const { handler, saved } = tracking([closedOwner()]);
 
