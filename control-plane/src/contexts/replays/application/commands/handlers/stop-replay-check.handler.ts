@@ -1,12 +1,10 @@
 import type { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
-import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import {
   REPLAY_REVISION_ATTEMPTS,
   REPLAY_REVISION_PAUSE_MS,
 } from '@replays/application/services/replay-revisions';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
-import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
-import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { StoppingChecks } from '@replays/application/services/stopping-checks.service';
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { UnknownReplayCheckError } from '@replays/domain/exceptions/unknown-replay-check.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
@@ -30,7 +28,7 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     private readonly access: ReplaysAccess,
     private readonly checks: ReplayCheckRepository,
     private readonly replays: ReplayRepository,
-    private readonly evaluations: CheckEvaluations,
+    private readonly stopping: StoppingChecks,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -73,59 +71,19 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     }
   }
 
-  // Locks the check, then the replays it stops, before it reads what it decides by. While their runs start, their replays are saved again and again, and a stop that only reads them would always be too late. Two checks that share a baseline are stopped one after the other, so the later one sees that no other check measures against it any more.
   private async stop(id: ReplayCheckId, by: ChangeActor): Promise<void> {
-    const check = await this.checks.locked(id);
+    const found = await this.stopping.locked(id);
 
-    if (!check) {
+    if (!found) {
       throw new UnknownReplayCheckError(id.value);
     }
 
-    await this.replays.lockedMany(await this.evaluations.stoppableOf(check));
-
-    const { evaluation, replay, baseline } = await this.evaluations.of(check);
     const at = this.clock.now();
-    const stopped = check.stop(
-      {
-        result: evaluation.result,
-        replay,
-        baseline,
-        baselineMeasuredByOthers:
-          baseline !== null && (await this.measuredByOthers(check, baseline)),
-      },
-      by,
-      at,
-    );
+    const stopped = found.check.stop(found.stopping, by, at);
 
     for (const each of stopped.replays) {
       await this.replays.save(each.stop(at, by, 'requested'));
     }
     await this.checks.save(stopped.check);
-  }
-
-  private async measuredByOthers(
-    check: ReplayCheck,
-    baseline: Replay,
-  ): Promise<boolean> {
-    for (const other of await this.checks.ofSet(check.setId)) {
-      // Asked first, so a check that could never keep it running is not evaluated.
-      if (other.id.equals(check.id) || !other.mayKeepBaselineRunning) {
-        continue;
-      }
-
-      const { evaluation, baseline: measured } =
-        await this.evaluations.of(other);
-
-      if (
-        other.keepsRunning(baseline, {
-          result: evaluation.result,
-          baseline: measured,
-        })
-      ) {
-        return true;
-      }
-    }
-
-    return false;
   }
 }

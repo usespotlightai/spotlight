@@ -43,7 +43,7 @@ export class StopFailedChecks {
   }
 
   private async fails(check: ReplayCheck): Promise<boolean> {
-    const { evaluation } = await this.evaluations.of(check);
+    const { evaluation } = await this.evaluations.toStop(check);
 
     return check.stopsItsReplayOn(evaluation.result);
   }

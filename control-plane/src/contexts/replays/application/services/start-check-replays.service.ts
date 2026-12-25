@@ -2,7 +2,6 @@ import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -54,7 +53,11 @@ export class StartCheckReplays {
   async replayOf(checkId: ReplayCheckId, by: ChangeActor): Promise<void> {
     const check = await this.checks.find(checkId);
 
-    if (!check?.replayId || (await this.replays.find(check.replayId))) {
+    if (
+      !check?.replayId ||
+      check.wasStopped ||
+      (await this.replays.find(check.replayId))
+    ) {
       return;
     }
 
@@ -83,7 +86,7 @@ export class StartCheckReplays {
         check.threshold.ceiling.currency,
       );
 
-      wantedLive = await this.replayed(check, candidate, live, price, by);
+      wantedLive = await this.replayed(check.id, candidate, live, price, by);
     } finally {
       if (live && !wantedLive) {
         await this.snapshots.release(live);
@@ -91,17 +94,23 @@ export class StartCheckReplays {
     }
   }
 
+  // Locks the check before its set, as whoever locks both does, so a stop comes either before the replay exists, and none starts, or after, and stops it.
   private replayed(
-    check: ReplayCheck,
+    checkId: ReplayCheckId,
     candidate: Candidate,
     live: Candidate | null,
     price: ConfigPrice | null,
     by: ChangeActor,
   ): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
-      const set = await this.sets.locked(check.setId);
+      const check = await this.checks.locked(checkId);
 
-      const replayId = check.replayId;
+      if (!check || check.wasStopped) {
+        return false;
+      }
+
+      const set = await this.sets.locked(check.setId);
+      const { replayId } = check;
 
       if (
         !set ||

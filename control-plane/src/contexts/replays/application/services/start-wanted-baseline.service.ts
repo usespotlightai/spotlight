@@ -2,6 +2,7 @@ import type { JudgesPort } from '@replays/application/ports/judges.port';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { needsBaseline } from '@replays/domain/services/baseline';
@@ -12,6 +13,7 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 
 export class StartWantedBaseline {
   constructor(
+    private readonly checks: Pick<ReplayCheckRepository, 'ofSet' | 'locked'>,
     private readonly sets: ReplaySetRepository,
     private readonly replays: ReplayRepository,
     private readonly candidates: CandidateRepository,
@@ -26,6 +28,7 @@ export class StartWantedBaseline {
         return;
       }
 
+      const wanted = await this.stillWanted(event);
       const set = await this.sets.locked(event.setId);
       const candidate = await this.candidates.find(event.candidateId);
 
@@ -34,6 +37,7 @@ export class StartWantedBaseline {
       }
 
       if (
+        !wanted ||
         !set ||
         set.isAtGoneStation ||
         !needsBaseline(
@@ -71,5 +75,16 @@ export class StartWantedBaseline {
         }),
       );
     });
+  }
+
+  // Whether the check whose replay asked for it still wants it. Another check that needs one asks for its own. The check stays locked, so a stop of it comes either before the baseline exists or after, and then stops it too.
+  private async stillWanted(event: ReplayBaselineRequested): Promise<boolean> {
+    const asking = (await this.checks.ofSet(event.setId)).find(
+      (each) => each.replayId?.equals(event.replayId) ?? false,
+    );
+    const check = asking && (await this.checks.locked(asking.id));
+    const replay = await this.replays.find(event.replayId);
+
+    return check && replay ? check.wantsBaselineFor(replay) : false;
   }
 }

@@ -1,7 +1,8 @@
+import type { StoppingChecks } from '@replays/application/services/stopping-checks.service';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
-import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -9,7 +10,8 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 export class StopSupersededChecks {
   constructor(
     private readonly checks: ReplayCheckRepository,
-    private readonly replays: ReplayRepository,
+    private readonly replays: Pick<ReplayRepository, 'save'>,
+    private readonly stopping: StoppingChecks,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -27,25 +29,32 @@ export class StopSupersededChecks {
       pullRequest,
     );
 
-    await this.stop(
-      ofPullRequest.flatMap((earlier) =>
-        check.supersedes(earlier) && earlier.replayId ? [earlier.replayId] : [],
-      ),
-    );
+    for (const earlier of ofPullRequest) {
+      if (check.supersedes(earlier)) {
+        await this.stop(earlier.id);
+      }
+    }
   }
 
-  private stop(ids: readonly ReplayId[]): Promise<void> {
+  // Each in a transaction of its own, so it never holds one check while it waits for another. The later check keeps a baseline it can measure against.
+  private stop(id: ReplayCheckId): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      for (const replay of await this.replays.lockedMany(ids)) {
-        if (replay.isStoppable) {
-          await this.replays.save(
-            replay.stop(
-              this.clock.now(),
-              ChangeActor.spotlight(replay.workspaceId),
-              'superseded',
-            ),
-          );
-        }
+      const found = await this.stopping.locked(id);
+
+      if (!found) {
+        return;
+      }
+
+      const { check, stopping } = found;
+
+      for (const replay of check.replaysStoppingWith(stopping).replays) {
+        await this.replays.save(
+          replay.stop(
+            this.clock.now(),
+            ChangeActor.spotlight(replay.workspaceId),
+            'superseded',
+          ),
+        );
       }
     });
   }

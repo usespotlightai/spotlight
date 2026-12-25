@@ -440,6 +440,25 @@ export class ReplayCheck extends EventRecorder {
     return evidence.own ? this.recordBaseline() : this;
   }
 
+  // What stops with it: its own replay, and the baseline it started for itself unless another running check measures against it.
+  replaysStoppingWith(stopping: Omit<CheckStopping, 'result'>): {
+    readonly replays: readonly Replay[];
+    readonly keptBaseline: boolean;
+  } {
+    const { replay, baseline } = stopping;
+    const ownBaseline =
+      baseline && this.needsOwnBaseline && baseline.baseline ? baseline : null;
+    const keptBaseline =
+      (ownBaseline?.isStoppable ?? false) && stopping.baselineMeasuredByOthers;
+
+    return {
+      replays: [replay, keptBaseline ? null : ownBaseline].filter(
+        (each): each is Replay => each?.isStoppable ?? false,
+      ),
+      keptBaseline,
+    };
+  }
+
   /**
    * A stop ends the check: it stops the check's own replay, and the baseline
    * it started for itself unless another running check measures against it.
@@ -447,14 +466,8 @@ export class ReplayCheck extends EventRecorder {
    * own runs stop.
    */
   stop(stopping: CheckStopping, by: ChangeActor, at: Date): StoppedCheck {
-    const { result, replay, baseline } = stopping;
-    const ownBaseline =
-      baseline && this.needsOwnBaseline && baseline.baseline ? baseline : null;
-    const keptBaseline =
-      (ownBaseline?.isStoppable ?? false) && stopping.baselineMeasuredByOthers;
-    const replays = [replay, keptBaseline ? null : ownBaseline].filter(
-      (each): each is Replay => each?.isStoppable ?? false,
-    );
+    const { result } = stopping;
+    const { replays, keptBaseline } = this.replaysStoppingWith(stopping);
     const awaiting = result === 'running' && this.awaitsBaseline;
 
     if (
