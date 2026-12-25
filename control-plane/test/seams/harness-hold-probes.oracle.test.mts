@@ -418,6 +418,7 @@ const run = async (
     {
       showsAUsageLimit: (message) => message === 'limit',
       showsARejectedCredential: () => false,
+      showsARefusalByEgress: () => false,
       usageLimitResetIn: () => at(now + RESETS_IN),
     },
     { showsAPassingFetchFailure: (message) => message === 'fetch' },

@@ -173,6 +173,40 @@ describe('platform runner pool (e2e)', () => {
     return row ?? null;
   };
 
+  // A run whose secret the platform egress injects, claimed by the runner that the platform pool started for it.
+  const claimedThroughEgress = async (withEgress: INestApplication) => {
+    await http()
+      .post(`/api/v1/resources/workspaces/${workspaceId}/secrets`)
+      .set(TEST_USER_HEADER, owner)
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        name: 'LINEAR_API_KEY',
+        bindings: [{ host: 'mcp.linear.app', prefix: 'Bearer ' }],
+        valueWo: 'lin_api_e2e_platform_pool',
+        valueWoVersion: 1,
+      })
+      .expect(201);
+    const runId = await queue([], [], ['LINEAR_API_KEY'], true);
+    const call = await eventually(async () => {
+      await withEgress.get(ProvisionWork).due();
+      return platformEndpoint.calls.find((each) => runIdOf(each) === runId);
+    });
+    const { token, egress } = parsedAs<ProvisionCall>(call.body).data.runner;
+    const proxyCredential = egress?.credential ?? '';
+
+    await http()
+      .post('/api/runners/register')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ harnesses: [{ id: 'dev', models: [] }] })
+      .expect(201);
+    await http()
+      .post('/api/runners/claim')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    return { runId, token, proxyCredential };
+  };
+
   const platformEnv = () => ({
     SPOTLIGHT_PLATFORM_POOL_URL: platformEndpoint.url,
     SPOTLIGHT_PLATFORM_POOL_SECRET: SECRET,
@@ -222,6 +256,15 @@ describe('platform runner pool (e2e)', () => {
     await db
       .delete(schema.configurationChange)
       .where(eq(schema.configurationChange.workspaceId, workspaceId));
+    await db
+      .delete(schema.secret)
+      .where(eq(schema.secret.workspaceId, workspaceId));
+    await db
+      .delete(schema.runGrants)
+      .where(eq(schema.runGrants.workspaceId, workspaceId));
+    await db
+      .delete(schema.secretDataKey)
+      .where(eq(schema.secretDataKey.workspaceId, workspaceId));
     await deleteRunnersOf(db, workspaceId);
     await unseat();
   });
@@ -587,6 +630,114 @@ describe('platform runner pool (e2e)', () => {
     }
   });
 
+  it('puts the run of a task back on the queue when egress turns it away while the deployment sets no platform provisioner, starts no runner for it then, and starts one once the provisioner is set again', async () => {
+    const egressToken = 'e'.repeat(32);
+    const egressEnv = {
+      SPOTLIGHT_PLATFORM_EGRESS_URL: 'https://egress.example.com',
+      SPOTLIGHT_PLATFORM_EGRESS_TOKEN: egressToken,
+    };
+    const withProvisioner = async () => {
+      const opened = await openApp(undefined, {
+        env: {
+          ...platformEnv(),
+          ...egressEnv,
+          SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
+        },
+        sharingDatabaseOf: app,
+      });
+      await opened.get(PlatformPools).reconcile();
+      return opened;
+    };
+    const set = await withProvisioner();
+    const claimed = await (async () => {
+      try {
+        await app
+          .get(CommandBus)
+          .execute(
+            new SetPlatformPoolCommand(workspaceId, { allowsSecrets: true }),
+          );
+        return await claimedThroughEgress(set);
+      } finally {
+        await set.close();
+      }
+    })();
+    const { runId, token, proxyCredential } = claimed;
+    const callsForRun = () =>
+      platformEndpoint.calls.filter((each) => runIdOf(each) === runId).length;
+    const stored = () =>
+      db
+        .select({
+          state: schema.run.state,
+          attempt: schema.run.attempt,
+          heldAttempts: schema.run.heldAttempts,
+        })
+        .from(schema.run)
+        .where(eq(schema.run.id, runId));
+    const unset = await openApp(undefined, {
+      env: egressEnv,
+      sharingDatabaseOf: app,
+    });
+
+    try {
+      const checked = await served(unset)
+        .post('/api/egress/active-runs')
+        .set('Authorization', `Bearer ${egressToken}`)
+        .send({ proxyCredentials: [proxyCredential] })
+        .expect(200);
+      expect(bodyOf<{ active: string[] }>(checked).active).toEqual([]);
+
+      await served(unset)
+        .post(`/api/runs/${runId}/completion`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          exitCode: 1,
+          outcome: 'failed',
+          message: 'API Error: 407 Egress does not know this sandbox.',
+        })
+        .expect(204);
+
+      const waiting = [{ state: 'queued', attempt: 2, heldAttempts: [1] }];
+      expect(await stored()).toEqual(waiting);
+      expect(
+        await db
+          .select({ cause: schema.harnessHold.cause })
+          .from(schema.harnessHold)
+          .where(eq(schema.harnessHold.workspaceId, workspaceId)),
+      ).toEqual([]);
+
+      for (let round = 0; round < 3; round++) {
+        await unset.get(ProvisionWork).due();
+      }
+      expect(callsForRun()).toBe(1);
+      expect(await stored()).toEqual(waiting);
+      const wait = await eventually(async () => {
+        await unset.get(ProvisionWork).due();
+
+        return firstOf(
+          await db
+            .select({ reason: schema.runWait.reason })
+            .from(schema.runWait)
+            .where(eq(schema.runWait.runId, runId)),
+        );
+      });
+      expect(wait).toEqual({ reason: 'no-pool-matches' });
+    } finally {
+      await unset.close();
+    }
+
+    const setAgain = await withProvisioner();
+
+    try {
+      await eventually(async () => {
+        await setAgain.get(ProvisionWork).due();
+
+        return callsForRun() > 1;
+      });
+    } finally {
+      await setAgain.close();
+    }
+  });
+
   it('stops the platform egress from injecting the secrets of a run once the operator took the permission away, says why, and leaves the run its network', async () => {
     const egressToken = 'e'.repeat(32);
     const withEgress = await openApp(undefined, {
@@ -611,34 +762,8 @@ describe('platform runner pool (e2e)', () => {
     try {
       await withEgress.get(PlatformPools).reconcile();
       await allowSecrets(true);
-      await http()
-        .post(`/api/v1/resources/workspaces/${workspaceId}/secrets`)
-        .set(TEST_USER_HEADER, owner)
-        .set('Idempotency-Key', randomUUID())
-        .send({
-          name: 'LINEAR_API_KEY',
-          bindings: [{ host: 'mcp.linear.app', prefix: 'Bearer ' }],
-          valueWo: 'lin_api_e2e_platform_pool',
-          valueWoVersion: 1,
-        })
-        .expect(201);
-      const runId = await queue([], [], ['LINEAR_API_KEY'], true);
-      const call = await eventually(async () => {
-        await withEgress.get(ProvisionWork).due();
-        return platformEndpoint.calls.find((each) => runIdOf(each) === runId);
-      });
-      const { token, egress } = parsedAs<ProvisionCall>(call.body).data.runner;
-      const proxyCredential = egress?.credential ?? '';
-
-      await http()
-        .post('/api/runners/register')
-        .set('Authorization', `Bearer ${token}`)
-        .send({ harnesses: [{ id: 'dev', models: [] }] })
-        .expect(201);
-      await http()
-        .post('/api/runners/claim')
-        .set('Authorization', `Bearer ${token}`)
-        .expect(201);
+      const { runId, token, proxyCredential } =
+        await claimedThroughEgress(withEgress);
 
       const fetched = async () =>
         bodyOf<{ bound: string[]; secrets: unknown[]; denied: unknown[] }>(
@@ -672,7 +797,7 @@ describe('platform runner pool (e2e)', () => {
           {
             secret: 'LINEAR_API_KEY',
             reason:
-              'The operator of this deployment does not allow the platform pool runs that use secrets.',
+              'The operator of this deployment does not let the platform pool use secrets now.',
           },
         ],
       });
@@ -696,7 +821,7 @@ describe('platform runner pool (e2e)', () => {
           exitCode: 1,
           outcome: 'failed',
           message:
-            'Failed to authenticate. API Error: 403 Egress did not send this request to mcp.linear.app, because Spotlight does not let this run use secret LINEAR_API_KEY. Reason: The operator of this deployment does not allow the platform pool runs that use secrets.',
+            'Failed to authenticate. API Error: 403 Egress did not send this request to mcp.linear.app, because Spotlight does not let this run use secret LINEAR_API_KEY. Reason: The operator of this deployment does not let the platform pool use secrets now.',
         })
         .expect(204);
 
@@ -745,15 +870,6 @@ describe('platform runner pool (e2e)', () => {
       await eventually(provisionedAgain);
     } finally {
       await withEgress.close();
-      await db
-        .delete(schema.secret)
-        .where(eq(schema.secret.workspaceId, workspaceId));
-      await db
-        .delete(schema.runGrants)
-        .where(eq(schema.runGrants.workspaceId, workspaceId));
-      await db
-        .delete(schema.secretDataKey)
-        .where(eq(schema.secretDataKey.workspaceId, workspaceId));
     }
   });
 

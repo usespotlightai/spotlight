@@ -5,7 +5,7 @@ export class SecretsNotAllowedError extends DomainError {
 
   constructor(runId: string) {
     super(
-      `Run ${runId} uses secrets, and the operator does not allow the platform pool runs that do. The run waits in the queue again, so this runner does nothing more for it.`,
+      `Run ${runId} uses secrets, and the operator does not let the platform pool use secrets now. The run waits in the queue again, so this runner does nothing more for it.`,
     );
     this.name = 'SecretsNotAllowedError';
   }

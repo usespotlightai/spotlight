@@ -121,7 +121,7 @@ describe('RevealSandboxEnvHandler', () => {
     ).rejects.toMatchObject({
       kind: 'conflict',
       message:
-        'Run run_1 uses secrets, and the operator does not allow the platform pool runs that do. The run waits in the queue again, so this runner does nothing more for it.',
+        'Run run_1 uses secrets, and the operator does not let the platform pool use secrets now. The run waits in the queue again, so this runner does nothing more for it.',
     });
 
     const run = stored.get('run_1');
@@ -143,7 +143,7 @@ describe('RevealSandboxEnvHandler', () => {
     ).rejects.toMatchObject({
       kind: 'conflict',
       message: expect.stringContaining(
-        'the operator does not allow the platform pool',
+        'the operator does not let the platform pool use secrets now',
       ) as unknown,
     });
 

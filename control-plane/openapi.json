@@ -6394,7 +6394,7 @@
             "description": "No such run"
           },
           "409": {
-            "description": "The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt."
+            "description": "The run is not leased by this runner on that attempt. Or the operator does not let the platform pool use secrets now: Spotlight then puts the run back in the queue, on the same attempt."
           },
           "422": {
             "description": "An attempt that is not a whole number from 1"

@@ -16934,7 +16934,7 @@ export type RevealSandboxEnvErrors = {
    */
   404: unknown;
   /**
-   * The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt.
+   * The run is not leased by this runner on that attempt. Or the operator does not let the platform pool use secrets now: Spotlight then puts the run back in the queue, on the same attempt.
    */
   409: unknown;
   /**

@@ -957,5 +957,18 @@ oracleProperty({
         waits: null,
       }),
     },
+    {
+      name: 'egress keeps the secrets of a run while the deployment sets no platform provisioner',
+      law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      history: { enumerated: UNSET },
+      corrupt: saying('outcome', {
+        look: 1,
+        backOn: null,
+        gets: { values: false, standIns: true, egress: true },
+        injects: { first: 'values', kept: true, later: 'values' },
+        fails: false,
+        waits: null,
+      }),
+    },
   ],
 });

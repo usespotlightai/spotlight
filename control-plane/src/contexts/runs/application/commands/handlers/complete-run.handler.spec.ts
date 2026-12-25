@@ -77,7 +77,7 @@ const attaching = (owner = 'requester') => {
 
 // What Claude Code says once egress refuses the key that the operator no longer lets the run use.
 const REFUSED_BY_EGRESS =
-  'Failed to authenticate. API Error: 403 Egress did not send this request to api.anthropic.com, because Spotlight does not let this run use secret CLAUDE_CODE_OAUTH_TOKEN. Reason: The operator of this deployment does not allow the platform pool runs that use secrets.';
+  'Failed to authenticate. API Error: 403 Egress did not send this request to api.anthropic.com, because Spotlight does not let this run use secret CLAUDE_CODE_OAUTH_TOKEN. Reason: The operator of this deployment does not let the platform pool use secrets now.';
 
 const completing = (
   save: (run: Run) => Promise<void>,
@@ -101,6 +101,8 @@ const completing = (
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
     {
       showsAUsageLimit: (message) => message.includes('usage limit'),
+      showsARefusalByEgress: (message) =>
+        message.includes('Egress does not know this sandbox'),
       showsARejectedCredential: (message) =>
         message.includes('Failed to authenticate') || message.includes('401'),
       usageLimitResetIn: (message) =>
@@ -502,6 +504,40 @@ describe('CompleteRunHandler', () => {
       1,
     ]);
   });
+
+  it.each([
+    ['waits on the queue', false, 'queued', undefined, 'unprobed'],
+    ['fails in its own work', true, 'failed', 'exited', 'ran past'],
+  ])(
+    'a run that egress turned away %s when its runner may use its secrets: %s',
+    async (_, mayInject, state, failure, hold) => {
+      const saved: Run[] = [];
+      const holds: string[] = [];
+
+      await completing(async (run) => void saved.push(run), {
+        run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+        mayInject,
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          struck: async (_at, cause) => void holds.push(cause),
+          unprobedBy: async () => void holds.push('unprobed'),
+          ranPast: async () => void holds.push('ran past'),
+        }),
+      }).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          1,
+          'failed',
+          'API Error: 407 Egress does not know this sandbox.',
+        ),
+      );
+
+      expect(saved[0]?.state).toBe(state);
+      expect(saved[0]?.outcome?.failure?.code).toBe(failure);
+      expect(holds).toEqual([hold]);
+    },
+  );
 
   it('ends a run that waits for nothing as not allowed its secrets once egress refused its harness the key', async () => {
     const saved: Run[] = [];

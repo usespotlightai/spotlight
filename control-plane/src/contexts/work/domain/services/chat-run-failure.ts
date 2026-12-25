@@ -26,7 +26,7 @@ export const ChatRunFailure = {
 
     if (result.failure.code === 'secrets-not-allowed') {
       return ChatMessageBody.of(
-        'The operator of this deployment took away the permission to use secrets while the run was going on; send again to try again.',
+        'The operator of this deployment stopped letting the platform pool use secrets while the run was going on; send again to try again.',
       );
     }
 

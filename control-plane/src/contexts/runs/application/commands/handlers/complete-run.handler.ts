@@ -61,6 +61,9 @@ export class CompleteRunHandler implements CommandHandlerPort<
         credentialRejected:
           nonEmpty(command.message) &&
           this.harnessFailures.showsARejectedCredential(command.message),
+        refusedByEgress:
+          nonEmpty(command.message) &&
+          this.harnessFailures.showsARefusalByEgress(command.message),
         unfetched:
           nonEmpty(command.message) &&
           this.prepareFailures.showsAPassingFetchFailure(command.message),
@@ -75,7 +78,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
 
       const run = await this.found(runId);
       const outcome = completion.turnOutcome(
-        completion.saysCredentialRejected &&
+        completion.mayLackItsSecrets &&
           (await this.refusedItsSecrets(run, runnerId)),
       );
       const files = outcome.handsOver
@@ -170,7 +173,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     await this.holds.ranPast(run, now);
   }
 
-  // From what the operator allows now, not from the words of egress in the message.
+  // From what the operator lets the runner do now, not from the words of egress in the message.
   private async refusedItsSecrets(run: Run, by: RunnerId): Promise<boolean> {
     const leased = await this.fetches.leasedBy(
       run.id,
