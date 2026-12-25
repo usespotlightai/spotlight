@@ -33,6 +33,7 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const EVIDENCE = USAGE_DETECTOR_RULES['ineffective-memory'].evidence;
@@ -329,7 +330,7 @@ const firstLineOf = (body: string): string => {
       .find((each) => each.length > 0) ?? '';
 
   return line.length > MAX_FIRST_LINE
-    ? `${line.slice(0, MAX_FIRST_LINE - 1).trimEnd()}…`
+    ? `${startOf(line, MAX_FIRST_LINE - 1).trimEnd()}…`
     : line;
 };
 

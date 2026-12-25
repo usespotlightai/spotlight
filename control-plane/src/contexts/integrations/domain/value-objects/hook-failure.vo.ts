@@ -5,6 +5,7 @@ import {
 import { DELIVERING } from '@integrations/domain/services/delivery-retry';
 import type { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
+import { startOf } from '@shared-kernel/domain/cut';
 import { mayHaveActed } from '@shared-kernel/domain/services/may-have-acted';
 import { Retry } from '@shared-kernel/domain/value-objects/retry.vo';
 
@@ -61,7 +62,7 @@ export class HookFailure {
   ) {}
 
   static of(code: HookFailureCode, reason: string): HookFailure {
-    return new HookFailure(code, reason.trim().slice(0, MAX_REASON));
+    return new HookFailure(code, startOf(reason.trim(), MAX_REASON));
   }
 
   static answered(status: number, reason: string): HookFailure {

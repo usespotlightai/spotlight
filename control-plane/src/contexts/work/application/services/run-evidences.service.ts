@@ -8,6 +8,8 @@ import type {
 } from '@runs/application/ports/run-facts.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { WorkingCopyHandoffsPort } from '@runs/application/ports/working-copy-handoffs.port';
+import { startOf } from '@shared-kernel/domain/cut';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -87,7 +89,7 @@ const OUTPUT_HEAD_CHARS = 500;
 const COMMAND_HEAD_CHARS = 4_000;
 
 const clipped = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)} …` : text;
+  text.length > max ? `${startOf(text, max)} …` : text;
 
 const clippedOrNone = (text: string | null): string | null =>
   text === null ? null : clipped(text, MAX_TOOL_IO_CHARS);
@@ -95,7 +97,7 @@ const clippedOrNone = (text: string | null): string | null =>
 const keepingEnds = (text: string, max: number, head: number): string =>
   text.length <= max
     ? text
-    : `${text.slice(0, head)}\n…\n${text.slice(head - max)}`;
+    : `${startOf(text, head)}\n…\n${endOf(text, max - head)}`;
 
 // Commands print their outcome last, so a long output keeps its end.
 const keepingEnd = (text: string | null): string | null =>

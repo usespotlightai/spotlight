@@ -3,6 +3,8 @@ import type {
   CheckSuite,
   FailedCheck,
 } from '@github/application/dto/pull-request-activity.dto';
+import { startOf } from '@shared-kernel/domain/cut';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const LOG_LINES = 40;
@@ -33,14 +35,13 @@ export interface FailedChecks {
 }
 
 const headOf = (summary: string): string =>
-  summary
-    .split('\n')
-    .slice(0, SUMMARY_LINES)
-    .join('\n')
-    .slice(0, SUMMARY_CHARACTERS);
+  startOf(
+    summary.split('\n').slice(0, SUMMARY_LINES).join('\n'),
+    SUMMARY_CHARACTERS,
+  );
 
 const lastLogLines = (log: string, lines = LOG_LINES): string =>
-  log.trimEnd().split('\n').slice(-lines).join('\n').slice(-LOG_CHARACTERS);
+  endOf(log.trimEnd().split('\n').slice(-lines).join('\n'), LOG_CHARACTERS);
 
 const fenced = (text: string): string => {
   const longest = Math.max(
