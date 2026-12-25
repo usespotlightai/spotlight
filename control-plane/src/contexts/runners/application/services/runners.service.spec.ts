@@ -104,6 +104,7 @@ const running = (
     working?: readonly Runner[];
     answer?: ProvisionAnswer;
     unsaved?: Error;
+    unadded?: Error;
     trust?: RunnerTrust | null;
     host?: RunnerHost | null;
     decryptionFails?: boolean;
@@ -143,6 +144,9 @@ const running = (
     partial<RunnerRepository>({
       aliveIn: vi.fn(async () => input.alive ?? []),
       add: vi.fn(async (runner: Runner) => {
+        if (input.unadded) {
+          throw input.unadded;
+        }
         added.push(runner);
       }),
       find: vi.fn(
@@ -989,6 +993,26 @@ describe('Runners', () => {
           expect(called).toHaveLength(2);
         },
       );
+
+      it('lets other work ask after the hold when the work before it failed on an error', async () => {
+        const lost = new Error('the database is down');
+        const { service, unreadyImages } = running(aPushPool(), {
+          unadded: lost,
+          answeredAt: after(15_000),
+        });
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await expect(
+          service.provision(forImage, after(15_000)),
+        ).rejects.toThrow(lost);
+        await expect(
+          service.provision(forImage, after(15_000)),
+        ).rejects.toThrow(lost);
+      });
 
       it('forgets the image once the pool takes work with it', async () => {
         const { service, unreadyImages } = running(aPushPool(), {

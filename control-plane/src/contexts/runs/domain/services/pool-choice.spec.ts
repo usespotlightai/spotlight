@@ -331,6 +331,17 @@ describe('PoolRoom', () => {
     expect(taken.hasRoomIn(BURST, null)).toBe(true);
   });
 
+  it('has room for work that asks again, however much other work is placed', () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+    const gears = RunnerImage.of('ghcr.io/acme/gears:1');
+    const taken = Array.from({ length: 10 }).reduce<PoolRoom>(
+      (room) => room.afterTaking(BURST, gears),
+      PoolRoom.of([[BURST, null]], [{ pool: BURST, image: widgets, left: 1 }]),
+    );
+
+    expect(taken.hasRoomIn(BURST, widgets)).toBe(true);
+  });
+
   it('has no room for a ready image in a full pool', () => {
     const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
 

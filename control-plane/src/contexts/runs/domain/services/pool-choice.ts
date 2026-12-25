@@ -154,7 +154,7 @@ export interface ImageRoom {
 const imageKeyOf = (pool: PoolId, image: RunnerImage | null): string =>
   JSON.stringify([pool.value, image?.value ?? null]);
 
-// At most this many pieces of work of a tick ask for images that a pool was not ready for, so that many such images leave places for other work.
+// At most this many of the places that a workspace has in a tick go to work with an image that its pool was not ready for, so that many such images leave places for other work. Work that falls back to another pool keeps the place it has.
 const MOST_ASKING_AGAIN = 10;
 
 export class PoolRoom {
