@@ -41,6 +41,7 @@ const MAX_HEARTBEAT_TIMEOUT_MS = Math.max(
 
 const ENDED_RETENTION_MS = 24 * 60 * 60_000;
 
+// A day, as an ended runner (ENDED_RETENTION_MS) and a silent host (HOST_RETENTION_MS) count for a day too: the list of models treats all three alike.
 const SILENT_FOR_MS = 24 * 60 * 60_000;
 
 const RECORDS_AFTER_ENDING_MS = 2 * 60_000;

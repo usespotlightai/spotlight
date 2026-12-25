@@ -1,14 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import type { INestApplication } from '@nestjs/common';
+import { EventOutbox } from '@platform/events/event-outbox';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { EndSilentRunners } from '@runners/application/services/end-silent-runners.service';
 import { DrizzleRunnerReader } from '@runners/infrastructure/persistence/drizzle/readers/runner.reader';
 import { DrizzleRunnerRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { openApp } from './support/app';
 import { openDatabase, type TestDatabase } from './support/database';
 import * as schema from './support/schema';
 
@@ -84,21 +93,133 @@ describe('the runners that Spotlight has not heard from for a day', () => {
     ]);
   });
 
-  it('finds those that are still open, the longest silent first', async () => {
+  it('finds those that are still open, page by page', async () => {
     const runners = new DrizzleRunnerRepository(new DrizzleContext(db), {
       dispatch: async () => {},
     });
 
-    const found = (max: number) =>
+    const found = (after: string | null, max: number) =>
       runners
-        .silentSince(hoursAgo(24), max)
-        .then((each) => each.map((one) => one.id.value));
+        .silentIds(
+          hoursAgo(24),
+          after === null ? null : RunnerId.of(after),
+          max,
+        )
+        .then((each) => each.map((one) => one.value));
 
-    expect(await found(10)).toEqual([
+    const first = await found(null, 2);
+    const rest = await found(present(first[1]), 2);
+
+    expect(first).toHaveLength(2);
+    expect(rest).toHaveLength(1);
+    expect([...first, ...rest].sort()).toEqual([
       'runner_never-claimed',
-      'runner_silent-longer',
       'runner_silent',
+      'runner_silent-longer',
     ]);
-    expect(await found(1)).toEqual(['runner_never-claimed']);
+  });
+});
+
+describe('ending the runners that Spotlight has not heard from for a day', () => {
+  const now = new Date();
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+  const lastHeard = ago(30);
+  const silent = (
+    name: string,
+    over: Partial<typeof schema.runner.$inferInsert> = {},
+  ) =>
+    runner(name, {
+      workKind: 'run',
+      workId: randomUUID(),
+      startedAt: ago(100),
+      claimBy: ago(99),
+      claimedAt: ago(99.5),
+      lastHeartbeatAt: lastHeard,
+      ...over,
+    });
+
+  let app: INestApplication;
+  let stored: DrizzleDatabase;
+
+  beforeAll(async () => {
+    app = await openApp();
+    stored = app.get<DrizzleDatabase>(DRIZZLE);
+  }, 120_000);
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('ends one that had work as lost when it was last heard, removes one that never took work, and leaves one that comes back or that it cannot read', async () => {
+    await stored.insert(schema.runner).values([
+      silent('a-unreadable', { supportedModels: {}, lastHeartbeatAt: ago(40) }),
+      silent('b-lost'),
+      silent('c-idle', {
+        workKind: null,
+        workId: null,
+        claimedAt: null,
+        lastHeartbeatAt: null,
+      }),
+      silent('d-back'),
+    ]);
+
+    const runners = app.get(DrizzleRunnerRepository);
+    const find = runners.find.bind(runners);
+
+    // It is heard from after the sweep saw it silent, and before the sweep reads it again.
+    const finding = vi.spyOn(runners, 'find').mockImplementation(async (id) => {
+      if (id.value === 'runner_d-back') {
+        await stored
+          .update(schema.runner)
+          .set({ lastHeartbeatAt: now })
+          .where(eq(schema.runner.id, id.value));
+      }
+      return find(id);
+    });
+
+    const outbox = app.get(EventOutbox);
+    const record = outbox.record.bind(outbox);
+    const told: DomainEvent[] = [];
+    const recording = vi
+      .spyOn(outbox, 'record')
+      .mockImplementation(async (events) => {
+        await record(events);
+        told.push(...events.filter((each) => each.kind === 'runner.ended'));
+      });
+
+    try {
+      expect(await app.get(EndSilentRunners).endSilent()).toBe(2);
+    } finally {
+      finding.mockRestore();
+      recording.mockRestore();
+    }
+
+    expect(
+      await stored
+        .select({ id: schema.runner.id, endedAt: schema.runner.endedAt })
+        .from(schema.runner)
+        .where(eq(schema.runner.workspaceId, WORKSPACE))
+        .orderBy(schema.runner.id),
+    ).toEqual([
+      { id: 'runner_a-unreadable', endedAt: null },
+      { id: 'runner_b-lost', endedAt: lastHeard },
+      { id: 'runner_d-back', endedAt: null },
+    ]);
+
+    // The outbox keeps no row of them, as nobody hears of the end of a runner yet.
+    expect(told).toMatchObject([
+      {
+        kind: 'runner.ended',
+        runnerId: { value: 'runner_b-lost' },
+        ending: 'lost',
+        endedAt: lastHeard,
+      },
+      {
+        kind: 'runner.ended',
+        runnerId: { value: 'runner_c-idle' },
+        ending: 'released',
+        work: null,
+      },
+    ]);
   });
 });
