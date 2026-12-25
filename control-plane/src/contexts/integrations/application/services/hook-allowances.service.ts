@@ -3,6 +3,7 @@ import type { OutboundHostsPort } from '@integrations/application/ports/outbound
 import type { WorkspaceHostsPort } from '@integrations/application/ports/workspace-hosts.port';
 import type { IntegrationDefinitionRepository } from '@integrations/domain/repositories/integration-definition.repository';
 import type { HookAllowances } from '@integrations/domain/services/hook-allowances';
+import type { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -14,14 +15,18 @@ export class HookAllowancesService {
     private readonly workspaceHosts: WorkspaceHostsPort,
   ) {}
 
+  // Reads on a connection of its own, so ask before a transaction, never in one that holds a lock others wait for.
+  hostsOf(workspaceId: WorkspaceId): Promise<HostAllowList> {
+    return this.workspaceHosts.fresh(workspaceId);
+  }
+
   async onTeam(
     teamId: TeamId,
-    workspaceId: WorkspaceId,
+    workspaceHosts: HostAllowList,
   ): Promise<HookAllowances> {
     const provided = (await this.integrations.ofTeam(teamId)).flatMap(
       (each) => each.tools,
     );
-    const workspaceHosts = await this.workspaceHosts.fresh(workspaceId);
 
     return {
       provided,
