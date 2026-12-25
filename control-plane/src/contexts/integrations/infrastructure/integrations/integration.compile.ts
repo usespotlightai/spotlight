@@ -84,7 +84,7 @@ import {
 import { Place } from '@integrations/infrastructure/integrations/place';
 import { seenAs } from '@integrations/infrastructure/integrations/scopes';
 import {
-  PIECE,
+  piecesIn,
   type Structured,
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
@@ -96,6 +96,7 @@ import { ExpressionError } from '@platform/expressions/expression.errors';
 import type { NamedType, SchemaFields } from '@platform/expressions/scope';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
+import { InvalidInputSchemaError } from '@shared-kernel/domain/exceptions/invalid-input-schema.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
@@ -365,7 +366,8 @@ const reasoned = (error: unknown): string =>
 const becauseOf = (error: unknown): string =>
   error instanceof InvalidIntegrationError ||
   error instanceof InvalidIntegrationPartError ||
-  error instanceof InvalidIdentifierError
+  error instanceof InvalidIdentifierError ||
+  error instanceof InvalidInputSchemaError
     ? error.because
     : reasoned(error);
 
@@ -582,19 +584,19 @@ class Compiler {
     const parts: (string | Expression)[] = [];
     let from = 0;
 
-    for (const found of raw.matchAll(PIECE)) {
-      const start = found.index;
+    for (const found of piecesIn(raw)) {
+      const start = found.at;
 
       if (start > from) {
         parts.push(raw.slice(from, start));
       }
 
-      const piece = this.expression(found[0], place);
+      const piece = this.expression(found.written, place);
       if (piece) {
         parts.push(piece);
       }
 
-      from = start + found[0].length;
+      from = start + found.written.length;
     }
 
     if (from < raw.length || parts.length === 0) {
@@ -1230,11 +1232,18 @@ export const compileIntegration = (
       }
     : null;
 
+  const schemas = new Map<ToolInputFile, InputSchema>();
   const inputsOf = new Map<string, Record<string, string>>();
-  for (const tool of Object.values(file.tools)) {
+  for (const [toolName, tool] of Object.entries(file.tools)) {
     const typed = inputsOf.get(tool.action) ?? {};
     for (const [name, input] of Object.entries(tool.inputs)) {
-      const type = seenAs(inputSchemaOf(input));
+      const schema =
+        compiler.part(
+          FieldPath.of(['tools', toolName, 'inputs', name, 'schema']),
+          () => inputSchemaOf(input),
+        ) ?? InputSchema.ofType('string');
+      schemas.set(input, schema);
+      const type = seenAs(schema);
       typed[name] = !(name in typed) || typed[name] === type ? type : 'dyn';
     }
     inputsOf.set(tool.action, typed);
@@ -1327,7 +1336,7 @@ export const compileIntegration = (
       name,
       inputs: Object.entries(tool.inputs).map(([input, declared]) => ({
         name: input,
-        schema: inputSchemaOf(declared),
+        schema: schemas.get(declared) ?? inputSchemaOf(declared),
         description: declared.description ?? null,
         required: declared.required,
         stdin: declared.stdin,
