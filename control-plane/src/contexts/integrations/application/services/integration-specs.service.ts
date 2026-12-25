@@ -32,6 +32,22 @@ export class IntegrationSpecs {
     private readonly clock: ClockPort,
   ) {}
 
+  /** As compiled, but fails also with what is not saved any more. */
+  async compiledToSave(input: {
+    definition: unknown;
+    teamId: TeamId;
+    current: SpecFetchResult | null;
+  }): Promise<IntegrationWithSpec> {
+    const read = await this.compiled(input);
+
+    return read.compiled.ok && read.compiled.refusedOnSaving.length > 0
+      ? {
+          compiled: { ok: false, problems: read.compiled.refusedOnSaving },
+          reading: null,
+        }
+      : read;
+  }
+
   async compiled(input: {
     definition: unknown;
     teamId: TeamId;

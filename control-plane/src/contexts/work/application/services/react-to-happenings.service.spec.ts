@@ -347,6 +347,55 @@ describe('ReactToHappenings', () => {
     expect(dispatched).toHaveLength(1);
   });
 
+  describe('with a text that is passed on converted', () => {
+    const HTML = 'Handle the <b>empty</b> case.';
+    const raw = news(CHANGES_REQUESTED, HTML);
+    const converted: Happened = {
+      ...news(CHANGES_REQUESTED, 'Handle the **empty** case.'),
+      written: { message: HTML, description: null },
+    };
+    // As it was named while the converted text was part of the name.
+    const former = news(CHANGES_REQUESTED, 'Handle the **empty** case.');
+
+    it.each([
+      ['converted, then as it was written', converted, raw],
+      ['as it was written, then converted', raw, converted],
+      ['as before the name was of the written text', former, converted],
+    ])('reacts once to a delivery read %s', async (_, first, second) => {
+      const stored = tasks(taskAt());
+      const reactions = new ReactToHappenings(
+        stored,
+        stored,
+        lines(),
+        dispatch,
+        transaction,
+        clock,
+        ids,
+        members,
+        files,
+        processedEventsInMemory(),
+        logger,
+        channels,
+        NO_RUNS,
+        TEAMMATES,
+        NO_REVIEW_LOCKS,
+        NO_COMMENTS,
+      );
+
+      for (const happened of [first, second]) {
+        await reactions.react(
+          WorkspaceId.of('ws_1'),
+          null,
+          [happened],
+          'delivery_1',
+        );
+      }
+
+      expect(stored.save).toHaveBeenCalledTimes(1);
+      expect(dispatched).toHaveLength(1);
+    });
+  });
+
   it('receives what a poll with no cursor says each time, since only a cursor tells news apart', async () => {
     const stored = tasks(taskAt());
     const reactions = new ReactToHappenings(

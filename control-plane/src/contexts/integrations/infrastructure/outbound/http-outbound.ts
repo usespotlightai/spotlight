@@ -27,9 +27,11 @@ import {
   redactInjectedIn,
 } from '@integrations/infrastructure/outbound/secret-injection';
 import type { CelVariables } from '@platform/expressions/cel-variables';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
 import { isTrue, value } from '@platform/expressions/readings';
 import { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export interface OutboundResult {
@@ -37,6 +39,10 @@ export interface OutboundResult {
   readonly status: number;
   readonly response: unknown;
   readonly capture: Record<string, unknown>;
+  /** Why an expression that reads the answer had no answer itself, where one had none because of its time or size. */
+  readonly unread?: string;
+  /** Whether the service accepted the call is not known, and why. It is not `ok` then. */
+  readonly undecided?: string;
 }
 
 export interface PlainRequest {
@@ -158,12 +164,14 @@ export class HttpOutbound {
       headers: Object.fromEntries(reply.headers),
     };
 
-    if (!succeeded(request, beside, reply.status)) {
+    const { ok, undecided } = acceptanceOf(request, beside, reply.status);
+
+    if (!ok) {
       await reply.body?.cancel();
 
       throw new UpstreamError(
         'fetching a file',
-        `the host answered ${reply.status} without it`,
+        undecided ?? `the host answered ${reply.status} without it`,
         reply.status,
       );
     }
@@ -196,7 +204,7 @@ export class HttpOutbound {
     const status = reply.status;
 
     return {
-      ok: status >= 200 && status < 300,
+      ok: accepted(status),
       status,
       response: redactInjectedIn(
         injected,
@@ -359,26 +367,61 @@ export const answeredWith = (
   status: number,
   response: unknown,
 ): OutboundResult => {
-  const beside: CelVariables = { ...against, response, status };
+  const { against: beside, budget } = EvaluationBudget.apart({
+    ...against,
+    response,
+    status,
+  });
 
   const capture: Record<string, unknown> = {};
   for (const each of request.capture) {
     capture[each.name] = value(each.value, beside);
   }
 
-  return { ok: succeeded(request, beside, status), status, response, capture };
+  const { ok, undecided } = acceptanceOf(request, beside, status);
+  const unread = firstOf(budget.unanswered)?.reason;
+
+  return {
+    ok,
+    status,
+    response,
+    capture,
+    ...(nonEmpty(unread) ? { unread } : {}),
+    ...(undecided === undefined ? {} : { undecided }),
+  };
 };
 
-const succeeded = (
+const accepted = (status: number): boolean => status >= 200 && status < 300;
+
+interface Acceptance {
+  readonly ok: boolean;
+  readonly undecided?: string;
+}
+
+const acceptanceOf = (
   request: RequestIR,
-  beside: CelVariables,
+  against: CelVariables,
   status: number,
-): boolean => {
-  return request.expect?.success
-    ? isTrue(request.expect.success, beside)
-    : request.expect?.status
+): Acceptance => {
+  if (request.expect?.success) {
+    const { against: beside, budget } = EvaluationBudget.apart(against);
+    const ok = isTrue(request.expect.success, beside);
+    const stopped = firstOf(budget.unanswered);
+
+    // Some services answer 200 and say in the text that they refused, so the status does not decide it instead.
+    return stopped
+      ? {
+          ok: false,
+          undecided: `The service answered ${status}. Whether it accepted the call is not known, because the expression that says so ${stopped.reason}`,
+        }
+      : { ok };
+  }
+
+  return {
+    ok: request.expect?.status
       ? request.expect.status.includes(status)
-      : status >= 200 && status < 300;
+      : accepted(status),
+  };
 };
 
 const has = (headers: Record<string, string>, name: string): boolean =>

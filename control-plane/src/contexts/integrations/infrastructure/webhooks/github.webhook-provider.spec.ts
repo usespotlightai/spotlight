@@ -2,12 +2,18 @@ import type { PullRequestActivity } from '@github/application/dto/pull-request-a
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   PULL_REQUEST_MARK,
   REVIEW_MARK,
 } from '@work/application/contracts/happenings.contract';
 import { describe, expect, it, vi } from 'vitest';
+
+// A busy machine can need long to start a thread.
+const UNHURRIED = { withinMs: 30_000, workingMs: 30_000 };
 
 const DELIVERED = { headers: {}, body: {}, raw: null };
 
@@ -67,7 +73,17 @@ const providerOver = (activity: readonly PullRequestActivity[]) => {
     }),
   } satisfies GitHubWebhooksPort;
 
-  return { provider: new GitHubWebhookProvider(github), github, order };
+  const markdown = new ThreadedGitHubMarkdown(
+    partial<LoggerPort>({ warn: vi.fn() }),
+    UNHURRIED,
+  );
+
+  return {
+    provider: new GitHubWebhookProvider(github, markdown),
+    github,
+    markdown,
+    order,
+  };
 };
 
 const readOne = async (activity: PullRequestActivity) =>
@@ -665,7 +681,7 @@ describe('GitHubWebhookProvider', () => {
       await providerOver([
         { ...OPENED, activity: 'labelled', label: null },
       ]).provider.read(DELIVERED),
-    ).toEqual({ happenings: [], unread: 0 });
+    ).toEqual({ happenings: [], unread: 0, unanswered: [] });
   });
 
   it('reads a comment naming somebody as a comment and as a mention', async () => {
@@ -754,6 +770,7 @@ describe('GitHubWebhookProvider', () => {
     expect(await providerOver([]).provider.read(DELIVERED)).toEqual({
       happenings: [],
       unread: 0,
+      unanswered: [],
     });
   });
 
@@ -777,4 +794,107 @@ describe('GitHubWebhookProvider', () => {
     expect(github.idOf).toHaveBeenCalledWith(DELIVERED);
     expect(github.workspaceOf).toHaveBeenCalledWith(DELIVERED);
   });
+
+  it('converts a text once, however many labels a pull request opened with', async () => {
+    const body = '<p>Faster <em>retries</em>.</p>';
+    const details = OPENED.details && { ...OPENED.details, body };
+    const { provider, markdown } = providerOver([
+      { ...OPENED, details },
+      { ...OPENED, details, activity: 'labelled', label: 'spotlight' },
+      { ...OPENED, details, activity: 'labelled', label: 'uploads' },
+    ]);
+    const read = vi.spyOn(markdown, 'read');
+
+    const { happenings } = await provider.read(DELIVERED);
+
+    expect(happenings.map((each) => each.opens?.description)).toEqual(
+      Array.from(
+        { length: 3 },
+        () => 'Review https://github.com/acme/api/pull/7\n\nFaster _retries_.',
+      ),
+    );
+    expect(read.mock.calls.filter(([text]) => text === body)).toHaveLength(1);
+  });
+
+  it('says what a converted text was as it was written, and nothing of another', async () => {
+    const reviewComment = {
+      path: null,
+      from: null,
+      to: null,
+      id: 'IC_2',
+    };
+    const activity = {
+      ...MERGED,
+      activity: 'commented' as const,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: '<p>Faster <em>retries</em>.</p>',
+      },
+    };
+    const [commented, , mentioned] = (
+      await providerOver([
+        {
+          ...activity,
+          reviewComment: { ...reviewComment, body: '@spotlight <b>look</b>' },
+        },
+      ]).provider.read(DELIVERED)
+    ).happenings;
+
+    expect(commented.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description: null,
+    });
+    expect(mentioned.written).toEqual({
+      message: '@spotlight <b>look</b>',
+      description:
+        'Review https://github.com/acme/api/pull/7\n\n<p>Faster <em>retries</em>.</p>',
+    });
+    expect(
+      await readOne({
+        ...activity,
+        reviewComment: { ...reviewComment, body: 'Look' },
+      }),
+    ).not.toHaveProperty('written');
+  });
+
+  it('asks for a review with the text as written where it cannot be converted', async () => {
+    const reviewRequest = await readOne({
+      ...OPENED,
+      details: OPENED.details && {
+        ...OPENED.details,
+        body: 'See <table></table> there',
+      },
+    });
+
+    expect(reviewRequest.opens?.description).toBe(
+      'Review https://github.com/acme/api/pull/7\n\nSee <table></table> there',
+    );
+  });
+
+  it.each([
+    ['converted', '<b>Done</b>'],
+    ['left as written', 'Done <table></table>'],
+  ])(
+    'finds no mention in a hidden comment of a text that is %s',
+    async (_, shown) => {
+      const { happenings } = await providerOver([
+        {
+          ...OPENED,
+          activity: 'commented',
+          reviewComment: {
+            body: `${shown} <!-- for @spotlight -->`,
+            path: null,
+            from: null,
+            to: null,
+            id: 'IC_3',
+          },
+        },
+      ]).provider.read(DELIVERED);
+
+      expect(happenings.map((each) => each.happening)).toEqual([
+        'github.pull_request.commented',
+        'github.pull_request.commented',
+      ]);
+    },
+  );
 });

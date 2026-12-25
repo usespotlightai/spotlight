@@ -50,6 +50,7 @@ const NEVER_STARTED_SUITE = 9101;
 const FAILING_SUITE = 9102;
 const LAST_RUN_SUITE = 9103;
 const REFUSED_SUITE = 9104;
+const NUL_SUITE = 9105;
 const REFUSED_RUN = 66;
 
 let app: INestApplication;
@@ -88,6 +89,12 @@ const FAILED_IN: Readonly<Record<number, readonly SuiteFailedCheckDto[]>> = {
   ],
   [FAILING_SUITE]: [failedCheck('api-test (1)', 3, 9)],
   [LAST_RUN_SUITE]: [failedCheck('api-test (1)', 0, 10, 4)],
+  [NUL_SUITE]: [
+    {
+      ...failedCheck('api-test (1)', 3, 11),
+      log: `FAIL a${String.fromCharCode(0)}b`,
+    },
+  ],
   [REFUSED_SUITE]: [failedCheck('api-test (1)', 0, REFUSED_RUN)],
 };
 
@@ -361,5 +368,17 @@ describe('checks that failed on GitHub before they started (e2e)', () => {
       stationKeyed('implementation').id,
     );
     expect(rerun).not.toContain(9);
+  });
+
+  it('sends the task back when the log of the check holds a character Postgres refuses', async () => {
+    const task = await inReview(618);
+
+    await received(suiteFailed(NUL_SUITE, 618, task.branch.value));
+
+    const after = await found(task.id);
+    expect(after.stationId).toEqual(stationKeyed('implementation').id);
+    expect(after.notes.map((each) => each.body.value).join('\n')).toContain(
+      'FAIL a\uFFFDb',
+    );
   });
 });

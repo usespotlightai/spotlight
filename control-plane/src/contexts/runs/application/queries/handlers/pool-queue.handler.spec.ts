@@ -40,7 +40,11 @@ const queueOf = (
       {
         pulledWith: async (token: string | undefined, poolId: string) =>
           token === 'pool-token' && poolId === POOL.poolId ? POOL : null,
-        offersIn: async () => ({ pools: [], hostOffers: [] }),
+        offersIn: async () => ({
+          pools: [],
+          hostOffers: [],
+          disabledPlatformPools: [],
+        }),
         running: async () => running,
         roomIn: async () => room,
         imageRoomsIn: () => [],

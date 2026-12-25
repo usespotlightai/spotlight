@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type {
   TeamDirectoryPort,
   TeamProfile,
@@ -54,6 +56,10 @@ import {
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -147,6 +153,7 @@ const polling = (
   injection: SecretInjectionPort = injecting().injection,
   lookups: LookupCallsPort = noLookups,
   now: () => Date = () => NOW,
+  warn: LoggerPort['warn'] = vi.fn(),
 ) =>
   new ProcessDuePolls(
     partial<DefinedIntegrationsPort>({
@@ -167,7 +174,7 @@ const polling = (
     new WorkDeliveryReactions({ react }),
     lookups,
     partial<ClockPort>({ now }),
-    { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
   );
 
 const working = (
@@ -241,6 +248,75 @@ describe('ProcessDuePolls', () => {
       handled: [],
       polledAt: NOW,
     });
+  });
+
+  it('reads in the next polls what it had no time for, and moves its cursor after that', async () => {
+    const cursors = new FakePollCursors();
+    const issues = [
+      ...Array.from({ length: 50 }, (_, at) => ({
+        id: `ENG-${at}`,
+        done: LONG_LINE,
+      })),
+      { id: 'ENG-LAST', done: 'done' },
+    ];
+    const raised: string[] = [];
+    let at = NOW;
+    const polls = polling(
+      cursors,
+      async () => ({ ...REPLY, response: { issues, lastId: 'ENG-LAST' } }),
+      async (_workspace, _team, happenings) => {
+        raised.push(
+          ...happenings.flatMap((each) =>
+            each.correlationKeys.marks.map((mark) => mark.value),
+          ),
+        );
+
+        return { kind: 'reacted' };
+      },
+      poll().replace('item.done', `item.done.matches("${LINE_OF_WORDS}")`),
+      undefined,
+      undefined,
+      () => at,
+    );
+
+    await polls.processDue();
+
+    const first = cursors.stateOf(TEAM, 'linear');
+    expect(first).toMatchObject({ cursor: null });
+    // Those that were stopped on their own are not read again.
+    expect(first?.handled.length).toBeGreaterThan(0);
+
+    for (
+      let nth = 1;
+      nth < 60 && cursors.stateOf(TEAM, 'linear')?.cursor === null;
+      nth += 1
+    ) {
+      at = new Date(NOW.getTime() + nth * 61_000);
+      await polls.processDue();
+    }
+
+    expect(raised).toEqual(['ENG-LAST']);
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({
+      cursor: 'ENG-LAST',
+      handled: [],
+    });
+  }, 60_000);
+
+  it('knows an item by the same key as before', async () => {
+    const { polls, react } = working({
+      cursor: 'ENG-0',
+      handled: [
+        createHash('sha256')
+          .update('["linear.issue.completed#0",{"done":true,"id":"ENG-1"},0]')
+          .digest('hex')
+          .slice(0, 32),
+      ],
+      polledAt: null,
+    });
+
+    await polls.processDue();
+
+    expect(react.mock.calls[0]?.[2]).toEqual([]);
   });
 
   it('does not poll one that is not yet due', async () => {
@@ -834,5 +910,124 @@ describe('a polled event over items CEL writes', () => {
       handled: [],
       polledAt: NOW,
     });
+  });
+
+  it('keeps its cursor where the expression of the cursor had no answer, and raises nothing twice', async () => {
+    const cursors = new FakePollCursors();
+    const raised: number[] = [];
+    const keys: (string | null)[] = [];
+    let at = NOW;
+    cursors.setState(TEAM, 'linear', {
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
+
+    const polls = polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: {
+          issues: [{ id: 'ENG-1', done: true }],
+          lastId: LONG_LINE,
+        },
+      }),
+      async (_workspace, _team, happenings, receivedAs) => {
+        raised.push(happenings.length);
+        keys.push(receivedAs);
+
+        return { kind: 'reacted' };
+      },
+      poll().replace(
+        'body.lastId',
+        `body.lastId.matches("${LINE_OF_WORDS}") ? "one" : "other"`,
+      ),
+      undefined,
+      undefined,
+      () => at,
+    );
+
+    await polls.processDue();
+    at = new Date(NOW.getTime() + 61_000);
+    await polls.processDue();
+
+    expect(cursors.stateOf(TEAM, 'linear')).toMatchObject({ cursor: 'ENG-0' });
+    expect(raised).toEqual([1, 0]);
+    expect(keys[0]).toBe('poll:linear:team_1:ENG-0');
+  });
+});
+
+describe('what a poll logs of the events it did not read', () => {
+  const REPEATED = Array.from({ length: 39 }, () => 'body.issues').join(' + ');
+  const reading = (forEach: string, happening: string) => `
+    - forEach: '\${{ ${forEach} }}'
+      when: '\${{ item.done }}'
+      raise:
+        happening: linear.issue.${happening}
+        label: Done
+        summary: Done.
+        marks:
+          - kind: linear.issue
+            value: '\${{ item.id }}'
+`;
+  const EVENTS = [reading('body.due', 'due')];
+  const loggedFor = async (events: readonly string[], text: string) => {
+    const warn = vi.fn<LoggerPort['warn']>();
+    const cursors = new FakePollCursors();
+    const react = reacting();
+    await polling(
+      cursors,
+      async () => ({
+        ...REPLY,
+        response: {
+          issues: Array.from({ length: 512 }, (_, at) => ({
+            id: `ENG-${at}`,
+            done: false,
+            text,
+          })),
+          due: [{ id: 'DUE-1', done: true }],
+          lastId: 'NEXT',
+        },
+      }),
+      react,
+      `${poll().split('  events:\n')[0]}  events:${events.join('')}`,
+      undefined,
+      undefined,
+      undefined,
+      warn,
+    ).processDue();
+
+    return {
+      raised: markValues(react, 0),
+      logged: warn.mock.calls.filter(([context]) => 'event' in Object(context)),
+    };
+  };
+
+  it('names each event whose list had no answer, with its integration', async () => {
+    const { raised, logged } = await loggedFor(
+      [reading(REPEATED, 'first'), reading(REPEATED, 'second'), ...EVENTS],
+      'word '.repeat(12_000),
+    );
+
+    expect(raised).toEqual(['DUE-1']);
+    expect(logged).toEqual(
+      ['first', 'second'].map((each, at) => [
+        {
+          team: 'team_1',
+          integration: 'linear',
+          event: `linear.issue.${each}#0`,
+          location: `poll.events[${at}].forEach`,
+          reason: 'answers with more than 70,000,000 characters',
+        },
+        'A poll gave up on an event, so what it would have raised is missing',
+      ]),
+    );
+  });
+
+  it('names nothing where all was read', async () => {
+    const { raised, logged } = await loggedFor(EVENTS, '');
+
+    expect(raised).toEqual(['DUE-1']);
+    expect(logged).toEqual([]);
   });
 });

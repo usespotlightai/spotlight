@@ -104,7 +104,7 @@ export const describeInviter = (name: string | null | undefined): string =>
 export const sameAddress = (one: string, other: string): boolean =>
   one.trim().toLowerCase() === other.trim().toLowerCase();
 
-export type MemberChange = 'suspend' | 'unsuspend' | 'leave';
+export type MemberChange = 'unsuspend' | 'leave' | 'lower-own-role';
 
 export const MEMBER_SHOWS = [
   { value: 'owner', label: 'Owners' },

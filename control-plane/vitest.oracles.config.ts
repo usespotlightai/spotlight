@@ -13,5 +13,9 @@ if (typeof unit !== 'object' || !('plugins' in unit)) {
 export default defineConfig({
   plugins: unit.plugins,
   resolve: unit.resolve,
-  test: { environment: 'node', include: ['test/seams/**/*.oracle.test.mts'] },
+  test: {
+    environment: 'node',
+    execArgv: unit.test?.execArgv,
+    include: ['test/seams/**/*.oracle.test.mts'],
+  },
 });

@@ -96,7 +96,7 @@ func accepting(t *testing.T, then func(context.Context, *websocket.Conn)) func(*
 type proxyRun struct {
 	cli      cli
 	out      *lockedBuffer
-	errs     *bytes.Buffer
+	errs     *lockedBuffer
 	loggedIn []string
 }
 
@@ -117,6 +117,10 @@ func (b *lockedBuffer) String() string {
 	return b.written.String()
 }
 
+func (b *lockedBuffer) Len() int {
+	return len(b.String())
+}
+
 func newProxy(t *testing.T, address string, signedIn bool, in io.Reader) *proxyRun {
 	t.Helper()
 
@@ -129,7 +133,7 @@ func newProxy(t *testing.T, address string, signedIn bool, in io.Reader) *proxyR
 	}
 	env := map[string]string{"SPOTLIGHT_CONFIG_DIR": dir, "SPOTLIGHT_URL": address}
 
-	run := &proxyRun{out: &lockedBuffer{}, errs: &bytes.Buffer{}}
+	run := &proxyRun{out: &lockedBuffer{}, errs: &lockedBuffer{}}
 	run.cli = cli{env: func(key string) string { return env[key] }, in: in, out: run.out, errs: run.errs, version: "test"}
 	run.loggingIn(func(string) (string, error) { return "", errors.New("the code expired") })
 
@@ -294,6 +298,21 @@ func TestProxyNamesAnEditorLeaseThatEndedBeforeTheSocket(t *testing.T) {
 	}
 }
 
+func TestProxyNamesNoSandboxOrLeaseWhenTheSocketFails(t *testing.T) {
+	fake := newFakeSpotlight(t, func(*http.Request, http.ResponseWriter) { panic(http.ErrAbortHandler) })
+	run := newProxy(t, fake.server.URL, true, strings.NewReader(""))
+
+	code := run.proxy(t, within(t), "task-abc.acme.spotlight")
+
+	want := "spotlight ssh proxy: Sorry, Spotlight at " + fake.server.URL + " cannot be reached: EOF\n"
+	if code != 1 || run.errs.String() != want {
+		t.Errorf("exit %d, stderr %q; want %q", code, run.errs.String(), want)
+	}
+	if query := (<-fake.asked).URL.Query(); query.Get("sandbox") != "sandbox_1" || query.Get("holder") != "holder_1" {
+		t.Errorf("asked with %v", query)
+	}
+}
+
 func TestProxyLogsInBeforeItConnectsWithNoLogin(t *testing.T) {
 	fake := newFakeSpotlight(t, nil)
 	fake.serve = closing(t)
@@ -396,11 +415,14 @@ func TestProxyLogsInOnceWhenSpotlightRefusesTheFirstLogin(t *testing.T) {
 
 func TestProxyNamesEachCloseCode(t *testing.T) {
 	for code, want := range map[websocket.StatusCode]string{
-		protocol.EditorStartTimedOut:  "Sorry, the sandbox did not start in 10 minutes",
-		protocol.EditorSandboxStopped: "The sandbox stopped. Connect again to start it",
-		protocol.EditorHostOffline:    "Sorry, the host of the sandbox is not connected",
-		websocket.StatusInternalError: "Sorry, the connection to the sandbox failed",
-		websocket.StatusGoingAway:     "restarted. Connect again",
+		protocol.EditorSignedOut:       "ended. Run: ",
+		protocol.EditorAccessRefused:   "Sorry, you do not have access to this sandbox now",
+		protocol.EditorAccessUnchecked: "Sorry, Spotlight could not check your access",
+		protocol.EditorStartTimedOut:   "Sorry, the sandbox did not start in 10 minutes",
+		protocol.EditorSandboxStopped:  "The sandbox stopped. Connect again to start it",
+		protocol.EditorHostOffline:     "Sorry, the host of the sandbox is not connected",
+		websocket.StatusInternalError:  "Sorry, the connection to the sandbox failed",
+		websocket.StatusGoingAway:      "restarted. Connect again",
 	} {
 		fake := newFakeSpotlight(t, nil)
 		fake.serve = accepting(t, func(_ context.Context, conn *websocket.Conn) {

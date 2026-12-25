@@ -1,6 +1,6 @@
 import type { RedeliverFailedDeliveriesCommand } from '@integrations/application/commands/redeliver-failed-deliveries.command';
 import type { DeliveryRedeliveryDto } from '@integrations/application/dto/delivery-redelivery.dto';
-import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import type { DeliveryKey } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
@@ -30,8 +30,8 @@ export class RedeliverFailedDeliveriesHandler implements CommandHandlerPort<
       const taken = failed.slice(0, command.limit);
       let queued = 0;
 
-      for (const delivery of taken) {
-        queued += (await this.queued(delivery)) ? 1 : 0;
+      for (const key of taken) {
+        queued += (await this.queued(key)) ? 1 : 0;
       }
 
       const redelivery = { queued, truncated: failed.length > taken.length };
@@ -48,7 +48,14 @@ export class RedeliverFailedDeliveriesHandler implements CommandHandlerPort<
   }
 
   // A delivery that changed since it was read, such as one that retention deleted, is left as it is.
-  private async queued(delivery: InboundDelivery): Promise<boolean> {
+  // Each is loaded in its turn, as a delivery can be large.
+  private async queued(key: DeliveryKey): Promise<boolean> {
+    const delivery = await this.deliveries.current(key);
+
+    if (!delivery?.gaveUp) {
+      return false;
+    }
+
     try {
       await this.deliveries.save(delivery.redelivered(this.clock.now()));
 

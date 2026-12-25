@@ -264,6 +264,28 @@ describe('why a queued run waits', () => {
     });
   });
 
+  it('keeps that the platform pool is off', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'platform-pool-disabled',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toMatchObject({
+      reason: 'platform-pool-disabled',
+      since: NOTED_AT,
+    });
+  });
+
   it('keeps that no online host has the harness of the run, and names that harness', async () => {
     const runId = await queued();
 

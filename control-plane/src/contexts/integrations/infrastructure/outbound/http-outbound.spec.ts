@@ -22,6 +22,10 @@ import {
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { ExpressionFailedError } from '@platform/expressions/expression.errors';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -46,8 +50,8 @@ actions:
         thread: '\${{ response.ts }}'
 `;
 
-const action = (): RequestIR => {
-  const read = compileIntegration(parseYaml(FIXTURE), expressions);
+const action = (text = FIXTURE): RequestIR => {
+  const read = compileIntegration(parseYaml(text), expressions);
 
   if (!read.ok) {
     throw new Error(read.problems.map((each) => each.reason).join(', '));
@@ -216,6 +220,28 @@ actions:
     await expect(out.run(action(), against, SLACK)).rejects.toThrow(
       /larger than the 4 MB/,
     );
+  });
+
+  it('does not know whether a call was accepted where the success expression has no answer in time', async () => {
+    const laborious = action(
+      FIXTURE.replace(
+        'response.ok }}',
+        `response.text.matches("${LINE_OF_WORDS}") }}`,
+      ),
+    );
+    const answered = (status: number) =>
+      new HttpOutbound(
+        allowingOutbound(['slack.com']),
+        replying({ text: LONG_LINE, ts: '170.5' }, status),
+      ).run(laborious, against, SLACK);
+
+    await expect(answered(200)).resolves.toMatchObject({
+      ok: false,
+      capture: { thread: '170.5' },
+      undecided:
+        'The service answered 200. Whether it accepted the call is not known, because the expression that says so took too long',
+    });
+    await expect(answered(500)).resolves.toMatchObject({ ok: false });
   });
 
   it('reads success and captures from the reply', async () => {

@@ -414,6 +414,10 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
+import {
   TELEMETRY,
   type TelemetryPort,
 } from '@shared-kernel/application/ports/telemetry.port';
@@ -842,14 +846,24 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: DigestRuns,
-    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS],
+    inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS, OUTAGES],
     useFactory: (
       trails: RunTrailsPort,
       digests: RunDigestRepository,
       clock: ClockPort,
       logger: LoggerPort,
       reports: ErrorReportsPort,
-    ) => new DigestRuns(trails, digests, clock, logger, reports, DIGEST_SHAPE),
+      outages: OutagesPort,
+    ) =>
+      new DigestRuns(
+        trails,
+        digests,
+        clock,
+        logger,
+        reports,
+        DIGEST_SHAPE,
+        outages,
+      ),
   },
   {
     provide: CatchUpRunDigests,

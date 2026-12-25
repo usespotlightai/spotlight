@@ -145,12 +145,17 @@ import {
   SANDBOX_UPKEEP,
   type SandboxUpkeepPort,
 } from '@runners/application/ports/sandbox-upkeep.port';
+import { SANDBOX_VISITORS } from '@runners/application/ports/sandbox-visitors.port';
 import {
   SANDBOXES,
   type SandboxesPort,
 } from '@runners/application/ports/sandboxes.port';
 import { WARM_SANDBOXES } from '@runners/application/ports/warm-sandboxes.port';
 import { WARM_SLOTS } from '@runners/application/ports/warm-slots.port';
+import {
+  WORKING_COPY_ACCESS,
+  type WorkingCopyAccessPort,
+} from '@runners/application/ports/working-copy-access.port';
 import { WORKING_COPY_IMAGES } from '@runners/application/ports/working-copy-images.port';
 import { WORKING_COPY_STORES } from '@runners/application/ports/working-copy-stores.port';
 import { ImportEgressHandler } from '@runners/application/queries/handlers/import-egress.handler';
@@ -208,6 +213,7 @@ import { SandboxEditors } from '@runners/application/services/sandbox-editors.se
 import { SandboxForwards } from '@runners/application/services/sandbox-forwards.service';
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
+import { SandboxVisitors } from '@runners/application/services/sandbox-visitors.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { UnreadyImages } from '@runners/application/services/unready-images';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
@@ -265,6 +271,7 @@ import { WorkspaceRunnersResourceController } from '@runners/presentation/http/c
 import { RunnerGuard } from '@runners/presentation/http/guards/runner.guard';
 import { RUNNERS_CHANGE_NOTICES } from '@runners/presentation/live/runners.change-notices';
 import { RUNNERS_WORK_SIGNALS } from '@runners/presentation/signals/runners.work-signals';
+import { SandboxDoors } from '@runners/presentation/websocket/sandbox-doors';
 import { SandboxEditorGateway } from '@runners/presentation/websocket/sandbox-editor.gateway';
 import { SandboxForwardGateway } from '@runners/presentation/websocket/sandbox-forward.gateway';
 import { HostOutagesWorker } from '@runners/presentation/workers/host-outages.worker';
@@ -797,6 +804,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   },
   { provide: SANDBOX_FORWARDS, useExisting: SandboxForwards },
   { provide: FORWARD_SESSIONS, useExisting: SandboxForwards },
+  {
+    provide: SandboxVisitors,
+    inject: [DrizzleSandboxRepository, WORKING_COPY_ACCESS],
+    useFactory: (
+      sandboxes: SandboxRepository,
+      workingCopies: WorkingCopyAccessPort,
+    ) => new SandboxVisitors(sandboxes, workingCopies),
+  },
+  { provide: SANDBOX_VISITORS, useExisting: SandboxVisitors },
+  SandboxDoors,
   SandboxEditorGateway,
   SandboxForwardGateway,
   {

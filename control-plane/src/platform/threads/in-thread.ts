@@ -15,7 +15,14 @@ export interface ThreadRun {
   readonly within: number;
   readonly late: () => Error;
   readonly failed: (reason: string) => Error;
+  /** The most processor time the thread may take. A busy machine makes work late, but does not make it more. */
+  readonly working?: {
+    readonly within: number;
+    readonly over: () => Error;
+  };
 }
+
+const LOOK_EVERY_MS = 50;
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -47,14 +54,33 @@ export const inThread = <I, O>(
       ...(extname(file) === '.ts' ? FROM_SOURCE_WITH : {}),
       resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB },
     });
-    const timer = setTimeout(() => {
+    const { working } = run;
+    const stop = (because: Error) => {
+      stopTimers();
       void worker.terminate();
-      reject(run.late());
-    }, run.within);
-    const stopTimer = () => clearTimeout(timer);
+      reject(because);
+    };
+    const timer = setTimeout(() => stop(run.late()), run.within);
+    const looking =
+      working &&
+      setInterval(() => {
+        worker.cpuUsage().then(
+          ({ user, system }) => {
+            if ((user + system) / 1000 > working.within) {
+              stop(working.over());
+            }
+          },
+          // The thread ended meanwhile, and its end is heard below.
+          () => undefined,
+        );
+      }, LOOK_EVERY_MS);
+    const stopTimers = () => {
+      clearTimeout(timer);
+      clearInterval(looking);
+    };
 
     worker.once('message', (answer: Answer<O>) => {
-      stopTimer();
+      stopTimers();
       void worker.terminate();
 
       if (answer.kind === 'answered') {
@@ -64,11 +90,11 @@ export const inThread = <I, O>(
       }
     });
     worker.once('error', (error) => {
-      stopTimer();
+      stopTimers();
       reject(run.failed(reasonOf(error)));
     });
     worker.once('exit', (code) => {
-      stopTimer();
+      stopTimers();
       reject(run.failed(`its thread stopped with code ${code}`));
     });
   });

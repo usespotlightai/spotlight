@@ -108,6 +108,7 @@ import {
   type SandboxRetirementPort,
 } from '@runners/application/ports/sandbox-retirement.port';
 import { SANDBOX_SERVERS } from '@runners/application/ports/sandbox-servers.port';
+import { WORKING_COPY_ACCESS } from '@runners/application/ports/working-copy-access.port';
 import {
   WORKING_COPY_STORES,
   type WorkingCopyStoresPort,
@@ -2883,6 +2884,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       access: WorkAccess,
     ) => new WorkingCopyTargets(tasks, chats, access),
   },
+
+  { provide: WORKING_COPY_ACCESS, useExisting: WorkingCopyTargets },
 
   ...bindCommandHandler(ForwardServerCommand, ForwardServerHandler, [
     WorkingCopyTargets,

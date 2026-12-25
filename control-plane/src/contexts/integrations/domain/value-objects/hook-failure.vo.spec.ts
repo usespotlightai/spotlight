@@ -30,7 +30,7 @@ describe('HookFailure', () => {
   );
 
   it('states a retry for every code it knows', () => {
-    expect(Object.keys(HOOK_FAILURES)).toHaveLength(13);
+    expect(Object.keys(HOOK_FAILURES)).toHaveLength(14);
   });
 
   it('schedules a later attempt for a failure worth retrying, and no attempt after its last one', () => {

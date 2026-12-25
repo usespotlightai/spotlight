@@ -258,9 +258,15 @@ describe('an invitation and the admin who sent it (e2e)', () => {
         () => suspend(),
       );
 
-      expect(status).toBe(204);
-      expect((await roleOf(seat.member))?.suspendedAt).not.toBeNull();
+      // The new member joins right after the acceptance, which changes the workspace as well. Where that comes first, the admin is told to try again.
+      const isSuspended = async () =>
+        (await roleOf(seat.member))?.suspendedAt !== null;
+
+      expect([204, 409]).toContain(status);
+      expect(await isSuspended()).toBe(status === 204);
       await eventually(async () => (await roleOf(guest))?.role === 'admin');
+      await suspend().expect(204);
+      expect(await isSuspended()).toBe(true);
     });
   });
 });

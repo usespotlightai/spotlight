@@ -2,6 +2,7 @@ import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judg
 import { Citation } from '@replays/domain/value-objects/citation.vo';
 import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
+import { startOf } from '@shared-kernel/domain/cut';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 
 const MAX_PROMPT_STEPS = 80_000;
@@ -175,7 +176,7 @@ export interface CitedReason {
 }
 
 const clipped = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)} …` : text;
+  text.length > max ? `${startOf(text, max)} …` : text;
 
 const sizeOfStep = (step: JudgedStep): number =>
   ITEM_OVERHEAD +

@@ -26,6 +26,7 @@ import { STATION_OUTCOMES } from '@insights/domain/value-objects/station-outcome
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
@@ -36,7 +37,6 @@ import {
   doublePrecision,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
