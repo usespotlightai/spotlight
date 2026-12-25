@@ -695,9 +695,24 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     expect(made.status).toBe(201);
     expect(made.body.spec.problem).toMatch(/answered 401/);
 
+    const offer = (await http()
+      .get(`/api/teams/${team.teamId.value}/integrations/secure/connect`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200)) as Answer<{
+      readonly servers: readonly { readonly origin: string }[];
+      readonly tokenUrl: string;
+    }>;
+
+    expect(offer.body.tokenUrl).toBe(`${guarded.origin}/as/token`);
+
     const begun = (await asOwner.post(
       `/api/teams/${team.teamId.value}/integrations/secure/connect`,
-      {},
+      {
+        agreed: {
+          servers: offer.body.servers.map((each) => each.origin),
+          tokenUrl: offer.body.tokenUrl,
+        },
+      },
     )) as Answer<{ readonly url: string }>;
 
     expect(begun.status).toBe(201);

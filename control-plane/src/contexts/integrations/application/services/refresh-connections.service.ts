@@ -38,6 +38,13 @@ export class RefreshConnections {
             'Did not refresh a connection made through another OAuth client',
           );
         }
+
+        if (result === 'moved-token-url') {
+          this.log.info(
+            about,
+            'Did not refresh a connection whose server names another token address now',
+          );
+        }
       } catch (error) {
         this.log.warn(
           { err: error, ...about },

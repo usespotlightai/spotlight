@@ -7386,6 +7386,72 @@
       }
     },
     "/teams/{teamId}/integrations/{integration}/connect": {
+      "get": {
+        "operationId": "readConnectionOffer",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "team_1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "integration",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "slack",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actsAs",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "team",
+                "requester"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionOfferResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It requests a connection that acts as someone other than the team or the requester"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server"
+          },
+          "404": {
+            "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "502": {
+            "description": "The OAuth2 endpoints of the integration are not found"
+          }
+        },
+        "summary": "Read where the access goes when the team, or the caller, connects to an integration now",
+        "tags": [
+          "integrations"
+        ]
+      },
       "post": {
         "operationId": "connectIntegration",
         "parameters": [
@@ -7440,6 +7506,9 @@
           },
           "404": {
             "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "409": {
+            "description": "The integration does not use the servers now that the person agreed to, or the request names none"
           },
           "422": {
             "description": "The integration has no OAuth2 client, or none for its authorization server"
@@ -11470,6 +11539,12 @@
           "met": {
             "type": "boolean",
             "description": "Whether they have connected since"
+          },
+          "newHost": {
+            "type": "string",
+            "nullable": true,
+            "example": "files.example.com",
+            "description": "The host that the integration now also uses, where they are asked to connect again to allow it"
           }
         },
         "required": [
@@ -11477,7 +11552,8 @@
           "integrationName",
           "personId",
           "personName",
-          "met"
+          "met",
+          "newHost"
         ]
       },
       "NoteResumptionResponseDto": {
@@ -21690,6 +21766,125 @@
           "verdict"
         ]
       },
+      "OfferedServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "The scheme, host and port of a server that gets the token",
+            "example": "https://api.linear.app"
+          },
+          "added": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this server",
+            "example": false
+          }
+        },
+        "required": [
+          "origin",
+          "added"
+        ]
+      },
+      "ConnectionOfferResponseDto": {
+        "type": "object",
+        "properties": {
+          "integration": {
+            "type": "string",
+            "example": "linear"
+          },
+          "name": {
+            "type": "string",
+            "example": "Linear"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose account it connects: the team’s, or the caller’s own",
+            "enum": [
+              "team",
+              "person"
+            ],
+            "example": "person"
+          },
+          "changedBy": {
+            "type": "string",
+            "description": "Who changed the definition of the integration last. Null where nobody knows",
+            "example": "Alice Martin",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "example": "2026-10-05T10:00:00.000Z",
+            "nullable": true
+          },
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedServerResponseDto"
+            }
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "description": "Where the person signs in",
+            "example": "https://linear.app/oauth/authorize"
+          },
+          "tokenUrl": {
+            "type": "string",
+            "description": "The address that gives the token and refreshes it",
+            "example": "https://api.linear.app/oauth/token"
+          },
+          "tokenUrlAdded": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this address",
+            "example": false
+          },
+          "scopes": {
+            "example": [
+              "read",
+              "write"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "integration",
+          "name",
+          "owner",
+          "changedBy",
+          "changedAt",
+          "servers",
+          "authorizeUrl",
+          "tokenUrl",
+          "tokenUrlAdded",
+          "scopes"
+        ]
+      },
+      "AgreedOfferRequestDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "example": [
+              "https://api.linear.app"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenUrl": {
+            "type": "string",
+            "example": "https://api.linear.app/oauth/token"
+          }
+        },
+        "required": [
+          "servers",
+          "tokenUrl"
+        ]
+      },
       "ConnectIntegrationRequestDto": {
         "type": "object",
         "properties": {
@@ -21706,6 +21901,14 @@
             "type": "string",
             "description": "Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.",
             "example": "/w/acme/inbox/task_1"
+          },
+          "agreed": {
+            "description": "What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgreedOfferRequestDto"
+              }
+            ]
           }
         }
       },
@@ -21762,6 +21965,16 @@
             "type": "string",
             "example": "2026-10-05T10:00:00.000Z"
           },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "tools": {
             "description": "Each tool the integration offers, with the caller’s rule for calls made with this connection",
             "type": "array",
@@ -21774,6 +21987,7 @@
           "integration",
           "linkedAccount",
           "connectedAt",
+          "newHosts",
           "tools"
         ]
       },
@@ -21953,14 +22167,25 @@
           },
           "connectionProblem": {
             "type": "string",
-            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none",
+            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none",
             "enum": [
               "other-client",
               "refresh-failed",
+              "new-host",
               null
             ],
             "example": "other-client",
             "nullable": true
+          },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "actsAs": {
             "type": "string",
@@ -21995,6 +22220,7 @@
           "path",
           "connectionStatus",
           "connectionProblem",
+          "newHosts",
           "actsAs",
           "linkedAccount",
           "spec"

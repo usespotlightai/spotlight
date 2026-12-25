@@ -1,5 +1,5 @@
 {
-  "id": "73ca7430-eddf-4832-9945-a2b6fd82636c",
+  "id": "b80be2d8-59d9-4285-adff-e56f71914d24",
   "prevId": "91a58b91-4689-4aa3-8fe1-f219698e34c8",
   "version": "7",
   "dialect": "postgresql",
@@ -34,7 +34,7 @@
         },
         "result": {
           "name": "result",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -243,7 +243,7 @@
         },
         "payload": {
           "name": "payload",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -8827,7 +8827,7 @@
         },
         "body": {
           "name": "body",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -9193,7 +9193,7 @@
         },
         "event": {
           "name": "event",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -9523,6 +9523,18 @@
         "refresh_claimed_until": {
           "name": "refresh_claimed_until",
           "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agreed_origins": {
+          "name": "agreed_origins",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agreed_token_url": {
+          "name": "agreed_token_url",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -26926,7 +26938,7 @@
         },
         "inputs": {
           "name": "inputs",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },

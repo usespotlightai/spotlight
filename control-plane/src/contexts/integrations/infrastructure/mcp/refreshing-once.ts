@@ -1,9 +1,9 @@
 import type { ActiveConnection } from '@integrations/application/ports/integration-runtime.port';
-import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { McpUnauthorizedError } from '@integrations/infrastructure/mcp/mcp-failures';
 
 export const refreshingOnce = async <T>(
-  calling: (token: AccessToken | null) => Promise<T>,
+  calling: (token: ConnectionToken | null) => Promise<T>,
   connection: ActiveConnection | null,
 ): Promise<T> => {
   try {

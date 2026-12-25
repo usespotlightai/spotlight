@@ -5,6 +5,7 @@ import type {
   TeamProfile,
 } from '@identity/application/ports/team-directory.port';
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import type {
   DefinedIntegrationsPort,
   TeamDefinedIntegrations,
@@ -360,6 +361,31 @@ describe('ProcessDuePolls', () => {
         response: null,
         capture: {},
       }),
+      react,
+    ).processDue();
+
+    expect(react).not.toHaveBeenCalled();
+    expect(cursors.stateOf(TEAM, 'linear')).toEqual({
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: NOW,
+    });
+  });
+
+  it('keeps its cursor and does not react while nobody allowed the team account for its host', async () => {
+    const react = vi.fn(async () => ({ kind: 'reacted' }) as const);
+    const cursors = new FakePollCursors();
+    cursors.setState(TEAM, 'linear', {
+      cursor: 'ENG-0',
+      handled: [],
+      polledAt: null,
+    });
+
+    await polling(
+      cursors,
+      async () => {
+        throw new TokenHostNotAgreedError('Linear', 'files.example.com', false);
+      },
       react,
     ).processDue();
 

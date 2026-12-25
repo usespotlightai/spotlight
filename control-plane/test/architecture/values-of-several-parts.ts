@@ -1,4 +1,5 @@
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
@@ -371,5 +372,16 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
           call,
         }),
         SpecOperation.rehydrate,
+      ),
+    TokenDestinations: (raw) =>
+      kept(
+        TokenDestinations.of({
+          origins: [`https://a.co/${raw}`, `http://${raw}:8080`].filter(
+            (each) => URL.canParse(each),
+          ),
+          tokenUrl: raw,
+        }),
+        ({ origins, tokenUrl }) => ({ origins, tokenUrl }),
+        TokenDestinations.rehydrate,
       ),
   };

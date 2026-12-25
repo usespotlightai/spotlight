@@ -177,7 +177,7 @@ export const COMPLETING = UPLOADING.and({
   uploaded: 'list',
 });
 
-export const MARKING = ACTING.and({
+export const MARKING = ACTING.without(['connection']).and({
   response: OUTSIDE,
   capture: 'map<string, dyn>',
 });
@@ -188,8 +188,11 @@ export const DEFAULTING = Scope.of({ task: TASK });
 
 export const attaching = (scope: Scope): Scope => scope.and({ file: OUTSIDE });
 
+// Nothing that reads an answer sees the token of the connection.
 export const answered = (scope: Scope): Scope =>
-  scope.and({ response: OUTSIDE, status: OUTSIDE, headers: OUTSIDE });
+  scope
+    .without(['connection'])
+    .and({ response: OUTSIDE, status: OUTSIDE, headers: OUTSIDE });
 
 export const seenAs = (schema: InputSchema): string => {
   switch (schema.type) {

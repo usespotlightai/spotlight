@@ -1,4 +1,5 @@
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import type {
   DefinedIntegrationsPort,
   TeamDefinedIntegrations,
@@ -32,6 +33,7 @@ import {
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -97,6 +99,7 @@ const scheduling = (
   now: Date = NOW,
   file = schedule(),
   injection: SecretInjectionPort = injecting().injection,
+  warn: LoggerPort['warn'] = vi.fn(),
 ) =>
   new RunSchedules(
     partial<DefinedIntegrationsPort>({
@@ -107,7 +110,7 @@ const scheduling = (
     cursors,
     cronCalendar,
     partial<ClockPort>({ now: () => now }),
-    { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
   );
 
 const working = (
@@ -143,6 +146,32 @@ describe('RunSchedules', () => {
     await schedules.runDue();
 
     expect(run).toHaveBeenCalledTimes(1);
+    expect(cursors.stateOf(TEAM, KEY)?.ranAt).toEqual(NOW);
+  });
+
+  it('loses the turn with a warning while nobody allowed the team account for its host', async () => {
+    const cursors = new FakeScheduleCursors();
+    cursors.setState(TEAM, KEY, {
+      ranAt: new Date('2026-09-07T08:00:00.000Z'),
+    });
+    const warn = vi.fn();
+    const run = vi.fn(async () => {
+      throw new TokenHostNotAgreedError('Linear', 'files.example.com', false);
+    });
+    const schedules = scheduling(
+      cursors,
+      run,
+      NOW,
+      schedule(),
+      injecting().injection,
+      warn,
+    );
+
+    await schedules.runDue();
+    await schedules.runDue();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(cursors.stateOf(TEAM, KEY)?.ranAt).toEqual(NOW);
   });
 

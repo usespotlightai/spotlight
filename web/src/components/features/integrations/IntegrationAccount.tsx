@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 
+import { nonEmpty } from '@/lib/non-empty';
+
 type IntegrationAccountProps = {
   linkedAccount: string | null;
   connected: boolean;
   problem?: string | null;
+  waits?: string | null;
   purpose: string;
   action?: ReactNode;
 };
@@ -12,6 +15,7 @@ export function IntegrationAccount({
   linkedAccount,
   connected,
   problem = null,
+  waits = null,
   purpose,
   action,
 }: IntegrationAccountProps) {
@@ -28,6 +32,9 @@ export function IntegrationAccount({
         <span className="text-muted-foreground text-xs leading-5">
           {purpose}
         </span>
+        {nonEmpty(waits) && (
+          <span className="text-destructive text-xs leading-5">{waits}</span>
+        )}
       </div>
 
       {action}

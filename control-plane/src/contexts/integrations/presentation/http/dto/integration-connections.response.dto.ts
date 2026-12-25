@@ -50,6 +50,15 @@ export class ConnectionToolRuleResponseDto {
 
 export class MyConnectionResponseDto extends OwnConnectionResponseDto {
   @ApiProperty({
+    type: String,
+    isArray: true,
+    description:
+      'The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again',
+    example: ['files.example.com'],
+  })
+  readonly newHosts: readonly string[];
+
+  @ApiProperty({
     type: ConnectionToolRuleResponseDto,
     isArray: true,
     description:
@@ -59,6 +68,7 @@ export class MyConnectionResponseDto extends OwnConnectionResponseDto {
 
   constructor(connection: MyConnectionDto) {
     super(connection);
+    this.newHosts = connection.newHosts;
     this.tools = connection.tools.map(
       (each) => new ConnectionToolRuleResponseDto(each),
     );

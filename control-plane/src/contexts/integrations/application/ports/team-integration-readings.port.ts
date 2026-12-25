@@ -1,5 +1,6 @@
 import type { ActsAsKind } from '@integrations/domain/value-objects/acts-as.vo';
 import type { ApiSpecKind } from '@integrations/domain/value-objects/api-spec.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export const TEAM_INTEGRATION_READINGS = Symbol('TEAM_INTEGRATION_READINGS');
@@ -12,6 +13,7 @@ export interface TeamIntegrationReading {
   readonly requiresConnection: boolean;
   readonly ownClient: string | null;
   readonly actsAs: ActsAsKind;
+  readonly tokenGoesTo: TokenDestinations;
   readonly spec: {
     readonly kind: ApiSpecKind;
     readonly tools: number;
