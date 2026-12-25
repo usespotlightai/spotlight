@@ -10,6 +10,7 @@ import type { ProvisionSecretsPort } from '@runners/application/ports/provision-
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { Runners } from '@runners/application/services/runners.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import {
   aHost,
   aPullPool,
@@ -357,6 +358,7 @@ const walked = async ({
     transaction,
     partial<LoggerPort>({ warn: () => {} }),
     new FullPools(),
+    new UnreadyImages(),
     { now: () => now, sleep: async () => {} },
   );
   // Those that start are counted. What the others were to be called does not matter.

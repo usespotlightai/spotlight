@@ -5,6 +5,7 @@ import type {
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
@@ -63,6 +64,7 @@ const pooling = (
   const inWorkspaces = vi.fn(async () => stored.provisioning ?? []);
 
   const fullPools = new FullPools();
+  const unreadyImages = new UnreadyImages();
   const pools = new RunnerPools(
     partial<RunnerPoolRepository>({ find, inWorkspaces }),
     partial<RunnerTrustRepository>({
@@ -83,9 +85,10 @@ const pooling = (
     storedHosts(...(stored.hosts ?? [])).hosts,
     { now: () => stored.now ?? NOW, sleep: async () => {} },
     fullPools,
+    unreadyImages,
   );
 
-  return { pools, authenticate, find, inWorkspaces, fullPools };
+  return { pools, authenticate, find, inWorkspaces, fullPools, unreadyImages };
 };
 
 const THROUGH_POOL: AuthenticatedHost = {
@@ -414,6 +417,21 @@ describe('RunnerPools', () => {
       await expect(
         pools.roomIn(POOL_ID.value, new Date(NOW.getTime() + 10_000)),
       ).resolves.toBeNull();
+    });
+
+    it('is there while the pool is not ready for one image, with none for that image', async () => {
+      const { pools, unreadyImages } = pooling(null, { pool: aPushPool() });
+      const image = RunnerImage.of('ghcr.io/acme/widgets:1');
+      unreadyImages.noteNotReady(POOL_ID.value, image, {
+        calledAt: NOW,
+        answeredAt: NOW,
+        retryAfterMs: 10_000,
+      });
+
+      await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBeNull();
+      expect(pools.imageRoomsIn(POOL_ID.value, NOW)).toEqual([
+        { image, left: 0 },
+      ]);
     });
 
     it('is none for a pool that is gone or deleted', async () => {

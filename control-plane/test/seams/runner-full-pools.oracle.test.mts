@@ -12,6 +12,7 @@ import type { ProvisionSecretsPort } from '@runners/application/ports/provision-
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { Runners } from '@runners/application/services/runners.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import {
   aPushPool,
   POOL_ID,
@@ -239,6 +240,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     { inTransaction: async (work) => work() },
     partial<LoggerPort>({}),
     fullPools,
+    new UnreadyImages(),
     { now: () => dated(now), sleep: async () => {} },
   );
   const outcomes: Outcome[] = [];
@@ -297,20 +299,20 @@ oracleProperty({
     statement:
       'After its provision URL answers 429, Spotlight calls a push pool no more for its Retry-After, kept between 1 second and 10 minutes. Without one, it leaves the pool alone for 5 seconds, twice as long with each 429 in a row, up to a minute. The 429s of calls made together count as one. No other answer to a call made before that 429 makes the wait shorter. The count starts again once the pool accepts a call made since the last 429, or when a 429 comes a minute or more after the last wait ended. A call that fails changes neither the wait nor the count.',
     authority:
-      "full-pool-wait.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait' and 'keeps the wait and the count of a full pool when a call to it fails'.",
+      "provision-hold-time.ts: 'Its Retry-After decides, kept between 1 second and 10 minutes. Without one, the wait doubles from 5 seconds with each 429 in a row, up to a minute. The 429s of calls made together count as one.' full-pools.spec.ts: 'holds longer with each 429 in a row', 'starts again from 5 seconds once the pool accepts work', 'starts again from 5 seconds when the last hold ended over a minute ago', 'counts the 429s of calls made together as one, and one of a later call as the next', 'waits out the longest Retry-After of calls made together, whichever answers last' and 'still holds a pool that accepts, after its 429, a call made before it'. runners.service.spec.ts: 'does not call a pool that answered another call 429 since it was chosen, and keeps its wait' and 'keeps the wait and the count of a full pool when a call to it fails'.",
     limits:
-      'One pool with no run limit, on one instance. The call that fails is one HTTP error. A pool that declines the work, and a call that Spotlight does not make because it is not allowed or not usable, are in runners.service.spec.ts, and a pool that cannot be reached is in signed-provision-calls.spec.ts, all without the wait. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. A 429 that comes between the look at the wait and the call still lets that one call through: no history has it. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
+      'One pool with no run limit, on one instance. The call that fails is one HTTP error. A pool that declines the work, and a call that Spotlight does not make because it is not allowed or not usable, are in runners.service.spec.ts, and a pool that cannot be reached is in signed-provision-calls.spec.ts, all without the wait. A 429 that says the pool is not ready for the work holds only its image: that is in runners.service.spec.ts and unready-images.spec.ts. At most two runners provisioned at once, at most three times, but for one history of six 429s in a row. A runner is asked for while the wait lasts only at its last millisecond. A 429 that comes between the look at the wait and the call still lets that one call through: no history has it. Repositories are in memory. That a 429 with a Retry-After counts for the next wait is the literal reading of "in a row".',
   },
   owns: [
     'src/contexts/runners/application/services/runners.service.ts#Runners.provision',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.noteFull',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.noteAccepted',
     'src/contexts/runners/application/services/full-pools.ts#FullPools.holds',
-    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.first',
-    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.after',
-    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.holdsAt',
-    'src/contexts/runners/domain/value-objects/full-pool-hold.vo.ts#FullPoolHold.isOverOnceAccepted',
-    'src/contexts/runners/domain/services/full-pool-wait.ts#fullPoolWaitMs',
+    'src/contexts/runners/domain/value-objects/provision-hold.vo.ts#ProvisionHold.first',
+    'src/contexts/runners/domain/value-objects/provision-hold.vo.ts#ProvisionHold.after',
+    'src/contexts/runners/domain/value-objects/provision-hold.vo.ts#ProvisionHold.holdsAt',
+    'src/contexts/runners/domain/value-objects/provision-hold.vo.ts#ProvisionHold.isOverOnceAccepted',
+    'src/contexts/runners/domain/services/provision-hold-time.ts#provisionHoldMs',
   ],
   histories: HISTORIES,
   label: (history) =>

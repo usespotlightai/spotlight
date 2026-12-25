@@ -1,6 +1,7 @@
 import type { PlatformSetup } from '@runners/application/ports/platform-setup.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type {
+  ImageRoomAtWork,
   OffersAtWork,
   PoolAtWork,
   RunnerPoolsPort,
@@ -8,6 +9,7 @@ import type {
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
+import type { UnreadyImages } from '@runners/application/services/unready-images';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
@@ -33,6 +35,7 @@ export class RunnerPools implements RunnerPoolsPort {
     private readonly hosts: RunnerHostRepository,
     private readonly clock: ClockPort,
     private readonly fullPools: FullPools,
+    private readonly unreadyImages: UnreadyImages,
   ) {}
 
   async pulledWith(
@@ -108,6 +111,10 @@ export class RunnerPools implements RunnerPoolsPort {
     const pool = await this.pools.find(id);
 
     return pool ? pool.roomFor(await this.occupancyOf(id, now)) : 0;
+  }
+
+  imageRoomsIn(poolId: string, now: Date): readonly ImageRoomAtWork[] {
+    return this.unreadyImages.roomsIn(poolId, now);
   }
 
   private occupancyOf(id: PoolId, now: Date): Promise<PoolOccupancy> {
