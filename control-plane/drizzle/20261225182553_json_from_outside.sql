@@ -7,15 +7,16 @@ BEGIN
 END
 $$;--> statement-breakpoint
 -- A value from before there was a largest size can have a text of more than the 1 GB that Postgres can write, or than a server can read. Such a value is replaced by `instead`.
--- The size of the text is told without writing it, which takes several times its memory: only numbers such as 1e308 take much more in the text than in a jsonb. `#> '{}'` is the value itself, no longer compressed.
+-- The size of the text is told without writing it, which takes several times its memory: only numbers such as 1e308 take far more in the text than in a jsonb. Next to them, control characters grow the most, to six times their size, so 85 MB stay below the 512 MB that a server can read. `#> '{}'` is the value itself, no longer compressed.
+-- The numbers go through an array, as Postgres 18 takes minutes to read a million rows straight from jsonb_path_query.
 CREATE FUNCTION "fitting_json"("value" jsonb, "instead" jsonb, "place" text) RETURNS json LANGUAGE plpgsql STRICT AS $$
 DECLARE
   "size" bigint := pg_column_size("value" #> '{}') + (
     SELECT coalesce(sum(octet_length("number"::text)), 0)
-    FROM jsonb_path_query("value", 'strict $.** ? (@ >= 1e21 || @ <= -1e21 || (@ < 1e-6 && @ > -1e-6))') AS "number"
+    FROM jsonb_array_elements(jsonb_path_query_array("value", 'strict $.** ? (@ >= 1e21 || @ <= -1e21 || (@ < 1e-6 && @ > -1e-6))')) AS "number"
   );
 BEGIN
-  IF "size" <= 128 * 1024 * 1024 THEN
+  IF "size" <= 85 * 1024 * 1024 THEN
     RETURN "value"::json;
   END IF;
 
@@ -23,7 +24,7 @@ BEGIN
   RETURN "instead"::json;
 END
 $$;--> statement-breakpoint
--- What takes less than 16 kB as it is stored is never too large: compression makes it up to 255 times smaller, and a number up to 21 times, which is 85 MB of text.
+-- What takes less than 16 kB as it is stored is never too large: compression makes it up to 255 times smaller, and the text of a number is less than 30 times larger, so it stays below 125 MB.
 ALTER TABLE "effect" ALTER COLUMN "result" SET DATA TYPE json USING CASE WHEN pg_column_size("result") < 16384 THEN "result"::json ELSE "fitting_json"("result", 'null', 'effect ' || "scope" || ' ' || "key") END;--> statement-breakpoint
 ALTER TABLE "event_outbox" ALTER COLUMN "payload" SET DATA TYPE json USING CASE WHEN pg_column_size("payload") < 16384 THEN "payload"::json ELSE "fitting_json"("payload", '{}', 'event_outbox ' || "id") END;--> statement-breakpoint
 ALTER TABLE "inbound_delivery" ALTER COLUMN "body" SET DATA TYPE json USING CASE WHEN pg_column_size("body") < 16384 THEN "body"::json ELSE "fitting_json"("body", '{}', 'inbound_delivery ' || "seq") END;--> statement-breakpoint
