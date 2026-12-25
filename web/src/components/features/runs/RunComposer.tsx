@@ -112,6 +112,7 @@ export function RunComposer({
           teamId,
           runId,
           shownRunId,
+          taskId,
           body,
           attachments,
           files,

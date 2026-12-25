@@ -25,6 +25,7 @@ export type OutgoingMessage = {
   readonly runId: string;
   // The run whose page shows the conversation, when that is an earlier run.
   readonly shownRunId?: string;
+  readonly taskId?: string;
   readonly body: string;
   readonly attachments: string[];
   readonly files: Attachment[];

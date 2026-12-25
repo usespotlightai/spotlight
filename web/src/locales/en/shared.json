@@ -130,7 +130,8 @@
   },
   "pendingAttachmentChip": {
     "removeName": "Remove {{name}}",
-    "uploading": "Uploading"
+    "uploading": "Uploading",
+    "notUploadedYet": "Not uploaded yet"
   },
   "pendingAttachments": {
     "attachments": "Attachments"

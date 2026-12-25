@@ -25,6 +25,15 @@ const pathOf = (url: string): string => {
   }
 };
 
+// The address of an upload carries a signature in its query, so only its path is kept.
+export const sentWith = (
+  thrown: unknown,
+  { method, url, status }: Omit<SentRequest, 'path'> & { readonly url: string },
+): Error =>
+  Object.assign(new Error(messageOf(thrown), { cause: thrown }), {
+    [SENT]: { method, path: pathOf(url).split('?')[0], status },
+  });
+
 export const withSentRequest = (
   thrown: unknown,
   response: Response | undefined,

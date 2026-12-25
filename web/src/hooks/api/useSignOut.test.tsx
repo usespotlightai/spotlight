@@ -17,6 +17,10 @@ const signOut = vi.hoisted(() =>
   vi.fn<() => Promise<{ readonly error: null }>>(),
 );
 
+const forgetFiles = vi.hoisted(() =>
+  vi.fn<(owner: string | null) => Promise<void>>(async () => {}),
+);
+
 vi.mock('@/lib/saved-inbox-writes', () => ({
   savedInboxWrites: () => inboxWrites,
 }));
@@ -25,7 +29,11 @@ vi.mock('@/lib/authClient', () => ({ authClient: { signOut } }));
 vi.mock('@/lib/notifications', () => ({
   currentPushSubscription: async () => null,
 }));
-vi.mock('@/lib/query-cache', () => ({ forgetQueryCache: async () => {} }));
+vi.mock('@/lib/query-cache', () => ({
+  forgetQueryCache: async () => {},
+  queryCacheOwner: () => 'ada',
+}));
+vi.mock('@/lib/device-files', () => ({ forgetDeviceFilesOf: forgetFiles }));
 
 const signedIn = () => {
   const client = new QueryClient();
@@ -38,6 +46,7 @@ const signedIn = () => {
 };
 
 beforeEach(() => {
+  forgetFiles.mockClear();
   signOut.mockReset().mockResolvedValue({ error: null });
   writes.forget.mockReset().mockResolvedValue();
   inboxWrites.flush.mockReset().mockResolvedValue([]);
@@ -84,8 +93,10 @@ describe('useSignOut', () => {
       ),
     );
     expect(signOut).not.toHaveBeenCalled();
+    expect(forgetFiles).not.toHaveBeenCalled();
 
     await act(() => hook.current.mutateAsync());
     expect(writes.forget).toHaveBeenCalledOnce();
+    expect(forgetFiles).toHaveBeenCalledWith('ada');
   });
 });

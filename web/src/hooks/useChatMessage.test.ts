@@ -5,15 +5,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Unsent, useChatMessage } from '@/hooks/useChatMessage';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
+import { sentWith } from '@/lib/request-failure';
 import type { SharedAttachment } from '@/lib/shared-draft';
 import { partial } from '@/test/partial';
 
-const uploaded = vi.fn<(...args: unknown[]) => unknown>();
+const uploaded = vi.fn<(input: { readonly id: string }) => unknown>();
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 vi.mock('@/lib/upload-attachment', () => ({
-  uploadAttachment: (input: unknown) => uploaded(input),
+  uploadAttachment: (input: { readonly id: string }) => uploaded(input),
+}));
+
+vi.mock('@/lib/device-files', () => ({
+  forgetOnDevice: async () => {},
+  keepOnDevice: async () => true,
+  deviceFileState: () => 'waiting',
+  startUpload: () => {},
+  watchDeviceFiles: () => () => {},
 }));
 
 const image = () => new File(['png'], 'shot.png', { type: 'image/png' });
@@ -74,13 +83,16 @@ const released = (message: {
   return unsent;
 };
 
+const uploadedId = (at: number): string | undefined =>
+  uploaded.mock.calls.at(at)?.[0].id;
+
 beforeEach(() => {
   uploaded.mockReset();
 });
 
 describe('useChatMessage in a shared draft', () => {
   it('hands an upload to the draft once, and does not hand it over again after the draft is sent', async () => {
-    uploaded.mockResolvedValue({ id: 'att_1' });
+    uploaded.mockResolvedValue(undefined);
     const shared: SharedAttachment[] = [];
     const share = vi.fn((each: SharedAttachment) => shared.push(each));
     const { result, rerender } = renderHook(
@@ -93,7 +105,7 @@ describe('useChatMessage in a shared draft', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
 
     rerender({ attachments: [...shared], generation: 0 });
-    expect(result.current.outgoing.attachments).toEqual(['att_1']);
+    expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]);
 
     rerender({ attachments: [], generation: 1 });
     rerender({ attachments: [], generation: 1 });
@@ -103,10 +115,67 @@ describe('useChatMessage in a shared draft', () => {
     expect(result.current.images).toEqual([]);
   });
 
+  it('lets a file go with its message while it waits on this device, and takes it back with it', async () => {
+    uploaded.mockRejectedValue(
+      sentWith(new Error('Failed to fetch'), {
+        method: 'PUT',
+        url: 'https://files.example/pending/1',
+        status: null,
+      }),
+    );
+    const share = vi.fn();
+    const { result } = renderHook(() =>
+      useChatMessage('acme', [], '', draft([], 0, share)),
+    );
+
+    act(() => result.current.attach([image()]));
+    await waitFor(() =>
+      expect(result.current.attachmentsReadiness).toBe('ready'),
+    );
+    expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]);
+
+    const unsent = released(result);
+    expect(result.current.images).toEqual([]);
+
+    act(() => result.current.restore(unsent));
+    expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]);
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('takes the shared files along with a message that waits for a file, and shares them again when it comes back', async () => {
+    uploaded.mockRejectedValue(
+      sentWith(new Error('Failed to fetch'), {
+        method: 'PUT',
+        url: 'https://files.example/pending/1',
+        status: null,
+      }),
+    );
+    const theirs = {
+      key: 'k1',
+      id: 'att_2',
+      name: 'a.png',
+      size: 3,
+      image: true,
+    };
+    const share = vi.fn();
+    const shared = draft([theirs], 0, share);
+    const { result } = renderHook(() => useChatMessage('acme', [], '', shared));
+
+    act(() => result.current.attach([image()]));
+    await waitFor(() =>
+      expect(result.current.attachmentsReadiness).toBe('ready'),
+    );
+    const unsent = released(result);
+    expect(shared.unshare).toHaveBeenCalledExactlyOnceWith('k1');
+
+    act(() => result.current.restore(unsent));
+    expect(share).toHaveBeenCalledExactlyOnceWith(theirs);
+  });
+
   it('never hands a file to the draft once it was removed while going up', async () => {
-    let land: (granted: { id: string }) => void = () => {};
+    let land: () => void = () => {};
     uploaded.mockReturnValue(
-      new Promise((resolve) => {
+      new Promise<void>((resolve) => {
         land = resolve;
       }),
     );
@@ -119,7 +188,7 @@ describe('useChatMessage in a shared draft', () => {
     const key = result.current.images[0]?.key ?? '';
     act(() => result.current.remove(key));
     await act(async () => {
-      land({ id: 'att_1' });
+      land();
     });
 
     expect(share).not.toHaveBeenCalled();
@@ -144,15 +213,16 @@ describe('useChatMessage in a shared draft', () => {
     expect(result.current.images.map((each) => each.name)).toEqual(['a.png']);
     expect(result.current.images[0]?.imageSource).toEqual({
       url: '/api/workspaces/acme/attachments/att_2',
+      id: 'att_2',
     });
   });
 });
 
 describe('useChatMessage attachments readiness', () => {
   it('is uploading while an image goes up, then ready', async () => {
-    let land: (granted: { id: string }) => void = () => {};
+    let land: () => void = () => {};
     uploaded.mockReturnValue(
-      new Promise((resolve) => {
+      new Promise<void>((resolve) => {
         land = resolve;
       }),
     );
@@ -162,7 +232,7 @@ describe('useChatMessage attachments readiness', () => {
     expect(result.current.attachmentsReadiness).toBe('uploading');
 
     await act(async () => {
-      land({ id: 'att_1' });
+      land();
     });
     expect(result.current.attachmentsReadiness).toBe('ready');
   });
@@ -226,44 +296,48 @@ describe('useChatMessage putting back a refused message', () => {
   });
 
   it('puts back the message of each refused send, not the latest one', async () => {
-    uploaded.mockResolvedValueOnce({ id: 'att_1' });
-    uploaded.mockResolvedValueOnce({ id: 'att_2' });
+    uploaded.mockResolvedValue(undefined);
     const { result } = renderHook(() => useChatMessage('acme', [], ''));
 
     act(() => result.current.attach([image()]));
     await waitFor(() =>
-      expect(result.current.outgoing.attachments).toEqual(['att_1']),
+      expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]),
     );
     const first = released(result);
 
     act(() => result.current.attach([image()]));
     await waitFor(() =>
-      expect(result.current.outgoing.attachments).toEqual(['att_2']),
+      expect(result.current.outgoing.attachments).toEqual([uploadedId(1)]),
     );
     released(result);
 
     act(() => result.current.restore(first));
-    expect(result.current.outgoing.attachments).toEqual(['att_1']);
+    expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]);
   });
 
   it('puts an uploaded file back after the box cleared it', async () => {
-    uploaded.mockResolvedValue({ id: 'att_1' });
+    uploaded.mockResolvedValue(undefined);
     const { result } = renderHook(() => useChatMessage('acme', [], ''));
 
     act(() => {
       result.current.attach([image()]);
     });
     await waitFor(() =>
-      expect(result.current.outgoing.attachments).toEqual(['att_1']),
+      expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]),
     );
 
     const unsent = released(result);
     expect(result.current.outgoing.attachments).toEqual([]);
 
     act(() => result.current.restore(unsent));
-    expect(result.current.outgoing.attachments).toEqual(['att_1']);
+    expect(result.current.outgoing.attachments).toEqual([uploadedId(0)]);
     expect(result.current.outgoing.files).toEqual([
-      { id: 'att_1', name: 'shot.png', size: 3, contentType: 'image/png' },
+      {
+        id: uploadedId(0),
+        name: 'shot.png',
+        size: 3,
+        contentType: 'image/png',
+      },
     ]);
   });
 });

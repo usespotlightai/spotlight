@@ -18,6 +18,7 @@ import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
 type AnswerInboxItemInput = {
   slug: string;
   itemId: string;
+  taskId?: string;
   body: string;
   attachments: string[];
   approve?: boolean;
@@ -32,7 +33,7 @@ type AnswerInboxItemInput = {
 
 // A decision allows something to happen, so it must not be sent late.
 const keepable = (input: AnswerInboxItemInput): NewInboxWrite | null => {
-  const { slug, itemId, body, attachments, files = [] } = input;
+  const { slug, itemId, taskId, body, attachments, files = [] } = input;
   const { after, approve, coAuthors, draftGeneration } = input;
 
   return approve !== undefined || after === undefined
@@ -41,6 +42,7 @@ const keepable = (input: AnswerInboxItemInput): NewInboxWrite | null => {
         kind: 'answer',
         slug,
         itemId,
+        taskId,
         body,
         attachments,
         files,

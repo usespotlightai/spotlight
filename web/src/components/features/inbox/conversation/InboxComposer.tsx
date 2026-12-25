@@ -64,6 +64,7 @@ export function InboxComposer({
           {
             slug,
             itemId,
+            taskId,
             body,
             attachments,
             files,

@@ -7,7 +7,7 @@ import { toast } from '@/lib/toast';
 
 export type UnsentMessage = {
   readonly body: string;
-  readonly files: readonly Pick<Attachment, 'name'>[];
+  readonly files: readonly Pick<Attachment, 'id' | 'name'>[];
 };
 
 export const refusalOf = (error: unknown): string =>

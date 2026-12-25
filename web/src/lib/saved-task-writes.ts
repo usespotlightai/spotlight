@@ -14,6 +14,12 @@ import {
 } from '@/lib/api';
 import { readBoard } from '@/lib/board-sync';
 import { t } from '@/lib/i18n';
+import {
+  filesArrived,
+  forgetOnDevice,
+  uploadFromDevice,
+  watchDeviceFiles,
+} from '@/lib/device-files';
 import { failureMessage } from '@/lib/request-failure';
 import {
   ANSWER_WITHIN_MS,
@@ -25,6 +31,7 @@ import {
   sentBy,
   statusOf,
   unreachable,
+  whenAny,
   whenReachable,
 } from '@/lib/saved-queue';
 import {
@@ -35,6 +42,7 @@ import {
   type NewTaskWrite,
   type TaskWrite,
   withWrites,
+  waitsFor,
 } from '@/lib/task-writes';
 import { toast } from '@/lib/toast';
 import {
@@ -74,6 +82,7 @@ const request = async (
           onlyWithoutAgent,
         },
       });
+      void forgetOnDevice(attachments);
       return data;
     }
     case 'move': {
@@ -261,6 +270,9 @@ const createSavedTaskWrites = (
     channel: betweenTabs(name),
     alone: inOneTab(name),
     send: sendingFor(owner),
+    ready: async (write) =>
+      write.kind !== 'add' || filesArrived(write.attachments),
+    waitsFor,
     unreachable,
     refresh: refreshedIn(queryClient),
     answered: (write, task) => {
@@ -276,12 +288,12 @@ const createSavedTaskWrites = (
     fallsWith,
     refusedLate: refusedLateIn(queryClient),
     retryAfterMs,
-    onReachable: whenReachable,
+    onReachable: whenAny(whenReachable, watchDeviceFiles),
   });
 
   return {
     ...queue,
-    write: (write) => {
+    write: async (write) => {
       const { teamId } = write;
       const tasks = withWrites(
         queryClient.getQueryData<TaskResponseDto[]>(taskKeys.forTeam(teamId)) ??
@@ -289,17 +301,18 @@ const createSavedTaskWrites = (
         queue.unconfirmed().filter((each) => each.teamId === teamId),
       );
 
-      return put(
-        { ...write, id: crypto.randomUUID() },
-        {
-          mayWait: mayWait(write, {
-            lines: queryClient.getQueryData<LineResponseDto[]>(
-              lineKeys.forTeam(teamId),
-            ),
-            tasks,
-          }),
-        },
-      );
+      const waits = mayWait(write, {
+        lines: queryClient.getQueryData<LineResponseDto[]>(
+          lineKeys.forTeam(teamId),
+        ),
+        tasks,
+      });
+
+      if (!waits && write.kind === 'add') {
+        await uploadFromDevice(write.attachments);
+      }
+
+      return put({ ...write, id: crypto.randomUUID() }, { mayWait: waits });
     },
   };
 };

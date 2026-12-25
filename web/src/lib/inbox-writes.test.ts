@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { InboxChat, InboxEntry } from '@/lib/inbox';
-import { seenOf, stillToResolve } from '@/lib/inbox-writes';
+import {
+  inOneConversation,
+  type NewInboxWrite,
+  seenOf,
+  stillToResolve,
+} from '@/lib/inbox-writes';
 import { partial } from '@/test/partial';
 
 type InboxTask = Extract<InboxEntry, { kind: 'task' }>;
@@ -57,5 +62,35 @@ describe('a resolve of a task that is sent late', () => {
   it('is held back when the task asks something new', () => {
     expect(stillToResolve(task(['ask_1', 'ask_3']), resolve)).toBeNull();
     expect(stillToResolve(task(['ask_1'], 'tuesday'), resolve)).toBeNull();
+  });
+});
+
+describe('inOneConversation', () => {
+  const message = {
+    body: 'Hi',
+    attachments: [],
+    files: [],
+    after: 0,
+    sentAt: 0,
+  };
+  const answer: NewInboxWrite = {
+    ...message,
+    kind: 'answer',
+    slug: 'acme',
+    itemId: 'item_1',
+    taskId: 'task_1',
+  };
+  const toRun = (taskId?: string): NewInboxWrite => ({
+    ...message,
+    kind: 'run-message',
+    teamId: 'team_1',
+    runId: 'run_1',
+    taskId,
+  });
+
+  it('is true for an answer and a message about the same task', () => {
+    expect(inOneConversation(toRun('task_1'), answer)).toBe(true);
+    expect(inOneConversation(toRun('task_2'), answer)).toBe(false);
+    expect(inOneConversation(toRun(), toRun())).toBe(true);
   });
 });

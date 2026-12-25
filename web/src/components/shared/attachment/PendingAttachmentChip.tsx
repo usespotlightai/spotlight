@@ -7,6 +7,11 @@ import { type PendingAttachment, sized } from '@/lib/attachment';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
+const detailOf = (attachment: PendingAttachment): string =>
+  attachment.state === 'ready' && attachment.onDevice === 'waiting'
+    ? t('shared.pendingAttachmentChip.notUploadedYet')
+    : sized(attachment.size);
+
 type PendingAttachmentChipProps = {
   attachment: PendingAttachment;
   onRemove: () => void;
@@ -42,7 +47,7 @@ export function PendingAttachmentChip({
         failed ? (
           <span className="text-destructive">{attachment.problem}</span>
         ) : (
-          sized(attachment.size)
+          detailOf(attachment)
         )
       }
       trailing={

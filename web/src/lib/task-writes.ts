@@ -69,17 +69,28 @@ export const alreadyDone = (
     case 'assign':
       return (task.assignee?.id ?? null) === (write.assignee?.id ?? null);
     case 'block': {
-      const waitsFor = new Set(task.blockedBy.map((each) => each.id));
+      const blockers = new Set(task.blockedBy.map((each) => each.id));
 
       return (
-        waitsFor.size === write.blockedBy.length &&
-        write.blockedBy.every((each) => waitsFor.has(each.id))
+        blockers.size === write.blockedBy.length &&
+        write.blockedBy.every((each) => blockers.has(each.id))
       );
     }
     case 'delete':
       return false;
   }
 };
+
+// A move or a block can name a task that an earlier write still has to add.
+const names = (write: TaskWrite, taskId: string): boolean =>
+  write.taskId === taskId ||
+  (write.kind === 'move' && write.afterTaskId === taskId) ||
+  (write.kind === 'block' &&
+    write.blockedBy.some((each) => each.id === taskId));
+
+export const waitsFor = (later: TaskWrite, earlier: TaskWrite): boolean =>
+  later.taskId === earlier.taskId ||
+  (earlier.kind === 'add' && names(later, earlier.taskId));
 
 const written = (
   tasks: readonly TaskResponseDto[],
@@ -207,7 +218,7 @@ export const draftedTask = (input: {
     revision: 0,
     title: task.title,
     description: nonEmpty(task.description) ? task.description : null,
-    attachments: [],
+    attachments: task.attachments,
     createdAt: now.toISOString(),
     progress: null,
     awaitingReview: null,

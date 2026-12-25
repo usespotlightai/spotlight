@@ -110,7 +110,8 @@
     "chat": "Chat"
   },
   "useAttachments": {
-    "uploadFailed": "Upload failed"
+    "uploadFailed": "Upload failed",
+    "noLongerHere": "No longer on this device"
   },
   "useAvatar": {
     "sorryTheAvatarCouldntBe": "Sorry, the avatar couldn’t be uploaded.",
@@ -301,7 +302,8 @@
     "failed": "Sorry, the upload to storage failed. Status: {{status}}"
   },
   "writeQueue": {
-    "loggedOut": "You are logged out. Log in to change a task."
+    "loggedOut": "You are logged out. Log in to change a task.",
+    "earlierWaits": "An earlier change still waits for its files."
   },
   "stackRepository": {
     "theRepository": "the repository"

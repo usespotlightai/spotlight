@@ -77,7 +77,7 @@ export function NewTaskDialog({
       await onCreate({
         title: title.trim(),
         description: description.current.trim(),
-        attachments: draft.ids,
+        attachments: draft.files,
       });
     } catch (thrown) {
       dispatch({ type: 'refused', refusal: messageOf(thrown) });
