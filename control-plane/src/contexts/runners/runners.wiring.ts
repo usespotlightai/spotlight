@@ -206,6 +206,7 @@ import { SandboxForwards } from '@runners/application/services/sandbox-forwards.
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { WorkingCopyStores } from '@runners/application/services/working-copy-stores.service';
@@ -918,6 +919,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       FullPools,
+      UnreadyImages,
       CLOCK,
     ],
     useFactory: (
@@ -938,6 +940,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       fullPools: FullPools,
+      unreadyImages: UnreadyImages,
       clock: ClockPort,
     ) =>
       new Runners(
@@ -960,11 +963,14 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         fullPools,
+        unreadyImages,
         clock,
       ),
   },
   // One for the process: Runners notes a 429, RunnerPools reads it as no room.
   { provide: FullPools, useValue: new FullPools() },
+  // One for the process: Runners notes an image that a pool is not ready for, RunnerPools reads the room for it.
+  { provide: UnreadyImages, useValue: new UnreadyImages() },
   {
     provide: RUNNER_POOLS,
     inject: [
@@ -978,6 +984,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerHostRepository,
       CLOCK,
       FullPools,
+      UnreadyImages,
     ],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
@@ -990,6 +997,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       hosts: DrizzleRunnerHostRepository,
       clock: ClockPort,
       fullPools: FullPools,
+      unreadyImages: UnreadyImages,
     ) =>
       new RunnerPools(
         pools,
@@ -1005,6 +1013,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         hosts,
         clock,
         fullPools,
+        unreadyImages,
       ),
   },
   { provide: INSTALLER_ASSETS, useClass: InstallerAssets },

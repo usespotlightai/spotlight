@@ -43,6 +43,7 @@ const queueOf = (
         offersIn: async () => ({ pools: [], hostOffers: [] }),
         running: async () => running,
         roomIn: async () => room,
+        imageRoomsIn: () => [],
       } satisfies RunnerPoolsPort,
       { unclaimedIn },
       {
