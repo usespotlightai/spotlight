@@ -3,6 +3,7 @@ import { HttpResponse, type JsonBodyType, type RequestHandler } from 'msw';
 import type {
   ConnectGitHubRequestDto,
   ConnectIntegrationRequestDto,
+  ConnectionOfferResponseDto,
   CreateRunnerPoolData,
   CreateWorkspaceRequestDto,
   CreateWorkspaceTokenData,
@@ -56,6 +57,25 @@ const connectionsOf = (teamId: string): TeamConnections => {
 
 const configured = (teamId: string): IntegrationViewResponseDto[] =>
   settingsWorld().integrations[teamId] ?? [];
+
+const offerOf = (
+  { integration, name, newHosts }: IntegrationViewResponseDto,
+  owner: ConnectionOfferResponseDto['owner'],
+): ConnectionOfferResponseDto => ({
+  integration,
+  name,
+  owner,
+  changedBy: SIGNED_IN.name,
+  changedAt: daysAgo(3),
+  servers: [
+    { origin: `https://api.${integration}.example`, added: false },
+    ...newHosts.map((host) => ({ origin: `https://${host}`, added: true })),
+  ],
+  authorizeUrl: `https://${integration}.example/oauth/authorize`,
+  tokenUrl: `https://api.${integration}.example/oauth/token`,
+  tokenUrlAdded: false,
+  scopes: ['read', 'write'],
+});
 
 const onboarding = (teamId: string): OnboardingResponseDto => ({
   provisioning: settingsWorld().settingUp.includes(teamId) ? 'pending' : 'done',
@@ -248,6 +268,26 @@ const teamHandlers = [
       : notFound(),
   ),
 
+  api.get(
+    '/teams/:teamId/integrations/:integration/connect',
+    ({ params, request }) => {
+      const integration = configured(String(params.teamId)).find(
+        (each) => each.integration === params.integration,
+      );
+
+      return integration
+        ? json(
+            offerOf(
+              integration,
+              new URL(request.url).searchParams.get('actsAs') === 'requester'
+                ? 'person'
+                : 'team',
+            ),
+          )
+        : notFound();
+    },
+  ),
+
   api.post<ConnectIntegrationRequestDto>(
     '/teams/:teamId/integrations/:integration/connect',
     async ({ params, request }) => {
@@ -274,6 +314,7 @@ const teamHandlers = [
             integration: integrationKey,
             linkedAccount,
             connectedAt: daysAgo(0),
+            newHosts: [],
             tools: toolRules(integrationKey),
           },
         ];
@@ -294,6 +335,7 @@ const teamHandlers = [
       } else {
         integration.connectionStatus = 'connected';
         integration.connectionProblem = null;
+        integration.newHosts = [];
         integration.linkedAccount = 'Acme';
       }
 

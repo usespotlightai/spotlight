@@ -111,6 +111,18 @@ export class IntegrationSpecs {
     return kept ? this.documents.withHash(kept) : null;
   }
 
+  // What was read last, also from another place, as the tools in use must not go before the team can agree to the new one.
+  private async lastRead(
+    current: SpecFetchResult | null,
+    spec: ApiSpec,
+  ): Promise<SpecDocument | null> {
+    const stored = current?.hash
+      ? await this.documents.withHash(current.hash)
+      : null;
+
+    return stored?.kind === spec.kind ? stored : null;
+  }
+
   private async read(input: {
     teamId: TeamId;
     integration: Integration;
@@ -123,16 +135,20 @@ export class IntegrationSpecs {
     );
     const readAt = this.clock.now();
 
-    if (read.kind === 'unread') {
-      const stored = input.current
-        ? await this.storedFor(input.current, input.spec)
-        : null;
+    if (read.kind !== 'read') {
+      const stored =
+        read.kind === 'host-not-agreed'
+          ? await this.lastRead(input.current, input.spec)
+          : await this.storedFor(input.current, input.spec);
 
       return {
         reading: SpecFetchResult.unread({
           spec: input.spec,
           readAt,
-          problem: read.problem,
+          problem:
+            read.kind === 'host-not-agreed' && stored
+              ? `${read.problem}. Until then it keeps the tools that were read before`
+              : read.problem,
           kept:
             input.current && stored
               ? { earlier: input.current, skipped: stored.skipped }

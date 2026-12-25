@@ -7,6 +7,7 @@ import {
   MISSED_HOOK_DELIVERIES,
   type MissedHookDeliveriesPort,
 } from '@github/application/ports/missed-hook-deliveries.port';
+import { CONFIGURATION_AUDIT } from '@identity/application/ports/configuration-audit.port';
 import {
   PERSON_READER,
   type PersonReaderPort,
@@ -178,6 +179,7 @@ import { ListExpressionPositionsHandler } from '@integrations/application/querie
 import { ListHappeningsHandler } from '@integrations/application/queries/handlers/list-happenings.handler';
 import { ListIntegrationConnectionsHandler } from '@integrations/application/queries/handlers/list-integration-connections.handler';
 import { ListIntegrationResourcesHandler } from '@integrations/application/queries/handlers/list-integration-resources.handler';
+import { ReadConnectionOfferHandler } from '@integrations/application/queries/handlers/read-connection-offer.handler';
 import { ReadIntegrationHandler } from '@integrations/application/queries/handlers/read-integration.handler';
 import { TeamIntegrationsHandler } from '@integrations/application/queries/handlers/team-integrations.handler';
 import { ImportIntegrationQuery } from '@integrations/application/queries/import-integration.query';
@@ -185,9 +187,12 @@ import { ListExpressionPositionsQuery } from '@integrations/application/queries/
 import { ListHappeningsQuery } from '@integrations/application/queries/list-happenings.query';
 import { ListIntegrationConnectionsQuery } from '@integrations/application/queries/list-integration-connections.query';
 import { ListIntegrationResourcesQuery } from '@integrations/application/queries/list-integration-resources.query';
+import { ReadConnectionOfferQuery } from '@integrations/application/queries/read-connection-offer.query';
 import { ReadIntegrationQuery } from '@integrations/application/queries/read-integration.query';
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
+import { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { Connecting } from '@integrations/application/services/connecting.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
 import { EnabledTools } from '@integrations/application/services/enabled-tools.service';
@@ -1132,6 +1137,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       INTEGRATION_RUNTIME,
       CLOCK,
       WAIT,
+      AgreedDestinations,
     ],
     useFactory: (
       connections: IntegrationConnectionRepository,
@@ -1139,7 +1145,51 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       runtime: IntegrationRuntimePort,
       clock: ClockPort,
       wait: WaitPort,
-    ) => new ConnectionRefresh(connections, defined, runtime, clock, wait),
+      destinations: AgreedDestinations,
+    ) =>
+      new ConnectionRefresh(
+        connections,
+        defined,
+        runtime,
+        clock,
+        wait,
+        destinations,
+      ),
+  },
+
+  {
+    provide: Connecting,
+    inject: [WORKSPACE_ACCESS, DEFINED_INTEGRATIONS, INTEGRATION_RUNTIME],
+    useFactory: (
+      access: WorkspaceAccessPort,
+      defined: DefinedIntegrationsPort,
+      runtime: IntegrationRuntimePort,
+    ) => new Connecting(access, defined, runtime),
+  },
+
+  {
+    provide: AgreedDestinations,
+    inject: [
+      INTEGRATION_CONNECTIONS,
+      OAUTH2_CLIENT_REGISTRATIONS,
+      DEFINED_INTEGRATIONS,
+      INTEGRATION_RUNTIME,
+      LOGGER,
+    ],
+    useFactory: (
+      connections: IntegrationConnectionRepository,
+      registrations: OAuth2ClientRegistrationRepository,
+      defined: DefinedIntegrationsPort,
+      runtime: IntegrationRuntimePort,
+      logger: LoggerPort,
+    ) =>
+      new AgreedDestinations(
+        connections,
+        registrations,
+        defined,
+        runtime,
+        logger,
+      ),
   },
 
   { provide: WAIT, useClass: TimerWait },
@@ -1153,6 +1203,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       SECRET_INJECTION,
       CALL_CREDENTIALS,
       ConnectionRefresh,
+      AgreedDestinations,
+      CLOCK,
     ],
     useFactory: (
       connections: IntegrationConnectionRepository,
@@ -1161,6 +1213,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       injection: SecretInjectionPort,
       credentials: CallCredentialsPort,
       connectionRefresh: ConnectionRefresh,
+      destinations: AgreedDestinations,
+      clock: ClockPort,
     ) =>
       new CallAuthResolver(
         connections,
@@ -1169,6 +1223,8 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         injection,
         credentials,
         connectionRefresh,
+        destinations,
+        clock,
       ),
   },
 
@@ -1501,14 +1557,21 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     BeginOAuth2ConnectionCommand,
     BeginOAuth2ConnectionHandler,
     [
-      WORKSPACE_ACCESS,
-      DEFINED_INTEGRATIONS,
-      INTEGRATION_RUNTIME,
+      Connecting,
       OAUTH2_LINKING,
       OAuth2ClientResolution,
       WORKSPACE_OUTBOUND_SCOPE,
     ],
   ),
+
+  ...bindQueryHandler(ReadConnectionOfferQuery, ReadConnectionOfferHandler, [
+    Connecting,
+    OAUTH2_LINKING,
+    INTEGRATION_CONNECTIONS,
+    AgreedDestinations,
+    CONFIGURATION_AUDIT,
+    PERSON_READER,
+  ]),
 
   ...bindCommandHandler(
     DisconnectIntegrationCommand,
@@ -1573,6 +1636,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     INTEGRATION_DEFINITIONS,
     EnabledTools,
     TRANSACTION,
+    AgreedDestinations,
   ]),
 
   ...bindCommandHandler(DeleteIntegrationCommand, DeleteIntegrationHandler, [
@@ -1580,6 +1644,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     INTEGRATION_DEFINITIONS,
     EnabledTools,
     TRANSACTION,
+    AgreedDestinations,
   ]),
 
   ...bindQueryHandler(ReadIntegrationQuery, ReadIntegrationHandler, [

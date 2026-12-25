@@ -210,6 +210,7 @@ const toConnectionAsk = (row: ConnectionAskRow): ConnectionAsk =>
     providedBy: row.integrationName,
     personId: UserId.of(row.personId),
     met: row.met,
+    newHost: row.newHost,
   });
 
 const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
@@ -218,6 +219,7 @@ const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
   integrationName: ask.providedBy,
   personId: ask.personId.value,
   met: ask.met,
+  newHost: ask.newHost,
 });
 
 const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>

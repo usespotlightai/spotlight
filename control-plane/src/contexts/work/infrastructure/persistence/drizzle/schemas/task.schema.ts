@@ -89,6 +89,8 @@ export interface ConnectionAskRow {
   readonly integrationName: string;
   readonly personId: string;
   readonly met: boolean;
+  // Absent on older rows.
+  readonly newHost?: string | null;
 }
 
 export interface FailureRow {

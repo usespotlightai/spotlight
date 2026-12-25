@@ -24,7 +24,13 @@ const connecting = () => {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
 
-  return renderHook(() => useConnectIntegration('team_1'), { wrapper }).result;
+  const invalidated = vi.spyOn(client, 'invalidateQueries');
+
+  return {
+    result: renderHook(() => useConnectIntegration('team_1'), { wrapper })
+      .result,
+    invalidated,
+  };
 };
 
 describe('useConnectIntegration', () => {
@@ -37,7 +43,7 @@ describe('useConnectIntegration', () => {
     connectIntegration.mockResolvedValue({
       data: { url: 'https://linear.app/oauth/authorize?state=s' },
     });
-    const result = connecting();
+    const { result } = connecting();
 
     act(() => result.current.mutate({ integration: 'linear' }));
 
@@ -47,6 +53,18 @@ describe('useConnectIntegration', () => {
     );
   });
 
+  it('reads where the access goes again after it failed, as the integration may have changed', async () => {
+    connectIntegration.mockResolvedValue({ error: { statusCode: 409 } });
+    const { result, invalidated } = connecting();
+
+    act(() => result.current.mutate({ integration: 'linear' }));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(invalidated).toHaveBeenCalledWith({
+      queryKey: ['connection-offer', 'team_1'],
+    });
+  });
+
   it('fails with the reason Spotlight gave', async () => {
     connectIntegration.mockResolvedValue({
       error: {
@@ -54,7 +72,7 @@ describe('useConnectIntegration', () => {
         message: 'Integration linear has no OAuth2 client.',
       },
     });
-    const result = connecting();
+    const { result } = connecting();
 
     act(() => result.current.mutate({ integration: 'linear' }));
 
@@ -68,7 +86,7 @@ describe('useConnectIntegration', () => {
 
   it('asks to try again where Spotlight gave no reason', async () => {
     connectIntegration.mockResolvedValue({ error: {} });
-    const result = connecting();
+    const { result } = connecting();
 
     act(() => result.current.mutate({ integration: 'linear' }));
 

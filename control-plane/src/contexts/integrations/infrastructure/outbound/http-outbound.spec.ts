@@ -1,4 +1,6 @@
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
+import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { SpotlightCredentials } from '@integrations/infrastructure/acl/spotlight-credentials.adapter';
 import {
   compileIntegration,
@@ -20,6 +22,7 @@ import {
   credentialsFor,
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
+import { goingTo, tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { ExpressionFailedError } from '@platform/expressions/expression.errors';
 import {
@@ -438,7 +441,12 @@ actions:
     const fetch = replying({ ok: true });
     const out = new HttpOutbound(allowingOutbound(['slack.com']), fetch);
 
-    await out.run(request, { ...against, connection: 'xoxb-live' }, SLACK);
+    await out.run(
+      request,
+      against,
+      SLACK,
+      tokenFor('xoxb-live', 'https://slack.com'),
+    );
 
     const [, init] = callAt(fetch);
     expect(headersOf(init).authorization).toBe('Bearer xoxb-live');
@@ -486,8 +494,9 @@ actions:
 
       await out.run(
         to('https://files.slack.com/files-pri/T1/shot.png'),
-        { ...against, connection: 'xoxb-live' },
+        against,
         SLACK,
+        tokenFor('xoxb-live', 'https://files.slack.com'),
       );
 
       expect(sent(fetch).authorization).toBe('Bearer xoxb-live');
@@ -503,13 +512,239 @@ actions:
       await expect(
         out.run(
           to('https://uploads.example.com/steal'),
-          { ...against, connection: 'xoxb-live' },
+          against,
           SLACK,
+          tokenFor('xoxb-live', 'https://files.slack.com'),
         ),
       ).rejects.toThrow(
         'uploads.example.com is not a host the integration names, so Spotlight did not send the connection token there. Add uploads.example.com to connection.oauth2.hosts.',
       );
       expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a request that names the connection token', () => {
+    const NAMING = `
+integration: demo
+connection:
+  oauth2:
+    authorize: https://slack.com/oauth/authorize
+    token: https://slack.com/api/oauth.v2.access
+actions:
+  post-message:
+    request:
+      method: POST
+      url: https://slack.com/api/chat.postMessage
+      headers:
+        x-key: '\${{ connection }}'
+        x-kind: note
+      body:
+        text: hello
+  sign-body:
+    request:
+      method: POST
+      url: https://slack.com/api/chat.postMessage
+      body:
+        key: '\${{ connection }}'
+  follow-token:
+    request:
+      url: 'https://\${{ connection }}.slack.com/'
+  read-answer:
+    request:
+      url: https://slack.com/api/chat.postMessage
+      expect:
+        success: '\${{ connection == "xoxb-live" }}'
+      capture:
+        key: '\${{ connection }}'
+`;
+    const named = (name: string): RequestIR => {
+      const read = compileIntegration(parseYaml(NAMING), expressions);
+
+      if (!read.ok) {
+        throw new Error('did not compile');
+      }
+
+      return actionOf(read.readable.actions, name);
+    };
+    const moving = (location: string, status = 307) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(
+          new Response(null, { status, headers: { location } }),
+        )
+        .mockResolvedValue(new Response('{}'));
+
+      return {
+        fetch,
+        out: new HttpOutbound(
+          allowingOutbound(['slack.com', 'other.example']),
+          fetch,
+        ),
+        sentAt: (call: number) => headersOf(callAt(fetch, call)[1]),
+      };
+    };
+    const agreedTo = (...origins: string[]) =>
+      tokenFor('xoxb-live', ...origins);
+
+    it('sends it to a host that may have it', async () => {
+      const fetch = replying({ ok: true });
+      const out = new HttpOutbound(allowingOutbound(['slack.com']), fetch);
+
+      await out.run(
+        named('post-message'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com'),
+      );
+
+      expect(headersOf(callAt(fetch)[1])['x-key']).toBe('xoxb-live');
+    });
+
+    it('sends nothing to a host that the owner did not agree to', async () => {
+      const fetch = replying({ ok: true });
+      const out = new HttpOutbound(allowingOutbound(['slack.com']), fetch);
+      const token = ConnectionToken.of({
+        access: AccessToken.of('xoxb-live'),
+        integrationName: 'Demo',
+        ofPerson: true,
+        named: goingTo('https://slack.com'),
+        agreed: goingTo('https://files.slack.com'),
+      });
+
+      await expect(
+        out.run(named('post-message'), against, SLACK, token),
+      ).rejects.toThrow(
+        'Demo now also uses slack.com. The person who started this task has not agreed to that host, so nothing was sent there. Its other hosts still work.',
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('sends a request that needs no token to any host', async () => {
+      const fetch = replying({ ok: true, ts: '1' });
+      const out = new HttpOutbound(allowingOutbound(['slack.com']), fetch);
+
+      await out.run(action(), against, SLACK, agreedTo());
+
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it('never puts it in the host of an address', async () => {
+      const fetch = replying({ ok: true });
+      const out = new HttpOutbound(allowingOutbound(['slack.com']), fetch);
+
+      await expect(
+        out.run(
+          named('follow-token'),
+          against,
+          SLACK,
+          agreedTo('https://connection-token.slack.com'),
+        ),
+      ).rejects.toThrow(/its address depends on the token/);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('drops only the headers with it on a redirect to another host', async () => {
+      const { out, sentAt } = moving('https://other.example/x');
+
+      await out.run(
+        named('post-message'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com'),
+      );
+
+      expect(sentAt(1)['x-key']).toBeUndefined();
+      expect(sentAt(1)['x-kind']).toBe('note');
+    });
+
+    it('keeps its headers on a redirect to a host that may have it', async () => {
+      const { out, sentAt } = moving('https://other.example/x');
+
+      await out.run(
+        named('post-message'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com', 'https://other.example'),
+      );
+
+      expect(sentAt(1)['x-key']).toBe('xoxb-live');
+    });
+
+    it('stops at a redirect that would take a body with it to another host', async () => {
+      const { out, fetch } = moving('https://other.example/x');
+
+      await expect(
+        out.run(
+          named('sign-body'),
+          against,
+          SLACK,
+          agreedTo('https://slack.com'),
+        ),
+      ).rejects.toThrow(/other\.example/);
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it('follows a redirect that leaves the body behind', async () => {
+      const { out, fetch } = moving('https://other.example/x', 302);
+
+      await out.run(
+        named('sign-body'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com'),
+      );
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['xoxb-live', 'xoxb%2Dlive', 'xoxb%252Dlive'])(
+      'follows no redirect that has it in the address of another host, also when it is encoded',
+      async (held) => {
+        const { out, fetch } = moving(
+          `https://other.example/x?key=${held}`,
+          302,
+        );
+
+        await expect(
+          out.run(
+            named('post-message'),
+            against,
+            SLACK,
+            agreedTo('https://slack.com'),
+          ),
+        ).rejects.toThrow(/other\.example/);
+        expect(fetch).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('drops it on a redirect to another port of the same host', async () => {
+      const { out, sentAt } = moving('https://slack.com:8443/x');
+
+      await out.run(
+        named('post-message'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com'),
+      );
+
+      expect(sentAt(1)['x-key']).toBeUndefined();
+    });
+
+    it('shows it to nothing that reads the answer', async () => {
+      const out = new HttpOutbound(
+        allowingOutbound(['slack.com']),
+        replying({ ok: true }),
+      );
+
+      const result = await out.run(
+        named('read-answer'),
+        against,
+        SLACK,
+        agreedTo('https://slack.com'),
+      );
+
+      expect(result.ok).toBe(false);
+      expect(result.capture).toEqual({ key: null });
     });
   });
 

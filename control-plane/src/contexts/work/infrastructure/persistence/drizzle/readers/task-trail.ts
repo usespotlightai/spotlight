@@ -183,6 +183,7 @@ const connecting = (
         personId: parts.personId,
         personName: named.get(parts.personId)?.name ?? '',
         met: parts.met,
+        newHost: parts.newHost ?? null,
       }
     : null;
 

@@ -10,6 +10,7 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { OAuth2State } from '@integrations/infrastructure/integrations/oauth2-state';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import type { INestApplication } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import type { Env } from '@platform/config/env.schema';
@@ -89,6 +90,15 @@ const TRACKER = {
   },
 };
 
+interface Offer {
+  readonly servers: readonly {
+    readonly origin: string;
+    readonly added: boolean;
+  }[];
+  readonly tokenUrl: string;
+  readonly changedBy: string | null;
+}
+
 interface Connections {
   readonly mine: readonly { readonly tools: unknown }[];
   readonly people:
@@ -135,6 +145,31 @@ describe('each person’s own connections (e2e)', () => {
       requester,
     );
 
+  const offered = async (viewer: string, integration: string, actsAs: string) =>
+    (await as(viewer).get(
+      `/api/teams/${workspaceId}/integrations/${integration}/connect?actsAs=${actsAs}`,
+    )) as Answer<Offer>;
+
+  // Reads where the access goes, as the page does, and agrees to it.
+  const beginning = async (
+    viewer: string,
+    integration: string,
+    body: { readonly actsAs: string; readonly returnTo?: string },
+  ) => {
+    const { body: offer } = await offered(viewer, integration, body.actsAs);
+
+    return as(viewer).post(
+      `/api/teams/${workspaceId}/integrations/${integration}/connect`,
+      {
+        ...body,
+        agreed: {
+          servers: offer.servers.map((each) => each.origin),
+          tokenUrl: offer.tokenUrl,
+        },
+      },
+    );
+  };
+
   const connect = (personId: string, linkedAccount: string) =>
     app.get<IntegrationConnectionRepository>(INTEGRATION_CONNECTIONS).save(
       IntegrationConnection.connectFrom({
@@ -147,6 +182,9 @@ describe('each person’s own connections (e2e)', () => {
           accessToken: `lin-${personId}`,
           linkedAccount,
         }),
+        agreed: goingTo('https://api.linear.app').refreshingAt(
+          LINEAR.connection.oauth2.token,
+        ),
         at: new Date('2026-09-01T00:00:00.000Z'),
       }),
     );
@@ -194,10 +232,10 @@ describe('each person’s own connections (e2e)', () => {
   });
 
   it('lets a member who is no admin begin connecting their own account, returning to where they started', async () => {
-    const started = (await as(seat.member).post(
-      `/api/teams/${workspaceId}/integrations/linear/connect`,
-      { actsAs: 'requester', returnTo: `/w/${workspaceId}/inbox/task_1` },
-    )) as Answer<{ readonly url: string }>;
+    const started = (await beginning(seat.member, 'linear', {
+      actsAs: 'requester',
+      returnTo: `/w/${workspaceId}/inbox/task_1`,
+    })) as Answer<{ readonly url: string }>;
 
     expect(started.status).toBe(201);
     const url = new URL(started.body.url);
@@ -213,6 +251,55 @@ describe('each person’s own connections (e2e)', () => {
     });
   });
 
+  it('says where the access goes, marks what the connection was not made for, and begins only with that list', async () => {
+    await connect(seat.member, '@bea');
+    const changed = {
+      ...LINEAR,
+      connection: {
+        ...LINEAR.connection,
+        oauth2: { ...LINEAR.connection.oauth2, hosts: ['files.example.com'] },
+      },
+    };
+    const before = await offered(seat.member, 'linear', 'requester');
+    await db
+      .delete(schema.integrationDefinition)
+      .where(eq(schema.integrationDefinition.teamId, workspaceId));
+    await as(seat.owner)
+      .post(`/api/v1/resources/teams/${workspaceId}/integrations`, changed)
+      .expect(201);
+
+    const after = await offered(seat.member, 'linear', 'requester');
+
+    expect(before.status).toBe(200);
+    expect(before.body.changedBy).toEqual(expect.any(String));
+    expect(before.body.servers.map((each) => each.added)).toEqual([false]);
+    expect(after.body.servers).toContainEqual({
+      origin: 'https://files.example.com',
+      added: true,
+    });
+
+    const agreeingTo = (agreed?: object) =>
+      as(seat.member).post(
+        `/api/teams/${workspaceId}/integrations/linear/connect`,
+        { actsAs: 'requester', agreed },
+      );
+    const old = {
+      servers: before.body.servers.map((each) => each.origin),
+      tokenUrl: before.body.tokenUrl,
+    };
+
+    expect((await agreeingTo(old)).status).toBe(409);
+    expect((await agreeingTo()).status).toBe(409);
+
+    const mine = (await as(seat.member).get(
+      `/api/teams/${workspaceId}/connections`,
+    )) as Answer<{
+      readonly mine: readonly { readonly newHosts: readonly string[] }[];
+    }>;
+
+    expect(mine.body.mine[0]?.newHosts).toEqual(['files.example.com']);
+  });
+
   it('sends the team’s own OAuth2 client, not the deployment’s, where the definition names one', async () => {
     await as(seat.owner)
       .post(`/api/v1/resources/workspaces/${workspaceId}/secrets`, {
@@ -226,10 +313,9 @@ describe('each person’s own connections (e2e)', () => {
       .post(`/api/v1/resources/teams/${workspaceId}/integrations`, TRACKER)
       .expect(201);
 
-    const started = (await as(seat.owner).post(
-      `/api/teams/${workspaceId}/integrations/tracker/connect`,
-      {},
-    )) as Answer<{ readonly url: string }>;
+    const started = (await beginning(seat.owner, 'tracker', {
+      actsAs: 'team',
+    })) as Answer<{ readonly url: string }>;
 
     expect(started.status).toBe(201);
     expect(new URL(started.body.url).searchParams.get('client_id')).toBe(
@@ -242,10 +328,9 @@ describe('each person’s own connections (e2e)', () => {
       .post(`/api/v1/resources/teams/${workspaceId}/integrations`, TRACKER)
       .expect(201);
 
-    const started = (await as(seat.owner).post(
-      `/api/teams/${workspaceId}/integrations/tracker/connect`,
-      {},
-    )) as Answer<{ readonly message: string }>;
+    const started = (await beginning(seat.owner, 'tracker', {
+      actsAs: 'team',
+    })) as Answer<{ readonly message: string }>;
 
     expect(started.status).toBe(409);
     expect(started.body.message).toBe(
@@ -266,10 +351,9 @@ describe('each person’s own connections (e2e)', () => {
       .post(`/api/v1/resources/teams/${workspaceId}/integrations`, TRACKER)
       .expect(201);
 
-    const started = (await as(seat.owner).post(
-      `/api/teams/${workspaceId}/integrations/tracker/connect`,
-      {},
-    )) as Answer<{ readonly message: string }>;
+    const started = (await beginning(seat.owner, 'tracker', {
+      actsAs: 'team',
+    })) as Answer<{ readonly message: string }>;
 
     expect(started.status).toBe(403);
     expect(started.body.message).toBe(
@@ -290,6 +374,9 @@ describe('each person’s own connections (e2e)', () => {
           owner: ConnectionOwner.team(),
           client: OAuth2ClientId.of(client),
           tokens: OAuthTokens.of({ accessToken: 'trk-team' }),
+          agreed: goingTo('https://tracker.example').refreshingAt(
+            TRACKER.connection.oauth2.token,
+          ),
           at: new Date('2026-09-01T00:00:00.000Z'),
         }),
       );

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import type { ConnectionOwnerKind } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 
 const LIVES_MS = 10 * 60 * 1000;
 
@@ -10,6 +11,7 @@ interface Payload {
   readonly by: string;
   readonly owner: ConnectionOwnerKind;
   readonly returnTo: string | null;
+  readonly agreement: string;
   readonly nonce: string;
   readonly exp: number;
 }
@@ -31,7 +33,9 @@ const isPayload = (value: unknown): value is Payload =>
   'owner' in value &&
   (value.owner === 'team' || value.owner === 'person') &&
   'returnTo' in value &&
-  (value.returnTo === null || typeof value.returnTo === 'string');
+  (value.returnTo === null || typeof value.returnTo === 'string') &&
+  'agreement' in value &&
+  typeof value.agreement === 'string';
 
 export interface OAuth2Intent {
   readonly teamId: string;
@@ -39,6 +43,8 @@ export interface OAuth2Intent {
   readonly by: string;
   readonly owner: ConnectionOwnerKind;
   readonly returnTo: string | null;
+  // Stands for the servers and the token address that the person agreed to. The list itself would make the address of the sign-in page too long, and the service would read it.
+  readonly agreement: string;
   readonly nonce: string;
 }
 
@@ -64,6 +70,7 @@ export class OAuth2State {
       by: intent.by,
       owner: intent.owner,
       returnTo: intent.returnTo,
+      agreement: intent.agreement,
       nonce: intent.nonce,
       exp: this.now() + LIVES_MS,
     };
@@ -101,6 +108,7 @@ export class OAuth2State {
       by: payload.by,
       owner: payload.owner,
       returnTo: payload.returnTo,
+      agreement: payload.agreement,
       nonce: payload.nonce,
       expiresAt: new Date(payload.exp),
     };
@@ -109,6 +117,13 @@ export class OAuth2State {
   verifierFor(nonce: string): string {
     return createHmac('sha256', this.secret)
       .update(`pkce:${nonce}`)
+      .digest('base64url');
+  }
+
+  // The same for the same servers, in whatever order they are named.
+  static agreementOf(agreed: TokenDestinations): string {
+    return createHash('sha256')
+      .update(JSON.stringify([[...agreed.origins].sort(), agreed.tokenUrl]))
       .digest('base64url');
   }
 

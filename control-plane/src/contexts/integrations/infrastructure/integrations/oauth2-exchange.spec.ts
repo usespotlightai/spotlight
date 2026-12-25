@@ -39,8 +39,11 @@ webhook:
             value: '\${{ body.event.ts }}'
 `;
 
-const oauth2 = (): OAuth2Endpoints => {
-  const read = compileIntegration(parseYaml(FIXTURE), expressions);
+const oauth2 = (identity = 'response.team.name'): OAuth2Endpoints => {
+  const read = compileIntegration(
+    parseYaml(FIXTURE.replace('response.team.name', identity)),
+    expressions,
+  );
   const written = read.ok ? read.readable.connection?.oauth2 : null;
 
   if (!written || written.discoverAt !== null) {
@@ -58,6 +61,30 @@ const replying = (body: unknown, status = 200) =>
 const clock = partial<ClockPort>({ now: () => NOW });
 
 describe('OAuth2Exchange', () => {
+  it.each([
+    'response.access_token',
+    'response.refresh_token',
+    'response.authed_user.access_token',
+    'response.bots[0].bot_token',
+    'string(response)',
+  ])('shows no token as the identity with %s', async (identity) => {
+    const exchange = new OAuth2Exchange(
+      allowingOutbound(['slack.com']),
+      clock,
+      replying({
+        access_token: 'xoxb-1',
+        refresh_token: 'xoxe-1',
+        authed_user: { access_token: 'xoxp-1' },
+        bots: [{ bot_token: 'xoxb-2' }],
+      }),
+    );
+
+    const tokens = await exchange.refresh(oauth2(identity), CLIENT, 'xoxe-0');
+
+    expect(tokens?.accessToken.value).toBe('xoxb-1');
+    expect(tokens?.linkedAccount).toBeNull();
+  });
+
   it('turns a code into tokens, an expiry, scopes and an identity', async () => {
     const fetch = replying({
       access_token: 'xoxb-1',

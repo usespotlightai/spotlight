@@ -51,6 +51,7 @@ import { OperationFilter } from '@integrations/domain/value-objects/operation-fi
 import { Poll } from '@integrations/domain/value-objects/poll.vo';
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
 import { Schedule } from '@integrations/domain/value-objects/schedule.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { Webhook } from '@integrations/domain/value-objects/webhook.vo';
@@ -130,7 +131,7 @@ export type AuthIR =
       readonly header: string | null;
     }
   | { readonly kind: 'secrets'; readonly secrets: readonly SecretName[] }
-  | { readonly kind: 'oauth2'; readonly hosts: readonly string[] }
+  | { readonly kind: 'oauth2' }
   | {
       readonly kind: 'asymmetric';
       readonly algorithm: 'ed25519' | 'rsa-sha256';
@@ -164,6 +165,8 @@ export interface RequestIR {
     readonly timeoutMs: number;
     readonly placement: RunnerPlacement;
   } | null;
+  // The server that gets the token of the connection, where the definition writes it out.
+  readonly tokenGoesTo: string | null;
 }
 
 export interface UploadsIR {
@@ -423,7 +426,7 @@ class Compiler {
   readonly warnings: ConfigurationProblem[] = [];
   readonly secretReferences: SecretReferenceAt[] = [];
   readonly places = new Map<string, Place>();
-  private readonly tokenHosts: string[] = [];
+  readonly tokenOrigins: string[] = [];
   private readonly warned = new Set<string>();
 
   constructor(
@@ -444,15 +447,11 @@ class Compiler {
   }
 
   sendsTokenTo(url: string | null | undefined): void {
-    const host = nonEmpty(url) ? writtenHostOf(url) : null;
+    const origin = nonEmpty(url) ? writtenOriginOf(url) : null;
 
-    if (nonEmpty(host) && !this.tokenHosts.includes(host)) {
-      this.tokenHosts.push(host);
+    if (nonEmpty(origin)) {
+      this.tokenOrigins.push(origin);
     }
-  }
-
-  sealTokenHosts(): void {
-    Object.freeze(this.tokenHosts);
   }
 
   part<T>(at: FieldPath, build: () => T): T | null {
@@ -730,11 +729,14 @@ class Compiler {
       };
     }
 
-    return { kind: 'oauth2', hosts: this.tokenHosts };
+    return { kind: 'oauth2' };
   }
 
   request(request: RequestFile, at: Place): RequestIR {
-    if (request.auth?.oauth2) {
+    const carriesToken =
+      request.auth?.oauth2 !== undefined || namesToken(request);
+
+    if (carriesToken) {
       this.sendsTokenTo(request.url);
     }
 
@@ -774,6 +776,7 @@ class Compiler {
         value: this.required(value, place.to('capture').each(name)),
       })),
       fromNetwork: null,
+      tokenGoesTo: carriesToken ? writtenOriginOf(request.url) : null,
     };
   }
 
@@ -1121,9 +1124,28 @@ const addressOf = (raw: unknown): string => {
   }
 };
 
+const textsIn = (written: unknown): readonly string[] => {
+  if (typeof written === 'string') {
+    return [written];
+  }
+
+  return typeof written === 'object' && written !== null
+    ? Object.entries(written).flatMap(([name, held]) => [
+        name,
+        ...textsIn(held),
+      ])
+    : [];
+};
+
+// Whether an expression of the request names the token of the connection. It may answer yes for a text that only looks like it, which names one more host to the person who connects.
+const namesToken = (request: RequestFile): boolean =>
+  textsIn([request.url, request.query, request.headers, request.body])
+    .flatMap((text) => [...piecesIn(text)])
+    .some(({ written }) => /(?<![.\w])connection\b/.test(written));
+
 const WRITTEN_HOST = /^(https?):\/\/([^/?#]+)(?:[/?#]|$)/i;
 
-export const writtenHostOf = (url: string): string | null => {
+export const writtenOriginOf = (url: string): string | null => {
   const cut = url.indexOf('${{');
   const found = WRITTEN_HOST.exec(cut === -1 ? url : url.slice(0, cut));
 
@@ -1132,7 +1154,7 @@ export const writtenHostOf = (url: string): string | null => {
   }
 
   try {
-    return new URL(`${found[1]}://${found[2]}`).host;
+    return new URL(`${found[1]}://${found[2]}`).origin;
   } catch {
     return null;
   }
@@ -1701,13 +1723,18 @@ export const compileIntegration = (
       apiSpecs: apiSpecsOf(file),
       credentials: compiler.secrets.map((name) => SecretName.of(name)),
       writtenTools: providedTools.filter(isPresent),
+      tokenGoesTo: TokenDestinations.of({
+        origins: compiler.tokenOrigins,
+        tokenUrl:
+          connection?.oauth2?.discoverAt === null
+            ? connection.oauth2.token
+            : null,
+      }),
     });
     const offered = OfferedTools.generatedFor(
       integration,
       generation?.tools ?? [],
     );
-
-    compiler.sealTokenHosts();
 
     return {
       ok: true,

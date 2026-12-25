@@ -69,6 +69,7 @@ const toolOf = (found: RunTool): IntegrationTool => ({
         integrationName: found.missing.integrationName,
         personId: found.missing.personId?.value ?? null,
         because: found.missing.because,
+        host: found.missing.host,
       }
     : null,
   defaultFor: (input) => found.defaultFor(input),

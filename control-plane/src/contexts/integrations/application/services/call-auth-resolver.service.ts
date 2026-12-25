@@ -7,15 +7,18 @@ import type {
   Credentials,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { TeamConnectionsPort } from '@integrations/application/ports/team-connections.port';
+import type { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import type { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import type { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import { ConnectionChoice } from '@integrations/domain/services/connection-choice';
 import type { ConnectionMissing } from '@integrations/domain/value-objects/connection-missing.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import type { Integration } from '@integrations/domain/value-objects/integration.vo';
 import type { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -45,6 +48,8 @@ export class CallAuthResolver implements TeamConnectionsPort {
     private readonly injection: SecretInjectionPort,
     private readonly credentials: CallCredentialsPort,
     private readonly connectionRefresh: ConnectionRefresh,
+    private readonly destinations: AgreedDestinations,
+    private readonly clock: ClockPort,
   ) {}
 
   async of(teamId: TeamId, integration: Integration): Promise<CallAuth> {
@@ -75,13 +80,14 @@ export class CallAuthResolver implements TeamConnectionsPort {
       ? await this.connections.of(teamId, integration.key, owner)
       : null;
 
-    return connection ? this.active(connection) : null;
+    return connection ? this.active(connection, integration) : null;
   }
 
   async connectionFor(
     teamId: TeamId,
     integration: Integration,
     requester: UserId | null,
+    needs: string | null,
   ): Promise<ConnectionFound> {
     if (!integration.requiresConnection) {
       return {
@@ -103,12 +109,19 @@ export class CallAuthResolver implements TeamConnectionsPort {
       return chosen;
     }
 
-    const found = await this.connections.of(
+    const stored = await this.connections.of(
       teamId,
       integration.key,
       chosen.owner,
     );
-    const missing = ConnectionChoice.usable(integration, chosen.owner, found);
+    const found = stored ? await this.destinations.settled(stored) : null;
+    const missing = ConnectionChoice.usable(
+      integration,
+      chosen.owner,
+      found,
+      needs,
+      this.clock.now(),
+    );
 
     return missing
       ? { kind: 'missing', missing }
@@ -117,6 +130,7 @@ export class CallAuthResolver implements TeamConnectionsPort {
 
   async forRun(
     run: RunCallAuth,
+    integration: Integration,
     connection: IntegrationConnection | null,
   ): Promise<CallAuth> {
     if (run.injectedSecrets.length > 0) {
@@ -132,23 +146,37 @@ export class CallAuthResolver implements TeamConnectionsPort {
 
     return {
       workspace: async () => run.workspaceId,
-      connection: connection ? this.active(connection) : null,
+      connection: connection
+        ? await this.active(connection, integration)
+        : null,
       credentials,
     };
   }
 
-  private active(connection: IntegrationConnection): ActiveConnection {
+  private async active(
+    connection: IntegrationConnection,
+    integration: Integration,
+  ): Promise<ActiveConnection> {
     return {
-      token: connection.accessToken,
+      token: ConnectionToken.of({
+        access: connection.accessToken,
+        integrationName: integration.name,
+        ofPerson: connection.owner.isPerson,
+        named: integration.tokenGoesTo,
+        agreed: await this.destinations.of(connection),
+      }),
       owner: connection.owner,
       linkedAccount: connection.linkedAccount,
-      unauthorized: (token) =>
-        this.connectionRefresh.afterUnauthorized(
+      unauthorized: async (token) => {
+        const refreshed = await this.connectionRefresh.afterUnauthorized(
           connection.teamId,
           connection.integration,
           connection.owner,
-          token,
-        ),
+          token.access,
+        );
+
+        return refreshed ? token.renewed(refreshed) : null;
+      },
     };
   }
 

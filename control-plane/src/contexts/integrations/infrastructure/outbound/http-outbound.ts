@@ -1,6 +1,7 @@
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
-import { TokenHostRefusedError } from '@integrations/application/errors/token-host-refused.error';
+import { tokenRefused } from '@integrations/application/errors/token-refused';
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import type {
   AuthIR,
   RequestIR,
@@ -78,10 +79,26 @@ export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-const connectionOf = (against: CelVariables): string | null =>
-  typeof against.connection === 'string' && against.connection !== ''
-    ? against.connection
-    : null;
+// Stands for the token while Spotlight finds out where a request goes, so that no message can hold the token.
+const PROBE = 'connection-token';
+
+// What of a request was written with the token, so that a redirect does not take it along.
+interface TokenUse {
+  readonly headers: readonly string[];
+  readonly body: boolean;
+}
+
+const UNUSED: TokenUse = { headers: [], body: false };
+
+interface Prepared {
+  readonly plain: PlainRequest;
+  readonly tokenUse: TokenUse;
+}
+
+const withConnection = (
+  against: CelVariables,
+  connection: string,
+): CelVariables => ({ ...against, connection });
 
 export class HttpOutbound {
   constructor(
@@ -93,8 +110,9 @@ export class HttpOutbound {
     request: RequestIR,
     against: CelVariables,
     credentials: Credentials,
+    token: ConnectionToken | null = null,
   ): Promise<OutboundResult> {
-    const sent = await this.send(request, against, credentials);
+    const sent = await this.send(request, against, token, credentials);
 
     if (!sent) {
       return { ok: false, status: 0, response: null, capture: {} };
@@ -115,12 +133,15 @@ export class HttpOutbound {
     against: CelVariables,
     credentials: Credentials,
     file: SentFile,
+    token: ConnectionToken | null = null,
   ): Promise<OutboundResult> {
-    const plain = this.rendered(request, against);
+    const prepared = this.prepared(request, against, token);
 
-    if (!plain) {
+    if (!prepared) {
       return { ok: false, status: 0, response: null, capture: {} };
     }
+
+    const { plain, tokenUse } = prepared;
 
     const { reply, injected } = await this.dispatch(
       {
@@ -131,7 +152,8 @@ export class HttpOutbound {
         body: file.bytes,
       },
       request.auth,
-      connectionOf(against),
+      token,
+      { ...tokenUse, body: false },
       credentials,
     );
 
@@ -147,8 +169,9 @@ export class HttpOutbound {
     request: RequestIR,
     against: CelVariables,
     credentials: Credentials,
+    token: ConnectionToken | null = null,
   ): Promise<Uint8Array> {
-    const sent = await this.send(request, against, credentials);
+    const sent = await this.send(request, against, token, credentials);
 
     if (!sent) {
       throw new UpstreamError(
@@ -192,13 +215,14 @@ export class HttpOutbound {
   async answer(
     request: PlainRequest,
     auth: AuthIR | null,
-    connection: string | null,
+    connection: ConnectionToken | null,
     credentials: Credentials,
   ): Promise<Answered> {
     const { reply, injected } = await this.dispatch(
       request,
       auth,
       connection,
+      UNUSED,
       credentials,
     );
     const status = reply.status;
@@ -226,13 +250,99 @@ export class HttpOutbound {
   private async send(
     request: RequestIR,
     against: CelVariables,
+    token: ConnectionToken | null,
     credentials: Credentials,
   ): Promise<Dispatched | null> {
-    const plain = this.rendered(request, against);
+    const prepared = this.prepared(request, against, token);
 
-    return plain
-      ? this.dispatch(plain, request.auth, connectionOf(against), credentials)
+    return prepared
+      ? this.dispatch(
+          prepared.plain,
+          request.auth,
+          token,
+          prepared.tokenUse,
+          credentials,
+        )
       : null;
+  }
+
+  // The request with the token where its expressions name it. They see the token only when the request goes to a server that may have it.
+  private prepared(
+    request: RequestIR,
+    against: CelVariables,
+    token: ConnectionToken | null,
+  ): Prepared | null {
+    if (!token) {
+      const plain = this.rendered(request, against);
+
+      return plain && { plain, tokenUse: UNUSED };
+    }
+
+    const probed = this.rendered(request, withConnection(against, PROBE));
+
+    if (!probed) {
+      return null;
+    }
+
+    const refused = tokenRefused(token, probed.url);
+
+    if (refused) {
+      return this.withoutToken(request, against, probed, refused);
+    }
+
+    const plain = this.rendered(request, withConnection(against, token.value));
+
+    if (!plain) {
+      return null;
+    }
+
+    // Another address than the one that was asked about: the address depends on the token itself.
+    if (!token.mayGoTo(plain.url)) {
+      throw new UpstreamError(
+        'sending a request',
+        'its address depends on the token of the connection, so Spotlight did not send it',
+      );
+    }
+
+    return {
+      plain,
+      tokenUse: {
+        headers: [
+          ...new Set([
+            ...Object.keys(plain.headers),
+            ...Object.keys(probed.headers),
+          ]),
+        ].filter((name) => plain.headers[name] !== probed.headers[name]),
+        body: plain.body !== probed.body,
+      },
+    };
+  }
+
+  // A request that would read otherwise with a token uses the token, so it is refused.
+  private withoutToken(
+    request: RequestIR,
+    against: CelVariables,
+    probed: PlainRequest,
+    refused: Error,
+  ): Prepared {
+    const plain = this.untouched(request, against);
+
+    if (!plain || !sameRequest(plain, probed)) {
+      throw refused;
+    }
+
+    return { plain, tokenUse: UNUSED };
+  }
+
+  private untouched(
+    request: RequestIR,
+    against: CelVariables,
+  ): PlainRequest | null {
+    try {
+      return this.rendered(request, against);
+    } catch {
+      return null;
+    }
   }
 
   rendered(request: RequestIR, against: CelVariables): PlainRequest | null {
@@ -275,7 +385,8 @@ export class HttpOutbound {
   private async dispatch(
     request: Sendable,
     auth: AuthIR | null,
-    connection: string | null,
+    connection: ConnectionToken | null,
+    tokenUse: TokenUse,
     credentials: Credentials,
   ): Promise<Dispatched> {
     let injected = InjectedSecrets.none();
@@ -286,22 +397,38 @@ export class HttpOutbound {
         this.policy,
         request,
         async (hop): Promise<Dressed> => {
+          const refused = connection ? tokenRefused(connection, hop.url) : null;
+
+          if (
+            refused &&
+            ((tokenUse.body && hop.body !== undefined) ||
+              connection?.isIn(hop.url))
+          ) {
+            throw refused;
+          }
+
+          const kept = Object.entries(request.headers).filter(
+            ([name]) => !refused || !tokenUse.headers.includes(name),
+          );
+
           if (!sameHost(hop.url, request.url)) {
             return {
               url: redactInjected(injected, hop.url),
               headers: Object.fromEntries(
-                Object.entries(request.headers).filter(
-                  ([name]) => name.toLowerCase() !== 'authorization',
-                ),
+                kept.filter(([name]) => name.toLowerCase() !== 'authorization'),
               ),
             };
           }
 
+          if (refused && auth?.kind === 'oauth2' && hop.url === request.url) {
+            throw refused;
+          }
+
           const url = new URL(hop.url);
-          const headers = { ...request.headers };
+          const headers = Object.fromEntries(kept);
           injected = await this.authorize(
             auth,
-            connection,
+            refused ? null : connection,
             url,
             headers,
             credentials,
@@ -337,17 +464,13 @@ export class HttpOutbound {
 
   private async authorize(
     auth: AuthIR | null,
-    connection: string | null,
+    connection: ConnectionToken | null,
     url: URL,
     headers: Record<string, string>,
     credentials: Credentials,
   ): Promise<InjectedSecrets> {
-    if (auth?.kind === 'oauth2' && nonEmpty(connection)) {
-      if (!auth.hosts.includes(url.host)) {
-        throw new TokenHostRefusedError(url.host);
-      }
-
-      headers.authorization = `Bearer ${connection}`;
+    if (auth?.kind === 'oauth2' && connection) {
+      headers.authorization = `Bearer ${connection.value}`;
     }
 
     if (auth?.kind !== 'secrets') {
@@ -423,6 +546,18 @@ const acceptanceOf = (
       : accepted(status),
   };
 };
+
+const sameRequest = (one: PlainRequest, other: PlainRequest): boolean =>
+  one.url === other.url &&
+  one.body === other.body &&
+  sameHeaders(one.headers, other.headers);
+
+const sameHeaders = (
+  one: Readonly<Record<string, string>>,
+  other: Readonly<Record<string, string>>,
+): boolean =>
+  Object.keys(one).length === Object.keys(other).length &&
+  Object.entries(one).every(([name, read]) => other[name] === read);
 
 const has = (headers: Record<string, string>, name: string): boolean =>
   Object.keys(headers).some((key) => key.toLowerCase() === name);

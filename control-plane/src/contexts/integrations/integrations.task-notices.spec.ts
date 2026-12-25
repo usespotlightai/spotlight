@@ -10,8 +10,8 @@ import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-c
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
 import { PostsOnce } from '@integrations/application/services/posts-once.service';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { TaskNotices } from '@integrations/infrastructure/acl/task-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import type { RequestIR } from '@integrations/infrastructure/integrations/integration.compile';
@@ -37,6 +37,7 @@ import {
   callAuthFor,
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import {
   LINE_OF_WORDS,
@@ -509,11 +510,12 @@ const uploading = (
   const upload = vi.fn(
     async (
       _request: unknown,
-      against: Record<string, unknown>,
+      _against: Record<string, unknown>,
       _credentials: Credentials,
       _file: { bytes: Uint8Array; type: string },
+      token: ConnectionToken | null = null,
     ): Promise<OutboundResult> => {
-      const status = against.connection === 'at-old' ? 401 : sendStatus;
+      const status = token?.value === 'at-old' ? 401 : sendStatus;
 
       return {
         ok: status === 200,
@@ -732,11 +734,11 @@ describe('TaskNotices uploads', () => {
   });
 
   it('sends a file with the connection, and refreshes the connection once where it is refused', async () => {
-    const unauthorized = vi.fn(async () => AccessToken.of('at-new'));
+    const unauthorized = vi.fn(async () => tokenFor('at-new'));
     const connected: CallAuth = {
       workspace: async () => WorkspaceId.of('ws_1'),
       connection: {
-        token: AccessToken.of('at-old'),
+        token: tokenFor('at-old'),
         owner: ConnectionOwner.person(UserId.of('ada')),
         linkedAccount: '@ada',
         unauthorized,
@@ -773,7 +775,7 @@ connection:
     await notifier.notify(withFiles([SHOT]), 'task.asked');
 
     expect(unauthorized).toHaveBeenCalledOnce();
-    expect(upload.mock.calls.map(([, against]) => against.connection)).toEqual([
+    expect(upload.mock.calls.map(([, , , , token]) => token?.value)).toEqual([
       'at-old',
       'at-new',
     ]);
