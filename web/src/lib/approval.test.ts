@@ -134,6 +134,9 @@ describe('approval', () => {
   });
 
   it('titles an approval by its status', () => {
+    expect(titleOf({ ...COMMENT, intent: 'post what I fou…' })).toBe(
+      'Post what I fou…',
+    );
     expect(titleOf(COMMENT)).toBe('Approve this request?');
     expect(titleOf({ ...COMMENT, status: 'approved' })).toBe(
       'Request approved',
