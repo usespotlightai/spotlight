@@ -110,7 +110,14 @@ const proofsOf = (
     }),
     partial<FixChecksPort>({ openHeadOf }),
     partial<StationConfigChecks>({
-      configFilesOf: async () => (changesConfig ? ['spotlight/line.tf'] : []),
+      // GitHub does not send the files, so only a caller that gives up goes on.
+      configFilesOf: async (_pattern, _merged, givingUp) => {
+        if (!givingUp) {
+          throw new Error('GitHub does not answer');
+        }
+
+        return changesConfig ? ['spotlight/line.tf'] : [];
+      },
     }),
     { now: () => AT, sleep: async () => {} },
     { inTransaction: (work) => work() },

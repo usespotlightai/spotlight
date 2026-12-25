@@ -83,8 +83,10 @@ describe('FixReplayAims', () => {
     const filed = aFiledPattern('pattern_1', NOW);
     const waiting = aSurfacedPattern('pattern_2', NOW);
     const aims = aimsOf([filed, waiting], { fix_pattern_1: [PR_506] });
+    const alone = aimsOf([filed], { fix_pattern_1: [PR_506] });
 
-    expect(await ofPullRequest(aims, 507)).toBeNull();
+    expect(await ofPullRequest(aims)).not.toBeNull();
+    expect(await ofPullRequest(alone, 507)).toBeNull();
     expect(await ofPullRequest(aims, 506, 'station_review')).toBeNull();
   });
 
