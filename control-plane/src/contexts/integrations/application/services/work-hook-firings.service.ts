@@ -25,6 +25,7 @@ import type { Hook } from '@integrations/domain/value-objects/hook.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface LeasedFiring {
@@ -32,9 +33,6 @@ interface LeasedFiring {
 }
 
 const CLAIM_WINDOW = 20;
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const unlessVersionConflict = async (
   work: () => Promise<void>,
@@ -87,7 +85,7 @@ export class WorkHookFirings {
             'A hook firing failed in Spotlight',
           );
 
-          return HookFailure.errored(because(error));
+          return HookFailure.errored(textOfError(error));
         });
 
       if (failure) {

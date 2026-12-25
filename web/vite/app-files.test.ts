@@ -47,7 +47,10 @@ describe('the files of the app', () => {
         asset('index.html'),
       ]),
       '/app/src',
+      '2-api',
     );
+
+    expect(files.shape).toBe('2-api');
 
     expect(files.pages.toSorted()).toEqual([
       '/assets/Board.js',

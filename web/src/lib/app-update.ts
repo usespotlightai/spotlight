@@ -1,4 +1,4 @@
-import { WORKER_URL } from '@/lib/service-worker';
+import { askWorker, WORKER_URL } from '@/lib/service-worker';
 
 const SHELL_URL = '/index.html';
 const ENTRY = 'script[type="module"][src]';
@@ -34,25 +34,10 @@ const refreshedShell = async (): Promise<void> => {
     return;
   }
 
+  await askWorker(REFRESH_SHELL, REFRESH_WAIT_MS);
   const registration =
     await navigator.serviceWorker.getRegistration(WORKER_URL);
-  const worker = registration?.active;
-
-  if (!worker) {
-    return;
-  }
-
-  const answer = new MessageChannel();
-  const refreshed = new Promise<void>((resolve) => {
-    answer.port1.onmessage = () => resolve();
-  });
-
-  worker.postMessage(REFRESH_SHELL, [answer.port2]);
-  await Promise.race([
-    refreshed,
-    new Promise((resolve) => setTimeout(resolve, REFRESH_WAIT_MS)),
-  ]);
-  await registration.update().catch(() => undefined);
+  await registration?.update().catch(() => undefined);
 };
 
 export const updateApp = async (target: Window = window): Promise<void> => {
