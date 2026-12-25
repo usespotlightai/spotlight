@@ -115,10 +115,11 @@ export const readAhead = async <Data>(
   return data;
 };
 
+// Resolves to whether every page was loaded or refused.
 export type LoadAhead = (
   pages: readonly AheadPage[],
   stopped: () => boolean,
-) => Promise<void>;
+) => Promise<boolean>;
 
 export const createLoadAhead = (client: QueryClient, of: string): LoadAhead => {
   const loadedKey = ['loaded-ahead', of];
@@ -169,14 +170,16 @@ export const createLoadAhead = (client: QueryClient, of: string): LoadAhead => {
       client.setQueryData<Versions>(loadedKey, Object.fromEntries(kept));
     }
 
-    const loadFrom = async (at: number): Promise<void> => {
+    const loadFrom = async (at: number): Promise<boolean> => {
       const page = pages.at(at);
 
-      if (page && !stopped() && (await loaded(page, stopped))) {
-        await loadFrom(at + 1);
+      if (page === undefined) {
+        return true;
       }
+
+      return !stopped() && (await loaded(page, stopped)) && loadFrom(at + 1);
     };
 
-    await loadFrom(0);
+    return loadFrom(0);
   };
 };
