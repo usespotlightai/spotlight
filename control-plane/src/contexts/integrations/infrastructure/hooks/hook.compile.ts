@@ -32,7 +32,7 @@ import {
   written,
 } from '@integrations/infrastructure/integrations/integration.schema';
 import {
-  PIECE,
+  piecesIn,
   type Structured,
   type Templated,
 } from '@integrations/infrastructure/integrations/templating';
@@ -221,19 +221,19 @@ class HookCompiler {
     const parts: (string | Expression)[] = [];
     let from = 0;
 
-    for (const found of raw.matchAll(PIECE)) {
-      const start = found.index;
+    for (const found of piecesIn(raw)) {
+      const start = found.at;
 
       if (start > from) {
         parts.push(raw.slice(from, start));
       }
 
-      const piece = this.expression(found[0], at, scope, null);
+      const piece = this.expression(found.written, at, scope, null);
       if (piece) {
         parts.push(piece);
       }
 
-      from = start + found[0].length;
+      from = start + found.written.length;
     }
 
     if (from < raw.length || parts.length === 0) {

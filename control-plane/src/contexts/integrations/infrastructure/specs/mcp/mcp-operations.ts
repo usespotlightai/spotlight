@@ -5,6 +5,7 @@ import {
   isNameable,
   type OperationRecord,
   type ReadOperations,
+  shownName,
   toolWordsOf,
 } from '@integrations/infrastructure/specs/operation-record';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -25,15 +26,15 @@ const recordOf = (tool: Tool): OperationRecord | string => {
   const properties = isProperties(tool.inputSchema.properties)
     ? tool.inputSchema.properties
     : {};
-  const required = tool.inputSchema.required ?? [];
+  const required = new Set(tool.inputSchema.required);
   const unnameable = Object.keys(properties).find((each) => !isNameable(each));
 
   if (name === '') {
-    return `skips ${tool.name}. It has no name that a tool can take`;
+    return `skips ${shownName(tool.name)}. It has no name that a tool can take`;
   }
 
   if (nonEmpty(unnameable)) {
-    return `skips ${tool.name}. It takes ${unnameable}, which a tool cannot take`;
+    return `skips ${shownName(tool.name)}. It takes ${shownName(unnameable)}, which a tool cannot take`;
   }
 
   return {
@@ -46,7 +47,7 @@ const recordOf = (tool: Tool): OperationRecord | string => {
     inputs: Object.entries(properties).map(([input, schema]) => ({
       name: input,
       schema,
-      required: required.includes(input),
+      required: required.has(input),
       description: descriptionOf(schema),
     })),
     writes: mcpToolWrites(tool.annotations),
