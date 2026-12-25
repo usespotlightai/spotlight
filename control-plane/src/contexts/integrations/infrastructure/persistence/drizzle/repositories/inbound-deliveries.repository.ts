@@ -14,8 +14,12 @@ import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/map
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { jsonbWithin } from '@platform/persistence/drizzle/jsonb-within';
-import { jsonbTextBytes } from '@platform/persistence/jsonb-text';
+import { JsonTooDeepError } from '@platform/persistence/json-too-deep.error';
+import {
+  isDeeperThan,
+  MOST_RECEIVED_BYTES,
+  MOST_RECEIVED_LEVELS,
+} from '@platform/persistence/received-json';
 import { storableJson } from '@platform/persistence/storable';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -23,7 +27,6 @@ import {
   and,
   asc,
   eq,
-  getTableColumns,
   gte,
   inArray,
   isNull,
@@ -32,10 +35,6 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-
-// Every body of up to 64 MB fits, which is what Spotlight accepts, unless it holds numbers such as 1e300. Loading one of
-// this size takes a server several times as much memory for a moment.
-const MOST_BODY_BYTES = 128 * 1024 * 1024;
 
 const progressColumns = (progress: InboundDeliveryProgress) => {
   if (progress.kind === 'pending') {
@@ -88,12 +87,16 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
   constructor(private readonly context: DrizzleContext) {}
 
   async add(delivery: InboundDelivery): Promise<boolean> {
+    if (isDeeperThan(delivery.body, MOST_RECEIVED_LEVELS)) {
+      throw new JsonTooDeepError('The body', MOST_RECEIVED_LEVELS);
+    }
+
     const body = storableJson(delivery.body ?? {});
 
-    if (jsonbTextBytes(body) > MOST_BODY_BYTES) {
+    if (Buffer.byteLength(body) > MOST_RECEIVED_BYTES) {
       throw new InboundDeliveryTooLargeError(
         delivery.id.value,
-        MOST_BODY_BYTES,
+        MOST_RECEIVED_BYTES,
       );
     }
 
@@ -106,7 +109,7 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
         teamKey: delivery.to?.teamKey ?? null,
         id: delivery.id.value,
         headers: delivery.headers,
-        body: sql`${body}::jsonb`,
+        body: sql`${body}::json`,
         causeFiringId: delivery.causeFiringId?.value ?? null,
         receivedAt: delivery.receivedAt,
         dueAt: delivery.receivedAt,
@@ -170,27 +173,13 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
   async current(delivery: DeliveryKey): Promise<InboundDelivery | null> {
     const row = firstOf(
       await this.context.db
-        .select({
-          ...getTableColumns(inboundDelivery),
-          body: jsonbWithin(inboundDelivery.body, MOST_BODY_BYTES),
-        })
+        .select()
         .from(inboundDelivery)
         .where(this.keyOf(delivery))
         .limit(1),
     );
 
-    if (!row) {
-      return null;
-    }
-
-    if (row.body === null) {
-      throw new InboundDeliveryTooLargeError(
-        delivery.id.value,
-        MOST_BODY_BYTES,
-      );
-    }
-
-    return toDelivery(row);
+    return row ? toDelivery(row) : null;
   }
 
   async save(delivery: InboundDelivery): Promise<void> {

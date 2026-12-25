@@ -1625,6 +1625,13 @@
       "when": 1798200368652,
       "tag": "20261225120608_wait_reason_platform_pool_disabled",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1798217841154,
+      "tag": "20261225165721_json_from_outside",
+      "breakpoints": true
     }
   ]
 }

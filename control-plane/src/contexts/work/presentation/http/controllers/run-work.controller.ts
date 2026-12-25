@@ -31,6 +31,7 @@ import {
 import { AcceptsLargeBody } from '@platform/http/decorators/accepts-large-body.decorator';
 import { CurrentMachine } from '@platform/http/decorators/current-machine.decorator';
 import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
+import { ReceivedJsonPipe } from '@platform/http/pipes/received-json.pipe';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
@@ -328,7 +329,7 @@ export class RunWorkController {
     @Param('runId') runId: string,
     @Param('tool') tool: string,
     @CurrentMachine() runnerId: string,
-    @Body() input: Record<string, unknown> | undefined,
+    @Body(ReceivedJsonPipe) input: Record<string, unknown> | undefined,
   ): Promise<ToolAnswerResponseDto> {
     const answered = await this.commandBus.execute<
       UseToolCommand,
