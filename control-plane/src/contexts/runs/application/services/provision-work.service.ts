@@ -50,13 +50,12 @@ import { ProvisionPlan } from '@runs/domain/services/provision-plan';
 import type { WaitReason } from '@runs/domain/value-objects/run-waiting';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import type {
-  ErrorAbout,
-  ErrorReportsPort,
-} from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { OncePer } from '@shared-kernel/application/services/once-per';
 import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -75,7 +74,8 @@ const MAX_PAGES = 10;
 
 const NOTED_FOR_MS = 10 * 60_000;
 
-const REPORTED_EVERY_MS = 60 * 60_000;
+// The runs of an expired reservation wait for a runner, so it is never left for as long as other entries.
+const LONGEST_REST_MS = 5 * 60_000;
 
 type Provisioned = 'done' | 'try-another';
 
@@ -169,7 +169,7 @@ export class ProvisionWork {
 
   readonly #settled = new SettledQueues();
 
-  readonly #reported = new OncePer(REPORTED_EVERY_MS);
+  readonly #ending: EntriesApart;
 
   constructor(
     private readonly runs: RunRepository,
@@ -184,9 +184,12 @@ export class ProvisionWork {
     private readonly logger: LoggerPort,
     private readonly waits: RunWaitsPort,
     private readonly harnessKeys: HeldHarnessKeys,
-    private readonly reports: ErrorReportsPort,
-    private readonly outages: OutagesPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#ending = apart.job('Ending expired reservations', {
+      longestMs: LONGEST_REST_MS,
+    });
+  }
 
   async due(): Promise<void> {
     await this.expired();
@@ -440,33 +443,41 @@ export class ProvisionWork {
     return 'part';
   }
 
+  // A reservation that cannot be ended must not keep the work of every workspace from its runners.
   private async expired(): Promise<void> {
     const now = this.clock.now();
 
-    for (const run of await this.runs.withExpiredReservations(now)) {
-      const { reservation } = run;
+    for (const { id, workspaceId } of await this.runs.withExpiredReservations(
+      now,
+    )) {
+      await this.#ending.work(
+        {
+          key: id.value,
+          about: { runId: id.value, workspaceId: workspaceId.value },
+        },
+        async () => {
+          const run = await this.runs.findById(id);
 
-      if (reservation && run.reservationExpiredAt(now)) {
-        await this.onItsOwn(
-          run.id.value,
-          { runId: run.id.value, workspaceId: run.workspaceId.value },
-          now,
-          async () =>
-            this.failures.failed(
-              run.id,
-              reservation.runner,
-              await this.expiry(reservation.runner, reservation.until),
+          if (run?.reservation && run.reservationExpiredAt(now)) {
+            const { runner, until } = run.reservation;
+
+            await this.failures.failed(
+              id,
+              runner,
+              await this.expiry(runner, until),
               now,
-            ),
-        );
-      }
+            );
+          }
+        },
+      );
     }
 
     for (const expired of await this.reviewWork.expired(now)) {
-      await this.onItsOwn(
-        expired.work.id.value,
-        { reviewWorkId: expired.work.id.value },
-        now,
+      await this.#ending.work(
+        {
+          key: expired.work.id.value,
+          about: { reviewWorkId: expired.work.id.value },
+        },
         async () =>
           this.reviewWork.failed(
             expired.work,
@@ -475,36 +486,6 @@ export class ProvisionWork {
             now,
           ),
       );
-    }
-  }
-
-  // A reservation that cannot be ended must not keep the work of every workspace from its runners. It is tried again at the next tick. An outage would stop them all.
-  private async onItsOwn(
-    key: string,
-    ids: Omit<ErrorAbout, 'source'> & { readonly reviewWorkId?: string },
-    now: Date,
-    ending: () => Promise<unknown>,
-  ): Promise<void> {
-    try {
-      await ending();
-    } catch (error) {
-      if (this.outages.isOutage(error)) {
-        throw error;
-      }
-
-      this.logger.error(
-        { ...ids, err: error },
-        'Could not end an expired reservation, and goes on with the others',
-      );
-
-      if (this.#reported.due(key, now)) {
-        const { reviewWorkId: _, ...about } = ids;
-
-        this.reports.report(error, {
-          source: 'Ending expired reservations',
-          ...about,
-        });
-      }
     }
   }
 

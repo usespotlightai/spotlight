@@ -306,6 +306,10 @@ import {
   WORKLOAD_TOKENS,
   type WorkloadTokensPort,
 } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -619,6 +623,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       HostSources,
+      ENTRIES_APART,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -630,6 +635,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       sources: HostSources,
+      apart: EntriesApartOf,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -645,6 +651,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         sources,
+        apart,
       ),
   },
   {

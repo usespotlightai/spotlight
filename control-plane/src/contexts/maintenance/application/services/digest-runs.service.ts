@@ -1,4 +1,3 @@
-import { DigestingStoppedError } from '@maintenance/application/errors/digesting-stopped.error';
 import type {
   RecordedAttemptsPage,
   RunTrailsPort,
@@ -25,6 +24,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
+import { StopsAtOne } from '@shared-kernel/application/services/stops-at-one';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 type Digested = 'digested' | 'unreadable' | 'undigestible' | 'none';
@@ -53,6 +53,8 @@ const endedBy = (
 };
 
 export class DigestRuns {
+  readonly #stops = new StopsAtOne();
+
   constructor(
     private readonly trails: RunTrailsPort,
     private readonly digests: RunDigestRepository,
@@ -85,12 +87,16 @@ export class DigestRuns {
       await this.usageRecorded(runId, attempt);
       return true;
     } catch (error) {
+      if (this.outages.isOutage(error)) {
+        throw error;
+      }
+
       this.failedAlone(error, { runId, attempt });
       return false;
     }
   }
 
-  // An attempt that fails is passed over, so that it holds up no other run of any workspace. An outage stops the page, which is read again.
+  // An attempt that fails is passed over, so that it holds up no other run of any workspace. An outage stops the page, which is read again; one that stopped at the same attempt each time passes over it too.
   async page(input: {
     readonly after: string | null;
     readonly limit: number;
@@ -122,11 +128,13 @@ export class DigestRuns {
     );
 
     for (const attempt of page.attempts) {
-      if (except.has(runDigestKeyOf(attempt.runId, attempt.attempt))) {
+      const key = runDigestKeyOf(attempt.runId, attempt.attempt);
+
+      if (except.has(key)) {
         continue;
       }
 
-      const known = stored.get(runDigestKeyOf(attempt.runId, attempt.attempt));
+      const known = stored.get(key);
 
       if (known && isCurrentDigest(known, this.shape)) {
         continue;
@@ -134,7 +142,12 @@ export class DigestRuns {
 
       try {
         counts[await this.digested(attempt, known)] += 1;
+        this.#stops.passed(key);
       } catch (error) {
+        if (this.outages.isOutage(error) && !this.#stops.tooOftenAt(key)) {
+          throw error;
+        }
+
         this.failedAlone(error, attempt);
         failed.push({ runId: attempt.runId, attempt: attempt.attempt });
       }
@@ -151,10 +164,6 @@ export class DigestRuns {
   }
 
   private failedAlone(error: unknown, { runId, attempt }: RunAttempt): void {
-    if (this.outages.isOutage(error)) {
-      throw new DigestingStoppedError({ runId, attempt }, error);
-    }
-
     this.logger.error(
       { err: error, runId: runId.value, attempt },
       'Spotlight could not keep the digest of this run attempt, and goes on with the others',

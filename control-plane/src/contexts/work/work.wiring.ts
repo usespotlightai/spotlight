@@ -203,6 +203,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
@@ -1492,6 +1496,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TELEMETRY,
       LOGGER,
       ResumeTaskRun,
+      ENTRIES_APART,
     ],
     useFactory: (
       turns: RunTurnsPort,
@@ -1507,6 +1512,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       telemetry: TelemetryPort,
       logger: LoggerPort,
       resuming: ResumeTaskRun,
+      apart: EntriesApartOf,
     ) =>
       new Turns(
         turns,
@@ -1522,6 +1528,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         telemetry,
         logger,
         resuming,
+        apart,
       ),
   },
 
@@ -1534,6 +1541,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -1542,6 +1550,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ReconcileTaskPullRequests(
         tasks,
@@ -1550,6 +1559,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         logger,
+        apart,
       ),
   },
 

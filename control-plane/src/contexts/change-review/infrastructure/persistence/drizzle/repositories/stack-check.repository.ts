@@ -1,6 +1,9 @@
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { StackCheckVersionConflictError } from '@change-review/domain/exceptions/stack-check-version-conflict.error';
-import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
+import type {
+  ExpiredStackCheckReservation,
+  StackCheckRepository,
+} from '@change-review/domain/repositories/stack-check.repository';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -310,18 +313,36 @@ export class DrizzleStackCheckRepository implements StackCheckRepository {
     return rows.map((row) => WorkspaceId.of(row.workspaceId));
   }
 
-  async reserved(): Promise<readonly StackCheck[]> {
+  async withExpiredReservations(
+    now: Date,
+  ): Promise<readonly ExpiredStackCheckReservation[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        stackId: stackCheck.stackId,
+        recheck: stackCheck.recheck,
+        runner: stackCheck.reservedFor,
+        until: stackCheck.reservedUntil,
+      })
       .from(stackCheck)
       .where(
         and(
           eq(stackCheck.status, 'waiting'),
           isNotNull(stackCheck.reservedFor),
+          lte(stackCheck.reservedUntil, now),
         ),
       );
 
-    return rows.map(toStackCheck);
+    return rows.flatMap(({ runner, until, ...row }) =>
+      runner === null || until === null
+        ? []
+        : [
+            {
+              id: StackCheckId.of(ChangeStackId.of(row.stackId), row.recheck),
+              runner: RunnerId.of(runner),
+              until,
+            },
+          ],
+    );
   }
 
   async reservedFor(runner: RunnerId): Promise<readonly StackCheck[]> {

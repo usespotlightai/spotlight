@@ -1,4 +1,3 @@
-import { DigestingStoppedError } from '@maintenance/application/errors/digesting-stopped.error';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import type {
   DigestedPage,
@@ -23,7 +22,6 @@ const caughtUp = (
   pages: readonly DigestedPage[],
   failing = false,
   again: () => Promise<boolean> = async () => true,
-  stopping: readonly RunAttempt[] = [],
 ) => {
   const tried: string[] = [];
   const warned: unknown[] = [];
@@ -40,12 +38,6 @@ const caughtUp = (
       if (failing && !failed) {
         failed = true;
         throw new Error('the database is down');
-      }
-
-      const stops = stopping.find((each) => !input.except?.includes(each));
-
-      if (stops) {
-        throw new DigestingStoppedError(stops, new Error('out of memory'));
       }
 
       asked.push(input);
@@ -208,49 +200,22 @@ describe('catching up the run digests after a start', () => {
     expect(warned).toEqual([{ runId: 'run_1', attempt: 1, failures: 4 }]);
   });
 
-  it('does not count a try while the database is down', async () => {
-    let tries = 0;
+  it('tries an attempt at which an outage stopped it after 1, 10 and 60 minutes and then every hour, without end', async () => {
     const { tried, later, job } = caughtUp(
       [page(null, 0, { failed: [refused] })],
       false,
       async () => {
-        tries += 1;
-        if (tries <= 5) throw new Error('the database is down');
-        return true;
+        throw new Error('the database is down');
       },
     );
 
     await job.processDue();
-    later();
-    for (let turn = 0; turn < 5; turn += 1) {
-      await expect(job.processDue()).rejects.toThrow('the database is down');
+    for (let minute = 0; minute < 24 * 60; minute += 1) {
       later();
+      await job.processDue().catch(() => undefined);
     }
-    await job.processDue();
-    await job.processDue();
-    expect(tried).toHaveLength(6);
-  });
 
-  it('passes over an attempt that stops the page 5 times in a row, and tries it again later', async () => {
-    const { asked, logged, tried, later, job } = caughtUp(
-      [page(null, 3)],
-      false,
-      async () => true,
-      [refused],
-    );
-
-    for (let turn = 0; turn < 5; turn += 1) {
-      await expect(job.processDue()).rejects.toThrow('An outage stopped');
-    }
-    await job.processDue();
-
-    expect(asked).toMatchObject([{ after: null, except: [refused] }]);
-    expect(logged).toMatchObject([{ digested: 3, failed: 1 }]);
-    expect(tried).toEqual([]);
-
-    later();
-    await job.processDue();
-    expect(tried).toEqual(['run_1']);
+    expect(tried).toHaveLength(26);
   });
 
   it('tries the next one first after an outage at an attempt tried again', async () => {

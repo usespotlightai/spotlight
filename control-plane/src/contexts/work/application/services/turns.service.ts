@@ -9,7 +9,13 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { RunCheckoutsMapper } from '@work/application/mappers/run-checkouts.mapper';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
@@ -30,7 +36,14 @@ const PAGE = 100;
 
 export const STUCK_TURNS_METRIC = 'spotlight.turns.stuck';
 
+// An answered turn is taken up only for a while, and its person waits.
+const LONGEST_REST_MS = 5 * MINUTE_MS;
+
 export class Turns {
+  readonly #answered: EntriesApart;
+
+  readonly #abandoned: EntriesApart;
+
   constructor(
     private readonly turns: RunTurnsPort,
     private readonly retakes: TurnRetakesPort,
@@ -45,7 +58,13 @@ export class Turns {
     private readonly telemetry: TelemetryPort,
     private readonly logger: LoggerPort,
     private readonly resuming: ResumeTaskRun,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#answered = apart.job('Answered turns', {
+      longestMs: LONGEST_REST_MS,
+    });
+    this.#abandoned = apart.job('Abandoned turns');
+  }
 
   async retakePending(): Promise<void> {
     const now = this.clock.now();
@@ -89,35 +108,12 @@ export class Turns {
       TurnWait.answeredResumeUntil(now),
       new Date(now.getTime() - TurnWait.ANSWER_GRACE_MS),
     );
-    const facts = new Map(
-      (
-        await this.facts.of(
-          answered.flatMap((task) =>
-            task.currentRunId ? [task.currentRunId] : [],
-          ),
-        )
-      ).map((each) => [each.runId.value, each]),
-    );
 
-    for (const task of answered) {
-      const run = task.currentRunId ? facts.get(task.currentRunId.value) : null;
-
-      if (run?.turn !== 'kept' || !task.takesUp(run.runId)) {
-        continue;
-      }
-
-      const line = await this.lines.findByStation(task.stationId);
-
-      await this.resuming.resume({
-        task,
-        line,
-        runId: run.runId,
-        attempt: run.attempt,
-        because: 'answered',
-        checkouts: RunCheckoutsMapper.toRun(
-          line ? checkoutsOf(task, line) : [],
-        ),
-      });
+    for (const { id, workspaceId } of answered) {
+      await this.#answered.work(
+        { key: id.value, about: { workspaceId: workspaceId.value } },
+        () => this.resumeOne(id),
+      );
     }
   }
 
@@ -126,16 +122,13 @@ export class Turns {
       'kept',
       new Date(this.clock.now().getTime() - TurnWait.ABANDONED_AFTER_MS),
     )) {
-      const subject = (await this.dispatches.find(turn.runId))?.subject;
-      const task =
-        subject?.kind === 'task' ? await this.tasks.find(subject.taskId) : null;
-
-      if (!task?.hasCurrentRun(turn.runId)) {
-        await this.runs.cancel(
-          turn.runId,
-          'Task moved on before a runner claimed the run.',
-        );
-      }
+      await this.#abandoned.work(
+        {
+          key: turn.runId.value,
+          about: { workspaceId: turn.workspaceId.value },
+        },
+        () => this.cancelOne(turn.runId),
+      );
     }
   }
 
@@ -143,6 +136,41 @@ export class Turns {
     await this.retakes.forgetSuspendedBefore(
       TurnWait.retakesKeptAfter(this.clock.now()),
     );
+  }
+
+  private async resumeOne(id: TaskId): Promise<void> {
+    const task = await this.tasks.find(id);
+    const run = task?.currentRunId
+      ? firstOf(await this.facts.of([task.currentRunId]))
+      : undefined;
+
+    if (!task || run?.turn !== 'kept' || !task.takesUp(run.runId)) {
+      return;
+    }
+
+    const line = await this.lines.findByStation(task.stationId);
+
+    await this.resuming.resume({
+      task,
+      line,
+      runId: run.runId,
+      attempt: run.attempt,
+      because: 'answered',
+      checkouts: RunCheckoutsMapper.toRun(line ? checkoutsOf(task, line) : []),
+    });
+  }
+
+  private async cancelOne(runId: RunId): Promise<void> {
+    const subject = (await this.dispatches.find(runId))?.subject;
+    const task =
+      subject?.kind === 'task' ? await this.tasks.find(subject.taskId) : null;
+
+    if (!task?.hasCurrentRun(runId)) {
+      await this.runs.cancel(
+        runId,
+        'Task moved on before a runner claimed the run.',
+      );
+    }
   }
 
   private async performDueRetakes(): Promise<void> {

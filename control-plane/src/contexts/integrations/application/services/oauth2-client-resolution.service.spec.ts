@@ -55,8 +55,7 @@ const resolving = (configured = '{}') => {
       save: async (registration: OAuth2ClientRegistration) => {
         stored = registration;
       },
-      ofTeam: async () => [],
-      remove: async () => {},
+      removeOfTeam: async () => {},
     },
     { register },
     {
