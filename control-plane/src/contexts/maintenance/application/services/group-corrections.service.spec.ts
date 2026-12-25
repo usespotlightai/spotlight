@@ -26,6 +26,7 @@ import {
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -41,6 +42,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -136,6 +138,23 @@ const answering = (
   charge: CHARGE,
 });
 
+// A grouping as it is stored once it is saved: one version on.
+const again = (
+  { round, pending, job, version }: TaskGrouping,
+  over: { readonly pending?: boolean } = {},
+): TaskGrouping =>
+  TaskGrouping.rehydrate({
+    taskId: TASK,
+    workspaceId: WORKSPACE,
+    teamId: TEAM,
+    lineId: LINE,
+    round,
+    pending,
+    job,
+    version: version + 1,
+    ...over,
+  });
+
 const sorting = (input: {
   corrections?: readonly Correction[];
   patterns?: readonly Pattern[];
@@ -160,6 +179,8 @@ const sorting = (input: {
   const asked: GroupingRequest[] = [];
   const notices: GroupingHeldNotice[] = [];
   const locked: LineId[] = [];
+  // What touched the patterns and corrections of the line, in order.
+  const touched: ('asked' | 'locked' | 'read' | 'written')[] = [];
   const store = {
     grouping: TaskGrouping.decided({
       taskId: TASK,
@@ -177,6 +198,8 @@ const sorting = (input: {
       ? null
       : partial<MaintainedLine>({ id: LINE, enabled: true, ...input.line });
   const keep = async (pattern: Pattern) => {
+    touched.push('written');
+
     if (pattern.isWithdrawn) {
       patterns.delete(pattern.id.value);
     } else {
@@ -188,8 +211,13 @@ const sorting = (input: {
       nextDue: async (now) =>
         store.grouping.isDue(now) ? store.grouping : null,
       ofTask: async (taskId) => (taskId.equals(TASK) ? store.grouping : null),
-      save: async (grouping) => {
-        store.grouping = grouping;
+      // Like the real one: only over the version it was read at.
+      save: async (saved) => {
+        if (saved.version !== store.grouping.version) {
+          throw new TaskGroupingVersionConflictError();
+        }
+
+        store.grouping = again(saved);
       },
     }),
     partial<CorrectionRepository>({
@@ -206,23 +234,34 @@ const sorting = (input: {
             .filter((id) => input.reading?.includes(id)),
         ),
       save: async (correction) => {
+        touched.push('written');
         corrections.set(correction.id.value, correction);
       },
     }),
     partial<PatternRepository>({
-      ofLine: async () => [...patterns.values()],
-      ofLineLocked: async (lineId) => {
-        locked.push(lineId);
+      ofLine: async () => {
+        touched.push('read');
 
         return [...patterns.values()];
       },
-      withKey: async (lineId, source, key) =>
-        [...patterns.values()].find(
-          (each) =>
-            each.lineId.equals(lineId) &&
-            each.source === source &&
-            each.key === key,
-        ) ?? null,
+      ofLineLocked: async (lineId) => {
+        locked.push(lineId);
+        touched.push('locked');
+
+        return [...patterns.values()];
+      },
+      withKey: async (lineId, source, key) => {
+        touched.push('read');
+
+        return (
+          [...patterns.values()].find(
+            (each) =>
+              each.lineId.equals(lineId) &&
+              each.source === source &&
+              each.key === key,
+          ) ?? null
+        );
+      },
       add: keep,
       save: keep,
     }),
@@ -237,6 +276,7 @@ const sorting = (input: {
     partial<CorrectionGrouperPort>({
       group: async (request) => {
         asked.push(request);
+        touched.push('asked');
         store.grouping = input.meanwhile?.(store.grouping) ?? store.grouping;
 
         if (input.answer instanceof Error) {
@@ -285,6 +325,7 @@ const sorting = (input: {
     asked,
     notices,
     locked,
+    touched,
     corrections,
     sorted: async () => {
       await service.processDue();
@@ -292,12 +333,10 @@ const sorting = (input: {
     },
     // Each pattern by its key, with the corrections it holds.
     held: () =>
-      Object.fromEntries(
-        [...patterns.values()].map((each) => [
-          each.key,
-          each.members.map((member) => member.correctionId.value),
-        ]),
-      ),
+      [...patterns.values()].map((each) => [
+        each.key,
+        each.members.map((member) => member.correctionId.value),
+      ]),
     pattern: (key: string) =>
       present([...patterns.values()].find((each) => each.key === key)),
     correction: (id: string) => present(corrections.get(id)),
@@ -324,10 +363,10 @@ describe('sorting the corrections of a task into patterns', () => {
 
     await sort.sorted();
 
-    expect(sort.held()).toEqual({
-      'null-check': ['corr_old', 'corr_known'],
-      'long-names': ['corr_new'],
-    });
+    expect(sort.held()).toEqual([
+      ['null-check', ['corr_old', 'corr_known']],
+      ['long-names', ['corr_new']],
+    ]);
     expect(sort.pattern('long-names')).toMatchObject({
       id: PatternId.of('pattern_new_1'),
       workspaceId: WORKSPACE,
@@ -376,10 +415,27 @@ describe('sorting the corrections of a task into patterns', () => {
 
     await sort.sorted();
 
-    expect(sort.held()).toEqual({
-      'null-check': ['corr_b', 'corr_c', 'corr_a', 'corr_1'],
-      'long-names': ['corr_1'],
+    expect(sort.held()).toEqual([
+      ['null-check', ['corr_b', 'corr_c', 'corr_a', 'corr_1']],
+      ['long-names', ['corr_1']],
+    ]);
+    expect(sort.pattern('null-check').merges).toMatchObject([
+      { reason: 'Both miss it' },
+    ]);
+  });
+
+  it('puts two corrections of one round that name the same new mistake into one pattern', async () => {
+    const sort = sorting({
+      corrections: [said('corr_1'), said('corr_2')],
+      answer: answering({
+        corr_1: patternClassification(naming('long-names')),
+        corr_2: patternClassification(naming('long-names')),
+      }),
     });
+
+    await sort.sorted();
+
+    expect(sort.held()).toEqual([['long-names', ['corr_1', 'corr_2']]]);
   });
 
   it('follows a pattern through each one that took it in, also when two name each other', async () => {
@@ -398,9 +454,9 @@ describe('sorting the corrections of a task into patterns', () => {
 
     await sort.sorted();
 
-    expect(sort.held()).toEqual({
-      three: ['corr_three', 'corr_two', 'corr_one', 'corr_1'],
-    });
+    expect(sort.held()).toEqual([
+      ['three', ['corr_three', 'corr_two', 'corr_one', 'corr_1']],
+    ]);
   });
 
   it('merges two patterns that the same words were sorted into, saying why', async () => {
@@ -418,7 +474,7 @@ describe('sorting the corrections of a task into patterns', () => {
 
     await sort.sorted();
 
-    expect(sort.held()).toEqual({ 'null-check': ['corr_other', 'corr_1'] });
+    expect(sort.held()).toEqual([['null-check', ['corr_other', 'corr_1']]]);
     expect(sort.pattern('null-check').merges).toMatchObject([
       { reason: TWIN_REASON },
     ]);
@@ -496,12 +552,30 @@ describe('sorting the corrections of a task into patterns', () => {
   });
 
   it('reads the patterns of the line under its lock, so that two sortings never start one pattern twice', async () => {
-    const sort = sorting({ corrections: [said('corr_1')] });
+    const input = {
+      corrections: [said('corr_1')],
+      patterns: [
+        patternOf('no-null-check', ['corr_a']),
+        patternOf('null-check', ['corr_b', 'corr_c']),
+      ],
+      answer: answering(
+        { corr_1: patternClassification(naming('no-null-check')) },
+        [{ key: 'no-null-check', into: 'null-check' }],
+      ),
+    };
+    const sort = sorting(input);
+    const nightly = sorting(input);
 
     await sort.sorted();
-    await sort.service.twinsFolded(LINE);
+    await nightly.service.twinsFolded(LINE);
 
-    expect(sort.locked).toEqual([LINE, LINE]);
+    const answered = sort.touched.slice(sort.touched.indexOf('asked') + 1);
+
+    // The lock comes before all that is read and written once the answer is there.
+    expect(answered.indexOf('locked')).toBe(0);
+    expect(answered).toEqual(expect.arrayContaining(['read', 'written']));
+    expect(nightly.touched).toEqual(['locked', 'read']);
+    expect([...sort.locked, ...nightly.locked]).toEqual([LINE, LINE]);
   });
 
   it('keeps what a known pattern is about, whatever the grouper says of it this time (R11-P3-47)', async () => {
@@ -520,6 +594,54 @@ describe('sorting the corrections of a task into patterns', () => {
     expect(sort.correction('corr_1').classification).toMatchObject({
       patterns: [{ key: 'null-check', concerns: 'change' }],
     });
+  });
+
+  it('keeps what the pattern that took a named one in is about, when both happen in one round', async () => {
+    const sort = sorting({
+      corrections: [said('corr_1')],
+      patterns: [
+        patternOf('no-null-check', ['corr_a']),
+        patternOf('null-check', ['corr_b', 'corr_c']),
+      ],
+      answer: answering(
+        {
+          corr_1: patternClassification(
+            naming('no-null-check', { concerns: 'pull-request' }),
+          ),
+        },
+        [{ key: 'no-null-check', into: 'null-check' }],
+      ),
+    });
+
+    await sort.sorted();
+
+    expect(sort.correction('corr_1').classification).toMatchObject({
+      patterns: [{ key: 'no-null-check', concerns: 'change' }],
+    });
+  });
+
+  it('shows a pattern to the team that is large enough once it took another in, but not while the line is off', async () => {
+    for (const [enabled, state] of [
+      [true, 'surfaced'],
+      [false, 'watching'],
+    ] as const) {
+      const sort = sorting({
+        corrections: [said('corr_1')],
+        patterns: [
+          patternOf('no-null-check', ['corr_a']),
+          patternOf('null-check', ['corr_b', 'corr_c']),
+        ],
+        line: { enabled },
+        answer: answering({}, [{ key: 'no-null-check', into: 'null-check' }]),
+      });
+
+      await sort.sorted();
+
+      expect(sort.held()).toEqual([
+        ['null-check', ['corr_b', 'corr_c', 'corr_a']],
+      ]);
+      expect(sort.pattern('null-check').state).toBe(state);
+    }
   });
 
   it('shows no pattern to the team while the line is off', async () => {
@@ -617,6 +739,43 @@ describe('what the grouper is asked', () => {
       `${'x'.repeat(600)} …`,
       'The words of corr_c',
       'The words of corr_b',
+    ]);
+  });
+
+  it('is shown only patterns of corrections, not those found in how the runs work', async () => {
+    const found = Pattern.ofFinding({
+      id: PatternId.of('pattern_unused'),
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      lineId: LINE,
+      finding: UsageFinding.found({
+        detector: 'unused-skill',
+        stationId: BUILD,
+        subject: 'release-notes',
+        summary: 'No run used the skill in 14 days',
+        proposal: null,
+        measure: { value: 30, threshold: 20, unit: 'runs', currency: null },
+        runs: 30,
+        tasks: 2,
+        from: NOW,
+        to: NOW,
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [{ taskId: TaskId.of('task_a'), name: 'A' }],
+      }),
+      now: NOW,
+      surfaces: true,
+    });
+    const sort = sorting({
+      corrections: [said('corr_1')],
+      patterns: [found, patternOf('null-check', ['corr_old'])],
+    });
+
+    await sort.sorted();
+
+    expect(sort.asked[0]?.patterns.map((each) => each.key)).toEqual([
+      'null-check',
     ]);
   });
 
@@ -748,24 +907,15 @@ describe('a sorting that does not get its answer', () => {
     const sort = sorting({
       corrections: [said('corr_1')],
       answer: answering({ corr_1: patternClassification(naming('one')) }),
-      meanwhile: (grouping) =>
-        TaskGrouping.rehydrate({
-          taskId: TASK,
-          workspaceId: WORKSPACE,
-          teamId: TEAM,
-          lineId: LINE,
-          round: grouping.round,
-          pending: true,
-          job: grouping.job,
-          version: grouping.version + 1,
-        }),
+      meanwhile: (grouping) => again(grouping, { pending: true }),
     });
 
     await sort.sorted();
 
-    expect(sort.held()).toEqual({});
+    expect(sort.held()).toEqual([]);
     expect(sort.correction('corr_1').classified).toBe(false);
-    expect(sort.store.grouping).toMatchObject({ pending: true, version: 1 });
+    // Saved when it was taken up and when it was put on again, and not over that.
+    expect(sort.store.grouping).toMatchObject({ pending: true, version: 2 });
   });
 
   it('tries again later when the grouper fails', async () => {
@@ -897,7 +1047,7 @@ describe('the nightly merge of a line', () => {
 
     await sort.service.twinsFolded(LINE);
 
-    expect(sort.held()).toEqual({ 'null-check': ['corr_1', 'corr_2'] });
+    expect(sort.held()).toEqual([['null-check', ['corr_1', 'corr_2']]]);
   });
 
   it('leaves a line that is gone', async () => {
@@ -905,7 +1055,7 @@ describe('the nightly merge of a line', () => {
 
     await sort.service.twinsFolded(LINE);
 
-    expect(Object.keys(sort.held())).toEqual([
+    expect(sort.held().map(([key]) => key)).toEqual([
       'null-check',
       'unchecked-settings',
     ]);

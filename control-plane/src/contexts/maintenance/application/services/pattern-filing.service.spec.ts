@@ -313,7 +313,7 @@ const checksFiling = (input: {
   const work = partial<WorkPort>({
     file: async (task) => {
       if (input.refuses?.(task)) {
-        throw new Error('the task could not be filed');
+        throw new Error(`the task could not be filed: ${task.title}`);
       }
       filed.push(task);
       return TaskId.of(`task_fix_${filed.length}`);
@@ -543,6 +543,25 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(filed).toHaveLength(1);
     expect(stored.get(next.id.value)?.state).toBe('filed');
     expect(stored.get(refused.id.value)?.state).toBe('surfaced');
+  });
+
+  it('says why the first of several could not be filed', async () => {
+    const first = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const second = checksPattern('npm run lint');
+    const { service } = checksFiling({
+      patterns: [second, first],
+      line: { ...CHECKS_LINE, files: true },
+      refuses: () => true,
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toThrow(
+      'npm run e2e',
+    );
   });
 
   it('shows the task it would file, and the work stations it can go to, before filing it', async () => {
@@ -1871,6 +1890,29 @@ describe('filing patterns linked by their evidence (R7-7)', () => {
     expect(stored.get(lead.id.value)?.fixedIn?.value).toBe('task_fix_1');
   });
 
+  it('files no task when the lead it is linked to cannot be filed yet, and says why', async () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+      surfaces: false,
+    });
+    const follower = linkedPair().follower.linkedTo(lead, REASON, NOW);
+    const { service, filed, stored } = checksFiling({
+      patterns: [lead, follower],
+    });
+
+    await expect(
+      service.file(follower.id, UserId.of('user_1')),
+    ).rejects.toThrow(
+      'is filed only once it surfaced, and this one is watching',
+    );
+    expect(filed).toEqual([]);
+    expect([...stored.values()]).toEqual([lead, follower]);
+  });
+
   it('files a linked pattern into the task its lead was filed to', async () => {
     const { lead, follower } = linkedPair();
     const inTask = lead.filed(
@@ -2167,6 +2209,31 @@ describe('what a pattern of corrections takes with it when it is filed', () => {
       proposalId: 'memory_proposed',
     });
     expect(after.get(pattern.id.value)).toBe(filed);
+  });
+
+  it('cites only what a person said on the task it names, though they said it on another too', async () => {
+    const pattern = of('process');
+    const remembered: MemoryRoute[] = [];
+    const { service } = watchedFiling([pattern], [], CHECKS_LINE, [], {
+      corrections: stored([...SAID.slice(0, 2), said('corr_3', 'task_b', 5)]),
+      routes: {
+        remember: async (route) => {
+          remembered.push(route);
+
+          return 'memory_proposed';
+        },
+      },
+    });
+
+    await service.file(pattern.id, PERSON);
+
+    expect(remembered).toMatchObject([
+      {
+        taskId: TaskId.of('task_b'),
+        runId: RunId.of('run_of_corr_3'),
+        cites: { from: 'person', notes: [5] },
+      },
+    ]);
   });
 
   it('proposes no memory when no person said it on a task', async () => {
@@ -2488,6 +2555,36 @@ describe('filing linked patterns to one station search (R9)', () => {
     expect([...stored.values()].map((each) => each.state)).toEqual([
       'fixing',
       'surfaced',
+    ]);
+  });
+
+  it('leaves out a pattern linked only after the search was asked for, which was not told of it', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const late = aToolCallPattern({
+      id: 'pattern_late',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      station: BUILD.id.value,
+      tasks: TASKS,
+      at: NOW,
+      place,
+    });
+    const { service, asked, stored } = searchFiling({
+      patterns: [lead, follower, late],
+      whileAsked: (each) =>
+        each.id.equals(late.id) ? each.linkedTo(lead, REASON, NOW) : each,
+    });
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(asked).toHaveLength(1);
+    expect(stored.get(late.id.value)?.link?.to).toEqual(lead.id);
+    expect(
+      [...stored.values()].map((each) => [each.id.value, each.state]),
+    ).toEqual([
+      ['pattern_loop', 'fixing'],
+      ['pattern_failing', 'fixing'],
+      ['pattern_late', 'surfaced'],
     ]);
   });
 

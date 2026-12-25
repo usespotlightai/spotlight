@@ -16,7 +16,6 @@ import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { memberOf } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { earlyWindowsOf } from '@maintenance/domain/services/config-change-verdict';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -386,7 +385,20 @@ describe('following outside changes of a line (R11-P2-82)', () => {
 
     expect(measured.saved[0]?.state).toBe('resolved');
     expect(measured.reads).toEqual([
-      [StationId.of('station_build'), earlyWindowsOf(APPLIED, APPLIED, later)],
+      [
+        StationId.of('station_build'),
+        [
+          // The 28 days before the change.
+          { from: new Date('2026-12-17T09:24:28.179Z'), to: APPLIED },
+          // Runs since then that a correction had 7 days to come after: none yet.
+          { from: APPLIED, to: APPLIED },
+          // Those, and the runs of the 7 days before it.
+          {
+            from: new Date('2027-01-07T09:24:28.179Z'),
+            to: new Date('2027-01-20T09:24:28.179Z'),
+          },
+        ],
+      ],
     ]);
     expect(quiet.saved).toEqual([]);
   });

@@ -4,7 +4,6 @@ import type { PatternLinking } from '@maintenance/application/services/pattern-l
 import type { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import { aSurfacedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
-import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
@@ -30,13 +29,23 @@ const unlinkingWith = (seen: TeamPatterns['seen']) => {
 
 describe('unlinking a pattern a person chose', () => {
   it('unlinks the pattern they see', async () => {
-    const { handler, unlinked } = unlinkingWith(async () => ({
-      viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>({}),
-      pattern: PATTERN,
-    }));
+    const seen: unknown[] = [];
+    const { handler, unlinked } = unlinkingWith(
+      async ({ teamId, patternId, viewerId }) => {
+        seen.push([teamId, patternId, viewerId]);
+
+        return {
+          viewer: partial<Awaited<ReturnType<TeamPatterns['seen']>>['viewer']>(
+            {},
+          ),
+          pattern: PATTERN,
+        };
+      },
+    );
 
     await handler.execute(COMMAND);
 
+    expect(seen).toEqual([['team_1', 'pattern_1', 'user_1']]);
     expect(unlinked).toEqual(['pattern_1']);
   });
 
@@ -45,9 +54,10 @@ describe('unlinking a pattern a person chose', () => {
       throw new UnknownPatternError('pattern_1');
     });
 
-    await expect(handler.execute(COMMAND)).rejects.toBeInstanceOf(
-      TranslatedDomainError,
-    );
+    await expect(handler.execute(COMMAND)).rejects.toMatchObject({
+      name: 'TranslatedDomainError',
+      message: 'No pattern pattern_1 on this team.',
+    });
     expect(unlinked).toEqual([]);
   });
 });

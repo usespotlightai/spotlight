@@ -5,7 +5,6 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
@@ -112,9 +111,10 @@ describe('recording a history check', () => {
   it('refuses it when the pattern was deleted meanwhile', async () => {
     const { handler, saved } = handlerWith(1, null, true);
 
-    await expect(handler.execute(COMMAND)).rejects.toBeInstanceOf(
-      TranslatedDomainError,
-    );
+    await expect(handler.execute(COMMAND)).rejects.toMatchObject({
+      name: 'TranslatedDomainError',
+      message: 'No pattern pattern_1 on this team.',
+    });
     expect(saved).toEqual([]);
   });
 

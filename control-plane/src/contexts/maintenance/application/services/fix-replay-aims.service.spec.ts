@@ -11,7 +11,6 @@ import {
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { fixReplayAimOf } from '@maintenance/domain/services/fix-replay-aim';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -70,13 +69,35 @@ const ofPullRequest = (
 
 const PR_506 = 'https://github.com/acme/app/pull/506';
 
+const CLAIM =
+  "The run does the work its task asks for, without this mistake people kept correcting in this station's work: Agents forget the null check on optional settings";
+
+// What a check compares on for the pattern pattern_1.
+const AIM = {
+  code: JSON.stringify({
+    mode: 'judged-claim',
+    claim: CLAIM,
+    pattern: 'pattern_1',
+  }),
+  shows:
+    'A judge finds the run makes this mistake people kept correcting, or skips the work: Agents forget the null check on optional settings',
+  gate: 'conditional',
+  proof: 'replay',
+  unused: [],
+  tasks: [TaskId.of('task_1'), TaskId.of('task_2')],
+  runs: [],
+  recent: { tasks: 2, days: 1 },
+  countsToolErrors: false,
+  lowersCost: false,
+  claim: CLAIM,
+};
+
 describe('FixReplayAims', () => {
   it('aims a check of a maintenance task’s pull request at that task’s pattern', async () => {
     const filed = aFiledPattern('pattern_1', NOW);
     const aims = aimsOf([filed], { fix_pattern_1: [PR_506] });
 
-    expect(await ofPullRequest(aims)).not.toBeNull();
-    expect(await ofPullRequest(aims)).toEqual(fixReplayAimOf(filed, NOW, []));
+    expect(await ofPullRequest(aims)).toEqual(AIM);
   });
 
   it('aims at none for another pull request, another station, or a pattern no task is fixing', async () => {
@@ -137,9 +158,12 @@ describe('FixReplayAims', () => {
       }),
     ).toEqual({
       kind: 'found',
-      evidence: fixReplayAimOf(pattern, NOW, [
-        { runId: RunId.of('run_at_fault'), taskId: atFault.taskId },
-      ]),
+      evidence: {
+        ...AIM,
+        runs: [
+          { runId: RunId.of('run_at_fault'), taskId: TaskId.of('task_1') },
+        ],
+      },
     });
   });
 

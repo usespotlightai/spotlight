@@ -36,6 +36,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -185,8 +186,10 @@ const LINE = LineId.of('line_1');
 
 const placeIn = (id: CorrectionId): number => Number(id.value.split('_')[1]);
 
-const heldBy = (pattern: Pattern): Held =>
-  inOrder(pattern.members.map((each) => placeIn(each.correctionId)));
+const heldBy = (pattern: Pattern): readonly number[] =>
+  pattern.members
+    .map((each) => placeIn(each.correctionId))
+    .sort((a, b) => a - b);
 
 const walked = async (
   steps: readonly Step[],
@@ -207,11 +210,12 @@ const walked = async (
       patterns.set(pattern.id.value, pattern);
     }
   };
-  const keyHolding = (place: number): string | null => {
-    const known = [...patterns.values()];
-
-    return known[oneHolding(known.map(heldBy), place)]?.key ?? null;
-  };
+  // The grouper names a pattern by its key: of several that hold the correction, the one that began first.
+  const keyHolding = (place: number): string | null =>
+    [...patterns.values()]
+      .map((each) => ({ key: each.key, places: heldBy(each) }))
+      .filter((each) => each.places.includes(place))
+      .sort((a, b) => a.places[0] - b.places[0])[0]?.key ?? null;
   const sorting = new GroupCorrections(
     partial<TaskGroupingRepository>({
       nextDue: async (now) => (grouping?.isDue(now) ? grouping : null),
@@ -346,13 +350,24 @@ const walked = async (
   };
 };
 
+const HISTORIES = sequences(STEPS, 4);
+
+// The second pattern goes into the first: one holds corrections 0 and 1, the other correction 2.
+const MERGED = present(
+  HISTORIES.find(
+    (steps) =>
+      steps.join(' / ') ===
+      'a new mistake / a new mistake / a new mistake; the last goes into the first',
+  ),
+);
+
 oracleProperty({
   id: 'maintenance-sorted-corrections',
   law: {
     statement:
-      'A correction is in the pattern of each mistake it is sorted into, once in each. When patterns turn out to be the same mistake they become one, which holds the corrections of both, and what was sorted into any of them goes to the one that is left. No pattern loses a correction, and none is left without one.',
+      'A correction is in the pattern of each mistake it is sorted into, once in each. When patterns turn out to be the same mistake they become one, which holds the corrections of both, and what was sorted into any of them goes to the one that is left. No pattern loses a correction, and no correction that names a mistake is left without a pattern.',
     authority:
-      "The code's own: the comments 'patterns that the same correction words were sorted into become one' in group-corrections.service.ts, and group-corrections.service.spec.ts: 'puts one correction into each pattern it names, and into one only once' and 'follows a pattern through each one that took it in, also when two name each other'.",
+      "The code's own: 'absorbed a pattern into one that names the same mistake' in group-corrections.service.ts, and group-corrections.service.spec.ts: 'puts one correction into each pattern it names, and into one only once' and 'follows a pattern through each one that took it in, also when two name each other'.",
     limits:
       'Up to four corrections of one line, each on a task of its own and sorted alone. No pattern is filed, and all are about the change. Which of two patterns is left is in pattern-absorption.spec.ts. The corrections share no words, so no pattern becomes one with another by its words alone.',
   },
@@ -362,7 +377,7 @@ oracleProperty({
     'src/contexts/maintenance/application/services/group-corrections.service.ts#GroupCorrections.joined',
     'src/contexts/maintenance/application/services/group-corrections.service.ts#keptKeyOf',
   ],
-  histories: sequences(STEPS, 4),
+  histories: HISTORIES,
   label: (steps) => steps.join(' / ') || 'nothing is sorted',
   model: expectedOf,
   driver: noting(async (steps, observe) => {
@@ -400,10 +415,10 @@ oracleProperty({
       corrupt: saying('sorted', 1),
     },
     {
-      name: 'a pattern nobody made',
+      name: 'the pattern that is left loses a correction of the one it took in',
       law: 'the corrections each pattern holds',
-      history: { enumerated: 0 },
-      corrupt: saying('patterns', ['0']),
+      history: { enumerated: HISTORIES.indexOf(MERGED) },
+      corrupt: saying('patterns', ['0', '2']),
     },
   ],
 });
