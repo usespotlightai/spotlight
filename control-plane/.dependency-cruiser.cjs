@@ -937,6 +937,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-working-copy-access-1",
+      "comment": "May this person open the working copy of a task or a chat now? is work's to answer; contexts/runners/application/ports/working-copy-access.port.ts is for work, runners. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(work|runners)/"
+      },
+      "to": {
+        "path": "^src/contexts/runners/application/ports/working-copy-access\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-conflict-only-send-back-1",
       "comment": "Was a run sent back only because its branch conflicts with its base, by a correction or by the line, which no replay meets? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays. Add a consumer to src/context-map.ts first.",
       "severity": "error",

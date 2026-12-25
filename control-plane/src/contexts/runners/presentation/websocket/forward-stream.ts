@@ -1,9 +1,11 @@
 import type { Duplex } from 'node:stream';
 
+import type { AccessRecheck } from '@platform/access/access-rechecks';
 import type {
   ForwardSessionsPort,
   ForwardTicket,
 } from '@runners/application/ports/forward-sessions.port';
+import { CLOSED_FOR } from '@runners/presentation/websocket/sandbox-doors';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { createWebSocketStream, type WebSocket } from 'ws';
 
@@ -23,12 +25,14 @@ const FORWARD_TIMING: ForwardTiming = {
 
 export class ForwardStream {
   private readonly viewer: Duplex;
+  private server: Duplex | null = null;
   private closed = false;
 
   constructor(
     private readonly websocket: WebSocket,
     private readonly forward: ForwardTicket,
     private readonly forwards: ForwardSessionsPort,
+    private readonly session: AccessRecheck,
     private readonly logger: LoggerPort,
     private readonly timing: ForwardTiming = FORWARD_TIMING,
   ) {
@@ -77,6 +81,18 @@ export class ForwardStream {
     ) {
       this.websocket.close(code, reason);
     }
+    // The other side may take its time to answer the close, and nothing goes through until then.
+    this.server?.destroy();
+  }
+
+  // Each socket has the session it was opened with, also where several share a lease.
+  async checkSession(): Promise<void> {
+    const refusal = await this.session.refusal();
+
+    if (refusal) {
+      const { code, reason } = CLOSED_FOR[refusal];
+      this.close(code, reason);
+    }
   }
 
   private async reached(): Promise<Duplex | null> {
@@ -96,6 +112,7 @@ export class ForwardStream {
   }
 
   private join(server: Duplex): Promise<void> {
+    this.server = server;
     return new Promise((done) => {
       let finished = false;
       const finish = () => {
