@@ -13,9 +13,14 @@ import {
 import { ACCEPTS_LARGE_BODY } from '@platform/http/decorators/accepts-large-body.decorator';
 import { ALLOW_ANONYMOUS } from '@platform/http/decorators/allow-anonymous.decorator';
 import { charsetOf, isJson } from '@platform/http/json-content';
-import { type Received, receivedBy } from '@platform/http/received';
+import {
+  announcesBody,
+  type Received,
+  receivedBy,
+  receivedWithin,
+} from '@platform/http/received';
 import { UnreadJson } from '@platform/http/unread-json';
-import type { Response } from 'express';
+import type { RequestHandler, Response } from 'express';
 import { raw, urlencoded } from 'express';
 
 const receivingJson = (limit: number) =>
@@ -24,6 +29,9 @@ const receivingJson = (limit: number) =>
 const receiveOrdinary = receivingJson(ORDINARY_BODY_BYTES);
 
 const receiveAnonymous = receivingJson(ANONYMOUS_BODY_BYTES);
+
+// Who can be anyone holds what came of a body for no longer than that.
+const ANONYMOUS_RECEIVE_MS = 20_000;
 
 // Webhooks verify signed forms too, so a form keeps its bytes.
 const readForm = urlencoded({
@@ -61,15 +69,24 @@ export class BodyGuard implements CanActivate {
     response: Response,
     context: ExecutionContext,
   ): Promise<void> {
+    const anonymous = this.marked(ALLOW_ANONYMOUS, context);
+
     if (!isJson(request)) {
-      await receivedBy(readForm, request, response);
+      await this.receive(readForm, request, response, anonymous);
     } else if (!this.marked(ACCEPTS_LARGE_BODY, context)) {
-      await this.readJson(
-        request,
-        response,
-        this.marked(ALLOW_ANONYMOUS, context),
-      );
+      await this.readJson(request, response, anonymous);
     }
+  }
+
+  private async receive(
+    reader: RequestHandler,
+    request: Received,
+    response: Response,
+    anonymous: boolean,
+  ): Promise<void> {
+    await (anonymous
+      ? receivedWithin(ANONYMOUS_RECEIVE_MS, reader, request, response)
+      : receivedBy(reader, request, response));
   }
 
   private async readJson(
@@ -78,12 +95,16 @@ export class BodyGuard implements CanActivate {
     anonymous: boolean,
   ): Promise<void> {
     const charset = charsetOf(request);
-    UnreadJson.canRead(charset);
 
-    await receivedBy(
+    if (announcesBody(request)) {
+      UnreadJson.canRead(charset);
+    }
+
+    await this.receive(
       anonymous ? receiveAnonymous : receiveOrdinary,
       request,
       response,
+      anonymous,
     );
 
     const bytes: unknown = request.body;

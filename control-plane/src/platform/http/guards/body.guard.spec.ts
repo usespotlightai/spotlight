@@ -175,6 +175,73 @@ describe('BodyGuard', () => {
     expect(await sent('guarded', listOf(ANONYMOUS_BODY_VALUES + 1))).toBe(READ);
   });
 
+  it('asks for a charset it can read only where there is a body', async () => {
+    const address = server.address();
+    const port = typeof address === 'object' ? address?.port : undefined;
+    const headers = { 'content-type': 'application/json; charset=utf8' };
+
+    expect(
+      (await fetch(`http://127.0.0.1:${port}/guarded`, { headers })).status,
+    ).toBe(READ);
+    expect(await sent('guarded', '{}', headers)).toBe(415);
+  });
+
+  describe('of a slow sender', () => {
+    const begun = (route: keyof Routes, type: string) => {
+      const address = server.address();
+      const sender = connect(
+        typeof address === 'object' ? (address?.port ?? 0) : 0,
+        '127.0.0.1',
+      );
+      sender.on('error', () => {});
+      const arrived = new Promise((resolve) => {
+        server.once('request', (request: IncomingMessage) =>
+          request.once('data', resolve),
+        );
+      });
+      sender.write(
+        `POST /${route} HTTP/1.1\r\nhost: x\r\ncontent-type: ${type}\r\ncontent-length: 100\r\n\r\n{`,
+      );
+
+      return arrived;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['application/json', FORM])(
+      'waits 20 seconds for a body that anyone can send, as %s',
+      async (type) => {
+        await begun('open', type);
+        await vi.advanceTimersByTimeAsync(19_000);
+        expect(refused).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => {
+          expect(refused).toHaveLength(1);
+        });
+        expect(read).toEqual([]);
+      },
+    );
+
+    it('has more time where the guards let the sender in', async () => {
+      await begun('guarded', 'application/json');
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(refused).toEqual([]);
+    });
+
+    it('keeps no timer for a body that came', async () => {
+      expect(await sent('open', '{}')).toBe(READ);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('refuses a compressed body', async () => {
     const compressed = { 'content-encoding': 'gzip' };
 

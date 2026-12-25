@@ -17,7 +17,7 @@ const refusalOf = (failure: unknown): Error => {
     : failure;
 };
 
-const announcesBody = ({ headers }: Request): boolean =>
+export const announcesBody = ({ headers }: Request): boolean =>
   headers['transfer-encoding'] !== undefined ||
   Number(headers['content-length'] ?? 0) > 0;
 
@@ -42,5 +42,21 @@ export const receivedBy = async (
 
   if (failure !== undefined) {
     throw refusalOf(failure);
+  }
+};
+
+/** As `receivedBy`, but hangs up on a sender who takes longer. */
+export const receivedWithin = async (
+  ms: number,
+  reader: RequestHandler,
+  request: Request,
+  response: Response,
+): Promise<void> => {
+  const late = setTimeout(() => request.destroy(), ms);
+
+  try {
+    await receivedBy(reader, request, response);
+  } finally {
+    clearTimeout(late);
   }
 };

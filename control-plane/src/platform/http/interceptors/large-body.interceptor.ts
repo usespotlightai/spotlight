@@ -11,7 +11,11 @@ import {
 } from '@platform/http/body-limits';
 import { charsetOf, isJson } from '@platform/http/json-content';
 import { Places } from '@platform/http/places';
-import { type Received, receivedBy } from '@platform/http/received';
+import {
+  type Received,
+  receivedBy,
+  receivedWithin,
+} from '@platform/http/received';
 import { UnreadJson } from '@platform/http/unread-json';
 import type { Request, Response } from 'express';
 import { json, raw } from 'express';
@@ -98,13 +102,7 @@ export class LargeBodyOfAnyoneInterceptor implements NestInterceptor {
       await this.takePlace(request, response);
     }
 
-    const late = setTimeout(() => request.destroy(), receiveMs(request));
-
-    try {
-      await receivedBy(receive, request, response);
-    } finally {
-      clearTimeout(late);
-    }
+    await receivedWithin(receiveMs(request), receive, request, response);
 
     const bytes: unknown = request.body;
 

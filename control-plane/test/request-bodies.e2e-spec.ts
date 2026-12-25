@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
 import type { INestApplication } from '@nestjs/common';
+import { ApplicationConfig } from '@nestjs/core';
 import {
   ANONYMOUS_BODY_BYTES,
   ANONYMOUS_BODY_VALUES,
@@ -13,6 +14,7 @@ import {
 } from '@platform/http/controller-routes';
 import { ACCEPTS_LARGE_BODY } from '@platform/http/decorators/accepts-large-body.decorator';
 import { ALLOW_ANONYMOUS } from '@platform/http/decorators/allow-anonymous.decorator';
+import { BodyGuard } from '@platform/http/guards/body.guard';
 import { API_PREFIX } from '@platform/http/routes';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -131,6 +133,16 @@ describe('who has a body read (e2e)', () => {
     });
     // What is within the limits is read.
     await refusedWith(400, `${textOf(ANONYMOUS_BODY_BYTES - 1)}x`);
+  });
+
+  it('reads the body after every other guard', () => {
+    const config = app.get(ApplicationConfig, { strict: false });
+    const guards = config.getGlobalGuards();
+
+    expect(guards.length).toBeGreaterThan(1);
+    expect(guards[guards.length - 1]).toBeInstanceOf(BodyGuard);
+    // Nest asks a guard made for each request after all of these.
+    expect(config.getGlobalRequestGuards()).toEqual([]);
   });
 
   it('lets an event stream refuse before it answers', async () => {
