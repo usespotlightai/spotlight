@@ -40,6 +40,7 @@ const renewing = (
   const handler = new RenewReviewWorkLeaseHandler(
     partial<ReviewWorkPort>({ renewLease }),
     {
+      mayUseSecrets: async () => true,
       claimantOf: seen,
       registeredClaimantOf: async () => null,
     } satisfies RunnerClaimantsPort,

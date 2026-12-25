@@ -58,6 +58,7 @@ beforeEach(() => {
     }),
     find: vi.fn().mockResolvedValue(null),
     findBySlug: vi.fn().mockResolvedValue(null),
+    findLocked: vi.fn().mockResolvedValue(null),
     save: vi.fn().mockResolvedValue(undefined),
   };
 });

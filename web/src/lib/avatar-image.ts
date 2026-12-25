@@ -1,4 +1,5 @@
 import type { SetAvatarRequestDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 const SIDE = 256;
 
@@ -11,7 +12,7 @@ const encodedType = (type: string): SetAvatarRequestDto['contentType'] => {
   const found = ENCODED.find((each) => each === type);
 
   if (!found) {
-    throw new Error('Sorry, the image couldn’t be prepared.');
+    throw new Error(t('common.avatarImage.couldNotPrepare'));
   }
 
   return found;
@@ -30,7 +31,7 @@ const base64Of = async (blob: Blob): Promise<string> => {
 
 export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   const image = await createImageBitmap(file).catch(() => {
-    throw new Error('That file is not an image this browser can read.');
+    throw new Error(t('common.avatarImage.notAnImage'));
   });
   const side = Math.min(image.width, image.height);
   const canvas = document.createElement('canvas');
@@ -40,7 +41,7 @@ export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   const context = canvas.getContext('2d');
 
   if (!context) {
-    throw new Error('Sorry, the image couldn’t be prepared.');
+    throw new Error(t('common.avatarImage.couldNotPrepare'));
   }
 
   context.imageSmoothingQuality = 'high';
@@ -62,7 +63,7 @@ export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   );
 
   if (!blob) {
-    throw new Error('Sorry, the image couldn’t be prepared.');
+    throw new Error(t('common.avatarImage.couldNotPrepare'));
   }
 
   return { contentType: encodedType(blob.type), data: await base64Of(blob) };

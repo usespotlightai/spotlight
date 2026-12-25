@@ -7,6 +7,12 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+export interface ExpiredStackCheckReservation {
+  readonly id: StackCheckId;
+  readonly runner: RunnerId;
+  readonly until: Date;
+}
+
 export interface StackCheckRepository {
   add(check: StackCheck): Promise<void>;
 
@@ -31,7 +37,10 @@ export interface StackCheckRepository {
   // The workspaces with work that waits, is reserved for no runner, and does not back off at this time.
   workspacesWaiting(now: Date): Promise<readonly WorkspaceId[]>;
 
-  reserved(): Promise<readonly StackCheck[]>;
+  // The waiting ones whose reservation ended: for whom and when, and not what they hold, so that one that cannot be read holds up no other.
+  withExpiredReservations(
+    now: Date,
+  ): Promise<readonly ExpiredStackCheckReservation[]>;
 
   reservedFor(runner: RunnerId): Promise<readonly StackCheck[]>;
 }

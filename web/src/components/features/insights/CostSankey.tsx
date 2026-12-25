@@ -8,6 +8,7 @@ import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { useElementWidth } from '@/hooks/useElementWidth';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import {
   COST_SANKEY_NOTE,
@@ -143,7 +144,12 @@ const TipContent = ({
           flow?.source && flow.target
             ? `${flow.source.name} → ${flow.target.name}`
             : hovered.name,
-        rows: [['Spend', spentIn(hovered.value ?? 0, currency)]],
+        rows: [
+          [
+            t('insights.costSankey.spend'),
+            spentIn(hovered.value ?? 0, currency),
+          ],
+        ],
       }}
     />
   );
@@ -186,7 +192,7 @@ function SankeyChart({
     >
       {width > 0 && (
         <Sankey
-          title="Where the spend goes"
+          title={t('insights.costSankey.whereTheSpendGoes')}
           width={width}
           height={COST_SANKEY_HEIGHT}
           data={{ nodes: shown.nodes, links: shown.links }}
@@ -233,7 +239,7 @@ export function CostSankey({ shown, currency }: CostSankeyProps) {
         <InsightsCard
           flat
           tableOnly
-          title="Where the spend goes"
+          title={t('insights.costSankey.whereTheSpendGoes')}
           description={COST_SANKEY_NOTE}
         >
           <CostFlowList rows={rows} currency={currency} />
@@ -241,7 +247,7 @@ export function CostSankey({ shown, currency }: CostSankeyProps) {
       ) : (
         <InsightsCard
           flat
-          title="Where the spend goes"
+          title={t('insights.costSankey.whereTheSpendGoes')}
           description={COST_SANKEY_NOTE}
           table={<CostFlowTable rows={rows} currency={currency} />}
           tableHeight="max-h-[296px]"

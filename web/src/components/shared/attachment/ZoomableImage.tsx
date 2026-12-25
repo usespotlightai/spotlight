@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { ImageGallery } from '@/components/shared/attachment/ImageGallery';
 import { useImageGallery } from '@/components/shared/attachment/imageGalleryContext';
 import { useGalleryTile } from '@/hooks/useGalleryTile';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ZoomableImageProps = {
@@ -25,7 +26,7 @@ function Tile({ src, name, className, loading, onError }: ZoomableImageProps) {
         event.stopPropagation();
         open();
       }}
-      aria-label={`View ${name}`}
+      aria-label={t('shared.zoomableImage.viewName', { name })}
       className={cn(
         'size-full cursor-zoom-in rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         shown && 'bg-muted',

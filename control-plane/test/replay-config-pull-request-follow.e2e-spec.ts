@@ -14,6 +14,7 @@ import { AdvanceSearches } from '@replays/application/services/advance-searches.
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
+import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
 import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
@@ -583,6 +584,72 @@ describe('following a config pull request after it opened', () => {
       state: 'closed',
       closedBecause: 'by-person',
     });
+  });
+
+  it('names the merged pull requests whose station may lack the config, though one of them cannot be read', async () => {
+    const id = await anOpenedPullRequest({
+      number: 28,
+      basedOn: (await liveAt()).config.fingerprint,
+      proposing: 'f'.repeat(64),
+    });
+    const mergedAt = new Date();
+    await db
+      .update(schema.configPullRequest)
+      .set({
+        stationId: randomUUID(),
+        repository: 'acme/',
+        state: 'merged',
+        mergedAt,
+      })
+      .where(eq(schema.configPullRequest.id, id));
+
+    try {
+      const places = await app
+        .get(DrizzleConfigPullRequestRepository)
+        .mergedNotTaken(new Date(mergedAt.getTime() - HOUR_MS));
+
+      expect(places.map((each) => each.id.value)).toContain(id);
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, id));
+    }
+  });
+
+  it('checks a pull request with GitHub behind one that cannot be read', async () => {
+    const opened = async (number: number) =>
+      anOpenedPullRequest({
+        number,
+        basedOn: (await liveAt()).config.fingerprint,
+        proposing: 'f'.repeat(64),
+      });
+    const longAgo = (hours: number) => ({
+      checkedAt: new Date(Date.now() - hours * HOUR_MS),
+    });
+    const bad = await opened(29);
+    await db
+      .update(schema.configPullRequest)
+      .set({ stationId: randomUUID(), repository: 'acme/', ...longAgo(8) })
+      .where(eq(schema.configPullRequest.id, bad));
+    const good = await opened(30);
+    await db
+      .update(schema.configPullRequest)
+      .set(longAgo(7))
+      .where(eq(schema.configPullRequest.id, good));
+    github.statuses.set(30, { state: 'closed', closedAt: new Date() });
+
+    try {
+      await eventually(async () => {
+        await app.get(ReconcileConfigPullRequests).processDue();
+        return (await pullRequestRow(good))?.state === 'closed';
+      }, WITHIN);
+
+      expect(await pullRequestRow(bad)).toMatchObject({ state: 'opened' });
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, bad));
+    }
   });
 
   it('never closes a merged config pull request as stale, whether the merge or the change of the live config comes first', async () => {

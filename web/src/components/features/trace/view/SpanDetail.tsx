@@ -17,6 +17,7 @@ import {
   inputOf,
   restOf,
 } from '@/lib/detail';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { describeConnection } from '@/lib/run-network';
 import { runIdOf, type TraceNode } from '@/lib/trace';
@@ -26,7 +27,7 @@ const DETAIL_PANE: PaneConfig = {
   min: 288,
   max: 960,
   initial: 520,
-  label: 'Resize the details',
+  label: t('trace.spanDetail.resizeTheDetails'),
 };
 
 export function SpanDetail({
@@ -53,7 +54,7 @@ export function SpanDetail({
   const contents = contentsOf(node);
   const rest = restOf(node);
 
-  const contentFields: Field[] = [...contents.kinds].map(([path, count]) => ({
+  const contentFields: Field[] = contents.kinds.map(([path, count]) => ({
     path,
     value: String(count),
     kind: 'number',
@@ -75,7 +76,10 @@ export function SpanDetail({
           node={node}
           action={
             <span className="-mt-0.5 -mr-1">
-              <IconAction label="Close the details" onClick={onClose}>
+              <IconAction
+                label={t('trace.spanDetail.closeTheDetails')}
+                onClick={onClose}
+              >
                 <X aria-hidden />
               </IconAction>
             </span>
@@ -89,7 +93,10 @@ export function SpanDetail({
         {answered && <DetailDescription description={answered} />}
 
         {step?.change && (
-          <DetailSection title="Diff" copy={step.change.after}>
+          <DetailSection
+            title={t('trace.spanDetail.diff')}
+            copy={step.change.after}
+          >
             <p className="flex gap-2 text-muted-foreground text-xs">
               {nonEmpty(step.change.path) && (
                 <span className="truncate">{step.change.path}</span>
@@ -113,13 +120,13 @@ export function SpanDetail({
         )}
 
         {contentFields.length > 0 && (
-          <DetailSection title="Contents">
+          <DetailSection title={t('trace.spanDetail.contents')}>
             <DetailFields fields={contentFields} />
           </DetailSection>
         )}
 
         {reported.length > 0 && (
-          <DetailSection title="Attributes">
+          <DetailSection title={t('trace.spanDetail.attributes')}>
             <DetailFields fields={reported} />
           </DetailSection>
         )}

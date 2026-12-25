@@ -420,6 +420,7 @@ export interface RunDigestsRebuildDto {
   readonly digested: number;
   readonly unreadable: number;
   readonly undigestible: number;
+  readonly failed: number;
   readonly next: string | null;
 }
 

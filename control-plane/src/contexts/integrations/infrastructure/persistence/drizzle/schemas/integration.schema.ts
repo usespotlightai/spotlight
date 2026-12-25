@@ -1,13 +1,12 @@
 import type { ApiSpecKind } from '@integrations/domain/value-objects/api-spec.vo';
 import type { OperationRow } from '@integrations/infrastructure/persistence/drizzle/spec-operation-rows';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -53,6 +52,9 @@ export const integrationConnection = pgTable(
     linkedAccount: text('linked_account'),
     refreshFailedAt: timestamptz('refresh_failed_at'),
     refreshClaimedUntil: timestamptz('refresh_claimed_until'),
+    // Null until Spotlight has decided it, for a connection from before it was stored.
+    agreedOrigins: jsonb('agreed_origins').$type<string[]>(),
+    agreedTokenUrl: text('agreed_token_url'),
     version: integer('version').notNull().default(1),
     connectedAt: timestamptz('connected_at').notNull(),
   },

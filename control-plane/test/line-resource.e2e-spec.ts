@@ -1,16 +1,29 @@
 import { randomUUID } from 'node:crypto';
 
+import {
+  LINES_CONTENT_HASH,
+  type ContentHashPort,
+} from '@lines/application/ports/content-hash.port';
+import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
+import { DrizzlePublishedLineViews } from '@lines/infrastructure/persistence/drizzle/readers/published-line-views.reader';
 import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import { InvalidRepositoryError } from '@shared-kernel/domain/exceptions/invalid-repository.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -906,6 +919,163 @@ describe('a line, created through the resource API (e2e)', () => {
       expect(rejected.status).toBe(422);
       expect(rejected.body.errors).toEqual([expect.objectContaining({ path })]);
     }
+  });
+
+  it.each(['acme/.git', 'acme/..git', 'acme/...git'])(
+    'rejects %s as a repository, which has no name once its ending is gone',
+    async (repository) => {
+      const working = await create({
+        ...DELIVERY,
+        repositories: [{ name: repository }],
+      });
+      const sourced = await create({
+        ...DELIVERY,
+        key: 'sourced',
+        role: undefined,
+        source: { repository, path: 'main.tf' },
+      });
+
+      // A line that cannot be read back is told and left out.
+      await expect(app.get<LinesPort>(LINES).all()).resolves.toBeDefined();
+      expect(working.status).toBe(422);
+      expect(working.body.errors).toEqual([
+        expect.objectContaining({ path: 'repositories[0].name' }),
+      ]);
+      expect(sourced.status).toBe(422);
+      expect(sourced.body.errors).toEqual([
+        expect.objectContaining({ path: 'source.repository' }),
+      ]);
+    },
+  );
+
+  it('leaves out and reports a stored line whose repository has no name, and shows it to its team', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const bad = await create({
+      ...DELIVERY,
+      repositories: [{ name: 'acme/api' }],
+    });
+    const good = await create({ ...DELIVERY, key: 'good', role: undefined });
+    await db
+      .update(schema.lineRepository)
+      .set({ repository: 'acme/' })
+      .where(eq(schema.lineRepository.lineId, bad.body.id));
+    const reported: unknown[] = [];
+    const views = new DrizzlePublishedLineViews(
+      app.get(DrizzleContext),
+      app.get<ContentHashPort>(LINES_CONTENT_HASH),
+      app.get<ClockPort>(CLOCK),
+      { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      { report: (_, about) => void reported.push(about) },
+    );
+
+    const all = await views.all();
+    await views.all();
+
+    const ids = all.map((each) => each.id);
+    expect(ids).toContain(good.body.id);
+    expect(ids).not.toContain(bad.body.id);
+    // It is there all the same, unlike a line that is gone.
+    const stored = await views.stored(
+      [bad.body.id, good.body.id, 'line_gone'].map((id) => LineId.of(id)),
+    );
+    expect(new Set(stored.map((each) => each.id.value))).toEqual(
+      new Set([bad.body.id, good.body.id]),
+    );
+    expect(reported).toEqual([
+      {
+        source: 'Stored lines',
+        workspaceId: fixture.workspaceId,
+        teamId: fixture.workspaceId,
+      },
+    ]);
+    await expect(views.withId(LineId.of(bad.body.id))).rejects.toThrow(
+      InvalidRepositoryError,
+    );
+    await expect(views.withId(LineId.of(good.body.id))).resolves.not.toBeNull();
+
+    const board = await served(app)
+      .get(`/api/teams/${fixture.workspaceId}/lines`)
+      .set(TEST_USER_HEADER, fixture.viewer);
+
+    expect(board.status).toBe(200);
+    expect(board.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: bad.body.id,
+          repositories: [expect.objectContaining({ fullName: 'acme/' })],
+        }),
+        expect.objectContaining({ id: good.body.id }),
+      ]),
+    );
+  });
+
+  it('lets a line whose stored repository has no name be read, corrected and deleted, and keeps no other line of the team from changing', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const source = { repository: 'acme/platform', path: 'main.tf' };
+    const spoiled = async (id: string) => {
+      await db
+        .update(schema.lineRepository)
+        .set({ repository: 'acme/' })
+        .where(
+          and(
+            eq(schema.lineRepository.lineId, id),
+            eq(schema.lineRepository.repository, 'acme/api'),
+          ),
+        );
+      await db
+        .update(schema.line)
+        .set({ source: { ...source, repository: 'acme/' } })
+        .where(eq(schema.line.id, id));
+    };
+    const written = {
+      ...DELIVERY,
+      source,
+      repositories: [{ name: 'acme/api' }, { name: 'acme/web' }],
+    };
+    const line = await create(written);
+    const other = await create({ ...DELIVERY, key: 'other', role: undefined });
+    await spoiled(line.body.id);
+
+    const shown = await read(line.body.id);
+
+    expect(shown.status).toBe(200);
+    expect(shown.body.definition).toMatchObject({
+      source: { ...source, repository: 'acme/' },
+      repositories: [{ name: 'acme/web' }, { name: 'acme/' }],
+    });
+    expect((await listing(fixture.workspaceId)).status).toBe(200);
+    expect(
+      (
+        await change(other.body.id, other.body.version, {
+          ...DELIVERY,
+          key: 'other',
+          role: undefined,
+          name: 'Another name',
+        })
+      ).status,
+    ).toBe(200);
+    // As it is stored it is refused, never saved without the repository.
+    expect(
+      (await change(line.body.id, shown.body.version, shown.body.definition))
+        .status,
+    ).toBe(422);
+
+    const corrected = await change(line.body.id, shown.body.version, written);
+
+    expect(corrected.status).toBe(200);
+    expect(corrected.body.definition).toMatchObject({
+      source,
+      repositories: [{ name: 'acme/api' }, { name: 'acme/web' }],
+    });
+    await expect(
+      app.get<LinesPort>(LINES).find(LineId.of(line.body.id)),
+    ).resolves.not.toBeNull();
+
+    await spoiled(line.body.id);
+
+    expect((await remove(line.body.id, corrected.body.version)).status).toBe(
+      204,
+    );
   });
 
   it('stores the image and setup each repository names, and reads them back as written', async () => {

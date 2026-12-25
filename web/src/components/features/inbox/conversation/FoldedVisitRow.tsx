@@ -8,6 +8,7 @@ import { ExpandChevron } from '@/components/shared/ExpandChevron';
 import { usePrefetchTaskNotes } from '@/hooks/api/useTaskNotes';
 import { useOpenIntent } from '@/hooks/useOpenIntent';
 import { previewOf } from '@/lib/folded-visit';
+import { t } from '@/lib/i18n';
 import type {
   ConversationItem,
   FoldedVisit,
@@ -77,7 +78,9 @@ export function FoldedVisitRow({ visit, item, worked }: FoldedVisitRowProps) {
           {first.station}
         </span>
         {visit.passedBack && (
-          <span className="shrink-0 text-foreground">Passed it back.</span>
+          <span className="shrink-0 text-foreground">
+            {t('inbox.foldedVisitRow.passedItBack')}
+          </span>
         )}
         <span className="hidden min-w-0 flex-1 truncate text-muted-foreground @md/pane:block">
           {previewOf(visit)}

@@ -9,13 +9,13 @@ import type {
   SealingRecipient,
   SecretSealingPort,
 } from '@secrets/application/ports/secret-sealing.port';
-import type { SecretStorePort } from '@secrets/application/ports/secret-store.port';
+import type {
+  SecretStorePort,
+  StoredSecret,
+} from '@secrets/application/ports/secret-store.port';
 import { deniedFor } from '@secrets/application/services/denied-secrets';
 import type { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
-import { storedValueOf } from '@secrets/application/services/stored-value';
-import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { NoSuchSecretError } from '@secrets/domain/exceptions/no-such-secret.error';
-import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
 import { EgressId } from '@secrets/domain/value-objects/egress-id.vo';
 import { Recipient } from '@secrets/domain/value-objects/recipient.vo';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
@@ -27,13 +27,12 @@ import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface Granting {
-  readonly secret: Secret;
+  readonly stored: StoredSecret;
   readonly grants: readonly SecretGrant[];
 }
 
 export class RunSecretFetches implements RunSecretFetchesPort {
   constructor(
-    private readonly secrets: SecretRepository,
     private readonly changes: RunGrantsChanges,
     private readonly store: SecretStorePort,
     private readonly sealing: SecretSealingPort,
@@ -50,19 +49,21 @@ export class RunSecretFetches implements RunSecretFetchesPort {
 
     for (const name of new Set(request.injectedSecrets)) {
       try {
-        const secret = await this.secrets.named(
+        const stored = await this.store.withValue(
           workspaceId,
           SecretName.of(name),
         );
 
-        if (!secret) {
+        if (!stored) {
           throw new NoSuchSecretError(name);
         }
+
+        const { secret } = stored;
 
         const grants = secret.grantTo(runId);
 
         targets = targets.claim(secret.name, secret.injectedBindings());
-        granting.push({ secret, grants });
+        granting.push({ stored, grants });
       } catch (error) {
         denied.push(deniedFor(name, error));
       }
@@ -87,17 +88,17 @@ export class RunSecretFetches implements RunSecretFetchesPort {
 
     const secrets: FetchedSecret[] = [];
 
-    for (const { secret, grants } of granting) {
+    for (const { stored, grants } of granting) {
       try {
         const sealed: FetchedSecret[] = [];
 
         for (const grant of grants) {
-          sealed.push(await this.fetched(secret, grant, recipient, runId));
+          sealed.push(await this.fetched(stored, grant, recipient, runId));
         }
 
         secrets.push(...sealed);
       } catch (error) {
-        denied.push(deniedFor(secret.name.value, error));
+        denied.push(deniedFor(stored.secret.name.value, error));
       }
     }
 
@@ -105,11 +106,12 @@ export class RunSecretFetches implements RunSecretFetchesPort {
   }
 
   private async fetched(
-    secret: Secret,
+    stored: StoredSecret,
     grant: SecretGrant,
     recipient: SealingRecipient,
     runId: RunId,
   ): Promise<FetchedSecret> {
+    const { secret } = stored;
     const binding = secret.bindingFor(grant);
     const injection = {
       secret: secret.name.value,
@@ -121,7 +123,7 @@ export class RunSecretFetches implements RunSecretFetchesPort {
     return {
       ...injection,
       sealed: this.sealing.seal(
-        secret.injectable(await storedValueOf(this.store, secret)),
+        secret.injectable(await stored.value()),
         recipient,
         { subject: runId.value, secretName: secret.name.value },
       ),

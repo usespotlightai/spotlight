@@ -1,12 +1,11 @@
 import { PUSH_DIFF_STATUSES } from '@change-review/domain/lifecycles/push-diff.lifecycle';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   check,
   index,
   uniqueIndex,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,

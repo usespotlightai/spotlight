@@ -11,6 +11,7 @@ import {
   provedUnused,
   type UnusedPart,
 } from '@replays/domain/value-objects/unused-part';
+import { startOf } from '@shared-kernel/domain/cut';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -98,7 +99,7 @@ const causeStatedIn = (hypothesis: string): boolean =>
   );
 
 const quoted = (text: string): string =>
-  text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE - 1)}…` : text;
+  text.length > MAX_QUOTE ? `${startOf(text, MAX_QUOTE - 1)}…` : text;
 
 const textOf = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
 

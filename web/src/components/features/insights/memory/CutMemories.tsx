@@ -6,6 +6,7 @@ import { MemoryDetailCell } from '@/components/features/memory/MemoryDetailCell'
 import { MemoryList } from '@/components/features/memory/MemoryList';
 import { MemoryRow } from '@/components/features/memory/MemoryRow';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import {
   CUT_DETAILS,
@@ -29,16 +30,16 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
     <InsightsCard
       flat
       tableOnly={cut.length > 0}
-      title="Cut, then read"
+      title={t('insights.cutMemories.cutThenRead')}
       description={cutNote(memory)}
     >
       {cut.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No run read a memory that the cap cut from its brief in this period.
+          {t('insights.cutMemories.noRunReadAMemory')}
         </p>
       ) : (
         <MemoryList
-          label="Memories cut, then read"
+          label={t('insights.cutMemories.memoriesCutThenRead')}
           columns={CUT_MEMORY_COLUMNS}
           details={CUT_DETAILS}
         >
@@ -59,12 +60,15 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
                   to={memoryPath(slug, teamId, each.key)}
                   className="text-muted-foreground hover:text-foreground hover:underline"
                 >
-                  Open in Memory
+                  {t('insights.cutMemories.openInMemory')}
                 </TrailLink>
               }
             >
               {() => (
-                <MemoryDetailCell label="Runs" numeric>
+                <MemoryDetailCell
+                  label={t('insights.cutMemories.runs')}
+                  numeric
+                >
                   <span className="truncate">{formatCount(each.runs)}</span>
                 </MemoryDetailCell>
               )}

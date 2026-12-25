@@ -1,7 +1,9 @@
 import { ArrowLeftRight } from 'lucide-react';
+import { useState } from 'react';
 
+import { ConnectDialog } from '@/components/shared/ConnectDialog';
 import { RowActions } from '@/components/shared/RowActions';
-import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type TeamAccountActionsProps = {
@@ -13,20 +15,30 @@ export function TeamAccountActions({
   integration,
   teamId,
 }: TeamAccountActionsProps) {
-  const connect = useConnectIntegration(teamId);
+  const [open, setOpen] = useState(false);
 
   return (
-    <RowActions
-      label={`Actions for the team’s ${integration.name} account`}
-      disabled={connect.isPending}
-      actions={[
-        {
-          label: 'Change account',
-          icon: ArrowLeftRight,
-          onSelect: () =>
-            connect.mutate({ integration: integration.integration }),
-        },
-      ]}
-    />
+    <>
+      <RowActions
+        label={t('integrations.teamAccountActions.actionsForTheTeamsName', {
+          name: integration.name,
+        })}
+        actions={[
+          {
+            label: t('integrations.teamAccountActions.changeAccount'),
+            icon: ArrowLeftRight,
+            onSelect: () => setOpen(true),
+          },
+        ]}
+      />
+
+      <ConnectDialog
+        teamId={teamId}
+        integration={integration.integration}
+        name={integration.name}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
   );
 }

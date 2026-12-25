@@ -13,6 +13,7 @@ import {
 import { SpendByPurpose } from '@/components/features/insights/SpendByPurpose';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useInsightsCost } from '@/hooks/api/useInsightsCost';
+import { t } from '@/lib/i18n';
 import {
   formatCache,
   formatCount,
@@ -33,9 +34,9 @@ function CostTiles({ cost }: { cost: InsightsCost }) {
   const { spend } = breakdown;
 
   return (
-    <InsightsTiles label="Spend">
+    <InsightsTiles label={t('insights.costTab.spend')}>
       <InsightsTile
-        label="Spend"
+        label={t('insights.costTab.spend')}
         value={formatSpend(spend)}
         detail={spend ? undefined : whyNoSpend(breakdown.mixedCurrencies)}
         delta={shownDeltaOf(spendChange)}
@@ -43,28 +44,28 @@ function CostTiles({ cost }: { cost: InsightsCost }) {
       />
       {breakdown.runSpend && (
         <InsightsTile
-          label="Task runs and chats"
+          label={t('insights.costTab.taskRunsAndChats')}
           value={formatSpend(breakdown.runSpend)}
-          detail="Without change stacks, judging, replays and upkeep"
+          detail={t('insights.costTab.withoutChangeStacksJudgingReplays')}
         />
       )}
       {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
         <InsightsTile
-          label="Tool models"
+          label={t('insights.costTab.toolModels')}
           value={formatSpend(breakdown.meteredSpend)}
-          detail="Models that tools called, part of spend"
+          detail={t('insights.costTab.modelsThatToolsCalledPart')}
         />
       )}
       <InsightsTile
-        label="Cache share"
+        label={t('insights.costTab.cacheShare')}
         value={formatCache(breakdown.cache.cacheRate)}
-        detail="Of tokens read"
+        detail={t('insights.costTab.ofTokensRead')}
       />
       {breakdown.unpriced > 0 && (
         <InsightsTile
-          label="Runs with no price"
+          label={t('insights.costTab.runsWithNoPrice')}
           value={formatCount(breakdown.unpriced)}
-          detail="Their harness reports no cost"
+          detail={t('insights.costTab.theirHarnessReportsNoCost')}
         />
       )}
     </InsightsTiles>
@@ -87,7 +88,7 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
   }
 
   if (failed(cost) || !cost.data) {
-    return <InsightsFailed what="The cost" query={cost} />;
+    return <InsightsFailed what={t('insights.costTab.theCost')} query={cost} />;
   }
 
   const { cost: breakdown } = cost.data;
@@ -100,8 +101,7 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
   ) {
     return (
       <NoRuns slug={slug} teamId={teamId} period={period}>
-        Cost by harness, model, station and repository shows here once stations
-        run tasks.
+        {t('insights.costTab.costByHarnessModelStation')}
       </NoRuns>
     );
   }

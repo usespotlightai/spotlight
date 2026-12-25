@@ -19,6 +19,12 @@ export interface StoredSendBackCause {
   readonly correctedAt: Date | null;
 }
 
+export interface RunFactPlace {
+  readonly runId: RunId;
+  readonly taskId: TaskId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface RunFactsPort {
   lockTasks(taskIds: readonly TaskId[]): Promise<void>;
 
@@ -34,7 +40,10 @@ export interface RunFactsPort {
 
   runsEndedSince(since: Date): Promise<readonly RunId[]>;
 
-  withoutStationOutcome(max: number): Promise<readonly RunId[]>;
+  withoutStationOutcome(
+    max: number,
+    exceptTasks: readonly string[],
+  ): Promise<readonly RunFactPlace[]>;
 
   // Of these runs, each stored fact's send-back cause and correction, and whether it was stored with its station outcome.
   storedCausesAmong(

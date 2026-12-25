@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 
 const CLOSING_MS = 150;
 
@@ -35,20 +36,22 @@ export function StopRunDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Move "{shown?.title}" to {shown?.station}?
+            {t('board.stopRunDialog.moveTitleToStation', {
+              title: shown?.title ?? '',
+              station: shown?.station ?? '',
+            })}
           </DialogTitle>
           <DialogDescription>
-            An agent is working on this task. Spotlight stops the run, and the
-            changes that the agent did not push are lost. You can’t undo this.
+            {t('board.stopRunDialog.anAgentIsWorkingOn')}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter className="sm:justify-end">
           <DialogClose render={<Button variant="outline" />}>
-            Keep it running
+            {t('board.stopRunDialog.keepItRunning')}
           </DialogClose>
           <Button variant="destructive" disabled={!move} onClick={onConfirm}>
-            Stop run and move
+            {t('board.stopRunDialog.stopRunAndMove')}
           </Button>
         </DialogFooter>
       </DialogContent>

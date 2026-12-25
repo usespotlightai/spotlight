@@ -1,24 +1,24 @@
 import { ExternalLink } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { PullRequestRoute, ReviewComment } from '@/lib/review';
 import { cn } from '@/lib/utils';
 
 const STATE_DESCRIPTION: Record<ReviewComment['state'], string> = {
-  draft: 'Draft',
-  sending: 'Sending to GitHub',
-  posted: 'On GitHub',
-  failed: 'Not posted to GitHub',
+  draft: t('review.reviewCommentState.draft'),
+  sending: t('review.reviewCommentState.sendingToGitHub'),
+  posted: t('review.reviewCommentState.onGitHub'),
+  failed: t('review.reviewCommentState.notPostedToGitHub'),
 };
 
 const SENDING_DESCRIPTION: Record<PullRequestRoute, string> = {
   routed: STATE_DESCRIPTION.sending,
-  waiting: 'Posts when the pull request opens',
-  ambiguous: 'Names no repository',
+  waiting: t('review.reviewCommentState.postsWhenThePullRequest'),
+  ambiguous: t('review.reviewCommentState.namesNoRepository'),
 };
 
-const AMBIGUOUS =
-  'The task has more than one pull request. The comment names no repository.';
+const AMBIGUOUS = t('review.reviewCommentState.theTaskHasMoreThan');
 
 export function ReviewCommentState({
   comment,

@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
+import { t } from '@/lib/i18n';
 import { isRecord } from '@/lib/record';
 import { isGatewayStatus } from '@/lib/request-failure';
 import {
@@ -45,7 +46,9 @@ const readSession = async (): Promise<Session | null> => {
     if (isUnreachableStatus(error.status)) {
       throw new ServerUnreachable();
     }
-    throw new Error(error.message ?? 'Sorry, your session could not be read.');
+    throw new Error(
+      error.message ?? t('common.useSession.sorryYourSessionCouldNot'),
+    );
   }
 
   if (data === null) {

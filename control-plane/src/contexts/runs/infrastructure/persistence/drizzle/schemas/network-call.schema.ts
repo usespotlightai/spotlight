@@ -1,14 +1,7 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { NETWORK_CALL_STATES } from '@runs/domain/lifecycles/network-call.lifecycle';
 import { sql } from 'drizzle-orm';
-import {
-  index,
-  integer,
-  jsonb,
-  pgEnum,
-  pgTable,
-  text,
-} from 'drizzle-orm/pg-core';
+import { index, integer, pgEnum, pgTable, text } from 'drizzle-orm/pg-core';
 
 export const networkCallState = pgEnum(
   'network_call_state',

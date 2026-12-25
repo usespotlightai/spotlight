@@ -20,6 +20,7 @@ import type {
 import { RAISE_DETAIL, searchRaiseNote } from '@/lib/ceiling-raise';
 import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { offersDraft } from '@/lib/judge-draft';
 import { failed } from '@/lib/query';
@@ -56,7 +57,7 @@ export function StationSearchability({
   if (failed(searchability)) {
     return notFound(searchability.error) ? null : (
       <CouldNotLoad
-        what="The station’s config search status"
+        what={t('stations.stationSearchability.theStationsConfigSearchStatus')}
         retrying={searchability.isFetching}
         onRetry={() => void searchability.refetch()}
         className="py-2"
@@ -94,7 +95,9 @@ export function StationSearchability({
             />
           }
           title={held}
-          detail="Searches, calibrations and checks wait until then."
+          detail={t(
+            'stations.stationSearchability.searchesCalibrationsAndChecksWait',
+          )}
         />
       )}
       {reasons.map((reason) => (
@@ -141,7 +144,7 @@ export function StationSearchability({
             />
           }
           title={judgeWait.note}
-          detail="Spotlight looks again once the line changes."
+          detail={t('stations.stationSearchability.spotlightLooksAgainOnceThe')}
         />
       )}
       {paused !== null && (
@@ -189,7 +192,9 @@ function PausedCalibration({
 }
 
 const retryLabel = (ceiling: { amount: number; currency: string }): string =>
-  `Retry for ${spentIn(ceiling.amount, ceiling.currency)}`;
+  t('stations.stationSearchability.retryForAmount', {
+    amount: spentIn(ceiling.amount, ceiling.currency),
+  });
 
 function Reason({
   reason,
@@ -245,8 +250,8 @@ function Reason({
         <>
           <span className="sr-only">
             {reason.blocking
-              ? 'Config search can’t run. '
-              : 'Config search note. '}
+              ? t('stations.stationSearchability.configSearchCantRun')
+              : t('stations.stationSearchability.configSearchNote')}{' '}
           </span>
           {reason.reason}
         </>

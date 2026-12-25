@@ -8,6 +8,7 @@ import { StationDeliveryWarning } from '@/components/features/maintenance/Statio
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
+import { t } from '@/lib/i18n';
 import {
   listedPatterns,
   MAINTENANCE_STATION_SETTING,
@@ -35,15 +36,17 @@ export function LinePatterns({
     return (
       <InsightsSection title={name}>
         <LoadingStatus
-          label={`Loading the patterns on ${name} `}
+          label={t('maintenance.linePatterns.loadingThePatternsOnName', {
+            name,
+          })}
           className="flex flex-col gap-10"
         >
           <InsightsTilesSkeleton
-            label="Maintenance measures"
+            label={t('maintenance.linePatterns.maintenanceMeasures')}
             tiles={MAINTENANCE_TILES}
           />
           <InsightsTableSkeleton
-            label="Loading the patterns"
+            label={t('maintenance.linePatterns.loadingThePatterns')}
             headers={PATTERN_HEADINGS.map((heading) => heading.label)}
             rows={1}
           />
@@ -56,7 +59,7 @@ export function LinePatterns({
     return (
       <InsightsSection title={name}>
         <CouldNotLoad
-          what={`The patterns on ${name}`}
+          what={t('maintenance.linePatterns.thePatternsOnName', { name })}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -66,7 +69,7 @@ export function LinePatterns({
 
   const needsStation = line.needsStation && (
     <p className="text-muted-foreground text-sm">
-      Code fixes wait until the line names a maintenance station.
+      {t('maintenance.linePatterns.codeFixesWaitUntilThe')}
       <br />
       {MAINTENANCE_STATION_SETTING}
     </p>
@@ -74,7 +77,10 @@ export function LinePatterns({
 
   if (!line.enabled) {
     return (
-      <InsightsSection title={name} aside="Maintenance is off">
+      <InsightsSection
+        title={name}
+        aside={t('maintenance.linePatterns.maintenanceIsOff')}
+      >
         {needsStation}
       </InsightsSection>
     );

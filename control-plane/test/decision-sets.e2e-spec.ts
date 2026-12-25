@@ -12,6 +12,11 @@ import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
 import { DrizzleDecisionSetRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/decision-set.repository';
 import { DrizzleDecisionReader } from '@change-review/infrastructure/persistence/drizzle/repositories/decision.reader';
+import {
+  decision,
+  decisionDispute,
+} from '@change-review/infrastructure/persistence/drizzle/schemas/decision.schema';
+import { DecisionsComment } from '@change-review/infrastructure/rendering/decisions-comment';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -21,7 +26,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -371,6 +376,48 @@ describe('storing a task’s decisions', () => {
         each.disputes.map((dispute) => dispute.reason),
       ),
     ).toEqual(['The client retries twice already.']);
+  });
+
+  it('leaves out a stored path that names nothing, and a dispute on one', async () => {
+    const set = opened();
+    await sets.add(recorded(set, FIRST, [decided()]));
+    const read = await sets.forTask(set.taskId);
+    const only = read?.decisions[0];
+    if (!read || !only) throw new Error('not stored');
+    await sets.save(
+      read.dispute({
+        id: DecisionDisputeId.of(`dispute_of_${set.id.value}`),
+        decisionId: only.id,
+        path: FilePath.of('api/src/uploads.ts'),
+        by: UserId.of('user_maya'),
+        reason: 'The client retries twice already.',
+        now: NOW,
+      }),
+    );
+    await database.db
+      .update(decision)
+      .set({ paths: [' /', 'api/src/uploads.ts'] })
+      .where(eq(decision.id, only.id.value));
+    await database.db
+      .update(decisionDispute)
+      .set({ path: ' /' })
+      .where(eq(decisionDispute.decisionId, only.id.value));
+
+    const found = await new DrizzleDecisionReader(
+      new DrizzleContext(database.db),
+    ).ofTask(set.taskId);
+    if (!found) throw new Error('not stored');
+
+    expect(found.decisions).toMatchObject([
+      { paths: ['api/src/uploads.ts'], disputes: [] },
+    ]);
+    expect(
+      DecisionsComment.of(
+        found,
+        Repository.of('acme/api'),
+        'https://spotlight',
+      ),
+    ).toContain('`src/uploads.ts`');
   });
 
   it('reads a task’s decisions deviations and limitations first', async () => {

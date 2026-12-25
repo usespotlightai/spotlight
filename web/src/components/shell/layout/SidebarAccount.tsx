@@ -16,6 +16,7 @@ import type { SessionUser } from '@/hooks/api/useSession';
 import { updateApp } from '@/lib/app-update';
 import { DOCS_URL } from '@/lib/docs';
 import { emailsPath } from '@/lib/emails';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type SidebarAccountProps = {
@@ -66,13 +67,17 @@ export function SidebarAccount({
         >
           <DropdownMenuItem
             closeOnClick
-            render={<Link to={emailsPath(slug)}>Account settings</Link>}
+            render={
+              <Link to={emailsPath(slug)}>
+                {t('shell.sidebarAccount.accountSettings')}
+              </Link>
+            }
           />
           <DropdownMenuItem
             closeOnClick
             render={
               <a href={DOCS_URL} target="_blank" rel="noopener">
-                Docs
+                {t('shell.sidebarAccount.docs')}
               </a>
             }
           />
@@ -93,7 +98,9 @@ export function SidebarAccount({
             void updateApp().finally(() => setUpdating(false));
           }}
         >
-          {updating ? 'Updating…' : 'Update'}
+          {updating
+            ? t('shell.sidebarAccount.updating')
+            : t('shell.sidebarAccount.update')}
         </Button>
       )}
     </div>

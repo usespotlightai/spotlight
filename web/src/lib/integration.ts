@@ -5,6 +5,8 @@ import type {
   PersonConnectionResponseDto,
 } from '@/lib/api';
 import { toolsCounted } from '@/lib/api-spec';
+import { t } from '@/lib/i18n';
+import { listWithCommaOf } from '@/lib/list-format';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type Integration = IntegrationViewResponseDto;
@@ -27,10 +29,10 @@ const formatTools = ({ spec }: Integration): string | null => {
 
 export const formatUsedFor = (integration: Integration): string => {
   const acting = !usesTeamAccount(integration)
-    ? 'Receives events'
+    ? t('integrations.integration.receivesEvents')
     : actsAsEachPerson(integration)
-      ? 'Acts as each person'
-      : 'Acts as the team';
+      ? t('integrations.integration.actsAsEachPerson')
+      : t('integrations.integration.actsAsTheTeam');
   const tools = formatTools(integration);
 
   return nonEmpty(tools) ? `${acting} · ${tools}` : acting;
@@ -40,8 +42,38 @@ const CONNECTION_PROBLEMS: Record<
   NonNullable<Integration['connectionProblem']>,
   string
 > = {
-  'other-client': 'Made through another OAuth app',
-  'refresh-failed': 'Token refresh failed',
+  'other-client': t('integrations.integration.madeThroughAnotherOAuthApp'),
+  'refresh-failed': t('integrations.integration.tokenRefreshFailed'),
+  'new-host': t('integrations.integration.notAllowedForEveryHost'),
+};
+
+export const formatTeamNewHosts = (
+  { newHosts }: Integration,
+  admin: boolean,
+): string | null => {
+  if (newHosts.length === 0) {
+    return null;
+  }
+
+  const hosts = listWithCommaOf(newHosts);
+
+  return admin
+    ? t('integrations.integration.teamNewHostsForAdmin', { hosts })
+    : t('integrations.integration.teamNewHostsForMember', { hosts });
+};
+
+export const formatYourNewHosts = (
+  integration: Integration,
+  mine: MyConnection | null,
+): string | null => {
+  const hosts = mine?.newHosts ?? [];
+
+  return hosts.length > 0
+    ? t('integrations.integration.yourNewHosts', {
+        name: integration.name,
+        hosts: listWithCommaOf(hosts),
+      })
+    : null;
 };
 
 export const formatConnectionProblem = ({
@@ -51,8 +83,8 @@ export const formatConnectionProblem = ({
 
 export const teamAccountPurpose = (integration: Integration): string =>
   actsAsEachPerson(integration)
-    ? 'Watches and posts for the team.'
-    : 'Agents’ tools act as this account.';
+    ? t('integrations.integration.watchesAndPostsForThe')
+    : t('integrations.integration.agentsToolsActAsThis');
 
 type Connected = {
   readonly id: string;
@@ -75,7 +107,7 @@ export const joinedOf = (
     .filter((each) => each.integration === integration)
     .map((each) => ({
       id: each.personId,
-      name: each.name || 'Someone who left',
+      name: each.name || t('integrations.integration.someoneWhoLeft'),
       image: images.get(each.personId) ?? null,
     }));
   const ids = new Set(connected.map((each) => each.id));

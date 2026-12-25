@@ -1,25 +1,35 @@
 import type { ApiSpecViewResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 
 const SPEC_KINDS: Readonly<Record<ApiSpecViewResponseDto['kind'], string>> = {
-  openapi: 'OpenAPI spec',
-  graphql: 'GraphQL schema',
-  mcp: 'MCP server',
+  openapi: t('common.apiSpec.openAPISpec'),
+  graphql: t('common.apiSpec.graphQLSchema'),
+  mcp: t('common.apiSpec.mcpServer'),
 };
 
 export const toolsCounted = (tools: number): string =>
-  tools === 1 ? '1 tool' : `${tools} tools`;
+  t('common.apiSpec.tools', { count: tools });
 
 export const formatReadProblem = ({
   kind,
   problem,
 }: ApiSpecViewResponseDto): string | null =>
-  nonEmpty(problem) ? `Its ${SPEC_KINDS[kind]} ${problem}.` : null;
+  nonEmpty(problem)
+    ? t('common.apiSpec.problem', {
+        spec: SPEC_KINDS[kind],
+        problem,
+      })
+    : null;
 
 export const formatToolsRead = ({
   kind,
   tools,
   readAt,
 }: ApiSpecViewResponseDto): string =>
-  `${toolsCounted(tools)} from its ${SPEC_KINDS[kind]}, read ${since(readAt)}`;
+  t('common.apiSpec.toolsRead', {
+    count: tools,
+    spec: SPEC_KINDS[kind],
+    readAt: since(readAt),
+  });

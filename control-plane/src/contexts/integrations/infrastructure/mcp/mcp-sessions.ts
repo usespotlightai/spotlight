@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import {
+  echoesToken,
+  tokenRefused,
+} from '@integrations/application/errors/token-refused';
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import {
   isUnauthorized,
   McpQuestionUnsupportedError,
@@ -40,7 +45,7 @@ import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name
 type Fetch = typeof globalThis.fetch;
 
 export interface McpInjection {
-  readonly connection: string | null;
+  readonly connection: ConnectionToken | null;
   readonly secrets: readonly SecretName[];
   readonly credentials: Credentials;
 }
@@ -383,12 +388,27 @@ export class McpSessions implements OnModuleDestroy {
   ): Promise<InjectedSecrets> {
     const injected = this.#injected.getStore();
 
+    if (injected && echoesToken(injected.connection, url)) {
+      throw new UpstreamError(
+        `calling ${new URL(injected.server).host}`,
+        `it redirected to ${new URL(url).host} with the token of the connection in the address, so Spotlight did not follow it`,
+        null,
+        false,
+      );
+    }
+
     if (!injected || !sameHost(url, injected.server)) {
       return InjectedSecrets.none();
     }
 
-    if (nonEmpty(injected.connection)) {
-      request.headers.authorization = `Bearer ${injected.connection}`;
+    if (injected.connection) {
+      const refused = tokenRefused(injected.connection, url);
+
+      if (refused) {
+        throw refused;
+      }
+
+      request.headers.authorization = `Bearer ${injected.connection.value}`;
     }
 
     if (injected.secrets.length === 0) {

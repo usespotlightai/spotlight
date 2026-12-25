@@ -1,9 +1,12 @@
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
+import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 
 // What the deployment sets up for every workspace: the provisioner of the platform pool, and the platform egress.
 export interface PlatformProvisioning {
   readonly poolSet: boolean;
+  // A platform pool that Spotlight adds takes no work until the operator enables it.
+  readonly poolStartsDisabled: boolean;
   readonly egressSet: boolean;
 }
 
@@ -31,6 +34,24 @@ export const WorkspaceReadiness = {
     );
   },
 
+  // Runs that use secrets wait for the operator: the workspace has no pool or trust of its own, whose runners take them, and the operator does not let the platform pool take them. What a run needs besides, such as labels, does not count.
+  secretsWaitForTheOperator(facts: {
+    readonly pools: readonly RunnerPool[];
+    readonly trusts: readonly RunnerTrust[];
+    readonly platform: Pick<PlatformProvisioning, 'poolSet'>;
+  }): boolean {
+    const provisioning = facts.pools.filter((pool) =>
+      pool.canProvision(facts.platform.poolSet),
+    );
+
+    return (
+      provisioning.length > 0 &&
+      provisioning.every((pool) => !pool.allowsSecrets) &&
+      !facts.pools.some((pool) => pool.acceptsPullToken) &&
+      !facts.trusts.some((trust) => trust.injectsSecrets)
+    );
+  },
+
   // How many runs the workspace's hosts that take work now run at once; null when none does, as when its pools provision runners on demand.
   hostCapacity(
     facts: Pick<WorkspaceRunnerFacts, 'hosts' | 'now'>,
@@ -42,13 +63,15 @@ export const WorkspaceReadiness = {
       : taking.reduce((sum, host) => sum + host.report.capacity, 0);
   },
 
-  // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the operator did not disable the workspace's platform pool. The pool can still be on its way, as for a workspace created a moment ago.
+  // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the workspace's platform pool is not disabled. The pool can still be on its way, as for a workspace created a moment ago: then it counts as it will start.
   hasPlatformRunners(
     facts: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>,
   ): boolean {
+    const pool = facts.pools.find((each) => each.isPlatform);
+
     return (
       facts.platform.poolSet &&
-      !facts.pools.some((pool) => pool.isPlatform && pool.isDisabled)
+      !(pool ? pool.isDisabled : facts.platform.poolStartsDisabled)
     );
   },
 };

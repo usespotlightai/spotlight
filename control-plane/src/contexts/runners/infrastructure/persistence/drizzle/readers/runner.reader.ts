@@ -36,6 +36,7 @@ interface SourceRow {
   readonly poolKey: string | null;
   readonly poolPlatform: boolean | null;
   readonly poolEgress: string | null;
+  readonly poolAllowsSecrets: boolean | null;
   readonly trustKey: string | null;
 }
 
@@ -43,15 +44,14 @@ interface SourceRow {
 export class DrizzleRunnerReader
   implements RunnerReaderPort, IdleWorkingCopiesPort
 {
-  private readonly platform: boolean;
-
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDatabase,
     @Inject(CLOCK) private readonly clock: ClockPort,
-    setup: Pick<PlatformSetup, 'platformEgressSet'>,
-  ) {
-    this.platform = setup.platformEgressSet;
-  }
+    private readonly setup: Pick<
+      PlatformSetup,
+      'platformEgressSet' | 'platformPoolSet'
+    >,
+  ) {}
 
   private sourceOf(row: SourceRow): CredentialSourceSummary {
     if (row.poolId === null) {
@@ -65,7 +65,11 @@ export class DrizzleRunnerReader
         ? {
             egress:
               row.poolEgress !== null &&
-              EgressReference.of(row.poolEgress).usableWith(this.platform),
+              EgressReference.of(row.poolEgress).usableWith(
+                this.setup.platformEgressSet,
+              ),
+            allowsSecrets: row.poolAllowsSecrets ?? false,
+            hasProvisioner: this.setup.platformPoolSet,
           }
         : null,
     };
@@ -140,6 +144,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
         hostId: runner.hostId,
         image: runner.image,
@@ -174,6 +179,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
       })
       .from(runnerHost)

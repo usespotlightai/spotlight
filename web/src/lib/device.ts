@@ -1,11 +1,12 @@
+import { t } from '@/lib/i18n';
+
 export type DeviceStatus = 'pending' | 'approved' | 'denied';
 
 export type DeviceDecision = 'approve' | 'deny';
 
 export const DEVICE_PATH = '/device';
 
-export const TOO_MANY_ATTEMPTS =
-  'Sorry, there were too many attempts. Please wait a few minutes and try again.';
+export const TOO_MANY_ATTEMPTS = t('common.device.sorryThereWereTooMany');
 
 export const devicePath = (userCode: string): string =>
   `${DEVICE_PATH}?user_code=${encodeURIComponent(userCode)}`;

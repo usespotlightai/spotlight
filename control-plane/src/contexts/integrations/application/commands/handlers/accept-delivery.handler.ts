@@ -1,6 +1,7 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import type { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
+import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import type {
   Delivered,
   WebhookProviderPort,
@@ -10,6 +11,7 @@ import {
   type DeliveryAddressee,
   InboundDelivery,
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
@@ -19,7 +21,12 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
-type Refusal = 'unknown-team' | 'unknown-integration' | 'bad-signature';
+type Refusal =
+  | 'unknown-team'
+  | 'unknown-integration'
+  | 'bad-signature'
+  | 'too-large'
+  | 'too-large-to-store';
 
 const REFUSED: DeliveryReceipt = { kind: 'refused' };
 
@@ -51,8 +58,10 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         return this.refused(command, to, 'unknown-integration');
       }
 
-      if (!(await this.trusts(provider, command.delivered))) {
-        return this.refused(command, to, 'bad-signature');
+      const refusal = await this.refusalOf(provider, command.delivered);
+
+      if (refusal) {
+        return this.refused(command, to, refusal);
       }
 
       const answer = provider.answer?.(command.delivered) ?? null;
@@ -61,7 +70,8 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         return { kind: 'answered', body: answer };
       }
 
-      await this.deliveries.add(
+      return await this.taken(
+        command,
         InboundDelivery.receive(
           {
             integration: IntegrationKey.of(provider.key),
@@ -78,11 +88,28 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
           this.clock.now(),
         ),
       );
-
-      return { kind: 'accepted' };
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async taken(
+    command: AcceptDeliveryCommand,
+    delivery: InboundDelivery,
+  ): Promise<DeliveryReceipt> {
+    try {
+      await this.deliveries.add(delivery);
+    } catch (error) {
+      if (error instanceof InboundDeliveryTooLargeError) {
+        this.refused(command, delivery.to, 'too-large-to-store');
+
+        return { kind: 'too-large', mostBytes: error.mostBytes };
+      }
+
+      throw error;
+    }
+
+    return { kind: 'accepted' };
   }
 
   private async addresseeOf(
@@ -108,12 +135,12 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
       : undefined;
   }
 
-  private async trusts(
+  private async refusalOf(
     provider: WebhookProviderPort,
     delivered: Delivered,
-  ): Promise<boolean> {
+  ): Promise<Refusal | null> {
     try {
-      return await provider.verifies(delivered);
+      return (await provider.verifies(delivered)) ? null : 'bad-signature';
     } catch (error) {
       this.logger.warn(
         {
@@ -123,7 +150,9 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         'A webhook delivery could not be verified',
       );
 
-      return false;
+      return error instanceof DeliveryTooLargeError
+        ? 'too-large'
+        : 'bad-signature';
     }
   }
 

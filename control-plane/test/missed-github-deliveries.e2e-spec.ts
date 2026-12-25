@@ -210,4 +210,24 @@ describe('a GitHub delivery that another server answered (e2e)', () => {
     );
     expect(app.get(HookRedeliveries).answered()).toEqual([]);
   });
+
+  it('takes a delivery whose texts hold what Postgres refuses', async () => {
+    const review = requestOf({
+      ...merge,
+      comment: { body: `a${String.fromCharCode(0)}b ${'🚀'.slice(0, 1)}` },
+    });
+
+    await served(app)
+      .post('/api/webhooks/github')
+      .set(review.headers)
+      .set('content-type', 'application/json')
+      .send(review.raw)
+      .expect(204);
+
+    expect(await rowsOf(review.guid)).toEqual([
+      expect.objectContaining({
+        body: { ...merge, comment: { body: 'a\uFFFDb \uFFFD' } },
+      }),
+    ]);
+  });
 });

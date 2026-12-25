@@ -6,6 +6,7 @@ import type {
   HunkId,
   LayerId,
 } from '@change-review/domain/value-objects/stack-ids';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const CHECK_STATUS_VIEWS = ['waiting', 'checked', 'skipped'] as const;
@@ -101,7 +102,7 @@ export const skipOf = (code: string, detail: string | null): StackSkip => {
     );
   }
 
-  const trimmed = detail?.trim().slice(-MAX_SKIP_DETAIL);
+  const trimmed = endOf(detail?.trim() ?? '', MAX_SKIP_DETAIL);
 
   return {
     code,

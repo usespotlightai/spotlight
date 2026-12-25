@@ -8,6 +8,7 @@ import type {
 import type { RunsPort } from '@runs/application/ports/runs.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -86,6 +87,7 @@ const turning = (
     tasks?: readonly Task[];
     facts?: readonly RunFacts[];
     holds?: boolean;
+    unreadable?: string;
     takeFails?: boolean;
     taking?: () => Promise<void>;
     retakes?: Map<string, StoredRetake>;
@@ -102,11 +104,11 @@ const turning = (
   const clock = over.clock ?? new TickingClock();
   const resume = vi.fn(async () => 'resumed' as const);
   const dispatches = partial<DispatchRepository>({
-    find: async () =>
+    find: async (runId) =>
       partial<Dispatch>({
         subject: {
           kind: 'task',
-          taskId: TaskId.of('task_1'),
+          taskId: TaskId.of(runId.equals(RUN) ? 'task_1' : 'task_0'),
           revision: TaskRevision.of(0),
           stationId: StationId.of('station_1'),
           driver: 'line' as const,
@@ -123,6 +125,7 @@ const turning = (
   const stored = over.retakes ?? new Map<string, StoredRetake>();
   const key = (runId: RunId, suspendedAt: Date) =>
     `${runId.value}@${suspendedAt.getTime()}`;
+  const { apart, logged } = entriesApart(() => clock.at);
   const turns = new Turns(
     {
       turnOf: async () => null,
@@ -214,10 +217,17 @@ const turning = (
     dispatches,
     partial<TaskRepository>({
       withTurnAnsweredBetween: async () => over.tasks ?? [],
-      find: async () =>
-        partial<Task>({
-          hasCurrentRun: () => over.holds ?? true,
-        }),
+      find: async (id) => {
+        if (id.value === over.unreadable) {
+          throw new Error('unreadable');
+        }
+        return (
+          (over.tasks ?? []).find((each) => each.id.equals(id)) ??
+          partial<Task>({
+            hasCurrentRun: () => over.holds ?? true,
+          })
+        );
+      },
     }),
     partial<LineMapsPort>({ findByStation: async () => null }),
     partial<TakeTurn>({ take }),
@@ -226,6 +236,7 @@ const turning = (
     partial<TelemetryPort>({ count, inSpan: vi.fn(), measure: vi.fn() }),
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error },
     resumingWith({ resume }, dispatches),
+    apart,
   );
   const tick = async (now: Date) => {
     clock.at = now;
@@ -234,6 +245,7 @@ const turning = (
 
   return {
     turns,
+    logged,
     tick,
     stored,
     clock,
@@ -432,15 +444,22 @@ describe('Turns', () => {
     expect(restarted.take).toHaveBeenCalledTimes(1);
   });
 
-  it('resumes a kept turn whose task was answered but whose resume never came', async () => {
+  it('resumes a kept turn whose task was answered but whose resume never came, whatever holds up another', async () => {
     const task = partial<Task>({
+      id: TaskId.of('task_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
       currentRunId: RUN,
       stationId: StationId.of('station_1'),
       takesUp: () => true,
       openedAPullRequest: false,
     });
-    const { turns, resume } = turning({
-      tasks: [task],
+    const unread = partial<Task>({
+      id: TaskId.of('task_0'),
+      workspaceId: WorkspaceId.of('ws_0'),
+    });
+    const { turns, resume, logged } = turning({
+      tasks: [unread, task],
+      unreadable: 'task_0',
       facts: [partial<RunFacts>({ runId: RUN, turn: 'kept', attempt: 3 })],
     });
 
@@ -454,6 +473,7 @@ describe('Turns', () => {
       NO_TOOL_CHANGE,
       false,
     );
+    expect(logged).toMatchObject([{ entry: 'task_0', workspaceId: 'ws_0' }]);
   });
 
   it('cancels a kept turn whose task let go of its run', async () => {
@@ -472,6 +492,27 @@ describe('Turns', () => {
 
     expect(kept.cancel).toHaveBeenCalledWith(RUN, expect.any(String));
     expect(held.cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels the other kept turns when the task of one cannot be read', async () => {
+    const day = 24 * 60 * MINUTE;
+    const { turns, cancel, logged } = turning({
+      turns: [
+        {
+          ...turnAged(day + 2 * MINUTE, 'kept'),
+          runId: RunId.of('run_0'),
+          workspaceId: WorkspaceId.of('ws_0'),
+        },
+        turnAged(day + MINUTE, 'kept'),
+      ],
+      holds: false,
+      unreadable: 'task_0',
+    });
+
+    await turns.cancelAbandoned();
+
+    expect(cancel.mock.calls).toEqual([[RUN, expect.any(String)]]);
+    expect(logged).toMatchObject([{ entry: 'run_0', workspaceId: 'ws_0' }]);
   });
 
   it('reads every threshold from the clock it was given (R7-03)', async () => {

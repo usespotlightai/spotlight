@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
 import { ButtonLink } from '@/components/ui/button-link';
 import type { ChangeStack } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 export interface StackNoticeBack {
   readonly to: string;
@@ -28,7 +29,10 @@ export function ChangeStackNotice({
   if (stack?.state === 'generating' && stack.waiting !== null) {
     return (
       <Notice>
-        <EmptyState icon={CircleDashed} title="Change stack on hold">
+        <EmptyState
+          icon={CircleDashed}
+          title={t('changes.changeStackNotice.changeStackOnHold')}
+        >
           {stack.waiting}
         </EmptyState>
       </Notice>
@@ -43,10 +47,14 @@ export function ChangeStackNotice({
 
     return (
       <Notice>
-        <EmptyState icon={CircleDashed} title="Generating the change stack">
-          Grouping {hunks} {hunks === 1 ? 'hunk' : 'hunks'} across{' '}
-          {stack.files.length} {stack.files.length === 1 ? 'file' : 'files'}{' '}
-          into review order.
+        <EmptyState
+          icon={CircleDashed}
+          title={t('changes.changeStackNotice.generatingTheChangeStack')}
+        >
+          {t('changes.changeStackNotice.grouping', {
+            hunks: t('changes.hunks.count', { count: hunks }),
+            files: t('changes.files.count', { count: stack.files.length }),
+          })}
         </EmptyState>
       </Notice>
     );
@@ -57,10 +65,11 @@ export function ChangeStackNotice({
       <Notice>
         <EmptyState
           icon={TriangleAlert}
-          title="Sorry, the change stack couldn’t be generated"
+          title={t('changes.changeStackNotice.sorryTheChangeStackCouldnt')}
           action={back}
         >
-          {stack.failure ?? 'Generation stopped before it finished.'}
+          {stack.failure ??
+            t('changes.changeStackNotice.generationStoppedBeforeItFinished')}
         </EmptyState>
       </Notice>
     );
@@ -68,9 +77,12 @@ export function ChangeStackNotice({
 
   return (
     <Notice>
-      <EmptyState icon={Layers} title="No change stack yet" action={back}>
-        A stack appears here when a run finishes at a station that generates
-        change stacks.
+      <EmptyState
+        icon={Layers}
+        title={t('changes.changeStackNotice.noChangeStackYet')}
+        action={back}
+      >
+        {t('changes.changeStackNotice.aStackAppearsHereWhen')}
       </EmptyState>
     </Notice>
   );

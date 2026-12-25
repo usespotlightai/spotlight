@@ -1,27 +1,39 @@
 import type { TaskPullRequestResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export type TaskPullRequest = TaskPullRequestResponseDto;
 
 export type PullRequestState = NonNullable<TaskPullRequest['state']>;
 
 const NAMES: Record<PullRequestState, string> = {
-  draft: 'Draft',
-  open: 'Open',
-  merged: 'Merged',
-  closed: 'Closed',
+  draft: t('changes.pullRequestState.draft'),
+  open: t('changes.pullRequestState.open'),
+  merged: t('changes.pullRequestState.merged'),
+  closed: t('changes.pullRequestState.closed'),
 };
 
 export const pullRequestStateName = (
   state: TaskPullRequest['state'],
 ): string | null => (state ? NAMES[state] : null);
 
+// The state inside a sentence.
+const WORDS: Record<PullRequestState, string> = {
+  draft: t('changes.pullRequestState.inDraft'),
+  open: t('changes.pullRequestState.isOpen'),
+  merged: t('changes.pullRequestState.isMerged'),
+  closed: t('changes.pullRequestState.isClosed'),
+};
+
+export const pullRequestStateWord = (state: PullRequestState): string =>
+  WORDS[state];
+
 export type PullRequestChecks = NonNullable<TaskPullRequest['checks']>;
 
 const CHECKS: Record<PullRequestChecks['state'], string | null> = {
-  passing: 'Checks passing',
-  pending: 'Checks pending',
-  failing: 'Checks failing',
-  cancelled: 'Checks cancelled',
+  passing: t('changes.pullRequestState.checksPassing'),
+  pending: t('changes.pullRequestState.checksPending'),
+  failing: t('changes.pullRequestState.checksFailing'),
+  cancelled: t('changes.pullRequestState.checksCancelled'),
   none: null,
 };
 

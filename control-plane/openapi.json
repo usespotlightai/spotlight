@@ -5603,7 +5603,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out"
+            "description": "Already accepted, revoked or run out, or no longer working"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -5802,7 +5802,7 @@
     },
     "/me/live": {
       "get": {
-        "description": "Sends \"changed\" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. The same change can come more than once: pass over a sequence that you already applied. Give \"since\" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then \"ready\". \"ready\" has \"heads\", the last sequence of each channel, and \"complete\", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with \"since\". \"changed\" with the topic \"workspaces\" means you joined a workspace: open a new stream to watch it. \"resync\" means some changes were not sent: open a new stream with \"since\". After about 10 minutes the server sends \"reopen\", then closes the stream 15 seconds later: open a new stream before it closes.",
+        "description": "Sends \"changed\" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. The same change can come more than once: pass over a sequence that you already applied. Give \"since\" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then \"ready\". \"ready\" has \"heads\", the last sequence of each channel, and \"complete\", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with \"since\". \"changed\" with the topic \"workspaces\" means you joined a workspace: open a new stream to watch it. \"resync\" means some changes were not sent: open a new stream with \"since\". After about 10 minutes the server sends \"reopen\", then closes the stream 15 seconds later: open a new stream before it closes. The stream ends when you are no longer signed in or lose access to a workspace it watches: open a new one.",
         "operationId": "watchLive",
         "parameters": [
           {
@@ -6394,7 +6394,7 @@
             "description": "No such run"
           },
           "409": {
-            "description": "The run is not leased by this runner on that attempt"
+            "description": "The run is not leased by this runner on that attempt. Or the operator does not let the platform pool use secrets now: Spotlight then puts the run back in the queue, on the same attempt."
           },
           "422": {
             "description": "An attempt that is not a whole number from 1"
@@ -12721,7 +12721,7 @@
     },
     "/admin/workspaces/{workspaceId}/platform-pool": {
       "put": {
-        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
+        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. While the deployment sets no SPOTLIGHT_PLATFORM_POOL_URL, Spotlight keeps the pool and gives it no new work, and this call can still change it. It takes runs that use secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
         "operationId": "setWorkspacePlatformPool",
         "parameters": [
           {
@@ -12756,7 +12756,7 @@
             }
           },
           "400": {
-            "description": "A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false"
+            "description": "A body that sets none of the fields, or sets one to a value it does not take"
           },
           "401": {
             "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
@@ -12765,7 +12765,10 @@
             "description": "No such workspace, or no admin token is set"
           },
           "409": {
-            "description": "This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time"
+            "description": "The workspace has no platform pool and this deployment adds none, or the workspace has its own pool with the key spotlight, or the pool changed at the same time"
+          },
+          "422": {
+            "description": "A maxRuns that is no whole number from 1 to 10000"
           }
         },
         "security": [
@@ -12773,7 +12776,86 @@
             "bearer": []
           }
         ],
-        "summary": "Enable or disable the platform pool of a workspace, and set the work it takes",
+        "summary": "Enable or disable the platform pool of a workspace, and set its run limit and the work it takes",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ended-platform-runners": {
+      "get": {
+        "description": "Spotlight sends runners.runner-ended.v1 to the event webhook for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent. A runner can join a window that you already read. Spotlight lists each one a moment after it ended, and later when it handles the end of the run late. One that stopped sending heartbeats is listed only once its work ends, at the time Spotlight last heard from it. So read past windows again, and count each runnerId once.",
+        "operationId": "listEndedPlatformRunners",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, 50 by default, up to 200",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "The `next` cursor of the page before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended before this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-23T00:00:00Z",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended at or after this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-22T00:00:00Z",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndedPlatformRunnerPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          },
+          "422": {
+            "description": "A page cursor that this list did not give"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the ended runners of the platform pools of every workspace, in the order they ended",
         "tags": [
           "admin"
         ]
@@ -17965,7 +18047,7 @@
     },
     "/admin/run-digests/rebuild": {
       "post": {
-        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
+        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. An attempt whose digest cannot be saved is logged, reported and passed over. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
         "operationId": "rebuildRunDigests",
         "parameters": [],
         "requestBody": {
@@ -27600,6 +27682,72 @@
       }
     },
     "/teams/{teamId}/integrations/{integration}/connect": {
+      "get": {
+        "operationId": "readConnectionOffer",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "team_1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "integration",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "slack",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actsAs",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "team",
+                "requester"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionOfferResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It requests a connection that acts as someone other than the team or the requester"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server"
+          },
+          "404": {
+            "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "502": {
+            "description": "The OAuth2 endpoints of the integration are not found"
+          }
+        },
+        "summary": "Read where the access goes when the team, or the caller, connects to an integration now",
+        "tags": [
+          "integrations"
+        ]
+      },
       "post": {
         "operationId": "connectIntegration",
         "parameters": [
@@ -27654,6 +27802,9 @@
           },
           "404": {
             "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "409": {
+            "description": "The integration does not use the servers now that the person agreed to, or the request names none"
           },
           "422": {
             "description": "The integration has no OAuth2 client, or none for its authorization server"
@@ -32139,6 +32290,15 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
+          },
+          "status": {
+            "type": "string",
+            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
+            "enum": [
+              "pending",
+              "stopped"
+            ],
+            "example": "pending"
           }
         },
         "required": [
@@ -32148,7 +32308,8 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt"
+          "expiresAt",
+          "status"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -32276,7 +32437,8 @@
               "pending",
               "accepted",
               "revoked",
-              "expired"
+              "expired",
+              "stopped"
             ],
             "example": "pending"
           }
@@ -34979,10 +35141,22 @@
             "type": "boolean",
             "example": true,
             "description": "The runs of the pool go out through the platform egress of this deployment"
+          },
+          "allowsSecrets": {
+            "type": "boolean",
+            "example": false,
+            "description": "The operator of this deployment lets the pool take runs that use secrets"
+          },
+          "hasProvisioner": {
+            "type": "boolean",
+            "example": true,
+            "description": "This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work"
           }
         },
         "required": [
-          "egress"
+          "egress",
+          "allowsSecrets",
+          "hasProvisioner"
         ]
       },
       "CredentialSourceResponseDto": {
@@ -35802,12 +35976,20 @@
           "allowsSecrets": {
             "type": "boolean",
             "example": true,
-            "description": "True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default"
+            "description": "True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default"
           },
           "allowsReviewWork": {
             "type": "boolean",
             "example": true,
             "description": "True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default"
           }
         }
       },
@@ -35822,18 +36004,82 @@
           "allowsSecrets": {
             "type": "boolean",
             "example": false,
-            "description": "The platform pool takes runs that inject secrets or a Spotlight token"
+            "description": "The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress"
           },
           "allowsReviewWork": {
             "type": "boolean",
             "example": false,
             "description": "The platform pool takes checks and diffs"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace, or null with no limit"
           }
         },
         "required": [
           "enabled",
           "allowsSecrets",
-          "allowsReviewWork"
+          "allowsReviewWork",
+          "maxRuns"
+        ]
+      },
+      "EndedPlatformRunnerResponseDto": {
+        "type": "object",
+        "properties": {
+          "runnerId": {
+            "type": "string",
+            "example": "0d6f1c1e-4b57-4c0e-9a55-6d2f8f3f1a10",
+            "description": "The runnerId of its runners.runner-ended.v1 event"
+          },
+          "workspaceId": {
+            "type": "string",
+            "example": "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57"
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:00:00.000Z"
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-22T09:00:12.000Z",
+            "description": "When it claimed work, or null when it claimed none"
+          },
+          "endedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:14:30.000Z",
+            "description": "The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it"
+          }
+        },
+        "required": [
+          "runnerId",
+          "workspaceId",
+          "startedAt",
+          "claimedAt",
+          "endedAt"
+        ]
+      },
+      "EndedPlatformRunnerPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "In the order they ended",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedPlatformRunnerResponseDto"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after` to read the next page; null on the last"
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ]
       },
       "ListeningPortRequestDto": {
@@ -37316,13 +37562,14 @@
               "harness-unavailable",
               "no-pool-has-room",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",
               "rejected-credential"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
+            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), only the platform pool could take it and the operator disabled that pool for the workspace (platform-pool-disabled), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
           },
           "since": {
             "type": "string",
@@ -37854,6 +38101,12 @@
           "met": {
             "type": "boolean",
             "description": "Whether they have connected since"
+          },
+          "newHost": {
+            "type": "string",
+            "nullable": true,
+            "example": "files.example.com",
+            "description": "The host that the integration now also uses, where they are asked to connect again to allow it"
           }
         },
         "required": [
@@ -37861,7 +38114,8 @@
           "integrationName",
           "personId",
           "personName",
-          "met"
+          "met",
+          "newHost"
         ]
       },
       "NoteResumptionResponseDto": {
@@ -45487,6 +45741,11 @@
             "example": 0,
             "description": "How many task run attempts it digested now as undigestible, as their journal can be read but not digested. An attempt that was undigestible already is not counted. Spotlight logs and reports each of them, and usage patterns count them as not failing"
           },
+          "failed": {
+            "type": "number",
+            "example": 0,
+            "description": "How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them. Following `next` does not try them again: call again from the start, or leave it to Spotlight, which tries them at its next start"
+          },
           "next": {
             "type": "string",
             "nullable": true,
@@ -45498,6 +45757,7 @@
           "digested",
           "unreadable",
           "undigestible",
+          "failed",
           "next"
         ]
       },
@@ -55052,7 +55312,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -55097,6 +55357,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -55873,7 +56134,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,
@@ -57666,6 +57927,7 @@
               "no-default-image",
               "harness-unavailable",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",
@@ -59877,6 +60139,125 @@
           "accepted"
         ]
       },
+      "OfferedServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "The scheme, host and port of a server that gets the token",
+            "example": "https://api.linear.app"
+          },
+          "added": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this server",
+            "example": false
+          }
+        },
+        "required": [
+          "origin",
+          "added"
+        ]
+      },
+      "ConnectionOfferResponseDto": {
+        "type": "object",
+        "properties": {
+          "integration": {
+            "type": "string",
+            "example": "linear"
+          },
+          "name": {
+            "type": "string",
+            "example": "Linear"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose account it connects: the team’s, or the caller’s own",
+            "enum": [
+              "team",
+              "person"
+            ],
+            "example": "person"
+          },
+          "changedBy": {
+            "type": "string",
+            "description": "Who changed the definition of the integration last. Null where nobody knows",
+            "example": "Alice Martin",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "example": "2026-10-05T10:00:00.000Z",
+            "nullable": true
+          },
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedServerResponseDto"
+            }
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "description": "Where the person signs in",
+            "example": "https://linear.app/oauth/authorize"
+          },
+          "tokenUrl": {
+            "type": "string",
+            "description": "The address that gives the token and refreshes it",
+            "example": "https://api.linear.app/oauth/token"
+          },
+          "tokenUrlAdded": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this address",
+            "example": false
+          },
+          "scopes": {
+            "example": [
+              "read",
+              "write"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "integration",
+          "name",
+          "owner",
+          "changedBy",
+          "changedAt",
+          "servers",
+          "authorizeUrl",
+          "tokenUrl",
+          "tokenUrlAdded",
+          "scopes"
+        ]
+      },
+      "AgreedOfferRequestDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "example": [
+              "https://api.linear.app"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenUrl": {
+            "type": "string",
+            "example": "https://api.linear.app/oauth/token"
+          }
+        },
+        "required": [
+          "servers",
+          "tokenUrl"
+        ]
+      },
       "ConnectIntegrationRequestDto": {
         "type": "object",
         "properties": {
@@ -59893,6 +60274,14 @@
             "type": "string",
             "description": "Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.",
             "example": "/w/acme/inbox/task_1"
+          },
+          "agreed": {
+            "description": "What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgreedOfferRequestDto"
+              }
+            ]
           }
         }
       },
@@ -59949,6 +60338,16 @@
             "type": "string",
             "example": "2026-10-05T10:00:00.000Z"
           },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "tools": {
             "description": "Each tool the integration offers, with the caller’s rule for calls made with this connection",
             "type": "array",
@@ -59961,6 +60360,7 @@
           "integration",
           "linkedAccount",
           "connectedAt",
+          "newHosts",
           "tools"
         ]
       },
@@ -60508,14 +60908,25 @@
           },
           "connectionProblem": {
             "type": "string",
-            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none",
+            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none",
             "enum": [
               "other-client",
               "refresh-failed",
+              "new-host",
               null
             ],
             "example": "other-client",
             "nullable": true
+          },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "actsAs": {
             "type": "string",
@@ -60550,6 +60961,7 @@
           "path",
           "connectionStatus",
           "connectionProblem",
+          "newHosts",
           "actsAs",
           "linkedAccount",
           "spec"

@@ -12,7 +12,7 @@ export class SetWorkspacePlatformPoolRequestDto {
   @ApiPropertyOptional({
     example: true,
     description:
-      'True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default',
+      'True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default',
   })
   readonly allowsSecrets?: boolean;
 
@@ -22,4 +22,15 @@ export class SetWorkspacePlatformPoolRequestDto {
       'True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default',
   })
   readonly allowsReviewWork?: boolean;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: 10_000,
+    example: 5,
+    description:
+      'The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default',
+  })
+  readonly maxRuns?: number | null;
 }

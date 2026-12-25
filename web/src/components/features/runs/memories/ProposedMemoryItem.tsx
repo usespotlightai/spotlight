@@ -3,6 +3,7 @@ import { Inbox } from 'lucide-react';
 import { MemoryPullRequestPill } from '@/components/features/memory/MemoryPullRequestPill';
 import { MemoryCard } from '@/components/features/runs/memories/MemoryCard';
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 import { inboxItemPath } from '@/lib/inbox';
 import { type ProposedMemory, proposalStateOf } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
@@ -29,7 +30,9 @@ export function ProposedMemoryItem({
       body={proposal.body}
       about={[
         proposal.forgets
-          ? `Forget ${proposal.forgets.key}`
+          ? t('runs.proposedMemoryItem.forgetKey', {
+              key: proposal.forgets.key,
+            })
           : proposal.draft.key,
         ...(waiting === null ? [proposalStateOf(proposal)] : []),
       ]}

@@ -2,6 +2,7 @@ import { ChartTableSwitch } from '@/components/features/insights/ChartTableSwitc
 import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCardSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import {
   CANDIDATES_NOTE,
   candidateHeadings,
@@ -11,10 +12,12 @@ import { ignore } from '@/lib/utils';
 
 export function CandidatesSkeleton() {
   return (
-    <LoadingStatus label="Loading the candidates">
+    <LoadingStatus
+      label={t('insights.candidatesSkeleton.loadingTheCandidates')}
+    >
       <InsightsCardSkeleton
         flat
-        title="Replayed candidates"
+        title={t('insights.candidatesSkeleton.replayedCandidates')}
         description={CANDIDATES_NOTE}
         actions={
           <div inert>
@@ -23,7 +26,7 @@ export function CandidatesSkeleton() {
         }
       >
         <NestedTableSkeleton
-          label="Loading the replayed candidates"
+          label={t('insights.candidatesSkeleton.loadingTheReplayedCandidates')}
           headings={candidateHeadings(false, MIN_GAIN_EXTENT)}
           rows={3}
           trailing

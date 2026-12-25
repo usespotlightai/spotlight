@@ -2,6 +2,7 @@ import { TaskPullRequestChecks } from '@/components/features/board/task/TaskPull
 import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskPullRequestStateIcon';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
 import { DiffStat } from '@/components/shared/DiffStat';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { pullRequestOf } from '@/lib/pull-request-link';
 import {
@@ -70,7 +71,7 @@ export function TaskPullRequestCard({
           )}
           {changedFiles !== null && (
             <span className="shrink-0 tabular-nums">
-              {changedFiles} {changedFiles === 1 ? 'file' : 'files'}
+              {t('changes.files.count', { count: changedFiles })}
             </span>
           )}
         </div>

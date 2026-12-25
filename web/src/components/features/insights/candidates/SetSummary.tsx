@@ -1,5 +1,6 @@
 import { InfoTooltip } from '@/components/shared/InfoTooltip';
 import { WarningTooltip } from '@/components/shared/WarningTooltip';
+import { t } from '@/lib/i18n';
 import { type CandidatesSet, replayedTasksOf } from '@/lib/insights-candidates';
 import { type HealthReading, healthReadingsOf } from '@/lib/replay-words';
 import type { TooltipNote } from '@/lib/tooltip-note';
@@ -18,7 +19,7 @@ const warningNote = (warnings: readonly HealthReading[]): TooltipNote => {
   return warnings.length === 1 && only !== undefined
     ? { title: only.label, body: only.advice, rows: only.rows }
     : {
-        title: 'Replay set warnings',
+        title: t('insights.setSummary.replaySetWarnings'),
         rows: warnings.map((each) => [each.label, each.advice]),
       };
 };
@@ -28,10 +29,10 @@ export function SetSummary({ set }: SetSummaryProps) {
   const warnings = readings.filter((each) => each.tone === 'bad');
   const first = warnings.at(0);
   const health: TooltipNote = {
-    title: 'Replay set health',
+    title: t('insights.setSummary.replaySetHealth'),
     rows: readings.map((each) => [
       each.label,
-      NOT_RUN.has(each.tone) ? 'Not run yet' : each.text,
+      NOT_RUN.has(each.tone) ? t('insights.setSummary.notRunYet') : each.text,
     ]),
   };
 
@@ -49,17 +50,23 @@ export function SetSummary({ set }: SetSummaryProps) {
         <span data-slot="set-warning" className="flex items-center gap-1.5">
           <WarningTooltip
             tone="warning"
-            label="Replay set warnings"
+            label={t('insights.setSummary.replaySetWarnings')}
             tooltip={warningNote(warnings)}
           />
-          {reading(first)}
-          {warnings.length > 1 && `, and ${warnings.length - 1} more`}
+          {warnings.length > 1
+            ? t('insights.setSummary.warningAndMore', {
+                warning: reading(first),
+                count: warnings.length - 1,
+              })
+            : reading(first)}
         </span>
       )}
 
-      {set.stationGone && <span>Station gone</span>}
+      {set.stationGone && <span>{t('insights.setSummary.stationGone')}</span>}
 
-      {!set.baseline && <span>The live config hasn’t been replayed here.</span>}
+      {!set.baseline && (
+        <span>{t('insights.setSummary.theLiveConfigHasntBeen')}</span>
+      )}
     </div>
   );
 }

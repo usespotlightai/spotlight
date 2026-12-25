@@ -1,5 +1,6 @@
 import { TabLinks } from '@/components/shared/TabLinks';
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { STATION_TABS, type StationTab, stationTabPath } from '@/lib/station';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +23,7 @@ export function StationTabs({
 }: StationTabsProps) {
   return (
     <TabLinks
-      label="Station"
+      label={t('stations.stationTabs.station')}
       current={current}
       className={cn('-ml-2', className)}
       tabs={STATION_TABS.map((tab) => ({

@@ -4,7 +4,11 @@ export type CredentialSourceDto =
   | {
       readonly kind: 'pool';
       readonly key: string | null;
-      readonly platform: { readonly egress: boolean } | null;
+      readonly platform: {
+        readonly egress: boolean;
+        readonly allowsSecrets: boolean;
+        readonly hasProvisioner: boolean;
+      } | null;
     }
   | { readonly kind: 'trust'; readonly key: string | null };
 

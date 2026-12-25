@@ -1,5 +1,4 @@
 import { MemberConnections } from '@integrations/application/services/member-connections.service';
-import type { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -11,47 +10,33 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 
 const ADA = UserId.of('user_ada');
 
-const disconnecting = (owned: readonly IntegrationConnection[]) => {
-  const ofPerson = vi.fn(async () => owned);
-  const remove = vi.fn(async () => {});
+const disconnecting = () => {
+  const removeOfPerson = vi.fn(async () => {});
   const warn = vi.fn();
   const connections = new MemberConnections(
-    partial<IntegrationConnectionRepository>({ ofPerson, remove }),
+    partial<IntegrationConnectionRepository>({ removeOfPerson }),
     partial<LoggerPort>({ warn }),
   );
 
-  return { connections, ofPerson, remove, warn };
+  return { connections, removeOfPerson, warn };
 };
 
 describe('MemberConnections', () => {
   it('removes every connection of the person in the workspace', async () => {
-    const first = partial<IntegrationConnection>({});
-    const second = partial<IntegrationConnection>({});
-    const { connections, ofPerson, remove } = disconnecting([first, second]);
+    const { connections, removeOfPerson } = disconnecting();
 
     await connections.disconnect(WORKSPACE, ADA);
 
-    expect(ofPerson).toHaveBeenCalledWith(WORKSPACE, ADA);
-    expect(remove.mock.calls).toEqual([[first], [second]]);
+    expect(removeOfPerson).toHaveBeenCalledExactlyOnceWith(WORKSPACE, ADA);
   });
 
-  it('removes nothing where the person has none', async () => {
-    const { connections, remove } = disconnecting([]);
+  it('warns and fails where they cannot be removed, so the delivery tries again', async () => {
+    const { connections, removeOfPerson, warn } = disconnecting();
 
-    await connections.disconnect(WORKSPACE, ADA);
-
-    expect(remove).not.toHaveBeenCalled();
-  });
-
-  it('warns and fails where a connection cannot be removed, so the delivery tries again', async () => {
-    const { connections, remove, warn } = disconnecting([
-      partial<IntegrationConnection>({}),
-    ]);
-
-    remove.mockRejectedValueOnce(new Error('conflict'));
+    removeOfPerson.mockRejectedValueOnce(new Error('refused'));
 
     await expect(connections.disconnect(WORKSPACE, ADA)).rejects.toThrow(
-      'conflict',
+      'refused',
     );
     expect(warn).toHaveBeenCalledTimes(1);
   });

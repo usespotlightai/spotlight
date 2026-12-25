@@ -36,6 +36,7 @@ import {
   WHOLE_STEP,
 } from '@change-review/domain/value-objects/stack-check.vo';
 import type { LayerId } from '@change-review/domain/value-objects/stack-ids';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -570,7 +571,7 @@ export class StackCheck extends EventRecorder {
 
     const trimmed = (step: CheckedStep): CheckedStep => ({
       ...step,
-      output: step.output.slice(-MAX_CHECK_OUTPUT),
+      output: endOf(step.output, MAX_CHECK_OUTPUT),
       durationMs: Math.max(0, Math.round(step.durationMs)),
     });
     const reported = new Map(steps.map((step) => [step.step, trimmed(step)]));

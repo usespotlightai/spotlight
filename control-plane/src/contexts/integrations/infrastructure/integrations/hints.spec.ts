@@ -3,6 +3,10 @@ import {
   orderedTypes,
   typeProblem,
 } from '@integrations/infrastructure/integrations/hints';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -18,6 +22,8 @@ describe('a hinted type', () => {
       'list<string>',
       'map<string, Issue>',
       'map<string, list<User>>',
+      'list<\nint>',
+      'map<string,\n  Issue\n>',
     ]) {
       expect(typeProblem(type, known)).toBeNull();
     }
@@ -29,6 +35,41 @@ describe('a hinted type', () => {
     expect(typeProblem('map<double, string>', known)).toMatch(
       /map key must be string/,
     );
+  });
+
+  it('is read with spaces inside its brackets, but on one line', () => {
+    for (const type of ['list<  string  >', 'map< string ,  list< User > >']) {
+      expect(typeProblem(type, known)).toBeNull();
+    }
+    expect(typeProblem('list<map<string,\nUser>>', known)).toMatch(
+      /not a type/,
+    );
+    expect(typeProblem('list<>', known)).toMatch(/not a type/);
+    expect(typeProblem('map<, string>', known)).toMatch(/not a type/);
+    expect(typeProblem('map<string>', known)).toMatch(/not a type/);
+  });
+
+  it.each(['list<', 'map<', 'map<string,'])(
+    'is rejected without holding everything else up when %s is followed by spaces alone',
+    (opened) => {
+      const type = `${opened}${' '.repeat(3_000)}x`;
+
+      expect(cpuMsOf(() => typeProblem(type, known))).toBeLessThan(
+        LINEAR_WITHIN_MS,
+      );
+    },
+  );
+
+  it('nests lists and maps up to 32 levels deep', () => {
+    const nested = (levels: number, type: string) =>
+      `${'list<'.repeat(levels)}${type}${'>'.repeat(levels)}`;
+
+    expect(typeProblem(nested(32, 'User'), known)).toBeNull();
+    expect(typeProblem(nested(32, 'Nobody'), known)).toMatch(/not a type/);
+    expect(typeProblem(nested(33, 'User'), known)).toBe(
+      'nests lists and maps more than 32 levels deep',
+    );
+    expect(typeProblem(nested(20_000, 'User'), known)).toMatch(/32 levels/);
   });
 
   it('is rejected where it is written, however deep', () => {
@@ -65,5 +106,17 @@ describe('a file’s types', () => {
         Epic: { first: 'Issue' },
       }).cycle,
     ).not.toBeNull();
+  });
+
+  it('is read quickly, however many blanks are in it', () => {
+    const blanks = ' '.repeat(2_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(typeProblem(`list<${blanks}a`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map<${blanks}a`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map< string ,${blanks}Issue >`, known)).toBeNull();
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

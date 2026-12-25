@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { Kbd } from '@/components/shared/shortcut/Kbd';
 import { capsOf, type Keys, onMac, spokenOf } from '@/lib/commands/keys';
 import { type ShortcutId, shortcutOf } from '@/lib/commands/shortcuts';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ShortcutKeysProps = ({ id: ShortcutId } | { keys: Keys }) & {
@@ -35,7 +36,7 @@ export function ShortcutKeys({
         <Fragment key={chord}>
           {chord !== keys[0] && (
             <span aria-hidden className="text-[11px]">
-              then
+              {t('shared.shortcutKeys.then')}
             </span>
           )}
           <span aria-hidden className="contents">

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ const (
 	readLimit       = 16 << 20
 	chunk           = 32 << 10
 )
+
+const noAccessNow = "Sorry, you do not have access to this sandbox now"
 
 func (c cli) proxy(ctx context.Context, args []string) error {
 	address, positional, err := c.parse(proxyHelp, args, nil)
@@ -240,9 +243,17 @@ func (e expiredLogin) Error() string {
 	return fmt.Sprintf("Sorry, your login for %s expired. Run: %s", e.address, loginCommand(e.address))
 }
 
+// The library names the whole address it asked for, and people send this text to others: the sandbox and the lease in its query must not go with it.
+func unreachable(address string, err error) error {
+	if failed := (*url.Error)(nil); errors.As(err, &failed) {
+		err = failed.Err
+	}
+	return fmt.Errorf("Sorry, Spotlight at %s cannot be reached: %w", address, err)
+}
+
 func refused(address string, alias Alias, response *http.Response, err error) error {
 	if response == nil {
-		return fmt.Errorf("Sorry, Spotlight at %s cannot be reached: %w", address, err)
+		return unreachable(address, err)
 	}
 
 	switch response.StatusCode {
@@ -290,6 +301,12 @@ func closed(address string, err error) error {
 	switch websocket.CloseStatus(err) {
 	case websocket.StatusNormalClosure:
 		return nil
+	case protocol.EditorSignedOut:
+		return fmt.Errorf("Your login for %s ended. Run: %s", address, loginCommand(address))
+	case protocol.EditorAccessRefused:
+		return errors.New(noAccessNow)
+	case protocol.EditorAccessUnchecked:
+		return errors.New("Sorry, Spotlight could not check your access. Please try again")
 	case protocol.EditorStartTimedOut:
 		return errors.New("Sorry, the sandbox did not start in 10 minutes. Please try again")
 	case protocol.EditorSandboxStopped:

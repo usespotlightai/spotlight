@@ -5,6 +5,8 @@ import { PatternSearchProgress } from '@/components/features/maintenance/Pattern
 import { PullRequestLink } from '@/components/features/maintenance/PullRequestLink';
 import { MemoryPullRequestPill } from '@/components/features/memory/MemoryPullRequestPill';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { Translated } from '@/components/shared/Translated';
+import { t } from '@/lib/i18n';
 import {
   changeVerdictOf,
   fixOf,
@@ -38,10 +40,10 @@ function PatternState({
 
   if (proposal !== null) {
     return (
-      <>
-        {proposal.lead} <PullRequestLink href={proposal.pullRequest} />
-        {proposal.tail}
-      </>
+      <Translated
+        message="maintenance.patternFacts.configChangeProposed"
+        parts={{ pullRequest: <PullRequestLink href={proposal.pullRequest} /> }}
+      />
     );
   }
 
@@ -78,7 +80,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
     <dl data-slot="pattern-facts">
       {!waitsForTeam(pattern) && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>State</dt>
+          <dt className={FACT_LABEL}>{t('maintenance.patternFacts.state')}</dt>
           <dd className={FACT_VALUE}>
             <PatternState pattern={pattern} fixedIn={fixedIn} />
           </dd>
@@ -94,30 +96,38 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
           />
         ))}
       <FactRow wide>
-        <dt className={FACT_LABEL}>Seen</dt>
+        <dt className={FACT_LABEL}>{t('maintenance.patternFacts.seen')}</dt>
         <dd className={FACT_VALUE}>{seenOf(pattern)}</dd>
       </FactRow>
       {nonEmpty(fix) && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>Since the fix</dt>
+          <dt className={FACT_LABEL}>
+            {t('maintenance.patternFacts.sinceTheFix')}
+          </dt>
           <dd className={FACT_VALUE}>{fix}</dd>
         </FactRow>
       )}
       {nonEmpty(changeVerdict) && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>After the merge</dt>
+          <dt className={FACT_LABEL}>
+            {t('maintenance.patternFacts.afterTheMerge')}
+          </dt>
           <dd className={FACT_VALUE}>{changeVerdict}</dd>
         </FactRow>
       )}
       {nonEmpty(historyCheck) && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>History check</dt>
+          <dt className={FACT_LABEL}>
+            {t('maintenance.patternFacts.historyCheck')}
+          </dt>
           <dd className={FACT_VALUE}>{historyCheck}</dd>
         </FactRow>
       )}
       {proofs.length > 0 && (
         <FactRow wide>
-          <dt className={FACT_LABEL}>Removes the cause</dt>
+          <dt className={FACT_LABEL}>
+            {t('maintenance.patternFacts.removesTheCause')}
+          </dt>
           <dd className={FACT_VALUE}>
             <FixProofList proofs={proofs} detailed />
           </dd>

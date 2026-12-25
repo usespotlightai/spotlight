@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
+import { t } from '@/lib/i18n';
 import {
   checkOf,
   type Correction,
@@ -31,7 +32,7 @@ export function CorrectionList({
         id="pattern-corrections"
         className="font-medium text-foreground text-sm"
       >
-        Corrections
+        {t('maintenance.correctionList.corrections')}
       </h2>
       <ul className="flex flex-col divide-y divide-border">
         {corrections.map((correction) => {

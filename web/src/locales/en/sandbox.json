@@ -1,0 +1,23 @@
+{
+  "sandboxServerCard": {
+    "inCwd": "In {{cwd}}",
+    "listensOnAddressPortPort": "Listens on {{address}} port {{port}}",
+    "listenedOnAddressPortPort": "Listened on {{address}} port {{port}}"
+  },
+  "sandboxServerDetails": {
+    "openItOnYourComputer": "Open it on your computer",
+    "openingTheTasksSandboxThe": "Opening the task’s sandbox. The server starts once it is ready.",
+    "startingYourBrowserShowsIt": "Starting. Your browser shows it once it listens.",
+    "startingItOpensHereOnce": "Starting. It opens here once it listens.",
+    "stoppedClickToStartIt": "Stopped. Click to start it again with the same command, without the run’s secrets.",
+    "copyCommand": "Copy command"
+  },
+  "sandboxServerPill": {
+    "openingTheSandboxToStart": "Opening the sandbox to start {{label}} on port {{port}}",
+    "startingLabelOnPortPort": "Starting {{label}} on port {{port}}",
+    "startLabelOnPortPort": "Start {{label}} on port {{port}} again and open it on this computer",
+    "startLabelOnPortPortAgain": "Start {{label}} on port {{port}} again",
+    "openLabelOnPortPort": "Open {{label}} on port {{port}} on this computer",
+    "labelOnPortPort": "{{label}} on port {{port}}"
+  }
+}

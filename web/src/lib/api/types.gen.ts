@@ -1053,6 +1053,10 @@ export type WorkspaceInviteResponseDto = {
   invitedBy: InviterResponseDto | null;
   invitedAt: string;
   expiresAt: string;
+  /**
+   * Whether its link works. A stopped one no longer does, until it is resent.
+   */
+  status: 'pending' | 'stopped';
 };
 
 export type InviteToWorkspaceRequestDto = {
@@ -1106,7 +1110,7 @@ export type InvitePreviewResponseDto = {
   /**
    * Whether it is still worth following.
    */
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired' | 'stopped';
 };
 
 export type JoinedWorkspaceResponseDto = {
@@ -2420,6 +2424,14 @@ export type PlatformPoolSourceResponseDto = {
    * The runs of the pool go out through the platform egress of this deployment
    */
   egress: boolean;
+  /**
+   * The operator of this deployment lets the pool take runs that use secrets
+   */
+  allowsSecrets: boolean;
+  /**
+   * This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work
+   */
+  hasProvisioner: boolean;
 };
 
 export type CredentialSourceResponseDto = {
@@ -2809,13 +2821,17 @@ export type SetWorkspacePlatformPoolRequestDto = {
    */
   enabled?: boolean;
   /**
-   * True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default
+   * True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default
    */
   allowsSecrets?: boolean;
   /**
    * True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default
    */
   allowsReviewWork?: boolean;
+  /**
+   * The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default
+   */
+  maxRuns?: number | null;
 };
 
 export type WorkspacePlatformPoolResponseDto = {
@@ -2824,13 +2840,45 @@ export type WorkspacePlatformPoolResponseDto = {
    */
   enabled: boolean;
   /**
-   * The platform pool takes runs that inject secrets or a Spotlight token
+   * The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress
    */
   allowsSecrets: boolean;
   /**
    * The platform pool takes checks and diffs
    */
   allowsReviewWork: boolean;
+  /**
+   * The most runs that the platform pool runs at a time for the workspace, or null with no limit
+   */
+  maxRuns: number | null;
+};
+
+export type EndedPlatformRunnerResponseDto = {
+  /**
+   * The runnerId of its runners.runner-ended.v1 event
+   */
+  runnerId: string;
+  workspaceId: string;
+  startedAt: string;
+  /**
+   * When it claimed work, or null when it claimed none
+   */
+  claimedAt: string | null;
+  /**
+   * The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it
+   */
+  endedAt: string;
+};
+
+export type EndedPlatformRunnerPageResponseDto = {
+  /**
+   * In the order they ended
+   */
+  items: Array<EndedPlatformRunnerResponseDto>;
+  /**
+   * Pass as `after` to read the next page; null on the last
+   */
+  next: string | null;
 };
 
 export type ListeningPortRequestDto = {
@@ -3405,9 +3453,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
+   * Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), only the platform pool could take it and the operator disabled that pool for the workspace (platform-pool-disabled), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'platform-pool-disabled' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3642,6 +3690,10 @@ export type InboxConnectionResponseDto = {
    * Whether they have connected since
    */
   met: boolean;
+  /**
+   * The host that the integration now also uses, where they are asked to connect again to allow it
+   */
+  newHost: string | null;
 };
 
 export type NoteResumptionResponseDto = {
@@ -6802,6 +6854,10 @@ export type RebuildRunDigestsResponseDto = {
    * How many task run attempts it digested now as undigestible, as their journal can be read but not digested. An attempt that was undigestible already is not counted. Spotlight logs and reports each of them, and usage patterns count them as not failing
    */
   undigestible: number;
+  /**
+   * How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them. Following `next` does not try them again: call again from the start, or leave it to Spotlight, which tries them at its next start
+   */
+  failed: number;
   /**
    * Pass as `after` to digest the next run attempts; null after the last
    */
@@ -10977,7 +11033,7 @@ export type ReplayedLiveResponseDto = {
    */
   interval: RateIntervalResponseDto | null;
   /**
-   * What it spent per scored run; unknown while any of it went unpriced or was in another currency
+   * What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one
    */
   costPerRun: number | null;
   /**
@@ -10998,7 +11054,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'cost-unmeasured' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -11340,7 +11396,7 @@ export type ReplayedCandidateResponseDto = {
    */
   intervalOnCompared: RateIntervalResponseDto | null;
   /**
-   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline
+   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline
    */
   costPerRunOnCompared: number | null;
   /**
@@ -12183,7 +12239,7 @@ export type CalibrationWaitingResponseDto = {
   /**
    * Why they cannot start, as a run says why it waits. A run that only waits its turn, for a host to take it or for room in a pool, is not said
    */
-  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
+  reason: 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'platform-pool-not-allowed' | 'platform-pool-disabled' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * Since when the one that has been stuck the longest waits; for usage-limit and rejected-credential, since when the harness is held
    */
@@ -13064,6 +13120,56 @@ export type AssistResultAcceptedResponseDto = {
   accepted: true;
 };
 
+export type OfferedServerResponseDto = {
+  /**
+   * The scheme, host and port of a server that gets the token
+   */
+  origin: string;
+  /**
+   * Whether the connection there is now was made before the integration used this server
+   */
+  added: boolean;
+};
+
+export type ConnectionOfferResponseDto = {
+  integration: string;
+  name: string;
+  /**
+   * Whose account it connects: the team’s, or the caller’s own
+   */
+  owner: 'team' | 'person';
+  /**
+   * Who changed the definition of the integration last. Null where nobody knows
+   */
+  changedBy: string | null;
+  changedAt: string | null;
+  /**
+   * Each server that gets the token of the connection
+   */
+  servers: Array<OfferedServerResponseDto>;
+  /**
+   * Where the person signs in
+   */
+  authorizeUrl: string;
+  /**
+   * The address that gives the token and refreshes it
+   */
+  tokenUrl: string;
+  /**
+   * Whether the connection there is now was made before the integration used this address
+   */
+  tokenUrlAdded: boolean;
+  scopes: Array<string>;
+};
+
+export type AgreedOfferRequestDto = {
+  /**
+   * Each server that gets the token of the connection
+   */
+  servers: Array<string>;
+  tokenUrl: string;
+};
+
 export type ConnectIntegrationRequestDto = {
   /**
    * Whose connection to make: the team’s, which only an admin makes, or the requester’s own
@@ -13073,6 +13179,10 @@ export type ConnectIntegrationRequestDto = {
    * Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.
    */
   returnTo?: string;
+  /**
+   * What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now
+   */
+  agreed?: AgreedOfferRequestDto;
 };
 
 export type OAuth2StartResponseDto = {
@@ -13097,6 +13207,10 @@ export type MyConnectionResponseDto = {
    */
   linkedAccount: string | null;
   connectedAt: string;
+  /**
+   * The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again
+   */
+  newHosts: Array<string>;
   /**
    * Each tool the integration offers, with the caller’s rule for calls made with this connection
    */
@@ -13356,9 +13470,13 @@ export type IntegrationViewResponseDto = {
    */
   connectionStatus: 'not-required' | 'disconnected' | 'connected';
   /**
-   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none
+   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none
    */
-  connectionProblem: 'other-client' | 'refresh-failed' | null;
+  connectionProblem: 'other-client' | 'refresh-failed' | 'new-host' | null;
+  /**
+   * The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again
+   */
+  newHosts: Array<string>;
   /**
    * Whose connection its tools act with: the team’s, or that of the person who started the task
    */
@@ -16360,7 +16478,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out
+   * Already accepted, revoked or run out, or no longer working
    */
   409: unknown;
 };
@@ -16882,7 +17000,7 @@ export type RevealSandboxEnvErrors = {
    */
   404: unknown;
   /**
-   * The run is not leased by this runner on that attempt
+   * The run is not leased by this runner on that attempt. Or the operator does not let the platform pool use secrets now: Spotlight then puts the run back in the queue, on the same attempt.
    */
   409: unknown;
   /**
@@ -20011,7 +20129,7 @@ export type SetWorkspacePlatformPoolData = {
 
 export type SetWorkspacePlatformPoolErrors = {
   /**
-   * A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false
+   * A body that sets none of the fields, or sets one to a value it does not take
    */
   400: unknown;
   /**
@@ -20023,9 +20141,13 @@ export type SetWorkspacePlatformPoolErrors = {
    */
   404: unknown;
   /**
-   * This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time
+   * The workspace has no platform pool and this deployment adds none, or the workspace has its own pool with the key spotlight, or the pool changed at the same time
    */
   409: unknown;
+  /**
+   * A maxRuns that is no whole number from 1 to 10000
+   */
+  422: unknown;
 };
 
 export type SetWorkspacePlatformPoolResponses = {
@@ -20033,6 +20155,55 @@ export type SetWorkspacePlatformPoolResponses = {
 };
 
 export type SetWorkspacePlatformPoolResponse = SetWorkspacePlatformPoolResponses[keyof SetWorkspacePlatformPoolResponses];
+
+export type ListEndedPlatformRunnersData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * At most this many, 50 by default, up to 200
+     */
+    limit?: number;
+    /**
+     * The `next` cursor of the page before
+     */
+    after?: string;
+    /**
+     * Only the runners that ended before this time, as an ISO 8601 time
+     */
+    until: string;
+    /**
+     * Only the runners that ended at or after this time, as an ISO 8601 time
+     */
+    since: string;
+  };
+  url: '/admin/ended-platform-runners';
+};
+
+export type ListEndedPlatformRunnersErrors = {
+  /**
+   * No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+  /**
+   * A page cursor that this list did not give
+   */
+  422: unknown;
+};
+
+export type ListEndedPlatformRunnersResponses = {
+  200: EndedPlatformRunnerPageResponseDto;
+};
+
+export type ListEndedPlatformRunnersResponse = ListEndedPlatformRunnersResponses[keyof ListEndedPlatformRunnersResponses];
 
 export type ReportSandboxPortsData = {
   body: SandboxPortsRequestDto;
@@ -27904,6 +28075,47 @@ export type SubmitAssistResultResponses = {
 
 export type SubmitAssistResultResponse = SubmitAssistResultResponses[keyof SubmitAssistResultResponses];
 
+export type ReadConnectionOfferData = {
+  body?: never;
+  path: {
+    teamId: string;
+    integration: string;
+  };
+  query?: {
+    actsAs?: 'team' | 'requester';
+  };
+  url: '/teams/{teamId}/integrations/{integration}/connect';
+};
+
+export type ReadConnectionOfferErrors = {
+  /**
+   * It requests a connection that acts as someone other than the team or the requester
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server
+   */
+  403: unknown;
+  /**
+   * The team or the integration is not found, or the integration does not take this connection
+   */
+  404: unknown;
+  /**
+   * The OAuth2 endpoints of the integration are not found
+   */
+  502: unknown;
+};
+
+export type ReadConnectionOfferResponses = {
+  200: ConnectionOfferResponseDto;
+};
+
+export type ReadConnectionOfferResponse = ReadConnectionOfferResponses[keyof ReadConnectionOfferResponses];
+
 export type ConnectIntegrationData = {
   body?: ConnectIntegrationRequestDto;
   path: {
@@ -27931,6 +28143,10 @@ export type ConnectIntegrationErrors = {
    * The team or the integration is not found, or the integration does not take this connection
    */
   404: unknown;
+  /**
+   * The integration does not use the servers now that the person agreed to, or the request names none
+   */
+  409: unknown;
   /**
    * The integration has no OAuth2 client, or none for its authorization server
    */

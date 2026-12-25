@@ -1,13 +1,12 @@
 import type { DeliveryHeaders } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { INBOUND_DELIVERY_STATES } from '@integrations/domain/lifecycles/inbound-delivery.lifecycle';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,

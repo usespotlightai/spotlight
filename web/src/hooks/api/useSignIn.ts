@@ -2,6 +2,7 @@ import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
 import { desktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 
 type SignedInWhere = 'browser' | 'here';
 
@@ -25,7 +26,7 @@ export function useSignIn(
 
       if (error) {
         throw new Error(
-          error.message ?? 'Sorry, sign-in failed. Please try again.',
+          error.message ?? t('common.useSignIn.sorrySignInFailedPlease'),
         );
       }
 

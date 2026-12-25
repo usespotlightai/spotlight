@@ -8,14 +8,14 @@ export interface FrontierPoint {
   readonly finished: boolean;
   readonly searchScore: number | null;
   readonly searchedSignificance: GainSignificance | null;
-  readonly costPerRun: number | null;
+  readonly comparableCost: number | null;
 }
 
 const rateOf = (point: FrontierPoint): number =>
   point.searchScore ?? Number.NEGATIVE_INFINITY;
 
 const costOf = (point: FrontierPoint): number =>
-  point.costPerRun ?? Number.POSITIVE_INFINITY;
+  point.comparableCost ?? Number.POSITIVE_INFINITY;
 
 const placed = (point: FrontierPoint) => ({
   cost: costOf(point),

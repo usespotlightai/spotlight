@@ -85,6 +85,24 @@ export class OAuth2ClientResolution implements OAuth2ClientsPort {
       : null;
   }
 
+  async existingAt(
+    teamId: TeamId,
+    integration: IntegrationKey,
+    tokenUrl: string,
+  ): Promise<OAuth2Client | null> {
+    const configured = this.configured.of(integration.value);
+
+    if (configured) {
+      return { id: configured.id, secret: configured.secret };
+    }
+
+    const existing = await this.registrations.of(teamId, integration);
+
+    return existing?.liveAt(this.clock.now()) && existing.servedAt(tokenUrl)
+      ? clientOf(existing)
+      : null;
+  }
+
   async clientFor(
     teamId: TeamId,
     integration: IntegrationKey,

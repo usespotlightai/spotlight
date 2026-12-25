@@ -1,5 +1,6 @@
 import type { TaskProposalResponseDto } from '@/lib/api';
 import type { Proposal } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 
 export type TaskProposal = TaskProposalResponseDto;
 
@@ -47,11 +48,11 @@ export const proposedTasksSummary = (
   const open = proposals.filter(
     (each) => each.proposal.state === 'open',
   ).length;
-  const proposed = `This run proposed ${proposals.length} ${
-    proposals.length === 1 ? 'task' : 'tasks'
-  }`;
+  const proposed = t('board.taskProposal.thisRunProposedCountTasks', {
+    count: proposals.length,
+  });
 
   return open > 0
-    ? `${proposed}, ${open} to decide`
-    : `${proposed}, all decided`;
+    ? t('board.taskProposal.proposedOpenToDecide', { proposed, open })
+    : t('board.taskProposal.proposedAllDecided', { proposed });
 };

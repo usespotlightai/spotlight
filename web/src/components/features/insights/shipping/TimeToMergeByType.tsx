@@ -4,6 +4,7 @@ import { AUTHOR_SERIES } from '@/components/features/insights/chart-series';
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { ChartLegend } from '@/components/features/insights/shipping/ChartLegend';
 import { PercentilePicker } from '@/components/features/insights/shipping/PercentilePicker';
+import { t } from '@/lib/i18n';
 import { formatDurationOrNone } from '@/lib/insights';
 import { formatType, MERGE_BY_TYPE_NOTE } from '@/lib/insights-pull-requests';
 import {
@@ -34,19 +35,24 @@ export function TimeToMergeByType({
   return (
     <InsightsCard
       flat
-      title="Time to merge by PR type"
+      title={t('insights.timeToMergeByType.timeToMergeByPR')}
       description={MERGE_BY_TYPE_NOTE}
       actions={<PercentilePicker value={percentile} onChange={setPercentile} />}
     >
-      <ul aria-label="Time to merge by type" className="flex flex-col gap-2">
+      <ul
+        aria-label={t('insights.timeToMergeByType.timeToMergeByType')}
+        className="flex flex-col gap-2"
+      >
         {rows.map((row) => (
           <li key={row.type} className="flex flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="text-foreground">
                 {formatType(row.type)}{' '}
                 <span className="text-xs text-muted-foreground">
-                  {row.merged.spotlight} by Spotlight, {row.merged.people} by
-                  people
+                  {t('insights.timeToMergeByType.mergedBySpotlightAndPeople', {
+                    spotlight: row.merged.spotlight,
+                    people: row.merged.people,
+                  })}
                 </span>
               </span>
               <span className="flex items-baseline gap-3 tabular-nums">

@@ -13,6 +13,7 @@ import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -49,7 +50,7 @@ const normalized = (text: string): string =>
 
 const shown = (command: string): string =>
   command.length > MAX_COMMAND_SHOWN
-    ? `${command.slice(0, MAX_COMMAND_SHOWN)}…`
+    ? `${startOf(command, MAX_COMMAND_SHOWN)}…`
     : command;
 
 const evidenceOf = (pattern: Pattern): LinkEvidence => {
@@ -174,19 +175,19 @@ const takes = (lead: Pattern, pattern: Pattern): boolean => {
   );
 };
 
-// Filed patterns lead first, then those that wait for the team, then those still watching; among each, one about the station config first, so that a link with one of them goes to its search.
+// Filed patterns lead first, then those that wait for the team, then those still watching. Among the filed, one whose own search runs leads before one in a task, wherever its cause is; among the others, one about the station config leads first. So a link with one of them goes to its search.
 const leadRankOf = (pattern: Pattern): number => {
   if (!open(pattern)) {
-    return 0;
+    return pattern.leadsSearch ? 0 : 1;
   }
 
   return (
-    (pattern.state === 'surfaced' ? 1 : 3) +
+    (pattern.state === 'surfaced' ? 2 : 4) +
     (pattern.filesTo === 'search' ? 0 : 1)
   );
 };
 
-// The pattern a link is filed under: one already filed, else one that waits for the team, else one still watching, one about the station config first, then the highest ranked, then the first seen.
+// The pattern a link is filed under: one already filed, else one that waits for the team, else one still watching; among each, one that goes to a station search first, then the highest ranked, then the first seen.
 const leadOrder =
   (now: Date) =>
   (a: Pattern, b: Pattern): number =>

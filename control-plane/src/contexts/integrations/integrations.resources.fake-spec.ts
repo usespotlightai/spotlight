@@ -40,22 +40,26 @@ export const TEAM = TeamId.of('team_1');
 
 export const LINEAR = { integration: 'linear', name: 'Linear' };
 
+/** With more events than can be saved. */
+export const CROWDED = { integration: 'linear', name: 'Linear' };
+
 export const SLACK = { integration: 'slack', name: 'Slack' };
 
-const compiledFor = (integration: string, raw: object): ParsedIntegration => {
+const compiledFor = (integration: string, raw: object) => {
   const compiled = Integration.of({
     key: IntegrationKey.of(integration),
     actions: DefinedActions.of([actionNamed('comment')]),
   });
 
   return {
-    ok: true,
+    ok: true as const,
     integration: compiled,
     offered: OfferedTools.generatedFor(compiled, []),
     document: DefinitionDocument.of(raw),
     spec: null,
     skipped: [],
     warnings: [],
+    refusedOnSaving: [],
   };
 };
 
@@ -65,16 +69,27 @@ const compiler: IntegrationCompilerPort = {
       ? compiledFor('linear', raw)
       : raw === SLACK
         ? compiledFor('slack', raw)
-        : {
-            ok: false,
-            problems: [
-              ConfigurationProblem.of({
-                path: 'integrations/linear',
-                at: FieldPath.dotted('actions.comment.request.url'),
-                reason: 'is required',
-              }),
-            ],
-          },
+        : raw === CROWDED
+          ? {
+              ...compiledFor('linear', raw),
+              refusedOnSaving: [
+                ConfigurationProblem.of({
+                  path: 'integrations/linear',
+                  at: FieldPath.dotted('webhook.events'),
+                  reason: 'is at most 100 events',
+                }),
+              ],
+            }
+          : {
+              ok: false,
+              problems: [
+                ConfigurationProblem.of({
+                  path: 'integrations/linear',
+                  at: FieldPath.dotted('actions.comment.request.url'),
+                  reason: 'is required',
+                }),
+              ],
+            },
 };
 
 export const storedAt = (

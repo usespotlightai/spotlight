@@ -7,6 +7,7 @@ import {
 import { refreshMembers } from '@/hooks/api/refreshMembers';
 import { changeMemberRole } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 import type { Role } from '@/lib/role';
 
@@ -24,7 +25,10 @@ export function useChangeMemberRole(
 
       if (error !== undefined) {
         throw new Error(
-          messageOf(error, 'Sorry, the role couldn’t be changed.'),
+          messageOf(
+            error,
+            t('common.useChangeMemberRole.sorryTheRoleCouldntBe'),
+          ),
         );
       }
     },

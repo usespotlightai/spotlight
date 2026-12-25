@@ -5,6 +5,7 @@ import {
   OUTER_INDENT,
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import {
   type CandidatesSet,
@@ -36,26 +37,28 @@ export function BaselineRow({ baseline, heldOut }: BaselineRowProps) {
       >
         <ChevronSpace />
         <span className="min-w-0 truncate text-foreground leading-4">
-          Live config
+          {t('insights.baselineRow.liveConfig')}
         </span>
       </div>
       <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />
-      <NestedCell heading="Source" numeric={false}>
-        Live
+      <NestedCell heading={t('insights.baselineRow.source')} numeric={false}>
+        {t('insights.baselineRow.live')}
       </NestedCell>
-      <NestedCell heading="Candidate">–</NestedCell>
-      <NestedCell heading="Live" strong>
+      <NestedCell heading={t('insights.baselineRow.candidate')}>–</NestedCell>
+      <NestedCell heading={t('insights.baselineRow.live')} strong>
         {formatPercent(baseline.successRate)}
       </NestedCell>
       <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />
-      <NestedCell heading="Cost per run">–</NestedCell>
-      <NestedCell heading="Live cost" strong>
+      <NestedCell heading={t('insights.baselineRow.costPerRun')}>–</NestedCell>
+      <NestedCell heading={t('insights.baselineRow.liveCost')} strong>
         {formatCostPerRun(baseline.costPerRun, baseline.currency)}
       </NestedCell>
       {heldOut && (
         <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />
       )}
-      <NestedCell heading="Runs">{formatCount(baseline.scored)}</NestedCell>
+      <NestedCell heading={t('insights.baselineRow.runs')}>
+        {formatCount(baseline.scored)}
+      </NestedCell>
       <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />
     </li>
   );

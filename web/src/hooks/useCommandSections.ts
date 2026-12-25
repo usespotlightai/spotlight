@@ -15,6 +15,7 @@ import {
   stationTargets,
   taskTargets,
 } from '@/lib/commands/targets';
+import { t } from '@/lib/i18n';
 import type { Role } from '@/lib/role';
 import { withWrites } from '@/lib/task-writes';
 import type { Team } from '@/lib/team';
@@ -53,21 +54,28 @@ export function useCommandSections(
   });
 
   return [
-    { heading: 'Navigation', targets: navigationTargets(slug, teams) },
     {
-      heading: 'Lines',
+      section: 'Navigation',
+      heading: t('common.useCommandSections.navigation'),
+      targets: navigationTargets(slug, teams),
+    },
+    {
+      section: 'Lines',
+      heading: t('common.useCommandSections.lines'),
       targets: teams.flatMap((team, at) =>
         lineTargets(slug, team, lines[at]?.data ?? []),
       ),
     },
     {
-      heading: 'Stations',
+      section: 'Stations',
+      heading: t('common.useCommandSections.stations'),
       targets: teams.flatMap((team, at) =>
         stationTargets(slug, team, lines[at]?.data ?? []),
       ),
     },
     {
-      heading: 'Tasks',
+      section: 'Tasks',
+      heading: t('common.useCommandSections.tasks'),
       targets: teams.flatMap((team, at) =>
         taskTargets(
           slug,
@@ -81,7 +89,7 @@ export function useCommandSections(
       ),
     },
     {
-      heading: 'Completed tasks',
+      heading: t('common.useCommandSections.completedTasks'),
       targets: teams.flatMap((team, at) =>
         completedTaskTargets(
           slug,
@@ -94,7 +102,7 @@ export function useCommandSections(
     },
     ...found,
     {
-      heading: 'Settings',
+      heading: t('common.useCommandSections.settings'),
       targets: settingsTargets(slug, workspace.role, teams),
     },
   ];

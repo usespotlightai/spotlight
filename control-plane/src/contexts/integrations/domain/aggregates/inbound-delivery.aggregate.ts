@@ -20,6 +20,23 @@ export interface DeliveryAddressee {
   readonly teamKey: string;
 }
 
+/** What tells a delivery from all others: each team has its own. */
+export interface DeliveryKey {
+  readonly integration: IntegrationKey;
+  readonly teamId: TeamId | null;
+  readonly id: InboundDeliveryId;
+}
+
+/** What is enough to remove a delivery, which can be large, without loading it. */
+export interface DeliveryVersion {
+  readonly key: DeliveryKey;
+  readonly version: number;
+}
+
+export interface FinishedDelivery extends DeliveryVersion {
+  readonly finishedAt: Date;
+}
+
 export type DeliveryHeaders = Readonly<
   Record<string, string | string[] | undefined>
 >;
@@ -94,6 +111,10 @@ export class InboundDelivery {
     return new Date(now.getTime() - RETENTION_MS);
   }
 
+  static isPastRetention({ finishedAt }: FinishedDelivery, now: Date): boolean {
+    return finishedAt.getTime() + RETENTION_MS <= now.getTime();
+  }
+
   get integration(): IntegrationKey {
     return this.state.integration;
   }
@@ -104,6 +125,12 @@ export class InboundDelivery {
 
   get id(): InboundDeliveryId {
     return this.state.id;
+  }
+
+  get key(): DeliveryKey {
+    const { integration, to, id } = this.state;
+
+    return { integration, teamId: to?.teamId ?? null, id };
   }
 
   get receivedAs(): string {
@@ -226,15 +253,6 @@ export class InboundDelivery {
       },
       attempts: 0,
     });
-  }
-
-  isPastRetention(now: Date): boolean {
-    const { progress } = this.state;
-
-    return (
-      (progress.kind === 'done' || progress.kind === 'failed') &&
-      progress.at.getTime() + RETENTION_MS <= now.getTime()
-    );
   }
 
   private get kind(): InboundDeliveryState {

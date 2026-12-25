@@ -38,6 +38,7 @@ import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -120,6 +121,7 @@ const reporting = (
     partial<ClockPort>({ now: () => now }),
     partial<LoggerPort>({ info: vi.fn() }),
     { of: async () => null, exists: async () => true },
+    entriesApart(() => now).apart,
   );
   const handler = new HostHeartbeatHandler(
     { authenticate } satisfies RunnerAuthenticatorPort,

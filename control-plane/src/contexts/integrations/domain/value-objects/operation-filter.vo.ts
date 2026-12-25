@@ -2,11 +2,33 @@ import { InvalidIntegrationPartError } from '@integrations/domain/exceptions/inv
 
 const GLOB = /^[a-z0-9*-]+$/;
 
-const matcherOf = (glob: string): RegExp =>
-  new RegExp(`^${glob.split('*').map(escaped).join('.*')}$`);
+// Each piece between two * is taken where it first fits, so no pattern makes a name be tried again and again.
+const fits = (glob: string, name: string): boolean => {
+  const [start = '', ...others] = glob.split('*');
+  const end = others.pop();
 
-const escaped = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (end === undefined) {
+    return name === glob;
+  }
+
+  if (!name.startsWith(start)) {
+    return false;
+  }
+
+  let from = start.length;
+
+  for (const piece of others) {
+    const at = name.indexOf(piece, from);
+
+    if (at === -1) {
+      return false;
+    }
+
+    from = at + piece.length;
+  }
+
+  return name.length - end.length >= from && name.endsWith(end);
+};
 
 export class OperationFilter {
   private constructor(
@@ -34,7 +56,7 @@ export class OperationFilter {
   }
 
   matches(name: string): boolean {
-    const matches = (glob: string) => matcherOf(glob).test(name);
+    const matches = (glob: string) => fits(glob, name);
 
     return (
       (this.include.length === 0 || this.include.some(matches)) &&

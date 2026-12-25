@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { InviteToWorkspaceRequestDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import {
   INVITE_ROLES,
   type InviteRole,
@@ -60,10 +61,9 @@ export function InviteForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Invite people</DialogTitle>
+        <DialogTitle>{t('members.inviteForm.invitePeople')}</DialogTitle>
         <DialogDescription>
-          Spotlight emails a link to each address. People join when they sign in
-          with that address.
+          {t('members.inviteForm.spotlightEmailsALinkTo')}
         </DialogDescription>
       </DialogHeader>
 
@@ -77,12 +77,12 @@ export function InviteForm({
         />
 
         <div className="flex items-center justify-between gap-3">
-          <span className={LABEL}>Invite as</span>
+          <span className={LABEL}>{t('members.inviteForm.inviteAs')}</span>
           <ChoiceSelect
-            label="Invite as"
+            label={t('members.inviteForm.inviteAs')}
             choices={INVITE_ROLES}
             value={role}
-            placeholder="Member"
+            placeholder={t('members.inviteForm.member')}
             clearable={false}
             onChange={(next) => {
               const picked = INVITE_ROLES.find((each) => each.value === next);
@@ -97,7 +97,7 @@ export function InviteForm({
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <span className={LABEL}>Teams</span>
+          <span className={LABEL}>{t('members.inviteForm.teams')}</span>
           <TeamsSelect
             teams={teams}
             value={chosen}
@@ -109,20 +109,24 @@ export function InviteForm({
 
         {tooMany && (
           <p role="alert" className="text-destructive text-xs">
-            Sorry, the list has {parsed.valid.length} addresses. Please invite
-            at most {MAX_INVITED_AT_ONCE} at once.
+            {t('members.inviteForm.tooMany', {
+              count: parsed.valid.length,
+              most: MAX_INVITED_AT_ONCE,
+            })}
           </p>
         )}
 
         <DialogFooter>
           <DialogClose disabled={sending} render={<Button variant="outline" />}>
-            Cancel
+            {t('members.inviteForm.cancel')}
           </DialogClose>
           <Button
             type="submit"
             disabled={sending || tooMany || parsed.valid.length === 0}
           >
-            {sending ? 'Sending…' : 'Send invites'}
+            {sending
+              ? t('members.inviteForm.sending')
+              : t('members.inviteForm.sendInvites')}
           </Button>
         </DialogFooter>
       </form>

@@ -26,11 +26,12 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import type { StoredStationChange } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
 import { bodyOf } from './support/body';
+import { allDelivered } from './support/event-deliveries';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import {
@@ -232,17 +233,7 @@ const OPENS_PICKED = 'replays.open-config-pull-request-of-picked-candidate';
 // The pick's event adds that pull request later, so this first waits until each such event is delivered.
 const pickedPullRequestClosed = async () => {
   await eventually(async () => {
-    const awaited = await db
-      .select({ eventId: schema.eventDelivery.eventId })
-      .from(schema.eventDelivery)
-      .where(
-        and(
-          eq(schema.eventDelivery.subscriber, OPENS_PICKED),
-          isNull(schema.eventDelivery.deliveredAt),
-        ),
-      );
-
-    if (awaited.length > 0) {
+    if (!(await allDelivered(db, [OPENS_PICKED]))) {
       return false;
     }
 

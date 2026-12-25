@@ -1,5 +1,7 @@
 import { BeginOAuth2ConnectionCommand } from '@integrations/application/commands/begin-oauth2-connection.command';
 import { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
+import type { ConnectionOfferDto } from '@integrations/application/dto/connection-offer.dto';
+import { ReadConnectionOfferQuery } from '@integrations/application/queries/read-connection-offer.query';
 import {
   FAILED_REDIRECT,
   OAuth2ConnectionController,
@@ -9,7 +11,7 @@ import {
   OAUTH2_NONCE_COOKIE,
   OAuth2NonceCookie,
 } from '@integrations/presentation/http/oauth2-nonce-cookie';
-import type { CommandBus } from '@nestjs/cqrs';
+import type { CommandBus, QueryBus } from '@nestjs/cqrs';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -49,6 +51,19 @@ const sent = <C>(
   return command;
 };
 
+const OFFER: ConnectionOfferDto = {
+  integration: 'slack',
+  name: 'Slack',
+  owner: 'person',
+  changedBy: 'Alice',
+  changedAt: new Date('2026-10-05T10:00:00.000Z'),
+  servers: [{ origin: 'https://slack.com', added: true }],
+  authorizeUrl: 'https://slack.com/oauth/authorize',
+  tokenUrl: 'https://slack.com/api/oauth.v2.access',
+  tokenUrlAdded: false,
+  scopes: ['chat:write'],
+};
+
 const controlling = (viewer: AuthenticatedUser | null = ADMIN) => {
   const execute = vi.fn(async (command: object) =>
     'state' in command
@@ -60,6 +75,7 @@ const controlling = (viewer: AuthenticatedUser | null = ADMIN) => {
         },
   );
 
+  const read = vi.fn(async () => OFFER);
   const logger = {
     debug: vi.fn(),
     info: vi.fn(),
@@ -70,11 +86,13 @@ const controlling = (viewer: AuthenticatedUser | null = ADMIN) => {
   return {
     controller: new OAuth2ConnectionController(
       partial<CommandBus>({ execute }),
+      partial<QueryBus>({ execute: read }),
       new OAuth2NonceCookie(),
       logger,
     ),
     viewer,
     execute,
+    read,
     logger,
   };
 };
@@ -84,6 +102,35 @@ const withCookie = (value: string) => ({
 });
 
 describe('OAuth2ConnectionController', () => {
+  it('reads where the access goes for the person who asks', async () => {
+    const { controller, read } = controlling();
+
+    expect(
+      await controller.offer('team_1', 'slack', 'requester', ADMIN),
+    ).toEqual({ ...OFFER, changedAt: '2026-10-05T10:00:00.000Z' });
+    expect(read).toHaveBeenCalledWith(
+      new ReadConnectionOfferQuery('team_1', 'slack', ADMIN.id, 'requester'),
+    );
+  });
+
+  it('passes on the servers the person agreed to, and takes nothing but web addresses', async () => {
+    const { controller, execute } = controlling();
+    const { response } = answering();
+    const agreed = {
+      servers: ['https://slack.com'],
+      tokenUrl: 'https://slack.com/api/oauth.v2.access',
+    };
+
+    await controller.connect('team_1', 'slack', ADMIN, response, { agreed });
+
+    expect(sent(execute, BeginOAuth2ConnectionCommand).agreed).toEqual(agreed);
+    await expect(
+      controller.connect('team_1', 'slack', ADMIN, response, {
+        agreed: { ...agreed, servers: ['file:///etc/hosts'] },
+      }),
+    ).rejects.toThrow('must name web addresses');
+  });
+
   it('sets the nonce in a cookie only the callback can read', async () => {
     const { controller } = controlling();
     const { response, cookie } = answering();

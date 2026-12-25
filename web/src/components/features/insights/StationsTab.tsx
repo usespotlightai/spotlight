@@ -8,6 +8,7 @@ import { StationsSkeleton } from '@/components/features/insights/StationsSkeleto
 import { StationsTable } from '@/components/features/insights/StationsTable';
 import { useInsightsStations } from '@/hooks/api/useInsightsStations';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
+import { t } from '@/lib/i18n';
 import {
   BY_STATION_NOTE,
   type InsightsPeriod,
@@ -34,7 +35,12 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
   }
 
   if (failed(stations) || !stations.data) {
-    return <InsightsFailed what="The stations" query={stations} />;
+    return (
+      <InsightsFailed
+        what={t('insights.stationsTab.theStations')}
+        query={stations}
+      />
+    );
   }
 
   const {
@@ -49,14 +55,17 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
   if (reports.length === 0) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        Each station’s runs show here once stations run tasks.
+        {t('insights.stationsTab.eachStationsRunsShowHere')}
       </NoRunsInPeriod>
     );
   }
 
   return (
     <div className="flex flex-col gap-10">
-      <InsightsTiles label="The whole team" className={SEVEN_TILES}>
+      <InsightsTiles
+        label={t('insights.stationsTab.theWholeTeam')}
+        className={SEVEN_TILES}
+      >
         {tallyTiles(team, teamSeen, teamChanges, trendOf(teamTrend)).map(
           (tile) => (
             <InsightsTile
@@ -73,7 +82,11 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
         )}
       </InsightsTiles>
 
-      <InsightsCard flat title="By station" description={BY_STATION_NOTE}>
+      <InsightsCard
+        flat
+        title={t('insights.stationsTab.byStation')}
+        description={BY_STATION_NOTE}
+      >
         <StationsTable stations={reports} counted={teamCounted} names={names} />
       </InsightsCard>
     </div>

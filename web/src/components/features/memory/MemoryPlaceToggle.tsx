@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type MemoryPlaceToggleProps = {
@@ -18,7 +19,11 @@ export function MemoryPlaceToggle({
       type="button"
       tabIndex={open ? 0 : -1}
       aria-expanded={!hidden}
-      aria-label={`${hidden ? 'Show' : 'Hide'} what is under ${label}`}
+      aria-label={
+        hidden
+          ? t('memory.memoryPlaceToggle.show', { label })
+          : t('memory.memoryPlaceToggle.hide', { label })
+      }
       onClick={onToggle}
       className={cn(
         'absolute top-1/2 left-0 flex size-[11px] -translate-y-1/2 items-center justify-center rounded-[2px] border border-muted-foreground/50 bg-card text-muted-foreground outline-none transition-[color,border-color,opacity] duration-150 hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 group-data-clamped/row:hidden pointer-coarse:after:absolute pointer-coarse:after:-inset-2',

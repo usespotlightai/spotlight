@@ -2,11 +2,15 @@ import { ReviewsInOwnWords } from '@maintenance/application/services/reviews-in-
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
 import {
   NOT_A_PATTERN,
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -71,13 +75,19 @@ const patternHolding = (correction: Correction, holds = false) => {
 
 const rereading = (
   review: Correction,
-  over: { words?: string | null; holds?: boolean } = {},
+  over: {
+    words?: string | null;
+    holds?: boolean;
+    unreadable?: string;
+    conflicts?: Error[];
+  } = {},
 ) => {
   const queued = new Set([review.id.value]);
   const heldUntil = new Map<string, Date>();
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
+  const { apart, logged } = entriesApart(() => NOW);
   const { left, pattern } = patternHolding(review, over.holds);
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -88,7 +98,24 @@ const rereading = (
 
   const job = new ReviewsInOwnWords(
     {
-      due: async () => (queued.has(review.id.value) ? [review] : []),
+      due: async (_limit, _now, except) =>
+        [
+          ...(over.unreadable === undefined
+            ? []
+            : [
+                {
+                  id: CorrectionId.of(over.unreadable),
+                  workspaceId: WorkspaceId.of('ws_0'),
+                },
+              ]),
+          ...(queued.has(review.id.value) ? [review] : []),
+        ].filter((each) => !except.includes(each.id.value)),
+      find: async (id) => {
+        if (id.value === over.unreadable) {
+          throw new Error('unreadable');
+        }
+        return review;
+      },
       heldUntil: async (id, at) => {
         heldUntil.set(id.value, at);
       },
@@ -98,6 +125,11 @@ const rereading = (
     },
     {
       save: async (correction) => {
+        const conflict = over.conflicts?.pop();
+
+        if (conflict) {
+          throw conflict;
+        }
         saved.push(correction);
       },
     },
@@ -117,9 +149,19 @@ const rereading = (
     { now: () => NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    apart,
   );
 
-  return { job, queued, heldUntil, saved, savedPatterns, groupings, left };
+  return {
+    job,
+    queued,
+    heldUntil,
+    saved,
+    savedPatterns,
+    groupings,
+    left,
+    logged,
+  };
 };
 
 describe('ReviewsInOwnWords, an agent’s review read again in the reviewer’s own words (R11-P3-59)', () => {
@@ -175,5 +217,39 @@ describe('ReviewsInOwnWords, an agent’s review read again in the reviewer’s 
 
     expect(saved).toEqual([]);
     expect(queued.size).toBe(0);
+  });
+
+  it.each([
+    ['correction', new CorrectionVersionConflictError()],
+    ['pattern', new PatternVersionConflictError()],
+    ['grouping', new TaskGroupingVersionConflictError()],
+  ])(
+    'reads a review again in the next pass when another writer changed its %s first',
+    async (_name, conflict) => {
+      const { job, queued, saved, logged } = rereading(reviewOf(true), {
+        conflicts: [conflict],
+      });
+
+      await job.processDue();
+      expect(queued.size).toBe(1);
+
+      await job.processDue();
+      expect(queued.size).toBe(0);
+      expect(saved).toHaveLength(1);
+      expect(logged).toEqual([]);
+    },
+  );
+
+  it('reads the reviews of the others again when one cannot be read, and leaves that one out for a while', async () => {
+    const { job, queued, saved, logged } = rereading(reviewOf(true), {
+      unreadable: 'corr_0',
+    });
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(queued.size).toBe(0);
+    expect(saved).toHaveLength(1);
+    expect(logged).toMatchObject([{ entry: 'corr_0', workspaceId: 'ws_0' }]);
   });
 });

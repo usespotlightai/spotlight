@@ -15,6 +15,7 @@ import {
   endedBeforeItRan,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
+import { startOf } from '@shared-kernel/domain/cut';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -63,6 +64,8 @@ const FAILURES: Readonly<Record<RunFailureCode, string>> = {
   exited: 'the agent stopped with an error',
   'usage-limited': 'the runner hit its model usage limit',
   'credential-rejected': 'the model provider rejected the runner’s credential',
+  'secrets-not-allowed':
+    'the operator stopped letting the platform pool use secrets',
   unprepared: 'the run failed before the agent started',
   unfetched: 'git could not fetch the repository',
   refused: 'the config is not allowed in a replay',
@@ -155,7 +158,7 @@ const oneLine = (text: string): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
 
   return flat.length > MAX_REASON
-    ? `${flat.slice(0, MAX_REASON - 1).trimEnd()}…`
+    ? `${startOf(flat, MAX_REASON - 1).trimEnd()}…`
     : flat;
 };
 

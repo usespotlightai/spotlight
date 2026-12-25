@@ -3,6 +3,7 @@ import type {
   ReplayedCandidateResponseDto,
   ReplaySetHealthResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { formatPercent } from '@/lib/percent';
 import type { TooltipNote } from '@/lib/tooltip-note';
 
@@ -12,24 +13,20 @@ export type ReplayState = NonNullable<
 export type GainSignificanceCode = GainEstimateResponseDto['significance'];
 
 const STATES: Record<ReplayState, string> = {
-  queued: 'Queued',
-  running: 'Running',
-  finished: 'Finished',
-  stopped: 'Stopped',
-  'ceiling-reached': 'Ceiling reached',
-  paused: 'Paused',
+  queued: t('stations.replayWords.queued'),
+  running: t('stations.replayWords.running'),
+  finished: t('stations.replayWords.finished'),
+  stopped: t('stations.replayWords.stopped'),
+  'ceiling-reached': t('stations.replayWords.ceilingReached'),
+  paused: t('stations.replayWords.paused'),
 };
 
 const STATE_NOTES: Partial<Record<ReplayState, string>> = {
-  queued: 'The replay waits for a runner.',
-  stopped: 'Spotlight stopped the replay. No more runs start.',
-  'ceiling-reached': 'The replay reached its ceiling. No more runs start.',
-  paused:
-    'The calibration paused at its ceiling. It resumes once its budget allows.',
+  queued: t('stations.replayWords.theReplayWaitsForA'),
+  stopped: t('stations.replayWords.spotlightStoppedTheReplayNo'),
+  'ceiling-reached': t('stations.replayWords.theReplayReachedItsCeiling'),
+  paused: t('stations.replayWords.theCalibrationPausedAtIts'),
 };
-
-const sentence = (words: string): string =>
-  words.charAt(0).toUpperCase() + words.slice(1);
 
 export const formatState = (state: ReplayState): string => STATES[state];
 
@@ -42,11 +39,14 @@ export const stateNote = (
   stoppedBecause: ReplayStopCause | null = null,
 ): string | null =>
   state === 'stopped' && stoppedBecause === 'judge-changed'
-    ? "The team's judge changed. No more runs start."
+    ? t('stations.replayWords.theTeamsJudgeChangedNo')
     : (STATE_NOTES[state] ?? null);
 
-const counted = (count: number, one: string, many: string): string =>
-  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const taskCount = (count: number): string =>
+  t('stations.replayWords.taskCount', {
+    count,
+    tasks: count.toLocaleString(),
+  });
 
 const POINTS = 100;
 
@@ -57,35 +57,39 @@ const signedPoints = (share: number): string => {
 };
 
 const formatPoints = (share: number): string =>
-  `${Math.round(share * POINTS)} pts`;
+  t('stations.replayWords.pts', { points: Math.round(share * POINTS) });
 
 export const formatGain = (
   gain: Pick<GainEstimateResponseDto, 'gain'>,
-): string => `${signedPoints(gain.gain)} pts`;
+): string =>
+  t('stations.replayWords.gainPts', { gain: signedPoints(gain.gain) });
 
 const GAIN_SIGNIFICANCES: Record<GainSignificanceCode, string> = {
-  better: 'Better',
-  worse: 'Worse',
-  'within-noise': 'within noise',
+  better: t('stations.replayWords.better'),
+  worse: t('stations.replayWords.worse'),
+  'within-noise': t('stations.replayWords.withinNoiseShort'),
 };
 
 export const formatGainSignificance = (
   significance: GainSignificanceCode,
 ): string => GAIN_SIGNIFICANCES[significance];
 
-const formatMinGain = (minGain: number): string => `+${formatPoints(minGain)}`;
+const formatMinGain = (minGain: number): string =>
+  t('stations.replayWords.minimumGainPts', {
+    points: Math.round(minGain * POINTS),
+  });
 
-const MIN_GAIN_LABEL = 'Minimum real gain';
+const MIN_GAIN_LABEL = t('stations.replayWords.minimumRealGain');
 
 const noiseReason = (gain: GainEstimateResponseDto): string =>
   gain.low < 0 && gain.high > 0
-    ? 'It could be chance. Its likely range runs from a loss to a gain.'
-    : 'It could be chance. It falls short of the smallest gain that counts.';
+    ? t('stations.replayWords.itCouldBeChanceIts')
+    : t('stations.replayWords.itCouldBeChanceIt');
 
 const GAIN_TITLES: Record<GainSignificanceCode, string> = {
-  better: 'Better than live',
-  worse: 'Worse than live',
-  'within-noise': 'Within noise',
+  better: t('stations.replayWords.betterThanLive'),
+  worse: t('stations.replayWords.worseThanLive'),
+  'within-noise': t('stations.replayWords.withinNoise'),
 };
 
 export const gainSignificanceNote = (
@@ -94,27 +98,33 @@ export const gainSignificanceNote = (
   title: GAIN_TITLES[gain.significance],
   body:
     gain.significance === 'better'
-      ? 'The gain is likely real, not chance.'
+      ? t('stations.replayWords.theGainIsLikelyReal')
       : gain.significance === 'worse'
-        ? 'The loss is likely real, not chance.'
+        ? t('stations.replayWords.theLossIsLikelyReal')
         : noiseReason(gain),
   rows: [
-    ['Gain', formatGain(gain)],
+    [t('stations.replayWords.gain'), formatGain(gain)],
     [
-      'Likely range',
-      `${signedPoints(gain.low)} to ${signedPoints(gain.high)} pts`,
+      t('stations.replayWords.likelyRange'),
+      t('stations.replayWords.lowToHighPts', {
+        low: signedPoints(gain.low),
+        high: signedPoints(gain.high),
+      }),
     ],
     [MIN_GAIN_LABEL, formatMinGain(gain.minGain)],
-    ['Tasks compared', counted(gain.tasks, 'task', 'tasks')],
+    [t('stations.replayWords.tasksCompared'), taskCount(gain.tasks)],
   ],
 });
 
-const NOISE_UNMEASURED = 'Not measured';
+const NOISE_UNMEASURED = t('stations.replayWords.notMeasured');
 
-const NOISE_LABEL = 'Noise';
+const NOISE_LABEL = t('stations.replayWords.noise');
 
 export const formatHeldOutRuns = (runs: number): string =>
-  `of ${counted(runs, 'held-out run', 'held-out runs')}`;
+  t('stations.replayWords.ofHeldOutRuns', {
+    count: runs,
+    runs: runs.toLocaleString(),
+  });
 
 export type SetHealth = Pick<
   ReplaySetHealthResponseDto,
@@ -132,13 +142,10 @@ export type HealthReading = {
   readonly rows?: TooltipNote['rows'];
 };
 
-const formatChanges = (count: number): string =>
-  counted(count, 'change', 'changes');
+const NOT_CHECKED = t('stations.replayWords.notChecked');
 
-const NOT_CHECKED = 'Not checked';
-
-const stillToCome = (count: number, what: string): string =>
-  count === 0 ? '' : ` ${count.toLocaleString()} ${what} are still to come.`;
+const withPending = (said: string, pending: string | null): string =>
+  pending === null ? said : `${said} ${pending}`;
 
 const noiseReading = (
   noise: SetHealth['noise'],
@@ -151,39 +158,50 @@ const noiseReading = (
       ...base,
       text: NOISE_UNMEASURED,
       tone: 'unknown',
-      advice:
-        'The first baseline of the live config replays each run 3 times to measure noise. Noise shows how much success moves by chance.',
+      advice: t('stations.replayWords.theFirstBaselineOfThe'),
     };
   }
 
   const spread = formatPoints(noise.spread);
   const minimum = formatMinGain(minGain);
-  const measured = `The live config replayed each run ${noise.repeats} times, unchanged. Its success moved ${spread} between repeats.`;
+  const measured = t('stations.replayWords.theLiveConfigReplayedEach', {
+    count: noise.repeats,
+    spread,
+  });
 
   return {
     ...base,
     text: spread,
     tone: noise.noisyInOneRepeat ? 'bad' : 'good',
     rows: [
-      ['Repeats', noise.repeats.toLocaleString()],
-      ['Success per repeat', noise.perRepeat.map(formatPercent).join(', ')],
+      [t('stations.replayWords.repeats'), noise.repeats.toLocaleString()],
       [
-        'Tasks that flipped',
-        counted(noise.flippedTasks.length, 'task', 'tasks'),
+        t('stations.replayWords.successPerRepeat'),
+        noise.perRepeat.map(formatPercent).join(', '),
+      ],
+      [
+        t('stations.replayWords.tasksThatFlipped'),
+        taskCount(noise.flippedTasks.length),
       ],
       [MIN_GAIN_LABEL, minimum],
     ],
     advice: noise.noisyInOneRepeat
-      ? `${measured} If a search replays each run once, it can’t tell a ${minimum} gain from chance. Search with more repeats per run, or raise the line’s minimum real gain.`
-      : `${measured} If a search replays each run once, it can tell a ${minimum} gain from chance.`,
+      ? t('stations.replayWords.measuredIfASearchReplays', {
+          measured,
+          minimum,
+        })
+      : t('stations.replayWords.measuredIfASearchReplaysEach', {
+          measured,
+          minimum,
+        }),
   };
 };
 
-const MEASURED_WITH_ANSWER =
-  'If the set’s runs were accepted or sent back, Spotlight measures this with the answer after a replay of the whole set.';
+const MEASURED_WITH_ANSWER = t('stations.replayWords.ifTheSetsRunsWere');
 
-const ANSWER_DEFINITION =
-  'Answer: the change people accepted, or what they said when they sent the run back.';
+const ANSWER_DEFINITION = t(
+  'stations.replayWords.answerTheChangePeopleAccepted',
+);
 
 type OracleReading = NonNullable<SetHealth['oracle']>;
 
@@ -211,23 +229,26 @@ const liveRoomReading = (
     return {
       text: NOISE_UNMEASURED,
       tone: 'unknown',
-      advice:
-        'Spotlight replays the live config over the whole set to see how much of it succeeds already.',
+      advice: t('stations.replayWords.spotlightReplaysTheLiveConfigOver'),
     };
   }
 
-  const succeeds = `the live config succeeds on ${formatPercent(saturation.rate)}`;
+  const rate = formatPercent(saturation.rate);
 
   return saturation.saturated
     ? {
-        text: `Almost none: ${succeeds}`,
+        text: t('stations.replayWords.almostNone', { rate }),
         tone: 'bad',
-        advice: `The set has no room for more success. Search for the same success at less cost, or add tasks that the live config fails. ${MEASURED_WITH_ANSWER}`,
+        advice: t('stations.replayWords.theSetHasNoRoom', {
+          measuredWithAnswer: MEASURED_WITH_ANSWER,
+        }),
       }
     : {
-        text: sentence(succeeds),
+        text: t('stations.replayWords.theLiveConfigSucceedsOn', { rate }),
         tone: 'good',
-        advice: `The set has room for a search to find more success. ${MEASURED_WITH_ANSWER}`,
+        advice: t('stations.replayWords.theSetHasRoomFor', {
+          measuredWithAnswer: MEASURED_WITH_ANSWER,
+        }),
       };
 };
 
@@ -235,7 +256,10 @@ const roomReading = (
   saturation: SetHealth['saturation'],
   oracle: SetHealth['oracle'],
 ): HealthReading => {
-  const base = { key: 'saturation', label: 'Room to improve' } as const;
+  const base = {
+    key: 'saturation',
+    label: t('stations.replayWords.roomToImprove'),
+  } as const;
 
   if (!oracle) {
     return { ...base, ...liveRoomReading(saturation) };
@@ -243,17 +267,21 @@ const roomReading = (
   if (oracle.state === 'queued' || oracle.state === 'running') {
     return {
       ...base,
-      text: 'Measuring with the answer',
+      text: t('stations.replayWords.measuringWithTheAnswer'),
       tone: 'pending',
-      advice: `Spotlight replays the live config with each run’s answer. ${ANSWER_DEFINITION}`,
+      advice: t('stations.replayWords.spotlightReplaysTheLiveConfig', {
+        answerDefinition: ANSWER_DEFINITION,
+      }),
     };
   }
   if (oracleLost(oracle)) {
     return {
       ...base,
-      text: 'Couldn’t measure with the answer',
+      text: t('stations.replayWords.couldntMeasureWithTheAnswer'),
       tone: 'unknown',
-      advice: `The replay with the answer or its live replay didn’t finish. ${MEASURED_WITH_ANSWER}`,
+      advice: t('stations.replayWords.theReplayWithTheAnswer', {
+        measuredWithAnswer: MEASURED_WITH_ANSWER,
+      }),
     };
   }
   if (!oracle.gain || oracle.live === null || oracle.withAnswer === null) {
@@ -263,106 +291,172 @@ const roomReading = (
   if (oracle.roomToImprove === null) {
     return {
       ...base,
-      text: `Too few runs to tell: ${counted(oracle.answered, 'run', 'runs')} with an answer`,
+      text: t('stations.replayWords.tooFewRunsToTell', {
+        count: oracle.answered,
+        runs: oracle.answered.toLocaleString(),
+      }),
       tone: 'unknown',
-      advice: `Spotlight needs 5 runs that were accepted or sent back to measure room. Spotlight adds runs to the set as the station works more tasks. ${ANSWER_DEFINITION}`,
+      advice: t('stations.replayWords.spotlightNeeds5RunsThat', {
+        answerDefinition: ANSWER_DEFINITION,
+      }),
     };
   }
 
-  const rates = `Live config: ${formatPercent(oracle.live)} on ${counted(oracle.answered, 'run', 'runs')}. With the answer: ${formatPercent(oracle.withAnswer)}.`;
+  const rates = t('stations.replayWords.liveAndWithTheAnswer', {
+    live: formatPercent(oracle.live),
+    count: oracle.answered,
+    runs: oracle.answered.toLocaleString(),
+    withAnswer: formatPercent(oracle.withAnswer),
+  });
 
   return oracle.roomToImprove
     ? {
         ...base,
-        text: `Up to ${formatGain(oracle.gain)} with the answer`,
+        text: t('stations.replayWords.upToGainWithThe', {
+          gain: formatGain(oracle.gain),
+        }),
         tone: 'good',
-        advice: `${rates} A better config can gain up to this much. ${ANSWER_DEFINITION}`,
+        advice: t('stations.replayWords.ratesABetterConfigCan', {
+          rates,
+          answerDefinition: ANSWER_DEFINITION,
+        }),
       }
     : {
         ...base,
-        text: `Little: ${formatGain(oracle.gain)} with the answer`,
+        text: t('stations.replayWords.littleGainWithTheAnswer', {
+          gain: formatGain(oracle.gain),
+        }),
         tone: 'bad',
-        advice: `${rates} Even the answer barely helps. Add tasks that the live config fails, or search for the same success at less cost. ${ANSWER_DEFINITION}`,
+        advice: t('stations.replayWords.ratesEvenTheAnswerBarely', {
+          rates,
+          answerDefinition: ANSWER_DEFINITION,
+        }),
       };
 };
 
 const judgeReading = (judge: SetHealth['judge']): HealthReading => {
-  const base = { key: 'judge', label: 'Judge agreeing with itself' } as const;
+  const base = {
+    key: 'judge',
+    label: t('stations.replayWords.judgeAgreeingWithItself'),
+  } as const;
 
   if (!judge) {
     return {
       ...base,
       text: NOT_CHECKED,
       tone: 'unknown',
-      advice:
-        'The first baseline of the live config judges each change twice to measure this. It shows whether the verdicts match.',
+      advice: t('stations.replayWords.theFirstBaselineOfTheLive'),
     };
   }
 
-  const pending = stillToCome(judge.pending, 'second judgings');
+  const pending =
+    judge.pending === 0
+      ? null
+      : t('stations.replayWords.secondJudgingsToCome', {
+          count: judge.pending,
+          judgings: judge.pending.toLocaleString(),
+        });
 
   if (judge.agreement === null) {
     return {
       ...base,
-      text: 'Judging again',
+      text: t('stations.replayWords.judgingAgain'),
       tone: 'pending',
-      advice: `The judge is judging each change a second time.${pending}`,
+      advice: withPending(
+        t('stations.replayWords.theJudgeIsJudgingEach'),
+        pending,
+      ),
     };
   }
 
-  const text = `Same verdict on ${formatPercent(judge.agreement)} of ${formatChanges(judge.compared)}`;
+  const text = t('stations.replayWords.sameVerdictOn', {
+    agreement: formatPercent(judge.agreement),
+    count: judge.compared,
+    changes: judge.compared.toLocaleString(),
+  });
 
   return judge.unstable
     ? {
         ...base,
         text,
         tone: 'bad',
-        advice: `The verdicts are partly chance. Please make the claims more specific before you search.${pending}`,
+        advice: withPending(
+          t('stations.replayWords.theVerdictsArePartlyChance'),
+          pending,
+        ),
       }
     : {
         ...base,
         text,
         tone: 'good',
-        advice: `The verdicts stay the same when the judge judges again.${pending}`,
+        advice: withPending(
+          t('stations.replayWords.theVerdictsStayTheSame'),
+          pending,
+        ),
       };
 };
 
 const checksReading = (checks: SetHealth['checks']): HealthReading => {
-  const base = { key: 'checks', label: 'Flaky checks' } as const;
+  const base = {
+    key: 'checks',
+    label: t('stations.replayWords.flakyChecks'),
+  } as const;
 
   if (!checks) {
     return {
       ...base,
       text: NOT_CHECKED,
       tone: 'unknown',
-      advice:
-        'The first baseline of the live config runs the station’s check twice on each change to measure this. It shows whether the check returns the same answer.',
+      advice: t('stations.replayWords.theFirstBaselineOfTheLiveConfig'),
     };
   }
 
-  const pending = stillToCome(checks.pending, 'second checks');
+  const pending =
+    checks.pending === 0
+      ? null
+      : t('stations.replayWords.secondChecksToCome', {
+          count: checks.pending,
+          checks: checks.pending.toLocaleString(),
+        });
 
   if (checks.rechecked === 0) {
     return {
       ...base,
-      text: 'Checking again',
+      text: t('stations.replayWords.checkingAgain'),
       tone: 'pending',
-      advice: `Spotlight is checking each change a second time.${pending}`,
+      advice: withPending(
+        t('stations.replayWords.spotlightIsCheckingEachChange'),
+        pending,
+      ),
     };
   }
+
+  const rechecked = {
+    count: checks.rechecked,
+    changes: checks.rechecked.toLocaleString(),
+  };
 
   return checks.flaky.length > 0
     ? {
         ...base,
-        text: `${checks.flaky.length} of ${formatChanges(checks.rechecked)} flipped`,
+        text: t('stations.replayWords.someFlipped', {
+          flaky: checks.flaky.length,
+          ...rechecked,
+        }),
         tone: 'bad',
-        advice: `The check passed once and failed once on these changes. Please fix the flaky tests.${pending}`,
+        advice: withPending(
+          t('stations.replayWords.theCheckPassedOnceAnd'),
+          pending,
+        ),
       }
     : {
         ...base,
-        text: `None of ${formatChanges(checks.rechecked)} flipped`,
+        text: t('stations.replayWords.noneFlipped', rechecked),
         tone: 'good',
-        advice: `The check gave the same answer both times.${pending}`,
+        advice: withPending(
+          t('stations.replayWords.theCheckGaveTheSame'),
+          pending,
+        ),
       };
 };
 

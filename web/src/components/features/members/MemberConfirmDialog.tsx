@@ -9,42 +9,60 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import type { MemberChange } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
+import { isAdmin, type Role } from '@/lib/role';
 
 const CLOSING_MS = 150;
+
+// Only an admin or an owner creates tokens and trusts, or invites.
+const withWhatKeepsWorking = (role: Role, description: string): string =>
+  isAdmin(role)
+    ? `${description} ${t('members.memberConfirmDialog.whatKeepsWorking')}`
+    : description;
 
 const WORDING: Record<
   MemberChange,
   {
     title: (name: string) => string;
-    description: string;
+    description: (role: Role) => string;
     confirm: string;
     busy: string;
     destructive: boolean;
   }
 > = {
-  suspend: {
-    title: (name) => `Suspend ${name}?`,
-    description:
-      'They lose access to the workspace at once. They stay in the members list with their teams and their work, and you can unsuspend them later.',
-    confirm: 'Suspend',
-    busy: 'Suspending…',
-    destructive: true,
-  },
   unsuspend: {
-    title: (name) => `Unsuspend ${name}?`,
-    description: 'They get back their role, their teams and their access.',
-    confirm: 'Unsuspend',
-    busy: 'Unsuspending…',
+    title: (name) => t('members.memberConfirmDialog.unsuspendName', { name }),
+    description: () => t('members.memberConfirmDialog.theyGetBackTheirRole'),
+    confirm: t('members.memberConfirmDialog.unsuspend'),
+    busy: t('members.memberConfirmDialog.unsuspending'),
     destructive: false,
   },
   leave: {
-    title: () => 'Leave this workspace?',
-    description:
-      'You lose access at once. You stay in the members list, and an admin or an owner can let you back in.',
-    confirm: 'Leave workspace',
-    busy: 'Leaving…',
+    title: () => t('members.memberConfirmDialog.leaveThisWorkspace'),
+    description: (role) =>
+      withWhatKeepsWorking(
+        role,
+        role === 'owner'
+          ? t('members.memberConfirmDialog.youLoseAccessAsOwner')
+          : t('members.memberConfirmDialog.youLoseAccessAtOnce'),
+      ),
+    confirm: t('members.memberConfirmDialog.leaveWorkspace'),
+    busy: t('members.memberConfirmDialog.leaving'),
+    destructive: true,
+  },
+  'lower-own-role': {
+    title: () => t('members.memberConfirmDialog.makeYourselfAMember'),
+    description: (role) =>
+      withWhatKeepsWorking(
+        role,
+        role === 'owner'
+          ? t('members.memberConfirmDialog.youStopBeingAnOwner')
+          : t('members.memberConfirmDialog.youStopBeingAnAdmin'),
+      ),
+    confirm: t('members.memberConfirmDialog.changeRole'),
+    busy: t('members.memberConfirmDialog.changingTheRole'),
     destructive: true,
   },
 };
@@ -52,6 +70,7 @@ const WORDING: Record<
 type MemberConfirmDialogProps = {
   change: MemberChange | null;
   name: string;
+  role: Role;
   pending: boolean;
   error: string | null;
   onConfirm: () => void;
@@ -61,6 +80,7 @@ type MemberConfirmDialogProps = {
 export function MemberConfirmDialog({
   change,
   name,
+  role,
   pending,
   error,
   onConfirm,
@@ -74,7 +94,7 @@ export function MemberConfirmDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{wording?.title(name)}</DialogTitle>
-          <DialogDescription>{wording?.description}</DialogDescription>
+          <DialogDescription>{wording?.description(role)}</DialogDescription>
         </DialogHeader>
 
         {nonEmpty(error) && (
@@ -85,7 +105,7 @@ export function MemberConfirmDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            Cancel
+            {t('members.memberConfirmDialog.cancel')}
           </DialogClose>
           <Button
             variant={wording?.destructive ? 'destructive' : 'default'}

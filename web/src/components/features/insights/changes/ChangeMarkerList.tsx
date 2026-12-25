@@ -5,6 +5,7 @@ import { JudgeChangeRow } from '@/components/features/insights/changes/JudgeChan
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { useBeforeAfterShown } from '@/lib/before-after-panel';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   CHANGE_HEADINGS,
@@ -33,13 +34,21 @@ export function ChangeMarkerList({
   const latestFirst = useMemo(() => changeRowsOf(changes), [changes]);
 
   return (
-    <InsightsCard flat title="Changes this period" description={CHANGES_NOTE}>
+    <InsightsCard
+      flat
+      title={t('insights.changeMarkerList.changesThisPeriod')}
+      description={CHANGES_NOTE}
+    >
       {latestFirst.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No station changed its config in this period.
+          {t('insights.changeMarkerList.noStationChangedItsConfig')}
         </p>
       ) : (
-        <NestedTable label="Config changes" headings={CHANGE_HEADINGS} compact>
+        <NestedTable
+          label={t('insights.changeMarkerList.configChanges')}
+          headings={CHANGE_HEADINGS}
+          compact
+        >
           {latestFirst.map((row) =>
             row.kind === 'agent' ? (
               <ChangeMarkerRow

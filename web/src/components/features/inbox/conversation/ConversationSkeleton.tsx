@@ -6,6 +6,7 @@ import { ComposerFooter } from '@/components/shared/ComposerFooter';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 import { STICKY_AT_TOP } from '@/lib/inbox';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +32,9 @@ export function ConversationSkeleton() {
       </ScrollArea>
 
       <ComposerFooter>
-        <ChatInputSkeleton placeholder="Reply…" />
+        <ChatInputSkeleton
+          placeholder={t('inbox.conversationSkeleton.reply')}
+        />
       </ComposerFooter>
     </>
   );

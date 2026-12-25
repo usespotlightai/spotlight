@@ -7,6 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 
 type SendOrStopProps = {
   onStop: (() => void) | null;
@@ -29,13 +30,13 @@ export function SendOrStop({
               type="button"
               size="icon-md"
               onClick={onStop}
-              aria-label="Stop"
+              aria-label={t('shared.sendOrStop.stop')}
             />
           }
         >
           <Square className="size-3 fill-current" />
         </TooltipTrigger>
-        <TooltipContent>Stop the agent</TooltipContent>
+        <TooltipContent>{t('shared.sendOrStop.stopTheAgent')}</TooltipContent>
       </Tooltip>
     );
   }
@@ -48,7 +49,7 @@ export function SendOrStop({
             type="submit"
             size="icon-md"
             disabled
-            aria-label="Send"
+            aria-label={t('shared.sendOrStop.send')}
             aria-describedby={describedBy}
           >
             <ArrowUp />
@@ -67,13 +68,13 @@ export function SendOrStop({
             type="submit"
             size="icon-md"
             disabled={unsendable}
-            aria-label="Send"
+            aria-label={t('shared.sendOrStop.send')}
           />
         }
       >
         <ArrowUp />
       </TooltipTrigger>
-      <TooltipContent>Send</TooltipContent>
+      <TooltipContent>{t('shared.sendOrStop.send')}</TooltipContent>
     </Tooltip>
   );
 }

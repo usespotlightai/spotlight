@@ -1,6 +1,8 @@
 import { TriangleAlert } from 'lucide-react';
 
-import { type AddressedCorrections, addressedWordsOf } from '@/lib/maintenance';
+import { Translated } from '@/components/shared/Translated';
+import { t } from '@/lib/i18n';
+import type { AddressedCorrections } from '@/lib/maintenance';
 import { pullRequestOf } from '@/lib/pull-request-link';
 
 type AddressedWarningProps = {
@@ -15,7 +17,10 @@ function PullRequestNumber({ url }: { url: string }) {
       href={url}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Pull request ${number} in ${repository}`}
+      aria-label={t(
+        'maintenance.addressedWarning.pullRequestNumberInRepository',
+        { number, repository },
+      )}
       className="text-foreground underline underline-offset-2 hover:text-foreground/80"
     >
       #{number}
@@ -23,8 +28,9 @@ function PullRequestNumber({ url }: { url: string }) {
   );
 }
 
+// It says only what Spotlight saw: no new correction, not that the mistake is gone.
 export function AddressedWarning({ addressed }: AddressedWarningProps) {
-  const { lead, tail, check } = addressedWordsOf(addressed);
+  const pullRequest = <PullRequestNumber url={addressed.pullRequest} />;
 
   return (
     <div
@@ -36,8 +42,18 @@ export function AddressedWarning({ addressed }: AddressedWarningProps) {
         className="mt-1 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
       />
       <p>
-        {lead} <PullRequestNumber url={addressed.pullRequest} />. {tail} Check
-        whether <PullRequestNumber url={addressed.pullRequest} /> {check}
+        <Translated
+          message="maintenance.addressedWarning.correctionsFixedOn"
+          parts={{ pullRequest }}
+          values={{ count: addressed.corrections }}
+        />{' '}
+        {t('maintenance.addressedWarning.noOneHasCorrectedItSince', {
+          count: addressed.tasksSince,
+        })}{' '}
+        <Translated
+          message="maintenance.addressedWarning.checkWhetherItRemovedTheCause"
+          parts={{ pullRequest }}
+        />
       </p>
     </div>
   );

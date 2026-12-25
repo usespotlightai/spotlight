@@ -2,6 +2,7 @@ import { CandidateStationRows } from '@/components/features/insights/candidates/
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { VirtualRows } from '@/components/shared/nested-table/VirtualRows';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   type CandidatesStation,
@@ -35,7 +36,7 @@ export function CandidatesTable({
   return (
     <GainScale value={extent}>
       <NestedTable
-        label="Replayed candidates"
+        label={t('insights.candidatesTable.replayedCandidates')}
         headings={candidateHeadings(heldOut, extent)}
         trailing
         compact

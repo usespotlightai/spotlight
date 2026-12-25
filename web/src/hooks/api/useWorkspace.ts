@@ -8,6 +8,7 @@ import {
 
 import { workspaceKeys } from '@/hooks/api/useWorkspaces';
 import { getWorkspace, type WorkspaceResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { isGatewayStatus } from '@/lib/request-failure';
 import { required } from '@/lib/required';
 import {
@@ -53,7 +54,7 @@ export const workspaceQuery = (slug: string | undefined): WorkspaceQuery =>
         throw new ServerUnreachable();
       }
       if (!data) {
-        throw new Error('Sorry, the workspace couldn’t be loaded.');
+        throw new Error(t('common.useWorkspace.couldNotLoad'));
       }
       return data;
     },

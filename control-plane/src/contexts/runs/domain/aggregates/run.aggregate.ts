@@ -13,6 +13,7 @@ import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
 import { RunResumed } from '@runs/domain/events/run-resumed.event';
+import { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
 import { RunStarted } from '@runs/domain/events/run-started.event';
 import { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point-recorded.event';
@@ -112,6 +113,13 @@ export interface RunStart {
 }
 
 const LOST = RunFailure.of('runner-lost').retry;
+
+// What a run says when it leaves its runner to wait on the queue.
+const LEFT_TO_WAIT = {
+  'usage-limited': RunUsageLimited,
+  'credential-rejected': RunCredentialRejected,
+  'secrets-not-allowed': RunSecretsNotAllowed,
+} as const;
 
 const endingIn = (outcome: RunOutcome): RunState =>
   RUN_LIFECYCLE.transitions[endEventOf(outcome)].to;
@@ -1193,12 +1201,14 @@ export class Run extends EventRecorder {
       return this.endedTurn(by, outcome, report, now);
     }
 
+    const code = outcome.failure?.code;
+
     if (
-      outcome.failure?.code === 'usage-limited' ||
-      (outcome.failure?.code === 'credential-rejected' &&
-        !this.usedItsOwnKey(workspaceHoldsKey))
+      code === 'usage-limited' ||
+      code === 'secrets-not-allowed' ||
+      (code === 'credential-rejected' && !this.usedItsOwnKey(workspaceHoldsKey))
     ) {
-      return this.afterTheHold(by, outcome, report, now, retryProbe);
+      return this.afterTheHold(code, by, outcome, report, now, retryProbe);
     }
 
     if (outcome.failure?.code !== 'unfetched') {
@@ -1213,8 +1223,9 @@ export class Run extends EventRecorder {
       : this.fetchedAgainAt(at, by, now);
   }
 
-  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
+  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. One whose operator took away the permission to use secrets, or the platform provisioner, waits there for a runner that may use them, with no hold. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
   private afterTheHold(
+    code: keyof typeof LEFT_TO_WAIT,
     by: RunnerId,
     outcome: RunOutcome,
     report: HandoverReport,
@@ -1237,17 +1248,9 @@ export class Run extends EventRecorder {
         : { heldAttempts: [...this.heldAttempts, this.attempt] },
     );
 
-    again.record(
-      outcome.failure.code === 'credential-rejected'
-        ? new RunCredentialRejected(
-            this.id,
-            this.workspaceId,
-            by,
-            now,
-            this.attempt,
-          )
-        : new RunUsageLimited(this.id, this.workspaceId, by, now, this.attempt),
-    );
+    const Left = LEFT_TO_WAIT[code];
+
+    again.record(new Left(this.id, this.workspaceId, by, now, this.attempt));
 
     return again;
   }
@@ -1964,6 +1967,12 @@ export class Run extends EventRecorder {
     return this.isLeasedBy(by) && attempt.equals(this.attempt);
   }
 
+  // The platform pool takes it only with the permission of the operator.
+  get usesSecrets(): boolean {
+    return this.spec.usesSecrets;
+  }
+
+  // It needs a sandbox with egress. A real value in its sandbox needs none.
   get injectsSecrets(): boolean {
     return this.spec.injectedSecrets.length > 0;
   }
