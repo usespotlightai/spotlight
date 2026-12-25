@@ -11,6 +11,10 @@ import {
   type BoundSecretsPort,
 } from '@secrets/application/ports/bound-secrets.port';
 import {
+  RUN_GRANTS,
+  type RunGrantsPort,
+} from '@secrets/application/ports/run-grants.port';
+import {
   RUN_SECRET_FETCHES,
   type RunSecretFetchesPort,
 } from '@secrets/application/ports/run-secret-fetches.port';
@@ -22,9 +26,14 @@ import {
   SECRET_READINESS,
   type SecretReadinessPort,
 } from '@secrets/application/ports/secret-readiness.port';
+import {
+  RUN_GRANTS_REPOSITORY,
+  type RunGrantsRepository,
+} from '@secrets/domain/repositories/run-grants.repository';
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import {
@@ -243,6 +252,60 @@ describe('secret values set outside Terraform (e2e)', () => {
 
     expect(await fetching).toEqual([['api.linear.app', 'lin_api_e2e_1']]);
     expect(await fetchedOn(3)).toEqual([['mcp.linear.app', 'lin_api_e2e_2']]);
+  });
+
+  it('reads the grants of a run as they were at one moment, also while its next attempt is granted its secrets', async () => {
+    await defined(LINEAR);
+    const context = app.get(DrizzleContext);
+    const grants = app.get<RunGrantsRepository>(RUN_GRANTS_REPOSITORY);
+    const run = RunId.of(randomUUID());
+    const to = recipient();
+    const fetchedOn = (attempt: number) =>
+      app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES).fetchSecrets({
+        workspaceId,
+        runId: run.value,
+        attempt,
+        injectedSecrets: [LINEAR.name],
+        recipient: to.written,
+        sharedEgress: null,
+      });
+
+    await fetchedOn(1);
+    await app
+      .get<RunGrantsPort>(RUN_GRANTS)
+      .leaseLost({ workspaceId, runId: run.value, attempt: 1 });
+
+    let hold = () => {};
+    const held = new Promise<void>((resolve) => {
+      hold = resolve;
+    });
+    // Starts outside the transaction below, on a connection of its own.
+    const reading = held.then(() => grants.find(run));
+    // The assertion comes after the transaction, so a refusal must not count as unhandled before.
+    reading.catch(() => {});
+
+    await context.inTransaction(async () => {
+      await context.db.execute(
+        sql`lock table ${schema.secretGrant} in access exclusive mode`,
+      );
+      hold();
+      await eventually(async () => {
+        const { rows } = await db.execute(
+          sql`select 1 from pg_locks where locktype = 'relation' and not granted`,
+        );
+
+        return rows.length > 0;
+      });
+      await fetchedOn(2);
+    });
+
+    const read = await reading;
+
+    expect([read?.lease.attempt, read?.status, read?.grants.length]).toEqual([
+      2,
+      'active',
+      1,
+    ]);
   });
 
   it('lists a secret Terraform defined without a value as awaiting one', async () => {
