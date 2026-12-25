@@ -1324,7 +1324,11 @@ describe('maintenance from corrections', () => {
     built(first);
     built(second);
     withdrawals.length = 0;
-    await app.get(AttributeCorrections).processDue();
+    // Two passes at once, as the worker's own tick may come between.
+    await Promise.allSettled([
+      app.get(AttributeCorrections).processDue(),
+      app.get(AttributeCorrections).processDue(),
+    ]);
 
     expect(
       (await corrections.ofTasks([first, second]))
@@ -1538,11 +1542,21 @@ describe('maintenance from corrections', () => {
       .values(ids.map((correctionId) => ({ correctionId })));
 
     try {
-      const first = await corrections.unattributed(1, {
-        at: new Date(later.getTime() - 1),
-        id: CorrectionId.of('0'),
-      });
-      const rest = await corrections.unattributed(2, itemAt(first, 0) ?? null);
+      const first = await corrections.unattributed(
+        1,
+        {
+          at: new Date(later.getTime() - 1),
+          id: CorrectionId.of('0'),
+        },
+        [],
+      );
+      const rest = await corrections.unattributed(
+        2,
+        itemAt(first, 0) ?? null,
+        [],
+      );
+
+      expect(await corrections.unattributed(100, null, [lineId])).toEqual([]);
       const [tied, last] = [
         recorded.filter((each) => each.at.getTime() === later.getTime()),
         recorded.filter((each) => each.at.getTime() !== later.getTime()),
@@ -1903,6 +1917,50 @@ describe('maintenance from corrections', () => {
       ).toEqual([]);
     });
 
+    it('leaves out a correction that rests, and those of a workspace whose GitHub cannot be asked unless their cause was found', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      const row = eq(
+        schema.causeUnreadCorrection.correctionId,
+        recorded.id.value,
+      );
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: { dueAt: null, found: null },
+        });
+      const reads = async (resting: {
+        corrections?: string[];
+        workspaces?: string[];
+      }) =>
+        (
+          await corrections.causeUnread(100, null, new Date(), {
+            corrections: [],
+            workspaces: [],
+            ...resting,
+          })
+        ).some((each) => each.correction.id.equals(recorded.id));
+      const workspaces = [recorded.workspaceId.value];
+
+      try {
+        expect(await reads({})).toBe(true);
+        expect(await reads({ corrections: [recorded.id.value] })).toBe(false);
+        expect(await reads({ workspaces: ['ws_other'] })).toBe(true);
+        expect(await reads({ workspaces })).toBe(false);
+
+        await corrections.causeFound(recorded.id, 'base-moved');
+
+        expect(await reads({ workspaces })).toBe(true);
+      } finally {
+        await db.delete(schema.causeUnreadCorrection).where(row);
+      }
+    });
+
     it('stops asking after a week GitHub could not say, shows the cause as unknown, and never overwrites a retraction found meanwhile (R11-P3-30)', async () => {
       const taskId = withPullRequest();
 
@@ -1937,7 +1995,12 @@ describe('maintenance from corrections', () => {
       ]);
       expect(
         (
-          await corrections.causeUnread(100, null, new Date(Date.now() + 1e10))
+          await corrections.causeUnread(
+            100,
+            null,
+            new Date(Date.now() + 1e10),
+            { corrections: [], workspaces: [] },
+          )
         ).map((each) => each.correction.id.value),
       ).not.toContain(recorded.id.value);
       const [unknown] = await corrections.ofTask(taskId);

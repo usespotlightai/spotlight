@@ -421,6 +421,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { CHANNEL_NOTICES } from '@work/application/ports/channel-notices.port';
 import {
   CONNECTION_ASKS,
@@ -920,6 +924,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       LOOKUP_CALLS,
       CLOCK,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -931,6 +936,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       lookups: LookupCallsPort,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ProcessDuePolls(
         defined,
@@ -942,6 +948,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         lookups,
         clock,
         logger,
+        apart,
       ),
   },
 
@@ -961,6 +968,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       SCHEDULE_CURSORS,
       CLOCK,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       defined: DefinedIntegrationsPort,
@@ -969,6 +977,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       cursors: ScheduleCursorRepository,
       clock: ClockPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new RunSchedules(
         defined,
@@ -978,6 +987,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
         cronCalendar,
         clock,
         logger,
+        apart,
       ),
   },
 
@@ -1283,13 +1293,27 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RefreshConnections,
-    inject: [INTEGRATION_CONNECTIONS, ConnectionRefresh, CLOCK, LOGGER],
+    inject: [
+      INTEGRATION_CONNECTIONS,
+      ConnectionRefresh,
+      CLOCK,
+      LOGGER,
+      ENTRIES_APART,
+    ],
     useFactory: (
       connections: IntegrationConnectionRepository,
       connectionRefresh: ConnectionRefresh,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new RefreshConnections(connections, connectionRefresh, clock, logger),
+      apart: EntriesApartOf,
+    ) =>
+      new RefreshConnections(
+        connections,
+        connectionRefresh,
+        clock,
+        logger,
+        apart,
+      ),
   },
 
   {

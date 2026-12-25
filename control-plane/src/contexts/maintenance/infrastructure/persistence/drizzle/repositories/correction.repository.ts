@@ -1,10 +1,15 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
 import type {
+  QueuedCorrection,
   CorrectionRepository,
+  RestingCauses,
   UnreadCause,
 } from '@maintenance/domain/repositories/correction.repository';
-import type { ReviewsToRereadRepository } from '@maintenance/domain/repositories/reviews-to-reread.repository';
+import type {
+  ReviewPlace,
+  ReviewsToRereadRepository,
+} from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
@@ -24,6 +29,7 @@ import {
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -51,9 +57,9 @@ import {
   isNull,
   lt,
   lte,
-  notInArray,
   or,
   sql,
+  notInArray,
 } from 'drizzle-orm';
 
 type Row = typeof correction.$inferSelect;
@@ -88,6 +94,26 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
 
   return { verdict: 'pattern', patterns };
 };
+
+const QUEUED = {
+  id: correction.id,
+  at: correction.at,
+  workspaceId: correction.workspaceId,
+  teamId: correction.teamId,
+  lineId: correction.lineId,
+  taskId: correction.taskId,
+  source: correction.source,
+};
+
+const queuedOf = (row: Pick<Row, keyof typeof QUEUED>): QueuedCorrection => ({
+  id: CorrectionId.of(row.id),
+  at: row.at,
+  workspaceId: WorkspaceId.of(row.workspaceId),
+  teamId: TeamId.of(row.teamId),
+  lineId: LineId.of(row.lineId),
+  taskId: TaskId.of(row.taskId),
+  source: row.source,
+});
 
 const toCorrection = (row: Row): Correction =>
   Correction.rehydrate({
@@ -289,7 +315,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
           ids.map((each) => each.value),
         ),
       )
-      .orderBy(correction.at);
+      .orderBy(asc(correction.at), asc(correction.id));
 
     return rows.map(toCorrection);
   }
@@ -392,29 +418,33 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
   async unattributed(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
-  ): Promise<Correction[]> {
+    exceptLines: readonly string[],
+  ): Promise<QueuedCorrection[]> {
     const rows = await this.context.db
-      .select()
+      .select(QUEUED)
       .from(correction)
       .innerJoin(
         unattributedCorrection,
         eq(unattributedCorrection.correctionId, correction.id),
       )
       .where(
-        after
-          ? or(
-              gt(correction.at, after.at),
-              and(
-                eq(correction.at, after.at),
-                gt(correction.id, after.id.value),
-              ),
-            )
-          : undefined,
+        and(
+          notInList(correction.lineId, exceptLines),
+          after
+            ? or(
+                gt(correction.at, after.at),
+                and(
+                  eq(correction.at, after.at),
+                  gt(correction.id, after.id.value),
+                ),
+              )
+            : undefined,
+        ),
       )
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);
 
-    return rows.map((row) => toCorrection(row.correction));
+    return rows.map(queuedOf);
   }
 
   async attributed(ids: readonly CorrectionId[]): Promise<void> {
@@ -445,9 +475,14 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
     now: Date,
+    resting: RestingCauses,
   ): Promise<UnreadCause[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        ...QUEUED,
+        found: causeUnreadCorrection.found,
+        unknownReads: causeUnreadCorrection.unknownReads,
+      })
       .from(correction)
       .innerJoin(
         causeUnreadCorrection,
@@ -459,6 +494,13 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
           or(
             isNull(causeUnreadCorrection.dueAt),
             lte(causeUnreadCorrection.dueAt, now),
+          ),
+          notInList(correction.id, resting.corrections),
+          // Messages, and causes found before, are read without GitHub.
+          or(
+            notInList(correction.workspaceId, resting.workspaces),
+            isNotNull(causeUnreadCorrection.found),
+            eq(correction.source, 'message'),
           ),
           after
             ? or(
@@ -475,9 +517,9 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .limit(limit);
 
     return rows.map((row) => ({
-      correction: toCorrection(row.correction),
-      found: row.cause_unread_correction.found,
-      unknownReads: row.cause_unread_correction.unknownReads,
+      correction: queuedOf(row),
+      found: row.found,
+      unknownReads: row.unknownReads,
     }));
   }
 
@@ -626,16 +668,44 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
 export class DrizzleReviewsToReread implements ReviewsToRereadRepository {
   constructor(private readonly context: DrizzleContext) {}
 
-  async due(limit: number, now: Date): Promise<Correction[]> {
+  async due(
+    limit: number,
+    now: Date,
+    except: readonly string[],
+  ): Promise<readonly ReviewPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({ id: correction.id, workspaceId: correction.workspaceId })
       .from(correction)
       .innerJoin(reviewToReread, eq(reviewToReread.correctionId, correction.id))
-      .where(or(isNull(reviewToReread.dueAt), lte(reviewToReread.dueAt, now)))
+      .where(
+        and(
+          or(isNull(reviewToReread.dueAt), lte(reviewToReread.dueAt, now)),
+          notInList(correction.id, except),
+        ),
+      )
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);
 
-    return rows.map((row) => toCorrection(row.correction));
+    return rows.map((row) => ({
+      id: CorrectionId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
+  }
+
+  async find(id: CorrectionId): Promise<Correction | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(correction)
+        .innerJoin(
+          reviewToReread,
+          eq(reviewToReread.correctionId, correction.id),
+        )
+        .where(eq(correction.id, id.value))
+        .limit(1),
+    );
+
+    return row ? toCorrection(row.correction) : null;
   }
 
   async heldUntil(id: CorrectionId, at: Date): Promise<void> {

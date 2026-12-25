@@ -14,7 +14,7 @@ const triesOf = (count: number | null): string =>
   counted(count, 'try', 'tries');
 
 const NOT_ALLOWED =
-  'The operator of this deployment took away the permission to use secrets while the run was going on.';
+  'The operator of this deployment stopped letting the platform pool use secrets while the run was going on.';
 
 export const runOutcomeText = (outcome: RunOutcome): string | null => {
   if (outcome.stopped) {

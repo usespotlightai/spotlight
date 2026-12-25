@@ -1,4 +1,5 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
+import type { StoredLine } from '@lines/application/contracts/stored-line.contract';
 import { LineViewMapper } from '@lines/application/mappers/line-view.mapper';
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
 import type { LineCompilerPort } from '@lines/application/ports/line-compiler.port';
@@ -91,6 +92,10 @@ export class PublishedLines implements LinesPort {
 
   all(): Promise<readonly LineView[]> {
     return this.views.all();
+  }
+
+  stored(lineIds: readonly LineId[]): Promise<readonly StoredLine[]> {
+    return this.views.stored(lineIds);
   }
 
   async preview(request: StationPreviewRequest): Promise<StationPreview> {

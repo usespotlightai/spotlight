@@ -25,7 +25,7 @@ export interface RunLeasedByRunner {
 }
 
 const NOT_ALLOWED =
-  'The operator of this deployment does not allow the platform pool runs that use secrets.';
+  'The operator of this deployment does not let the platform pool use secrets now.';
 
 export class EgressSecretFetches {
   constructor(

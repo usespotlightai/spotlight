@@ -89,7 +89,10 @@ import {
 import { DOMAIN_EVENT_DISPATCHER } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { EFFECT_SCOPE } from '@shared-kernel/application/ports/effect-scope.port';
 import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
-import { ERROR_REPORTS } from '@shared-kernel/application/ports/error-reports.port';
+import {
+  ERROR_REPORTS,
+  type ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
 import { ID_GENERATOR } from '@shared-kernel/application/ports/id-generator.port';
 import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
 import { IDEMPOTENT_LOOKUPS } from '@shared-kernel/application/ports/idempotent-lookups.port';
@@ -97,7 +100,10 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
-import { OUTAGES } from '@shared-kernel/application/ports/outages.port';
+import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
 import {
   TELEMETRY,
   type TelemetryPort,
@@ -106,6 +112,10 @@ import { TOKEN_ISSUER } from '@shared-kernel/application/ports/token-issuer.port
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
 import { WORK_SIGNALS } from '@shared-kernel/application/ports/work-signals.port';
 import { WORKLOAD_TOKENS } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -316,6 +326,16 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: WALL_CLOCK, useClass: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
     { provide: OUTAGES, useClass: DrizzleOutages },
+    {
+      provide: ENTRIES_APART,
+      inject: [OUTAGES, CLOCK, LOGGER, ERROR_REPORTS],
+      useFactory: (
+        outages: OutagesPort,
+        clock: ClockPort,
+        logger: LoggerPort,
+        reports: ErrorReportsPort,
+      ) => new EntriesApartOf(outages, clock, logger, reports),
+    },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },
     RandomTokenIssuer,
@@ -345,6 +365,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     CollabServer,
     ERROR_REPORTS,
     OUTAGES,
+    ENTRIES_APART,
     TELEMETRY,
     ReadinessChecks,
     ConfigModule,

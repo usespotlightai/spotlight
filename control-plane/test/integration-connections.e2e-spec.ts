@@ -15,12 +15,19 @@ import {
   type Settled,
 } from '@integrations/application/services/agreed-destinations.service';
 import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
+import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
+import { MemberConnections } from '@integrations/application/services/member-connections.service';
+import { RefreshConnections } from '@integrations/application/services/refresh-connections.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { OAuth2ClientRegistration } from '@integrations/domain/aggregates/oauth2-client-registration.aggregate';
 import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
 import { OAuth2ClientRegistrationVersionConflictError } from '@integrations/domain/exceptions/oauth2-client-registration-version-conflict.error';
+import type { HookDefinitionRepository } from '@integrations/domain/repositories/hook-definition.repository';
+import type { InferredOutputSchemaRepository } from '@integrations/domain/repositories/inferred-output-schema.repository';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
+import type { IntegrationDefinitionRepository } from '@integrations/domain/repositories/integration-definition.repository';
 import type { OAuth2ClientRegistrationRepository } from '@integrations/domain/repositories/oauth2-client-registration.repository';
+import type { PersonToolPolicyRepository } from '@integrations/domain/repositories/person-tool-policy.repository';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
@@ -37,8 +44,12 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { CredentialEncryptionPort } from '@secrets/application/ports/credential-encryption.port';
+import { WorkspaceCredentialEncryption } from '@secrets/infrastructure/crypto/workspace-credential-encryption';
+import { WorkspaceKeys } from '@secrets/infrastructure/crypto/workspace-keys';
+import { LocalKeyManagement } from '@secrets/infrastructure/kms/local-key-management';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { itemAt, firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -55,7 +66,7 @@ import { IntegrationName } from '@work/domain/value-objects/integration-name.vo'
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -111,9 +122,10 @@ const connection = (
   teamId: TeamId,
   owner: ConnectionOwner,
   accessToken: string,
+  workspaceId = WorkspaceId.of('ws_1'),
 ) =>
   IntegrationConnection.connectFrom({
-    workspaceId: WorkspaceId.of('ws_1'),
+    workspaceId,
     teamId,
     integration: LINEAR,
     owner,
@@ -591,25 +603,29 @@ describe('integration connections stored per owner', () => {
   });
 });
 
-describe('OAuth client registrations', () => {
-  const registered = (teamId: TeamId, clientId: string) =>
-    OAuth2ClientRegistration.register({
-      workspaceId: WorkspaceId.of('ws_1'),
-      teamId,
-      integration: LINEAR,
-      registrationEndpoint: OAuth2Endpoint.of(
-        'https://linear.app/oauth/register',
-      ),
-      redirectUri: OAuth2Endpoint.of(
-        'https://app.example/api/integrations/oauth/callback',
-      ),
-      server: null,
-      clientId: OAuth2ClientId.of(clientId),
-      clientSecret: AccessToken.of(`${clientId}-secret`),
-      secretExpiresAt: null,
-      registeredAt: new Date('2026-09-01T00:00:00.000Z'),
-    });
+const registered = (
+  teamId: TeamId,
+  clientId: string,
+  workspaceId = WorkspaceId.of('ws_1'),
+) =>
+  OAuth2ClientRegistration.register({
+    workspaceId,
+    teamId,
+    integration: LINEAR,
+    registrationEndpoint: OAuth2Endpoint.of(
+      'https://linear.app/oauth/register',
+    ),
+    redirectUri: OAuth2Endpoint.of(
+      'https://app.example/api/integrations/oauth/callback',
+    ),
+    server: null,
+    clientId: OAuth2ClientId.of(clientId),
+    clientSecret: AccessToken.of(`${clientId}-secret`),
+    secretExpiresAt: null,
+    registeredAt: new Date('2026-09-01T00:00:00.000Z'),
+  });
 
+describe('OAuth client registrations', () => {
   it('stores the first registration, encrypted, and rejects a second made at the same time', async () => {
     const teamId = TeamId.of(randomUUID());
 
@@ -628,6 +644,126 @@ describe('OAuth client registrations', () => {
     expect((await registrations.of(teamId, LINEAR))?.clientId.value).toBe(
       'client-3',
     );
+  });
+});
+
+describe('connections of a workspace whose data key is gone', () => {
+  const GONE = WorkspaceId.of('ws_gone');
+  const KEPT = WorkspaceId.of('ws_kept');
+  const ALICE = UserId.of('user_alice');
+
+  const stored = async () => {
+    const context = new DrizzleContext(db);
+    const keys = new WorkspaceKeys(
+      context,
+      new LocalKeyManagement(Buffer.alloc(32, 1).toString('base64')),
+    );
+    const encryption = new WorkspaceCredentialEncryption(keys);
+    const events = { dispatch: async () => {} };
+    const kept = {
+      connections: new DrizzleIntegrationConnections(
+        context,
+        events,
+        encryption,
+      ),
+      registrations: new DrizzleOAuth2ClientRegistrations(context, encryption),
+    };
+    const gone = TeamId.of(randomUUID());
+    const other = TeamId.of(randomUUID());
+
+    // The unreadable one is stored first.
+    for (const [teamId, workspaceId] of [
+      [gone, GONE],
+      [other, KEPT],
+    ] as const) {
+      for (const owner of [
+        ConnectionOwner.team(),
+        ConnectionOwner.person(ALICE),
+      ]) {
+        await kept.connections.save(
+          connection(teamId, owner, 'token', workspaceId),
+        );
+      }
+      await kept.registrations.save(
+        registered(teamId, 'client-1', workspaceId),
+      );
+    }
+    await keys.deleteDataKey(GONE);
+
+    const left = async (table: 'connection' | 'registration') => {
+      const from =
+        table === 'connection'
+          ? schema.integrationConnection
+          : schema.oauth2ClientRegistration;
+      const rows = await db
+        .select({ teamId: from.teamId })
+        .from(from)
+        .where(inArray(from.teamId, [gone.value, other.value]));
+
+      return rows.map((each) =>
+        each.teamId === gone.value ? 'gone' : 'other',
+      );
+    };
+
+    return { ...kept, gone, other, left };
+  };
+
+  it('are removed with their team, as are its client registrations', async () => {
+    const { gone, left, ...kept } = await stored();
+    const deleting = new DeleteTeamIntegrations(
+      partial<IntegrationDefinitionRepository>({}),
+      partial<HookDefinitionRepository>({}),
+      kept.connections,
+      kept.registrations,
+      partial<InferredOutputSchemaRepository>({}),
+      partial<PersonToolPolicyRepository>({}),
+    );
+
+    await deleting.disconnectConnections(gone);
+    await deleting.removeClientRegistrations(gone);
+
+    expect(await left('connection')).toEqual(['other', 'other']);
+    expect(await left('registration')).toEqual(['other']);
+  });
+
+  it('are removed with a member who loses access, and nobody else’s', async () => {
+    const { left, ...kept } = await stored();
+
+    await new MemberConnections(
+      kept.connections,
+      partial<LoggerPort>({ warn: () => {} }),
+    ).disconnect(GONE, ALICE);
+
+    expect((await left('connection')).sort()).toEqual([
+      'gone',
+      'other',
+      'other',
+    ]);
+  });
+
+  it('do not keep the connections of others from being refreshed', async () => {
+    const { other, ...kept } = await stored();
+    const refreshed: string[] = [];
+    const { apart, reported } = entriesApart(() => NOW);
+
+    await new RefreshConnections(
+      kept.connections,
+      partial<ConnectionRefresh>({
+        ahead: async (each) => {
+          refreshed.push(each.teamId.value);
+          return 'refreshed';
+        },
+      }),
+      {
+        now: () => new Date('2026-10-05T10:58:00.000Z'),
+        sleep: async () => {},
+      },
+      partial<LoggerPort>({ warn: () => {}, info: () => {} }),
+      apart,
+    ).refresh();
+
+    expect(refreshed.filter((each) => each === other.value)).toHaveLength(2);
+    expect(reported.length).toBeGreaterThan(0);
   });
 });
 

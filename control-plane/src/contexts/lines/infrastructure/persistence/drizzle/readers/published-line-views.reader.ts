@@ -1,4 +1,5 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
+import type { StoredLine } from '@lines/application/contracts/stored-line.contract';
 import { LineViewMapper } from '@lines/application/mappers/line-view.mapper';
 import {
   type ContentHashPort,
@@ -30,7 +31,7 @@ import {
 } from '@shared-kernel/application/ports/logger.port';
 import { OncePer } from '@shared-kernel/application/services/once-per';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -86,6 +87,27 @@ export class DrizzlePublishedLineViews implements PublishedLineViewsPort {
 
   all(): Promise<readonly LineView[]> {
     return this.readableWhere(undefined);
+  }
+
+  async stored(lineIds: readonly LineId[]): Promise<readonly StoredLine[]> {
+    if (lineIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({ id: line.id, warmSandboxes: line.warmSandboxes })
+      .from(line)
+      .where(
+        inArray(
+          line.id,
+          lineIds.map((each) => each.value),
+        ),
+      );
+
+    return rows.map(({ id, warmSandboxes }) => ({
+      id: LineId.of(id),
+      warmSandboxes,
+    }));
   }
 
   // A line that cannot be read back is told and left out.

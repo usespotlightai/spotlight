@@ -496,6 +496,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   CHAT_TOOL_EXTENSIONS,
@@ -1933,6 +1937,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       StartProposedCanaries,
       FollowConfigPullRequests,
+      ENTRIES_APART,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1942,6 +1947,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       proposed: StartProposedCanaries,
       follow: FollowConfigPullRequests,
+      apart: EntriesApartOf,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1951,6 +1957,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         logger,
         proposed,
         follow,
+        apart,
       ),
   },
   {

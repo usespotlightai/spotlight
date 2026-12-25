@@ -2,6 +2,7 @@ import { IntegrationConnection } from '@integrations/domain/aggregates/integrati
 import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
 import type {
   ConnectionPlace,
+  ExpiringConnection,
   IntegrationConnectionRepository,
   UndecidedConnection,
 } from '@integrations/domain/repositories/integration-connection.repository';
@@ -112,11 +113,15 @@ export class DrizzleIntegrationConnections implements IntegrationConnectionRepos
     });
   }
 
-  async expiringBefore(
-    horizon: Date,
-  ): Promise<readonly IntegrationConnection[]> {
+  async expiringBefore(horizon: Date): Promise<readonly ExpiringConnection[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        workspaceId: integrationConnection.workspaceId,
+        teamId: integrationConnection.teamId,
+        integration: integrationConnection.integration,
+        owner: integrationConnection.owner,
+        expiresAt: integrationConnection.expiresAt,
+      })
       .from(integrationConnection)
       .where(
         and(
@@ -126,16 +131,17 @@ export class DrizzleIntegrationConnections implements IntegrationConnectionRepos
         ),
       );
 
-    return Promise.all(rows.map((row) => this.rehydrate(row)));
+    return rows.map((row) => ({
+      workspaceId: WorkspaceId.of(row.workspaceId),
+      teamId: TeamId.of(row.teamId),
+      integration: IntegrationKey.rehydrate(row.integration),
+      owner: ConnectionOwner.fromKey(row.owner),
+      expiresAt: row.expiresAt,
+    }));
   }
 
-  async ofTeam(teamId: TeamId): Promise<readonly IntegrationConnection[]> {
-    const rows = await this.context.db
-      .select()
-      .from(integrationConnection)
-      .where(eq(integrationConnection.teamId, teamId.value));
-
-    return Promise.all(rows.map((row) => this.rehydrate(row)));
+  async removeOfTeam(teamId: TeamId): Promise<void> {
+    await this.removeEach(eq(integrationConnection.teamId, teamId.value));
   }
 
   undecided(): Promise<readonly UndecidedConnection[]> {
@@ -194,21 +200,51 @@ export class DrizzleIntegrationConnections implements IntegrationConnectionRepos
     }));
   }
 
-  async ofPerson(
+  async removeOfPerson(
     workspaceId: WorkspaceId,
     person: UserId,
-  ): Promise<readonly IntegrationConnection[]> {
-    const rows = await this.context.db
-      .select()
-      .from(integrationConnection)
-      .where(
-        and(
-          eq(integrationConnection.workspaceId, workspaceId.value),
-          eq(integrationConnection.owner, ConnectionOwner.person(person).key),
-        ),
-      );
+  ): Promise<void> {
+    await this.removeEach(
+      and(
+        eq(integrationConnection.workspaceId, workspaceId.value),
+        eq(integrationConnection.owner, ConnectionOwner.person(person).key),
+      ),
+    );
+  }
 
-    return Promise.all(rows.map((row) => this.rehydrate(row)));
+  // Never reads the tokens, which nobody can decrypt once the workspace's data key is gone.
+  private async removeEach(which: SQL | undefined): Promise<void> {
+    await this.context.inTransaction(async () => {
+      const found = await this.context.db
+        .select({
+          teamId: integrationConnection.teamId,
+          integration: integrationConnection.integration,
+          owner: integrationConnection.owner,
+          version: integrationConnection.version,
+        })
+        .from(integrationConnection)
+        .where(which)
+        // In one order, so two removals never wait for each other.
+        .orderBy(
+          integrationConnection.teamId,
+          integrationConnection.integration,
+          integrationConnection.owner,
+        )
+        .for('update');
+
+      for (const each of found) {
+        await this.context.db
+          .delete(integrationConnection)
+          .where(
+            and(
+              eq(integrationConnection.teamId, each.teamId),
+              eq(integrationConnection.integration, each.integration),
+              eq(integrationConnection.owner, each.owner),
+              eq(integrationConnection.version, each.version),
+            ),
+          );
+      }
+    });
   }
 
   private async stored(connection: IntegrationConnection): Promise<void> {

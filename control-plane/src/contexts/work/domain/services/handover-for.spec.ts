@@ -715,7 +715,7 @@ describe('HandoverFor.outcome of a run whose operator took away the permission t
     );
 
     expect(handover.body.value).toBe(
-      'The operator of this deployment took away the permission to use secrets while the run was going on; answer the task to try again.',
+      'The operator of this deployment stopped letting the platform pool use secrets while the run was going on; answer the task to try again.',
     );
     expect(handover.kind === 'review' && handover.failure?.code).toBe(
       'secrets-not-allowed',

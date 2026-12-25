@@ -1,58 +1,53 @@
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
-import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
-import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
-import { OncePer } from '@shared-kernel/application/services/once-per';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 
-const REPORTED_EVERY_MS = 60 * 60_000;
+// A run whose lease ran out waits for a runner, so it is never left for as long as other entries.
+const LONGEST_REST_MS = 5 * 60_000;
 
 export class RunLeases {
   readonly name = 'Expiring run leases';
 
-  readonly #reported = new OncePer(REPORTED_EVERY_MS);
+  readonly #expiring: EntriesApart;
 
   constructor(
     private readonly runs: RunRepository,
-    private readonly logger: LoggerPort,
-    private readonly reports: ErrorReportsPort,
-    private readonly outages: OutagesPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#expiring = apart.job(this.name, { longestMs: LONGEST_REST_MS });
+  }
 
   async expireLeases(now: Date): Promise<readonly Run[]> {
     const expired: Run[] = [];
 
     for (const expiring of await this.runs.expiredLeases(now)) {
-      if (!expiring.leaseExpired(now)) {
-        continue;
-      }
+      const next = await this.#expiring.work(
+        {
+          key: expiring.id.value,
+          about: {
+            runId: expiring.id.value,
+            workspaceId: expiring.workspaceId.value,
+          },
+        },
+        async () => {
+          const run = await this.runs.findById(expiring.id);
 
-      // A run that cannot be put back must not hold up the runs of others. An outage would stop them all.
-      try {
-        const next = expiring.expireLease(now);
+          if (!run?.leaseExpired(now)) {
+            return null;
+          }
 
-        if (await this.saved(next)) {
-          expired.push(next);
-        }
-      } catch (error) {
-        if (this.outages.isOutage(error)) {
-          throw error;
-        }
+          const requeued = run.expireLease(now);
 
-        const about = {
-          runId: expiring.id.value,
-          workspaceId: expiring.workspaceId.value,
-        };
+          return (await this.saved(requeued)) ? requeued : null;
+        },
+      );
 
-        this.logger.error(
-          { err: error, ...about },
-          'Could not expire the lease of a run, and goes on with the others',
-        );
-
-        if (this.#reported.due(about.runId, now)) {
-          this.reports.report(error, { source: this.name, ...about });
-        }
+      if (next.kind === 'done' && next.value) {
+        expired.push(next.value);
       }
     }
 

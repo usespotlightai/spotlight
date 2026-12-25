@@ -306,6 +306,10 @@ import {
   WORKLOAD_TOKENS,
   type WorkloadTokensPort,
 } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -619,6 +623,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       HostSources,
+      ENTRIES_APART,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -630,6 +635,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       sources: HostSources,
+      apart: EntriesApartOf,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -645,6 +651,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         sources,
+        apart,
       ),
   },
   {
@@ -834,6 +841,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerPoolRepository,
       WORKSPACE_READER,
       PLATFORM_EGRESS,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
@@ -842,8 +850,11 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       pools: DrizzleRunnerPoolRepository,
       workspaces: WorkspaceReaderPort,
       platform: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
-      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform),
+      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RUNNER_HEARTBEATS,
@@ -872,12 +883,17 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerRepository,
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
-    ) => new RunnerClaimants(runners, pools, trusts),
+      platformPool: PlatformPoolSettings | null,
+    ) =>
+      new RunnerClaimants(runners, pools, trusts, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RunnerAuthenticator,
@@ -1057,14 +1073,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RUNNER_READER,
-    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS],
+    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS, PLATFORM_POOL],
     useFactory: (
       db: DrizzleDatabase,
       clock: ClockPort,
       platformEgress: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
       new DrizzleRunnerReader(db, clock, {
         platformEgressSet: platformEgress !== null,
+        platformPoolSet: platformPool !== null,
       }),
   },
   {

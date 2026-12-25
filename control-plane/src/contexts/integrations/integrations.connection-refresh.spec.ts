@@ -41,9 +41,14 @@ import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine
 import { OutboundScope } from '@platform/outbound/outbound-scope';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -94,19 +99,26 @@ webhook:
 const config = () => [defined(CONFIG)];
 
 const nearing = (
-  over: { refreshToken?: string | null; client?: string } = {},
+  over: {
+    refreshToken?: string | null;
+    client?: string;
+    team?: TeamId;
+    workspace?: string;
+    owner?: ConnectionOwner;
+    expiresAt?: Date;
+  } = {},
 ) =>
   IntegrationConnection.rehydrate({
-    workspaceId: WorkspaceId.of('ws_1'),
-    teamId: TEAM,
+    workspaceId: WorkspaceId.of(over.workspace ?? 'ws_1'),
+    teamId: over.team ?? TEAM,
     integration: SLACK,
-    owner: ConnectionOwner.team(),
+    owner: over.owner ?? ConnectionOwner.team(),
     client: OAuth2ClientId.of(over.client ?? 'c-1'),
     accessToken: AccessToken.of('xoxb-old'),
     refreshToken: RefreshToken.maybe(
       'refreshToken' in over ? over.refreshToken : 'xoxe-old',
     ),
-    expiresAt: new Date('2026-09-07T10:02:00.000Z'),
+    expiresAt: over.expiresAt ?? new Date('2026-09-07T10:02:00.000Z'),
     scopes: [OAuthScope.of('chat:write')],
     linkedAccount: 'Acme',
     refreshFailedAt: null,
@@ -141,10 +153,12 @@ const refreshing = (
     );
     return tokens;
   });
-  const clock = partial<ClockPort>({ now: () => NOW });
+  let now = NOW;
+  const clock = partial<ClockPort>({ now: () => now });
   const warn = vi.fn();
   const info = vi.fn();
 
+  const { apart, reported } = entriesApart(() => now);
   const it = new RefreshConnections(
     connections,
     new ConnectionRefresh(
@@ -164,9 +178,23 @@ const refreshing = (
     ),
     clock,
     { warn, info, error: vi.fn(), debug: vi.fn() },
+    apart,
   );
 
-  return { it, connections, refresh, warn, info, allowedWhileRefreshing };
+  return {
+    it,
+    connections,
+    refresh,
+    warn,
+    info,
+    allowedWhileRefreshing,
+    reported,
+    apart,
+    clock,
+    later: (minutes: number) => {
+      now = new Date(now.getTime() + minutes * 60_000);
+    },
+  };
 };
 
 const storedNow = (connections: InMemoryIntegrationConnections) =>
@@ -224,7 +252,7 @@ describe('RefreshConnections', () => {
   });
 
   it('keeps a connection whose service is down, and refreshes it in a later pass', async () => {
-    const { it, connections, refresh } = refreshing([nearing()]);
+    const { it, connections, refresh, later } = refreshing([nearing()]);
     refresh.mockRejectedValueOnce(
       new UpstreamError('refreshing a token', 'answered 503', 503),
     );
@@ -236,6 +264,7 @@ describe('RefreshConnections', () => {
       refreshClaim: null,
     });
 
+    later(1);
     await it.refresh();
 
     expect((await storedNow(connections))?.accessToken.value).toBe('xoxb-new');
@@ -266,6 +295,218 @@ describe('RefreshConnections', () => {
     await it.refresh();
 
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('leaves a connection that another server claims first to that server, reports nothing, and lets it not rest', async () => {
+    const { it, connections, refresh, warn, reported } = refreshing([
+      nearing(),
+    ]);
+    connections.conflictOnNext();
+
+    await it.refresh();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(reported).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+
+    await it.refresh();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes the connections behind one that cannot be read, reports that one once, and tries it again a minute later', async () => {
+    const other = TeamId.of('team_2');
+    const { it, connections, refresh, reported, later } = refreshing([
+      nearing(),
+      nearing({ team: other }),
+    ]);
+    const of = connections.of.bind(connections);
+    const reading = vi
+      .spyOn(connections, 'of')
+      .mockImplementation(async (team, integration, owner) => {
+        if (team.equals(TEAM)) {
+          throw new Error('does not decrypt');
+        }
+        return of(team, integration, owner);
+      });
+
+    await it.refresh();
+    await it.refresh();
+
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(reported).toMatchObject([
+      { about: { source: 'Refreshing connections', teamId: 'team_1' } },
+    ]);
+
+    reading.mockRestore();
+    later(1);
+    await it.refresh();
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a provider that does not answer rest for longer each time, but asks it once more before the token expires', async () => {
+    const { it, refresh, reported, later } = refreshing([
+      nearing({ expiresAt: new Date('2026-09-07T10:04:50.000Z') }),
+    ]);
+    refresh.mockRejectedValue(new Error('busy'));
+    const asked: number[] = [];
+
+    for (let minute = 0; minute <= 70; minute += 0.5) {
+      const before = refresh.mock.calls.length;
+
+      await it.refresh();
+      if (refresh.mock.calls.length > before) {
+        asked.push(minute);
+      }
+      later(0.5);
+    }
+
+    // Two minutes before it expires at 4:50, and then every five minutes.
+    expect(asked.slice(0, 6)).toEqual([0, 1, 3, 8, 13, 18]);
+    expect(reported).toEqual([]);
+  });
+
+  it('ends the pass when a connection cannot be read for an outage, and lets none rest', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    const reading = vi
+      .spyOn(connections, 'of')
+      .mockRejectedValueOnce(new FakeOutage());
+
+    await expect(it.refresh()).rejects.toBeInstanceOf(FakeOutage);
+    reading.mockRestore();
+    await it.refresh();
+
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes other teams while the provider of one does not answer, and a team no longer than half a minute', async () => {
+    const slow = Array.from({ length: 6 }, (_, at) =>
+      nearing({ team: TeamId.of(`slow_${at}`), workspace: 'ws_slow' }),
+    );
+    const { connections, clock, apart, later } = refreshing([
+      ...slow,
+      nearing({ team: TeamId.of('good'), workspace: 'ws_good' }),
+    ]);
+    const answers: (() => void)[] = [];
+    const asked: string[] = [];
+    const pass = new RefreshConnections(
+      connections,
+      partial<ConnectionRefresh>({
+        ahead: async (each) => {
+          asked.push(each.teamId.value);
+          if (each.workspaceId.value === 'ws_slow') {
+            await new Promise<void>((resolve) => answers.push(resolve));
+          }
+          return 'refreshed';
+        },
+      }),
+      clock,
+      { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      apart,
+    ).refresh();
+
+    await vi.waitFor(() => {
+      expect(asked).toHaveLength(4);
+    });
+    expect(asked).toContain('good');
+    later(0.5);
+    while (asked.length < 7 || answers.length > 0) {
+      answers.shift()?.();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await pass;
+    expect(asked).toHaveLength(7);
+  });
+
+  it('leaves the rest of a team to the next pass once its first ones took half a minute', async () => {
+    const owned = (name: string) =>
+      nearing({ owner: ConnectionOwner.person(UserId.of(name)) });
+    const { it, refresh, later } = refreshing([
+      owned('ann'),
+      owned('ben'),
+      owned('cat'),
+    ]);
+    refresh.mockImplementation(async () => {
+      later(0.25);
+      throw new Error('busy');
+    });
+
+    await it.refresh();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    refresh.mockClear();
+    await it.refresh();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  // Of one workspace, of which three teams are refreshed at a time.
+  const silentTeams = (count: number) =>
+    Array.from({ length: count }, (_, at) =>
+      nearing({
+        team: TeamId.of(`silent_${at}`),
+        expiresAt: new Date(NOW.getTime() + 60_000 + at),
+      }),
+    );
+
+  const passes = (
+    due: readonly IntegrationConnection[],
+    takes: (team: string) => number,
+  ) => {
+    const { connections, clock, apart, later } = refreshing(due);
+    const asked: string[] = [];
+    const refresher = new RefreshConnections(
+      connections,
+      partial<ConnectionRefresh>({
+        ahead: async (each) => {
+          asked.push(each.teamId.value);
+          later(takes(each.teamId.value));
+          return 'refreshed';
+        },
+      }),
+      clock,
+      { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+      apart,
+    );
+
+    return {
+      asked,
+      pass: async (stopping?: () => boolean) => {
+        asked.length = 0;
+        await refresher.refresh(stopping);
+
+        return [...asked];
+      },
+    };
+  };
+
+  it('begins no team once a pass took 45 seconds, and begins the next pass with those left', async () => {
+    const last = nearing({
+      team: TeamId.of('last'),
+      expiresAt: new Date(NOW.getTime() + 4 * 60_000),
+    });
+    const { pass } = passes([...silentTeams(5), last], () => 0.25);
+
+    expect(await pass()).toEqual(['silent_0', 'silent_1', 'silent_2']);
+    expect(await pass()).toEqual(['silent_3', 'silent_4', 'last']);
+  });
+
+  it('comes to every connection in turn, however many others wait', async () => {
+    const { pass } = passes(silentTeams(11), () => 0.25);
+    const asked = new Set<string>();
+
+    for (let passed = 0; passed < 4; passed += 1) {
+      (await pass()).forEach((each) => asked.add(each));
+    }
+
+    expect(asked.size).toBe(11);
+  });
+
+  it('begins no other connection once it is stopping', async () => {
+    let begun = 0;
+    const { pass } = passes(silentTeams(5), () => {
+      begun += 1;
+      return 0;
+    });
+
+    expect(await pass(() => begun >= 1)).toHaveLength(3);
+    expect(await pass(() => true)).toEqual([]);
   });
 
   it('does nothing when nothing is near expiry', async () => {
@@ -428,6 +669,19 @@ mcp:
       sentTo,
       stored,
       ahead: async () => refresh.ahead(await stored()),
+      inAPass: async () => {
+        const info = vi.fn();
+
+        await new RefreshConnections(
+          connections,
+          refresh,
+          clock,
+          { warn: vi.fn(), info, error: vi.fn(), debug: vi.fn() },
+          entriesApart(() => now).apart,
+        ).refresh();
+
+        return info;
+      },
       afterUnauthorized: async () =>
         refresh.afterUnauthorized(
           TEAM,
@@ -473,6 +727,16 @@ mcp:
 
     expect(await ahead()).toBe('refreshed');
     expect(sentTo).toEqual([AGREED_TO, AGREED_TO]);
+  });
+
+  it('says so in the log when a pass meets it', async () => {
+    const { inAPass, refuses } = discovering();
+    refuses();
+
+    expect(await inAPass()).toHaveBeenCalledWith(
+      { team: 'team_1', integration: 'slack', owner: 'team' },
+      'Did not refresh a connection whose server names another token address now',
+    );
   });
 
   it('asks to connect again once the token is over and the agreed address refuses', async () => {

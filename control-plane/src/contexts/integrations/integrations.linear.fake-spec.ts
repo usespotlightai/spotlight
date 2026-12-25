@@ -317,11 +317,7 @@ class InMemoryRegistrations implements OAuth2ClientRegistrationRepository {
     this.stored = registration;
   }
 
-  async ofTeam(): Promise<readonly OAuth2ClientRegistration[]> {
-    return this.stored ? [this.stored] : [];
-  }
-
-  async remove(): Promise<void> {
+  async removeOfTeam(): Promise<void> {
     this.stored = null;
   }
 }

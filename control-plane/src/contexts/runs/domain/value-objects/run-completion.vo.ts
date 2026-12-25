@@ -32,6 +32,8 @@ interface Reported {
   readonly usageLimited?: boolean;
   // Its harness's message says the model provider rejected the runner's credential (R11-P3-14).
   readonly credentialRejected?: boolean;
+  // Its harness's message says egress turned its sandbox away.
+  readonly refusedByEgress?: boolean;
   // Its runner's message says a fetch or clone failed for a reason that passes (R11-P3-1, R11-P3-63).
   readonly unfetched?: boolean;
   readonly handover?: object | null;
@@ -63,6 +65,7 @@ export class RunCompletion {
     readonly message: string | null,
     private readonly usageLimited: boolean,
     private readonly credentialRejected: boolean,
+    private readonly refusedByEgress: boolean,
     private readonly unfetched: boolean,
   ) {}
 
@@ -107,6 +110,7 @@ export class RunCompletion {
       message,
       reported.usageLimited === true,
       reported.credentialRejected === true,
+      reported.refusedByEgress === true,
       reported.unfetched === true,
     );
   }
@@ -115,9 +119,12 @@ export class RunCompletion {
     return this.outcome === 'timed-out';
   }
 
-  // Its harness's message reads as a rejected credential.
-  get saysCredentialRejected(): boolean {
-    return this.outcome === 'failed' && this.credentialRejected;
+  // Its harness's message reads as if the run got no secrets: its credential was rejected, or egress turned its sandbox away.
+  get mayLackItsSecrets(): boolean {
+    return (
+      this.outcome === 'failed' &&
+      (this.credentialRejected || this.refusedByEgress)
+    );
   }
 
   // The runner may not use the secrets of the run any more, so egress refused the credential and its provider did not.
@@ -131,7 +138,7 @@ export class RunCompletion {
           failed: true,
           usageLimited: this.usageLimited,
           credentialRejected: this.credentialRejected,
-          secretsNotAllowed: this.credentialRejected && secretsNotAllowed,
+          secretsNotAllowed: this.mayLackItsSecrets && secretsNotAllowed,
           detail: this.message,
         });
       case 'setup-failed':

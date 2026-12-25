@@ -82,10 +82,10 @@ describe('runOutcomeText', () => {
       );
 
     expect(notAllowed('Failed to authenticate.')).toBe(
-      'The operator of this deployment took away the permission to use secrets while the run was going on. The harness said: Failed to authenticate.',
+      'The operator of this deployment stopped letting the platform pool use secrets while the run was going on. The harness said: Failed to authenticate.',
     );
     expect(notAllowed(null)).toBe(
-      'The operator of this deployment took away the permission to use secrets while the run was going on.',
+      'The operator of this deployment stopped letting the platform pool use secrets while the run was going on.',
     );
   });
 });

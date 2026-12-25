@@ -4,7 +4,9 @@
 //   the same run; an own push pool with no egress                                 // → starts: a real value needs no egress
 //   a run whose secret egress injects; the pool loses its egress before the start // → fails
 //   an earlier Spotlight starts a run on the platform pool without permission      // → the runner gets no value, and the run waits
+//   the deployment unsets the platform provisioner after the runner claimed        // → the runner gets no value, and no pool matches the run
 //   the operator takes the permission away after egress fetched the secrets        // → egress may not keep them, and gets a refusal when it asks again
+import type { PlatformPoolSettings } from '@runners/application/ports/platform-pool-settings.port';
 import type { ProvisionCallsPort } from '@runners/application/ports/provision-calls.port';
 import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
@@ -60,6 +62,7 @@ import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -95,6 +98,8 @@ type Pool =
       readonly kind: 'platform';
       readonly egress: boolean;
       readonly permission: boolean;
+      // The deployment sets the platform provisioner. While it sets none, Spotlight keeps the pool as it is.
+      readonly set: boolean;
     }
   | { readonly kind: 'own'; readonly egress: boolean }
   // Disabled, as the operator does to the platform pool, or deleted, as a workspace does to its own.
@@ -106,8 +111,15 @@ const PLATFORM: readonly Pool[] = [
       kind: 'platform',
       egress,
       permission,
+      set: true,
     })),
   ),
+  ...[false, true].map((egress): Pool => ({
+    kind: 'platform',
+    egress,
+    permission: true,
+    set: false,
+  })),
   { kind: 'gone', of: 'platform' },
 ];
 
@@ -135,14 +147,21 @@ interface History {
   readonly earlier: 'nothing' | 'wrote the row' | 'started a runner';
 }
 
-// The pool a moment later: as it was, with its permission changed, or gone.
+// Whether the pool can start a runner at all, whatever the run needs.
+const isThere = (pool: Pool): pool is Exclude<Pool, { kind: 'gone' }> =>
+  pool.kind === 'own' || (pool.kind === 'platform' && pool.set);
+
+// The pool a moment later: as it was, with its permission changed, without the platform provisioner, or gone.
 const later = (pool: Pool): readonly Pool[] =>
-  pool.kind === 'gone'
+  !isThere(pool)
     ? [pool]
     : [
         pool,
         ...(pool.kind === 'platform'
-          ? [{ ...pool, permission: !pool.permission }]
+          ? [
+              { ...pool, permission: !pool.permission },
+              { ...pool, set: false },
+            ]
           : []),
         { kind: 'gone', of: pool.kind },
       ];
@@ -182,7 +201,7 @@ type Fetch = 'values' | 'refused' | 'nothing';
 interface Outcome {
   // The look at the queue in which the pool started the run. Null: in none.
   readonly look: number | null;
-  // The pool may not use secrets as the runner asks for the real values. The runner gets none and ends, and the run waits again on this attempt.
+  // The pool may not use secrets as the runner asks for the real values, or the deployment sets no platform provisioner. The runner gets none and ends, and the run waits again on this attempt.
   readonly backOn: number | null;
   // What the runner of the pool gets otherwise: real values, and whether egress injects others.
   readonly gets: {
@@ -206,7 +225,7 @@ const throughEgress = (uses: readonly Way[]): boolean =>
   uses.some((way) => way !== 'in the sandbox');
 
 const serves = (pool: Pool, uses: readonly Way[]): boolean =>
-  pool.kind !== 'gone' && (pool.egress || !throughEgress(uses));
+  isThere(pool) && (pool.egress || !throughEgress(uses));
 
 const isAllowed = (pool: Pool, uses: readonly Way[]): boolean =>
   pool.kind !== 'platform' || pool.permission || uses.length === 0;
@@ -216,13 +235,15 @@ const fetchedFrom = (pool: Pool, uses: readonly Way[]): Fetch => {
     return 'nothing';
   }
 
-  return isAllowed(pool, uses) ? 'values' : 'refused';
+  return isAllowed(pool, uses) && (pool.kind !== 'platform' || pool.set)
+    ? 'values'
+    : 'refused';
 };
 
 const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
   uses.includes('in the sandbox') &&
   asked.kind === 'platform' &&
-  !asked.permission
+  !(asked.permission && asked.set)
     ? {
         look,
         backOn: 1,
@@ -234,7 +255,7 @@ const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
           later: 'nothing',
         },
         fails: false,
-        waits: 'platform-pool-not-allowed',
+        waits: asked.set ? 'platform-pool-not-allowed' : 'no-pool-matches',
       }
     : {
         look,
@@ -275,7 +296,7 @@ const expectedOf = (history: History): Outcome => {
   // A host takes the work before the platform pool does, so Spotlight looks at an own pool only.
   if (!hasHost || chosen.kind === 'own' || started.kind === 'own') {
     // Spotlight chose the pool for its egress, and the pool names none when the runner starts.
-    if (takes(chosen) && started.kind !== 'gone' && !serves(started, uses)) {
+    if (takes(chosen) && isThere(started) && !serves(started, uses)) {
       return {
         look: null,
         backOn: null,
@@ -326,6 +347,16 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 
 const KEY = SecretName.of('CLAUDE_CODE_OAUTH_TOKEN');
 
+const PROVISIONER: PlatformPoolSettings = {
+  url: ProvisionUrl.of('https://platform.example.com/runs'),
+  secret: secretOf('p'),
+  images: null,
+  startsDisabled: false,
+  allows: {},
+  labels: RunnerLabels.of([]),
+  egress: null,
+};
+
 const poolOf = (pool: Pool): RunnerPool => {
   switch (pool.kind) {
     case 'platform':
@@ -343,6 +374,9 @@ const poolOf = (pool: Pool): RunnerPool => {
         : aPushPool().delete(changeActorIn());
   }
 };
+
+const isProvisionerSet = (pool: Pool): boolean =>
+  pool.kind !== 'platform' || pool.set;
 
 const queued = (uses: readonly Way[]): Run => {
   const run = Run.enqueue({
@@ -391,6 +425,11 @@ const walked = async (whole: History): Promise<Outcome> => {
   const { uses, hosts } = history;
   let now = new Date(START);
   let pool = poolOf(history.chosen);
+  let isSet = isProvisionerSet(history.chosen);
+  const become = (next: Pool): void => {
+    pool = poolOf(next);
+    isSet = isProvisionerSet(next);
+  };
   let run = queued(uses);
   let row = {
     ...awaitingRowOf(run),
@@ -419,7 +458,7 @@ const walked = async (whole: History): Promise<Outcome> => {
     find: async () => (pool.isDeleted ? null : pool),
     // The pool changes after Spotlight chose it and before the runner starts.
     findForStart: async () => {
-      pool = poolOf(history.started);
+      become(history.started);
       return pool.isDeleted ? null : pool;
     },
   });
@@ -470,14 +509,8 @@ const walked = async (whole: History): Promise<Outcome> => {
         url: EgressUrl.of('https://egress.usespotlight.ai'),
         tokenHash: hashOf('9'),
       },
-      platformPool: {
-        url: ProvisionUrl.of('https://platform.example.com/runs'),
-        secret: secretOf('p'),
-        images: null,
-        startsDisabled: false,
-        allows: {},
-        labels: RunnerLabels.of([]),
-        egress: null,
+      get platformPool() {
+        return isSet ? PROVISIONER : null;
       },
     },
     {
@@ -519,7 +552,13 @@ const walked = async (whole: History): Promise<Outcome> => {
       runners,
       placements,
       partial<RunnerAuthenticatorPort>({}),
-      { platformPoolSet: true, platformEgressSet: true, platformImages: null },
+      {
+        get platformPoolSet() {
+          return isSet;
+        },
+        platformEgressSet: true,
+        platformImages: null,
+      },
       reporting,
       clock,
       fullPools,
@@ -541,11 +580,14 @@ const walked = async (whole: History): Promise<Outcome> => {
       of: async () =>
         uses.some((way) => way.startsWith('harness key')) ? [KEY] : [],
     }),
-    { report: () => undefined },
-    { isOutage: () => false },
+    entriesApart(() => clock.now()).apart,
   );
 
-  const claimants = new RunnerClaimants(runners, pools, trusted);
+  const claimants = new RunnerClaimants(runners, pools, trusted, {
+    get platformPoolSet() {
+      return isSet;
+    },
+  });
   const reveal = new RevealSandboxEnvHandler(
     runs,
     claimants,
@@ -640,6 +682,7 @@ const walked = async (whole: History): Promise<Outcome> => {
     const needs = run.injectsSecrets;
 
     if (
+      isSet &&
       !pool.isDeleted &&
       !pool.isDisabled &&
       (pool.offersEgress(true) || !needs) &&
@@ -667,7 +710,7 @@ const walked = async (whole: History): Promise<Outcome> => {
     now = new Date(START + look * HOUR);
     if (look > 0) {
       await provisioner.due();
-      pool = poolOf(history.started);
+      become(history.started);
     }
 
     const runner = run.reservation?.runner;
@@ -685,7 +728,7 @@ const walked = async (whole: History): Promise<Outcome> => {
 
       const first = await fetchedBy(runner);
 
-      pool = poolOf(history.asked);
+      become(history.asked);
 
       const answer = await reveal
         .execute(new RevealSandboxEnvCommand(run.id.value, runner.value, 1))
@@ -750,7 +793,7 @@ const walked = async (whole: History): Promise<Outcome> => {
 const nameOf = (pool: Pool): string => {
   switch (pool.kind) {
     case 'platform':
-      return `the platform pool with${pool.egress ? '' : 'out'} egress and with${pool.permission ? '' : 'out'} permission`;
+      return `the platform pool with${pool.egress ? '' : 'out'} egress and with${pool.permission ? '' : 'out'} permission${pool.set ? '' : ', and no platform provisioner'}`;
     case 'own':
       return `an own pool with${pool.egress ? '' : 'out'} egress`;
     case 'gone':
@@ -776,6 +819,7 @@ const at = (
       history.asked === started &&
       history.earlier === earlier &&
       started.kind === 'platform' &&
+      started.set &&
       !started.egress &&
       started.permission === permission,
   );
@@ -791,18 +835,34 @@ const WITHDRAWN = HISTORIES.findIndex(
     started.egress &&
     started.permission &&
     asked.kind === 'platform' &&
+    asked.set &&
     !asked.permission,
+);
+
+// The same run, on a platform pool that keeps its permission while the deployment unsets the platform provisioner after the claim.
+const UNSET = HISTORIES.findIndex(
+  ({ uses, hosts, chosen, started, asked, earlier }) =>
+    uses.join() === 'injected' &&
+    hosts === 'no host' &&
+    earlier === 'nothing' &&
+    chosen === started &&
+    started.kind === 'platform' &&
+    started.set &&
+    started.egress &&
+    asked.kind === 'platform' &&
+    asked.permission &&
+    !asked.set,
 );
 
 oracleProperty({
   id: 'pools-that-take-secrets',
   law: {
     statement:
-      'A run uses secrets when egress injects them, when its workspace holds a harness key, or when its sandbox gets their real values. The platform pool starts such a run only with the permission of the operator, as the pool is when Spotlight chooses it and again when the runner starts. A pool starts a run whose secrets egress injects only while it names an egress; real values in the sandbox need none. An own push pool needs no permission. A run that no pool may start waits: for the hosts of a pull pool or a trust, for the permission when only that is missing, for the platform pool to be on when that pool is disabled and could take it, or for a pool that matches. When the chosen pool names no egress any more as the runner starts, and the run needs one, the run fails. A runner of the platform pool gets the real values only while the pool has the permission as the runner asks for them, whoever started that runner. Without it the runner gets none and ends, and the run waits for the permission, on the same attempt. A runner gets them when its pool was disabled or deleted in the meantime. In the same way, the shared egress gets the secrets that it injects only while the pool has the permission as egress fetches them. Once the pool has it no more, egress may not keep the ones it fetched, and when it fetches again it gets a refusal that says why and names the hosts, while the run goes on.',
+      'A run uses secrets when egress injects them, when its workspace holds a harness key, or when its sandbox gets their real values. The platform pool starts such a run only with the permission of the operator, as the pool is when Spotlight chooses it and again when the runner starts. A pool starts a run whose secrets egress injects only while it names an egress; real values in the sandbox need none. An own push pool needs no permission. A run that no pool may start waits: for the hosts of a pull pool or a trust, for the permission when only that is missing, for the platform pool to be on when that pool is disabled and could take it, or for a pool that matches. When the chosen pool names no egress any more as the runner starts, and the run needs one, the run fails. A runner of the platform pool gets the real values only while the pool has the permission as the runner asks for them, whoever started that runner. Without it the runner gets none and ends, and the run waits for the permission, on the same attempt. While the deployment sets no platform provisioner, Spotlight keeps the platform pool with its permission, but the pool starts no run and its runners get no real values: such a run waits for a pool that matches. A runner gets them when its pool was disabled or deleted in the meantime. In the same way, the shared egress gets the secrets that it injects only while the pool has the permission, and the deployment sets the platform provisioner, as egress fetches them. Once one of them is missing, egress may not keep the ones it fetched, and when it fetches again it gets a refusal that says why and names the hosts, while the run goes on.',
     authority:
-      "CONTRIBUTING.md, Platform pool: 'It takes runs that use secrets, and checks and diffs, only when the operator allows them for the workspace'. pool-fit.spec.ts: 'fits work that injects secrets only with egress, and only when the operator allows it' and 'fits work with real values in its sandbox without egress, but only when the operator allows secrets'. pool-choice.spec.ts: 'says the operator does not allow the platform pool the work when only that keeps it off' and 'says so when only that pool could take the work, also when the operator allows it no such work' and 'says no pool matches when no pool or host could take the work at all'. provision-work.service.spec.ts: 'reserves nothing for a run whose row does not say that it uses secrets, and stores it so that the row says it' and 'puts on a queued run the harness keys its workspace took since, and so hands it only to a pool that names an egress (R11-P2-129)'. runners.service.spec.ts: 'answers gone, calling nobody, for work the operator no longer allows the platform pool' and 'fails as unusable, starting no runner and calling nobody, when a run that needs egress meets a pool that names none'. reveal-sandbox-env.handler.spec.ts: 'gives no value to a runner of a pool that may not take runs with secrets, and puts the run back in the queue on the same attempt'. runner-claimants.service.spec.ts: 'lets a runner of the platform pool use secrets only while the operator allows it' and 'lets a runner of a pool or trust of the workspace use secrets, also once that is gone, and an unknown runner none'. fetch-run-secrets.handler.spec.ts: 'hands out no secret once the operator does not allow them for the runner any more, and says why, while the run keeps its hosts'. active-runs.handler.spec.ts: 'leaves out a run that may not use its secrets any more, so that egress drops them and asks again'.",
+      "CONTRIBUTING.md, Platform pool: 'It takes runs that use secrets, and checks and diffs, only when the operator allows them for the workspace'. pool-fit.spec.ts: 'fits work that injects secrets only with egress, and only when the operator allows it' and 'fits work with real values in its sandbox without egress, but only when the operator allows secrets'. pool-choice.spec.ts: 'says the operator does not allow the platform pool the work when only that keeps it off' and 'says so when only that pool could take the work, also when the operator allows it no such work' and 'says no pool matches when no pool or host could take the work at all'. provision-work.service.spec.ts: 'reserves nothing for a run whose row does not say that it uses secrets, and stores it so that the row says it' and 'puts on a queued run the harness keys its workspace took since, and so hands it only to a pool that names an egress (R11-P2-129)'. runners.service.spec.ts: 'answers gone, calling nobody, for work the operator no longer allows the platform pool' and 'fails as unusable, starting no runner and calling nobody, when a run that needs egress meets a pool that names none'. reveal-sandbox-env.handler.spec.ts: 'gives no value to a runner of a pool that may not take runs with secrets, and puts the run back in the queue on the same attempt'. runner-claimants.service.spec.ts: 'lets a runner of the platform pool use secrets only while the operator allows it', 'lets no runner of the platform pool use secrets while the deployment sets no platform provisioner, also one of a pool with a run limit, and leaves the runners of the workspace as they are' and 'lets a runner of a pool or trust of the workspace use secrets, also once that is gone, and an unknown runner none'. fetch-run-secrets.handler.spec.ts: 'hands out no secret once the operator does not allow them for the runner any more, and says why, while the run keeps its hosts'. active-runs.handler.spec.ts: 'leaves out a run that may not use its secrets any more, so that egress drops them and asks again'.",
     limits:
-      'One run and one push pool, with one online host or none, looked at three times an hour apart. The disabled platform pool names no egress. The pool changes at most twice: after Spotlight chooses it and before the runner starts, and after the runner claims the run and before it asks for the real values. The runner asks once, on the first attempt. Real values that a runner got stay in its sandbox until the run ends, also when the permission goes after that; a later attempt asks again. The shared egress fetches once right after the claim and once after the pool changed, and it is always authorized for the runner: which runner it may serve is not here, and neither is how often it asks whether it may keep the secrets (every 30 seconds, data-plane/egress/serve) or what it does then. A request that meets the moment in which egress drops the run can get a 403 that names the host as not bound, and egress authorizes at most 50 sandboxes a second from one address, so more withdrawn runs than that behind one address can get a 429 after a check. What becomes of a run whose harness egress refused its key is in complete-run.handler.spec.ts; when the permission comes back, egress keeps refusing until the first request after its next check (about 30 seconds later, while it reaches Spotlight), and a run that its harness ends over such a refusal, but that completes with the permission there again, counts as a rejected credential and holds the harness, for 15 minutes at first. An earlier Spotlight starts a runner here only for a run with a secret in the sandbox, and does so once. An earlier Spotlight that still answers the runner itself does not check the permission. The history does not follow a host that pulls the run, warm sandboxes, checks, diffs, labels, images or run limits. A run has no fact of its own for a Spotlight token, and the runner never gets the credential of a repository. The provision URL always accepts, and an egress that a pool names is always there. Repositories are in memory; the row of an earlier Spotlight is one that says the run uses no secrets.',
+      'One run and one push pool, with one online host or none, looked at three times an hour apart. The disabled platform pool names no egress. The pool changes at most twice: after Spotlight chooses it and before the runner starts, and after the runner claims the run and before it asks for the real values. The platform provisioner is set or not in the same way, while a real deployment restarts for that. The runner asks once, on the first attempt. Real values that a runner got stay in its sandbox until the run ends, also when the permission goes after that; a later attempt asks again. The shared egress fetches once right after the claim and once after the pool changed, and it is always authorized for the runner, while a real one is not authorized for the platform pool as long as no platform provisioner is set (runner-egress.service.spec.ts): which runner it may serve is not here, and neither is how often it asks whether it may keep the secrets (every 30 seconds, data-plane/egress/serve) or what it does then. A request that meets the moment in which egress drops the run can get a 403 that names the host as not bound, and egress authorizes at most 50 sandboxes a second from one address, so more withdrawn runs than that behind one address can get a 429 after a check. What becomes of a run whose harness egress refused its key is in complete-run.handler.spec.ts; when the permission comes back, egress keeps refusing until the first request after its next check (about 30 seconds later, while it reaches Spotlight), and a run that its harness ends over such a refusal, but that completes with the permission there again, counts as a rejected credential and holds the harness, for 15 minutes at first. An earlier Spotlight starts a runner here only for a run with a secret in the sandbox, and does so once. An earlier Spotlight that still answers the runner itself does not check the permission. The history does not follow a host that pulls the run, warm sandboxes, checks, diffs, labels, images or run limits. A run has no fact of its own for a Spotlight token, and the runner never gets the credential of a repository. The provision URL always accepts, and an egress that a pool names is always there. Repositories are in memory; the row of an earlier Spotlight is one that says the run uses no secrets.',
   },
   owns: [
     'src/contexts/runs/domain/services/pool-fit.ts#poolFits',
@@ -888,6 +948,19 @@ oracleProperty({
       name: 'egress keeps the secrets of a run after the operator took the permission away',
       law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
       history: { enumerated: WITHDRAWN },
+      corrupt: saying('outcome', {
+        look: 1,
+        backOn: null,
+        gets: { values: false, standIns: true, egress: true },
+        injects: { first: 'values', kept: true, later: 'values' },
+        fails: false,
+        waits: null,
+      }),
+    },
+    {
+      name: 'egress keeps the secrets of a run while the deployment sets no platform provisioner',
+      law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      history: { enumerated: UNSET },
       corrupt: saying('outcome', {
         look: 1,
         backOn: null,

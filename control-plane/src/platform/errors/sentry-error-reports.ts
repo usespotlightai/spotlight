@@ -15,6 +15,7 @@ export class SentryErrorReports implements ErrorReportsPort {
         team: about.teamId,
         task: about.taskId,
         run: about.runId,
+        reviewWork: about.reviewWorkId,
       }).filter(([, value]) => value !== undefined),
     );
 
