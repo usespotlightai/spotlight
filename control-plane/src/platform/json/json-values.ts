@@ -14,7 +14,7 @@ export const hasMoreValuesThan = (json: Uint8Array, most: number): boolean => {
   let commas = 0;
   let opened = 0;
 
-  for (let at = 0; at < json.length; at += 1) {
+  for (let at = 0; at < json.byteLength; at += 1) {
     const byte = json[at];
 
     if (within) {
