@@ -38,6 +38,10 @@ import {
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import {
   EveryScope,
@@ -425,7 +429,7 @@ const readied = (
 const uploading = (
   sendStatus = 200,
   file = UPLOADING,
-  images: 'shown' | 'refused' | 'lost' = 'shown',
+  images: 'shown' | 'refused' | 'lost' | 'undecided' = 'shown',
   callAuth: CallAuthResolver = callAuthFor(injecting().injection),
   readiness: (name: string, check: number) => Readiness = () => 'ready',
 ) => {
@@ -498,6 +502,7 @@ const uploading = (
         status: 200,
         response: { ok: false, error: 'invalid_blocks' },
         capture: {},
+        ...(images === 'undecided' ? { undecided: 'It is not known' } : {}),
       };
     },
   );
@@ -634,6 +639,69 @@ describe('TaskNotices uploads', () => {
         error: expect.objectContaining({
           output: expect.stringContaining('invalid_blocks') as unknown,
         }) as unknown,
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
+  const SLOW = `"${LONG_LINE}".matches("${LINE_OF_WORDS}")`;
+
+  it('posts nowhere else where it could not read in time where to', async () => {
+    const { notifier, run, warn } = uploading(
+      200,
+      UPLOADING.replace(
+        'task.marks["slack.channel"]',
+        () => `${SLOW} ? "C1" : "C2"`,
+      ),
+    );
+
+    await notifier.notify(withFiles([]), 'task.asked');
+
+    expect(run).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: {
+          status: 0,
+          output:
+            'Nothing was posted, because the channel to post to took too long',
+        },
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
+  it('says so where it could not read in time which files to send', async () => {
+    const { notifier, run, warn } = uploading(
+      200,
+      UPLOADING.replace('file.type.startsWith("image/")', () => SLOW),
+    );
+
+    await notifier.notify(withFiles([SHOT]), 'task.asked');
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: {
+          status: 0,
+          output:
+            'The files were not sent, because the expression that lists them took too long',
+        },
+      }),
+      'A service answered a task notice with an error',
+    );
+  });
+
+  it('does not post again where nobody knows whether the post was accepted', async () => {
+    const { notifier, run, warn } = uploading(200, UPLOADING, 'undecided');
+
+    await notifier.notify(withFiles([SHOT]), 'task.asked');
+
+    expect(
+      run.mock.calls.filter(([action]) => 'uploads' in action),
+    ).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: { status: 200, output: 'It is not known' },
       }),
       'A service answered a task notice with an error',
     );

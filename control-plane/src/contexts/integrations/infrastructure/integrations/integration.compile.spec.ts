@@ -2719,4 +2719,41 @@ tools:
       compiled.ok && compiled.warnings.map((each) => dottedOf(each.field)),
     ).toEqual(['actions.extract.usage.inputTokens']);
   });
+
+  it('reads more than 100 events of a webhook, and refuses them only where they are saved', () => {
+    const having = (events: number) =>
+      compileIntegration(
+        {
+          integration: 'x',
+          webhook: {
+            verify: { token: { secret: 'secret.X_TOKEN' } },
+            events: Array.from({ length: events }, (_, at) => ({
+              when: `\${{ true }}`,
+              raise: {
+                happening: `x.event-${at}`,
+                label: 'A',
+                summary: 'A.',
+                branch: `\${{ body.branch }}`,
+              },
+            })),
+          },
+        },
+        expressions,
+      );
+    const [few, many] = [having(100), having(101)];
+
+    expect(few.ok && few.refusedOnSaving).toEqual([]);
+    expect(many.ok && many.readable.webhook?.events).toHaveLength(101);
+    expect(
+      many.ok &&
+        many.refusedOnSaving.map((each) => [
+          dottedOf(each.field),
+          each.reason,
+          each.isWarning,
+        ]),
+    ).toEqual([['webhook.events', 'is at most 100 events', false]]);
+    expect(many.ok && many.warnings.map((each) => each.reason)).toEqual([
+      'has 101 events. It keeps working, but it can be saved again only with 100 events at most',
+    ]);
+  });
 });

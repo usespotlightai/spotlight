@@ -57,7 +57,7 @@ export class UpdateIntegrationHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const { compiled, reading } = await this.specs.compiled({
+      const { compiled, reading } = await this.specs.compiledToSave({
         definition: command.definition,
         teamId: existing.teamId,
         current: existing.reading,

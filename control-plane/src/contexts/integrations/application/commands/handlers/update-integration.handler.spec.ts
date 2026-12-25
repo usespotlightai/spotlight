@@ -7,6 +7,7 @@ import {
   access,
   definitions,
   enabledTools,
+  CROWDED,
   LINEAR,
   SLACK,
   specs,
@@ -117,6 +118,16 @@ describe('UpdateIntegrationHandler', () => {
     expect(await update(LINEAR)).toMatchObject({
       outcome: 'in-use',
       reason: expect.stringContaining('delivery/implementation') as unknown,
+    });
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('saves none that has more than can be saved', async () => {
+    const { update, repository } = updating();
+
+    expect(await update(CROWDED)).toMatchObject({
+      outcome: 'invalid',
+      problems: [{ reason: 'is at most 100 events' }],
     });
     expect(repository.save).not.toHaveBeenCalled();
   });

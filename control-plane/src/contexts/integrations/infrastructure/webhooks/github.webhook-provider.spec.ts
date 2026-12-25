@@ -681,7 +681,7 @@ describe('GitHubWebhookProvider', () => {
       await providerOver([
         { ...OPENED, activity: 'labelled', label: null },
       ]).provider.read(DELIVERED),
-    ).toEqual({ happenings: [], unread: 0 });
+    ).toEqual({ happenings: [], unread: 0, unanswered: [] });
   });
 
   it('reads a comment naming somebody as a comment and as a mention', async () => {
@@ -770,6 +770,7 @@ describe('GitHubWebhookProvider', () => {
     expect(await providerOver([]).provider.read(DELIVERED)).toEqual({
       happenings: [],
       unread: 0,
+      unanswered: [],
     });
   });
 

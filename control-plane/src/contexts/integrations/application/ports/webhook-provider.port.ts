@@ -20,9 +20,16 @@ export interface HappeningDeclaration {
   readonly answers: boolean;
 }
 
+export interface UnansweredExpression {
+  readonly location: string;
+  readonly reason: string;
+}
+
 export interface WebhookReading {
   readonly happenings: readonly Happened[];
   readonly unread: number;
+  /** The expressions that had no answer because of their time or size, and why. */
+  readonly unanswered: readonly UnansweredExpression[];
 }
 
 export interface WebhookProviderPort {

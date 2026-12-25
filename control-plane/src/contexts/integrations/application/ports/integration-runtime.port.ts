@@ -5,6 +5,7 @@ import type {
 import type { DefinedIntegration } from '@integrations/application/ports/defined-integrations.port';
 import type { LookupCalling } from '@integrations/application/ports/lookup-calls.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
+import type { UnansweredExpression } from '@integrations/application/ports/webhook-provider.port';
 import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import type { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import type { CallFailureFact } from '@integrations/domain/value-objects/hook-failure.vo';
@@ -95,6 +96,15 @@ export const isToolOutput = (value: unknown): value is ToolOutput => {
   return typeof value === 'object' && Object.values(value).every(isToolOutput);
 };
 
+/** An event of a poll of which not all was read. */
+export interface EventNotRead {
+  readonly event: string;
+  readonly location: string;
+  readonly reason: string;
+  /** Whether a later poll reads the rest. */
+  readonly later: boolean;
+}
+
 export type PollResult =
   | {
       readonly kind: 'read';
@@ -102,6 +112,10 @@ export type PollResult =
       readonly happenings: readonly Happened[];
       readonly handled: readonly string[];
       readonly unread: number;
+      readonly notRead: readonly EventNotRead[];
+      readonly unanswered: readonly UnansweredExpression[];
+      /** Whether the expression of the cursor is among them. */
+      readonly cursorUnanswered: boolean;
     }
   | { readonly kind: 'failed'; readonly error: ServiceError };
 

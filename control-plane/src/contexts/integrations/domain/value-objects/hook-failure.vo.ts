@@ -20,6 +20,7 @@ export const HOOK_FAILURES = {
   rejected: Retry.never(),
   'not-allowed': Retry.never(),
   unwritable: Retry.never(),
+  'too-large': Retry.never(),
   broken: Retry.never(),
   loop: Retry.never(),
   superseded: Retry.never(),
