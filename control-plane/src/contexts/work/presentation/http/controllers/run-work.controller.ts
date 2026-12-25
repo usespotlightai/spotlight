@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -331,10 +332,14 @@ export class RunWorkController {
     @CurrentMachine() runnerId: string,
     @Body(ReceivedJsonPipe) input: Record<string, unknown> | undefined,
   ): Promise<ToolAnswerResponseDto> {
+    if (input === undefined) {
+      throw new BadRequestException('Send the input of the tool as JSON');
+    }
+
     const answered = await this.commandBus.execute<
       UseToolCommand,
       ToolAnswerDto
-    >(new UseToolCommand(runId, runnerId, tool, input ?? {}));
+    >(new UseToolCommand(runId, runnerId, tool, input));
 
     return new ToolAnswerResponseDto(
       answered.output,

@@ -5,7 +5,10 @@ import {
 import { startOf } from '@shared-kernel/domain/cut';
 
 const MAX_DEPTH = 24;
-const MAX_NODES = 20_000;
+
+/** The most values that a value may have that an expression reads. */
+export const MOST_VALUES = 20_000;
+
 const MAX_ITEMS = 512;
 
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
@@ -55,6 +58,12 @@ const listNamed = (path: readonly string[]): string =>
 const valueNamed = (path: readonly string[]): string =>
   written(path) || 'the value';
 
+export const tooManyValues = (name: string): TooLargeToReadError =>
+  new TooLargeToReadError(
+    valueNamed([name]),
+    `has more than ${MOST_VALUES} values, which is the most that can be read`,
+  );
+
 /**
  * CEL rejects reserved names only in expressions, so they are removed from the data also. What is too large is refused
  * and never cut, as an expression could not tell what was left out. For the same reason, whoever decides by the names
@@ -76,11 +85,8 @@ export const sanitizedForCel = (
   };
 
   const walk = (node: unknown, depth: number): unknown => {
-    if (++nodes > MAX_NODES) {
-      throw new TooLargeToReadError(
-        valueNamed([name]),
-        `has more than ${MAX_NODES} values, which is the most that can be read`,
-      );
+    if (++nodes > MOST_VALUES) {
+      throw tooManyValues(name);
     }
 
     if (depth > MAX_DEPTH) {
