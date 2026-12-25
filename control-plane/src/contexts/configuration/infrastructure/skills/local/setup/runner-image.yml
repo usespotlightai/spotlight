@@ -14,6 +14,8 @@ permissions:
   contents: read
   packages: write
 
+concurrency: runner-image-${{ github.ref }}
+
 env:
   IMAGE: <image>
   PLATFORM: <platform>

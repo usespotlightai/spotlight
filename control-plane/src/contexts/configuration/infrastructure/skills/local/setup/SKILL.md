@@ -39,6 +39,9 @@ Keep its `id` as `WORKSPACE_ID` and its `slug` as `WORKSPACE_SLUG`.
 
 ## 2. Ask two questions
 
+Spotlight works with repositories on GitHub, and step 7 uses GitHub Actions.
+If `git remote -v` shows another host, tell the person, and stop.
+
 Ask them together, and wait for the answers:
 
 - Which repositories does the team work in? This repository counts if its
@@ -203,6 +206,11 @@ Otherwise ask the person, together:
   must start it. Spotlight's platform pool can be limited to the images its
   operator allows. If the person does not know that the pool starts the image,
   keep it out of the lines, and say so in the pull request.
+- Which machine type do those hosts or that pool have? On a host,
+  `docker info` shows it as `Architecture`: `x86_64` is `linux/amd64`, and
+  `aarch64` is `linux/arm64`. Do not guess: the wrong type passes the checks
+  here and in CI, and fails or runs slowly in Spotlight. If there are both,
+  build for one, and give the line `runners` that only those hosts have.
 - Which registry holds the team's images? Suggest
   `ghcr.io/<owner>/spotlight-runner`, as GitHub Actions can push there without
   a stored key. Write the name in lower case.
@@ -233,9 +241,13 @@ Compose file or CI names. Add a script `/usr/local/bin/start-services` that:
 - starts each service as `agent`, in the background, on the ports and with the
   database, user and password that the code expects in tests
 - keeps their data in `/home/agent`, outside the checkout
-- sends their output to files, waits until each one answers, and fails if one
-  does not
-- does nothing for a service that already runs
+- sends both their stdout and their stderr to files, as in
+  `>/tmp/postgres.log 2>&1`. A check fails, even when its tests pass, while a
+  service holds its output open.
+- waits until each one answers, and fails if one does not
+- does nothing for a service that already runs, also when two calls come at
+  the same time. Take a lock with `flock -o`, so that the services do not keep
+  it.
 
 Start each station's `check` with `start-services &&`, and tell the agent in
 the station's prompt to run `start-services` before the tests. Put it in
@@ -244,10 +256,15 @@ services would not always be there.
 
 Write `<folder>/runner/check.sh`. It starts with `set -eu`, and runs each
 added tool once, such as `go version`, and the harness's executable with
-`command -v`. If there is a `start-services`, it runs it twice.
+`command -v`. If there is a `start-services`, it runs this line twice, which
+fails after a minute if a service holds the output open:
+
+```
+timeout 60 bash -c 'set -o pipefail; start-services 2>&1 | cat'
+```
 
 Build it and try it here, with Docker or Podman, from the repository's root.
-`<platform>` is the machine type the runs work on: `linux/amd64`, or
+`<platform>` is the machine type the person named, `linux/amd64` or
 `linux/arm64`:
 
 ```
@@ -278,7 +295,9 @@ from the default branch and every week. Replace in it:
 - `<image>`: the image with a tag, such as
   `ghcr.io/<owner>/spotlight-runner:main`
 - `<registry>`: the registry of the image, such as `ghcr.io`. For any other,
-  also change the user and the token of the login.
+  also change the user and the token of the login to secrets of the
+  repository. The person creates them before the merge: a pull request does
+  not log in, so it passes without them.
 - `<platform>`: as above
 - `<runner>`: `ubuntu-24.04`, or `ubuntu-24.04-arm` for `linux/arm64`
 
@@ -286,8 +305,10 @@ If the image builds on a private one, log in before the build.
 
 Do not name the new image in the lines in this pull request: it does not exist
 until the merge, and a run cannot start from an image that is not there. Keep
-an `image` that the export names. Leave out new `setup` and `check` commands
-that need a tool the image adds, since they fail without it.
+an `image` that the export names. Leave out everything else that needs the
+image too, since it fails without it: each new or changed `setup` and `check`
+command, and the lines about `start-services` in the prompts. Keep those
+commands as the export has them.
 
 ## 7. Run Terraform in GitHub Actions
 
@@ -374,7 +395,8 @@ In the body:
 - the plan
 - the steps for the person, in this order: run the first `terraform apply`
   from this branch on their computer, set the three repository variables,
-  then merge. CI can sign in only after the trusts exist.
+  create the registry secrets if the image's workflow names any, then merge.
+  CI can sign in only after the trusts exist.
 - if you made an image, the steps after the merge, in this order:
   1. Wait for the Runner image workflow to push the image.
   2. If the image is private, as a new one on `ghcr.io` is, let the hosts or
@@ -382,7 +404,8 @@ In the body:
   3. On hosts the team runs, add the image to `image` in the host's settings,
      after the entries already there.
   4. Set `image` on the `repository` blocks of the lines that need it, and add
-     the `setup` and `check` commands you left out, in a second pull request.
+     the `setup` and `check` commands and the prompt lines you left out, in a
+     second pull request.
      All repositories of a line name the same image.
 
 Spotlight's setup list ticks this step, for every team in the workspace, when
