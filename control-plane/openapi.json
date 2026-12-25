@@ -55052,7 +55052,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -55097,6 +55097,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -55873,7 +55874,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,

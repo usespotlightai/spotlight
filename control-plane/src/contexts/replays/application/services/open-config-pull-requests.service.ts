@@ -56,6 +56,7 @@ import {
 import {
   heldOutPendingFor,
   changesAmong,
+  costsPerRunOf,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
@@ -837,6 +838,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidate.id),
     );
+    const costs = costsPerRunOf(scores, candidate.id);
     const replayOf = (id: ReplayId | null | undefined): Replay | null =>
       (id && replays.find((each) => each.id.equals(id))) || null;
     const regressions = picked?.regressions ?? NO_REGRESSIONS;
@@ -867,14 +869,14 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         searchInterval: picked?.searchInterval ?? null,
         heldOutScore: picked?.heldOutScore ?? null,
         heldOutInterval: picked?.heldOutInterval ?? null,
-        costPerRun: picked?.costPerRun ?? null,
+        costPerRun: costs.candidate,
       },
       seed: {
         searchScore: scores.seed.searchScore,
         searchInterval: scores.seed.searchInterval,
         heldOutScore: scores.seed.heldOutScore,
         heldOutInterval: scores.seed.heldOutInterval,
-        costPerRun: scores.seed.costPerRun,
+        costPerRun: costs.live,
       },
       gains: {
         searched: picked?.searchedGain ?? null,

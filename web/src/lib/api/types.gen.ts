@@ -10977,7 +10977,7 @@ export type ReplayedLiveResponseDto = {
    */
   interval: RateIntervalResponseDto | null;
   /**
-   * What it spent per scored run; unknown while any of it went unpriced or was in another currency
+   * What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one
    */
   costPerRun: number | null;
   /**
@@ -10998,7 +10998,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'cost-unmeasured' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -11340,7 +11340,7 @@ export type ReplayedCandidateResponseDto = {
    */
   intervalOnCompared: RateIntervalResponseDto | null;
   /**
-   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline
+   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline
    */
   costPerRunOnCompared: number | null;
   /**
