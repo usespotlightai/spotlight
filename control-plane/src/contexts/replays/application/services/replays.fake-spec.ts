@@ -2099,6 +2099,15 @@ export class InMemoryChecks implements ReplayCheckRepository {
 
   ofSet = async (): Promise<ReplayCheck[]> => [...this.stored.values()];
 
+  ofReplay = async (
+    setId: ReplaySetId,
+    replayId: ReplayId,
+  ): Promise<ReplayCheck | null> =>
+    [...this.stored.values()].find(
+      (each) =>
+        each.setId.equals(setId) && (each.replayId?.equals(replayId) ?? false),
+    ) ?? null;
+
   pageOfSet = async (
     _setId: unknown,
     page: { before: { value: string } | null; limit: number },
@@ -2151,6 +2160,7 @@ export class InMemoryChecks implements ReplayCheckRepository {
           baseline: check.baseline,
           aim: check.aim,
           stoppedAt: check.stoppedAt,
+          supersededAt: check.supersededAt,
           createdAt: check.createdAt,
           version: check.version + 1,
         }),

@@ -83,13 +83,13 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
 
     await this.replays.lockedMany(await this.evaluations.stoppableOf(check));
 
-    const evaluated = await this.evaluations.toStop(check);
-    const baseline = evaluated.baseline ?? evaluated.baselineToUse;
+    const { evaluation, replay, baseline } =
+      await this.evaluations.toStop(check);
     const at = this.clock.now();
     const stopped = check.stop(
       {
-        result: evaluated.evaluation.result,
-        replay: evaluated.replay,
+        result: evaluation.result,
+        replay,
         baseline,
         baselineMeasuredByOthers:
           baseline !== null && (await this.measuredByOthers(check, baseline)),
@@ -110,16 +110,17 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
   ): Promise<boolean> {
     for (const other of await this.checks.ofSet(check.setId)) {
       // Asked first, so a check that could never keep it running is not evaluated.
-      if (other.id.equals(check.id) || !other.mayKeepBaselineRunning) {
+      if (other.id.equals(check.id) || !other.mayKeepRunning(baseline)) {
         continue;
       }
 
-      const measured = await this.evaluations.toStop(other);
+      const { evaluation, baseline: measured } =
+        await this.evaluations.toStop(other);
 
       if (
         other.keepsRunning(baseline, {
-          result: measured.evaluation.result,
-          baseline: measured.baseline ?? measured.baselineToUse,
+          result: evaluation.result,
+          baseline: measured,
         })
       ) {
         return true;

@@ -44,7 +44,7 @@ export class StartCheckReplays {
   // A check's replay held for want of a judge starts once the team's judge is set.
   async judgeChanged(teamId: TeamId): Promise<void> {
     for (const check of await this.checks.ofTeam(teamId)) {
-      if (!check.wasStopped && check.replayId) {
+      if (!check.endedEarly && check.replayId) {
         await this.replayOf(check.id, ChangeActor.spotlight(check.workspaceId));
       }
     }
@@ -55,7 +55,7 @@ export class StartCheckReplays {
 
     if (
       !check?.replayId ||
-      check.wasStopped ||
+      check.endedEarly ||
       (await this.replays.find(check.replayId))
     ) {
       return;
@@ -105,7 +105,7 @@ export class StartCheckReplays {
     return this.transaction.inTransaction(async () => {
       const check = await this.checks.locked(checkId);
 
-      if (!check || check.wasStopped) {
+      if (!check || check.endedEarly) {
         return false;
       }
 

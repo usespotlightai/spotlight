@@ -91,7 +91,7 @@ export const evaluationOf = (
 ): CheckEvaluation => {
   if (!replay) {
     return {
-      ...(check.wasStopped
+      ...(check.endedEarly
         ? { result: 'undecided', because: 'stopped', failedBecause: null }
         : awaitingBaseline
           ? { result: 'running', because: null, failedBecause: null }
@@ -129,8 +129,8 @@ export const evaluationOf = (
     pattern,
   };
 
-  // A person's stop ends it, whatever its replays or a baseline it shares do next.
-  if (check.wasStopped) {
+  // Ended early, it stays undecided, whatever its replays or a baseline it shares do next.
+  if (check.endedEarly) {
     return {
       ...evaluation,
       result: 'undecided',

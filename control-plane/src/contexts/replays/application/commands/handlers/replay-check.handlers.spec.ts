@@ -1666,7 +1666,7 @@ describe('StopSupersededChecks', () => {
     expect(locked).toEqual([earlier, ownReplayOf(earlier).value]);
   });
 
-  it('keeps the baseline of a superseded check for the check that supersedes it, also before that check’s replay exists', async () => {
+  it('leaves a baseline alone that a check without a replay of its own is only about to use, whether that check supersedes or is stopped', async () => {
     keptAtStation();
     const earlier = idOf(await start());
     await startingBaselines();
@@ -1681,9 +1681,37 @@ describe('StopSupersededChecks', () => {
     expect(replayOf(earlier).stoppedBecause).toBe('superseded');
     expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
 
-    // Stopped before its replay exists, it leaves the baseline running for nobody no more than any other stop does.
     await stop(later);
-    expect(memory.replays.get(baseline)?.stoppedBecause).toBe('requested');
+    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
+  });
+
+  it('ends a check superseded before its replay exists, and starts neither a replay nor a baseline for it, also once the judge is set', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+
+    memory.replays.clear();
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    memory.replays.delete(ownReplayOf(earlier).value);
+
+    await stoppingSuperseded();
+    for (const event of memory.events.slice()) {
+      if (event instanceof ReplayCheckStarted) {
+        await startingReplays().started(event);
+      }
+    }
+    await startingReplays().judgeChanged(checkOf(earlier).teamId);
+
+    expect(memory.replays.has(ownReplayOf(earlier).value)).toBe(false);
+    expect(memory.replays.has(ownReplayOf(later).value)).toBe(true);
+    expect(checkOf(earlier).wasStopped).toBe(false);
+    expect(await read(earlier)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      candidate: { state: null, stoppedBecause: 'superseded' },
+    });
+    expect((await read(later)).result).toBe('running');
   });
 
   it('keeps an earlier check of the same pull request whose change is the same', async () => {

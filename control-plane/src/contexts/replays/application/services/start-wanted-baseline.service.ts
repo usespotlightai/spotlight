@@ -13,7 +13,7 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 
 export class StartWantedBaseline {
   constructor(
-    private readonly checks: Pick<ReplayCheckRepository, 'ofSet' | 'locked'>,
+    private readonly checks: Pick<ReplayCheckRepository, 'ofReplay' | 'locked'>,
     private readonly sets: ReplaySetRepository,
     private readonly replays: ReplayRepository,
     private readonly candidates: CandidateRepository,
@@ -77,11 +77,9 @@ export class StartWantedBaseline {
     });
   }
 
-  // Whether the check whose replay asked for it still wants it. Another check that needs one asks for its own. The check stays locked, so a stop of it comes either before the baseline exists or after, and then stops it too.
+  // Whether the check whose replay asked for it still wants it; EnsureCheckBaselines starts one for any other check left without. The check stays locked, so whatever ends it, a stop or a later check, comes either before the baseline exists, and none starts, or after.
   private async stillWanted(event: ReplayBaselineRequested): Promise<boolean> {
-    const asking = (await this.checks.ofSet(event.setId)).find(
-      (each) => each.replayId?.equals(event.replayId) ?? false,
-    );
+    const asking = await this.checks.ofReplay(event.setId, event.replayId);
     const check = asking && (await this.checks.locked(asking.id));
     const replay = await this.replays.find(event.replayId);
 

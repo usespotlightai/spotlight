@@ -32,7 +32,7 @@ import type { SetEntriesDigest } from '@replays/domain/value-objects/set-entries
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -61,6 +61,8 @@ interface State {
   readonly aim: PatternAim | null;
   // When a person stopped it: it then ends undecided, whatever its replays or a baseline it shares do next.
   readonly stoppedAt: Date | null;
+  // When a later check of its pull request replaced it before its replay existed: that replay then never starts.
+  readonly supersededAt: Date | null;
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -101,7 +103,7 @@ export class ReplayCheck extends EventRecorder {
   static start(
     input: Omit<
       State,
-      'replayId' | 'baseline' | 'version' | 'aim' | 'stoppedAt'
+      'replayId' | 'baseline' | 'version' | 'aim' | 'stoppedAt' | 'supersededAt'
     > & {
       setRuns: readonly RunId[];
       replayId: ReplayId;
@@ -114,6 +116,7 @@ export class ReplayCheck extends EventRecorder {
       ...rest,
       aim: aim ?? null,
       stoppedAt: null,
+      supersededAt: null,
       replayId: rest.reused?.coversAll(setRuns) ? null : replayId,
       baseline: 'awaiting',
       version: 0,
@@ -372,7 +375,7 @@ export class ReplayCheck extends EventRecorder {
   }
 
   wantsBaselineFor(checked: Replay): boolean {
-    return !this.wasStopped && !checked.wasStopped;
+    return !this.endedEarly && !checked.wasStopped;
   }
 
   get stoppedAt(): Date | null {
@@ -381,6 +384,19 @@ export class ReplayCheck extends EventRecorder {
 
   get wasStopped(): boolean {
     return this.state.stoppedAt !== null;
+  }
+
+  get supersededAt(): Date | null {
+    return this.state.supersededAt;
+  }
+
+  get wasSuperseded(): boolean {
+    return this.state.supersededAt !== null;
+  }
+
+  // Ended before its replays decided it, so nothing starts for it any more.
+  get endedEarly(): boolean {
+    return this.wasStopped || this.wasSuperseded;
   }
 
   // The baselines it may measure against: once stopped, only those that started before, so a later check's baseline never reopens it.
@@ -404,9 +420,13 @@ export class ReplayCheck extends EventRecorder {
     );
   }
 
-  // Whether this check could be a reason to keep a baseline running at all: it measures against a baseline of its own and no person stopped it.
-  get mayKeepBaselineRunning(): boolean {
-    return !this.wasStopped && this.needsOwnBaseline;
+  // Whether this check could be a reason to keep the baseline running at all: it did not end early, and it measures against a baseline of its own that is scored as this one.
+  mayKeepRunning(baseline: Replay): boolean {
+    return (
+      !this.endedEarly &&
+      this.needsOwnBaseline &&
+      baseline.scoringHash === this.state.liveHashes.scoring
+    );
   }
 
   // Whether this check is a reason to keep a baseline running: it is running and measures against it. A stopped check never is.
@@ -418,7 +438,7 @@ export class ReplayCheck extends EventRecorder {
     },
   ): boolean {
     return (
-      this.mayKeepBaselineRunning &&
+      this.mayKeepRunning(baseline) &&
       measured.result === 'running' &&
       (measured.baseline?.id.equals(baseline.id) ?? false)
     );
@@ -443,6 +463,30 @@ export class ReplayCheck extends EventRecorder {
     return evidence.own ? this.recordBaseline() : this;
   }
 
+  // A later check of its pull request replaced it before its replay existed. Once that exists, the replay stops instead and says so.
+  superseded(at: Date): ReplayCheck {
+    if (this.endedEarly) {
+      return this;
+    }
+
+    const superseded = this.markBaselineUnavailable().with({
+      supersededAt: at,
+    });
+
+    superseded.record(
+      new ReplayCheckStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(
+          this.whatChanged,
+          ChangeActor.spotlight(this.workspaceId),
+        ),
+      ),
+    );
+
+    return superseded;
+  }
+
   /**
    * A stop ends the check: it stops the check's own replay, and the baseline
    * it started for itself unless another running check measures against it.
@@ -461,7 +505,7 @@ export class ReplayCheck extends EventRecorder {
     const awaiting = result === 'running' && this.awaitsBaseline;
 
     if (
-      this.wasStopped ||
+      this.endedEarly ||
       result === 'passed' ||
       result === 'failed' ||
       (result === 'undecided' && replays.length === 0)

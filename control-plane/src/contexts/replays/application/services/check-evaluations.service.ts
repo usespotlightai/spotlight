@@ -7,10 +7,7 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
-import {
-  baselineFor,
-  currentBaselineFor,
-} from '@replays/domain/services/baseline';
+import { baselineFor } from '@replays/domain/services/baseline';
 import {
   type CheckPatternReading,
   checkPatternComparisonsOf,
@@ -40,8 +37,6 @@ export interface EvaluatedCheck {
   readonly replay: Replay | null;
   readonly outcome: ReplayOutcome | null;
   readonly baseline: Replay | null;
-  // While its own replay does not exist yet: the baseline it will measure against, if there is one.
-  readonly baselineToUse: Replay | null;
   readonly set: ReplaySet | null;
   readonly reusedEvidence: ReusedEvidence | null;
 }
@@ -107,7 +102,6 @@ export class CheckEvaluations {
       replay,
       outcome,
       baseline,
-      baselineToUse: await this.baselineToUseOf(check, replay, set),
       set,
       reusedEvidence: check.reused
         ? {
@@ -122,31 +116,8 @@ export class CheckEvaluations {
   // The replays it is evaluated from that a stop of it may stop: its own and its baseline.
   async stoppableOf(check: ReplayCheck): Promise<readonly ReplayId[]> {
     const { replay, baseline } = await this.measuredOf(check);
-    const toUse = await this.baselineToUseOf(
-      check,
-      replay,
-      await this.sets.find(check.setId),
-    );
-
-    return [replay, baseline, toUse].flatMap((each) =>
+    return [replay, baseline].flatMap((each) =>
       each?.isStoppable ? [each.id] : [],
-    );
-  }
-
-  private async baselineToUseOf(
-    check: ReplayCheck,
-    replay: Replay | null,
-    set: ReplaySet | null,
-  ): Promise<Replay | null> {
-    if (replay || !set || !check.awaitsBaseline || !check.needsOwnBaseline) {
-      return null;
-    }
-
-    return currentBaselineFor(
-      set,
-      await this.replays.ofSet(set.id),
-      check.liveHashes.scoring,
-      check.baselineRepeats,
     );
   }
 
