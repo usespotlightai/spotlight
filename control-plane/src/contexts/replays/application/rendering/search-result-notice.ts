@@ -129,6 +129,8 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'no-held-out-gain':
     'No candidate did better than the live config on the held-out tasks.',
   'not-cheaper': 'No candidate cost less per run than the live config.',
+  'cost-unmeasured':
+    'Too few searched tasks had a known price for both a candidate and the live config, so it is not known whether a candidate costs less.',
   'over-regression-limit':
     'The best candidate regressed on more tasks than its regression limit allows.',
   'likely-overfit':
@@ -302,6 +304,13 @@ const shareOf = (result: RequestedResult): string =>
     ? ` It spent ${moneyOf(result.spent.spent, result.currency)}, and its share of the ceiling was ${moneyOf(result.spent.share, result.currency)}.`
     : '';
 
+const costUnknown = (result: RequestedResult): boolean =>
+  result.objective === 'cost' &&
+  (result.costPerRun === null || result.liveCostPerRun === null);
+
+const costUnknownOf = (name: string, score: TaskScore | null): string =>
+  `Candidate ${name}${score ? `: ${successOn(score)}` : ''}. Too few searched tasks had a known price for both it and the live config to compare their cost.`;
+
 const notBetter = (name: string, score: TaskScore | null): string =>
   score
     ? `Candidate ${name}: ${successOn(score)}. It did not beat the live config there.`
@@ -336,7 +345,7 @@ const requestedResultOf =
       case 'finished':
         return result.heldOutGain !== null
           ? heldOutResultOf(result, result.heldOutGain)
-          : `${notBetter(name, result.searched)} Searched gain: ${result.searchedGain === null ? 'not measured' : pointsOf(result.searchedGain)}`;
+          : `${costUnknown(result) ? costUnknownOf(name, result.searched) : notBetter(name, result.searched)} Searched gain: ${result.searchedGain === null ? 'not measured' : pointsOf(result.searchedGain)}`;
     }
   };
 

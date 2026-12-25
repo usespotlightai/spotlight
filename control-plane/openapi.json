@@ -5603,7 +5603,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out"
+            "description": "Already accepted, revoked or run out, or no longer working"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -32221,6 +32221,15 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
+          },
+          "status": {
+            "type": "string",
+            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
+            "enum": [
+              "pending",
+              "stopped"
+            ],
+            "example": "pending"
           }
         },
         "required": [
@@ -32230,7 +32239,8 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt"
+          "expiresAt",
+          "status"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -32358,7 +32368,8 @@
               "pending",
               "accepted",
               "revoked",
-              "expired"
+              "expired",
+              "stopped"
             ],
             "example": "pending"
           }
@@ -55206,7 +55217,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -55251,6 +55262,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -56027,7 +56039,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,

@@ -19,6 +19,8 @@ const STATUS_TEXT: Record<EndedStatus, string> = {
   accepted: 'This invitation is already accepted.',
   revoked: 'This invitation is revoked.',
   expired: 'This invitation has expired. Please request a new one.',
+  stopped:
+    'This invitation no longer works. Ask an admin of the workspace to send a new one.',
 };
 
 export function AcceptInvite() {
