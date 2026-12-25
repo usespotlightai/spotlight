@@ -5,6 +5,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import {
   ATTACHMENT_STORE,
@@ -411,6 +412,34 @@ describe('files a run attaches to its handover', () => {
         return files.length > 0 ? files : null;
       }),
     ).toEqual([{ notePosition: 0, name: 'light.png' }]);
+  });
+
+  it('reads a task whose file has a stored name that begins with a dot, and saves it again', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+    const shot = await upload(token, runId, 'light.png');
+
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'review', note: 'See this.', attachments: [shot.id] },
+      })
+      .expect(204);
+    await eventually(async () => (await filesOnNotes(taskId))[0] ?? null);
+    await db
+      .update(schema.taskAttachment)
+      .set({ name: '. .env' })
+      .where(eq(schema.taskAttachment.id, shot.id));
+
+    const tasks = app.get(DrizzleTaskRepository);
+    const read = await tasks.find(TaskId.of(taskId));
+    expect(read?.allAttachments.map((each) => each.name)).toEqual(['env']);
+
+    if (read) {
+      await tasks.save(read);
+    }
+    expect(await tasks.find(TaskId.of(taskId))).not.toBeNull();
   });
 
   it('refuses a handover with a file that was never uploaded', async () => {
