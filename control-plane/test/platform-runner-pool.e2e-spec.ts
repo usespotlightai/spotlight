@@ -116,15 +116,77 @@ const openedOnceItsPoolsAreAdded = async (
   }
 };
 
+// Each app looks at the queue every second and notes why a run waits, by its own settings, and only once while nothing changes. Of two apps on one database, the one that looks last decides the note. This lets a test keep one of them from looking.
+const looksOf = (opened: INestApplication) => {
+  const provisioning = opened.get(ProvisionWork);
+  const due = provisioning.due.bind(provisioning);
+  const looking = new Set<Promise<void>>();
+  let paused = 0;
+
+  provisioning.due = async () => {
+    if (paused > 0) {
+      return;
+    }
+
+    const look = due();
+    looking.add(look);
+
+    try {
+      await look;
+    } finally {
+      looking.delete(look);
+    }
+  };
+
+  return {
+    pause: async () => {
+      paused += 1;
+      await Promise.allSettled(looking);
+    },
+    resume: () => {
+      paused -= 1;
+    },
+  };
+};
+
 describe('platform runner pool (e2e)', () => {
   let platformEndpoint: Awaited<ReturnType<typeof listening>>;
   let app: INestApplication;
+  let looks: ReturnType<typeof looksOf>;
   let db: DrizzleDatabase;
   let workspaceId: string;
   let owner: string;
   let unseat: () => Promise<void>;
 
   const http = () => served(app);
+
+  // A second app on the database of `app`, once its settings are on the platform pools. Until it is closed, `app` does not look at the queue.
+  const openedBeside = async (
+    env: NonNullable<Parameters<typeof openApp>[1]>['env'],
+  ): Promise<INestApplication> => {
+    await looks.pause();
+
+    try {
+      const opened = await openedOnceItsPoolsAreAdded({
+        env,
+        sharingDatabaseOf: app,
+      });
+      const close = opened.close.bind(opened);
+
+      opened.close = async () => {
+        try {
+          await close();
+        } finally {
+          looks.resume();
+        }
+      };
+
+      return opened;
+    } catch (error) {
+      looks.resume();
+      throw error;
+    }
+  };
 
   const platformPools = () => app.get(PlatformPools);
 
@@ -234,6 +296,7 @@ describe('platform runner pool (e2e)', () => {
       env: { ...platformEnv(), SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN },
     });
     db = app.get<DrizzleDatabase>(DRIZZLE);
+    looks = looksOf(app);
   });
 
   afterAll(async () => {
@@ -324,9 +387,9 @@ describe('platform runner pool (e2e)', () => {
   });
 
   it('adds the platform pool disabled where SPOTLIGHT_PLATFORM_POOL_INITIALLY says so, and promises no platform runners before', async () => {
-    const holdingBack = await openedOnceItsPoolsAreAdded({
-      env: { ...platformEnv(), SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled' },
-      sharingDatabaseOf: app,
+    const holdingBack = await openedBeside({
+      ...platformEnv(),
+      SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled',
     });
     const fresh = WorkspaceId.of(`platform-${randomUUID().slice(0, 8)}`);
     const seat = await seatTeam(db, fresh.value);
@@ -491,14 +554,6 @@ describe('platform runner pool (e2e)', () => {
       app
         .get(CommandBus)
         .execute(new SetPlatformPoolCommand(workspaceId, { allowsSecrets }));
-    const startedWith = async (env: object) => {
-      const started = await openApp(undefined, {
-        env,
-        sharingDatabaseOf: app,
-      });
-      await started.get(PlatformPools).reconcile();
-      return started;
-    };
 
     await allowSecrets(true);
     const runId = await queue(
@@ -521,7 +576,7 @@ describe('platform runner pool (e2e)', () => {
       .expect(201);
 
     const kept = await platformRow();
-    const unset = await startedWith({ SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN });
+    const unset = await openedBeside({ SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN });
 
     try {
       expect(await platformRow()).toEqual(kept);
@@ -563,7 +618,7 @@ describe('platform runner pool (e2e)', () => {
       await unset.close();
     }
 
-    const setAgain = await startedWith({
+    const setAgain = await openedBeside({
       ...platformEnv(),
       SPOTLIGHT_PLATFORM_POOL_ALLOWS: ['secrets'],
     });
@@ -599,26 +654,18 @@ describe('platform runner pool (e2e)', () => {
       })
       .where(eq(schema.runner.workspaceId, workspaceId));
 
-    const set = await openApp(undefined, {
-      env: {
-        ...platformEnv(),
-        ...egressEnv,
-        SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
-      },
-      sharingDatabaseOf: app,
+    const set = await openedBeside({
+      ...platformEnv(),
+      ...egressEnv,
+      SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
     });
-    const unset = await openApp(undefined, {
-      env: egressEnv,
-      sharingDatabaseOf: app,
-    });
+    const unset = await openedBeside(egressEnv);
     const authorized = (on: INestApplication) =>
       on
         .get<RunnerEgressPort>(RUNNER_EGRESS)
         .authorizeRunner({ egressId: 'spotlight' }, credential, new Date());
 
     try {
-      await set.get(PlatformPools).reconcile();
-
       await expect(authorized(set)).resolves.toMatchObject({
         workspaceId,
         work: null,
@@ -636,18 +683,12 @@ describe('platform runner pool (e2e)', () => {
       SPOTLIGHT_PLATFORM_EGRESS_URL: 'https://egress.example.com',
       SPOTLIGHT_PLATFORM_EGRESS_TOKEN: egressToken,
     };
-    const withProvisioner = async () => {
-      const opened = await openApp(undefined, {
-        env: {
-          ...platformEnv(),
-          ...egressEnv,
-          SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
-        },
-        sharingDatabaseOf: app,
+    const withProvisioner = () =>
+      openedBeside({
+        ...platformEnv(),
+        ...egressEnv,
+        SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
       });
-      await opened.get(PlatformPools).reconcile();
-      return opened;
-    };
     const set = await withProvisioner();
     const claimed = await (async () => {
       try {
@@ -673,10 +714,7 @@ describe('platform runner pool (e2e)', () => {
         })
         .from(schema.run)
         .where(eq(schema.run.id, runId));
-    const unset = await openApp(undefined, {
-      env: egressEnv,
-      sharingDatabaseOf: app,
-    });
+    const unset = await openedBeside(egressEnv);
 
     try {
       const checked = await served(unset)
@@ -740,14 +778,11 @@ describe('platform runner pool (e2e)', () => {
 
   it('stops the platform egress from injecting the secrets of a run once the operator took the permission away, says why, and leaves the run its network', async () => {
     const egressToken = 'e'.repeat(32);
-    const withEgress = await openApp(undefined, {
-      env: {
-        ...platformEnv(),
-        SPOTLIGHT_PLATFORM_EGRESS_URL: 'https://egress.example.com',
-        SPOTLIGHT_PLATFORM_EGRESS_TOKEN: egressToken,
-        SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
-      },
-      sharingDatabaseOf: app,
+    const withEgress = await openedBeside({
+      ...platformEnv(),
+      SPOTLIGHT_PLATFORM_EGRESS_URL: 'https://egress.example.com',
+      SPOTLIGHT_PLATFORM_EGRESS_TOKEN: egressToken,
+      SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
     });
     const allowSecrets = (allowsSecrets: boolean) =>
       app
@@ -760,7 +795,6 @@ describe('platform runner pool (e2e)', () => {
         .send(body);
 
     try {
-      await withEgress.get(PlatformPools).reconcile();
       await allowSecrets(true);
       const { runId, token, proxyCredential } =
         await claimedThroughEgress(withEgress);
@@ -965,10 +999,7 @@ describe('platform runner pool (e2e)', () => {
 
   describe('the admin route that disables and enables it', () => {
     it('answers 404 while no admin token is set, and 401 without the admin token', async () => {
-      const tokenless = await openApp(undefined, {
-        env: platformEnv(),
-        sharingDatabaseOf: app,
-      });
+      const tokenless = await openedBeside(platformEnv());
 
       try {
         await setPlatformPool(tokenless, false).expect(404);
