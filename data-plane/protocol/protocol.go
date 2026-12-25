@@ -48,6 +48,8 @@ type Command struct {
 	Env            map[string]string `json:"env,omitempty"`
 	Protocol       string            `json:"protocol,omitempty"`
 	SessionOptions []SessionOption   `json:"sessionOptions,omitempty"`
+	// PriceProbe is a command that takes a model id as its last argument and prints "known" when the harness knows its price.
+	PriceProbe []string `json:"priceProbe,omitempty"`
 }
 
 type SessionOption struct {
