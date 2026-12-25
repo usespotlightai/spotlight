@@ -9,6 +9,7 @@ import type { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo
 export const NOTICE_REPOSITORY = Symbol('NOTICE_REPOSITORY');
 
 export interface NoticeRepository {
+  // Throws NoticeAlreadySentError when a notice on its subject is stored already; the caller's transaction can still go on.
   add(notice: Notice): Promise<void>;
 
   save(notice: Notice): Promise<void>;

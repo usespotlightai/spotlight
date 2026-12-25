@@ -435,6 +435,8 @@ beforeAll(async () => {
       .overrideProvider(ATTACHMENT_STORE)
       .useValue(attachmentStore),
   );
+  // No replay here gets runs: its workspace has no GitHub, so they would fail at once and finish the replay before a test stops or ends it.
+  app.get(DispatchReplayRuns).processDue = async () => {};
   db = app.get(DRIZZLE);
   team = await createTeam(
     db,

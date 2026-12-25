@@ -15,6 +15,7 @@ import { NoticeLoader } from '@work/application/services/notice-loader.service';
 import { Notices } from '@work/application/services/notices.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import type { Notice } from '@work/domain/aggregates/notice.aggregate';
+import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import type { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -25,6 +26,10 @@ class InMemoryNotices implements NoticeRepository {
   readonly stored = new Map<string, Notice>();
 
   add = async (notice: Notice) => {
+    if (await this.about(notice)) {
+      throw new NoticeAlreadySentError(notice.subject.value);
+    }
+
     this.stored.set(notice.id.value, notice);
   };
 
@@ -131,6 +136,70 @@ describe('Notices', () => {
     });
 
     expect(memory.stored.size).toBe(2);
+  });
+
+  describe('created twice at the same moment', () => {
+    const createdBetween = async (first: NoticeOf, second: NoticeOf) => {
+      const memory = new InMemoryNotices();
+      const notices = noticesOver(memory);
+      const about = memory.about;
+
+      // The second looks before the first is stored, and adds after.
+      memory.about = async () => {
+        memory.about = about;
+        await notices.create(first);
+        return null;
+      };
+      await notices.create(second);
+
+      return [...memory.stored.values()];
+    };
+
+    it('keeps the one stored first', async () => {
+      const stored = await createdBetween(STALLED, {
+        ...STALLED,
+        headline: 'The search stalled again',
+      });
+
+      expect(stored.map((each) => each.wording.headline)).toEqual([
+        'The search stalled',
+      ]);
+    });
+
+    it('takes the later comeback of the two', async () => {
+      const since = (cameBackAt: Date): NoticeOf => ({
+        ...STALLED,
+        autoResolve: true,
+        cameBackAt,
+      });
+      const later = new Date(NOW.getTime() + 60_000);
+
+      const stored = await createdBetween(since(NOW), since(later));
+
+      expect(stored.map((each) => each.causeSince)).toEqual([later]);
+    });
+
+    it('fails when the one stored first is gone again, rather than losing the notice', async () => {
+      const memory = new InMemoryNotices();
+      memory.add = async (notice) => {
+        throw new NoticeAlreadySentError(notice.subject.value);
+      };
+
+      await expect(noticesOver(memory).create(STALLED)).rejects.toThrow(
+        NoticeAlreadySentError,
+      );
+    });
+
+    it('fails when the notice cannot be stored for another reason', async () => {
+      const memory = new InMemoryNotices();
+      memory.add = async () => {
+        throw new Error('the database is gone');
+      };
+
+      await expect(noticesOver(memory).create(STALLED)).rejects.toThrow(
+        'the database is gone',
+      );
+    });
   });
 
   it('resolves the team notice of a subject, and leaves the others open', async () => {
@@ -285,11 +354,11 @@ describe('Notices', () => {
         await notices.create(surfaced('It came back', cause(20, skew)));
         await settled(cause(10, skew));
 
-        expect(states()).toEqual([['It surfaced', 'open']]);
+        expect(states()).toEqual([['It came back', 'open']]);
 
         await settled(cause(30, skew));
 
-        expect(states()).toEqual([['It surfaced', 'resolved']]);
+        expect(states()).toEqual([['It came back', 'resolved']]);
       });
 
       it(`stays resolved for a comeback from before it settled, as one delivered late, with the cause times ${name}`, async () => {
@@ -304,14 +373,15 @@ describe('Notices', () => {
       });
     }
 
-    it('keeps one open notice, its wording as it was, for a comeback delivered twice', async () => {
+    it('keeps one open notice, with the wording of the latest comeback, however often and late each is delivered', async () => {
       const { notices, states } = over();
 
       await notices.create(surfaced('It surfaced', cause(0, 0)));
       await notices.create(surfaced('It came back', cause(20, 0)));
       await notices.create(surfaced('It came back', cause(20, 0)));
+      await notices.create(surfaced('Late', cause(10, 0)));
 
-      expect(states()).toEqual([['It surfaced', 'open']]);
+      expect(states()).toEqual([['It came back', 'open']]);
     });
 
     it('stays resolved once a later settling arrived, when a comeback from between the two arrives last', async () => {

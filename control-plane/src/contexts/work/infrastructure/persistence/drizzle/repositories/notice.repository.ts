@@ -1,10 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
-  UNIQUE_VIOLATION,
-  violates,
-} from '@platform/persistence/drizzle/violations';
-import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
@@ -62,44 +58,42 @@ export class DrizzleNoticeRepository implements NoticeRepository {
 
   async add(added: Notice): Promise<void> {
     await this.context.inTransaction(async () => {
-      try {
-        await this.inserted(added);
-      } catch (error) {
-        if (
-          violates(error, UNIQUE_VIOLATION, 'notice_subject_idx') ||
-          violates(error, UNIQUE_VIOLATION, 'notice_workspace_subject_idx')
-        ) {
-          throw new NoticeAlreadySentError(added.subject.value);
-        }
-
-        throw error;
+      if (!(await this.inserted(added))) {
+        throw new NoticeAlreadySentError(added.subject.value);
       }
 
       await this.events.dispatch(added.pullEvents());
     });
   }
 
-  private async inserted(added: Notice): Promise<void> {
-    await this.context.db.insert(notice).values({
-      id: added.id.value,
-      workspaceId: added.workspaceId.value,
-      teamId: added.teamId?.value ?? null,
-      addresseeId: added.addressee?.value ?? null,
-      form: added.form,
-      subject: added.subject.value,
-      link: added.link.path,
-      linkLabel: added.link.label,
-      externalUrl: added.externalLink?.url ?? null,
-      externalLabel: added.externalLink?.label ?? null,
-      headline: added.wording.headline,
-      points: [...added.wording.points],
-      autoResolve: added.autoResolve,
-      causeSince: added.causeSince,
-      causeEndedAt: added.causeEndedAt,
-      createdAt: added.createdAt,
-      resolvedAt: added.resolvedAt,
-      version: added.version,
-    });
+  // Leaves out a notice whose subject is already stored rather than failing the statement, so the caller's transaction can go on.
+  private async inserted(added: Notice): Promise<boolean> {
+    const written = await this.context.db
+      .insert(notice)
+      .values({
+        id: added.id.value,
+        workspaceId: added.workspaceId.value,
+        teamId: added.teamId?.value ?? null,
+        addresseeId: added.addressee?.value ?? null,
+        form: added.form,
+        subject: added.subject.value,
+        link: added.link.path,
+        linkLabel: added.link.label,
+        externalUrl: added.externalLink?.url ?? null,
+        externalLabel: added.externalLink?.label ?? null,
+        headline: added.wording.headline,
+        points: [...added.wording.points],
+        autoResolve: added.autoResolve,
+        causeSince: added.causeSince,
+        causeEndedAt: added.causeEndedAt,
+        createdAt: added.createdAt,
+        resolvedAt: added.resolvedAt,
+        version: added.version,
+      })
+      .onConflictDoNothing()
+      .returning({ id: notice.id });
+
+    return written.length > 0;
   }
 
   async save(saved: Notice): Promise<void> {

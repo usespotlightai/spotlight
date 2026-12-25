@@ -13,6 +13,7 @@ import type {
 } from '@work/application/ports/notices.port';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
+import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import { NoticeExternalLink } from '@work/domain/value-objects/notice-external-link.vo';
 import type { NoticeForm } from '@work/domain/value-objects/notice-form';
@@ -75,14 +76,11 @@ export class Notices implements NoticesPort {
     }
 
     return this.transaction.inTransaction(async () => {
-      const stored = await this.storedLike(created);
+      const stored =
+        (await this.storedLike(created)) ??
+        (await this.storedMeanwhile(created));
 
-      if (!stored) {
-        await this.notices.add(created);
-        return;
-      }
-
-      if (cameBackAt === null) {
+      if (!stored || cameBackAt === null) {
         return;
       }
 
@@ -99,6 +97,25 @@ export class Notices implements NoticesPort {
         await this.notices.save(back);
       }
     });
+  }
+
+  // Adds the notice. Null once it is added, else the one on its subject that was stored since this looked.
+  private async storedMeanwhile(created: Notice): Promise<Notice | null> {
+    try {
+      await this.notices.add(created);
+      return null;
+    } catch (error) {
+      const stored =
+        error instanceof NoticeAlreadySentError
+          ? await this.storedLike(created)
+          : null;
+
+      if (!stored) {
+        throw error;
+      }
+
+      return stored;
+    }
   }
 
   private resolved(
