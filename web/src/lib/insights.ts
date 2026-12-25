@@ -36,6 +36,7 @@ import type {
 } from '@/lib/api';
 import type { TargetStation } from '@/lib/chat';
 import { formatHarness } from '@/lib/harness-name';
+import { LANGUAGE, t } from '@/lib/i18n';
 import { formatShortDuration, spentIn } from '@/lib/inbox';
 import {
   PULL_REQUEST_FILTER_KEYS,
@@ -67,44 +68,79 @@ export type WorthImproving = StationWorthImprovingResponseDto;
 
 export type LeftOutRuns = LeftOutRunsResponseDto;
 
-const LEFT_OUT_AS: Record<
-  LeftOutRuns['cause'],
-  { readonly one: string; readonly many: string }
-> = {
-  refused: {
-    one: 'refused before it started',
-    many: 'refused before they started',
-  },
-  setup: { one: 'failed in setup', many: 'failed in setup' },
-  infrastructure: {
-    one: 'lost to an infrastructure problem',
-    many: 'lost to an infrastructure problem',
-  },
-  cancelled: { one: 'cancelled', many: 'cancelled' },
+type LeftOutCause = LeftOutRuns['cause'];
+
+const ONLY_LEFT_OUT: Record<LeftOutCause, (runs: number) => string> = {
+  refused: (runs) =>
+    t('insights.insights.notCountedRefused', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  setup: (runs) =>
+    t('insights.insights.notCountedSetup', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  infrastructure: (runs) =>
+    t('insights.insights.notCountedInfrastructure', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  cancelled: (runs) =>
+    t('insights.insights.notCountedCancelled', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
 };
 
-const ranAs = (each: LeftOutRuns): string =>
-  each.runs === 1 ? LEFT_OUT_AS[each.cause].one : LEFT_OUT_AS[each.cause].many;
+const LEFT_OUT_BY_CAUSE: Record<LeftOutCause, (runs: number) => string> = {
+  refused: (runs) =>
+    t('insights.insights.leftOutRefused', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  setup: (runs) =>
+    t('insights.insights.leftOutSetup', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  infrastructure: (runs) =>
+    t('insights.insights.leftOutInfrastructure', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+  cancelled: (runs) =>
+    t('insights.insights.leftOutCancelled', {
+      count: runs,
+      runs: formatCount(runs),
+    }),
+};
 
-const runsCounted = (runs: number): string =>
-  `${formatCount(runs)} ${runs === 1 ? 'run' : 'runs'}`;
+export const runsCounted = (runs: number): string =>
+  t('insights.insights.runsCounted', {
+    count: runs,
+    runs: formatCount(runs),
+  });
 
 export const leftOutNote = (leftOut: readonly LeftOutRuns[]): string | null => {
   const runs = leftOut.reduce((sum, each) => sum + each.runs, 0);
+  const only = leftOut.length === 1 ? leftOut[0] : null;
 
   if (runs === 0) {
     return null;
   }
 
-  if (leftOut.length === 1) {
-    return `Not counted: ${runsCounted(runs)} ${leftOut.map(ranAs).join('')}.`;
+  if (only) {
+    return ONLY_LEFT_OUT[only.cause](runs);
   }
 
-  const why = leftOut
-    .map((each) => `${formatCount(each.runs)} ${ranAs(each)}`)
-    .join(', ');
-
-  return `Not counted: ${runsCounted(runs)} that stopped for reasons outside their station (${why}).`;
+  return t('insights.insights.notCountedForSeveralReasons', {
+    count: runs,
+    runs: formatCount(runs),
+    why: leftOut
+      .map((each) => LEFT_OUT_BY_CAUSE[each.cause](each.runs))
+      .join(', '),
+  });
 };
 
 export type SignalReading = SignalReadingResponseDto;
@@ -136,14 +172,14 @@ export const stationAnchor = (stationId: string): string =>
   `station-${stationId}`;
 
 export const INSIGHTS_TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'cost', label: 'Cost' },
-  { id: 'people', label: 'People' },
-  { id: 'productivity', label: 'Productivity' },
-  { id: 'stations', label: 'Stations' },
-  { id: 'tools', label: 'Tools and skills' },
-  { id: 'patterns', label: 'Patterns' },
-  { id: 'traces', label: 'Traces' },
+  { id: 'overview', label: t('insights.insights.overview') },
+  { id: 'cost', label: t('insights.insights.cost') },
+  { id: 'people', label: t('insights.insights.people') },
+  { id: 'productivity', label: t('insights.insights.productivity') },
+  { id: 'stations', label: t('insights.insights.stations') },
+  { id: 'tools', label: t('insights.insights.toolsAndSkills') },
+  { id: 'patterns', label: t('insights.insights.patterns') },
+  { id: 'traces', label: t('insights.insights.traces') },
 ] as const;
 
 export type InsightsTab = (typeof INSIGHTS_TABS)[number]['id'];
@@ -346,9 +382,9 @@ export const insightsPath = (
 export const narrowedBy = (filter: RunFilter): RunFilterKey[] =>
   RUN_FILTER_KEYS.filter((key) => Boolean(filter[key]));
 
-const NOTHING_PRICED = 'No priced runs';
+const NOTHING_PRICED = t('insights.insights.noPricedRuns');
 
-const MIXED_CURRENCIES = 'Prices in more than one currency';
+const MIXED_CURRENCIES = t('insights.insights.pricesInMoreThanOne');
 
 export const whyNoSpend = (mixedCurrencies: boolean): string =>
   mixedCurrencies ? MIXED_CURRENCIES : NOTHING_PRICED;
@@ -380,19 +416,23 @@ export const formatDuration = (ms: number): string => {
 
   const minutes = Math.round(ms / MINUTE_MS);
   if (minutes < 60) {
-    return `${minutes}m`;
+    return t('insights.duration.minutes', { minutes });
   }
 
   const hours = Math.round(ms / HOUR_MS);
   if (minutes < 24 * 60) {
     const whole = Math.floor(minutes / 60);
     const left = minutes % 60;
-    return left ? `${whole}h ${left}m` : `${whole}h`;
+    return left
+      ? t('insights.duration.hoursAndMinutes', { hours: whole, minutes: left })
+      : t('insights.duration.hours', { hours: whole });
   }
 
   const days = Math.floor(hours / 24);
   const left = hours % 24;
-  return left ? `${days}d ${left}h` : `${days}d`;
+  return left
+    ? t('insights.duration.daysAndHours', { days, hours: left })
+    : t('insights.duration.days', { days });
 };
 
 export const formatDurationOrNone = (ms: number | null): string =>
@@ -402,12 +442,18 @@ export const formatMedian = (spread: Spread): string =>
   spread.p50Ms === null ? '–' : formatDuration(spread.p50Ms);
 
 export const formatTail = (spread: Spread): string | null =>
-  spread.p50Ms === null ? null : `p90 ${formatDurationOrNone(spread.p90Ms)}`;
+  spread.p50Ms === null
+    ? null
+    : t('insights.insights.ninetiethPercentile', {
+        duration: formatDurationOrNone(spread.p90Ms),
+      });
 
 export const formatSlowest = (spread: Spread): string | undefined =>
   spread.p90Ms === null
     ? undefined
-    : `Slowest 10%: ${formatDuration(spread.p90Ms)}`;
+    : t('insights.insights.slowestTenth', {
+        duration: formatDuration(spread.p90Ms),
+      });
 
 export type Delta = DeltaResponseDto;
 
@@ -429,12 +475,14 @@ const pointsChanged = (by: number): string => {
   const size = Math.abs(points);
   const shown = size < 1 ? size.toFixed(1) : String(Math.round(size));
 
-  return `${points > 0 ? '+' : '−'}${shown} pts`;
+  return points > 0
+    ? t('insights.insights.pointsUp', { points: shown })
+    : t('insights.insights.pointsDown', { points: shown });
 };
 
 const changedBy = (change: Delta): string => {
   if (change.fromZero || change.by === null) {
-    return 'Up from 0';
+    return t('insights.insights.upFrom0');
   }
 
   return change.unit === 'points'
@@ -444,11 +492,17 @@ const changedBy = (change: Delta): string => {
 
 export const shownDeltaOf = (change: Delta | null): ShownDelta | null =>
   change && {
-    shown: change.direction === 'same' ? 'No change' : changedBy(change),
+    shown:
+      change.direction === 'same'
+        ? t('insights.insights.noChange')
+        : changedBy(change),
     tone: change.tone,
   };
 
-const NO_RUNS_BEFORE: ShownDelta = { shown: 'No runs before', tone: 'flat' };
+const NO_RUNS_BEFORE: ShownDelta = {
+  shown: t('insights.insights.noRunsBefore'),
+  tone: 'flat',
+};
 
 export const comparedDeltaOf = (
   changes: Pick<TallyDeltasResponseDto, 'runsBefore'>,
@@ -479,30 +533,36 @@ export type TileDrill =
 export type PurposeSlice = PurposeSliceResponseDto;
 
 export const SPEND_PURPOSE_LABELS: Record<PurposeSlice['purpose'], string> = {
-  'task-runs': 'Task runs',
-  'agent-chats': 'Agent chats',
-  'change-review': 'Change stacks and review',
-  judging: 'Judging',
-  replays: 'Replays',
-  searches: 'Replay searches',
-  maintenance: 'Maintenance',
-  other: 'Other runs',
+  'task-runs': t('insights.insights.taskRuns'),
+  'agent-chats': t('insights.insights.agentChats'),
+  'change-review': t('insights.insights.changeStacksAndReview'),
+  judging: t('insights.insights.judging'),
+  replays: t('insights.insights.replays'),
+  searches: t('insights.insights.replaySearches'),
+  maintenance: t('insights.insights.maintenance'),
+  other: t('insights.insights.otherRuns'),
 };
 
-export const PURPOSE_TITLE = 'What the spend paid for';
+export const PURPOSE_TITLE = t('insights.insights.whatTheSpendPaidFor');
 
-export const PURPOSE_NOTE =
-  'Everything Spotlight ran for the team: task runs at stations, Agent chats, and the runs around them, such as the change stack on each pull request, judging runs and changes, replays and searches.';
+export const PURPOSE_NOTE = t('insights.insights.everythingSpotlightRanForThe');
 
 export const PURPOSE_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Paid for', indent: 'edge', size: 'minmax(8rem,3fr)' },
-  { label: 'Share', numeric: true, size: 'minmax(7rem,1fr)' },
-  { label: 'Runs', numeric: true, size: SPREAD },
-  { label: 'Spend', numeric: true, size: SPREAD },
+  {
+    label: t('insights.insights.paidFor'),
+    indent: 'edge',
+    size: 'minmax(8rem,3fr)',
+  },
+  {
+    label: t('insights.insights.share'),
+    numeric: true,
+    size: 'minmax(7rem,1fr)',
+  },
+  { label: t('insights.insights.runs'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.spend'), numeric: true, size: SPREAD },
 ];
 
-export const RUN_SLICES_NOTE =
-  'Task runs and Agent chats only. What the team paid for around them, such as change stacks and judging, shows under what the spend paid for.';
+export const RUN_SLICES_NOTE = t('insights.insights.taskRunsAndAgentChats');
 
 const runsPaidFor = (purposes: readonly PurposeSlice[]): number =>
   purposes.reduce((total, each) => total + each.runs, 0);
@@ -517,11 +577,10 @@ export type HeadlineTile = {
   readonly drill: TileDrill;
 };
 
-const SPEND_NOTE =
-  'Everything Spotlight ran for the team: task runs, Agent chats, change stacks, judging, replays and searches';
+const SPEND_NOTE = t('insights.insights.everythingSpotlightRanForTheTeam');
 
 const spendDetailOf = (runs: number): string =>
-  `Over ${formatCount(runs)} ${runs === 1 ? 'run' : 'runs'}`;
+  t('insights.insights.overRunsRuns', { count: runs, runs: formatCount(runs) });
 
 export const headlineTiles = (
   now: Headline,
@@ -530,7 +589,7 @@ export const headlineTiles = (
 ): HeadlineTile[] => [
   {
     id: 'spend',
-    label: 'Spend',
+    label: t('insights.insights.spend'),
     value: formatSpend(now.spend),
     detail: now.spend
       ? spendDetailOf(purposes.length > 0 ? runsPaidFor(purposes) : now.runs)
@@ -541,51 +600,60 @@ export const headlineTiles = (
   },
   {
     id: 'merged',
-    label: 'PRs merged',
+    label: t('insights.insights.pRsMerged'),
     value: formatCount(now.mergedPullRequests),
-    detail: `${formatCount(now.closedPullRequests)} closed unmerged`,
+    detail: t('insights.insights.closedUnmerged', {
+      closed: formatCount(now.closedPullRequests),
+    }),
     delta: shownDeltaOf(changes.mergedPullRequests),
     drill: tasksDrill(now.mergedTaskIds),
   },
   {
     id: 'merge-rate',
-    label: 'Merge rate',
+    label: t('insights.insights.mergeRate'),
     value: formatShare(now.mergeRate),
     delta: shownDeltaOf(changes.mergeRate),
     drill: undefined,
   },
   {
     id: 'cost-per-merge',
-    label: 'Cost per merged PR',
+    label: t('insights.insights.costPerMergedPR'),
     value: formatSpend(now.costPerMerge),
-    tooltip:
-      'All spend, change stacks and judging included, over the pull requests merged',
+    tooltip: t('insights.insights.allSpendChangeStacksAnd'),
     delta: shownDeltaOf(changes.costPerMerge),
     drill: { tab: 'cost' },
   },
   {
     id: 'task-to-merge',
-    label: 'Task to merge',
+    label: t('insights.insights.taskToMerge'),
     value: formatDurationOrNone(now.taskToMerge.p50Ms),
     tooltip:
       now.taskToMerge.p90Ms === null
         ? undefined
-        : `Slowest 10%: ${formatDuration(now.taskToMerge.p90Ms)}`,
+        : t('insights.insights.slowestTenth', {
+            duration: formatDuration(now.taskToMerge.p90Ms),
+          }),
     delta: shownDeltaOf(changes.taskToMerge),
     drill: tasksDrill(now.mergedTaskIds),
   },
   {
     id: 'actions-per-task',
-    label: 'Actions per task',
+    label: t('insights.insights.actionsPerTask'),
     value: formatPer(now.actionsPerTask),
-    tooltip: `${formatCount(now.actions)} ${now.actions === 1 ? 'action' : 'actions'} in all: what people did with the tasks`,
-    detail: `Over ${formatCount(now.tasks)} ${now.tasks === 1 ? 'task' : 'tasks'}`,
+    tooltip: t('insights.insights.actionsActionsInAllWhat', {
+      count: now.actions,
+      actions: formatCount(now.actions),
+    }),
+    detail: t('insights.insights.overTasksTasks', {
+      count: now.tasks,
+      tasks: formatCount(now.tasks),
+    }),
     delta: shownDeltaOf(changes.actionsPerTask),
     drill: { tab: 'people' },
   },
   {
     id: 'people',
-    label: 'Active people',
+    label: t('insights.insights.activePeople'),
     value: formatCount(now.activePeople),
     delta: shownDeltaOf(changes.activePeople),
     drill: { tab: 'people' },
@@ -631,11 +699,11 @@ export const stationNamesOf = (
     ),
   );
 
-const REMOVED_STATION = 'A removed station';
+const REMOVED_STATION = t('insights.insights.aRemovedStation');
 
-const AGENT_CHATS = 'Agent chats';
+const AGENT_CHATS = t('insights.insights.agentChats');
 
-const TOOL_MODELS = 'Tool models';
+const TOOL_MODELS = t('insights.insights.toolModels');
 
 export const formatStation = (names: StationNames, stationId: string): string =>
   names.get(stationId)?.stationName ?? REMOVED_STATION;
@@ -654,17 +722,18 @@ export const formatPerson = (
   personId: string | null,
 ): string => {
   if (personId === null) {
-    return 'No one';
+    return t('insights.insights.noOne');
   }
 
   return (
-    people.find((each) => each.personId === personId)?.name ?? 'A former member'
+    people.find((each) => each.personId === personId)?.name ??
+    t('insights.insights.aFormerMember')
   );
 };
 
-const HARNESS_DEFAULT = 'Harness default';
+const HARNESS_DEFAULT = t('insights.insights.harnessDefault');
 
-const NO_REPOSITORY = 'No repository';
+const NO_REPOSITORY = t('insights.insights.noRepository');
 
 export const formatModel = (model: string | null): string =>
   model ?? HARNESS_DEFAULT;
@@ -675,11 +744,11 @@ const formatRepository = (repository: string | null): string =>
 export const dayOf = (at: string): string => at.slice(0, 10);
 
 const SIGNALS: Record<SignalReading['signal'], string> = {
-  'sent-back': 'Sent back by a person',
-  'checks-failed': 'Checks failed',
-  'run-failures': 'Run failures',
-  'task-failures': 'Task failures per run',
-  cost: 'Cost per run',
+  'sent-back': t('insights.insights.sentBackByAPerson'),
+  'checks-failed': t('insights.insights.checksFailed'),
+  'run-failures': t('insights.insights.runFailures'),
+  'task-failures': t('insights.insights.taskFailuresPerRun'),
+  cost: t('insights.insights.costPerRun'),
 };
 
 export const signalLabel = (signal: SignalReading['signal']): string =>
@@ -746,10 +815,10 @@ export const signalTick = (reading: SignalReading, value: number): string => {
     return formatShare(value);
   }
 
-  const number = value.toLocaleString('en', { maximumFractionDigits: 2 });
+  const number = value.toLocaleString(LANGUAGE, { maximumFractionDigits: 2 });
 
   return reading.signal === 'cost' && nonEmpty(reading.currency)
-    ? value.toLocaleString('en', {
+    ? value.toLocaleString(LANGUAGE, {
         style: 'currency',
         currency: reading.currency,
         maximumFractionDigits: 2,
@@ -759,15 +828,26 @@ export const signalTick = (reading: SignalReading, value: number): string => {
 };
 
 export const formatSignal = (reading: SignalReading): string => {
-  const shown = (value: number | null) => signalValue(reading, value);
-  const against = [
-    ...(reading.before === null ? [] : [`was ${shown(reading.before)}`]),
-    ...(reading.team === null ? [] : [`all stations ${shown(reading.team)}`]),
-  ];
+  const signal = signalLabel(reading.signal);
+  const now = signalValue(reading, reading.now);
+  const before = signalValue(reading, reading.before);
+  const team = signalValue(reading, reading.team);
 
-  return against.length > 0
-    ? `${signalLabel(reading.signal)} ${shown(reading.now)} (${against.join(', ')})`
-    : `${signalLabel(reading.signal)} ${shown(reading.now)}`;
+  if (reading.before !== null && reading.team !== null) {
+    return t('insights.insights.signalNowBeforeAndTeam', {
+      signal,
+      now,
+      before,
+      team,
+    });
+  }
+  if (reading.before !== null) {
+    return t('insights.insights.signalNowAndBefore', { signal, now, before });
+  }
+
+  return reading.team === null
+    ? t('insights.insights.signalNow', { signal, now })
+    : t('insights.insights.signalNowAndTeam', { signal, now, team });
 };
 
 export const formatTaskFailure = (failure: TaskFailureSummary): string =>
@@ -776,10 +856,13 @@ export const formatTaskFailure = (failure: TaskFailureSummary): string =>
 export const timedOutNote = (timedOut: number): string | null =>
   timedOut === 0
     ? null
-    : `${formatCount(timedOut)} ${timedOut === 1 ? 'run' : 'runs'} timed out. A timed-out run counts as a run failure.`;
+    : t('insights.insights.timedOutRunsTimedOutA', {
+        count: timedOut,
+        timedOut: formatCount(timedOut),
+      });
 
 export const formatRunFailure = (failure: RunFailureSummary): string =>
-  failure.failure ?? 'No reason given';
+  failure.failure ?? t('insights.insights.noReasonGiven');
 
 export type TrendPoint = {
   readonly day: string;
@@ -820,10 +903,10 @@ export const COST_DIMENSIONS: readonly {
   readonly id: CostDimension;
   readonly label: string;
 }[] = [
-  { id: 'harness', label: 'Harness' },
-  { id: 'model', label: 'Model' },
-  { id: 'station', label: 'Station' },
-  { id: 'repository', label: 'Repository' },
+  { id: 'harness', label: t('insights.insights.harness') },
+  { id: 'model', label: t('insights.insights.model') },
+  { id: 'station', label: t('insights.insights.station') },
+  { id: 'repository', label: t('insights.insights.repository') },
 ];
 
 export const slicesOf = (
@@ -877,7 +960,7 @@ const NO_REPOSITORY_FILTER = 'none';
 
 export const NO_SERVER_FILTER = 'none';
 
-const NO_SERVER = 'No server';
+const NO_SERVER = t('insights.insights.noServer');
 
 const NONE_BY_DIMENSION: Record<CostDimension, string | null> = {
   harness: null,
@@ -1012,11 +1095,11 @@ export type FlowLinkRow = {
 };
 
 const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
-  model: 'Model to station',
-  'tool-models': 'Model to station',
-  station: 'Station to repository',
-  'agent-chats': 'Agent chats to repository',
-  repository: 'Repository',
+  model: t('insights.insights.modelToStation'),
+  'tool-models': t('insights.insights.modelToStation'),
+  station: t('insights.insights.stationToRepository'),
+  'agent-chats': t('insights.insights.agentChatsToRepository'),
+  repository: t('insights.insights.repository'),
 };
 
 const nodeAt = (
@@ -1051,53 +1134,86 @@ export const pageShownOf = (paged: Paged, none: string): string => {
   const first = (paged.page - 1) * paged.size + 1;
   const last = Math.min(paged.page * paged.size, paged.total);
 
-  return `${formatCount(first)}–${formatCount(last)} of ${formatCount(paged.total)}`;
+  return t('insights.insights.firstLastOfTotal', {
+    first: formatCount(first),
+    last: formatCount(last),
+    total: formatCount(paged.total),
+  });
 };
 
 export const lastPageOf = (paged: Paged): number =>
   Math.max(Math.ceil(paged.total / Math.max(paged.size, 1)), 1);
 
 const FILTER_LABELS: Record<RunFilterKey, string> = {
-  lineId: 'Line',
-  stationId: 'Station',
-  outcome: 'Outcome',
-  pullRequestState: 'Pull request',
-  humanAction: 'Then',
-  resolution: 'Resolution',
-  asked: 'Asked a person',
-  harness: 'Harness',
-  model: 'Model',
-  repository: 'Repository',
-  fingerprint: 'Config',
-  taskId: 'Task',
-  taskIds: 'Tasks',
-  personId: 'Person',
-  day: 'Day',
-  week: 'Week of',
-  skillEnabled: 'Enabled skill',
-  skillUsed: 'Read skill',
-  server: 'Called',
-  serverFailed: 'A call failed on',
-  failedAfter: 'Last call failed on',
-  dismissedTool: 'Dismissed',
-  dismissedServer: 'Dismissed on',
+  lineId: t('insights.insights.line'),
+  stationId: t('insights.insights.station'),
+  outcome: t('insights.insights.outcome'),
+  pullRequestState: t('insights.insights.pullRequest'),
+  humanAction: t('insights.insights.then'),
+  resolution: t('insights.insights.resolution'),
+  asked: t('insights.insights.askedAPerson'),
+  harness: t('insights.insights.harness'),
+  model: t('insights.insights.model'),
+  repository: t('insights.insights.repository'),
+  fingerprint: t('insights.insights.config'),
+  taskId: t('insights.insights.task'),
+  taskIds: t('insights.insights.tasks'),
+  personId: t('insights.insights.person'),
+  day: t('insights.insights.day'),
+  week: t('insights.insights.weekOf'),
+  skillEnabled: t('insights.insights.enabledSkill'),
+  skillUsed: t('insights.insights.readSkill'),
+  server: t('insights.insights.called'),
+  serverFailed: t('insights.insights.aCallFailedOn'),
+  failedAfter: t('insights.insights.lastCallFailedOn'),
+  dismissedTool: t('insights.insights.dismissed'),
+  dismissedServer: t('insights.insights.dismissedOn'),
 };
 
 export const filterLabel = (key: RunFilterKey): string => FILTER_LABELS[key];
 
+// The filter as a sentence names it.
+const FILTER_NAMES: Record<RunFilterKey, string> = {
+  lineId: t('insights.runFilterNames.lineId'),
+  stationId: t('insights.runFilterNames.stationId'),
+  outcome: t('insights.runFilterNames.outcome'),
+  pullRequestState: t('insights.runFilterNames.pullRequestState'),
+  humanAction: t('insights.runFilterNames.humanAction'),
+  resolution: t('insights.runFilterNames.resolution'),
+  asked: t('insights.runFilterNames.asked'),
+  harness: t('insights.runFilterNames.harness'),
+  model: t('insights.runFilterNames.model'),
+  repository: t('insights.runFilterNames.repository'),
+  fingerprint: t('insights.runFilterNames.fingerprint'),
+  taskId: t('insights.runFilterNames.taskId'),
+  taskIds: t('insights.runFilterNames.taskIds'),
+  personId: t('insights.runFilterNames.personId'),
+  day: t('insights.runFilterNames.day'),
+  week: t('insights.runFilterNames.week'),
+  skillEnabled: t('insights.runFilterNames.skillEnabled'),
+  skillUsed: t('insights.runFilterNames.skillUsed'),
+  server: t('insights.runFilterNames.server'),
+  serverFailed: t('insights.runFilterNames.serverFailed'),
+  failedAfter: t('insights.runFilterNames.failedAfter'),
+  dismissedTool: t('insights.runFilterNames.dismissedTool'),
+  dismissedServer: t('insights.runFilterNames.dismissedServer'),
+};
+
+export const filterName = (key: RunFilterKey): string => FILTER_NAMES[key];
+
 const PULL_REQUEST_STATES: Record<RunPullRequestState, string> = {
-  merged: 'All merged',
-  closed: 'Not all merged',
-  open: 'Open',
+  merged: t('insights.insights.allMerged'),
+  closed: t('insights.insights.notAllMerged'),
+  open: t('insights.insights.open'),
 };
 
 const HUMAN_ACTIONS: Record<RunHumanAction, string> = {
-  started: 'Started',
-  parked: 'Parked',
-  accepted: 'Accepted',
-  answered: 'Answered',
-  'sent-back': 'Sent back',
-  'held-as-wrong': 'Held as wrong',
+  started: t('insights.insights.started'),
+  parked: t('insights.insights.parked'),
+  accepted: t('insights.insights.accepted'),
+  answered: t('insights.insights.answered'),
+  'sent-back': t('insights.insights.sentBack'),
+  'held-as-wrong': t('insights.insights.heldAsWrong'),
 };
 
 export const RUN_PULL_REQUEST_STATES: readonly RunPullRequestState[] =
@@ -1110,11 +1226,11 @@ export const humanActionLabelOf = (action: RunHumanAction): string =>
   HUMAN_ACTIONS[action];
 
 const RESOLUTIONS: Record<RunResolution, string> = {
-  accepted: 'Accepted',
-  'sent-back': 'Sent back by a person',
-  'moved-on': 'Moved on',
-  failed: 'Failed',
-  other: 'Other',
+  accepted: t('insights.insights.accepted'),
+  'sent-back': t('insights.insights.sentBackByAPerson'),
+  'moved-on': t('insights.insights.movedOn'),
+  failed: t('insights.insights.failed'),
+  other: t('insights.insights.other'),
 };
 
 export const RUN_RESOLUTIONS: readonly RunResolution[] = keysOf(RESOLUTIONS);
@@ -1131,10 +1247,10 @@ export const formatFilterValue = (key: RunFilterKey, value: string): string => {
       return value === NO_REPOSITORY_FILTER ? NO_REPOSITORY : value;
     case 'dismissedServer':
       return value === NO_SERVER_FILTER ? NO_SERVER : value;
-    case 'taskIds': {
-      const count = value.split(',').filter(Boolean).length;
-      return `${count} ${count === 1 ? 'task' : 'tasks'}`;
-    }
+    case 'taskIds':
+      return t('insights.insights.tasksCounted', {
+        count: value.split(',').filter(Boolean).length,
+      });
     case 'pullRequestState':
       return isKeyOf(PULL_REQUEST_STATES, value)
         ? PULL_REQUEST_STATES[value]
@@ -1144,7 +1260,7 @@ export const formatFilterValue = (key: RunFilterKey, value: string): string => {
     case 'resolution':
       return isKeyOf(RESOLUTIONS, value) ? RESOLUTIONS[value] : value;
     case 'asked':
-      return 'Yes';
+      return t('insights.insights.yes');
     case 'fingerprint':
       return value.slice(0, 8);
     default:
@@ -1153,7 +1269,7 @@ export const formatFilterValue = (key: RunFilterKey, value: string): string => {
 };
 
 export const formatCache = (share: number | null): string =>
-  share === null ? 'not reported' : formatShare(share);
+  share === null ? t('insights.insights.notReported') : formatShare(share);
 
 export type TallyTile = HeadlineTile & { readonly trend?: readonly number[] };
 
@@ -1177,10 +1293,9 @@ const counted = (
       ]
     : [];
 
-export const SUCCESS_LABEL = 'Station success';
+export const SUCCESS_LABEL = t('insights.insights.stationSuccess');
 
-const SUCCESS_NOTE =
-  'A run succeeds when it is accepted or hands its work on, and the work does not come back through its own fault.';
+const SUCCESS_NOTE = t('insights.insights.aRunSucceedsWhenIt');
 
 type SuccessTally = Pick<
   RunTallyResponseDto,
@@ -1197,7 +1312,9 @@ export const successTile = (
   id: 'success',
   label: SUCCESS_LABEL,
   value: formatSuccess(now),
-  detail: `${formatCount(now.stationOutcomes.cameBack)} came back`,
+  detail: t('insights.insights.cameBack', {
+    cameBack: formatCount(now.stationOutcomes.cameBack),
+  }),
   tooltip: SUCCESS_NOTE,
   delta: change,
   drill: undefined,
@@ -1215,7 +1332,7 @@ export const tallyTiles = (
   return [
     {
       id: 'runs',
-      label: 'Runs',
+      label: t('insights.insights.runs'),
       value: formatCount(now.runs),
       delta: comparedDeltaOf(changes, changes.runs),
       drill: { tab: 'traces', filter },
@@ -1223,12 +1340,14 @@ export const tallyTiles = (
     },
     {
       id: 'failed',
-      label: 'Failed',
+      label: t('insights.insights.failed'),
       value: formatCount(now.failed),
       detail:
         now.failedRate === null
           ? undefined
-          : `${formatShare(now.failedRate)} of runs`,
+          : t('insights.insights.failedRateOfRuns', {
+              failedRate: formatShare(now.failedRate),
+            }),
       delta: comparedDeltaOf(changes, changes.failed),
       drill: { tab: 'traces', filter: { ...filter, outcome: 'failed' } },
       trend: trend.map((day) => day.failed),
@@ -1236,7 +1355,7 @@ export const tallyTiles = (
     successTile(now, comparedDeltaOf(changes, changes.successRate)),
     ...counted(
       'accepted',
-      'Accepted',
+      resolutionLabelOf('accepted'),
       now.resolutions.accepted,
       seen.accepted,
       outcomes.accepted,
@@ -1250,22 +1369,30 @@ export const tallyTiles = (
       outcomes.sentBack,
       { tab: 'traces', filter: { ...filter, resolution: 'sent-back' } },
     ),
-    ...counted('merged', 'Merged', now.merged, seen.merged, outcomes.merged),
+    ...counted(
+      'merged',
+      t('insights.insights.merged'),
+      now.merged,
+      seen.merged,
+      outcomes.merged,
+    ),
     {
       id: 'cost',
-      label: 'Cost',
+      label: t('insights.insights.cost'),
       value: formatSpend(now.cost),
       delta: comparedDeltaOf(changes, changes.cost),
       drill: { tab: 'cost' },
     },
     {
       id: 'median',
-      label: 'Median run',
+      label: t('insights.insights.medianRun'),
       value: formatDurationOrNone(now.medianMs),
       tooltip:
         now.p90Ms === null
           ? undefined
-          : `Slowest 10%: ${formatDuration(now.p90Ms)}`,
+          : t('insights.insights.slowestTenth', {
+              duration: formatDuration(now.p90Ms),
+            }),
       delta: comparedDeltaOf(changes, changes.median),
       drill: undefined,
     },
@@ -1291,78 +1418,86 @@ export const insightsCrumbs = (view: InsightsView): BreadcrumbSegment[] => [
 ];
 
 const signalHeadings = (indent: 'edge' | 'outer'): readonly NestedHeading[] => [
-  { label: 'Signal', indent, size: 'minmax(10rem,1fr)' },
+  { label: t('insights.insights.signal'), indent, size: 'minmax(10rem,1fr)' },
   {
-    label: 'Compared',
-    tooltip:
-      'The dot shows this period and the ring shows the previous period. The line shows all stations. The dashed line shows where a station gets flagged.',
+    label: t('insights.insights.compared'),
+    tooltip: t('insights.insights.theDotShowsThisPeriod'),
     size: 'minmax(10rem,2fr)',
   },
-  { label: 'This period', numeric: true, size: SPREAD },
-  { label: 'Period before', numeric: true, size: SPREAD },
-  { label: 'All stations', numeric: true, size: SPREAD },
-  { label: 'Flagged above', numeric: true, size: SPREAD },
+  { label: t('insights.insights.thisPeriod'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.periodBefore'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.allStations'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.flaggedAbove'), numeric: true, size: SPREAD },
 ];
 
 export const signalPrompt = (reading: SignalReading): string =>
-  `${formatSignal(reading)}. What should change at this station?`;
+  t('insights.insights.signalPrompt', {
+    signal: formatSignal(reading),
+  });
 
-export const WORTH_IMPROVING_SPAN = rangeOf(DEFAULT_PERIOD).label.toLowerCase();
+export const WORTH_IMPROVING_SPAN = rangeOf(DEFAULT_PERIOD).span;
 
 export const worthImprovingNote = (period: InsightsPeriod): string =>
-  `Signals that have declined over the ${rangeOf(period).label.toLowerCase()} or fall below team benchmarks.`;
+  t('insights.insights.signalsThatHaveDeclinedOver', {
+    period: rangeOf(period).span,
+  });
 
 export const WORTH_IMPROVING_HEADINGS = signalHeadings('edge');
 
 export const STATIONS_WORTH_IMPROVING_HEADINGS = signalHeadings('outer');
 
-export const STATIONS_WORTH_IMPROVING_NOTE =
-  'Stations that do worse than in the previous period, or worse than the rest of the team.';
+export const STATIONS_WORTH_IMPROVING_NOTE = t(
+  'insights.insights.stationsThatDoWorseThan',
+);
 
-export const OUTPUT_NOTE =
-  'Spend and merged pull requests per day. A diamond marks a station’s new config.';
+export const OUTPUT_NOTE = t('insights.insights.spendAndMergedPullRequests');
 
 export const CACHE_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Station', indent: 'edge', size: 'minmax(10rem,2fr)' },
-  { label: 'Cache share', numeric: true, size: SPREAD },
-  { label: 'Cache read', numeric: true, size: SPREAD },
-  { label: 'Cache write', numeric: true, size: SPREAD },
-  { label: 'Input', numeric: true, size: SPREAD },
+  {
+    label: t('insights.insights.station'),
+    indent: 'edge',
+    size: 'minmax(10rem,2fr)',
+  },
+  { label: t('insights.insights.cacheShare'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.cacheRead'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.cacheWrite'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.input'), numeric: true, size: SPREAD },
 ];
 
-export const CACHE_NOTE =
-  'Cache reads as a share of all tokens read, which are input, cache reads and cache writes. If a harness doesn’t report input or cache reads, its runs don’t count.';
+export const CACHE_NOTE = t('insights.insights.cacheReadsAsAShare');
 
-export const COST_SANKEY_NOTE =
-  'Task runs and Agent chats only: their spend from model to station, or to Agent chats, then to repository. A run on several repositories splits its cost evenly.';
+export const COST_SANKEY_NOTE = t(
+  'insights.insights.taskRunsAndAgentChatsOnly',
+);
 
 export const PEOPLE_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Person', indent: 'edge', size: 'minmax(10rem,2fr)' },
   {
-    label: 'Actions',
+    label: t('insights.insights.person'),
+    indent: 'edge',
+    size: 'minmax(10rem,2fr)',
+  },
+  {
+    label: t('insights.insights.actions'),
     numeric: true,
     size: SPREAD,
-    tooltip:
-      'Moves, answers, approvals, dismissals, sends-back, and holds that end with the reason The line got it wrong',
+    tooltip: t('insights.insights.movesAnswersApprovalsDismissalsSends'),
   },
-  { label: 'Tasks opened', numeric: true, size: SPREAD },
-  { label: 'Chats', numeric: true, size: SPREAD },
-  { label: 'Last active', numeric: true, size: SPREAD },
+  { label: t('insights.insights.tasksOpened'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.chats'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.lastActive'), numeric: true, size: SPREAD },
 ];
 
-export const ADOPTION_NOTE =
-  'People who acted in this period. The last 7 and 30 days count the same way, whatever the period.';
+export const ADOPTION_NOTE = t('insights.insights.peopleWhoActedInThis');
 
-export const TRUNCATED_TRACES =
-  'Only the newest runs show. Narrow the list or pick a shorter period to see the rest.';
+export const TRUNCATED_TRACES = t('insights.insights.onlyTheNewestRunsShow');
 
-export const WAITS_NOTE =
-  'Median time that tasks spend queued, running and in the inbox at each station. Stations show in the order they first ran.';
+export const WAITS_NOTE = t('insights.insights.medianTimeThatTasksSpend');
 
-export const DELIVERY_SCOPE = 'Spotlight’s PRs';
+export const DELIVERY_SCOPE = t('insights.insights.spotlightsPRs');
 
-export const DELIVERY_NOTE =
-  'Spotlight’s pull requests: time from when a task opens to its pull request, first human review and merge. Each pull request of a task counts on its own. Times are medians; the slowest 10% shows on hover.';
+export const DELIVERY_NOTE = t(
+  'insights.insights.spotlightsPullRequestsTimeFrom',
+);
 
 const SOME_STATIONS = 4;
 
@@ -1370,14 +1505,17 @@ export const workStationCount = (names: StationNames): number =>
   [...names.values()].filter((each) => each.kind === 'work').length ||
   SOME_STATIONS;
 
-export const BY_STATION_NOTE =
-  'The counts are the same as on each station’s page. The columns show runs per day, with failed runs in red. The number beside them is the change in runs since the previous period. A run is accepted where its task finishes, so a station before the end of its line shows – for Accepted until a person accepts one of its runs. Merged counts its tasks whose pull requests merged later.';
+export const BY_STATION_NOTE = t('insights.insights.theCountsAreTheSame');
 
-export const SLICE_TITLE = 'Spend by';
+export const SLICE_TITLE = t('insights.insights.spendBy');
 
 export const sliceHeadings = (heading: string): readonly NestedHeading[] => [
   { label: heading, indent: 'edge', size: 'minmax(8rem,3fr)' },
-  { label: 'Share', numeric: true, size: 'minmax(7rem,1fr)' },
-  { label: 'Runs', numeric: true, size: SPREAD },
-  { label: 'Spend', numeric: true, size: SPREAD },
+  {
+    label: t('insights.insights.share'),
+    numeric: true,
+    size: 'minmax(7rem,1fr)',
+  },
+  { label: t('insights.insights.runs'), numeric: true, size: SPREAD },
+  { label: t('insights.insights.spend'), numeric: true, size: SPREAD },
 ];

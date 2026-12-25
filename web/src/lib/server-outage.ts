@@ -1,11 +1,12 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { UnreadableAnswer } from '@/lib/api-client';
+import { t } from '@/lib/i18n';
 import { isGatewayStatus, sentRequestOf } from '@/lib/request-failure';
 
 export class ServerUnreachable extends Error {
   constructor() {
-    super('Spotlight can’t reach its server.');
+    super(t('common.serverOutage.cannotReachServer'));
     this.name = 'ServerUnreachable';
   }
 }

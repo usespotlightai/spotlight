@@ -2,6 +2,7 @@ import { useLocation } from 'react-router';
 
 import { Button } from '@/components/ui/button';
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type YourAccountButtonProps = {
@@ -23,7 +24,9 @@ export function YourAccountButton({
       aria-label={
         connect.isPending
           ? undefined
-          : `Connect your account for ${integration.name}`
+          : t('integrations.yourAccountButton.connectYourAccountForName', {
+              name: integration.name,
+            })
       }
       disabled={connect.isPending}
       onClick={() =>
@@ -34,7 +37,9 @@ export function YourAccountButton({
         })
       }
     >
-      {connect.isPending ? 'Opening…' : 'Connect your account'}
+      {connect.isPending
+        ? t('integrations.yourAccountButton.opening')
+        : t('integrations.yourAccountButton.connectYourAccount')}
     </Button>
   );
 }

@@ -1,0 +1,99 @@
+{
+  "connectGitHub": {
+    "installOnGitHub": "Install on GitHub",
+    "connectGitHub": "Connect GitHub",
+    "installedOn": "Installed on",
+    "anInstallationServesOneWorkspace": "An installation serves one workspace. Install on another account to connect this workspace.",
+    "installOnAnotherAccount": "Install on another account",
+    "usedBy": "Used by {{workspace}}",
+    "usedByAnotherWorkspace": "Used by another workspace"
+  },
+  "gitHubAppLink": {
+    "manageOnGitHub": "Manage on GitHub"
+  },
+  "gitHubDetails": {
+    "app": "App",
+    "agentsReadCodeAndOpen": "Agents read code and open pull requests through it.",
+    "canAccess": "Can access",
+    "linesUse": "Lines use",
+    "theAppCantAccessRepository": "The App can’t access {{repository}}. Agents can’t work in it. Please grant the App access on GitHub.",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "noRepositories": "No repositories",
+    "notAccessible": "Not accessible"
+  },
+  "gitHubRow": {
+    "repositoriesNotAccessible": "Repositories not accessible",
+    "notInstalledOnThisTeams": "Not installed on this team’s repositories",
+    "worksInThisTeamsRepositories": "Works in this team’s repositories",
+    "canAccess_one": "Can access {{count}} repository",
+    "canAccess_other": "Can access {{count}} repositories",
+    "cannotAccess": "The App can’t access {{repositories}}."
+  },
+  "githubStarPrompt": {
+    "starOnGitHub": "Star on GitHub",
+    "thanksForTheStar": "Thanks for the star!",
+    "enjoyingSpotlight": "Enjoying Spotlight?",
+    "aStarOnGitHubHelps": "A star on GitHub helps other teams find Spotlight."
+  },
+  "integration": {
+    "receivesEvents": "Receives events",
+    "actsAsEachPerson": "Acts as each person",
+    "actsAsTheTeam": "Acts as the team",
+    "madeThroughAnotherOAuthApp": "Made through another OAuth app",
+    "tokenRefreshFailed": "Token refresh failed",
+    "watchesAndPostsForThe": "Watches and posts for the team.",
+    "agentsToolsActAsThis": "Agents’ tools act as this account.",
+    "someoneWhoLeft": "Someone who left"
+  },
+  "integrationAccount": {
+    "connected": "Connected",
+    "notConnected": "Not connected"
+  },
+  "integrationDetails": {
+    "teamAccount": "Team account",
+    "yourAccount": "Your account",
+    "yourToolRules": "Your tool rules",
+    "people": "People",
+    "tools": "Tools",
+    "definedIn": "Defined in",
+    "itsToolsActAsYou": "Its tools act as you on tasks you start."
+  },
+  "integrationNeed": {
+    "waitingForAnAdmin": "Waiting for an admin"
+  },
+  "integrationPeople": {
+    "nobodyHasConnectedYet": "Nobody has connected yet",
+    "notConnected": "Not connected: {{people}}"
+  },
+  "integrationReadProblem": {
+    "couldNotBeRead": "Could not be read"
+  },
+  "teamAccountActions": {
+    "actionsForTheTeamsName": "Actions for the team’s {{name}} account",
+    "changeAccount": "Change account"
+  },
+  "teamAccountButton": {
+    "connectTeamAccountForName": "Connect team account for {{name}}",
+    "opening": "Opening…",
+    "connectTeamAccount": "Connect team account"
+  },
+  "toolRuleSelect": {
+    "ruleForTool": "Rule for {{tool}}",
+    "allow": "Allow",
+    "askMeFirst": "Ask me first",
+    "block": "Block"
+  },
+  "yourAccountActions": {
+    "actionsForYourNameAccount": "Actions for your {{name}} account",
+    "disconnect": "Disconnect"
+  },
+  "yourAccountButton": {
+    "connectYourAccountForName": "Connect your account for {{name}}",
+    "opening": "Opening…",
+    "connectYourAccount": "Connect your account"
+  },
+  "yourToolRules": {
+    "whatMayActAsYou": "What may act as you in {{integration}}"
+  }
+}

@@ -1,6 +1,7 @@
 import { Inbox } from 'lucide-react';
 
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import { inboxItemPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Review } from '@/lib/run';
@@ -8,9 +9,9 @@ import { since } from '@/lib/since';
 import { cn } from '@/lib/utils';
 
 const SHOWN: Record<Review['state'], string> = {
-  pending: 'Waiting for you',
-  answered: 'Answered',
-  'moved-on': 'Moved on without an answer',
+  pending: t('runs.reviewMarker.waitingForYou'),
+  answered: t('runs.reviewMarker.answered'),
+  'moved-on': t('runs.reviewMarker.movedOnWithoutAnAnswer'),
 };
 
 type ReviewMarkerProps = {

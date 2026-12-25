@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import type { MemberChange } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -25,26 +26,24 @@ const WORDING: Record<
   }
 > = {
   suspend: {
-    title: (name) => `Suspend ${name}?`,
-    description:
-      'They lose access to the workspace at once. They stay in the members list with their teams and their work, and you can unsuspend them later.',
-    confirm: 'Suspend',
-    busy: 'Suspending…',
+    title: (name) => t('members.memberConfirmDialog.suspendName', { name }),
+    description: t('members.memberConfirmDialog.theyLoseAccessToThe'),
+    confirm: t('members.memberConfirmDialog.suspend'),
+    busy: t('members.memberConfirmDialog.suspending'),
     destructive: true,
   },
   unsuspend: {
-    title: (name) => `Unsuspend ${name}?`,
-    description: 'They get back their role, their teams and their access.',
-    confirm: 'Unsuspend',
-    busy: 'Unsuspending…',
+    title: (name) => t('members.memberConfirmDialog.unsuspendName', { name }),
+    description: t('members.memberConfirmDialog.theyGetBackTheirRole'),
+    confirm: t('members.memberConfirmDialog.unsuspend'),
+    busy: t('members.memberConfirmDialog.unsuspending'),
     destructive: false,
   },
   leave: {
-    title: () => 'Leave this workspace?',
-    description:
-      'You lose access at once. You stay in the members list, and an admin or an owner can let you back in.',
-    confirm: 'Leave workspace',
-    busy: 'Leaving…',
+    title: () => t('members.memberConfirmDialog.leaveThisWorkspace'),
+    description: t('members.memberConfirmDialog.youLoseAccessAtOnce'),
+    confirm: t('members.memberConfirmDialog.leaveWorkspace'),
+    busy: t('members.memberConfirmDialog.leaving'),
     destructive: true,
   },
 };
@@ -85,7 +84,7 @@ export function MemberConfirmDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            Cancel
+            {t('members.memberConfirmDialog.cancel')}
           </DialogClose>
           <Button
             variant={wording?.destructive ? 'destructive' : 'default'}

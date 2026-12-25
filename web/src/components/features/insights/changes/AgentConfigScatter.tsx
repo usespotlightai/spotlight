@@ -1,6 +1,5 @@
 import { Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
 
-import { BEST_VALUE } from '@/components/features/insights/BestValueMark';
 import { ReplayedLegend } from '@/components/features/insights/candidates/ReplayedLegend';
 import {
   ReplayedPointMark,
@@ -14,9 +13,10 @@ import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { useDotHover } from '@/hooks/useDotHover';
 import { AXIS_TITLE, costTick } from '@/lib/chart';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatCount, formatShare } from '@/lib/insights';
-import type { ReplayedPoint } from '@/lib/insights-candidates';
+import { BEST_VALUE, type ReplayedPoint } from '@/lib/insights-candidates';
 import {
   type AgentConfigPoint,
   frontierOf,
@@ -65,10 +65,18 @@ const TipContent = ({
         title: point.label,
         rows: [
           [outcomeLabel(measure), formatShare(point.value)],
-          ['Cost per run', spentIn(point.cost, currency)],
-          ['Runs', formatCount(point.runs)],
+          [
+            t('insights.agentConfigScatter.costPerRun'),
+            spentIn(point.cost, currency),
+          ],
+          [t('insights.agentConfigScatter.runs'), formatCount(point.runs)],
           ...(point.frontier
-            ? ([['Best for the cost', 'Yes']] as [string, string][])
+            ? ([
+                [
+                  t('insights.agentConfigScatter.bestForTheCost'),
+                  t('insights.agentConfigScatter.yes'),
+                ],
+              ] as [string, string][])
             : []),
         ],
       }}
@@ -108,13 +116,15 @@ export function AgentConfigScatter({
         <div {...cursor.area}>
           <ResponsiveChart height={AGENT_CONFIG_SCATTER_HEIGHT}>
             <ScatterChart
-              title={`${outcomeLabel(measure)} against cost per run`}
+              title={t('insights.agentConfigScatter.measureAgainstCostPerRun', {
+                measure: outcomeLabel(measure),
+              })}
               margin={{ top: 20, right: 4, bottom: 4, left: 0 }}
             >
               <XAxis
                 type="number"
                 dataKey="cost"
-                name="Cost per run"
+                name={t('insights.agentConfigScatter.costPerRun')}
                 padding={{ right: 64 }}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--chart-grid)' }}
@@ -123,7 +133,7 @@ export function AgentConfigScatter({
                 height={40}
                 label={{
                   ...AXIS_TITLE,
-                  value: 'Cost per run',
+                  value: t('insights.agentConfigScatter.costPerRun'),
                   position: 'insideBottom',
                   offset: 0,
                 }}
@@ -143,7 +153,10 @@ export function AgentConfigScatter({
                   ...AXIS_TITLE,
                   value:
                     replayed.length > 0
-                      ? `${outcomeLabel(measure)} and replay success`
+                      ? t(
+                          'insights.agentConfigScatter.measureAndReplaySuccess',
+                          { measure: outcomeLabel(measure) },
+                        )
                       : outcomeLabel(measure),
                   angle: -90,
                   position: 'insideLeft',
@@ -169,7 +182,7 @@ export function AgentConfigScatter({
                 cursor={false}
               />
               <Scatter
-                name="Other agent configs"
+                name={t('insights.agentConfigScatter.otherAgentConfigs')}
                 data={rest}
                 fill="var(--chart-1)"
                 isAnimationActive={false}
@@ -182,7 +195,7 @@ export function AgentConfigScatter({
               />
               {replayed.length > 0 && (
                 <Scatter
-                  name="Replayed"
+                  name={t('insights.agentConfigScatter.replayed')}
                   data={replayed}
                   shape={replayedMark}
                   isAnimationActive={false}
@@ -208,7 +221,7 @@ export function AgentConfigScatter({
         </span>
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="size-2 rounded-full bg-chart-1" />
-          Other agent configs
+          {t('insights.agentConfigScatter.otherAgentConfigs')}
         </span>
         {replayed.length > 0 && (
           <span

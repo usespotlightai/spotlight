@@ -1,17 +1,24 @@
 import type { CeilingRaiseResponseDto } from '@/lib/api';
 import { costTick } from '@/lib/chart';
+import { t } from '@/lib/i18n';
 
 const amountOf = (raise: CeilingRaiseResponseDto): string =>
   costTick(raise.to.amount, raise.to.currency);
 
 export const proposeLabel = (raise: CeilingRaiseResponseDto): string =>
-  `Propose ${amountOf(raise)}`;
+  t('stations.ceilingRaise.proposeRaise', { raise: amountOf(raise) });
 
 export const searchRaiseNote = (raise: CeilingRaiseResponseDto): string =>
-  `Searches need a search ceiling of ${amountOf(raise)}.`;
+  t('stations.ceilingRaise.searchesNeedASearchCeiling', {
+    raise: amountOf(raise),
+  });
 
-export const RAISE_PROPOSED = 'Spotlight is opening the pull request.';
+export const RAISE_PROPOSED = t(
+  'stations.ceilingRaise.spotlightIsOpeningThePull',
+);
 
-export const RAISE_OPEN = 'Its pull request is open.';
+export const RAISE_OPEN = t('stations.ceilingRaise.itsPullRequestIsOpen');
 
-export const RAISE_DETAIL = 'Merging its pull request raises it.';
+export const RAISE_DETAIL = t(
+  'stations.ceilingRaise.mergingItsPullRequestRaises',
+);

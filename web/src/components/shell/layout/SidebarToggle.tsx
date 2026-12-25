@@ -8,6 +8,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useActiveCommand } from '@/hooks/useActiveCommand';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type SidebarToggleProps = {
@@ -38,7 +39,9 @@ export function SidebarToggle({
   disabled,
   onToggle,
 }: SidebarToggleProps) {
-  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  const label = collapsed
+    ? t('shell.sidebarToggle.expandSidebar')
+    : t('shell.sidebarToggle.collapseSidebar');
   const command = useActiveCommand({ id: 'sidebar.toggle' });
   const button = (
     <Button

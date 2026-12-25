@@ -1,6 +1,7 @@
 import { AUTHOR_SERIES } from '@/components/features/insights/chart-series';
 import { ChartLegend } from '@/components/features/insights/shipping/ChartLegend';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import { formatSpend } from '@/lib/insights';
 import { formatType, type TypeShare } from '@/lib/insights-pull-requests';
 
@@ -20,7 +21,9 @@ export function PullRequestTypesChart({
   return (
     <figure data-slot="types-chart" className="flex flex-col gap-3">
       <ul
-        aria-label="Merged pull requests by type"
+        aria-label={t(
+          'insights.pullRequestTypesChart.mergedPullRequestsByType',
+        )}
         className="flex flex-col gap-2"
       >
         {types.map((each) => (
@@ -29,9 +32,18 @@ export function PullRequestTypesChart({
               tooltip={{
                 title: formatType(each.type),
                 rows: [
-                  ['By Spotlight', `${each.spotlight}`],
-                  ['By people alone', `${each.people}`],
-                  ['Spotlight spent', formatSpend(each.spend)],
+                  [
+                    t('insights.pullRequestTypesChart.bySpotlight'),
+                    `${each.spotlight}`,
+                  ],
+                  [
+                    t('insights.pullRequestTypesChart.byPeopleAlone'),
+                    `${each.people}`,
+                  ],
+                  [
+                    t('insights.pullRequestTypesChart.spotlightSpent'),
+                    formatSpend(each.spend),
+                  ],
                 ],
               }}
             >

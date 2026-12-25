@@ -2,11 +2,12 @@ import { InboxHeaderSkeleton } from '@/components/features/inbox/InboxHeaderSkel
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PillSkeleton } from '@/components/shared/skeleton/PillSkeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 
 export function NoticeSkeleton() {
   return (
     <LoadingStatus
-      label="Loading the notice"
+      label={t('inbox.noticeSkeleton.loadingTheNotice')}
       slot="notice-skeleton"
       className="flex min-h-0 flex-1 flex-col"
     >

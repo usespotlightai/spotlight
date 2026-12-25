@@ -1,0 +1,87 @@
+{
+  "agentChatSkeleton": {
+    "agent": "Agent",
+    "loadingTheChat": "Loading the chat",
+    "reply": "Reply…"
+  },
+  "agentChats": {
+    "sayWhatYouWantTo": "Say what you want to work on. The agent helps shape it into tasks.",
+    "loadingTheChats": "Loading the chats",
+    "chats": "Chats",
+    "noChatsYet": "No chats yet",
+    "olderChats": "Older chats"
+  },
+  "agentQueued": {
+    "theAgentStartsWhenA": "The agent starts when a runner is free.",
+    "queued": "Queued. {{why}}",
+    "noHostAddOne": "Queued. No host serves this workspace. <host>Add a host</host>",
+    "noHostAskAnAdmin": "Queued. No host serves this workspace. Ask an admin to add one."
+  },
+  "agentText": {
+    "agentMessage": "Agent message"
+  },
+  "agentWorking": {
+    "stopping": "Stopping…",
+    "preparingTheWorkspace": "Preparing the workspace…",
+    "theAgentIsWorking": "The agent is working…",
+    "doing": "{{doing}}…"
+  },
+  "chatComposer": {
+    "messageTheAgent": "Message the agent",
+    "reply": "Reply…"
+  },
+  "chatEmpty": {
+    "sayWhatYouWantTo": "Say what you want to plan below. The agent helps shape it into tasks.",
+    "noMessagesYet": "No messages yet"
+  },
+  "chatPullRequest": {
+    "sorryTheTaskWasNot": "Sorry, the task was not handed to the line"
+  },
+  "chatPullRequestCard": {
+    "openTask": "Open task",
+    "handToTheLine": "Hand to the line",
+    "hand": "Hand <task/> in <pr/>.",
+    "handed": "Handed <task/> in <pr/>.",
+    "completed": "Completed <task/> in <pr/>.",
+    "handToStation": "Hand <task/> in <pr/> to the line at <station/>.",
+    "handedToStation": "Handed <task/> in <pr/> to the line at <station/>.",
+    "completedAtStation": "Completed <task/> in <pr/> at <station/>.",
+    "deleted": "Deleted the task for <task/> in <pr/>."
+  },
+  "chatRunFailed": {
+    "runFailed": "Run failed"
+  },
+  "chatThread": {
+    "taskProposal": "Task proposal",
+    "tasksProposed": "Tasks proposed",
+    "pullRequestOnHold": "Pull request on hold",
+    "pullRequestsOnHold": "Pull requests on hold"
+  },
+  "newChatComposer": {
+    "planWithTheAgent": "Plan with the agent",
+    "whatDoYouWantTo": "What do you want to plan?",
+    "chooseRepositories": "Choose repositories",
+    "theAgentsCouldNotBe": "The agents could not be loaded. Reload the page to try again.",
+    "noAgentIsSetUp": "No agent is set up for this workspace yet.",
+    "loadingTheAgents": "Loading the agents…"
+  },
+  "proposedTaskCard": {
+    "dismiss": "Dismiss",
+    "createTask": "Create task",
+    "restoreTitle": "Restore {{title}}",
+    "copyTitle": "Copy {{title}}",
+    "restore": "Restore",
+    "theProposal": "the proposal"
+  },
+  "proposedTaskFacts": {
+    "whatTitleIsAbout": "What {{title}} is about",
+    "starts": "<task/> starts at <station/>",
+    "wouldStart": "<task/> would start at <station/>",
+    "started": "<task/> started at <station/>",
+    "startsAtDeletedStation": "<task/> starts at a station that was deleted",
+    "wouldStartAtDeletedStation": "<task/> would start at a station that was deleted",
+    "startedAtDeletedStation": "<task/> started at a station that was deleted",
+    "sentence": "<start/>.",
+    "sentenceAfterTasks": "<start/>, after <tasks/>."
+  }
+}

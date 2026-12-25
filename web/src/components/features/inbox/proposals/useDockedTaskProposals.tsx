@@ -3,6 +3,7 @@ import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { type ProposalWaits, useProposalWaits } from '@/hooks/useProposalWaits';
 import { stillOpen } from '@/lib/chat';
 import type { DockedDecision } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import { taskProposalDecisionId, waitedForIn } from '@/lib/task-proposal';
 
 type DockedTaskProposalsOf = {
@@ -34,9 +35,9 @@ export function useDockedTaskProposals({
       ? [
           {
             id: taskProposalDecisionId(entry),
-            kind: 'Task proposal',
+            kind: t('inbox.useDockedTaskProposals.taskProposal'),
             label: entry.proposal.title,
-            group: 'Tasks proposed',
+            group: t('inbox.useDockedTaskProposals.tasksProposed'),
             content: (
               <TaskRunProposal
                 slug={slug}

@@ -1,0 +1,155 @@
+{
+  "attachButton": {
+    "attachFiles": "Attach files"
+  },
+  "clearSelection": {
+    "clearTheSelection": "Clear the selection",
+    "clearSelection": "Clear selection"
+  },
+  "columnResizer": {
+    "resizeLabel": "Resize {{label}}"
+  },
+  "command": {
+    "commandPalette": "Command palette",
+    "searchForACommandTo": "Search for a command to run",
+    "suggestions": "Suggestions"
+  },
+  "composer": {
+    "cancel": "Cancel"
+  },
+  "confirmPopover": {
+    "cancel": "Cancel"
+  },
+  "copyBlock": {
+    "copied": "Copied"
+  },
+  "copyIconAction": {
+    "copied": "Copied",
+    "copy": "Copy"
+  },
+  "couldNotLoad": {
+    "whatCouldNotBeLoaded": "{{what}} could not be loaded.",
+    "tryAgain": "Try again",
+    "clearSavedDataAndReload": "Clear saved data and reload"
+  },
+  "decisionActions": {
+    "restore": "Restore",
+    "edit": "Edit"
+  },
+  "decisionPager": {
+    "previous": "Previous",
+    "next": "Next",
+    "placeOfTotal": "<place/> of {{total}}"
+  },
+  "decisionPill": {
+    "showLabel": "Show {{label}}"
+  },
+  "decisionTray": {
+    "waitingForYou": "Waiting for you"
+  },
+  "decisionTrayCard": {
+    "collapse": "Collapse"
+  },
+  "dialog": {
+    "close": "Close"
+  },
+  "draftOffline": {
+    "offline": "Offline",
+    "yourChangesStayHereThey": "Your changes stay here. They go to the others when the connection comes back."
+  },
+  "expandableText": {
+    "showLessOfTheWhat": "Show less of the {{what}}",
+    "showTheWholeWhat": "Show the whole {{what}}",
+    "memory": "memory",
+    "message": "message",
+    "description": "description"
+  },
+  "fileDropZone": {
+    "dropFilesHere": "Drop files here"
+  },
+  "filterMenu": {
+    "clearFilters": "Clear filters",
+    "labelAppliedApplied": "{{label}}, {{applied}} applied"
+  },
+  "foldToggle": {
+    "showWhat": "Show {{what}}",
+    "hideWhat": "Hide {{what}}"
+  },
+  "healthyLine": {
+    "allSignalsAreHealthy": "All signals are healthy"
+  },
+  "imageGallery": {
+    "previousImage": "Previous image",
+    "placeOfTotal": "{{place}} of {{total}}",
+    "nextImage": "Next image",
+    "close": "Close"
+  },
+  "imageThumbs": {
+    "removeName": "Remove {{name}}",
+    "images": "Images"
+  },
+  "infoTooltip": {
+    "moreInformation": "More information"
+  },
+  "loadingStatus": {
+    "notLoadedYetYouAre": "Not loaded yet. You are offline."
+  },
+  "nestedGroupRow": {
+    "collapseLabel": "Collapse {{label}}",
+    "expandLabel": "Expand {{label}}"
+  },
+  "notFound": {
+    "openTheTeam": "Open the team"
+  },
+  "pendingAttachmentChip": {
+    "removeName": "Remove {{name}}",
+    "uploading": "Uploading"
+  },
+  "pendingAttachments": {
+    "attachments": "Attachments"
+  },
+  "progressState": {
+    "stopping": "Stopping",
+    "queued": "Queued",
+    "inProgress": "In progress"
+  },
+  "rangePicker": {
+    "timeRange": "Time range"
+  },
+  "referenceToken": {
+    "uploading": "(uploading)",
+    "uploadFailedProblem": "(upload failed: {{problem}})"
+  },
+  "seeLinks": {
+    "see": "See"
+  },
+  "sendOrStop": {
+    "stopTheAgent": "Stop the agent",
+    "send": "Send",
+    "stop": "Stop"
+  },
+  "shortcutKeys": {
+    "then": "then"
+  },
+  "showAllToggle": {
+    "showAllTotal": "Show all {{total}}",
+    "showFewer": "Show fewer"
+  },
+  "showMore": {
+    "loading": "Loading…",
+    "showMore": "Show more"
+  },
+  "toast": {
+    "closeToast": "Close toast"
+  },
+  "waitingForYouPill": {
+    "waitingForYou": "Waiting for you"
+  },
+  "zoomableImage": {
+    "viewName": "View {{name}}"
+  },
+  "signInPrompt": {
+    "onlyTeamMembersCanAnswer": "Only team members can answer this question.",
+    "logInToAnswer": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
+  }
+}

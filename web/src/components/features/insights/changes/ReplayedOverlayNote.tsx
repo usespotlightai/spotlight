@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
+import { t } from '@/lib/i18n';
 import {
   type InsightsCandidates,
   type ReplayedPoint,
@@ -35,7 +36,7 @@ export function ReplayedOverlayNote({
   if (failed(candidates)) {
     return (
       <CouldNotLoad
-        what="The replayed candidates"
+        what={t('insights.replayedOverlayNote.theReplayedCandidates')}
         retrying={candidates.isFetching}
         onRetry={() => void candidates.refetch()}
         className="items-start"
@@ -50,8 +51,9 @@ export function ReplayedOverlayNote({
   if (nonEmpty(hiddenFor)) {
     return (
       <p data-slot="replayed-note" className={NOTE}>
-        Replayed points show success only. They’re hidden while the chart shows{' '}
-        {hiddenFor}.
+        {t('insights.replayedOverlayNote.replayedPointsShowSuccessOnly', {
+          measure: hiddenFor,
+        })}
       </p>
     );
   }
@@ -60,8 +62,7 @@ export function ReplayedOverlayNote({
     <>
       {!scattered && replayed.length > 0 && (
         <p data-slot="replayed-note" className={NOTE}>
-          Replayed candidates aren’t drawn. No live agent config has a priced
-          outcome. The table lists them.
+          {t('insights.replayedOverlayNote.replayedCandidatesArentDrawnNo')}
         </p>
       )}
       {drawn && (

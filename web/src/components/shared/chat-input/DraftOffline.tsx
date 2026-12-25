@@ -4,6 +4,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
+import { t } from '@/lib/i18n';
 
 export function DraftOffline({ shared }: { shared: SharedDraft }) {
   if (shared.online) {
@@ -18,11 +19,10 @@ export function DraftOffline({ shared }: { shared: SharedDraft }) {
             <span className="text-muted-foreground text-xs outline-none" />
           }
         >
-          Offline
+          {t('shared.draftOffline.offline')}
         </TooltipTrigger>
         <TooltipContent className="text-xs">
-          Your changes stay here. They go to the others when the connection
-          comes back.
+          {t('shared.draftOffline.yourChangesStayHereThey')}
         </TooltipContent>
       </Tooltip>
     </span>

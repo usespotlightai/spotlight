@@ -8,6 +8,7 @@ import type {
   RunnerActivityResponseDto,
   RunnerFleetResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
 import { settingsPath } from '@/lib/settings';
@@ -101,37 +102,58 @@ export const onlineCount = (fleet: Fleet): number =>
 
 export const hostStatus = (host: Host): string => {
   if (!host.online) {
-    return 'Offline';
+    return t('runners.runner.offline');
   }
 
-  return host.runners.length > 0 ? `Running ${host.runners.length}` : 'Idle';
+  return host.runners.length > 0
+    ? t('runners.runner.runningRunners', { runners: host.runners.length })
+    : t('runners.runner.idle');
 };
 
 export const hostSlots = (host: Host): string | null =>
-  host.online ? `${host.slotsTaken} of ${host.capacity}` : null;
+  host.online
+    ? t('runners.runner.slotsTakenOfCapacity', {
+        slotsTaken: host.slotsTaken,
+        capacity: host.capacity,
+      })
+    : null;
 
 export const hostSlotsTip = (host: Host): TooltipNote => {
   const warm = host.idleSandboxes.filter(isWarm).length;
 
   return {
     rows: [
-      ['Runs', String(host.runners.length)],
-      ['Warm sandboxes', String(warm)],
-      ['Idle sandboxes', String(host.idleSandboxes.length - warm)],
-      ['Free', String(host.slotsOffered)],
+      [t('runners.runner.runs'), String(host.runners.length)],
+      [t('runners.runner.warmSandboxes'), String(warm)],
+      [
+        t('runners.runner.idleSandboxes'),
+        String(host.idleSandboxes.length - warm),
+      ],
+      [t('runners.runner.free'), String(host.slotsOffered)],
     ],
   };
 };
 
 export const sourceLabel = (source: CredentialSourceResponseDto): string => {
-  const kind = source.kind === 'pool' ? 'Pool' : 'Trust';
-  return source.key === null ? `${kind} deleted` : `${kind} ${source.key}`;
+  if (source.key === null) {
+    return source.kind === 'pool'
+      ? t('runners.runner.poolDeleted')
+      : t('runners.runner.trustDeleted');
+  }
+
+  return source.kind === 'pool'
+    ? t('runners.runner.poolNamed', { key: source.key })
+    : t('runners.runner.trustNamed', { key: source.key });
 };
 
 export const heartbeatAt = (host: Host): string =>
   host.online
-    ? `Online since ${since(host.onlineSince)}`
-    : `Last heartbeat ${since(host.lastHeartbeatAt)}`;
+    ? t('runners.runner.onlineSinceOnlineSince', {
+        onlineSince: since(host.onlineSince),
+      })
+    : t('runners.runner.lastHeartbeatLastHeartbeatAt', {
+        lastHeartbeatAt: since(host.lastHeartbeatAt),
+      });
 
 export type NamedHarness = {
   readonly id: string;
@@ -194,10 +216,10 @@ export const poolHarnesses = (
   );
 
 export const RUNNER_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'running', label: 'Running' },
-  { id: 'idle', label: 'Idle' },
-  { id: 'offline', label: 'Offline' },
+  { id: 'all', label: t('runners.runner.all') },
+  { id: 'running', label: t('runners.runner.running') },
+  { id: 'idle', label: t('runners.runner.idle') },
+  { id: 'offline', label: t('runners.runner.offline') },
 ] as const;
 
 export type RunnerFilter = (typeof RUNNER_FILTERS)[number]['id'];
@@ -227,19 +249,19 @@ export const poolInFilter = (filter: RunnerFilter, pool: PushPool): boolean =>
     pool.runners.some((runner) => runner.currentRun !== null));
 
 export const poolName = (source: CredentialSourceResponseDto): string =>
-  source.key ?? 'Deleted';
+  source.key ?? t('runners.runner.deleted');
 
-export const PUSH_POOL = 'Push pool';
+export const PUSH_POOL = t('runners.runner.pushPool');
 
-export const PLATFORM_POOL = 'Spotlight pool';
+export const PLATFORM_POOL = t('runners.runner.spotlightPool');
 
-export const PLATFORM_POOL_WITH_EGRESS = `${PLATFORM_POOL} with egress`;
+export const PLATFORM_POOL_WITH_EGRESS = t(
+  'runners.runner.spotlightPoolWithEgress',
+);
 
-const PLATFORM_POOL_TIP =
-  'Spotlight adds this pool to each workspace. Spotlight sends work to this pool only when no other pool or host of this workspace fits the work.';
+const PLATFORM_POOL_TIP = t('runners.runner.spotlightAddsThisPoolTo');
 
-export const SPOTLIGHT_EGRESS_TIP =
-  'The runs of this pool go out through the Spotlight egress. Runs whose secrets egress injects can run here.';
+export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.theRunsOfThisPool');
 
 export const platformPoolTip = (egress: boolean): string =>
   egress ? `${PLATFORM_POOL_TIP} ${SPOTLIGHT_EGRESS_TIP}` : PLATFORM_POOL_TIP;
@@ -249,19 +271,25 @@ export const poolStatus = (pool: PushPool): string => {
     (runner) => runner.currentRun !== null,
   ).length;
 
-  return running > 0 ? `Running ${running}` : 'Starting';
+  return running > 0
+    ? t('runners.runner.runningRunning', { running })
+    : t('runners.runner.starting');
 };
 
 export const runnerStatus = (runner: ActiveRunner): string => {
-  return runner.currentRun ? 'Running' : 'Starting';
+  return runner.currentRun
+    ? t('runners.runner.running')
+    : t('runners.runner.starting');
 };
 
 export const hiddenRunTip = (run: LeasedRun): string => run.hiddenReason ?? '';
 
-const UNNAMED_RUN = 'A run';
+const UNNAMED_RUN = t('runners.runner.aRun');
 
 export const formatRun = (run: LeasedRun | null): string =>
-  run === null ? 'No run yet' : (run.title ?? run.hiddenReason ?? UNNAMED_RUN);
+  run === null
+    ? t('runners.runner.noRunYet')
+    : (run.title ?? run.hiddenReason ?? UNNAMED_RUN);
 
 export const hiddenFromViewer = (run: LeasedRun | null): boolean =>
   run !== null && run.hiddenReason !== null;
@@ -364,35 +392,42 @@ const oldestOf = (row: SandboxRow): IdleSandbox =>
 export const warmSandboxLabel = (
   count: number,
   lineName: string | undefined,
-): string => {
-  const what = count === 1 ? 'Warm sandbox' : `${count} warm sandboxes`;
-
-  return nonEmpty(lineName) ? `${what} for ${lineName}` : what;
-};
+): string =>
+  nonEmpty(lineName)
+    ? t('runners.runner.warmSandboxesForLine', { count, lineName })
+    : t('runners.runner.warmSandboxesCounted', { count });
 
 export const baseBuildLabel = (
   baseName: string,
   lineName: string | undefined,
 ): string =>
   nonEmpty(lineName)
-    ? `Builds ${baseName} of ${lineName}`
-    : `Builds ${baseName}`;
+    ? t('runners.runner.buildsBaseNameOfLineName', { baseName, lineName })
+    : t('runners.runner.buildsBaseName', { baseName });
 
 export const idleSandboxLabel = (sandbox: IdleSandbox): string =>
-  sandbox.lastRun ? formatRun(sandbox.lastRun) : 'Idle sandbox';
+  sandbox.lastRun
+    ? formatRun(sandbox.lastRun)
+    : t('runners.runner.idleSandbox');
 
 const SANDBOX_STATUSES: Record<
   IdleSandbox['status'],
   { warm: string; task: string }
 > = {
-  starting: { warm: 'Starting', task: 'Starting' },
-  ready: { warm: 'Ready', task: 'Idle' },
-  draining: { warm: 'Stopping', task: 'Stopping' },
+  starting: {
+    warm: t('runners.runner.starting'),
+    task: t('runners.runner.starting'),
+  },
+  ready: { warm: t('runners.runner.ready'), task: t('runners.runner.idle') },
+  draining: {
+    warm: t('runners.runner.stopping'),
+    task: t('runners.runner.stopping'),
+  },
 };
 
 export const sandboxStatus = (sandbox: IdleSandbox): string => {
   if (sandbox.baseName !== null && sandbox.status !== 'draining') {
-    return 'Building';
+    return t('runners.runner.building');
   }
 
   return SANDBOX_STATUSES[sandbox.status][isWarm(sandbox) ? 'warm' : 'task'];
@@ -403,34 +438,44 @@ export const sandboxStatusTip = (
   lineName: string | undefined,
 ): string | null => {
   if (sandbox.status === 'draining') {
-    return 'Spotlight stops this sandbox. Its slot is free when it stops.';
+    return t('runners.runner.spotlightStopsThisSandboxIts');
   }
 
   if (sandbox.baseName !== null) {
-    return `Sandbox builds base ${sandbox.baseName}. It takes no runs and stops when the base is made.`;
+    return t('runners.runner.sandboxBuildsBaseBaseNameIt', {
+      baseName: sandbox.baseName,
+    });
   }
 
   if (sandbox.status !== 'ready') {
     return null;
   }
 
-  return isWarm(sandbox)
-    ? `Sandbox has ${nonEmpty(lineName) ? `${lineName}’s` : 'this line’s'} repositories set up. It takes the first run of a task on this line.`
-    : 'Sandbox holds this task’s workspace for its next run.';
+  if (!isWarm(sandbox)) {
+    return t('runners.runner.sandboxHoldsThisTasksWorkspace');
+  }
+
+  return nonEmpty(lineName)
+    ? t('runners.runner.sandboxHasTheRepositoriesOfTheLine', { lineName })
+    : t('runners.runner.sandboxHasTheRepositoriesOfThisLine');
 };
 
 export const sandboxActivity = (row: SandboxRow): string => {
   const [first] = row.sandboxes;
 
   return isWarm(first)
-    ? `Started ${since(oldestOf(row).startedAt)}`
-    : `Idle since ${since(first.idleSince)}`;
+    ? t('runners.runner.startedStartedAt', {
+        startedAt: since(oldestOf(row).startedAt),
+      })
+    : t('runners.runner.idleSinceIdleSince', {
+        idleSince: since(first.idleSince),
+      });
 };
 
 export const NONE_IN_FILTER: Record<Exclude<RunnerFilter, 'all'>, string> = {
-  running: 'No runs in progress.',
-  idle: 'No idle hosts.',
-  offline: 'All hosts are online.',
+  running: t('runners.runner.noRunsInProgress'),
+  idle: t('runners.runner.noIdleHosts'),
+  offline: t('runners.runner.allHostsAreOnline'),
 };
 
 export const connectedIn = (

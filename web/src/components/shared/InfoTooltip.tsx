@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react';
 
 import { TappableTooltip } from '@/components/shared/TappableTooltip';
+import { t } from '@/lib/i18n';
 import type { TooltipText } from '@/lib/tooltip-note';
 
 type InfoTooltipProps = {
@@ -11,7 +12,7 @@ type InfoTooltipProps = {
 /** Like WarningTooltip, the focusable icon has a role and a name, and the tooltip describes it. */
 export function InfoTooltip({
   tooltip,
-  label = 'More information',
+  label = t('shared.infoTooltip.moreInformation'),
 }: InfoTooltipProps) {
   return (
     <TappableTooltip tooltip={tooltip} delay={100} trackCursorAxis="none">

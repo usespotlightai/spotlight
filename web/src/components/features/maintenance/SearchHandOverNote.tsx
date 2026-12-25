@@ -2,6 +2,7 @@ import { ConfigPlan } from '@/components/features/insights/changes/ConfigPlan';
 import { Button } from '@/components/ui/button';
 import { useOpenLeftCandidatePullRequest } from '@/hooks/api/useMaintenance';
 import { configPlan } from '@/lib/config-plan';
+import { t } from '@/lib/i18n';
 import { refusalOf, type SearchHandOver } from '@/lib/maintenance';
 import { configChangesOf } from '@/lib/station-config';
 
@@ -29,7 +30,7 @@ export function SearchHandOverNote({
       )}
       {open.isSuccess ? (
         <p className="text-muted-foreground text-sm">
-          Spotlight is opening its config pull request.
+          {t('maintenance.searchHandOverNote.spotlightIsOpeningItsConfig')}
         </p>
       ) : (
         <div>
@@ -37,7 +38,7 @@ export function SearchHandOverNote({
             disabled={open.isPending}
             onClick={() => open.mutate({ teamId, searchId: handOver.searchId })}
           >
-            Open config pull request
+            {t('maintenance.searchHandOverNote.openConfigPullRequest')}
           </Button>
         </div>
       )}

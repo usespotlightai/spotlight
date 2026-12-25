@@ -5,6 +5,7 @@ import { useStartServer } from '@/hooks/api/useStartServer';
 import { taskServerKeys } from '@/hooks/api/useTaskServers';
 import type { ServerStartResponseDto, TaskServerResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 const STARTING_CHECK_MS = 2_000;
@@ -59,7 +60,9 @@ export function useStartingServer(
           setPhase('idle');
           toast.add({
             type: 'error',
-            title: `Sorry, port ${server.port} could not start`,
+            title: t('common.useStartingServer.sorryPortPortCouldNot', {
+              port: server.port,
+            }),
             description: messageOf(error),
           });
         },
@@ -80,9 +83,10 @@ export function useStartingServer(
       setPhase('idle');
       toast.add({
         type: 'error',
-        title: `The sandbox for port ${server.port} did not open`,
-        description:
-          'The task’s sandbox did not get ready to start it in time. Please try again.',
+        title: t('common.useStartingServer.theSandboxForPortPort', {
+          port: server.port,
+        }),
+        description: t('common.useStartingServer.theTasksSandboxDidNot'),
       });
     }, left());
 
@@ -106,8 +110,12 @@ export function useStartingServer(
       setPhase('idle');
       toast.add({
         type: 'error',
-        title: `Port ${server.port} did not open`,
-        description: `The server started but stopped, or listens on another port. Ask the agent to read /tmp/spotlight-server-${server.port}.log.`,
+        title: t('common.useStartingServer.portPortDidNotOpen', {
+          port: server.port,
+        }),
+        description: t('common.useStartingServer.theServerStartedButStopped', {
+          port: server.port,
+        }),
       });
     }, left());
 

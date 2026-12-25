@@ -9,6 +9,7 @@ import {
 import { usePushKey } from '@/hooks/api/usePushKey';
 import { subscribeToPush, unsubscribeFromPush } from '@/lib/api';
 import { desktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   type BrowserNotificationState,
@@ -148,7 +149,7 @@ export function useBrowserNotifications(): BrowserNotificationsResult {
       });
 
       if (error !== undefined && response?.status !== 404) {
-        throw new Error('Sorry, notifications couldn’t be turned off.');
+        throw new Error(t('common.useBrowserNotifications.couldNotTurnOff'));
       }
 
       await subscription.unsubscribe();

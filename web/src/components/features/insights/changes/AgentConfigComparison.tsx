@@ -7,6 +7,7 @@ import { ReplayedAgentConfigTable } from '@/components/features/insights/changes
 import { ReplayedOverlayNote } from '@/components/features/insights/changes/ReplayedOverlayNote';
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   type InsightsCandidates,
@@ -89,8 +90,18 @@ export function AgentConfigComparison({
   return (
     <InsightsCard
       flat
-      title="Harness, model, effort and profile"
-      description={`${outcomeLabel(measure)} against cost per run.${drawn ? ' Replayed points show replay success on past tasks.' : ''} The frontier joins agent configs no other matches for less. Minimum runs per agent config: ${comparison.minRuns}.`}
+      title={t('insights.agentConfigComparison.harnessModelEffortAndProfile')}
+      description={
+        drawn
+          ? t('insights.agentConfigComparison.measureAndReplaysAgainstCost', {
+              measure: outcomeLabel(measure),
+              minRuns: comparison.minRuns,
+            })
+          : t('insights.agentConfigComparison.measureAgainstCost', {
+              measure: outcomeLabel(measure),
+              minRuns: comparison.minRuns,
+            })
+      }
       actions={filters}
       table={
         <>
@@ -111,11 +122,11 @@ export function AgentConfigComparison({
     >
       {comparison.agentConfigs.length === 0 ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
-          No runs match these filters in this period.
+          {t('insights.agentConfigComparison.noRunsMatchTheseFilters')}
         </p>
       ) : !scattered || !nonEmpty(comparison.currency) ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
-          No priced runs to chart. Show the table for outcomes alone.
+          {t('insights.agentConfigComparison.noPricedRunsToChart')}
         </p>
       ) : (
         <AgentConfigScatter

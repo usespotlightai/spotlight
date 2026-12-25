@@ -1,25 +1,27 @@
 import type { SecretValueOrigin, WorkspaceSecretResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 
 export type WorkspaceSecret = WorkspaceSecretResponseDto;
 
 const ORIGIN_LABELS: Record<SecretValueOrigin, string> = {
-  awaiting: 'Awaiting a value',
-  spotlight: 'Stored in Spotlight',
-  terraform: 'Set by Terraform',
+  awaiting: t('secrets.secret.awaitingAValue'),
+  spotlight: t('secrets.secret.storedInSpotlight'),
+  terraform: t('secrets.secret.setByTerraform'),
 };
 
 const ORIGIN_NOTES: Record<SecretValueOrigin, string> = {
-  awaiting: 'Runs that need this secret fail until a person sets its value.',
-  spotlight: 'Terraform does not set this value.',
-  terraform:
-    'Terraform sets this value with value_wo_version. Change it in Terraform.',
+  awaiting: t('secrets.secret.runsThatNeedThisSecret'),
+  spotlight: t('secrets.secret.terraformDoesNotSetThis'),
+  terraform: t('secrets.secret.terraformSetsThisValueWith'),
 };
 
 export const describeValue = (secret: WorkspaceSecret): string =>
   nonEmpty(secret.valueSetAt) && secret.valueOrigin === 'spotlight'
-    ? `Set ${since(secret.valueSetAt)}`
+    ? t('secrets.secret.setSince', {
+        since: since(secret.valueSetAt),
+      })
     : ORIGIN_LABELS[secret.valueOrigin];
 
 export const valueNote = (secret: WorkspaceSecret): string =>
@@ -32,23 +34,29 @@ export const showsValueLabel = (secret: WorkspaceSecret): boolean =>
   !(secret.settable && awaitsValue(secret));
 
 export const setValueLabel = (secret: WorkspaceSecret): string =>
-  awaitsValue(secret) ? 'Set value' : 'Replace value';
+  awaitsValue(secret)
+    ? t('secrets.secret.setValue')
+    : t('secrets.secret.replaceValue');
+
+export const setValueOfLabel = (secret: WorkspaceSecret): string =>
+  awaitsValue(secret)
+    ? t('secrets.secret.setValueOf', { name: secret.name })
+    : t('secrets.secret.replaceValueOf', { name: secret.name });
 
 export const allowsSandbox = (secret: WorkspaceSecret): boolean =>
   secret.sandbox === 'env';
 
-export const SANDBOX_NOTE =
-  'A harness profile can give its runs this value as an environment variable. The agent and every process in the sandbox can read it.';
+export const SANDBOX_NOTE = t('secrets.secret.aHarnessProfileCanGive');
 
 export const describeHosts = (secret: WorkspaceSecret): string =>
-  secret.hosts.length > 0 ? secret.hosts.join(', ') : 'Sent to no host';
+  secret.hosts.length > 0
+    ? secret.hosts.join(', ')
+    : t('secrets.secret.sentToNoHost');
 
-export const UNREACHED_LABEL = 'No run receives it';
+export const UNREACHED_LABEL = t('secrets.secret.noRunReceivesIt');
 
-const UNUSED_NOTE =
-  'No harness profile or integration uses this secret, so no run receives it.';
-const UNDELIVERABLE_NOTE =
-  'No runner pool has egress, so no run sends it. Select the icon to see the runners.';
+const UNUSED_NOTE = t('secrets.secret.noHarnessProfileOrIntegration');
+const UNDELIVERABLE_NOTE = t('secrets.secret.noRunnerPoolHasEgress');
 
 export const unreachedNote = (secret: WorkspaceSecret): string | null => {
   const notes = [

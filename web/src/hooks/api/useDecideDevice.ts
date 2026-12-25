@@ -11,6 +11,7 @@ import {
   type DeviceStatus,
   TOO_MANY_ATTEMPTS,
 } from '@/lib/device';
+import { t } from '@/lib/i18n';
 
 const DECIDED: Record<DeviceDecision, DeviceStatus> = {
   approve: 'approved',
@@ -20,7 +21,7 @@ const DECIDED: Record<DeviceDecision, DeviceStatus> = {
 const NO_LONGER_OPEN = 400;
 
 const REASONS: Record<number, string> = {
-  403: 'Sorry, another account opened this code. Please run spotlight login again.',
+  403: t('common.useDecideDevice.sorryAnotherAccountOpenedThis'),
   429: TOO_MANY_ATTEMPTS,
 };
 
@@ -46,7 +47,7 @@ export function useDecideDevice(
       if (error) {
         throw new Error(
           REASONS[error.status] ??
-            'Sorry, the decision couldn’t be saved. Please try again.',
+            t('common.useDecideDevice.sorryTheDecisionCouldntBe'),
         );
       }
 

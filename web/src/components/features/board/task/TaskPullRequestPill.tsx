@@ -9,11 +9,11 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from '@/components/ui/hover-card';
-import { nonEmpty } from '@/lib/non-empty';
+import { t } from '@/lib/i18n';
 import { pullRequestOf } from '@/lib/pull-request-link';
 import {
   checksFail,
-  pullRequestStateName,
+  pullRequestStateWord,
   type TaskPullRequest,
 } from '@/lib/pull-request-state';
 
@@ -22,15 +22,32 @@ type TaskPullRequestPillProps = {
   look?: 'button' | 'tag';
 };
 
+const nameOf = (pullRequest: TaskPullRequest): string => {
+  const { repository, number } = pullRequestOf(pullRequest.url);
+  const { state } = pullRequest;
+  const red = checksFail(pullRequest);
+
+  if (!state) {
+    return red
+      ? t('board.taskPullRequestPill.nameChecksFailing', { number, repository })
+      : t('board.taskPullRequestPill.name', { number, repository });
+  }
+
+  const values = { number, repository, state: pullRequestStateWord(state) };
+
+  return red
+    ? t('board.taskPullRequestPill.nameInStateChecksFailing', values)
+    : t('board.taskPullRequestPill.nameInState', values);
+};
+
 export function TaskPullRequestPill({
   pullRequest,
   look = 'button',
 }: TaskPullRequestPillProps) {
-  const { repository, number } = pullRequestOf(pullRequest.url);
+  const { number } = pullRequestOf(pullRequest.url);
   const { state } = pullRequest;
-  const named = pullRequestStateName(state);
   const red = checksFail(pullRequest);
-  const label = `Pull request ${number} in ${repository}${nonEmpty(named) ? `, ${named.toLowerCase()}` : ''}${red ? ', checks failing' : ''}`;
+  const label = nameOf(pullRequest);
   const icon = red ? (
     <CircleX
       aria-hidden

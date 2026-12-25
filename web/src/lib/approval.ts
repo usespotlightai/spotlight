@@ -7,6 +7,7 @@ import {
   DISMISSED,
   NO_LONGER_APPLIES,
 } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 export type Approval = InboxApprovalResponseDto;
@@ -46,7 +47,7 @@ export const approvedOnlyBy = (
   viewerId: string | null,
 ): string | null =>
   approval.askedOf && approval.askedOf.id !== viewerId
-    ? approval.askedOf.name || 'the person it was asked of'
+    ? approval.askedOf.name || t('inbox.approval.thePersonAsked')
     : null;
 
 export const editable = (approval: Approval): boolean =>
@@ -121,8 +122,8 @@ export const statusOf = (
 export const titleOf = (approval: Approval, outdated = false): string => {
   if (approval.status === 'approved') {
     return approval.edited
-      ? 'Request approved with changes'
-      : 'Request approved';
+      ? t('inbox.approval.requestApprovedWithChanges')
+      : t('inbox.approval.requestApproved');
   }
 
   if (approval.status === 'dismissed') {
@@ -135,7 +136,7 @@ export const titleOf = (approval: Approval, outdated = false): string => {
 
   return nonEmpty(approval.intent)
     ? questionOf(approval.intent)
-    : 'Approve this request?';
+    : t('inbox.approval.approveThisRequest');
 };
 
 export const whyAsked = (approval: Approval): string | null =>

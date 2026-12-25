@@ -10,6 +10,7 @@ import { useLines } from '@/hooks/api/useLines';
 import { useStationAlert } from '@/hooks/api/useStationAlert';
 import { formatDay } from '@/lib/date-format';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { openedAt } from '@/lib/inbox';
 import { formatStation, stationNamesOf, targetStationOf } from '@/lib/insights';
 import { nonEmpty } from '@/lib/non-empty';
@@ -37,13 +38,15 @@ export function StationAlert({
   }
 
   if (failed(alert) && notFound(alert.error)) {
-    return <MembersOnly title="Only team members can see this alert" />;
+    return (
+      <MembersOnly title={t('inbox.stationAlert.onlyTeamMembersCanSee')} />
+    );
   }
 
   if (failed(alert) || !alert.data) {
     return (
       <CouldNotLoad
-        what="The alert"
+        what={t('inbox.stationAlert.theAlert')}
         retrying={alert.isFetching}
         onRetry={() => void alert.refetch()}
         className="items-start"
@@ -56,7 +59,9 @@ export function StationAlert({
   const resolved = nonEmpty(firing.resolvedAt);
   const RunsHeading = standalone ? 'h2' : 'h4';
   const charted = firing.series.some((point) => point.value !== null);
-  const title = `Alert fired at ${formatStation(names, firing.stationId)}`;
+  const title = t('inbox.stationAlert.alertFiredAtNames', {
+    names: formatStation(names, firing.stationId),
+  });
   const facts = alertFacts(firing, {
     fired: formatDay(firing.firedAt.slice(0, 10)),
     resolved: nonEmpty(firing.resolvedAt)
@@ -108,7 +113,7 @@ export function StationAlert({
           id={`alert-${firing.alertId}-runs`}
           className="font-medium text-foreground text-sm"
         >
-          Recent runs
+          {t('inbox.stationAlert.recentRuns')}
         </RunsHeading>
         {charted ? (
           <AlertChart alert={firing} />
@@ -130,7 +135,7 @@ export function StationAlert({
           variant={!resolved && named ? 'outline' : 'default'}
           to={alertOnInsightsPath(slug, teamId, firing)}
         >
-          Open in Insights
+          {t('inbox.stationAlert.openInInsights')}
         </ButtonLink>
       </div>
     </article>

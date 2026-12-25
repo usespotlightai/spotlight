@@ -3,6 +3,7 @@ import { ConnectionCard } from '@/components/features/inbox/conversation/connect
 import type { Deciding } from '@/components/features/inbox/conversation/Conversation';
 import { titleOf } from '@/lib/approval';
 import type { DockedDecision } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import type { Note } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -34,9 +35,9 @@ export const noteDecisions = (
       return [
         {
           id: approvalDecisionId(note),
-          kind: 'Approval',
+          kind: t('inbox.noteDecisions.approval'),
           label: nonEmpty(approval.intent) ? titleOf(approval) : approval.name,
-          group: 'Approvals',
+          group: t('inbox.noteDecisions.approvals'),
           content: (
             <ApprovalCard
               approval={approval}
@@ -55,9 +56,11 @@ export const noteDecisions = (
       return [
         {
           id: connectionDecisionId(note),
-          kind: 'Connection',
-          label: `Connect ${connection.integrationName}`,
-          group: 'Connections',
+          kind: t('inbox.noteDecisions.connection'),
+          label: t('inbox.noteDecisions.connectIntegrationName', {
+            integrationName: connection.integrationName,
+          }),
+          group: t('inbox.noteDecisions.connections'),
           content: (
             <ConnectionCard
               connection={connection}

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { t } from '@/lib/i18n';
+
 type IntegrationAccountProps = {
   linkedAccount: string | null;
   connected: boolean;
@@ -22,8 +24,8 @@ export function IntegrationAccount({
           className={connected ? 'text-foreground' : 'text-muted-foreground'}
         >
           {connected
-            ? (linkedAccount ?? 'Connected')
-            : (problem ?? 'Not connected')}
+            ? (linkedAccount ?? t('integrations.integrationAccount.connected'))
+            : (problem ?? t('integrations.integrationAccount.notConnected'))}
         </span>
         <span className="text-muted-foreground text-xs leading-5">
           {purpose}

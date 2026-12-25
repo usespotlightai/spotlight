@@ -4,11 +4,12 @@ import { TraceRowSkeleton } from '@/components/features/trace/list/TraceRowSkele
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 
 export function TraceListSkeleton() {
   return (
     <LoadingStatus
-      label="Loading the traces"
+      label={t('trace.traceListSkeleton.loadingTheTraces')}
       className="relative flex min-h-0 flex-1 flex-col"
     >
       <div className="px-2 pt-2 pb-1">

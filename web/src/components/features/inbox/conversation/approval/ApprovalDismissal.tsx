@@ -1,6 +1,7 @@
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import type { Approval } from '@/lib/approval';
+import { t } from '@/lib/i18n';
 
 type ApprovalDismissalProps = {
   approval: Approval;
@@ -32,20 +33,24 @@ export function ApprovalDismissal({
         value={reason}
         disabled={pending}
         onChange={(event) => onReason(event.target.value)}
-        placeholder="Tell the agent why (optional)"
-        aria-label={`Why dismiss ${approval.name}`}
+        placeholder={t('inbox.approvalDismissal.tellTheAgentWhyOptional')}
+        aria-label={t('inbox.approvalDismissal.whyDismissName', {
+          name: approval.name,
+        })}
         className="h-6 w-auto min-w-0 flex-1 border-0 bg-transparent px-0"
       />
       <DecisionButton type="button" disabled={pending} onClick={onCancel}>
-        Cancel
+        {t('inbox.approvalDismissal.cancel')}
       </DecisionButton>
       <DecisionButton
         type="submit"
         variant="default"
         disabled={pending}
-        aria-label={`Dismiss ${approval.name}`}
+        aria-label={t('inbox.approvalDismissal.dismissName', {
+          name: approval.name,
+        })}
       >
-        Dismiss
+        {t('inbox.approvalDismissal.dismiss')}
       </DecisionButton>
     </form>
   );

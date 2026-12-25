@@ -6,6 +6,7 @@ import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
 import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import {
   EDITABLE_VALUE_BLOCK,
   VALUE_BLOCK,
@@ -20,6 +21,7 @@ import {
   shownInputs,
   whyAsked,
 } from '@/lib/approval';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
@@ -94,7 +96,7 @@ export function ApprovalAction({ approval, editing }: ApprovalActionProps) {
     key: input.name,
     node: (
       <>
-        this {nameOf(input)}
+        {t('inbox.approvalAction.thisInput', { input: nameOf(input) })}
         {!labelled && marked(input)}
       </>
     ),
@@ -103,14 +105,19 @@ export function ApprovalAction({ approval, editing }: ApprovalActionProps) {
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
-        Use <Mention>{approval.name}</Mention>
-        {inputs.length > 0 && (
-          <>
-            {' '}
-            with <Listing items={[...shortItems, ...longItems]} />
-          </>
-        )}
-        {long.length > 0 ? ':' : '.'}
+        <Translated
+          message={
+            inputs.length === 0
+              ? 'inbox.approvalAction.use'
+              : long.length === 0
+                ? 'inbox.approvalAction.useWith'
+                : 'inbox.approvalAction.useWithBelow'
+          }
+          parts={{
+            tool: <Mention>{approval.name}</Mention>,
+            inputs: <Listing items={[...shortItems, ...longItems]} />,
+          }}
+        />
       </Sentence>
 
       {long.map((input) => {

@@ -9,12 +9,13 @@ import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
 import { useDeviceCode } from '@/hooks/api/useDeviceCode';
 import { useSession } from '@/hooks/api/useSession';
 import { DEVICE_PATH, devicePath, TOO_MANY_ATTEMPTS } from '@/lib/device';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 
 const WIDTH = 'w-80';
 
-const TITLE = 'Log in to the Spotlight CLI';
+const TITLE = t('pages.authorizeDevice.logInToTheSpotlight');
 
 export function AuthorizeDevice() {
   const [params] = useSearchParams();
@@ -31,7 +32,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={TITLE}>
-          Enter the code that spotlight login shows in your terminal.
+          {t('pages.authorizeDevice.enterTheCodeThatSpotlight')}
         </AuthTitle>
         <EnterUserCode />
       </AuthScreen>
@@ -42,7 +43,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={TITLE}>
-          Log in to approve the code from your terminal or editor.
+          {t('pages.authorizeDevice.logInToApproveThe')}
         </AuthTitle>
         <SignInToContinue callbackURL={devicePath(userCode)} />
       </AuthScreen>
@@ -52,7 +53,9 @@ export function AuthorizeDevice() {
   if (failed(device) && device.error?.message === TOO_MANY_ATTEMPTS) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Too many attempts">{TOO_MANY_ATTEMPTS}</AuthTitle>
+        <AuthTitle title={t('pages.authorizeDevice.tooManyAttempts')}>
+          {TOO_MANY_ATTEMPTS}
+        </AuthTitle>
       </AuthScreen>
     );
   }
@@ -61,7 +64,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <CouldNotLoad
-          what="The code"
+          what={t('pages.authorizeDevice.theCode')}
           retrying={device.isFetching}
           onRetry={() => void device.refetch()}
         />
@@ -72,15 +75,14 @@ export function AuthorizeDevice() {
   if (device.data === null) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Code doesn’t work">
-          The code may have expired, or it may be incomplete. Please run
-          spotlight login again.
+        <AuthTitle title={t('pages.authorizeDevice.codeDoesntWork')}>
+          {t('pages.authorizeDevice.theCodeMayHaveExpired')}
         </AuthTitle>
         <Link
           to={DEVICE_PATH}
           className="self-center text-muted-foreground text-sm outline-none transition-opacity hover:opacity-70"
         >
-          Enter another code
+          {t('pages.authorizeDevice.enterAnotherCode')}
         </Link>
       </AuthScreen>
     );
@@ -89,8 +91,8 @@ export function AuthorizeDevice() {
   if (device.data === 'approved') {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Spotlight CLI is logged in">
-          You can close this tab and go back to your terminal or editor.
+        <AuthTitle title={t('pages.authorizeDevice.spotlightCLIIsLoggedIn')}>
+          {t('pages.authorizeDevice.youCanCloseThisTab')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -99,8 +101,8 @@ export function AuthorizeDevice() {
   if (device.data === 'denied') {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title="Login denied">
-          The Spotlight CLI is not logged in. You can close this tab.
+        <AuthTitle title={t('pages.authorizeDevice.loginDenied')}>
+          {t('pages.authorizeDevice.theSpotlightCLIIsNot')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -108,10 +110,10 @@ export function AuthorizeDevice() {
 
   return (
     <AuthScreen className={WIDTH}>
-      <AuthTitle title="Approve the Spotlight CLI?">
-        The CLI acts as {session?.user.email} in every workspace you are a
-        member of. Approve only a code that you started from your terminal or
-        editor.
+      <AuthTitle title={t('pages.authorizeDevice.approveTheSpotlightCLI')}>
+        {t('pages.authorizeDevice.theCLIActsAsEmail', {
+          email: session?.user.email ?? '',
+        })}
       </AuthTitle>
       <DecideDevice userCode={userCode} />
     </AuthScreen>

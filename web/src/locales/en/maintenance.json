@@ -1,0 +1,266 @@
+{
+  "addressedWarning": {
+    "pullRequestNumberInRepository": "Pull request {{number}} in {{repository}}",
+    "correctionsFixedOn_one": "Its correction was fixed on <pullRequest/>.",
+    "correctionsFixedOn_other": "Its {{count}} corrections were fixed on <pullRequest/>.",
+    "noOneHasCorrectedItSince_one": "No one has corrected the same mistake on the {{count}} task merged since.",
+    "noOneHasCorrectedItSince_other": "No one has corrected the same mistake on the {{count}} tasks merged since.",
+    "checkWhetherItRemovedTheCause": "Check whether <pullRequest/> removed the cause before you file it."
+  },
+  "correctionList": {
+    "corrections": "Corrections"
+  },
+  "filePatternDialog": {
+    "fileATask": "File a task",
+    "readTheTaskBeforeYou": "Read the task before you file it. You can change its station, its title and its description.",
+    "loadingTheTask": "Loading the task",
+    "theTask": "The task"
+  },
+  "fixRevertedNote": {
+    "theFixWasReverted": "The fix was reverted in <revert/>.",
+    "theFixInWasReverted": "The fix in <fix/> was reverted in <revert/>."
+  },
+  "groupingSpendTiles": {
+    "onEveryLineOfThe": "On every line of the team, {{month}}",
+    "spotlightGroupsCorrectionsWithA": "Spotlight groups corrections with a model. All lines of the team share this spend.",
+    "groupingSpend": "Grouping spend",
+    "forTheTeamAllLines": "For the team, all lines",
+    "groupingSpendOfTheTeam": "Grouping spend of the team",
+    "theGroupingSpend": "The grouping spend",
+    "spentThisMonth": "Spent this month",
+    "monthlyCap": "Monthly cap",
+    "oneCapForTheTeam": "One cap for the team",
+    "whenTheSpendReachesThe": "When the spend reaches the cap, grouping stops on every line of the team until the next month."
+  },
+  "linePatterns": {
+    "codeFixesWaitUntilThe": "Code fixes wait until the line names a maintenance station.",
+    "thePatternsOnName": "The patterns on {{name}}",
+    "maintenanceMeasures": "Maintenance measures",
+    "loadingThePatterns": "Loading the patterns",
+    "loadingThePatternsOnName": "Loading the patterns on {{name}} ",
+    "maintenanceIsOff": "Maintenance is off"
+  },
+  "maintenance": {
+    "seenOnTasks": "{{seen}} on {{tasks}}",
+    "correctionCount_one": "{{count}} correction",
+    "correctionCount_other": "{{count}} corrections",
+    "runCount_one": "{{count}} run",
+    "runCount_other": "{{count}} runs",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
+    "detectorsInTheRuns": "{{detectors}} in the runs",
+    "fixedSettlesOnSettlesAt": "{{fixed}}, settles on {{settlesAt}}",
+    "settlesSeenAgainInRuns": "{{settles}}, seen again in {{runs}} on {{tasks}} since",
+    "fixedWaitingForRuns": "{{fixed}}, waiting for runs",
+    "fixedRunsSinceThen_one": "{{fixed}}, {{runs}} of {{count}} runs since then",
+    "fixedRunsSinceThen_other": "{{fixed}}, {{runs}} of {{count}} runs since then",
+    "fixedWaitingForRunsOn": "{{fixed}}, waiting for runs on a new config",
+    "fixedRunsOnNewConfig_one": "{{fixed}}, {{runs}} of {{count}} runs on the new config",
+    "fixedRunsOnNewConfig_other": "{{fixed}}, {{runs}} of {{count}} runs on the new config",
+    "fixedRunsSinceTheFix_one": "{{fixed}}, {{runs}} of {{count}} runs since the fix",
+    "fixedRunsSinceTheFix_other": "{{fixed}}, {{runs}} of {{count}} runs since the fix",
+    "fixedWaitingForRunsOnAnother": "{{fixed}}, waiting for runs on another task",
+    "fixedCountingRunsFromEveryRunCountsAt": "{{fixed}}, counting runs from {{everyRunCountsAt}}",
+    "watchingRecent_one": "Watching: {{recentSeen}} of {{seen}}, {{recentTasks}} of {{tasks}} in {{count}} days",
+    "watchingRecent_other": "Watching: {{recentSeen}} of {{seen}}, {{recentTasks}} of {{tasks}} in {{count}} days",
+    "fixesAUsagePatternPattern": "Fixes a usage pattern: {{pattern}}",
+    "fixesAMistakePeopleCorrected": "Fixes a mistake people corrected: {{pattern}}",
+    "reasonApplyTheTerraformOf": "{{reason}} Apply the Terraform of the line and dismiss the pattern, or search the station again.",
+    "reasonTheStationHasTaken": "{{reason}} The station has taken it since. Dismiss the pattern if that fixed it, or search the station again.",
+    "theLastSearchOfThe": "The last search of the station ended without a config change: {{reason}}",
+    "saidChangeTheStationConfig": "{{said}} Change the station config by hand if it needs a fix, then dismiss the pattern.",
+    "theNamedSkill": "the {{name}} skill",
+    "theChangedSkill": "the changed skill",
+    "theStationsPrompt": "the station’s prompt",
+    "theStationsSettings": "the station’s settings in the Terraform",
+    "partsFromBeforeTheFix": "{{parts}} from before it",
+    "theConfigFromBeforeTheFix": "the config from before it",
+    "theFixMergedOnMergedAt": "The fix merged on {{mergedAt}} and changed the station config files, but the runs of the station still use {{unappliedParts}}. The change reaches the runs only when a person applies the Terraform of the line. Apply it and dismiss the pattern, or file the pattern again.",
+    "beforePerRunBefore": "{{before}} per run before",
+    "afterPerRun": "{{after}} per run",
+    "rateSinceTheFix": "{{since}}. {{before}}.",
+    "saysEndedEndedAt": "{{says}} Ended {{endedAt}}.",
+    "saysDueByVerdictBy": "{{says}} Due by {{verdictBy}}.",
+    "noCorrectionCouldBeChecked": "No correction could be checked. This does not show that the fix works.",
+    "noCorrectionCouldBeCheckedOf": "No correction could be checked ({{notCheckable}} not checkable). This does not show that the fix works.",
+    "caughtCaughtMissedMissedTooWide": "{{caught}} caught, {{missed}} missed, {{tooWide}} too wide",
+    "checkedNotCheckableNotCheckable": "{{checked}}, {{notCheckable}} not checkable",
+    "withoutRunNotLinkedToA": "{{withoutRun}} not linked to a run, so not counted",
+    "closedClosedWithoutAMerge": "{{closed}} closed without a merge",
+    "costOutlier": "Cost outlier",
+    "unusedSkillOrTool": "Unused skill or tool",
+    "contextPressure": "Context pressure",
+    "handOffBounce": "Hand-off bounce",
+    "checksFailAfterHandOver": "Checks fail after hand-over",
+    "needlessAsk": "Needless ask",
+    "failingToolCall": "Failing tool call",
+    "memoryWithNoEffect": "Memory with no effect",
+    "retryLoop": "Retry loop",
+    "slowSetup": "Slow setup",
+    "rediscovery": "Rediscovery",
+    "wastedOrder": "Wasted order",
+    "corrections": "Corrections",
+    "watching": "Watching",
+    "waitingForTheTeam": "Waiting for the team",
+    "filed": "Filed",
+    "fixedWatchingForNewCorrections": "Fixed, watching for new corrections",
+    "resolved": "Resolved",
+    "dismissed": "Dismissed",
+    "shownToTheTeam": "Shown to the team",
+    "fixed": "Fixed",
+    "filedWaitingForTheTeam": "Filed, waiting for the team to merge the memory pull request",
+    "sentToAStationSearch": "Sent to a station search",
+    "configChangeProposedInNumber": "Config change proposed in #{{number}}, waiting for the team to merge it",
+    "configChangeProposedInItsPullRequest": "Config change proposed in its pull request, waiting for the team to merge it",
+    "fixMergedIntoTheStation": "Fix merged into the station config, waiting for runs on the new config",
+    "inTheCode": "In the code",
+    "inTheStationConfig": "In the station config",
+    "inHowTheRunWorked": "In how the run worked",
+    "inWhatTheTeamRemembers": "In what the team remembers",
+    "fileATask": "File a task",
+    "searchTheStation": "Search the station",
+    "proposeAMemory": "Propose a memory",
+    "proposeForgettingTheMemory": "Propose forgetting the memory",
+    "searchTheStationAgain": "Search the station again",
+    "fileANewTask": "File a new task",
+    "theCauseIsInThe": "The cause is in the station config, so a station search fixes it, not a task.",
+    "message": "Message",
+    "sentBack": "Sent back",
+    "heldAsWrong": "Held as wrong",
+    "reviewComment": "Review comment",
+    "push": "Push",
+    "revert": "Revert",
+    "agentReview": "Agent review",
+    "caughtByTheNewCheck": "Caught by the new check",
+    "missedByTheNewCheck": "Missed by the new check",
+    "theNewCheckAlsoFails": "The new check also fails after the fix",
+    "notCheckable": "Not checkable",
+    "noRunsBeforeToCompare": "No runs before to compare with",
+    "noRuns": "No runs",
+    "noRunsYet": "No runs yet",
+    "noRepeatedCorrectionAndNo": "No repeated correction and no usage pattern in the runs.",
+    "lineSettingRequiredMaintenanceStation": "Line setting required: maintenance.station",
+    "lineSettingMaintenanceStation": "Line setting: maintenance.station",
+    "thisPatternNoLongerWaits": "This pattern no longer waits for the team.",
+    "aStationSearchIsAlready": "A station search is already asked for. Filing opens again if the search does not start.",
+    "eachMaintenanceSlotOnThis": "Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.",
+    "mistakesThatPeopleKeepCorrecting": "Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.",
+    "pattern": "Pattern",
+    "seen": "Seen",
+    "foundBy": "Found by",
+    "cause": "Cause",
+    "state": "State",
+    "spentThisMonth": "Spent this month",
+    "monthlyCap": "Monthly cap",
+    "shownToRemoveTheCause": "Shown to remove the cause",
+    "notShownToRemoveThe": "Not shown to remove the cause",
+    "notShownEitherWay": "Not shown either way",
+    "notCountedAgainstTheAgent": "Not counted against the agent.",
+    "notTheAgentsFault": "Not the agent’s fault",
+    "gitHubNeverSaidWhetherMain": "GitHub never said whether main moved under it.",
+    "theRevertDoesNotSayWhy": "The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.",
+    "theReasonOfTheRevert": "The reason: {{reason}} File a new task that removes the cause another way, or dismiss the pattern.",
+    "sessionsWithoutPrice_one": "{{count}} session had no price in dollars. Spotlight charged a set rate for them.",
+    "sessionsWithoutPrice_other": "{{count}} sessions had no price in dollars. Spotlight charged a set rate for them.",
+    "linkedBecause": "Linked: {{reason}}"
+  },
+  "maintenanceTiles": {
+    "mergedMerged": "{{merged}} merged",
+    "caughtCaught": "{{caught}} caught",
+    "ofCorrectionsChecked_one": "of {{count}} corrections checked",
+    "ofCorrectionsChecked_other": "of {{count}} corrections checked",
+    "maintenanceMeasures": "Maintenance measures",
+    "correctionsPerRun": "Corrections per run",
+    "correctionsOnTheLinesStations": "Corrections on the line's stations in the last 30 days, per run, compared with the 30 days before.",
+    "maintenancePullRequests": "Maintenance pull requests",
+    "historyChecks": "History checks",
+    "aNewCheckRunsAgainst": "A new check runs against past corrections. It catches a correction if it fails before the fix and passes after it."
+  },
+  "patternDecision": {
+    "dismiss": "Dismiss"
+  },
+  "patternFacts": {
+    "state": "State",
+    "seen": "Seen",
+    "sinceTheFix": "Since the fix",
+    "afterTheMerge": "After the merge",
+    "historyCheck": "History check",
+    "removesTheCause": "Removes the cause",
+    "configChangeProposed": "Config change proposed in <pullRequest/>, waiting for the team to merge it"
+  },
+  "patternLinks": {
+    "filedTogetherWith": "Filed together with",
+    "unlink": "Unlink",
+    "mergedIn": "Merged in"
+  },
+  "patternPanel": {
+    "resizeThePattern": "Resize the pattern",
+    "pattern": "Pattern",
+    "closeThePattern": "Close the pattern"
+  },
+  "patternReview": {
+    "theTeamOrTheLine": "The team or the line it was seen on no longer exists.",
+    "thePattern": "The pattern",
+    "thisPatternIsGone": "This pattern is gone"
+  },
+  "patternSearchProgress": {
+    "search": "Search",
+    "models": "Models"
+  },
+  "patternSkeleton": {
+    "loadingThePattern": "Loading the pattern"
+  },
+  "patternTable": {
+    "patterns": "Patterns",
+    "seen": "Seen",
+    "foundBy": "Found by",
+    "cause": "Cause",
+    "state": "State"
+  },
+  "patternTaskForm": {
+    "cancel": "Cancel",
+    "fileTheTask": "File the task",
+    "station": "Station",
+    "chooseAStation": "Choose a station",
+    "taskTitle": "Task title",
+    "addDescription": "Add description…",
+    "taskDescription": "Task description"
+  },
+  "patternsTab": {
+    "patternsShowHereWhenPeople": "Patterns show here when people correct agents on a line.",
+    "loadingTheLines": "Loading the lines",
+    "theTeamsLines": "The team's lines",
+    "noLinesYet": "No lines yet"
+  },
+  "pullRequestLink": {
+    "pullRequestNumberInRepository": "Pull request {{number}} in {{repository}}"
+  },
+  "searchHandOverNote": {
+    "spotlightIsOpeningItsConfig": "Spotlight is opening its config pull request.",
+    "openConfigPullRequest": "Open config pull request"
+  },
+  "taskCorrections": {
+    "corrections": "Corrections",
+    "undo": "Undo"
+  },
+  "taskMaintenanceLink": {
+    "loadingThePattern": "Loading the pattern"
+  },
+  "usageExampleRun": {
+    "failedTests": "Failed tests",
+    "runOnBeganAt": "Run on {{beganAt}}"
+  },
+  "usageFindingDetails": {
+    "proposedChange": "Proposed change",
+    "whatTheRunsShow": "What the runs show",
+    "exampleRuns": "Example runs"
+  },
+  "usageFindingText": {
+    "proposedChange": "Proposed change",
+    "runOnBeganAt": "Run on {{beganAt}}",
+    "exampleRuns": "Example runs",
+    "leadAndRuns": "{{lead}}: <runs/>.",
+    "betweenRuns": ", ",
+    "beforeTheLastRun": " and "
+  }
+}

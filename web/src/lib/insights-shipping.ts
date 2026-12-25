@@ -8,6 +8,7 @@ import type {
   RoundsCountResponseDto,
   StageTimesResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { formatStation, type StationNames } from '@/lib/insights';
 import type { PullRequestType } from '@/lib/insights-pull-requests';
 import { nonEmpty } from '@/lib/non-empty';
@@ -19,10 +20,10 @@ export type Percentile = (typeof PERCENTILES)[number];
 export const DEFAULT_PERCENTILE: Percentile = 'p50';
 
 const PERCENTILE_NAMES: Record<Percentile, string> = {
-  p50: 'Median',
-  p75: 'Slowest 25%',
-  p90: 'Slowest 10%',
-  p95: 'Slowest 5%',
+  p50: t('insights.insightsShipping.median'),
+  p75: t('insights.insightsShipping.slowest25'),
+  p90: t('insights.insightsShipping.slowest10'),
+  p95: t('insights.insightsShipping.slowest5'),
 };
 
 export const percentileName = (percentile: Percentile): string =>
@@ -33,8 +34,8 @@ export type Spreads = Readonly<Record<Percentile, number | null>>;
 export type Smoothing = 'rolling' | 'daily';
 
 export const SMOOTHINGS: readonly { id: Smoothing; label: string }[] = [
-  { id: 'rolling', label: '7-day rolling' },
-  { id: 'daily', label: 'Daily' },
+  { id: 'rolling', label: t('insights.insightsShipping.sevenDayRolling') },
+  { id: 'daily', label: t('insights.insightsShipping.daily') },
 ];
 
 export type ByAuthor = {
@@ -125,10 +126,10 @@ export const slowestFirst = (
   );
 
 const ROUNDS_TEXT: Record<Rounds, string> = {
-  '0': 'No review',
-  '1': 'One round',
-  '2': 'Two rounds',
-  '3+': 'Three or more',
+  '0': t('insights.insightsShipping.noReview'),
+  '1': t('insights.insightsShipping.oneRound'),
+  '2': t('insights.insightsShipping.twoRounds'),
+  '3+': t('insights.insightsShipping.threeOrMore'),
 };
 
 export const formatRounds = (rounds: Rounds): string => ROUNDS_TEXT[rounds];
@@ -161,21 +162,23 @@ export const durationTicks = (max: number): number[] => {
   return Array.from({ length: top / step + 1 }, (_, at) => at * step);
 };
 
-const inUnit = (ms: number, unit: number, name: string): string =>
-  `${Number((ms / unit).toFixed(1))}${name}`;
+const inUnit = (ms: number, unit: number): number =>
+  Number((ms / unit).toFixed(1));
 
 export const formatDurationTick = (ms: number): string => {
   if (ms === 0) {
     return '0';
   }
   if (ms < HOUR_MS) {
-    return `${Math.round(ms / MINUTE_MS)}m`;
+    return t('insights.duration.minutes', {
+      minutes: Math.round(ms / MINUTE_MS),
+    });
   }
   if (ms < DAY_MS) {
-    return inUnit(ms, HOUR_MS, 'h');
+    return t('insights.duration.hours', { hours: inUnit(ms, HOUR_MS) });
   }
 
-  return inUnit(ms, DAY_MS, 'd');
+  return t('insights.duration.days', { days: inUnit(ms, DAY_MS) });
 };
 
 export const STATION_STAGES = ['queued', 'running', 'inbox'] as const;
@@ -183,12 +186,28 @@ export const STATION_STAGES = ['queued', 'running', 'inbox'] as const;
 export type StationStage = (typeof STATION_STAGES)[number];
 
 const PARTS_TEXT: Record<StationStage, string> = {
-  queued: 'queued',
-  running: 'running',
-  inbox: 'in the inbox',
+  queued: t('insights.insightsShipping.queued'),
+  running: t('insights.insightsShipping.running'),
+  inbox: t('insights.insightsShipping.inTheInbox'),
 };
 
 export const formatPart = (part: StationStage): string => PARTS_TEXT[part];
+
+const PART_HEADINGS: Record<StationStage, string> = {
+  queued: t('insights.insightsShipping.queuedHeading'),
+  running: t('insights.insightsShipping.runningHeading'),
+  inbox: t('insights.insightsShipping.inTheInboxHeading'),
+};
+
+export const partHeading = (part: StationStage): string => PART_HEADINGS[part];
+
+const MOSTLY_TEXT: Record<StationStage, string> = {
+  queued: t('insights.insightsShipping.mostlyQueued'),
+  running: t('insights.insightsShipping.mostlyRunning'),
+  inbox: t('insights.insightsShipping.mostlyInTheInbox'),
+};
+
+export const formatMostly = (part: StationStage): string => MOSTLY_TEXT[part];
 
 type StageTimes = {
   readonly total: Spreads;
@@ -215,8 +234,8 @@ type PipelineStage = {
 export type FlowLayout = 'stations' | 'stages';
 
 export const FLOW_LAYOUTS: readonly { id: FlowLayout; label: string }[] = [
-  { id: 'stations', label: 'Stations' },
-  { id: 'stages', label: 'Stages' },
+  { id: 'stations', label: t('insights.insightsShipping.stations') },
+  { id: 'stages', label: t('insights.insightsShipping.stages') },
 ];
 
 export type PipelineFlow = {
@@ -231,11 +250,11 @@ export type PipelineFlow = {
 type StageKind = FlowStageResponseDto['kind'];
 
 const STAGES_TEXT: Record<StageKind, string> = {
-  coding: 'Coding',
-  station: 'Station',
-  awaitingReview: 'Awaiting review',
-  inReview: 'In review',
-  awaitingMerge: 'Awaiting merge',
+  coding: t('insights.insightsShipping.coding'),
+  station: t('insights.insightsShipping.station'),
+  awaitingReview: t('insights.insightsShipping.awaitingReview'),
+  inReview: t('insights.insightsShipping.inReview'),
+  awaitingMerge: t('insights.insightsShipping.awaitingMerge'),
 };
 
 export type FlowStage = {
@@ -381,22 +400,30 @@ export const shippingOf = (
   },
 });
 
-export const PIPELINE_NOTE =
-  'Time that Spotlight’s merged pull requests spend in each stage, from task opened to merge, at the chosen percentile. Stages: each station the task ran at, awaiting review, in review, awaiting merge. Awaiting review ends at the first review by someone other than the author, or at any approval. Bots’ reviews count. Pick a type to see its own times.';
+export const PIPELINE_NOTE = t(
+  'insights.insightsShipping.timeThatSpotlightsMergedPull',
+);
 
-export const SPOTLIGHT_AND_PEOPLE = 'Spotlight’s and people’s PRs';
+export const SPOTLIGHT_AND_PEOPLE = t(
+  'insights.insightsShipping.spotlightsAndPeoplesPRs',
+);
 
-export const DEPTH_OVER_TIME_NOTE =
-  'Merged pull requests per week by review rounds: Spotlight’s, and people’s alone in repositories where Spotlight merged. The line shows the total merged. If the lighter colours grow while the line rises, review is thinning.';
+export const DEPTH_OVER_TIME_NOTE = t(
+  'insights.insightsShipping.mergedPullRequestsPerWeek',
+);
 
-export const FIRST_REVIEW_NOTE =
-  'Time from when a pull request in the team’s repositories opens to its first human review, at the chosen percentile. Bots’ pull requests don’t count.';
+export const FIRST_REVIEW_NOTE = t(
+  'insights.insightsShipping.timeFromWhenAPull',
+);
 
-export const REVIEW_BOTS_NOTE =
-  'Bots that reviewed pull requests in the team’s repositories. Spotlight’s review tasks count. Resolved: share of their comments resolved before merge.';
+export const REVIEW_BOTS_NOTE = t(
+  'insights.insightsShipping.botsThatReviewedPullRequests',
+);
 
-export const AWAITING_REVIEW_NOTE =
-  'Open pull requests in the team’s repositories with no human review yet, at each day’s end. Bots’ pull requests don’t count.';
+export const AWAITING_REVIEW_NOTE = t(
+  'insights.insightsShipping.openPullRequestsInThe',
+);
 
-export const HUMAN_REVIEWS_NOTE =
-  'Human reviews on pull requests in the team’s repositories, per day. Bots’ pull requests don’t count.';
+export const HUMAN_REVIEWS_NOTE = t(
+  'insights.insightsShipping.humanReviewsOnPullRequests',
+);

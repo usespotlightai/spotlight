@@ -24,6 +24,7 @@ import type {
   TaskHoldResponseDto,
 } from '@/lib/api';
 import { heldUntilResumed, lockedHold } from '@/lib/hold';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
 import { handMoveDenial, handMoveHint } from '@/lib/task';
@@ -134,7 +135,7 @@ export function StationSelect({
           render={
             <DropdownMenuTrigger
               disabled={Boolean(locked)}
-              aria-label="Station"
+              aria-label={t('board.stationSelect.station')}
               className={cn(
                 'group/station flex h-7 pointer-coarse:h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors data-[popup-open]:bg-accent',
                 !locked && 'hover:bg-accent',
@@ -158,7 +159,9 @@ export function StationSelect({
           <span className="truncate text-foreground">
             {currentStation?.name}
           </span>
-          {blocked && <span className="sr-only">Blocked</span>}
+          {blocked && (
+            <span className="sr-only">{t('board.stationSelect.blocked')}</span>
+          )}
           {!locked && (
             <ChevronsUpDown
               className="ml-auto size-3 shrink-0 text-muted-foreground"
@@ -172,8 +175,8 @@ export function StationSelect({
           ) : (
             <ShortcutHint id="task.station">
               {held
-                ? 'Move to a station and resume the line'
-                : 'Move to a station'}
+                ? t('board.stationSelect.moveToAStationAnd')
+                : t('board.stationSelect.moveToAStation')}
             </ShortcutHint>
           )}
         </TooltipContent>

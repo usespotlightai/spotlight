@@ -8,6 +8,7 @@ import {
   pillLabel,
   type DecisionTray as Tray,
 } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type DecisionTrayProps = {
@@ -41,7 +42,7 @@ export function DecisionTray({ tray, alongside, children }: DecisionTrayProps) {
             {shown && (
               <div
                 role="group"
-                aria-label="Waiting for you"
+                aria-label={t('shared.decisionTray.waitingForYou')}
                 className="flex max-w-full flex-wrap items-center gap-1"
               >
                 {decisionGroups(tray.decisions).map((group) => (

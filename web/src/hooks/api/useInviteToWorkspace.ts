@@ -12,6 +12,7 @@ import {
   type InviteOutcomeResponseDto,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useInviteToWorkspace(
@@ -36,8 +37,11 @@ export function useInviteToWorkspace(
 
       throw new Error(
         response?.status === 404
-          ? 'Sorry, you can no longer invite people to this workspace.'
-          : messageOf(error, 'Sorry, the invites couldn’t be sent.'),
+          ? t('common.useInviteToWorkspace.sorryYouCanNoLonger')
+          : messageOf(
+              error,
+              t('common.useInviteToWorkspace.sorryTheInvitesCouldntBe'),
+            ),
       );
     },
     onSettled: () => {

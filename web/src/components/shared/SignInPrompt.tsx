@@ -1,33 +1,35 @@
 import { Link, useLocation } from 'react-router';
 
+import { Translated } from '@/components/shared/Translated';
+import { t } from '@/lib/i18n';
+
 type SignInPromptProps = {
   signedIn: boolean;
-  to: string;
 };
 
 const LINK = 'font-medium text-foreground underline underline-offset-2';
 
-export function SignInPrompt({ signedIn, to }: SignInPromptProps) {
+export function SignInPrompt({ signedIn }: SignInPromptProps) {
   const location = useLocation();
 
   if (signedIn) {
     return (
       <p className="text-muted-foreground text-sm">
-        Only team members can {to}.
+        {t('shared.signInPrompt.onlyTeamMembersCanAnswer')}
       </p>
     );
   }
 
+  const login = (
+    <Link to="/login" state={{ from: location }} className={LINK} />
+  );
+
   return (
     <p className="text-muted-foreground text-sm">
-      <Link to="/login" state={{ from: location }} className={LINK}>
-        Log in
-      </Link>{' '}
-      or{' '}
-      <Link to="/login" state={{ from: location }} className={LINK}>
-        create an account
-      </Link>{' '}
-      to {to}.
+      <Translated
+        message="shared.signInPrompt.logInToAnswer"
+        parts={{ login, signup: login }}
+      />
     </p>
   );
 }

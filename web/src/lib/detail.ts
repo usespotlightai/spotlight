@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { TraceNode } from '@/lib/trace';
 
@@ -9,8 +10,8 @@ export interface Description {
 }
 
 const PROSE_TITLES: Record<string, string> = {
-  message: 'Message',
-  thought: 'Reasoning',
+  message: t('common.detail.message'),
+  thought: t('common.detail.reasoning'),
 };
 
 export const inputOf = (node: TraceNode): Description | null => {
@@ -22,7 +23,12 @@ export const inputOf = (node: TraceNode): Description | null => {
 
   const command = step.kind === 'hook' || step.tool === 'execute';
 
-  return { title: 'Input', body: step.input, prose: false, command };
+  return {
+    title: t('common.detail.input'),
+    body: step.input,
+    prose: false,
+    command,
+  };
 };
 
 export const answeredBy = (node: TraceNode): Description | null => {
@@ -42,7 +48,9 @@ export const answeredBy = (node: TraceNode): Description | null => {
 
   const back = step.detail ?? step.output;
 
-  return nonEmpty(back) ? { title: 'Output', body: back, prose: false } : null;
+  return nonEmpty(back)
+    ? { title: t('common.detail.output'), body: back, prose: false }
+    : null;
 };
 
 export interface Field {
@@ -107,11 +115,11 @@ export const shaped = (body: string): Field[] | null => {
 };
 
 const LABELS: Record<string, string> = {
-  message: 'Messages',
-  thought: 'Thoughts',
-  tool: 'Tools',
-  planned: 'Plans',
-  hook: 'Hooks',
+  message: t('common.detail.messages'),
+  thought: t('common.detail.thoughts'),
+  tool: t('common.detail.tools'),
+  planned: t('common.detail.plans'),
+  hook: t('common.detail.hooks'),
 };
 
 export interface Contents {
@@ -134,9 +142,9 @@ export const contentsOf = (node: TraceNode): Contents => {
       }
 
       const label = child.step
-        ? (LABELS[child.step.kind] ?? 'Tools')
+        ? (LABELS[child.step.kind] ?? t('common.detail.tools'))
         : child.span
-          ? 'Reported'
+          ? t('common.detail.reported')
           : null;
 
       if (nonEmpty(label)) {

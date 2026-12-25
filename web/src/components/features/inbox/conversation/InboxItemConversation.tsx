@@ -25,6 +25,7 @@ import { useClosableTask } from '@/hooks/useClosableTask';
 import { useInboxWrites } from '@/hooks/useInboxWrites';
 import { useMe } from '@/hooks/useMe';
 import { useRunProgress } from '@/hooks/useRunProgress';
+import { t } from '@/lib/i18n';
 import {
   conversationClosed,
   type InboxItemView,
@@ -88,9 +89,9 @@ export function InboxItemConversation({
     suggestsClosing(conversation) && closable
       ? {
           id: CLOSE_TASK,
-          kind: 'Suggestion',
-          label: 'Close the task',
-          group: 'Suggestions',
+          kind: t('inbox.inboxItemConversation.suggestion'),
+          label: t('inbox.inboxItemConversation.closeTheTask'),
+          group: t('inbox.inboxItemConversation.suggestions'),
           content: (
             <CloseTaskSuggestion
               slug={slug}

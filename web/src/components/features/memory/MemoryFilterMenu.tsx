@@ -6,6 +6,7 @@ import { FilterRow } from '@/components/shared/filter/FilterRow';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import { useLines } from '@/hooks/api/useLines';
+import { t } from '@/lib/i18n';
 import {
   filterOf,
   type MemoryFilter,
@@ -43,59 +44,63 @@ export function MemoryFilterMenu({ teamId }: MemoryFilterMenuProps) {
 
   return (
     <FilterMenu
-      label="Filter memories"
+      label={t('memory.memoryFilterMenu.filterMemories')}
       compact
       triggerSize="regular"
       applied={narrowedBy(filter)}
       onClear={() => show(UNNARROWED)}
     >
-      <FilterRow compact label="Line">
+      <FilterRow compact label={t('memory.memoryFilterMenu.line')}>
         <ChoiceSelect
           compact
-          label="Line"
+          label={t('memory.memoryFilterMenu.line')}
           choices={lines.map((each) => ({ value: each.key, label: each.name }))}
           value={filter.line}
-          placeholder="Every line"
+          placeholder={t('memory.memoryFilterMenu.everyLine')}
           className={CONTROL}
           onChange={(key) => change({ line: key, station: null })}
         />
       </FilterRow>
 
-      <FilterRow compact label="Station">
+      <FilterRow compact label={t('memory.memoryFilterMenu.station')}>
         <ChoiceSelect
           compact
-          label="Station"
+          label={t('memory.memoryFilterMenu.station')}
           choices={workStationsOf(line).map((each) => ({
             value: each.key,
             label: each.name,
           }))}
           value={filter.station}
-          placeholder="Every station"
+          placeholder={t('memory.memoryFilterMenu.everyStation')}
           disabled={!line}
           className={CONTROL}
           onChange={(station) => change({ station })}
         />
       </FilterRow>
 
-      <FilterRow compact label="Repository">
+      <FilterRow compact label={t('memory.memoryFilterMenu.repository')}>
         <ChoiceSelect
           compact
-          label="Repository"
+          label={t('memory.memoryFilterMenu.repository')}
           choices={repositories.map((each) => ({ value: each, label: each }))}
           value={filter.repository}
-          placeholder="Every repository"
+          placeholder={t('memory.memoryFilterMenu.everyRepository')}
           className={CONTROL}
           onChange={(repository) => change({ repository })}
         />
       </FilterRow>
 
-      <FilterRow compact label="Words" htmlFor={searchId}>
+      <FilterRow
+        compact
+        label={t('memory.memoryFilterMenu.words')}
+        htmlFor={searchId}
+      >
         <FieldInput
           key={filter.search ?? ''}
           id={searchId}
           type="search"
           defaultValue={filter.search ?? ''}
-          placeholder="Any words"
+          placeholder={t('memory.memoryFilterMenu.anyWords')}
           className={`h-7 text-xs ${CONTROL}`}
           onBlur={(event) => search(event.currentTarget.value)}
           onKeyDown={(event) => {

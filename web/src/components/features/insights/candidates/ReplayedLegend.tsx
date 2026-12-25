@@ -2,6 +2,7 @@ import {
   FRONTIER_INK,
   REPLAYED_INK,
 } from '@/components/features/insights/candidates/replayed-ink';
+import { t } from '@/lib/i18n';
 import {
   LIVE_REPLAYED,
   type ReplayedMark,
@@ -41,13 +42,13 @@ export function ReplayedLegend({
             aria-hidden
             className={cn('size-2 rounded-full', FRONTIER_INK.swatch)}
           />
-          Best for the cost
+          {t('insights.replayedLegend.bestForTheCost')}
         </span>
       )}
       {shows.searched && (
         <span className="flex items-center gap-1">
           <span aria-hidden className={swatch('rounded-full', 'searched')} />
-          Searched
+          {t('insights.replayedLegend.searched')}
         </span>
       )}
       {shows.baseline && (

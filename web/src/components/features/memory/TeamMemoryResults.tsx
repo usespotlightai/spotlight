@@ -9,7 +9,9 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
 import { TerraformResourceLink } from '@/components/shared/TerraformResourceLink';
+import { Translated } from '@/components/shared/Translated';
 import type { LineResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { type Memory, type MemoryFilter, narrowed } from '@/lib/memory';
 import { failed, loading } from '@/lib/query';
 
@@ -40,7 +42,7 @@ export function TeamMemoryResults({
     return (
       <Notice>
         <CouldNotLoad
-          what="The team’s memory"
+          what={t('memory.teamMemoryResults.theTeamsMemory')}
           retrying={memories.isFetching || lines.isFetching}
           onRetry={() => {
             for (const query of [memories, lines]) {
@@ -61,9 +63,14 @@ export function TeamMemoryResults({
   if (listed.length === 0 && !narrowed(filter)) {
     return (
       <Notice>
-        <EmptyState icon={Spool} title="No memories yet">
-          Define memories in Terraform with{' '}
-          <TerraformResourceLink resource="memories" />.
+        <EmptyState
+          icon={Spool}
+          title={t('memory.teamMemoryResults.noMemoriesYet')}
+        >
+          <Translated
+            message="memory.teamMemoryResults.defineInTerraform"
+            parts={{ resource: <TerraformResourceLink resource="memories" /> }}
+          />
         </EmptyState>
       </Notice>
     );
@@ -72,7 +79,9 @@ export function TeamMemoryResults({
   if (listed.length === 0) {
     return (
       <Notice>
-        <p className="text-muted-foreground text-sm">No memories match.</p>
+        <p className="text-muted-foreground text-sm">
+          {t('memory.teamMemoryResults.noMemoriesMatch')}
+        </p>
       </Notice>
     );
   }

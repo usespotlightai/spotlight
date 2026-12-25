@@ -10,6 +10,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { useInsightsStations } from '@/hooks/api/useInsightsStations';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
+import { t } from '@/lib/i18n';
 import {
   type InsightsPeriod,
   outcomeChangesOf,
@@ -75,7 +76,9 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
   if (!inForce) {
     return (
       <TabSection title={SUMMARY_TITLE}>
-        <p className="text-muted-foreground text-sm">No run on a config yet.</p>
+        <p className="text-muted-foreground text-sm">
+          {t('stations.stationSummary.noRunOnAConfig')}
+        </p>
       </TabSection>
     );
   }
@@ -91,12 +94,18 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
     }
     if (visual === 'cost') {
       return trendable(costs) ? (
-        <TileSparkline label="Cost, run by run" values={costs} />
+        <TileSparkline
+          label={t('stations.stationSummary.costRunByRun')}
+          values={costs}
+        />
       ) : null;
     }
     if (visual === 'duration') {
       return trendable(durations) ? (
-        <TileSparkline label="Duration, run by run" values={durations} />
+        <TileSparkline
+          label={t('stations.stationSummary.durationRunByRun')}
+          values={durations}
+        />
       ) : null;
     }
 
@@ -115,13 +124,13 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
         <InsightsTiles label={SUMMARY_TITLE}>
           {SUMMARY_COLUMNS.flatMap((column) => [
             <InsightsTile
-              key={column.label}
+              key={column.id}
               label={column.label}
               value={column.render(tally)}
               visual={visualOf(column)}
-              className={column.label === 'Runs' ? RUNS_TILE : undefined}
+              className={column.id === 'runs' ? RUNS_TILE : undefined}
             />,
-            ...(column.label === 'Runs'
+            ...(column.id === 'runs'
               ? [
                   <OutcomesTile
                     key={OUTCOMES_TITLE}
@@ -171,7 +180,7 @@ function PeriodSummary({
       {failed(stations) ? (
         <EmptyFrame>
           <CouldNotLoad
-            what="The station’s runs"
+            what={t('stations.stationSummary.theStationsRuns')}
             retrying={stations.isFetching}
             onRetry={() => void stations.refetch()}
           />
@@ -214,7 +223,7 @@ function PeriodSummary({
         </div>
       ) : (
         <NoRunsInPeriod slug={slug} teamId={teamId}>
-          The station’s runs show here once it runs in this period.
+          {t('stations.stationSummary.theStationsRunsShowHere')}
         </NoRunsInPeriod>
       )}
     </TabSection>

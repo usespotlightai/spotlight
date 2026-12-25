@@ -1,0 +1,133 @@
+{
+  "addHostLink": {
+    "addAHost": "Add a host"
+  },
+  "addHostSteps": {
+    "addTheMachineToThe": "Add the machine to the {{key}} pool",
+    "createAPool": "Create a pool",
+    "poolHostsThatShareOne": "Pool: hosts that share one token. The name is permanent.",
+    "loadingThePools": "Loading the pools",
+    "addTheMachineToThePool": "Add the machine to the pool",
+    "runThisCommandOnThe": "Run this command on the machine while Docker or another container runtime is running. When it asks for the pool token, paste the token. The token stays out of your shell history. The command then asks how many sandboxes run at once and which runner image to use. Spotlight shows the pool token only once.",
+    "copyCommand": "Copy command",
+    "copyPoolToken": "Copy pool token",
+    "waitForTheHostTo": "Wait for the host to connect",
+    "theAgentImageDownloadTakes": "The agent image download takes a few minutes. The host appears here when it connects."
+  },
+  "columns": {
+    "name": "Name",
+    "serves": "Serves",
+    "lastActivity": "Last activity",
+    "status": "Status",
+    "slots": "Slots",
+    "images": "Images",
+    "harnesses": "Harnesses",
+    "release": "Release"
+  },
+  "createPoolForm": {
+    "poolName": "Pool name",
+    "createPool": "Create pool",
+    "leaveItEmptyToUse": "Leave it empty to use {{suggestedName}}."
+  },
+  "hiddenRunTitle": {
+    "tidyTheRetryHandling": "Tidy the retry handling"
+  },
+  "hostChildren": {
+    "runnersOnName": "Runners on {{name}}"
+  },
+  "hostConnection": {
+    "waitingForAHostIn": "Waiting for a host in the {{pool}} pool"
+  },
+  "hostRow": {
+    "selectName": "Select {{name}}"
+  },
+  "hostSelectionBar": {
+    "totalSelected": "{{total}} selected",
+    "clearTheSelection": "Clear the selection",
+    "deleting": "Deleting…",
+    "delete": "Delete",
+    "clearSelection": "Clear selection"
+  },
+  "noHostsYet": {
+    "noHostsYet": "No hosts yet",
+    "addTheFirstHost": "Add the first host",
+    "addAHostToStart": "Add a host to start runs. The host starts a fresh runner for each run.",
+    "onlyWorkspaceOwnersAndAdmins": "Only workspace owners and admins can add hosts."
+  },
+  "poolEgress": {
+    "theRunsOfThisPool": "The runs of this pool go out through an egress that your team operates. Runs whose secrets egress injects can run here.",
+    "pushPoolWithEgress": "Push pool with egress"
+  },
+  "queuedForOfflineHosts": {
+    "addAHost": "Add a host",
+    "askAnAdminToAdd": "Ask an admin to add one.",
+    "startItOrAddAnother": "Start it, or <add>add another host</add>.",
+    "startOneOrAddAnother": "Start one, or <add>add another host</add>.",
+    "askAnAdminToStartIt": "Ask an admin to start it.",
+    "askAnAdminToStartOne": "Ask an admin to start one."
+  },
+  "runner": {
+    "runningRunners": "Running {{runners}}",
+    "slotsTakenOfCapacity": "{{slotsTaken}} of {{capacity}}",
+    "onlineSinceOnlineSince": "Online since {{onlineSince}}",
+    "lastHeartbeatLastHeartbeatAt": "Last heartbeat {{lastHeartbeatAt}}",
+    "runningRunning": "Running {{running}}",
+    "buildsBaseNameOfLineName": "Builds {{baseName}} of {{lineName}}",
+    "buildsBaseName": "Builds {{baseName}}",
+    "sandboxBuildsBaseBaseNameIt": "Sandbox builds base {{baseName}}. It takes no runs and stops when the base is made.",
+    "startedStartedAt": "Started {{startedAt}}",
+    "idleSinceIdleSince": "Idle since {{idleSince}}",
+    "offline": "Offline",
+    "idle": "Idle",
+    "runs": "Runs",
+    "warmSandboxes": "Warm sandboxes",
+    "idleSandboxes": "Idle sandboxes",
+    "free": "Free",
+    "all": "All",
+    "running": "Running",
+    "deleted": "Deleted",
+    "pushPool": "Push pool",
+    "spotlightPool": "Spotlight pool",
+    "spotlightAddsThisPoolTo": "Spotlight adds this pool to each workspace. Spotlight sends work to this pool only when no other pool or host of this workspace fits the work.",
+    "theRunsOfThisPool": "The runs of this pool go out through the Spotlight egress. Runs whose secrets egress injects can run here.",
+    "starting": "Starting",
+    "noRunYet": "No run yet",
+    "idleSandbox": "Idle sandbox",
+    "ready": "Ready",
+    "stopping": "Stopping",
+    "building": "Building",
+    "spotlightStopsThisSandboxIts": "Spotlight stops this sandbox. Its slot is free when it stops.",
+    "sandboxHoldsThisTasksWorkspace": "Sandbox holds this task’s workspace for its next run.",
+    "noRunsInProgress": "No runs in progress.",
+    "noIdleHosts": "No idle hosts.",
+    "allHostsAreOnline": "All hosts are online.",
+    "poolDeleted": "Pool deleted",
+    "trustDeleted": "Trust deleted",
+    "poolNamed": "Pool {{key}}",
+    "trustNamed": "Trust {{key}}",
+    "spotlightPoolWithEgress": "Spotlight pool with egress",
+    "aRun": "A run",
+    "warmSandboxesCounted_one": "Warm sandbox",
+    "warmSandboxesCounted_other": "{{count}} warm sandboxes",
+    "warmSandboxesForLine_one": "Warm sandbox for {{lineName}}",
+    "warmSandboxesForLine_other": "{{count}} warm sandboxes for {{lineName}}",
+    "sandboxHasTheRepositoriesOfTheLine": "Sandbox has {{lineName}}’s repositories set up. It takes the first run of a task on this line.",
+    "sandboxHasTheRepositoriesOfThisLine": "Sandbox has this line’s repositories set up. It takes the first run of a task on this line."
+  },
+  "runnerChildren": {
+    "runnersOnOf": "Runners on {{of}}"
+  },
+  "runnerList": {
+    "hostsAndPushPools": "Hosts and push pools"
+  },
+  "runnerListSkeleton": {
+    "loadingTheHosts": "Loading the hosts"
+  },
+  "runnerRow": {
+    "startedStartedAt": "Started {{startedAt}}"
+  },
+  "hostImageCell": {
+    "unavailable_one": "{{count}} unavailable",
+    "unavailable_other": "{{count}} unavailable"
+  }
+}

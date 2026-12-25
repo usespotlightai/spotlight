@@ -12,6 +12,7 @@ import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   ALERT_LEVEL,
   type AlertPoint,
@@ -85,14 +86,18 @@ const TipContent = ({
     <ChartTip
       placement={placement}
       note={{
-        title: `Run ended ${formatDay(point.endedAt.slice(0, 10))}`,
+        title: t('inbox.alertChart.runEndedEndedAt', {
+          endedAt: formatDay(point.endedAt.slice(0, 10)),
+        }),
         rows: [
           [alertMeasureLabel(alert.rule.measure), shown(point.value)],
           ...(reference === null
             ? []
             : ([[reference.label, shown(reference.value)]] as const)),
           ...(point.runId === alert.runId
-            ? ([['Alert', 'Fired here']] as const)
+            ? ([
+                [t('inbox.alertChart.alert'), t('inbox.alertChart.firedHere')],
+              ] as const)
             : []),
         ],
       }}

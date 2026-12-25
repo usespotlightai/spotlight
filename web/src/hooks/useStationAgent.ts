@@ -1,5 +1,6 @@
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { capitalized, modelNameOf } from '@/lib/agent-choice';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type StationAgent = {
@@ -42,7 +43,9 @@ export function useStationAgent({
     effort:
       efforts.length > 0
         ? {
-            name: nonEmpty(effort) ? capitalized(effort) : 'Default',
+            name: nonEmpty(effort)
+              ? capitalized(effort)
+              : t('common.useStationAgent.default'),
             at: nonEmpty(effort) ? efforts.indexOf(effort) + 1 : 0,
             levels: efforts.map(capitalized),
           }

@@ -9,6 +9,7 @@ import { ReviewDepth } from '@/components/features/insights/pull-requests/Review
 import { SpotlightAgainstPeople } from '@/components/features/insights/pull-requests/SpotlightAgainstPeople';
 import { SpotlightShare } from '@/components/features/insights/pull-requests/SpotlightShare';
 import { useInsightsPullRequests } from '@/hooks/api/useInsightsPullRequests';
+import { t } from '@/lib/i18n';
 import type { InsightsView } from '@/lib/insights';
 import { pullRequestsNarrowedBy } from '@/lib/insights-pull-requests';
 import { failed, loading } from '@/lib/query';
@@ -33,7 +34,12 @@ export function PullRequestsTab({
   }
 
   if (failed(insights) || !insights.data) {
-    return <InsightsFailed what="The pull requests" query={insights} />;
+    return (
+      <InsightsFailed
+        what={t('insights.pullRequestsTab.thePullRequests')}
+        query={insights}
+      />
+    );
   }
 
   const { spotlightShare, comparison, types, depth, weeks, total } =

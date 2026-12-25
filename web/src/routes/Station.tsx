@@ -13,6 +13,7 @@ import { useStation } from '@/hooks/api/useStation';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useStationTabLoading } from '@/hooks/useStationTabLoading';
 import { useStationTrail } from '@/hooks/useStationTrail';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { DEFAULT_STATION_TAB, stationPath, stationTab } from '@/lib/station';
@@ -65,7 +66,7 @@ export function Station() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what="The station"
+          what={t('pages.station.theStation')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -75,9 +76,9 @@ export function Station() {
 
   if (!line || !station || !nonEmpty(slug) || !nonEmpty(teamId) || !tab) {
     return (
-      <PageNotice title="Station not found">
+      <PageNotice title={t('pages.station.stationNotFound')}>
         <p className="text-muted-foreground text-sm">
-          This line has no station at that address.
+          {t('pages.station.thisLineHasNoStation')}
         </p>
       </PageNotice>
     );

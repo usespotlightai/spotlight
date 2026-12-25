@@ -20,3 +20,27 @@ no browser, so run them on the host:
 npx playwright install chromium
 npm run test:storybook
 ```
+
+## Text and languages
+
+The text that a person reads is in `src/locales/en`, one JSON file per area of
+the app. Do not write it in the code: lint refuses text in JSX.
+
+```tsx
+t('hold.resumeDialog.resumeTheLine');
+t('board.taskActions.deleteTitle', { title });
+t('runs.runChanges.countFilesChanged', { count }); // …_one and …_other
+<Translated message="…" parts={{ station: <Mention>{name}</Mention> }} />; // “… moved to <station/>”
+```
+
+- Give `t` a literal key. The types then refuse a key that does not exist, and
+  a test refuses a message that nothing uses.
+- Write one message for one sentence. Do not join parts of a sentence, because
+  the order of the words is different in other languages.
+- Compare ids, never translated text.
+- Keep commands, URLs, ids and developer errors in the code.
+
+Constants read `t` when their module loads, so a change of language must reload
+the page. English is the only language now. To add one, copy `src/locales/en`,
+translate the JSON files, and set `LANGUAGE` and `resources` in
+`src/lib/i18n.ts` from the choice of the person before anything else loads.

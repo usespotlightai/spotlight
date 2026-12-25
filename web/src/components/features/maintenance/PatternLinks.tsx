@@ -2,6 +2,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Button } from '@/components/ui/button';
 import { useUnlinkPattern } from '@/hooks/api/useMaintenance';
 import { useSelectedPattern } from '@/hooks/useSelectedPattern';
+import { t } from '@/lib/i18n';
 import { linkedLineOf, type Pattern } from '@/lib/maintenance';
 
 type PatternLinksProps = {
@@ -28,7 +29,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-4">
             <h4 className="font-medium text-foreground text-sm">
-              Filed together with
+              {t('maintenance.patternLinks.filedTogetherWith')}
             </h4>
             {pattern.link !== null && (
               <Button
@@ -37,7 +38,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
                 disabled={unlink.isPending}
                 onClick={() => unlinked(pattern.id)}
               >
-                Unlink
+                {t('maintenance.patternLinks.unlink')}
               </Button>
             )}
           </div>
@@ -78,7 +79,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
                     disabled={unlink.isPending}
                     onClick={() => unlinked(each.id)}
                   >
-                    Unlink
+                    {t('maintenance.patternLinks.unlink')}
                   </Button>
                 )}
               </li>
@@ -89,7 +90,9 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
 
       {pattern.merges.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="font-medium text-foreground text-sm">Merged in</h4>
+          <h4 className="font-medium text-foreground text-sm">
+            {t('maintenance.patternLinks.mergedIn')}
+          </h4>
           <ul className="flex flex-col gap-2">
             {pattern.merges.map((each) => (
               <li

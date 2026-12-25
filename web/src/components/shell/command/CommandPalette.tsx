@@ -21,6 +21,7 @@ import {
   type PalettePick,
   type PaletteSection,
 } from '@/lib/commands/targets';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Role } from '@/lib/role';
 import { creatingState } from '@/lib/task-create';
@@ -38,9 +39,9 @@ type CommandPaletteProps = {
 };
 
 const PLACEHOLDERS: Record<PaletteSection, string> = {
-  Lines: 'Open a line…',
-  Stations: 'Open a station…',
-  Tasks: 'Open a task…',
+  Lines: t('shell.commandPalette.openALine'),
+  Stations: t('shell.commandPalette.openAStation'),
+  Tasks: t('shell.commandPalette.openATask'),
 };
 
 export function CommandPalette({
@@ -64,7 +65,7 @@ export function CommandPalette({
   const doing = actions.filter((action) => !action.navigates);
   const going = actions.filter((action) => action.navigates);
   const shown = sections.filter(
-    (each) => each.targets.length > 0 && (!section || each.heading === section),
+    (each) => each.targets.length > 0 && (!section || each.section === section),
   );
 
   const close = () => onOpenChange(false);
@@ -73,8 +74,8 @@ export function CommandPalette({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Search"
-      description="Run a command, or go to a page, line, station, task, chat, memory, pattern or run"
+      title={t('shell.commandPalette.search')}
+      description={t('shell.commandPalette.runACommandOrGo')}
     >
       <Command filter={commandMatch}>
         <CommandInput
@@ -82,17 +83,17 @@ export function CommandPalette({
           onValueChange={setSearch}
           placeholder={
             pick?.creating
-              ? 'Create a task on a line…'
+              ? t('shell.commandPalette.createATaskOnA')
               : section
                 ? PLACEHOLDERS[section]
-                : 'Search commands, pages, tasks, chats, memories, patterns and runs…'
+                : t('shell.commandPalette.searchCommandsPagesTasksChats')
           }
         />
         <CommandList>
-          <CommandEmpty>No results.</CommandEmpty>
+          <CommandEmpty>{t('shell.commandPalette.noResults')}</CommandEmpty>
 
           {doing.length > 0 && (
-            <CommandGroup heading="Actions">
+            <CommandGroup heading={t('shell.commandPalette.actions')}>
               {doing.map((action) => (
                 <PaletteActionItem
                   key={action.id}
@@ -139,7 +140,7 @@ export function CommandPalette({
                   </CommandItem>
                 );
               })}
-              {each.heading === 'Navigation' &&
+              {each.section === 'Navigation' &&
                 going.map((action) => (
                   <PaletteActionItem
                     key={action.id}

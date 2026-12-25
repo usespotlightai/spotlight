@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type TeamAccountButtonProps = {
@@ -20,12 +21,16 @@ export function TeamAccountButton({
       aria-label={
         connect.isPending
           ? undefined
-          : `Connect team account for ${integration.name}`
+          : t('integrations.teamAccountButton.connectTeamAccountForName', {
+              name: integration.name,
+            })
       }
       disabled={connect.isPending}
       onClick={() => connect.mutate({ integration: integration.integration })}
     >
-      {connect.isPending ? 'Opening…' : 'Connect team account'}
+      {connect.isPending
+        ? t('integrations.teamAccountButton.opening')
+        : t('integrations.teamAccountButton.connectTeamAccount')}
     </Button>
   );
 }

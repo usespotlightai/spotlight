@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { chosen, DEFAULT_CHOICE } from '@/lib/agent-choice';
 import type { HarnessModelResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 type AgentModelMenuProps = {
   models: readonly HarnessModelResponseDto[];
@@ -24,9 +25,9 @@ export function AgentModelMenu({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={models.length === 0}>
-        <span className="flex-1">Model</span>
+        <span className="flex-1">{t('stations.agentModelMenu.model')}</span>
         <span className="truncate text-muted-foreground">
-          {modelName ?? 'Default'}
+          {modelName ?? t('stations.agentModelMenu.default')}
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-52">
@@ -35,7 +36,7 @@ export function AgentModelMenu({
           onValueChange={(next) => onModel?.(chosen(next))}
         >
           <DropdownMenuRadioItem closeOnClick={false} value={DEFAULT_CHOICE}>
-            Default
+            {t('stations.agentModelMenu.default')}
           </DropdownMenuRadioItem>
           {models.map((each) => (
             <DropdownMenuRadioItem
