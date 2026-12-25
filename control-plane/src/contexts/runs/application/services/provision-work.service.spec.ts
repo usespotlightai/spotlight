@@ -660,6 +660,69 @@ describe('ProvisionWork', () => {
     ).toEqual(['platform-pool-not-allowed']);
   });
 
+  it('says again within 10 minutes why a run waits, after a server with other settings said something else', async () => {
+    const queued = waiting('run_1', [], 'ws_1', null, ['LINEAR_API_KEY']);
+    const now = new Date(NOON);
+    const said = new Map<string, string>();
+    const serverWith = (pools: Parameters<typeof provisioning>[1]) => {
+      const { provisioner, waits } = provisioning([queued], pools, {}, now);
+
+      waits.note.mockImplementation(async (noted) => {
+        for (const each of noted) {
+          said.set(each.runId.value, each.reason);
+        }
+      });
+
+      return provisioner;
+    };
+    const started = serverWith([
+      aPool('spotlight', [], true, true, {
+        allowsSecrets: false,
+        allowsReviewWork: false,
+      }),
+    ]);
+    const stopping = serverWith([]);
+
+    await started.due();
+    await stopping.due();
+
+    expect(said.get('run_1')).toBe('no-pool-matches');
+
+    now.setTime(NOON.getTime() + 10 * 60_000);
+    await started.due();
+
+    expect(said.get('run_1')).toBe('platform-pool-not-allowed');
+  });
+
+  it('looks at an unchanged queue again only every 5 to 10 minutes, and does not log its runs again', async () => {
+    const now = new Date(NOON);
+    const { provisioner, awaitingProvision, waits, logger } = provisioning(
+      [waiting('run_1', ['gpu'])],
+      [aPool('burst', ['arm'])],
+      {},
+      now,
+    );
+    const looks: number[] = [];
+
+    for (let second = 0; second <= 60 * 60; second++) {
+      now.setTime(NOON.getTime() + second * 1_000);
+      const before = awaitingProvision.mock.calls.length;
+      await provisioner.due();
+
+      if (awaitingProvision.mock.calls.length > before) {
+        looks.push(second);
+      }
+    }
+
+    const between = looks.slice(1).map((at, i) => at - (looks[i] ?? 0));
+
+    expect(between.length).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...between)).toBeGreaterThanOrEqual(5 * 60);
+    expect(Math.max(...between)).toBeLessThanOrEqual(10 * 60);
+    expect(waits.note).toHaveBeenCalledTimes(looks.length);
+    expect(logger.info).toHaveBeenCalledOnce();
+  });
+
   it('keeps a run with a real value in its sandbox off the platform pool that the operator does not allow secrets, and says so', async () => {
     const { provisioner, provision, waits } = provisioning(
       [withASandboxSecret('run_1')],
