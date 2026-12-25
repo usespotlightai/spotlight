@@ -6,22 +6,37 @@ export const INVITE_STATUSES = [
   'accepted',
   'revoked',
   'expired',
+  'stopped',
 ] as const;
 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+export const WAITING_INVITE_STATUSES = [
+  'pending',
+  'stopped',
+] as const satisfies readonly InviteStatus[];
+
+export type WaitingInviteStatus = (typeof WAITING_INVITE_STATUSES)[number];
+
+export const isWaiting = (
+  status: InviteStatus,
+): status is WaitingInviteStatus =>
+  WAITING_INVITE_STATUSES.some((each) => each === status);
+
+type NotPendingStatus = Exclude<InviteStatus, WaitingInviteStatus>;
 
 const INVITE_STAGES = ['pending', 'accepted', 'revoked'] as const;
 
 export type InviteStageKind = (typeof INVITE_STAGES)[number];
 
-const NOT_PENDING_BECAUSE: Record<Exclude<InviteStatus, 'pending'>, string> = {
+const NOT_PENDING_BECAUSE: Record<NotPendingStatus, string> = {
   accepted: 'has already been accepted',
   revoked: 'has been revoked',
   expired: 'has expired. Please request a new one',
 };
 
 export const inviteNotPending = (
-  status: Exclude<InviteStatus, 'pending'>,
+  status: NotPendingStatus,
 ): InviteNotPendingError =>
   new InviteNotPendingError(NOT_PENDING_BECAUSE[status]);
 
