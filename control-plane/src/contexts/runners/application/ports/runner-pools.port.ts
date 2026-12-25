@@ -6,7 +6,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 export const RUNNER_POOLS = Symbol('RUNNER_POOLS');
 
 // What a pool, or the hosts of a pull pool or a trust, can take.
-interface OfferAtWork {
+export interface OfferAtWork {
   readonly workspaceId: WorkspaceId;
   readonly labels: RunnerOffer;
   // It can send the traffic of a run through an egress, which injects the run's secrets.
@@ -68,6 +68,8 @@ export interface ImageRoomAtWork {
 export interface OffersAtWork {
   readonly pools: readonly PoolAtWork[];
   readonly hostOffers: readonly HostOfferAtWork[];
+  // What the platform pools that the operator disabled could take, so that work that only such a pool could take says so. They name no pool, because Spotlight asks them for no runner. Empty while the deployment sets no platform provisioner.
+  readonly disabledPlatformPools: readonly OfferAtWork[];
 }
 
 export interface RunnerPoolsPort {

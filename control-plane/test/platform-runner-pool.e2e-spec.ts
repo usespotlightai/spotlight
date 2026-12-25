@@ -664,7 +664,7 @@ describe('platform runner pool (e2e)', () => {
         [],
         [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
       );
-      await waitsFor(withSecret, 'no-pool-matches');
+      await waitsFor(withSecret, 'platform-pool-disabled');
 
       await change({ enabled: true, maxRuns: 1 });
       await waitsFor(withSecret, 'platform-pool-not-allowed');
