@@ -218,6 +218,7 @@ describe('a task a chat opens a pull request for', () => {
     const checked = task.reactTo(
       {
         kind: 'stays',
+        closed: null,
         line,
         body: TaskNoteBody.of('Checks failed on web.'),
         anchor: null,

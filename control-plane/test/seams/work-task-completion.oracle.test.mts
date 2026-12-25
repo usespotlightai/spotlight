@@ -2,7 +2,7 @@
 import { oracleProperty } from '@tanstack/oracles';
 
 import { judgedBy, showing } from './task-walk-laws.mjs';
-import { mergeWaits, reacts, type Visit } from './task-walks';
+import { comesTooLate, mergeWaits, reacts, type Visit } from './task-walks';
 
 const merges = (visit: Visit): boolean =>
   visit.step.kind === 'happening' &&
@@ -19,6 +19,12 @@ const lastCloses = ({ step, before, after }: Visit): boolean =>
   before.heldTo !== null &&
   after.pullRequests.every((each) => each.settled);
 
+const lastMerges = (visit: Visit): boolean =>
+  lastCloses(visit) && visit.step.kind === 'pr-closed' && visit.step.merged;
+
+const lastClosesUnmerged = (visit: Visit): boolean =>
+  lastCloses(visit) && !lastMerges(visit);
+
 const reopens = ({ before, after }: Visit): boolean =>
   before.finished && !after.finished;
 
@@ -26,11 +32,11 @@ oracleProperty({
   id: 'work-task-completion',
   law: {
     statement:
-      'A merge completes a task that is not on hold at once, even while a run works on it, and lets go of that run. While another pull request of the task is open, the move is held, and it is made once the last of them closes: at once, or deferred for a run, or held by the person who has it on hold. A completed task never moves and has no run. A finished one has no run and waits for nobody. A finished task that goes on says once that it is reopened, and no other step says so. A task takes every happening without refusing it.',
+      'A merge completes a task that is not on hold at once, even while a run works on it, and lets go of that run. While another pull request of the task is open, the move is held, and the last of them decides. Once that one merges, the held move is made: at once, or deferred for a run, or held by the person who has it on hold. Once it closes without a merge, which the line has no rule for, the held move is dropped and the task stays where it is. A merge that is told only after another pull request closed without one, later or in the same second, leaves the task where it is, and a run that works on it goes on. A completed task never moves and has no run. A finished one has no run and waits for nobody. A finished task that goes on says once that it is reopened, and no other step says so. A task takes every happening without refusing it.',
     authority:
-      "task.aggregate.spec.ts: 'says that it is reopened once, however it goes on, and not while it stays as it was', 'is finished by a happening while its run works, detaching the run', 'is finished by a happening, closing the question and detaching its run', 'holds a move only while one of its pull requests is neither closed nor routed', 'will not be moved out of completed' and 'wants none while it has a current run, a person is asked, or it is finished'. The generated tests it replaces: 'finishes when its pull request merges, even while a run works on it', 'holds the move of a merge while another of its pull requests is still open', 'makes the held move once its last pull request closes', 'never moves or runs again once it reaches the completed station', 'waits on nobody and runs nothing while it is finished', 'stands at one station of its line, finished whenever that station is completed' and 'reacts to every happening without a refusal'.",
+      "task.aggregate.spec.ts: 'says that it is reopened once, however it goes on, and not while it stays as it was', 'is finished by a happening while its run works, detaching the run', 'is finished by a happening, closing the question and detaching its run', 'holds a move only while one of its pull requests is neither closed nor routed', 'will not be moved out of completed' and 'wants none while it has a current run, a person is asked, or it is finished'. The generated tests it replaces: 'finishes when its pull request merges, even while a run works on it', 'holds the move of a merge while another of its pull requests is still open', 'makes the held move once its last pull request closes', now only for a merge, 'never moves or runs again once it reaches the completed station', 'waits on nobody and runs nothing while it is finished', 'stands at one station of its line, finished whenever that station is completed' and 'reacts to every happening without a refusal'. reaction-for.spec.ts: 'lets the last close decide where closes have no rule, in whatever order they are told' and 'takes the close without a merge for the last one when both have the same time'.",
     limits:
-      'One task on the delivery line with up to two pull requests, and at most 50 steps drawn. Each step is judged by what the task showed before it. A merge that tells of a close the task already acted on is not judged, and a merge on hold only in work-task-moves, which says that the task stays. Of Task.with only the reopening is judged here, not what else it changes.',
+      'One task on the delivery line with up to two pull requests, and at most 50 steps drawn. Each step is judged by what the task showed before it, and a merge also by the times of the closes recorded before it. No merge is told with a time of its own. A merge that tells of a close the task already acted on is not judged, and a merge on hold only in work-task-moves, which says that the task stays. Of Task.with only the reopening is judged here, not what else it changes.',
   },
   owns: [
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.with',
@@ -44,7 +50,9 @@ oracleProperty({
       'its pull request merges while a run works': (visit) =>
         merges(visit) && visit.before.run !== null,
       'the move of a merge is held': holdsMerge,
-      'its last pull request closes': lastCloses,
+      'its last pull request merges': lastMerges,
+      'its last pull request closes without a merge': lastClosesUnmerged,
+      'a merge is told after a later close without one': comesTooLate,
       'a finished task goes on': reopens,
       'something happens once it is completed': ({ step, before }) =>
         step.kind === 'happening' && before.station === 'completed',
@@ -86,8 +94,8 @@ oracleProperty({
         ],
       },
       {
-        name: 'one of two merges and the other closes',
-        enters: 'its last pull request closes',
+        name: 'both merge',
+        enters: 'its last pull request merges',
         start: 'implementation',
         steps: [
           { kind: 'pr-opened', repo: 'api' },
@@ -98,8 +106,59 @@ oracleProperty({
             anchored: false,
             closes: 'api',
           },
-          { kind: 'pr-closed', repo: 'api' },
-          { kind: 'pr-closed', repo: 'docs' },
+          { kind: 'pr-closed', repo: 'api', merged: true },
+          { kind: 'pr-closed', repo: 'docs', merged: true },
+        ],
+      },
+      {
+        name: 'one of two merges and the other closes without a merge',
+        enters: 'its last pull request closes without a merge',
+        start: 'implementation',
+        steps: [
+          { kind: 'pr-opened', repo: 'api' },
+          { kind: 'pr-opened', repo: 'docs' },
+          {
+            kind: 'happening',
+            which: 'merged',
+            anchored: false,
+            closes: 'api',
+          },
+          { kind: 'pr-closed', repo: 'api', merged: true },
+          { kind: 'pr-closed', repo: 'docs', merged: false },
+        ],
+      },
+      {
+        name: 'one merges, the other closes later, and only then the merge is told',
+        enters: 'a merge is told after a later close without one',
+        start: 'implementation',
+        steps: [
+          { kind: 'pr-opened', repo: 'api' },
+          { kind: 'pr-opened', repo: 'docs' },
+          { kind: 'pr-closed', repo: 'api', merged: true },
+          { kind: 'pr-closed', repo: 'docs', merged: false },
+          {
+            kind: 'happening',
+            which: 'merged',
+            anchored: false,
+            closes: 'api',
+          },
+        ],
+      },
+      {
+        name: 'the other closes in the same second, before the merge is recorded',
+        enters: 'a merge is told after a later close without one',
+        start: 'implementation',
+        steps: [
+          { kind: 'pr-opened', repo: 'api' },
+          { kind: 'pr-opened', repo: 'docs' },
+          { kind: 'pr-closed', repo: 'docs', merged: false },
+          { kind: 'pr-closed', repo: 'api', merged: true, sameSecond: true },
+          {
+            kind: 'happening',
+            which: 'merged',
+            anchored: false,
+            closes: 'api',
+          },
         ],
       },
       {
@@ -163,9 +222,9 @@ oracleProperty({
         },
       },
       {
-        law: 'the held move is made once the last closes',
+        law: 'the held move is made once the last merges',
         holds: (visit) =>
-          !lastCloses(visit) ||
+          !lastMerges(visit) ||
           (visit.after.heldTo === null &&
             [
               visit.after.station,
@@ -173,9 +232,36 @@ oracleProperty({
               visit.after.hold?.moveTo,
             ].includes(visit.before.heldTo)),
         broken: {
-          walk: 'one of two merges and the other closes',
+          walk: 'both merge',
           step: 5,
           shows: (visit) => showing(visit, { heldTo: 'completed' }),
+        },
+      },
+      {
+        law: 'the held move is dropped once the last closes without a merge',
+        holds: (visit) =>
+          !lastClosesUnmerged(visit) ||
+          (visit.after.heldTo === null &&
+            visit.after.station === visit.before.station &&
+            visit.after.deferredTo === visit.before.deferredTo &&
+            visit.after.hold?.moveTo === visit.before.hold?.moveTo),
+        broken: {
+          walk: 'one of two merges and the other closes without a merge',
+          step: 5,
+          shows: (visit) => showing(visit, { station: 'completed' }),
+        },
+      },
+      {
+        law: 'a merge from before the last close moves nothing',
+        holds: (visit) =>
+          !comesTooLate(visit) ||
+          (visit.after.station === visit.before.station &&
+            (visit.before.run === null ||
+              visit.after.run === visit.before.run)),
+        broken: {
+          walk: 'one merges, the other closes later, and only then the merge is told',
+          step: 5,
+          shows: (visit) => showing(visit, { station: 'completed' }),
         },
       },
       {

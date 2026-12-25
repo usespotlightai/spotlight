@@ -110,6 +110,25 @@ describe('sentryOptions', () => {
     expect(titleOf(event)).toBe('Failed query: insert into "task"');
   });
 
+  it('still sends an error whose cause cannot be read', () => {
+    const error = Object.defineProperty(new Error('boom'), 'cause', {
+      get: () => {
+        throw new Error('not readable');
+      },
+    });
+
+    const event = send(
+      {
+        type: undefined,
+        exception: { values: [{ type: 'Error', value: 'boom' }] },
+      },
+      { originalException: error },
+    );
+
+    expect(titleOf(event)).toBe('boom');
+    expect(event.fingerprint).toBeUndefined();
+  });
+
   it('never sends the parameters of a failed query', () => {
     const event = sendEvent(queryError('select 1', '53300'));
 

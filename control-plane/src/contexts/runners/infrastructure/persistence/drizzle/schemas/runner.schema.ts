@@ -294,7 +294,9 @@ export interface SandboxLeaseRecord {
   readonly person?: string;
   readonly port?: number;
   readonly renewedAt: string;
+  // Of an archive. Servers from before runAttempt refuse a lease of a run that has it.
   readonly attempt?: number;
+  readonly runAttempt?: number;
 }
 
 export interface SandboxWarmRecord {

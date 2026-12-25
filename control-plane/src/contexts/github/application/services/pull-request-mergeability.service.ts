@@ -14,6 +14,7 @@ import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-l
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -132,7 +133,7 @@ export class PullRequestMergeability {
       this.logger.warn(
         {
           pullRequest: due.url.value,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: textOfError(error),
         },
         'Reading whether a pull request merges failed; it is read again later',
       );
@@ -199,7 +200,7 @@ export class PullRequestMergeability {
       this.logger.warn(
         {
           pullRequest: due.url.value,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: textOfError(error),
         },
         'Reading whether the base moved under the head failed; it is read again',
       );

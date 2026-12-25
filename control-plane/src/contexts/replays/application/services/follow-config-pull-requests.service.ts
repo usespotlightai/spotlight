@@ -166,24 +166,37 @@ export class FollowConfigPullRequests {
     );
   }
 
-  check(id: ConfigPullRequestId): Promise<void> {
+  // Its station's live config now, as `check` compares it.
+  async liveComparison(
+    pullRequest: ConfigPullRequest,
+  ): Promise<LiveComparison | null> {
+    const { lineId, stationId } = pullRequest.station;
+
+    return this.liveComparisonOf(
+      pullRequest,
+      await this.configs.live(lineId, stationId),
+    );
+  }
+
+  // True when Spotlight closes it as stale now or already did.
+  check(id: ConfigPullRequestId): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
 
       if (pullRequest?.current !== 'opened') {
-        return;
+        return pullRequest?.closedBecause === 'stale';
       }
 
-      const { lineId, stationId } = pullRequest.station;
-      const live = await this.configs.live(lineId, stationId);
       const checked = pullRequest.closeIfStale(
-        await this.liveComparisonOf(pullRequest, live),
+        await this.liveComparison(pullRequest),
         this.clock.now(),
       );
 
       if (checked !== pullRequest) {
         await this.pullRequests.save(checked);
       }
+
+      return checked.closedBecause === 'stale';
     });
   }
 

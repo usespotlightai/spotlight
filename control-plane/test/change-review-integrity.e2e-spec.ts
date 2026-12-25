@@ -398,7 +398,6 @@ describe('deleting the change review of a task', () => {
       stacks,
       sets,
       diffs,
-      CLOCK,
     );
 
     await deleting.removeStacks(TASK);
@@ -487,7 +486,7 @@ describe('deleting the team that owned a trial’s change', () => {
       (await checks.waitingIn(WORKSPACE)).map((each) => each.stackId.value),
     ).toContain('team_stack');
 
-    const deleting = new TeamDeletionReactions(checks, answers, stacks, CLOCK);
+    const deleting = new TeamDeletionReactions(checks, answers, stacks);
 
     await deleting.removeChecks(TEAM);
     await deleting.removeAnswers(TEAM);

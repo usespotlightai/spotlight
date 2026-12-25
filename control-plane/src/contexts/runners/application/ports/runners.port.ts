@@ -82,5 +82,6 @@ export interface RunnersPort {
 
   egressRefused(runnerId: RunnerId): Promise<boolean>;
 
-  workEnded(work: LeasedWork, at: Date): Promise<void>;
+  // Ends the runner of the work whose lease ended. Null ends every runner of the work.
+  workEnded(work: LeasedWork, at: Date, by: RunnerId | null): Promise<void>;
 }

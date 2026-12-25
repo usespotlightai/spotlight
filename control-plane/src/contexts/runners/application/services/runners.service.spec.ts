@@ -100,6 +100,7 @@ const running = (
   input: {
     alive?: readonly Runner[];
     existing?: Runner | null;
+    working?: readonly Runner[];
     answer?: ProvisionAnswer;
     unsaved?: Error;
     trust?: RunnerTrust | null;
@@ -142,8 +143,10 @@ const running = (
         added.push(runner);
       }),
       find: vi.fn(
-        async () =>
-          input.existing ?? (added.length > 0 ? added[added.length - 1] : null),
+        async (id: RunnerId) =>
+          input.working?.find((each) => each.id.equals(id)) ??
+          input.existing ??
+          (added.length > 0 ? added[added.length - 1] : null),
       ),
       save: vi.fn(async (runner: Runner) => {
         if (input.unsaved) {
@@ -151,7 +154,9 @@ const running = (
         }
         saved.push(runner);
       }),
-      findByWork: vi.fn(async () => (input.existing ? [input.existing] : [])),
+      findByWork: vi.fn(
+        async () => input.working ?? (input.existing ? [input.existing] : []),
+      ),
     }),
     sandboxes,
     placements,
@@ -827,6 +832,32 @@ describe('Runners', () => {
       expect(fullPools.holds(request.poolId, after(11_000))).toBe(false);
     });
 
+    it('keeps the wait and the count of a full pool when a call to it fails', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const full = (ms: number) => ({
+        calledAt: after(ms),
+        answeredAt: after(ms),
+        retryAfterMs: null,
+      });
+      const { service, called, fullPools } = running(aPushPool(), {
+        answer: { outcome: 'http-error', detail: 'It answered 500.' },
+        answeredAt: after(6_000),
+      });
+
+      const calledBefore = service.provision(request, STARTED_AT);
+      fullPools.noteFull(request.poolId, full(1_000));
+      await calledBefore;
+
+      expect(fullPools.holds(request.poolId, after(5_999))).toBe(true);
+      expect(fullPools.holds(request.poolId, after(6_000))).toBe(false);
+
+      await service.provision(request, after(6_000));
+      fullPools.noteFull(request.poolId, full(7_000));
+
+      expect(called).toHaveLength(2);
+      expect(fullPools.holds(request.poolId, after(16_999))).toBe(true);
+    });
+
     it('does not call a pool that answered another call 429 since it was chosen, and keeps its wait', async () => {
       const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
       const { service, called, added, fullPools } = running(aPushPool(), {
@@ -992,9 +1023,32 @@ describe('Runners', () => {
     const existing = aRunner().claim(RunnerWork.run('run_1'), STARTED_AT);
     const { service, saved } = running(aPullPool(), { existing });
 
-    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT);
+    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT, null);
 
     expect(saved[0]?.hasEnded).toBe(true);
+  });
+
+  it('ends only the runner of the work whose lease ended, and every runner of it where none is named', async () => {
+    const work = RunnerWork.of('diff', 'diff_1');
+    const all = ['before', 'done', 'next'].map((id) =>
+      aRunner({ id }).claim(work, STARTED_AT),
+    );
+    const at = new Date(STARTED_AT.getTime() + 3_000);
+    const endedAtWord = async (by: string | null) => {
+      const { service, saved } = running(aPullPool(), { working: all });
+
+      await service.workEnded(
+        { kind: 'diff', id: 'diff_1' },
+        at,
+        by === null ? null : RunnerId.of(by),
+      );
+
+      return saved.map((each) => each.id.value);
+    };
+
+    expect(await endedAtWord('done')).toEqual(['done']);
+    expect(await endedAtWord('gone')).toEqual([]);
+    expect(await endedAtWord(null)).toEqual(['before', 'done', 'next']);
   });
 
   it('records the work a runner claimed', async () => {

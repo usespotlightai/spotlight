@@ -127,7 +127,13 @@ export type Step =
       readonly closes: Repo | null;
     }
   | { readonly kind: 'pr-opened'; readonly repo: Repo }
-  | { readonly kind: 'pr-closed'; readonly repo: Repo }
+  | {
+      readonly kind: 'pr-closed';
+      readonly repo: Repo;
+      readonly merged: boolean;
+      // On GitHub it closed in the same second as the step before.
+      readonly sameSecond?: true;
+    }
   | { readonly kind: 'pr-reopened'; readonly repo: Repo }
   | { readonly kind: 'hook-failed' }
   | { readonly kind: 'run-dropped' }
@@ -398,16 +404,25 @@ const reacted = async (
   return updated ? handedToRun(services.dispatch, updated, LINE) : task;
 };
 
+const STEP_MS = 60_000;
+
+const closedAt = (
+  { sameSecond }: Extract<Step, { kind: 'pr-closed' }>,
+  now: Date,
+): Date => (sameSecond ? new Date(now.getTime() - STEP_MS) : now);
+
 const prClosed = async (
   world: World,
   services: Services,
-  url: PullRequestUrl,
+  each: Extract<Step, { kind: 'pr-closed' }>,
 ): Promise<Task> => {
   const task = world.task;
-  const closed = task.pullRequestClosed(url, world.now, {
-    line: task.moveHeldTo ? LINE : null,
-    ranksAtHeldMove: [],
-  });
+  const closed = task.pullRequestClosed(
+    PULL_REQUESTS[each.repo],
+    closedAt(each, world.now),
+    { line: LINE, ranksAtHeldMove: [] },
+    each.merged,
+  );
 
   return task.moveHeldTo && !closed.stationId.equals(task.stationId)
     ? handedToRun(services.dispatch, closed, LINE)
@@ -498,7 +513,7 @@ const applied = async (world: World, each: Step): Promise<Task> => {
         : task;
     }
     case 'pr-closed':
-      return prClosed(world, services, PULL_REQUESTS[each.repo]);
+      return prClosed(world, services, each);
     case 'pr-reopened':
       return task.pullRequestReopened(PULL_REQUESTS[each.repo], null);
     case 'hook-failed':
@@ -688,7 +703,54 @@ export interface Visit {
   readonly connects: Person | null;
   readonly givable: boolean | null;
   readonly loads: boolean;
+  // Whether it tells of a recorded merge that is not the last close: another pull request closed without one, no earlier.
+  readonly late: boolean;
 }
+
+interface RecordedClose {
+  readonly at: Date;
+  readonly merged: boolean;
+}
+
+type RecordedCloses = ReadonlyMap<Repo, RecordedClose>;
+
+// The last close of each pull request and its time on GitHub, by the steps alone. A merge is the last thing that happens to one.
+const closesAfterStep = (
+  closes: RecordedCloses,
+  step: Step,
+  now: Date,
+  owned: readonly (Repo | null)[],
+): RecordedCloses => {
+  if (step.kind !== 'pr-closed' && step.kind !== 'pr-reopened') {
+    return closes;
+  }
+
+  if (!owned.includes(step.repo) || closes.get(step.repo)?.merged) {
+    return closes;
+  }
+
+  const next = new Map(closes);
+
+  if (step.kind === 'pr-closed') {
+    next.set(step.repo, { at: closedAt(step, now), merged: step.merged });
+  } else {
+    next.delete(step.repo);
+  }
+
+  return next;
+};
+
+// In the same second, the close without a merge counts as the last one.
+const tellsLate = (closes: RecordedCloses, step: Step): boolean => {
+  const closed = closedBy(step);
+  const merge = closed && closes.get(closed);
+
+  return (
+    !!merge &&
+    merge.merged &&
+    [...closes.values()].some((each) => !each.merged && each.at >= merge.at)
+  );
+};
 
 export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
   const world: World = {
@@ -702,6 +764,7 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
     lastRun: null,
   };
   const visits: Visit[] = [];
+  let closes: RecordedCloses = new Map();
   const remember = (events: readonly DomainEvent[]): readonly string[] => {
     const assigned = events.flatMap((event) =>
       event instanceof TaskRunAssigned ? [event.runId.value] : [],
@@ -721,7 +784,7 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
   remember(world.task.pullEvents());
 
   for (const step of stepsOf(walk)) {
-    world.now = new Date(world.now.getTime() + 60_000);
+    world.now = new Date(world.now.getTime() + STEP_MS);
 
     const before = world.task;
     const approval = before.openAsk?.approval;
@@ -763,7 +826,14 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
         connection && !connection.met ? nameOf(connection.personId) : null,
       givable: givable(after),
       loads: loadable(after),
+      late: tellsLate(closes, step),
     });
+    closes = closesAfterStep(
+      closes,
+      step,
+      world.now,
+      standingOf(before).pullRequests.map((each) => each.repo),
+    );
   }
 
   return visits;
@@ -786,7 +856,7 @@ export const mergeWaits = ({ step, before }: Visit): boolean => {
   );
 };
 
-export const reacts = (visit: Visit): boolean => {
+const actsOnHappening = (visit: Visit): boolean => {
   const { step, before } = visit;
   const closed = closedBy(step);
 
@@ -800,3 +870,10 @@ export const reacts = (visit: Visit): boolean => {
     )
   );
 };
+
+export const reacts = (visit: Visit): boolean =>
+  actsOnHappening(visit) && !visit.late;
+
+// The last close decides, so a merge from before it moves nothing.
+export const comesTooLate = (visit: Visit): boolean =>
+  actsOnHappening(visit) && visit.late;
