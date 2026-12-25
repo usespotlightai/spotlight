@@ -31,7 +31,7 @@ export const rowOf = (operation: SpecOperation): OperationRow => ({
 });
 
 export const operationOf = (name: string, row: OperationRow): SpecOperation =>
-  SpecOperation.of({
+  SpecOperation.rehydrate({
     name,
     upstream: row.upstream,
     description: row.description,

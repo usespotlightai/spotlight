@@ -10,6 +10,7 @@ import {
   isNameable,
   type OperationRecord,
   type ReadOperations,
+  shownName,
   SpecUnreadable,
   toolWordsOf,
 } from '@integrations/infrastructure/specs/operation-record';
@@ -287,7 +288,7 @@ const operationOf = (
       ? `${method.toLowerCase()} ${path.replace(/[{}]/g, '')}`
       : upstream,
   );
-  const skip = (because: string) => `skips ${upstream}. ${because}`;
+  const skip = (because: string) => `skips ${shownName(upstream)}. ${because}`;
 
   if (name === '') {
     return skip('It has no name that a tool can take');
@@ -338,7 +339,7 @@ const operationOf = (
     if (!sendable) {
       if (parameter.required) {
         return skip(
-          `It needs its ${parameter.in} parameter ${parameter.name}, which a tool cannot send`,
+          `It needs its ${parameter.in} parameter ${shownName(parameter.name)}, which a tool cannot send`,
         );
       }
       continue;

@@ -33,7 +33,33 @@ export type Structured =
       }[];
     };
 
-export const PIECE = /\$\{\{([\s\S]*?)\}\}/g;
+const OPENED = '${{';
+const CLOSED = '}}';
+
+export interface Piece {
+  readonly at: number;
+  readonly written: string;
+}
+
+/** The expressions written into a text, each from its ${{ to the next }}. */
+export const piecesIn = (raw: string): Piece[] => {
+  const pieces: Piece[] = [];
+  let at = raw.indexOf(OPENED);
+
+  while (at !== -1) {
+    const closed = raw.indexOf(CLOSED, at + OPENED.length);
+
+    if (closed === -1) {
+      break;
+    }
+
+    const end = closed + CLOSED.length;
+    pieces.push({ at, written: raw.slice(at, end) });
+    at = raw.indexOf(OPENED, end);
+  }
+
+  return pieces;
+};
 
 const lone = (template: Templated): Expression | null => {
   const [only] = template.parts;
