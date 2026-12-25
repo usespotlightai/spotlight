@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { ConnectDialog } from '@/components/shared/ConnectDialog';
 import { RowActions } from '@/components/shared/RowActions';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type TeamAccountActionsProps = {
@@ -19,10 +20,12 @@ export function TeamAccountActions({
   return (
     <>
       <RowActions
-        label={`Actions for the team’s ${integration.name} account`}
+        label={t('integrations.teamAccountActions.actionsForTheTeamsName', {
+          name: integration.name,
+        })}
         actions={[
           {
-            label: 'Change account',
+            label: t('integrations.teamAccountActions.changeAccount'),
             icon: ArrowLeftRight,
             onSelect: () => setOpen(true),
           },

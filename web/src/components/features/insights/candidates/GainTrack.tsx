@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import { GainScale } from '@/lib/insights-candidates';
 import type { GainEstimate } from '@/lib/replay';
 import {
@@ -25,7 +26,11 @@ export function GainTrack({ gain }: { gain: GainEstimate | null }) {
   const extent = useContext(GainScale);
 
   if (!gain) {
-    return <span className="text-muted-foreground">Not compared</span>;
+    return (
+      <span className="text-muted-foreground">
+        {t('insights.gainTrack.notCompared')}
+      </span>
+    );
   }
 
   const ink = INKS[gain.significance];

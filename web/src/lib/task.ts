@@ -1,9 +1,12 @@
+import { capitalized } from '@/lib/agent-choice';
 import type {
   StationResponseDto,
   TaskHandMoveResponseDto,
   TaskResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
+import { listOf, listWithCommaOf } from '@/lib/list-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
 import { teamPath } from '@/lib/team';
@@ -69,13 +72,11 @@ type HandMove = TaskHandMoveResponseDto;
 type Denial = NonNullable<HandMove['denial']>;
 
 const DENIALS: Record<Denial, string> = {
-  'between-work-stations': 'Only runs move it here',
-  'out-of-completed': 'A completed task stays completed',
-  'on-hold': 'On hold for someone else',
-  blocked: 'Waits for the tasks it is blocked by',
+  'between-work-stations': t('board.task.onlyRunsMoveItHere'),
+  'out-of-completed': t('board.task.aCompletedTaskStaysCompleted'),
+  'on-hold': t('board.task.onHoldForSomeoneElse'),
+  blocked: t('board.task.waitsForTheTasksIt'),
 };
-
-const NAMES = new Intl.ListFormat('en', { type: 'conjunction' });
 
 const handMoveTo = (task: Task, stationId: string): HandMove | undefined =>
   task.handMoves.find((each) => each.stationId === stationId);
@@ -91,10 +92,10 @@ export const handMoveHint = (
     return DENIALS[move.denial];
   }
   if (move.sendsBack) {
-    return 'Sends it back with a reason';
+    return t('board.task.sendsItBackWithA');
   }
   if (move.reroutes) {
-    return 'Reroutes this maintenance task';
+    return t('board.task.reroutesThisMaintenanceTask');
   }
 
   const skips = new Set(move.skips);
@@ -102,7 +103,9 @@ export const handMoveHint = (
     .filter((each) => skips.has(each.id))
     .map((each) => each.name);
 
-  return skipped.length > 0 ? `Skips ${NAMES.format(skipped)}` : null;
+  return skipped.length > 0
+    ? t('board.task.skipsSkipped', { skipped: listWithCommaOf(skipped) })
+    : null;
 };
 
 export const handMoveDenial = (task: {
@@ -144,7 +147,7 @@ export const linkedTaskOf = (
 };
 
 export const linkedTaskTitle = (linked: Pick<LinkedTask, 'title'>): string =>
-  linked.title ?? 'A task on another team';
+  linked.title ?? t('board.task.aTaskOnAnotherTeam');
 
 export const blockedByNote = (
   task: Pick<Task, 'blockedBy'>,
@@ -152,10 +155,10 @@ export const blockedByNote = (
   task.blockedBy.length === 0
     ? null
     : {
-        title: 'Blocked',
-        body: 'The task starts when each blocker is completed.',
+        title: t('board.task.blocked'),
+        body: t('board.task.theTaskStartsWhenEach'),
         list: {
-          title: 'Blocked by',
+          title: t('board.task.blockedBy'),
           items: task.blockedBy.map((each) => linkedTaskTitle(each)),
         },
       };
@@ -164,10 +167,10 @@ export const blocksNote = (task: Pick<Task, 'blocks'>): TooltipNote | null =>
   task.blocks.length === 0
     ? null
     : {
-        title: 'Blocking',
-        body: 'Each task starts when its blockers are completed.',
+        title: t('board.task.blocking'),
+        body: t('board.task.eachTaskStartsWhenIts'),
         list: {
-          title: 'Blocks',
+          title: t('board.task.blocks'),
           items: task.blocks.map((each) => linkedTaskTitle(each)),
         },
       };
@@ -266,9 +269,9 @@ export const placed = (
 };
 
 const DRIFTED: Record<Task['configurationChanged'][number], string> = {
-  image: 'the runner image',
-  setup: 'a repository’s setup',
-  prompt: 'the station’s prompt',
+  image: t('board.task.theRunnerImage'),
+  setup: t('board.task.aRepositorysSetup'),
+  prompt: t('board.task.theStationsPrompt'),
 };
 
 export const configurationChangedNote = (
@@ -278,13 +281,9 @@ export const configurationChangedNote = (
     return null;
   }
 
-  const parts = changed.map((each) => DRIFTED[each]);
-  const named =
-    parts.length === 1
-      ? parts[0]
-      : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-
-  return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed after this run started. Answering keeps the old run.`;
+  return t('board.task.changedDuringRun', {
+    changed: capitalized(listOf(changed.map((each) => DRIFTED[each]))),
+  });
 };
 
 export const showsState = (

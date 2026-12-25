@@ -3,6 +3,7 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Disclosure } from '@/components/shell/layout/Disclosure';
 import { DisclosureRow } from '@/components/shell/layout/DisclosureRow';
+import { t } from '@/lib/i18n';
 
 type SkeletonSection = {
   open: boolean;
@@ -47,12 +48,24 @@ export function InboxListSkeleton({
   resolved,
 }: InboxListSkeletonProps) {
   return (
-    <LoadingStatus label="Loading the inbox" className="flex flex-1 flex-col">
-      <SectionSkeleton label="Open" section={open} />
+    <LoadingStatus
+      label={t('inbox.inboxListSkeleton.loadingTheInbox')}
+      className="flex flex-1 flex-col"
+    >
+      <SectionSkeleton
+        label={t('inbox.inboxListSkeleton.open')}
+        section={open}
+      />
 
       <div className="mt-auto pt-4">
-        <SectionSkeleton label="Running" section={running} />
-        <SectionSkeleton label="Resolved" section={resolved} />
+        <SectionSkeleton
+          label={t('inbox.inboxListSkeleton.running')}
+          section={running}
+        />
+        <SectionSkeleton
+          label={t('inbox.inboxListSkeleton.resolved')}
+          section={resolved}
+        />
       </div>
     </LoadingStatus>
   );

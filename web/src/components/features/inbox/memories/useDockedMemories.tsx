@@ -1,6 +1,7 @@
 import { MemoryDecision } from '@/components/features/inbox/memories/MemoryDecision';
 import { useMemoryReviews } from '@/hooks/api/useMemoryReview';
 import type { DockedDecision } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import { copyable, memoryDecisionId, undecided } from '@/lib/memory';
 
 type DockedMemoriesOf = {
@@ -27,9 +28,12 @@ export function useDockedMemories({
           ? [
               {
                 id: memoryDecisionId(memory),
-                kind: 'Memory proposal',
-                label: `Memory ${at + 1}`,
-                group: 'Memories proposed',
+                kind: t('inbox.useDockedMemories.memoryProposal'),
+                label: t('inbox.useDockedMemories.memoryValue', {
+                  number: at + 1,
+                }),
+                groupId: 'memories',
+                group: t('inbox.useDockedMemories.memoriesProposed'),
                 content: (
                   <MemoryDecision
                     slug={slug}

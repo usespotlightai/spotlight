@@ -7,6 +7,7 @@ import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useSelectedPattern } from '@/hooks/useSelectedPattern';
+import { t } from '@/lib/i18n';
 import {
   causeOf,
   foundByOf,
@@ -35,13 +36,16 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
     <InsightsCard
       flat
       tableOnly={patterns.length > 0}
-      title="Patterns"
+      title={t('maintenance.patternTable.patterns')}
       description={PATTERNS_NOTE}
     >
       {patterns.length === 0 ? (
         <p className="text-muted-foreground text-sm">{NO_PATTERNS}</p>
       ) : (
-        <NestedTable label="Patterns" headings={PATTERN_HEADINGS}>
+        <NestedTable
+          label={t('maintenance.patternTable.patterns')}
+          headings={PATTERN_HEADINGS}
+        >
           {patternRowsOf(patterns).map(({ pattern, linked }) => {
             const current = pattern.id === selected;
 
@@ -76,17 +80,26 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
                     </p>
                   )}
                 </div>
-                <NestedCell heading="Seen" numeric={false}>
+                <NestedCell
+                  heading={t('maintenance.patternTable.seen')}
+                  numeric={false}
+                >
                   {seenOf(pattern)}
                 </NestedCell>
-                <NestedCell heading="Found by" numeric={false}>
+                <NestedCell
+                  heading={t('maintenance.patternTable.foundBy')}
+                  numeric={false}
+                >
                   {foundByOf(pattern)}
                 </NestedCell>
-                <NestedCell heading="Cause" numeric={false}>
+                <NestedCell
+                  heading={t('maintenance.patternTable.cause')}
+                  numeric={false}
+                >
                   {causeOf(pattern)}
                 </NestedCell>
                 <NestedCell
-                  heading="State"
+                  heading={t('maintenance.patternTable.state')}
                   numeric={false}
                   strong={waitsForTeam(pattern)}
                 >

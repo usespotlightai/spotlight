@@ -1,6 +1,7 @@
 import { ToolRuleSelect } from '@/components/features/integrations/ToolRuleSelect';
 import { useSetToolRule } from '@/hooks/api/useSetToolRule';
 import type { ConnectionToolRuleResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 type YourToolRulesProps = {
   teamId: string;
@@ -22,7 +23,9 @@ export function YourToolRules({
 
   return (
     <ul
-      aria-label={`What may act as you in ${integration}`}
+      aria-label={t('integrations.yourToolRules.whatMayActAsYou', {
+        integration,
+      })}
       className="-my-0.5 -mr-2 flex flex-col"
     >
       {tools.map((each) => (

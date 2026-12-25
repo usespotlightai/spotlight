@@ -7,6 +7,7 @@ import type {
   TeamMemorySetResponseDto,
 } from '@/lib/api';
 import { type ApprovalStatus, DISMISSED } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 
@@ -42,9 +43,9 @@ export const hasNoMemories = (memories: RunMemoriesData): boolean =>
 export type SourceRun = { readonly path: string; readonly title: string };
 
 const SCOPE_LABELS: Record<ProposedMemory['scope'], string> = {
-  team: 'the whole team',
-  line: 'this line',
-  station: 'this station',
+  team: t('memory.memory.wholeTeamScope'),
+  line: t('memory.memory.lineScope'),
+  station: t('memory.memory.stationScope'),
 };
 
 type Scoped = Pick<ProposedMemory, 'scope'>;
@@ -67,16 +68,17 @@ export const writing = (memory: ProposedMemory): boolean =>
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
-  agent = 'The agent',
+  agent = t('memory.memory.theAgent'),
 ): string => {
   const open = memories.filter(undecided).length;
-  const proposed = `${agent} proposed ${memories.length} ${
-    memories.length === 1 ? 'memory' : 'memories'
-  }`;
+  const proposed = t('memory.memory.agentProposedCountMemories', {
+    count: memories.length,
+    agent,
+  });
 
   return open > 0
-    ? `${proposed}, ${open} to review`
-    : `${proposed}, all decided`;
+    ? t('memory.memory.proposedOpenToReview', { proposed, open })
+    : t('memory.memory.proposedAllDecided', { proposed });
 };
 
 export const proposalTitleOf = (memory: ProposedMemory): string => {
@@ -85,14 +87,20 @@ export const proposalTitleOf = (memory: ProposedMemory): string => {
   }
 
   if (memory.state === 'merged') {
-    return memory.forgets ? `Forgot ${memory.forgets.key}` : 'Remembered';
+    return memory.forgets
+      ? t('memory.memory.forgotKey', { key: memory.forgets.key })
+      : t('memory.memory.remembered');
   }
 
   if (memory.state === 'accepted' || memory.state === 'opened') {
-    return memory.forgets ? `Forgetting ${memory.forgets.key}` : 'Remembering';
+    return memory.forgets
+      ? t('memory.memory.forgettingKey', { key: memory.forgets.key })
+      : t('memory.memory.remembering');
   }
 
-  return memory.forgets ? `Forget ${memory.forgets.key}?` : 'Remember this?';
+  return memory.forgets
+    ? t('memory.memory.forgetKey', { key: memory.forgets.key })
+    : t('memory.memory.rememberThis');
 };
 
 export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
@@ -104,16 +112,16 @@ export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
 };
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
-  proposed: 'Waiting for you',
-  accepted: 'Remembering',
-  opened: 'Pull request open',
-  merged: 'Merged',
-  closed: 'Dismissed',
+  proposed: t('memory.memory.waitingForYou'),
+  accepted: t('memory.memory.remembering'),
+  opened: t('memory.memory.pullRequestOpen'),
+  merged: t('memory.memory.merged'),
+  closed: t('memory.memory.dismissed'),
 };
 
 export const proposalStateOf = (proposal: ProposedMemory): string =>
   proposal.state === 'accepted' && proposal.forgets
-    ? 'Forgetting'
+    ? t('memory.memory.forgetting')
     : PROPOSAL_STATES[proposal.state];
 
 export const draftFailureOf = (
@@ -130,7 +138,10 @@ export const draftFailureOf = (
 };
 
 export const draftFailureText = (failure: MemoryDraftFailure): string =>
-  `Spotlight could not write to ${failure.repository}: ${failure.reason}. It tries again each hour.`;
+  t('memory.memory.spotlightCouldNotWriteTo', {
+    repository: failure.repository,
+    reason: failure.reason,
+  });
 
 export type MemoryFilter = {
   readonly line: string | null;
@@ -176,8 +187,11 @@ export interface MemoryCount {
 
 export const memoryCounts = (memories: RunMemoriesData): MemoryCount[] =>
   [
-    { what: 'Supplied', count: suppliedMemories(memories).length },
-    { what: 'Proposed', count: memories.proposed.length },
+    {
+      what: t('memory.memory.supplied'),
+      count: suppliedMemories(memories).length,
+    },
+    { what: t('memory.memory.proposed'), count: memories.proposed.length },
   ].filter((each) => each.count > 0);
 
 export const memoryListPath = (
@@ -259,7 +273,7 @@ export const placeTreeOf = (
 
   return {
     kind: 'team',
-    label: 'The whole team',
+    label: t('memory.memory.theWholeTeam'),
     joinedBy: null,
     children: repository,
   };
@@ -348,7 +362,7 @@ export type MemoryDetailHeading = {
 };
 
 export const TEAM_MEMORY_DETAILS: readonly MemoryDetailHeading[] = [
-  { label: 'Applies to' },
-  { label: 'Since' },
-  { label: 'Runs', numeric: true },
+  { label: t('memory.memory.appliesTo') },
+  { label: t('memory.memory.since') },
+  { label: t('memory.memory.runs'), numeric: true },
 ];

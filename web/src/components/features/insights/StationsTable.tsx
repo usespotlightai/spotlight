@@ -12,6 +12,7 @@ import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import type { TallyCountedResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import {
   formatStation,
   type StationNames,
@@ -45,7 +46,7 @@ export function StationsTable({
 
   return (
     <NestedTable
-      label="How each station’s runs went"
+      label={t('insights.stationsTable.howEachStationsRunsWent')}
       headings={stationTableHeadings(counted)}
       compact
     >
@@ -69,17 +70,17 @@ export function StationsTable({
           </p>
           <StationTrend report={report} />
           {columns.map((column) =>
-            column.label === 'Runs' || column.label === 'Failed' ? (
-              <NestedCell key={column.label} heading={column.label}>
+            column.id === 'runs' || column.id === 'failed' ? (
+              <NestedCell key={column.id} heading={column.label}>
                 <InsightsLink
                   tab="traces"
                   filter={{
                     stationId: report.stationId,
-                    ...(column.label === 'Failed' && { outcome: 'failed' }),
+                    ...(column.id === 'failed' && { outcome: 'failed' }),
                   }}
                   className={cn(
                     'hover:underline',
-                    column.label === 'Failed' && report.tally.failed > 0
+                    column.id === 'failed' && report.tally.failed > 0
                       ? 'text-destructive'
                       : 'text-foreground',
                   )}
@@ -88,7 +89,7 @@ export function StationsTable({
                 </InsightsLink>
               </NestedCell>
             ) : (
-              <NestedCell key={column.label} heading={column.label}>
+              <NestedCell key={column.id} heading={column.label}>
                 {cellOf(
                   column,
                   report.tally,

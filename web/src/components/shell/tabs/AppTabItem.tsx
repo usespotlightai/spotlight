@@ -4,6 +4,7 @@ import { type LucideIcon, X } from 'lucide-react';
 
 import { TAB_SLIDE, tabFrame } from '@/components/shell/tabs/app-tab-look';
 import { type AppTab, NEW_TAB_TITLE } from '@/lib/app-tabs';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const MIDDLE_BUTTON = 1;
@@ -66,7 +67,7 @@ export function AppTabItem({
       {closable && (
         <button
           type="button"
-          aria-label={`Close ${title}`}
+          aria-label={t('shell.appTabItem.closeTitle', { title })}
           onClick={onClose}
           className="absolute right-1 flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-border hover:text-foreground dark:hover:bg-foreground/15 focus-visible:opacity-100 group-hover/tab:opacity-100 pointer-coarse:opacity-100"
         >

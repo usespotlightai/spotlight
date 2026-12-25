@@ -8,6 +8,7 @@ import {
   statusOf,
   titleOf,
 } from '@/lib/approval';
+import { t } from '@/lib/i18n';
 
 type ApprovalHeaderProps = {
   approval: Approval;
@@ -34,8 +35,15 @@ export function ApprovalHeader({
       trailing={
         acting && (
           <DecisionActions
-            copy={{ text: copyText(approval), label: `Copy ${approval.name}` }}
-            editLabel={`Edit ${approval.name}`}
+            copy={{
+              text: copyText(approval),
+              label: t('inbox.approvalHeader.copyName', {
+                name: approval.name,
+              }),
+            }}
+            editLabel={t('inbox.approvalHeader.editName', {
+              name: approval.name,
+            })}
             pending={pending}
             onEdit={editable(approval) ? onEdit : undefined}
           />

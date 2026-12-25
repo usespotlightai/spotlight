@@ -7,6 +7,7 @@ import {
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
 import { SpreadShown } from '@/components/features/insights/SpreadShown';
+import { t } from '@/lib/i18n';
 import {
   formatCount,
   formatMedian,
@@ -33,34 +34,34 @@ type Measure = {
 const MEASURES: readonly Measure[] = [
   {
     id: 'merged',
-    label: 'Merged',
+    label: t('insights.spotlightAgainstPeople.merged'),
     render: (measures) => formatCount(measures.merged),
   },
   {
     id: 'to-merge',
-    label: 'Time to merge',
+    label: t('insights.spotlightAgainstPeople.timeToMerge'),
     render: (measures) => formatMedian(measures.toMerge),
     tail: (measures) => formatTail(measures.toMerge),
   },
   {
     id: 'in-review',
-    label: 'Time in review',
+    label: t('insights.spotlightAgainstPeople.timeInReview'),
     render: (measures) => formatMedian(measures.inReview),
     tail: (measures) => formatTail(measures.inReview),
   },
   {
     id: 'rounds',
-    label: 'Review rounds',
+    label: t('insights.spotlightAgainstPeople.reviewRounds'),
     render: (measures) => formatMean(measures.meanRounds),
   },
   {
     id: 'comments',
-    label: 'Review comments',
+    label: t('insights.spotlightAgainstPeople.reviewComments'),
     render: (measures) => formatMean(measures.meanComments),
   },
   {
     id: 'reverted',
-    label: 'Revert rate',
+    label: t('insights.spotlightAgainstPeople.revertRate'),
     render: (measures) => formatShare(measures.revertRate),
     narrowed: { reverted: 'true' },
   },
@@ -101,16 +102,20 @@ export function SpotlightAgainstPeople({
     };
 
   const columns: InsightsColumn<Measure>[] = [
-    { id: 'measure', header: 'Merged pull requests', cell: (m) => m.label },
+    {
+      id: 'measure',
+      header: t('insights.spotlightAgainstPeople.mergedPullRequests'),
+      cell: (m) => m.label,
+    },
     {
       id: 'spotlight',
-      header: 'Spotlight',
+      header: t('insights.spotlightAgainstPeople.spotlight'),
       numeric: true,
       cell: cell('spotlight'),
     },
     {
       id: 'people',
-      header: 'People',
+      header: t('insights.spotlightAgainstPeople.people'),
       numeric: true,
       cell: cell('people'),
     },
@@ -121,15 +126,17 @@ export function SpotlightAgainstPeople({
       flat
       tableOnly
       scrolls
-      title="Spotlight against people"
+      title={t('insights.spotlightAgainstPeople.spotlightAgainstPeople')}
       description={
         comparison.repositories.length > 0
-          ? `${AGAINST_PEOPLE_NOTE} Repositories Spotlight merged into: ${comparison.repositories.join(', ')}`
-          : 'Spotlight merged no pull requests in this period. There is nothing to compare people’s pull requests with.'
+          ? `${AGAINST_PEOPLE_NOTE} ${t('insights.spotlightAgainstPeople.repositoriesSpotlightMergedInto', { repositories: comparison.repositories.join(', ') })}`
+          : t('insights.spotlightAgainstPeople.spotlightMergedNoPullRequests')
       }
     >
       <InsightsTable
-        label="Spotlight’s pull requests compared with people’s"
+        label={t(
+          'insights.spotlightAgainstPeople.spotlightsPullRequestsComparedWith',
+        )}
         columns={columns}
         rows={MEASURES}
         rowKey={(measure) => measure.id}

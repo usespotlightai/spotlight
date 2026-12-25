@@ -11,6 +11,7 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
+import { t } from '@/lib/i18n';
 import { NAMES_PANE } from '@/lib/trace';
 import { cn } from '@/lib/utils';
 
@@ -38,7 +39,7 @@ export function TraceViewSkeleton() {
 
   return (
     <LoadingStatus
-      label="Loading the trace"
+      label={t('trace.traceViewSkeleton.loadingTheTrace')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className="@container/trace relative min-h-0 min-w-0 flex-1">

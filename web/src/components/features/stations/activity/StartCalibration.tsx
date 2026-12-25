@@ -14,6 +14,7 @@ import {
 import type { CalibrationPlanResponseDto } from '@/lib/api';
 import { calibrationPlanText } from '@/lib/calibration-plan';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 const planNote = (
@@ -21,10 +22,12 @@ const planNote = (
   plan: CalibrationPlanResponseDto | undefined,
 ): string => {
   if (error !== null) {
-    return messageOf(error, 'Could not read the plan.');
+    return messageOf(error, t('stations.startCalibration.couldNotReadThePlan'));
   }
 
-  return plan === undefined ? 'Reading the plan…' : calibrationPlanText(plan);
+  return plan === undefined
+    ? t('stations.startCalibration.readingThePlan')
+    : calibrationPlanText(plan);
 };
 
 type StartCalibrationProps = {
@@ -38,7 +41,7 @@ type StartCalibrationProps = {
 export function StartCalibration({
   teamId,
   stationId,
-  label = 'Calibrate',
+  label = t('stations.startCalibration.calibrate'),
 }: StartCalibrationProps) {
   const [open, setOpen] = useState(false);
   const plan = useCalibrationPlan(teamId, stationId, open);
@@ -60,7 +63,9 @@ export function StartCalibration({
         <PopoverTrigger
           render={
             <Button variant="outline" disabled={starting.isPending}>
-              {starting.isPending ? 'Starting…' : label}
+              {starting.isPending
+                ? t('stations.startCalibration.starting')
+                : label}
             </Button>
           }
         />
@@ -70,7 +75,7 @@ export function StartCalibration({
         >
           <div className="flex flex-col gap-0.5">
             <h2 className="font-medium text-foreground text-sm">
-              Calibrate the station?
+              {t('stations.startCalibration.calibrateTheStation')}
             </h2>
             <p className="text-muted-foreground text-xs">
               {planNote(plan.isError ? plan.error : null, shown)}
@@ -98,14 +103,14 @@ export function StartCalibration({
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Cancel
+              {t('stations.startCalibration.cancel')}
             </Button>
             <Button
               size="sm"
               onClick={start}
               disabled={shown === undefined || refusal !== null}
             >
-              Calibrate
+              {t('stations.startCalibration.calibrate')}
             </Button>
           </div>
         </PopoverContent>
@@ -115,7 +120,10 @@ export function StartCalibration({
           role="alert"
           className="max-w-xs text-right text-destructive text-xs"
         >
-          {messageOf(starting.error, 'Could not start the calibration.')}
+          {messageOf(
+            starting.error,
+            t('stations.startCalibration.couldNotStartTheCalibration'),
+          )}
         </p>
       )}
     </div>

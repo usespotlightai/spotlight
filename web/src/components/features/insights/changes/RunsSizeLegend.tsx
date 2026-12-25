@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import { dotRadius, type RunsScale } from '@/lib/insights-changes';
 
@@ -6,10 +7,13 @@ export function RunsSizeLegend({ scale }: { scale: RunsScale }) {
     <span
       data-slot="runs-size-legend"
       role="img"
-      aria-label={`Dot size shows runs, from ${formatCount(scale.domain[0])} to ${formatCount(scale.domain[1])}`}
+      aria-label={t('insights.runsSizeLegend.dotSizeShowsRunsFrom', {
+        min: formatCount(scale.domain[0]),
+        max: formatCount(scale.domain[1]),
+      })}
       className="flex items-center gap-3"
     >
-      <span>Runs</span>
+      <span>{t('insights.runsSizeLegend.runs')}</span>
       {scale.legend.map((runs) => {
         const radius = dotRadius(scale, runs);
         const side = Math.ceil(radius * 2) + 2;

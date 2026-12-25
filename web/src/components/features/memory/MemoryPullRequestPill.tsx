@@ -2,11 +2,11 @@ import { TaskPullRequestStateIcon } from '@/components/features/board/task/TaskP
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { ButtonLink } from '@/components/ui/button-link';
 import type { MemoryPullRequestResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { pullRequestOf } from '@/lib/pull-request-link';
-import { pullRequestStateName } from '@/lib/pull-request-state';
+import { pullRequestStateWord } from '@/lib/pull-request-state';
 
-const HELD =
-  'A person pushed to this pull request, so Spotlight no longer changes it. Remove a memory from it by hand.';
+const HELD = t('memory.memoryPullRequestPill.aPersonPushedToThis');
 
 type MemoryPullRequestPillProps = {
   pullRequest: Pick<MemoryPullRequestResponseDto, 'url' | 'state'>;
@@ -18,7 +18,11 @@ export function MemoryPullRequestPill({
   held = false,
 }: MemoryPullRequestPillProps) {
   const { repository, number } = pullRequestOf(pullRequest.url);
-  const named = pullRequestStateName(pullRequest.state);
+  const values = {
+    number,
+    repository,
+    state: pullRequestStateWord(pullRequest.state),
+  };
   const pill = (
     <ButtonLink
       href={pullRequest.url}
@@ -27,7 +31,11 @@ export function MemoryPullRequestPill({
       data-slot="pull-request-pill"
       data-state={pullRequest.state}
       data-held={held || undefined}
-      aria-label={`Pull request ${number} in ${repository}, ${named?.toLowerCase() ?? pullRequest.state}${held ? ', changed by a person' : ''}`}
+      aria-label={
+        held
+          ? t('memory.memoryPullRequestPill.nameHeld', values)
+          : t('memory.memoryPullRequestPill.name', values)
+      }
       className="max-w-48"
     >
       <TaskPullRequestStateIcon state={pullRequest.state} />

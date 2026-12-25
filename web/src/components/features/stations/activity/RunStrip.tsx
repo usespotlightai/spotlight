@@ -1,4 +1,5 @@
 import { TONE_FILL } from '@/components/shared/outcome-tones';
+import { t } from '@/lib/i18n';
 import {
   outcomeTone,
   type StationRunOutcome,
@@ -26,8 +27,11 @@ export function RunStrip({ runs }: { runs: readonly StationRunOutcome[] }) {
   return (
     <span
       role="img"
-      aria-label={`Latest ${latest.length} runs, oldest to latest: ${summaryOf(latest)}`}
-      title="Oldest to latest"
+      aria-label={t('stations.runStrip.latestRuns', {
+        count: latest.length,
+        outcomes: summaryOf(latest),
+      })}
+      title={t('stations.runStrip.oldestToLatest')}
       className="flex h-6 items-end gap-0.5"
     >
       {latest.map((run) => (

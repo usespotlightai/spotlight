@@ -15,6 +15,7 @@ import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { RowDetail } from '@/components/shared/nested-table/RowDetail';
 import { ButtonLink } from '@/components/ui/button-link';
 import { configPlan, hasTextDiff } from '@/lib/config-plan';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import {
   changeLinkOf,
@@ -78,35 +79,46 @@ export function CandidateComparisonRow({
             {changes.length > 0 && <ConfigPlan entries={entries} />}
           </ClampedCell>
 
-          <NestedCell heading="Source" numeric={false}>
+          <NestedCell
+            heading={t('insights.candidateComparisonRow.source')}
+            numeric={false}
+          >
             <span className="whitespace-nowrap">
               {formatSource('searched')}
             </span>
           </NestedCell>
 
-          <NestedCell heading="Candidate" strong>
+          <NestedCell
+            heading={t('insights.candidateComparisonRow.candidate')}
+            strong
+          >
             {formatPercent(shown.successRate)}
           </NestedCell>
-          <NestedCell heading="Live">
+          <NestedCell heading={t('insights.candidateComparisonRow.live')}>
             {formatPercent(shown.liveSuccessRate)}
           </NestedCell>
           <div className="col-span-full grid h-5 min-w-0 items-center self-start pl-(--cell-indent,0.5rem) @4xl:col-span-1 @4xl:pl-0 @lg:group-data-compact/nested:col-span-1 @lg:group-data-compact/nested:pl-0">
             <GainTrack gain={candidate.gainOverLive} />
           </div>
-          <NestedCell heading="Cost per run" strong>
+          <NestedCell
+            heading={t('insights.candidateComparisonRow.costPerRun')}
+            strong
+          >
             <CandidateCost candidate={candidate} />
           </NestedCell>
-          <NestedCell heading="Live cost">
+          <NestedCell heading={t('insights.candidateComparisonRow.liveCost')}>
             {shown.liveCostPerRun === null
               ? '–'
               : formatCostPerRun(shown.liveCostPerRun, candidate.currency)}
           </NestedCell>
           {heldOut && (
-            <NestedCell heading="Held out">
+            <NestedCell heading={t('insights.candidateComparisonRow.heldOut')}>
               {heldOutBrief(candidate)}
             </NestedCell>
           )}
-          <NestedCell heading="Runs">{formatCount(shown.runs)}</NestedCell>
+          <NestedCell heading={t('insights.candidateComparisonRow.runs')}>
+            {formatCount(shown.runs)}
+          </NestedCell>
 
           {nonEmpty(link) ? (
             <ButtonLink
@@ -115,7 +127,7 @@ export function CandidateComparisonRow({
               href={link}
               className="-my-0.5 justify-self-start whitespace-nowrap @4xl:justify-self-end @lg:group-data-compact/nested:justify-self-end"
             >
-              Pull request
+              {t('insights.candidateComparisonRow.pullRequest')}
             </ButtonLink>
           ) : (
             <span className="hidden @4xl:block @lg:group-data-compact/nested:block" />

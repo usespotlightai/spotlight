@@ -2,6 +2,7 @@ import { AgentQueued } from '@/components/features/agent/AgentQueued';
 import { HarnessLogo } from '@/components/features/stations/HarnessLogo';
 import { useElapsed } from '@/hooks/useElapsed';
 import type { AgentPhase } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 import { doingOf } from '@/lib/journal-step';
 import type { Progress } from '@/lib/run';
 import type { RunWaiting } from '@/lib/run-waiting';
@@ -21,17 +22,19 @@ const ticking = (ms: number): string => {
   const seconds = Math.floor(ms / 1_000);
   const minutes = Math.floor(seconds / 60);
 
-  return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+  return minutes > 0
+    ? t('common.duration.minutesSeconds', { minutes, seconds: seconds % 60 })
+    : t('common.duration.seconds', { seconds });
 };
 
 const doing = (phase: AgentPhase): string => {
   if (phase.kind === 'step') {
-    return `${doingOf(phase.step)}…`;
+    return t('agent.agentWorking.doing', { doing: doingOf(phase.step) });
   }
 
   return phase.kind === 'preparing'
-    ? 'Preparing the workspace…'
-    : 'The agent is working…';
+    ? t('agent.agentWorking.preparingTheWorkspace')
+    : t('agent.agentWorking.theAgentIsWorking');
 };
 
 function AgentDoing({ phase }: { phase: AgentPhase }) {
@@ -64,7 +67,9 @@ export function AgentWorking({
       {progress === 'queued' ? (
         <AgentQueued slug={slug} waiting={waiting} />
       ) : progress === 'stopping' ? (
-        <span className="animate-pulse text-muted-foreground">Stopping…</span>
+        <span className="animate-pulse text-muted-foreground">
+          {t('agent.agentWorking.stopping')}
+        </span>
       ) : (
         <AgentDoing phase={phase} />
       )}

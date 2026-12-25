@@ -6,6 +6,7 @@ import {
   formatServerCount,
   readableServer,
 } from '@/lib/connection-offer';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ConnectionOfferProps = {
@@ -20,7 +21,7 @@ function Added() {
       size="compact"
       className="inline-flex border-transparent bg-foreground text-background"
     >
-      New
+      {t('shared.connectionOffer.new')}
     </Tag>
   );
 }
@@ -30,7 +31,7 @@ export function ConnectionOffer({ offer }: ConnectionOfferProps) {
 
   const token = (
     <div>
-      <dt className={LABEL}>Token address</dt>
+      <dt className={LABEL}>{t('shared.connectionOffer.tokenAddress')}</dt>
       <dd className="flex items-center gap-2">
         <Address>{offer.tokenUrl}</Address>
         {offer.tokenUrlAdded && <Added />}
@@ -45,8 +46,8 @@ export function ConnectionOffer({ offer }: ConnectionOfferProps) {
       <div>
         <dt className={LABEL}>
           {offer.owner === 'person'
-            ? 'Your access goes to'
-            : 'The team’s access goes to'}
+            ? t('shared.connectionOffer.yourAccessGoesTo')
+            : t('shared.connectionOffer.theTeamsAccessGoesTo')}
         </dt>
         <dd>
           {offer.servers.length > 1 && (
@@ -64,7 +65,7 @@ export function ConnectionOffer({ offer }: ConnectionOfferProps) {
       </div>
 
       <div>
-        <dt className={LABEL}>Sign-in page</dt>
+        <dt className={LABEL}>{t('shared.connectionOffer.signInPage')}</dt>
         <dd>
           <Address>{readableServer(offer.authorizeUrl)}</Address>
         </dd>
@@ -74,14 +75,14 @@ export function ConnectionOffer({ offer }: ConnectionOfferProps) {
 
       {offer.scopes.length > 0 && (
         <div>
-          <dt className={LABEL}>Rights</dt>
+          <dt className={LABEL}>{t('shared.connectionOffer.rights')}</dt>
           <dd className="break-words">{offer.scopes.join(', ')}</dd>
         </div>
       )}
 
       {nonEmpty(changed) && (
         <div>
-          <dt className={LABEL}>Last changed</dt>
+          <dt className={LABEL}>{t('shared.connectionOffer.lastChanged')}</dt>
           <dd>{changed}</dd>
         </div>
       )}

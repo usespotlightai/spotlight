@@ -1,6 +1,7 @@
 import { Triangle } from 'lucide-react';
 
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import { formatShare } from '@/lib/insights';
 import { formatTrend, type SkillTrend } from '@/lib/insights-tools';
 import { cn } from '@/lib/utils';
@@ -29,10 +30,20 @@ export function SkillTrendMark({
   return (
     <WithTooltip
       tooltip={{
-        title: `Read in ${formatShare(rate)} of runs`,
+        title: t('insights.skillTrendMark.readInRateOfRuns', {
+          rate: formatShare(rate),
+        }),
         rows: [
-          ['Runs read', `${used} of ${runs}`],
-          ['Trend', trend ? formatTrend(trend) : 'Too few runs to tell'],
+          [
+            t('insights.skillTrendMark.runsRead'),
+            t('insights.skillTrendMark.usedOfRuns', { used, runs }),
+          ],
+          [
+            t('insights.skillTrendMark.trend'),
+            trend
+              ? formatTrend(trend)
+              : t('insights.skillTrendMark.tooFewRunsToTell'),
+          ],
         ],
       }}
     >

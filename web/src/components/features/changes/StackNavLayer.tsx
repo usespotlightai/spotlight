@@ -9,6 +9,7 @@ import {
   revisionMarkOf,
   toReadAgain,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type StackNavLayerProps = {
@@ -58,9 +59,7 @@ export function StackNavLayer({
             {located.layer.title}
           </span>
           <span className="flex items-center gap-1.5 text-faint text-xs">
-            <span>
-              {files} {files === 1 ? 'file' : 'files'}
-            </span>
+            <span>{t('changes.files.count', { count: files })}</span>
             <DiffStat added={tally.added} removed={tally.removed} />
             {revised && (
               <Tooltip>
@@ -76,13 +75,13 @@ export function StackNavLayer({
                   render={
                     <span
                       role="img"
-                      aria-label="Read again"
+                      aria-label={t('changes.stackNavLayer.readAgain')}
                       className="size-1.5 rounded-full bg-amber-500"
                     />
                   }
                 />
                 <TooltipContent className="text-xs">
-                  An answer about this layer is not right. Read the layer again.
+                  {t('changes.stackNavLayer.anAnswerAboutThisLayer')}
                 </TooltipContent>
               </Tooltip>
             )}

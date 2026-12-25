@@ -2,6 +2,7 @@ import { CloseTaskSuggestion } from '@/components/features/inbox/conversation/Cl
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import { useInboxItem } from '@/hooks/api/useInbox';
 import { useClosableTask } from '@/hooks/useClosableTask';
+import { t } from '@/lib/i18n';
 import { suggestsClosing } from '@/lib/inbox-item';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -40,7 +41,9 @@ export function ReviewNote({
         keepLineBreaks
         initialValue={note.body}
         placeholder=""
-        ariaLabel={`What ${note.station} said`}
+        ariaLabel={t('runs.reviewNote.whatStationSaid', {
+          station: note.station,
+        })}
         className="border-none bg-transparent p-0"
       />
 

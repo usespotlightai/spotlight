@@ -5,6 +5,7 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useTaskMaintenance } from '@/hooks/api/useMaintenance';
+import { t } from '@/lib/i18n';
 import { fixesOf, fixProofsOf, patternPath } from '@/lib/maintenance';
 import { loading } from '@/lib/query';
 
@@ -27,7 +28,10 @@ export function TaskMaintenanceLink({
 
   if (loading(found)) {
     return (
-      <LoadingStatus label="Loading the pattern" className={ROW}>
+      <LoadingStatus
+        label={t('maintenance.taskMaintenanceLink.loadingThePattern')}
+        className={ROW}
+      >
         <Repeat className="size-4 text-muted-foreground" aria-hidden />
         <SkeletonLine className="w-40" />
       </LoadingStatus>

@@ -1,6 +1,8 @@
 import { SPOTLIGHT_SHARE_SERIES } from '@/components/features/insights/chart-series';
 import { StackedRows } from '@/components/features/insights/StackedRows';
+import { Translated } from '@/components/shared/Translated';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatShare } from '@/lib/insights';
 import type { WeekShare } from '@/lib/insights-pull-requests';
 
@@ -27,7 +29,7 @@ export function SpotlightShareChart({
       </figcaption>
 
       <StackedRows
-        label="Pull requests merged each week, by who made them"
+        label={t('insights.spotlightShareChart.pullRequestsMergedEachWeek')}
         rows={weeks.map((week) => ({
           key: week.week,
           label: formatDay(week.week),
@@ -38,19 +40,28 @@ export function SpotlightShareChart({
           })),
           length: week.merged / most,
           figure: (
-            <>
-              <span className="text-foreground">{week.merged}</span>{' '}
-              <span className="text-muted-foreground">merged</span>
-            </>
+            <Translated
+              message="insights.spotlightShareChart.mergedCount"
+              parts={{
+                number: <span className="text-foreground" />,
+                unit: <span className="text-muted-foreground" />,
+              }}
+              values={{ merged: week.merged }}
+            />
           ),
           tooltip: {
-            title: `Week of ${formatDay(week.week)}`,
+            title: t('insights.spotlightShareChart.weekOf', {
+              week: formatDay(week.week),
+            }),
             rows: [
               ...SPOTLIGHT_SHARE_SERIES.map((series): [string, string] => [
                 series.label,
                 `${week[series.key]}`,
               ]),
-              ['Spotlight’s share', formatShare(week.rate)],
+              [
+                t('insights.spotlightShareChart.spotlightsShare'),
+                formatShare(week.rate),
+              ],
             ],
           },
         }))}

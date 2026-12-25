@@ -5,6 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 import { formatType, type PullRequestType } from '@/lib/insights-pull-requests';
 import {
   bottleneckColor,
@@ -27,7 +28,7 @@ export function PipelineFlowLegend({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border border-t pt-2 text-muted-foreground text-xs">
       <span className="flex items-center gap-1.5">
-        flows freely
+        {t('insights.pipelineFlowLegend.flowsFreely')}
         <span
           aria-hidden
           className="h-1 w-14 rounded-full"
@@ -35,13 +36,17 @@ export function PipelineFlowLegend({
             background: `linear-gradient(to right, ${bottleneckColor(0)}, ${bottleneckColor(0.5)}, ${bottleneckColor(1)})`,
           }}
         />
-        <span className="text-destructive">bottleneck</span>
+        <span className="text-destructive">
+          {t('insights.pipelineFlowLegend.bottleneck')}
+        </span>
         <Tooltip>
           <TooltipTrigger
             render={
               <button
                 type="button"
-                aria-label="How the bottleneck is measured"
+                aria-label={t(
+                  'insights.pipelineFlowLegend.howTheBottleneckIsMeasured',
+                )}
                 className="flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               />
             }
@@ -49,14 +54,13 @@ export function PipelineFlowLegend({
             <Info aria-hidden className="size-3" />
           </TooltipTrigger>
           <TooltipContent className="max-w-72 text-xs">
-            Colour: time in the stage compared with the slowest stage. Where
-            pull requests wait, the dots crowd and the band narrows.
+            {t('insights.pipelineFlowLegend.colourTimeInTheStage')}
           </TooltipContent>
         </Tooltip>
       </span>
 
       <fieldset
-        aria-label="Pull request type"
+        aria-label={t('insights.pipelineFlowLegend.pullRequestType')}
         className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 p-0"
       >
         {shares.map(({ type }) => (

@@ -8,6 +8,7 @@ import { memberKeys } from '@/hooks/api/useMembers';
 import { workspaceMemberKeys } from '@/hooks/api/useWorkspaceMembers';
 import { addTeamMember } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useAddTeamMember(
@@ -25,7 +26,10 @@ export function useAddTeamMember(
 
       if (error !== undefined) {
         throw new Error(
-          messageOf(error, 'Sorry, the member couldn’t be added.'),
+          messageOf(
+            error,
+            t('common.useAddTeamMember.sorryTheMemberCouldntBe'),
+          ),
         );
       }
     },

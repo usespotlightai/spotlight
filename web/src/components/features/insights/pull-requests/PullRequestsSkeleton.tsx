@@ -13,6 +13,7 @@ import { StackedRowsSkeleton } from '@/components/features/insights/StackedRowsS
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 import type { InsightsView } from '@/lib/insights';
 import {
   AGAINST_PEOPLE_NOTE,
@@ -25,16 +26,18 @@ import {
 import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
-  { label: 'All PRs merged', detail: 'In the team’s repositories' },
-  { label: 'Made by Spotlight' },
   {
-    label: 'Reviewed by Spotlight',
-    detail: 'Others’ pull requests with a Spotlight review task',
+    label: t('insights.pullRequestsSkeleton.allPRsMerged'),
+    detail: t('insights.pullRequestsSkeleton.inTheTeamsRepositories'),
+  },
+  { label: t('insights.pullRequestsSkeleton.madeBySpotlight') },
+  {
+    label: t('insights.pullRequestsSkeleton.reviewedBySpotlight'),
+    detail: t('insights.pullRequestsSkeleton.othersPullRequestsWithA'),
   },
   {
-    label: 'Spotlight’s share',
-    detail:
-      'Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count.',
+    label: t('insights.pullRequestsSkeleton.spotlightsShare'),
+    detail: t('insights.pullRequestsSkeleton.shareOfAllMergedPull'),
   },
 ];
 
@@ -45,7 +48,10 @@ const SPOTLIGHT_SHARE_LEGEND = SPOTLIGHT_SHARE_SERIES.map(
   }),
 );
 
-const AUTHORS = ['Spotlight', 'People'];
+const AUTHORS = [
+  t('insights.pullRequestsSkeleton.spotlight'),
+  t('insights.pullRequestsSkeleton.people'),
+];
 
 type PullRequestsSkeletonProps = {
   view: InsightsView;
@@ -61,14 +67,17 @@ export function PullRequestsSkeleton({
   return (
     <div className="flex flex-col gap-3">
       <LoadingStatus
-        label="Loading the pull requests"
+        label={t('insights.pullRequestsSkeleton.loadingThePullRequests')}
         className="flex flex-col gap-3"
       >
-        <InsightsTilesSkeleton label="Merged pull requests" tiles={TILES} />
+        <InsightsTilesSkeleton
+          label={t('insights.pullRequestsSkeleton.mergedPullRequests')}
+          tiles={TILES}
+        />
         <InsightsCardSkeleton
           flat
           switchable
-          title="Week by week"
+          title={t('insights.pullRequestsSkeleton.weekByWeek')}
           description={WEEK_BY_WEEK_NOTE}
         >
           <figure className="flex flex-col gap-2">
@@ -80,24 +89,39 @@ export function PullRequestsSkeleton({
         <InsightsCardSkeleton
           flat
           tableOnly
-          title="By repository"
+          title={t('insights.pullRequestsSkeleton.byRepository')}
           description={BY_REPOSITORY_NOTE}
         >
           <InsightsTableSkeleton
-            label="Loading the share by repository"
-            headers={['Repository', null, null, null, null, 'Merged', 'Share']}
+            label={t(
+              'insights.pullRequestsSkeleton.loadingTheShareByRepository',
+            )}
+            headers={[
+              t('insights.pullRequestsSkeleton.repository'),
+              null,
+              null,
+              null,
+              null,
+              t('insights.pullRequestsSkeleton.merged'),
+              t('insights.pullRequestsSkeleton.share'),
+            ]}
           />
         </InsightsCardSkeleton>
 
         <InsightsCardSkeleton
           flat
           tableOnly
-          title="Spotlight against people"
+          title={t('insights.pullRequestsSkeleton.spotlightAgainstPeople')}
           description={AGAINST_PEOPLE_NOTE}
         >
           <InsightsTableSkeleton
-            label="Loading Spotlight against people"
-            headers={['Merged pull requests', ...AUTHORS]}
+            label={t(
+              'insights.pullRequestsSkeleton.loadingSpotlightAgainstPeople',
+            )}
+            headers={[
+              t('insights.pullRequestsSkeleton.mergedPullRequests'),
+              ...AUTHORS,
+            ]}
             rows={6}
           />
         </InsightsCardSkeleton>
@@ -106,7 +130,7 @@ export function PullRequestsSkeleton({
           <InsightsCardSkeleton
             flat
             switchable
-            title="What Spotlight ships"
+            title={t('insights.pullRequestsSkeleton.whatSpotlightShips')}
             description={TYPES_NOTE}
           >
             <figure className="flex flex-col gap-3">
@@ -125,12 +149,15 @@ export function PullRequestsSkeleton({
           <InsightsCardSkeleton
             flat
             tableOnly
-            title="Review depth"
+            title={t('insights.pullRequestsSkeleton.reviewDepth')}
             description={REVIEW_DEPTH_NOTE}
           >
             <InsightsTableSkeleton
-              label="Loading the review depth"
-              headers={['Review rounds', ...AUTHORS]}
+              label={t('insights.pullRequestsSkeleton.loadingTheReviewDepth')}
+              headers={[
+                t('insights.pullRequestsSkeleton.reviewRounds'),
+                ...AUTHORS,
+              ]}
               rows={4}
             />
           </InsightsCardSkeleton>
@@ -139,7 +166,7 @@ export function PullRequestsSkeleton({
 
       <InsightsCardSkeleton
         flat
-        title="All pull requests"
+        title={t('insights.pullRequestsSkeleton.allPullRequests')}
         description={PULL_REQUEST_LIST_NOTE}
         actions={
           <PullRequestFilters

@@ -4,6 +4,7 @@ import { InboxEmpty } from '@/components/features/inbox/InboxEmpty';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { PageNotice } from '@/components/shared/PageNotice';
 import { useInbox } from '@/hooks/api/useInbox';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 
@@ -19,7 +20,7 @@ export function InboxIndex() {
     <PageNotice>
       {failed(inbox) ? (
         <CouldNotLoad
-          what="The inbox"
+          what={t('pages.inboxIndex.theInbox')}
           retrying={inbox.isFetching}
           onRetry={() => void inbox.refetch()}
         />
@@ -27,7 +28,7 @@ export function InboxIndex() {
         <InboxEmpty slug={slug} />
       ) : (
         <p className="text-muted-foreground text-sm">
-          Choose an item in the list to open it.
+          {t('pages.inboxIndex.chooseAnItemInThe')}
         </p>
       )}
     </PageNotice>

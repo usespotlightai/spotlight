@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 export type SavedWrite<Write> = {
   readonly write: Write;
   readonly sentBefore: boolean;
@@ -86,8 +88,7 @@ type Waiter = {
 const CONFIRMED_KEPT = 100;
 const TOLD_WITHIN_MS = 500;
 
-const loggedOut = () =>
-  new Error('You are logged out. Log in to change a task.');
+const loggedOut = () => new Error(t('common.writeQueue.loggedOut'));
 
 export const createWriteQueue = <Write extends Identified, Answer>(
   options: WriteQueueOptions<Write, Answer>,

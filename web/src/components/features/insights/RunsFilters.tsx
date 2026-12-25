@@ -4,8 +4,10 @@ import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { Tag } from '@/components/shared/Tag';
 import type { LineResponseDto } from '@/lib/api';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import {
   filterLabel,
+  filterName,
   formatFilterValue,
   formatPerson,
   narrowedBy,
@@ -56,12 +58,12 @@ export function RunsFilters({
 
   return (
     <fieldset
-      aria-label="Narrow the runs"
+      aria-label={t('insights.runsFilters.narrowTheRuns')}
       className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
     >
       <ChoiceSelect
         toolbar
-        label="Station"
+        label={t('insights.runsFilters.station')}
         choices={[...names.values()]
           .filter((station) => station.kind === 'work')
           .map((station) => ({
@@ -69,18 +71,18 @@ export function RunsFilters({
             label: station.stationName,
           }))}
         value={filter.stationId ?? null}
-        placeholder="Every station"
+        placeholder={t('insights.runsFilters.everyStation')}
         onChange={(stationId) => change('stationId', stationId)}
       />
       <ChoiceSelect
         toolbar
-        label="Outcome"
+        label={t('insights.runsFilters.outcome')}
         choices={RUN_ENDINGS.map((ending) => ({
           value: ending,
           label: formatEnding(ending),
         }))}
         value={filter.outcome ?? null}
-        placeholder="Every outcome"
+        placeholder={t('insights.runsFilters.everyOutcome')}
         onChange={(outcome) => change('outcome', outcome)}
       />
 
@@ -90,7 +92,9 @@ export function RunsFilters({
           {formatValue(key, filter[key] ?? '')}
           <button
             type="button"
-            aria-label={`Stop narrowing by ${filterLabel(key).toLowerCase()}`}
+            aria-label={t('insights.runsFilters.stopNarrowingBy', {
+              filter: filterName(key),
+            })}
             onClick={() => change(key, null)}
             className="-mr-1 rounded-full p-0.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >

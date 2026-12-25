@@ -6,6 +6,7 @@ import type {
   StationRunOutcomeResponseDto,
   TallyCountedResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { formatShortDuration, spentIn } from '@/lib/inbox';
 import {
   formatSuccess,
@@ -27,12 +28,12 @@ export type StationRunOutcomes = StationInsightsResponseDto;
 type Ending = StationRunOutcome['ending'];
 
 const ENDINGS: Record<Ending, string> = {
-  completed: 'Completed',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  exhausted: 'Exhausted',
-  cancelled: 'Cancelled',
-  superseded: 'Superseded',
+  completed: t('stations.stationInsights.completed'),
+  failed: t('stations.stationInsights.failed'),
+  stopped: t('stations.stationInsights.stopped'),
+  exhausted: t('stations.stationInsights.exhausted'),
+  cancelled: t('stations.stationInsights.cancelled'),
+  superseded: t('stations.stationInsights.superseded'),
 };
 
 export const formatEnding = (ending: Ending): string => ENDINGS[ending];
@@ -56,9 +57,9 @@ export const resolutionLabel = (run: StationRunOutcome): string =>
     : resolutionLabelOf(run.resolution);
 
 const CHECKS: Record<NonNullable<StationRunOutcome['checks']>, string> = {
-  passed: 'Checks passed',
-  failed: 'Checks failed',
-  skipped: 'Checks skipped',
+  passed: t('stations.stationInsights.checksPassed'),
+  failed: t('stations.stationInsights.checksFailed'),
+  skipped: t('stations.stationInsights.checksSkipped'),
 };
 
 export const formatChecks = (checks: StationRunOutcome['checks']): string =>
@@ -72,9 +73,9 @@ const PULL_REQUEST_STATES: Record<
   NonNullable<StationRunOutcome['pullRequestState']>,
   string
 > = {
-  open: 'Open',
-  merged: 'All merged',
-  closed: 'Not all merged',
+  open: t('stations.stationInsights.open'),
+  merged: t('stations.stationInsights.allMerged'),
+  closed: t('stations.stationInsights.notAllMerged'),
 };
 
 export const formatPullRequestState = (
@@ -100,7 +101,17 @@ const formatTallyDuration = (ms: number | null): string =>
 
 type TallyCounted = TallyCountedResponseDto;
 
+type TallyColumnId =
+  | keyof TallyCounted
+  | 'runs'
+  | 'success'
+  | 'cameBack'
+  | 'cost'
+  | 'median'
+  | 'p90';
+
 export type TallyColumn = {
+  readonly id: TallyColumnId;
   readonly label: string;
   readonly counted?: keyof TallyCounted;
   readonly render: (tally: StationTally) => string;
@@ -118,37 +129,59 @@ const countColumn = (
   label: string,
   counted: keyof TallyCounted,
 ): TallyColumn => ({
+  id: counted,
   label,
   counted,
   render: (tally) => `${tallyCountOf(tally, counted)}`,
 });
 
 const TALLY_COLUMNS: readonly TallyColumn[] = [
-  { label: 'Runs', render: (tally) => `${tally.runs}` },
-  countColumn('Failed', 'failed'),
-  countColumn('Stopped', 'stopped'),
-  countColumn('Checks passed', 'checksPassed'),
-  countColumn('Checks failed', 'checksFailed'),
-  { label: 'Success', render: formatSuccess },
   {
-    label: 'Work came back',
+    id: 'runs',
+    label: t('stations.stationInsights.runs'),
+    render: (tally) => `${tally.runs}`,
+  },
+  countColumn(t('stations.stationInsights.failed'), 'failed'),
+  countColumn(t('stations.stationInsights.stopped'), 'stopped'),
+  countColumn(t('stations.stationInsights.checksPassed'), 'checksPassed'),
+  countColumn(t('stations.stationInsights.checksFailed'), 'checksFailed'),
+  {
+    id: 'success',
+    label: t('stations.stationInsights.success'),
+    render: formatSuccess,
+  },
+  {
+    id: 'cameBack',
+    label: t('stations.stationInsights.workCameBack'),
     render: (tally) => `${tally.stationOutcomes.cameBack}`,
   },
-  countColumn('Accepted', 'accepted'),
+  countColumn(t('stations.stationInsights.accepted'), 'accepted'),
   countColumn(resolutionLabelOf('sent-back'), 'sentBack'),
-  countColumn('Passed on', 'passed'),
-  countColumn('Merged', 'merged'),
-  countColumn('Cancelled', 'cancelled'),
-  { label: 'Cost', render: (tally) => formatCost(tally.cost) },
-  { label: 'Median', render: (tally) => formatTallyDuration(tally.medianMs) },
-  { label: 'p90', render: (tally) => formatTallyDuration(tally.p90Ms) },
+  countColumn(t('stations.stationInsights.passedOn'), 'passed'),
+  countColumn(t('stations.stationInsights.merged'), 'merged'),
+  countColumn(t('stations.stationInsights.cancelled'), 'cancelled'),
+  {
+    id: 'cost',
+    label: t('stations.stationInsights.cost'),
+    render: (tally) => formatCost(tally.cost),
+  },
+  {
+    id: 'median',
+    label: t('stations.stationInsights.median'),
+    render: (tally) => formatTallyDuration(tally.medianMs),
+  },
+  {
+    id: 'p90',
+    label: 'p90',
+    render: (tally) => formatTallyDuration(tally.p90Ms),
+  },
 ];
 
-const columnNamed = (label: string): TallyColumn => {
-  const column = TALLY_COLUMNS.find((each) => each.label === label);
+const columnOf = (id: TallyColumnId): TallyColumn => {
+  const column = TALLY_COLUMNS.find((each) => each.id === id);
 
   if (!column) {
-    throw new Error(`No tally column ${label}`);
+    throw new Error(`No tally column ${id}`);
   }
 
   return column;
@@ -168,11 +201,15 @@ export const cellOf = (
     ? ACCEPTED_ONLY_WHERE_TASKS_FINISH
     : column.render(tally);
 
-export const SUMMARY_TITLE = 'Latest runs on this config';
+export const SUMMARY_TITLE = t(
+  'stations.stationInsights.latestRunsOnThisConfig',
+);
 
-export const PREVIOUS_CONFIG = 'Previous config';
+export const PREVIOUS_CONFIG = t('stations.stationInsights.previousConfig');
 
-export const LIVE_CONFIG_UNRUN = 'The live config has no runs yet.';
+export const LIVE_CONFIG_UNRUN = t(
+  'stations.stationInsights.theLiveConfigHasNo',
+);
 
 export const onPreviousConfig = (
   outcomes: StationRunOutcomes | undefined,
@@ -181,26 +218,34 @@ export const onPreviousConfig = (
 export const summaryTitleOf = (period: ActivityPeriod): string =>
   period === LIVE_CONFIG
     ? SUMMARY_TITLE
-    : `Runs in the ${rangeOf(period).label.toLowerCase()}`;
+    : t('stations.stationInsights.runsInTheLabel', {
+        label: rangeOf(period).span,
+      });
 
-export const RECENT_RUNS_TITLE = 'Recent runs';
+export const RECENT_RUNS_TITLE = t('stations.stationInsights.recentRuns');
 
 type SummaryVisual = 'strip' | 'cost' | 'duration' | 'none';
 
 export type SummaryColumn = TallyColumn & { readonly visual: SummaryVisual };
 
-const summarized = (label: string, visual: SummaryVisual): SummaryColumn => ({
-  ...columnNamed(label),
+const summarized = (
+  id: TallyColumnId,
+  visual: SummaryVisual,
+): SummaryColumn => ({
+  ...columnOf(id),
   visual,
 });
 
 export const SUMMARY_COLUMNS: readonly SummaryColumn[] = [
-  summarized('Runs', 'strip'),
-  summarized('Cost', 'cost'),
-  { ...summarized('Median', 'duration'), label: 'Median run' },
+  summarized('runs', 'strip'),
+  summarized('cost', 'cost'),
+  {
+    ...summarized('median', 'duration'),
+    label: t('stations.stationInsights.medianRun'),
+  },
 ];
 
-export const OUTCOMES_TITLE = 'Outcomes';
+export const OUTCOMES_TITLE = t('stations.stationInsights.outcomes');
 
 export type OutcomePart = {
   readonly key: 'accepted' | 'movedOn' | 'sentBack' | 'failed' | 'other';
@@ -212,8 +257,7 @@ export type OutcomePart = {
 
 type OutcomeTally = Pick<StationTally, 'resolutions' | 'resolutionShares'>;
 
-const OUTCOME_NOTE =
-  'The deciding action is the first start, park, accept, send back, or hold that ended with the reason The line got it wrong, credited to the run. Accepted: the deciding action is an accept and the run completed or stopped, or the deciding action is none of accept, send back and a hold that ended with the reason The line got it wrong, the task was neither passed to another station nor started, and its pull request merged after the run, the station’s last completed run on the task. Moved on: the run completed, then the task went to another station or a person started it. Sent back: the deciding action is a send back, or a hold that ended with the reason The line got it wrong. Failed: the run failed and its deciding action is not a send back or such a hold. Other: anything else, for example a run that stopped, ran out, was replaced by a later run, was parked and had no merge, or that nobody has acted on yet.';
+const OUTCOME_NOTE = t('stations.stationInsights.theDecidingActionIsThe');
 
 const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
   { key: 'accepted', label: resolutionLabelOf('accepted'), tone: 'done' },
@@ -223,21 +267,18 @@ const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
   { key: 'other', label: resolutionLabelOf('other'), tone: 'quiet' },
 ];
 
-const MID_LINE_NOTE =
-  'This station is before the end of its line. Its runs pass tasks on, and a run is accepted where its task finishes, so the tile shows the share of runs that moved on. Merged counts its tasks whose pull requests merged later.';
+const MID_LINE_NOTE = t('stations.stationInsights.thisStationIsBeforeThe');
 
 type OutcomeLead = {
   readonly lead: OutcomePart['key'];
-  readonly label: string;
   readonly note: string;
 };
 
 export const outcomeLeadOf = (ends: boolean): OutcomeLead =>
   ends
-    ? { lead: 'accepted', label: 'accepted', note: OUTCOME_NOTE }
+    ? { lead: 'accepted', note: OUTCOME_NOTE }
     : {
         lead: 'movedOn',
-        label: 'moved on',
         note: `${MID_LINE_NOTE} ${OUTCOME_NOTE}`,
       };
 
@@ -271,33 +312,45 @@ export const hasRuns = (groups: readonly FingerprintGroup[]): boolean =>
 export const neverRan = (outcomes: StationRunOutcomes | undefined): boolean =>
   outcomes !== undefined && !outcomes.inForce && !hasRuns(outcomes.groups);
 
-export const RUN_ON_TASK = 'Run on task';
+export const RUN_ON_TASK = t('stations.stationInsights.runOnTask');
 
-export const TASK_PULL_REQUESTS = 'Task’s pull requests';
+export const TASK_PULL_REQUESTS = t(
+  'stations.stationInsights.tasksPullRequests',
+);
 
 const OUTCOME_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Run', indent: 'outer', size: 'minmax(12rem,3fr)' },
+  {
+    label: t('stations.stationInsights.run'),
+    indent: 'outer',
+    size: 'minmax(12rem,3fr)',
+  },
   {
     label: RUN_ON_TASK,
-    tooltip:
-      'Which run of the task at this station this is. 1 is the first run of the task here.',
+    tooltip: t('stations.stationInsights.whichRunOfTheTask'),
     size: SPREAD,
   },
-  { label: 'Checks', size: SPREAD },
-  { label: 'Human action', size: SPREAD },
+  { label: t('stations.stationInsights.checks'), size: SPREAD },
+  { label: t('stations.stationInsights.humanAction'), size: SPREAD },
   {
     label: TASK_PULL_REQUESTS,
-    tooltip:
-      'What became of the pull requests of the task. They can come from a different station. A dash shows that the task has no pull request.',
+    tooltip: t('stations.stationInsights.whatBecameOfThePull'),
     size: SPREAD,
   },
-  { label: 'Duration', numeric: true, size: SPREAD },
-  { label: 'Cost', numeric: true, size: SPREAD },
-  { label: 'Ended', numeric: true, size: SPREAD },
+  {
+    label: t('stations.stationInsights.duration'),
+    numeric: true,
+    size: SPREAD,
+  },
+  { label: t('stations.stationInsights.cost'), numeric: true, size: SPREAD },
+  { label: t('stations.stationInsights.ended'), numeric: true, size: SPREAD },
 ];
 
 export const RECENT_RUN_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Run', indent: 'edge', size: 'minmax(10rem,2fr)' },
+  {
+    label: t('stations.stationInsights.run'),
+    indent: 'edge',
+    size: 'minmax(10rem,2fr)',
+  },
   ...OUTCOME_HEADINGS.slice(1),
 ];
 
@@ -337,24 +390,28 @@ export const TYPICAL_COUNTED: TallyCounted = {
   cancelled: false,
 };
 
-const IN_THE_STATION_VIEW = new Set([
-  'Stopped',
-  'Checks passed',
-  'Checks failed',
-  'Passed on',
+const IN_THE_STATION_VIEW: ReadonlySet<TallyColumnId> = new Set([
+  'stopped',
+  'checksPassed',
+  'checksFailed',
+  'passed',
   'p90',
 ]);
 
 export const stationTableColumns = (counted: TallyCounted): TallyColumn[] =>
   countedColumnsOf(counted).filter(
-    (column) => !IN_THE_STATION_VIEW.has(column.label),
+    (column) => !IN_THE_STATION_VIEW.has(column.id),
   );
 
 export const stationTableHeadings = (
   counted: TallyCounted,
 ): NestedHeading[] => [
-  { label: 'Station', indent: 'edge', size: 'minmax(10rem,2fr)' },
-  { label: 'Runs per day', size: 'max-content' },
+  {
+    label: t('stations.stationInsights.station'),
+    indent: 'edge',
+    size: 'minmax(10rem,2fr)',
+  },
+  { label: t('stations.stationInsights.runsPerDay'), size: 'max-content' },
   ...stationTableColumns(counted).map((column) => ({
     label: column.label,
     numeric: true,

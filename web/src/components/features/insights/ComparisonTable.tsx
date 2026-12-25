@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { t } from '@/lib/i18n';
+
 type ComparisonRow = {
   readonly id: string;
   readonly label: string;
@@ -42,7 +44,9 @@ export function ComparisonTable({
       <thead>
         <tr className="text-left text-muted-foreground">
           <th scope="col" className="py-1 font-normal">
-            <span className="sr-only">Measure</span>
+            <span className="sr-only">
+              {t('insights.comparisonTable.measure')}
+            </span>
           </th>
           <th scope="col" className="py-1 text-right font-normal">
             {oneLabel}

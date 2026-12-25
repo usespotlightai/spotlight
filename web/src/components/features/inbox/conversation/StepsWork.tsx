@@ -1,5 +1,6 @@
 import { StepsDisclosure } from '@/components/features/inbox/conversation/StepsDisclosure';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
+import { t } from '@/lib/i18n';
 import type { JournalStep } from '@/lib/inbox';
 
 type StepsWorkProps = {
@@ -9,10 +10,7 @@ type StepsWorkProps = {
 
 const stepsLabel = (verb: string, count: number) => (
   <span className="flex flex-wrap items-center gap-x-3">
-    <span>{verb}</span>{' '}
-    <span>
-      {count} {count === 1 ? 'step' : 'steps'}
-    </span>
+    <span>{verb}</span> <span>{t('inbox.stepsWork.steps', { count })}</span>
   </span>
 );
 
@@ -21,7 +19,10 @@ export function StepsWork({ steps, live }: StepsWorkProps) {
     <StepsDisclosure
       steps={steps}
       live={live}
-      label={stepsLabel(live ? 'Working' : 'Worked', steps.length)}
+      label={stepsLabel(
+        live ? t('inbox.stepsWork.working') : t('inbox.stepsWork.worked'),
+        steps.length,
+      )}
     />
   );
 }
@@ -35,7 +36,7 @@ export function StepsWorkPending({ count }: { count: number }) {
         disabled
         className="pointer-coarse:min-h-8"
       >
-        {stepsLabel('Loading', count)}
+        {stepsLabel(t('inbox.stepsWork.loading'), count)}
       </DisclosureToggle>
     </div>
   );

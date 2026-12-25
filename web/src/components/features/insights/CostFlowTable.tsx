@@ -8,15 +8,20 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import type { FlowLinkRow } from '@/lib/insights';
 import { SPREAD } from '@/lib/nested-table';
 import { cn } from '@/lib/utils';
 
 const HEADINGS = [
-  { label: 'From', indent: 'edge' as const, size: SPREAD },
-  { label: 'To', size: SPREAD },
-  { label: 'Spend', numeric: true, size: SPREAD },
+  {
+    label: t('insights.costFlowTable.from'),
+    indent: 'edge' as const,
+    size: SPREAD,
+  },
+  { label: t('insights.costFlowTable.to'), size: SPREAD },
+  { label: t('insights.costFlowTable.spend'), numeric: true, size: SPREAD },
 ];
 
 type CostFlowTableProps = {
@@ -27,7 +32,7 @@ type CostFlowTableProps = {
 export function CostFlowTable({ rows, currency }: CostFlowTableProps) {
   return (
     <NestedTable
-      label="Spend from model to station to repository"
+      label={t('insights.costFlowTable.spendFromModelToStation')}
       headings={HEADINGS}
       compact
     >
@@ -48,10 +53,13 @@ export function CostFlowTable({ rows, currency }: CostFlowTableProps) {
             <span className={cn(LEAD_CELL, EDGE_INDENT)}>
               <span className="truncate text-foreground">{row.from}</span>
             </span>
-            <NestedCell heading="To" numeric={false}>
+            <NestedCell
+              heading={t('insights.costFlowTable.to')}
+              numeric={false}
+            >
               <span className="text-foreground">{row.to}</span>
             </NestedCell>
-            <NestedCell heading="Spend" strong>
+            <NestedCell heading={t('insights.costFlowTable.spend')} strong>
               {spentIn(row.amount, currency)}
             </NestedCell>
           </li>

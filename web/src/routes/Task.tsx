@@ -8,6 +8,7 @@ import { useLines } from '@/hooks/api/useLines';
 import { useTask } from '@/hooks/api/useTasks';
 import { useTaskTrail } from '@/hooks/useTaskTrail';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import { teamPath } from '@/lib/team';
 import { TrailContext, useTrail } from '@/lib/trail';
@@ -41,8 +42,11 @@ export function Task() {
 
   if (!task) {
     return (
-      <NotFound title="Task not found" to={teamPath(slug ?? '', teamId ?? '')}>
-        This team has no task at that address.
+      <NotFound
+        title={t('pages.task.taskNotFound')}
+        to={teamPath(slug ?? '', teamId ?? '')}
+      >
+        {t('pages.task.thisTeamHasNoTask')}
       </NotFound>
     );
   }

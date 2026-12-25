@@ -9,6 +9,7 @@ import { type PaneConfig, SidePane } from '@/components/shared/SidePane';
 import { SidePaneHeader } from '@/components/shared/SidePaneHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useRunMemories } from '@/hooks/api/useRunMemories';
+import { t } from '@/lib/i18n';
 import { suppliedMemories } from '@/lib/memory';
 import { failed, loading } from '@/lib/query';
 
@@ -17,7 +18,7 @@ const MEMORIES_PANE: PaneConfig = {
   min: 288,
   max: 720,
   initial: 440,
-  label: 'Resize the run’s memories',
+  label: t('runs.runMemoriesDetail.resizeTheRunsMemories'),
 };
 
 type RunMemoriesDetailProps = {
@@ -43,8 +44,8 @@ export function RunMemoriesDetail({
     <SidePane pane={MEMORIES_PANE} open={open}>
       <SidePaneHeader
         icon={Spool}
-        title="Memories"
-        closeLabel="Close the run’s memories"
+        title={t('runs.runMemoriesDetail.memories')}
+        closeLabel={t('runs.runMemoriesDetail.closeTheRunsMemories')}
         onClose={onClose}
       />
 
@@ -56,7 +57,7 @@ export function RunMemoriesDetail({
           <RunMemoriesDetailSkeleton />
         ) : failed(query) || !memories ? (
           <CouldNotLoad
-            what="The run’s memories"
+            what={t('runs.runMemoriesDetail.theRunsMemories')}
             retrying={query.isFetching}
             onRetry={() => void query.refetch()}
             className="items-start"
@@ -64,7 +65,9 @@ export function RunMemoriesDetail({
         ) : (
           <>
             {supplied.length > 0 && (
-              <MemoryGroup title="Supplied to the agent">
+              <MemoryGroup
+                title={t('runs.runMemoriesDetail.suppliedToTheAgent')}
+              >
                 {supplied.map((memory) => (
                   <BriefedMemory
                     key={memory.revisionId}
@@ -77,7 +80,9 @@ export function RunMemoriesDetail({
             )}
 
             {memories.proposed.length > 0 && (
-              <MemoryGroup title="Proposed by this run">
+              <MemoryGroup
+                title={t('runs.runMemoriesDetail.proposedByThisRun')}
+              >
                 {memories.proposed.map((proposal) => (
                   <ProposedMemoryItem
                     key={proposal.id}

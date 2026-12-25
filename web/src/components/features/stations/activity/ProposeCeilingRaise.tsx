@@ -6,6 +6,7 @@ import { useProposeCeilingRaise } from '@/hooks/api/useCalibration';
 import type { CeilingRaiseResponseDto } from '@/lib/api';
 import { proposeLabel, RAISE_OPEN, RAISE_PROPOSED } from '@/lib/ceiling-raise';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 type ProposeCeilingRaiseProps = {
   teamId: string;
@@ -49,7 +50,9 @@ export function ProposeCeilingRaise({
           proposing.mutate({ teamId, stationId, ceiling: raise.ceiling })
         }
       >
-        {proposing.isPending ? 'Proposing…' : proposeLabel(raise)}
+        {proposing.isPending
+          ? t('stations.proposeCeilingRaise.proposing')
+          : proposeLabel(raise)}
       </Button>
       {raise.failed !== null && !proposing.isSuccess && (
         <span
@@ -69,7 +72,10 @@ export function ProposeCeilingRaise({
           role="alert"
           className="max-w-xs text-right text-destructive text-xs"
         >
-          {messageOf(proposing.error, 'Could not propose the raise.')}
+          {messageOf(
+            proposing.error,
+            t('stations.proposeCeilingRaise.couldNotProposeTheRaise'),
+          )}
         </span>
       )}
     </span>

@@ -4,6 +4,7 @@ import { ConnectGitHub } from '@/components/features/integrations/ConnectGitHub'
 import { ButtonLink } from '@/components/ui/button-link';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { installUrlFor } from '@/lib/github';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type InstallGitHubLinkProps = {
@@ -31,7 +32,7 @@ export function InstallGitHubLink({ slug, teamId }: InstallGitHubLinkProps) {
 
   return (
     <ButtonLink href={installUrl} target="_self" variant="outline">
-      Configure on GitHub
+      {t('onboarding.installGitHubLink.configureOnGitHub')}
     </ButtonLink>
   );
 }

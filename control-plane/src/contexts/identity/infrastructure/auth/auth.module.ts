@@ -8,6 +8,7 @@ import { AUTH } from '@identity/infrastructure/auth/auth.constants';
 import { BetterAuthLinkedAccounts } from '@identity/infrastructure/auth/better-auth.linked-accounts';
 import { BetterAuthSessionReader } from '@identity/infrastructure/auth/better-auth.session-reader';
 import { redisRateLimit } from '@identity/infrastructure/auth/redis-rate-limit';
+import { receiveSignInBody } from '@identity/infrastructure/auth/sign-in-body';
 import { Module } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { ConfigModule } from '@platform/config/config.module';
@@ -79,8 +80,9 @@ class AuthCoreModule {}
         middleware: (
           req: IncomingMessage,
           res: ServerResponse,
-          next: (error?: unknown) => void,
-        ) => logging.httpLogger(req, res, next),
+          next: () => void,
+        ) =>
+          logging.httpLogger(req, res, () => receiveSignInBody(req, res, next)),
       }),
     }),
   ],

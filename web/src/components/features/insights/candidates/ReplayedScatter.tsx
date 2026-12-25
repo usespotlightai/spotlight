@@ -11,15 +11,17 @@ import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { useDotHover } from '@/hooks/useDotHover';
 import { AXIS_TITLE, costTick } from '@/lib/chart';
+import { t } from '@/lib/i18n';
 import { formatShare } from '@/lib/insights';
 import {
+  BEST_VALUE,
   type ReplayedPoint,
   replayedFrontiersOf,
 } from '@/lib/insights-candidates';
 
 const HEIGHT = 280;
 
-const LIVE_CONFIG = 'Live config';
+const LIVE_CONFIG = t('insights.replayedScatter.liveConfig');
 
 const TICKS = [0, 0.25, 0.5, 0.75, 1];
 
@@ -73,13 +75,13 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
         <div {...cursor.area}>
           <ResponsiveChart height={HEIGHT}>
             <ScatterChart
-              title="Replay success against cost per run"
+              title={t('insights.replayedScatter.replaySuccessAgainstCostPer')}
               margin={{ top: 20, right: 4, bottom: 4, left: 0 }}
             >
               <XAxis
                 type="number"
                 dataKey="cost"
-                name="Cost per run"
+                name={t('insights.replayedScatter.costPerRun')}
                 padding={{ right: 64 }}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--chart-grid)' }}
@@ -88,7 +90,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
                 height={40}
                 label={{
                   ...AXIS_TITLE,
-                  value: 'Cost per run',
+                  value: t('insights.replayedScatter.costPerRun'),
                   position: 'insideBottom',
                   offset: 0,
                 }}
@@ -96,7 +98,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
               <YAxis
                 type="number"
                 dataKey="value"
-                name="Replay success"
+                name={t('insights.replayedScatter.replaySuccess')}
                 domain={[0, 1]}
                 ticks={TICKS}
                 tickLine={false}
@@ -104,7 +106,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
                 width={56}
                 label={{
                   ...AXIS_TITLE,
-                  value: 'Replay success',
+                  value: t('insights.replayedScatter.replaySuccess'),
                   angle: -90,
                   position: 'insideLeft',
                   style: { textAnchor: 'middle' },
@@ -124,7 +126,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
                 cursor={false}
               />
               <Scatter
-                name="Replayed"
+                name={t('insights.replayedScatter.replayed')}
                 data={rest}
                 shape={mark}
                 isAnimationActive={false}
@@ -132,7 +134,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
               {frontiers.map((frontier) => (
                 <Scatter
                   key={frontier[0]?.searchId}
-                  name="Best for the cost"
+                  name={BEST_VALUE}
                   data={frontier}
                   shape={mark}
                   isAnimationActive={false}

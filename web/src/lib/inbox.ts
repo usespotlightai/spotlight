@@ -13,6 +13,7 @@ import type {
   StationResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import { plainPreview } from '@/lib/plain-preview';
@@ -156,11 +157,11 @@ export interface ThreadInput {
   readonly agent: string;
 }
 
-const ANOTHER_TOOL = 'Another tool';
+const ANOTHER_TOOL = t('inbox.inbox.anotherTool');
 
 const authorOf = (note: Note): string => {
   if (note.voice === 'person') {
-    return note.author?.name ?? 'Someone';
+    return note.author?.name ?? t('inbox.inbox.someone');
   }
   if (note.voice === 'world') {
     return ANOTHER_TOOL;
@@ -190,7 +191,7 @@ export const threadText = ({
 
   return [
     ...(briefing !== null && briefing.trim() !== ''
-      ? [entryOf('Briefing', briefing)]
+      ? [entryOf(t('inbox.inbox.briefing'), briefing)]
       : []),
     ...noteEntries,
     ...messageEntries,
@@ -255,25 +256,29 @@ export const workedOn = (
 
 export const formatShortDuration = (ms: number): string => {
   if (ms < 1_000) {
-    return `${ms}ms`;
+    return t('common.duration.milliseconds', { milliseconds: ms });
   }
 
   const total = Math.round(ms / 1_000);
 
   if (total < 60) {
-    return `${total}s`;
+    return t('common.duration.seconds', { seconds: total });
   }
   if (total < 3_600) {
     const seconds = total % 60;
     const minutes = (total - seconds) / 60;
 
-    return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+    return seconds
+      ? t('common.duration.minutesSeconds', { minutes, seconds })
+      : t('common.duration.minutes', { minutes });
   }
 
   const minutes = Math.round(total / 60) % 60;
   const hours = Math.floor(Math.round(total / 60) / 60);
 
-  return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
+  return minutes
+    ? t('common.duration.hoursMinutes', { hours, minutes })
+    : t('common.duration.hours', { hours });
 };
 
 export const counted = (tokens: number): string => {
@@ -318,7 +323,7 @@ export const openedAt = (at: string): string => {
   const sameDay = opened.toDateString() === today.toDateString();
 
   if (sameDay) {
-    return `Today ${time}`;
+    return t('inbox.inbox.todayTime', { time });
   }
 
   const day = formatDate(opened, {
@@ -329,7 +334,7 @@ export const openedAt = (at: string): string => {
       : { year: 'numeric' }),
   });
 
-  return `${day} ${time}`;
+  return t('inbox.inbox.dayTime', { day, time });
 };
 
 export const ARRIVING =
@@ -367,12 +372,12 @@ type LiveSession = Pick<RunJournal, 'activity' | 'background'>;
 
 const inProgressWordsOf = (station: string, session?: LiveSession): string => {
   if (session?.activity === 'needs-action') {
-    return `${station} needs a permission…`;
+    return t('inbox.inbox.stationNeedsAPermission', { station });
   }
   if (session?.activity === 'waiting-for-background') {
-    return `${station} waits for background work…`;
+    return t('inbox.inbox.stationWaitsForBackgroundWork', { station });
   }
-  return `${station} is working…`;
+  return t('inbox.inbox.stationIsWorking', { station });
 };
 
 export const workingWordsOf = (
@@ -381,15 +386,15 @@ export const workingWordsOf = (
   session?: LiveSession,
 ): string => {
   if (progress === 'queued') {
-    return `Queued. ${station} starts when a runner is free.`;
+    return t('inbox.inbox.queuedStationStartsWhenA', { station });
   }
   if (progress === 'in-progress') {
     return inProgressWordsOf(station, session);
   }
 
   return progress === 'finishing'
-    ? 'Agent stopped. Finishing the run…'
-    : 'Stopping…';
+    ? t('inbox.inbox.agentStoppedFinishingTheRun')
+    : t('inbox.inbox.stopping');
 };
 
 export const noticePath = (slug: string, id: string): string =>
@@ -442,20 +447,22 @@ export const chatPreviewOf = (chat: InboxChat): string => {
     return offlineWordsOf(quiet, 'chat');
   }
   if (chat.progress) {
-    return workingWordsOf(chat.progress, 'Agent');
+    return workingWordsOf(chat.progress, t('inbox.inbox.agent'));
   }
   if (chat.resolved) {
-    return 'Chat resolved.';
+    return t('inbox.inbox.chatResolved');
   }
 
   return chat.openProposals > 0
-    ? `${chat.openProposals} task ${chat.openProposals === 1 ? 'proposal' : 'proposals'} waiting for you.`
-    : 'Waiting for you.';
+    ? t('inbox.inbox.countTaskProposalsWaitingFor', {
+        count: chat.openProposals,
+      })
+    : t('inbox.inbox.waitingForYou');
 };
 
-export const NOTICE_POINTS_LABEL = 'Details';
+export const NOTICE_POINTS_LABEL = t('inbox.inbox.details');
 
-export const GONE_FROM_INBOX = 'No longer waiting for you.';
+export const GONE_FROM_INBOX = t('inbox.inbox.noLongerWaitingForYou');
 
 export const noticePreviewOf = (notice: InboxNotice): string =>
   plainPreview(notice.points[0] ?? '');
@@ -466,9 +473,6 @@ export const shownAt = (
 ): number | null =>
   notes.find((note) => nonEmpty(runId) && note.runId === runId)?.position ??
   null;
-
-const plural = (count: number, one: string, many: string): string =>
-  count === 1 ? one : `${count} ${many}`;
 
 const askedBody = (item: InboxItem): string | null => {
   const asked = item.lastNote;
@@ -495,7 +499,7 @@ const waitingPreviewOf = (
       const body = askedBody(item);
 
       if (body === null) {
-        return `Waiting at ${item.station}`;
+        return t('inbox.inbox.waitingAtStation', { station: item.station });
       }
 
       // Only a note the station wrote is its question; a person's answer or
@@ -505,19 +509,15 @@ const waitingPreviewOf = (
       }
 
       return kind === 'failure'
-        ? `${item.station} stopped: ${body}`
-        : `${item.station} asks: ${body}`;
+        ? t('inbox.inbox.stationStoppedBody', { station: item.station, body })
+        : t('inbox.inbox.stationAsksBody', { station: item.station, body });
     }
     case 'memories':
-      return plural(
-        count,
-        'A run proposed memories for the team.',
-        'runs proposed memories',
-      );
+      return t('inbox.inbox.runsProposedMemories', { count });
     case 'alert':
-      return plural(count, 'Station alert fired.', 'station alerts fired');
+      return t('inbox.inbox.alertsFired', { count });
     case 'proposals':
-      return plural(count, 'A run proposed a task.', 'tasks proposed');
+      return t('inbox.inbox.tasksProposed', { count });
   }
 };
 
@@ -525,13 +525,16 @@ const settledPreviewOf = (item: InboxItem, part: InboxPart): string => {
   switch (part.kind) {
     case 'question':
     case 'failure':
-      return askedBody(item) ?? `Waiting at ${item.station}`;
+      return (
+        askedBody(item) ??
+        t('inbox.inbox.waitingAtStation', { station: item.station })
+      );
     case 'memories':
-      return 'Proposed memories decided.';
+      return t('inbox.inbox.proposedMemoriesDecided');
     case 'alert':
-      return 'Station alert resolved.';
+      return t('inbox.inbox.stationAlertResolved');
     case 'proposals':
-      return 'Proposed tasks decided.';
+      return t('inbox.inbox.proposedTasksDecided');
   }
 };
 
@@ -548,12 +551,16 @@ export const previewOf = (item: InboxItem): string => {
   const shown = shownPartOf(item);
 
   if (!shown) {
-    return askedBody(item) ?? `Waiting at ${item.station}`;
+    return (
+      askedBody(item) ??
+      t('inbox.inbox.waitingAtStation', { station: item.station })
+    );
   }
 
   // Nothing waits on a person: the latest note, or how its parts settled.
   return shown.open
-    ? (askedBody(item) ?? `Waiting at ${item.station}`)
+    ? (askedBody(item) ??
+        t('inbox.inbox.waitingAtStation', { station: item.station }))
     : settledPreviewOf(item, shown);
 };
 
@@ -605,6 +612,6 @@ export const answerPlaceholder = (
   const at = stations?.find((each) => each.name === station);
 
   return at && !nonEmpty(at.harness)
-    ? `${station} has no agent to read your answer. To continue, move the task to a station with an agent…`
-    : `${station} reads your answer and decides the next step…`;
+    ? t('inbox.inbox.stationHasNoAgentTo', { station })
+    : t('inbox.inbox.stationReadsYourAnswerAnd', { station });
 };

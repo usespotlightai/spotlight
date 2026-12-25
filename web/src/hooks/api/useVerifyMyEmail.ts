@@ -7,6 +7,7 @@ import {
 import { myEmailKeys } from '@/hooks/api/useMyEmails';
 import { verifyMyEmail, type UserEmailResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useVerifyMyEmail(
@@ -26,13 +27,11 @@ export function useVerifyMyEmail(
       }
 
       if (response?.status === 404) {
-        throw new Error(
-          'The verification link doesn’t work. Please send a new one from your settings.',
-        );
+        throw new Error(t('common.useVerifyMyEmail.linkDoesNotWork'));
       }
 
       throw new Error(
-        messageOf(error, 'Sorry, the email couldn’t be verified.'),
+        messageOf(error, t('common.useVerifyMyEmail.sorryTheEmailCouldntBe')),
       );
     },
     onSettled: () =>

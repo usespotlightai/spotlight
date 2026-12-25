@@ -11,6 +11,7 @@ import {
   DockedContext,
   pillLabel,
 } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 
 type DecisionTrayCardProps = {
   ref: Ref<HTMLElement>;
@@ -66,7 +67,10 @@ export function DecisionTrayCard({
             </span>
           )}
         </span>
-        <IconAction label="Collapse" onClick={onCollapse}>
+        <IconAction
+          label={t('shared.decisionTrayCard.collapse')}
+          onClick={onCollapse}
+        >
           <Minus />
         </IconAction>
       </header>
