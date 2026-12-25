@@ -1,5 +1,6 @@
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { withoutHidden } from '@shared-kernel/domain/services/shown-text';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const REVIEW_TRIGGERS = ['opened', 'mentioned', 'labelled'] as const;
@@ -95,23 +96,6 @@ const reviewRequest = (
 
 const statesVerdict = (activity: ReportedActivity): boolean =>
   activity === 'changes-requested';
-
-// What a hidden comment names is asked of nobody: GitHub shows it to no reader.
-const withoutHidden = (text: string): string => {
-  const shown: string[] = [];
-  let from = 0;
-
-  for (;;) {
-    const start = text.indexOf('<!--', from);
-    const end = start === -1 ? -1 : text.indexOf('-->', start + 2);
-
-    if (end === -1) {
-      return [...shown, text.slice(from)].join('');
-    }
-    shown.push(text.slice(from, start));
-    from = end + '-->'.length;
-  }
-};
 
 const mentions = (facts: PullRequestActivityFacts): boolean =>
   (facts.activity === 'commented' || facts.activity === 'changes-requested') &&
