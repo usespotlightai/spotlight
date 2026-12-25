@@ -250,6 +250,58 @@ describe('OAuth2Exchange', () => {
     ).toBeNull();
   });
 
+  const refreshingWith = (fetch: typeof globalThis.fetch) =>
+    new OAuth2Exchange(allowingOutbound(['slack.com']), clock, fetch).refresh(
+      oauth2(),
+      CLIENT,
+      'r-1',
+    );
+
+  it.each([429, 500, 502, 503, 504])(
+    'takes a %i to a refresh for an outage, not for a refusal of the token',
+    async (status) => {
+      await expect(
+        refreshingWith(replying({ error: 'try_later' }, status)),
+      ).rejects.toMatchObject({
+        name: 'UpstreamError',
+        status,
+        retryable: true,
+      });
+      await expect(
+        refreshingWith(
+          async () => new Response('<html>Busy</html>', { status }),
+        ),
+      ).rejects.toMatchObject({ name: 'UpstreamError', status });
+    },
+  );
+
+  it.each([
+    [400, { error: 'invalid_grant' }],
+    [401, { error: 'invalid_client' }],
+    [500, { error: 'invalid_grant' }],
+    [200, { ok: false, error: 'invalid_refresh_token' }],
+  ])('takes a %i with %o for a refusal of the token', async (status, body) => {
+    expect(await refreshingWith(replying(body, status))).toBeNull();
+  });
+
+  it('connects nothing when the service cannot answer for a code', async () => {
+    const exchange = new OAuth2Exchange(
+      allowingOutbound(['slack.com']),
+      clock,
+      replying({}, 503),
+    );
+
+    expect(
+      await exchange.exchange(
+        oauth2(),
+        CLIENT,
+        'c',
+        'https://app.example/cb',
+        'v',
+      ),
+    ).toBeNull();
+  });
+
   it('never follows a redirect from the token endpoint, and stores nothing from it', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
       async () =>
