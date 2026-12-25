@@ -55,6 +55,7 @@ const pausedNeedOf = (pause: CalibrationPause): MoneyDto | null => {
     case 'ceiling':
       return moneyView(pause.raiseTo);
     case 'unpriced':
+    case 'search':
       return null;
   }
 };
@@ -221,7 +222,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
           kind: paused.pause.kind,
           needed: pausedNeedOf(paused.pause),
           note: calibrationPauseText(paused.pause),
-          todo: calibrationPauseTodo(paused.pause),
+          todo: calibrationPauseTodo(paused.pause, paused.searching),
           raise: ceilingRaiseView(
             pausedRaise,
             pausedRaise

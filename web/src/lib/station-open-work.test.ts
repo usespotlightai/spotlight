@@ -169,13 +169,13 @@ describe('a running calibration', () => {
     expect(calibrationTitleOf(CALIBRATION)).toBe('Calibrating the station');
   });
 
-  it('says a calibration paused at its ceiling is paused, keeping what it spent', () => {
+  it('says a paused calibration is paused, and not why, as it may wait for its ceiling or for a search', () => {
     expect(
       calibrationTitleOf({
         ...CALIBRATION,
         pausedAt: '2026-12-03T00:30:00.000Z',
       }),
-    ).toBe('Calibration paused at its ceiling');
+    ).toBe('Calibration paused');
   });
 
   it('says why its queued judging cannot start, and since when', () => {

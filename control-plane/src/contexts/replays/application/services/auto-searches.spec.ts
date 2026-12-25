@@ -73,7 +73,7 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -231,6 +231,7 @@ const auto = () =>
       clock,
       TRANSACTION,
       judgesReading(),
+      memory.replayRepository,
     ),
     suppliers.configs,
     clock,
@@ -446,6 +447,30 @@ describe('AutoSearches', () => {
       expect(
         memory.replays.get(search.seed.replay.replayId.value)?.calibration,
       ).toBe(false);
+    });
+
+    it('looks again in an hour while a growth replays, though the reading tracks live and its gate says go', async () => {
+      await calibrated(18);
+      vi.spyOn(
+        memory.replayRepository,
+        'dispatchingAtStation',
+      ).mockImplementation(async () => [
+        aReplay({
+          id: 'replay_growth',
+          candidate: candidateOf('live'),
+          repeats: 2,
+          runSubset: [RunId.of('original_0')],
+          grows: 'replay_calibration',
+        }),
+      ]);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip).toBeNull();
+      expect(schedule().checkAfter).toEqual(
+        new Date(now.getTime() + 60 * 60_000),
+      );
     });
 
     it('starts once it tracks live, and starts a station never measured, whose seed measures it', async () => {
@@ -1392,6 +1417,43 @@ describe('AutoSearches', () => {
     expect(schedule().lastSkip).toBe(null);
     expect(searches()).toHaveLength(1);
     expect(schedule().lastStartedAt).toEqual(now);
+  });
+
+  describe('while a growth of the set replays, which its gate did not see', () => {
+    const growths = () => [
+      aReplay({
+        id: 'replay_growth',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        runSubset: [RunId.of('original_0')],
+        grows: 'replay_calibration',
+      }),
+    ];
+
+    it('looks again in an hour, reserving nothing', async () => {
+      vi.spyOn(
+        memory.replayRepository,
+        'dispatchingAtStation',
+      ).mockImplementation(async () => growths());
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastStartedAt).toBeNull();
+      expect(schedule().checkAfter).toEqual(new Date(now.getTime() + HOUR));
+    });
+
+    it('starts no search when the growth started only after the start reserved its place', async () => {
+      vi.spyOn(memory.replayRepository, 'dispatchingAtStation')
+        .mockImplementation(async () => growths())
+        .mockImplementationOnce(async () => []);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastStartedAt).toBeNull();
+      expect(schedule().checkAfter).toEqual(now);
+    });
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {

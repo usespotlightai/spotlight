@@ -518,7 +518,7 @@ const REASONS: Readonly<
   'ceiling-too-low': advised('ceiling-too-low'),
   'flaky-checks': advised('flaky-checks'),
   calibrating:
-    'A replay of the live config is measuring whether replays at this station track how its runs went live. Spotlight searches once it ends.',
+    'Spotlight first replays the live config to measure whether replays at this station track how its runs went live. It searches once that ends.',
   'no-headroom':
     'The live config already does about as well as the best past runs on the replay set. A change cannot show a gain.',
 };

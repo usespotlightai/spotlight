@@ -35,6 +35,8 @@ import {
   BY,
   candidateOf,
   replayedAs,
+  REFERENCE_MET,
+  replayFor,
   endOf,
   JUDGE,
   LIVE_FINGERPRINT,
@@ -48,6 +50,7 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -58,6 +61,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -74,7 +78,7 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -98,6 +102,7 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
+let standard: CalibrationStandard;
 // The models the workspace's runners report for the station's harness.
 let harnessModels: readonly string[];
 
@@ -164,7 +169,7 @@ const tests = () => {
         memory.searchRepository,
         healths,
         suppliers.dispatch,
-        calibrationsFor(memory, suppliers),
+        calibrationsFor(memory, suppliers, standard),
         memory.months(),
         { sha256: (text: string) => text },
         IDS,
@@ -184,6 +189,7 @@ const tests = () => {
       clock,
       TRANSACTION,
       judgesReading(),
+      memory.replayRepository,
     ),
     memory.months(),
     snapshotsFor(memory, suppliers),
@@ -334,6 +340,7 @@ const judgedTwice = async (
 beforeEach(async () => {
   harnessModels = [];
   drift = { kind: 'matches' };
+  standard = CalibrationStandard.of({ refuses: false });
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -387,6 +394,25 @@ describe('StationChangeTests', () => {
     expect(search.requests.map((each) => each.requestedBy.value)).toEqual([
       'user_asking',
     ]);
+  });
+
+  it('refuses a test, as the station is calibrating, when a growth of the set started since it checked the station', async () => {
+    vi.spyOn(memory.replayRepository, 'dispatchingAtStation').mockResolvedValue(
+      [
+        aReplay({
+          id: 'replay_growth',
+          candidate: candidateOf('live'),
+          repeats: 2,
+          runSubset: [RunId.of('original_0')],
+          grows: 'replay_calibration',
+        }),
+      ],
+    );
+
+    expect(await asked()).toMatchObject({
+      outcome: 'refused',
+      code: 'calibrating',
+    });
   });
 
   it('tests a person’s own fix on its pattern’s tasks, gated on the evidence tasks it holds out, with no wait for new ones and no agent (R7-5)', async () => {
@@ -1506,6 +1532,147 @@ describe('StationChangeTests', () => {
         code: 'no-agent',
       });
       expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    // A reading of ten of the set's twelve tasks: 13 of 20 runs succeed, near its bar, unless the test says which fail.
+    const read = async (
+      ceiling: number,
+      failing = ['original_0', 'original_1', 'original_2'],
+    ) => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+      const liveConfig = suppliers.configs.live;
+
+      standard = CalibrationStandard.of({});
+      // Runs cost up to 5 USD here, so the search needs room for them.
+      policy = policyOf({ ceiling: 400, monthlyCeiling: 1000 });
+      suppliers.configs.live = async (...args) => {
+        const config = await liveConfig(...args);
+
+        return (
+          config && {
+            ...config,
+            threshold: ReplayThreshold.of({
+              maxRegressions: 0,
+              ceiling,
+              currency: 'USD',
+              minGain: 0.05,
+            }),
+          }
+        );
+      };
+      await withSet(aSet(12));
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(
+            aSet(10),
+            'replay_read',
+            live.id.value,
+            null,
+            true,
+            2,
+            null,
+          ),
+          (original, repeat) =>
+            failing.includes(original) ||
+            (original === 'original_3' && repeat === 1)
+              ? 'failed'
+              : 'completed',
+        ),
+      );
+
+      return live;
+    };
+
+    // Its growth, paused with one of four runs done, which cost all of its ceiling.
+    const pausedGrowth = async (ceiling: number, failing?: string[]) => {
+      const live = await read(ceiling, failing);
+      const reserving = aReplay({
+        id: 'replay_growth',
+        count: 12,
+        candidate: live,
+        repeats: 2,
+        ceiling: 5,
+        runSubset: [RunId.of('original_10'), RunId.of('original_11')],
+        grows: 'replay_read',
+      }).reserving(slots(1), runIds(), NOW);
+      const run = present(reserving.runsInFlight[0]);
+      const paused = reserving
+        .confirm(run, LIVE_FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, NOW)
+        .measure(run, measuresOf(5), NOW)
+        .recordVerdict(run, REFERENCE_MET, NOW);
+
+      expect(paused.current).toBe('paused');
+      await memory.replayRepository.add(paused);
+    };
+
+    it('stays when a growth it went past was raised meanwhile, as the pattern’s search would then wait for that growth', async () => {
+      await pausedGrowth(100);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when a raised growth would resume beside a reading that tracks live, as no search starts while it replays', async () => {
+      await pausedGrowth(100, []);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when a raised growth would resume beside a reading that tracks live, also where calibrations only warn', async () => {
+      standard = CalibrationStandard.of({ refuses: false });
+      await pausedGrowth(100, []);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when its own seed read near the bar with tasks unread, as the pattern’s search would first grow that reading', async () => {
+      await read(100);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+      expect(
+        [...memory.replays.values()].filter((each) => each.grows !== null),
+      ).toEqual([]);
+    });
+
+    it('gives the station to a pattern’s search while the growth it went past is still stuck at its ceiling', async () => {
+      await pausedGrowth(5);
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ outcome: 'started' });
+      expect(searches().map((each) => each.isActive)).toEqual([false, true]);
     });
 
     it('stays when the pattern’s search is refused before it would start', async () => {

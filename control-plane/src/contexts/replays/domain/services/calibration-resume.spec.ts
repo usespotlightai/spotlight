@@ -1,5 +1,6 @@
 import {
   type CalibrationResume,
+  calibrationPauseOf,
   calibrationResumeOf,
   type PausedCalibration,
   type ResumeTerms,
@@ -30,6 +31,7 @@ const PAUSED: PausedCalibration = {
   tasks: 10,
   runsLeft: 10,
   judgedRuns: 10,
+  measuredRuns: 10,
   runsSpent: USD(2.5),
   judgingSpent: USD(0.5),
   judgedBy: JUDGE,
@@ -124,6 +126,20 @@ describe('calibrationResumeOf', () => {
     expect(calibrationResumeOf(terms({ judging: false })).kind).toBe('waits');
     expect(calibrationResumeOf(terms({ searching: true })).kind).toBe('waits');
     expect(calibrationResumeOf(terms({ threshold: null })).kind).toBe('waits');
+  });
+
+  it('says what its budget waits for, also while a search measures the station, and that search once the budget allows the rest', () => {
+    expect(calibrationPauseOf(terms({ searching: true }))).toMatchObject({
+      kind: 'ceiling',
+      ceiling: Money.ceiling(3, 'USD'),
+    });
+    expect(
+      calibrationPauseOf(terms({ searching: true, threshold: written(50) })),
+    ).toEqual({ kind: 'search' });
+    expect(calibrationPauseOf(terms({ threshold: written(50) }))).toBeNull();
+    expect(
+      calibrationPauseOf(terms({ judge: null, judging: false })),
+    ).toBeNull();
   });
 
   it('stays paused, unpriced, while no run of the live config is priced in its currency', () => {
@@ -239,6 +255,62 @@ describe('calibrationResumeOf', () => {
     );
 
     expect(unjudged?.needed).toEqual(REST_RUNS);
+  });
+
+  it('prices the runs left at no less than its own runs cost, as it starts none that its ceiling does not hold at that cost', () => {
+    const dearer = (ceiling: number) =>
+      calibrationResumeOf(
+        terms({
+          paused: {
+            ...PAUSED,
+            runs: 4,
+            tasks: 2,
+            runsLeft: 1,
+            judgedRuns: 3,
+            measuredRuns: 3,
+            runsSpent: USD(7.5),
+            judgingSpent: USD(0),
+          },
+          price: {
+            kind: 'priced',
+            perRun: USD(1),
+            p90: USD(1),
+            from: 'replay',
+            judging: null,
+          },
+          threshold: written(ceiling),
+        }),
+      );
+
+    expect(dearer(9)).toMatchObject({
+      kind: 'paused',
+      pause: { kind: 'ceiling', raiseTo: USD(10) },
+    });
+    expect(dearer(10)).toMatchObject({ kind: 'resumes', needed: USD(2.5) });
+  });
+
+  it('waits for a ceiling above what it spent when only judging by an unpriced judge is left', () => {
+    const unjudged = (ceiling: number) =>
+      calibrationResumeOf(
+        terms({
+          paused: {
+            ...PAUSED,
+            runsLeft: 0,
+            judgedRuns: 0,
+            measuredRuns: 20,
+            runsSpent: USD(9),
+            judgingSpent: USD(0),
+          },
+          price: { ...PRICE, judging: null },
+          threshold: written(ceiling),
+        }),
+      );
+
+    expect(unjudged(9)).toMatchObject({
+      kind: 'paused',
+      pause: { kind: 'ceiling', raiseTo: USD(10) },
+    });
+    expect(unjudged(10)).toMatchObject({ kind: 'resumes' });
   });
 
   it('names the line’s monthly_ceiling that holds the rest now, raised by what the month lacks, and offers to raise a written one or write a sized one (R11-P2-86)', () => {

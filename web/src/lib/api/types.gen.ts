@@ -11885,11 +11885,11 @@ export type CalibrationPausedResponseDto = {
    */
   replayId: string;
   /**
-   * What it waits for: room in the line’s search month for a ceiling Spotlight sizes, a raised written replay_check ceiling, or a priced run of the live config
+   * What it waits for: room in the line’s search month for a ceiling Spotlight sizes, a raised written replay_check ceiling, a priced run of the live config, or, once its budget allows the rest, the end of the search that measures the station
    */
-  kind: 'month' | 'ceiling' | 'unpriced';
+  kind: 'month' | 'ceiling' | 'unpriced' | 'search';
   /**
-   * What the rest needs of the month, or what the written ceiling must be raised to; none while unpriced
+   * What the rest needs of the month, or what the written ceiling must be raised to; none while unpriced or while it waits for a search only
    */
   needed: MoneyResponseDto | null;
   /**
@@ -11937,7 +11937,7 @@ export type StationSearchabilityResponseDto = {
    */
   judgeWait: JudgeBudgetWaitResponseDto | null;
   /**
-   * Set while a calibration of the station paused at its ceiling waits for its budget. It keeps the runs it read and resumes by itself once its budget allows
+   * Set while a calibration of the station paused at its ceiling waits for its budget, or for a search of the station. It keeps the runs it read and resumes by itself once its budget allows and no search measures the station
    */
   paused: CalibrationPausedResponseDto | null;
   judge: JudgeStatusResponseDto;

@@ -19,7 +19,7 @@ export interface StationSearchabilityDto {
   readonly raise: CeilingRaiseDto | null;
   // Set while a judge proposal, or judging the newest reading twice, waits on the line's monthly search ceiling.
   readonly judgeWait: JudgeBudgetWaitText | null;
-  // Set while a calibration of the station paused at its ceiling waits for its budget.
+  // Set while a calibration of the station paused at its ceiling waits for its budget, or for a search of the station.
   readonly paused: CalibrationPausedText | null;
   // Who judges the readings, or why judging is held.
   readonly judge: JudgeStatusDto;

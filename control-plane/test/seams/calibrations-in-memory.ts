@@ -72,6 +72,13 @@ interface Ran {
   readonly unheard?: boolean;
 }
 
+const judged = (replay: Replay, run: RunId, cost: number, at: Date): Replay =>
+  replay
+    .recordRunEnd(run, endOf('completed'))
+    .recordReview(run, PASSED, null, at)
+    .measure(run, measuresOf(cost), at)
+    .recordVerdict(run, REFERENCE_MET, at);
+
 export class CalibratedStation {
   readonly memory = new InMemoryReplays();
   readonly suppliers = new FakeSuppliers();
@@ -208,6 +215,45 @@ export class CalibratedStation {
     }
 
     return replay;
+  }
+
+  // All its runs are out at once, and those before the last one spend all of its ceiling.
+  async lastRunOut(id: ReplayId): Promise<void> {
+    const waiting = await this.replay(id);
+    const at = this.nextMinute();
+    let order = 0;
+    let replay = waiting.reserving(
+      waiting.entries.map((_entry, slot) => slot),
+      () => {
+        order += 1;
+
+        return RunId.of(`${id.value}_run_${this.minute}_${order}`);
+      },
+      at,
+    );
+    const out = replay.runsInFlight;
+    const cost = replay.ceiling.amount / (out.length - 1);
+
+    for (const run of out) {
+      replay = replay.confirm(run, FINGERPRINT, at);
+    }
+    for (const run of out.slice(0, -1)) {
+      replay = judged(replay, run, cost, at);
+    }
+
+    await this.memory.replayRepository.save(replay);
+  }
+
+  async comesIn(id: ReplayId): Promise<void> {
+    let replay = await this.replay(id);
+    const at = this.nextMinute();
+
+    for (const run of replay.runsInFlight) {
+      replay = judged(replay, run, 0.1, at);
+    }
+
+    await this.memory.replayRepository.save(replay);
+    await this.told(replay);
   }
 
   async stops(id: ReplayId): Promise<Replay> {

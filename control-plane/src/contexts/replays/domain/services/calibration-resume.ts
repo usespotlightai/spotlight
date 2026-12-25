@@ -23,6 +23,8 @@ export interface PausedCalibration {
   // The runs it replays again on resume, and those the judge already judged once.
   readonly runsLeft: number;
   readonly judgedRuns: number;
+  // The runs it keeps on resume whose cost is known; one its ceiling cancelled runs again.
+  readonly measuredRuns: number;
   // What its runs, and judging them, spent so far.
   readonly runsSpent: Money;
   readonly judgingSpent: Money;
@@ -30,9 +32,14 @@ export interface PausedCalibration {
   readonly judgedBy: string;
 }
 
-export const CALIBRATION_PAUSES = ['month', 'ceiling', 'unpriced'] as const;
+export const CALIBRATION_PAUSES = [
+  'month',
+  'ceiling',
+  'unpriced',
+  'search',
+] as const;
 
-// Why a paused calibration waits: the line's month lacks room for a sized ceiling, a written ceiling must be raised, or the rest cannot be priced yet.
+// Why a paused calibration waits: the line's month lacks room for a sized ceiling, a written ceiling must be raised, the rest cannot be priced yet, or its budget allows the rest and a search measures the station first.
 export type CalibrationPause =
   | {
       readonly kind: 'month';
@@ -53,14 +60,15 @@ export type CalibrationPause =
       readonly ceiling: Money;
       readonly raise: CeilingRaise | null;
     }
-  | { readonly kind: 'unpriced' };
+  | { readonly kind: 'unpriced' }
+  | { readonly kind: 'search' };
 
 // Every kind of pause is named in CALIBRATION_PAUSES.
 CALIBRATION_PAUSES satisfies readonly CalibrationPause['kind'][];
 
 // The raise a paused calibration offers: its written ceiling's, or the line's monthly_ceiling's.
 export const pauseRaiseOf = (pause: CalibrationPause): CeilingRaise | null =>
-  pause.kind === 'unpriced' ? null : pause.raise;
+  pause.kind === 'month' || pause.kind === 'ceiling' ? pause.raise : null;
 
 export type CalibrationResume =
   // The station's config or its scoring changed since it paused: its runs would mix with the new config's.
@@ -103,6 +111,15 @@ export interface ResumeTerms {
   readonly searching: boolean;
 }
 
+// A whole ceiling that holds the rest. Judging starts only below the ceiling, so one that the spending already meets is one more, as when an unpriced judge has runs left to judge.
+const totalOf = (spent: Money, needed: Money): Money => {
+  const total = wholeCeilingOf(spent.plus(needed));
+
+  return spent.meets(total)
+    ? wholeCeilingOf(Money.of(total.amount + 1, total.currency))
+    : total;
+};
+
 // What the rest of a paused calibration needs: the runs it replays again, and every judging it has not had yet, as planned and as expected on average.
 const restOf = (
   paused: PausedCalibration,
@@ -112,7 +129,13 @@ const restOf = (
   readonly judging: Money;
   readonly expectedJudging: Money;
 } => {
-  const runs = plannedRunsCost(price, paused.runsLeft).roundedUpToCent();
+  const planned = plannedRunsCost(price, paused.runsLeft);
+  // The replay starts a run only while its ceiling holds one more at the mean of its own, so the rest is never priced below that mean.
+  const own =
+    paused.measuredRuns > 0
+      ? paused.runsSpent.scaledUp(paused.runsLeft, paused.measuredRuns)
+      : planned;
+  const runs = (planned.isWithin(own) ? own : planned).roundedUpToCent();
   const sessions =
     calibrationJudgingsOf(paused.runs, paused.tasks) - paused.judgedRuns;
   const judgingAt = (perSession: Money | null | undefined): Money =>
@@ -124,13 +147,13 @@ const restOf = (
     paused.judgedRuns > 0 && paused.judgingSpent.amount > 0
       ? paused.judgingSpent.scaledUp(1, paused.judgedRuns)
       : null;
-  const planned = price.judging?.sameCurrencyAs(runs)
+  const session = price.judging?.sameCurrencyAs(runs)
     ? price.judging
     : ownSession;
 
   return {
     runs,
-    judging: judgingAt(planned),
+    judging: judgingAt(session),
     expectedJudging: judgingAt(
       price.judging?.sameCurrencyAs(runs)
         ? (price.judgingMean ?? price.judging)
@@ -199,9 +222,8 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
   const rest = restOf(paused, price);
   const needed = rest.runs.plus(rest.judging);
   const judgingPart = paused.judgingSpent.plus(rest.judging);
-  const total = wholeCeilingOf(
-    paused.runsSpent.plus(paused.judgingSpent).plus(needed),
-  );
+  const spentSoFar = paused.runsSpent.plus(paused.judgingSpent);
+  const total = totalOf(spentSoFar, needed);
 
   if (threshold.ceilingSized) {
     // The month pays for judging, not runs: the rest takes up the share of it the month holds now, and waits for the renewal for the rest.
@@ -223,7 +245,6 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
           pause: monthPauseOf(month, terms),
         };
       case 'part': {
-        const spentSoFar = paused.runsSpent.plus(paused.judgingSpent);
         const part = calibrationShareCeilingOf(
           {
             total: spentSoFar,
@@ -257,4 +278,19 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
           raise: threshold.raiseTo(total),
         },
       };
+};
+
+// What a paused calibration waits for: its budget, also while a search measures the station, else that search; null when neither holds it back.
+export const calibrationPauseOf = (
+  terms: ResumeTerms,
+): CalibrationPause | null => {
+  const resume = calibrationResumeOf({ ...terms, searching: false });
+
+  if (resume.kind === 'paused') {
+    return resume.pause;
+  }
+
+  return resume.kind === 'resumes' && terms.searching
+    ? { kind: 'search' }
+    : null;
 };

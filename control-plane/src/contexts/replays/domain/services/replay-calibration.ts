@@ -3,6 +3,7 @@ import {
   type PassRule,
   passRuleOf,
 } from '@replays/domain/services/accepted-pass-rule';
+import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import { neverReachedTheAgent } from '@replays/domain/services/failure-blame';
 import {
@@ -21,6 +22,7 @@ import type {
   ReplayOutcome,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 import type { SentBackMeasure } from '@replays/domain/value-objects/sent-back-measure';
@@ -219,18 +221,17 @@ export const growthHeld = (
     );
   });
 
-// A growth paused at its ceiling waits for its budget and then goes on, so no other replays the same tasks beside it.
-export const growthPaused = (
-  chain: readonly { readonly id: ReplayId }[],
-  replays: readonly {
-    readonly grows: ReplayId | null;
-    readonly isPaused: boolean;
-  }[],
+// A calibration of the set paused at its ceiling, of all its tasks or a growth, still goes on once its budget allows, so no growth replays beside it. One of an older config or judge ends once Spotlight looks at it, so it holds none back.
+export const holdsGrowth = (
+  setId: ReplaySetId,
+  paused: {
+    readonly setId: ReplaySetId;
+    readonly resume: Pick<CalibrationResume, 'kind'>;
+  },
 ): boolean =>
-  replays.some(
-    ({ grows, isPaused }) =>
-      isPaused && chain.some((read) => grows?.equals(read.id) === true),
-  );
+  paused.setId.equals(setId) &&
+  paused.resume.kind !== 'stale' &&
+  paused.resume.kind !== 'judge-changed';
 
 // A reading grown by more replays reads their entries as one replay's: the
 // positions of each follow on from the replay before.

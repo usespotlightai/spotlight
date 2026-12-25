@@ -166,11 +166,9 @@ export const searchLadderOf = (search: RunningSearch): string | null =>
 
 const CALIBRATION_TITLE = 'Calibrating the station';
 
-// A calibration paused at its ceiling keeps its runs until its budget allows the rest.
+// A paused calibration keeps its runs until its budget allows the rest and no search holds the station; the station's searchability says which it waits for.
 export const calibrationTitleOf = (calibration: RunningCalibration): string =>
-  calibration.pausedAt === null
-    ? CALIBRATION_TITLE
-    : 'Calibration paused at its ceiling';
+  calibration.pausedAt === null ? CALIBRATION_TITLE : 'Calibration paused';
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;

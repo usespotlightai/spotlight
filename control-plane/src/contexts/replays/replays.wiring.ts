@@ -2403,6 +2403,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       JUDGES,
+      DrizzleReplayRepository,
     ],
     useFactory: (
       snapshots: LiveCandidates,
@@ -2417,6 +2418,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       judges: JudgesPort,
+      replays: DrizzleReplayRepository,
     ) =>
       new StartSearch(
         snapshots,
@@ -2431,6 +2433,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         judges,
+        replays,
       ),
   },
   {

@@ -34,6 +34,8 @@ import {
 import {
   type CalibrationPause,
   type CalibrationResume,
+  calibrationPauseOf,
+  type ResumeTerms,
   calibrationResumeOf,
   pauseRaiseOf,
 } from '@replays/domain/services/calibration-resume';
@@ -77,7 +79,7 @@ import {
 import {
   grownBy,
   growthHeld,
-  growthPaused,
+  holdsGrowth,
   standsAsReading,
   growthRunsOf,
   MOST_GROWTHS,
@@ -250,6 +252,14 @@ interface PausedRest {
 export interface StationPause {
   readonly replayId: ReplayId;
   readonly pause: CalibrationPause;
+  // A search measures the station now, and goes first.
+  readonly searching: boolean;
+}
+
+interface HeldCalibration {
+  readonly replay: Replay;
+  readonly resume: CalibrationResume;
+  readonly isStuck: boolean;
 }
 
 const restNeededOf = (resume: CalibrationResume): Money | null => {
@@ -265,6 +275,7 @@ const restNeededOf = (resume: CalibrationResume): Money | null => {
       return resume.pause.needed;
     case 'ceiling':
     case 'unpriced':
+    case 'search':
       return null;
   }
 };
@@ -743,14 +754,20 @@ export class ReplayCalibrations {
     set: ReplaySet,
     status: CalibrationStatus,
     aim: PatternAim | null = null,
+    // The search that holds the station gives way to the one that asks, so the gate is the one that search then meets.
+    givingWay = false,
   ): Promise<CalibrationGate> {
+    if (givingWay && (await this.growthResumes(set))) {
+      return { kind: 'calibrating' };
+    }
+
     const gate = calibrationGateOf(
       status,
       this.standard,
       set.entries.length,
       await this.remeasures(set, status),
       await this.sideTasksOf(set),
-      (await this.growthOf(set, status)).length > 0,
+      await this.awaitsReading(set, status, givingWay),
       set.referenceQuestion,
     );
 
@@ -800,12 +817,14 @@ export class ReplayCalibrations {
   private async growthOf(
     set: ReplaySet,
     status: CalibrationStatus,
+    givingWay = false,
   ): Promise<readonly RunId[]> {
     if (
       status.kind !== 'borderline' ||
       status.measuring ||
       !(await this.ceilingOf(set)) ||
-      (await this.searches.activeAtStation(set.station.stationId))
+      (!givingWay &&
+        (await this.searches.activeAtStation(set.station.stationId)))
     ) {
       return [];
     }
@@ -829,26 +848,92 @@ export class ReplayCalibrations {
     );
   }
 
-  private async isGrowthPaused(
+  // Whether a borderline reading is read on more tasks before a search: a growth would start, or a paused calibration of the set goes on. A search does not wait behind one stuck at its ceiling.
+  private async awaitsReading(
     set: ReplaySet,
-    reading: StationCalibration,
+    status: CalibrationStatus,
+    givingWay: boolean,
   ): Promise<boolean> {
-    const read = await this.replays.find(reading.replayId);
-    const chain = read ? await this.chainOf(read) : null;
+    if (
+      status.kind !== 'borderline' ||
+      (!givingWay &&
+        (await this.searches.activeAtStation(set.station.stationId)))
+    ) {
+      return false;
+    }
 
-    return (
-      chain !== null &&
-      growthPaused(
-        replaysOf(chain),
-        await this.replays.pausedAtStation(set.station.stationId),
-      )
+    const paused = await this.pausedCalibrationsOf(set);
+
+    return paused.length > 0
+      ? paused.some((each) => !each.isStuck)
+      : (await this.growthOf(set, status, givingWay)).length > 0;
+  }
+
+  // Whether a paused growth of the set resumes once the station is free, whatever the reading beside it: no search starts while it replays.
+  private async growthResumes(set: ReplaySet): Promise<boolean> {
+    return (await this.pausedCalibrationsOf(set)).some(
+      ({ replay, resume }) =>
+        replay.grows !== null &&
+        resume.kind === 'resumes' &&
+        replay.isResumable,
     );
+  }
+
+  // The paused calibrations of the set that hold a growth back, as they stand once no search holds the station.
+  private async pausedCalibrationsOf(
+    set: ReplaySet,
+  ): Promise<readonly HeldCalibration[]> {
+    const paused: HeldCalibration[] = [];
+
+    for (const replay of await this.replays.pausedAtStation(
+      set.station.stationId,
+    )) {
+      const terms = await this.resumeTermsOf(replay, set);
+      const resume = calibrationResumeOf({ ...terms, searching: false });
+
+      if (holdsGrowth(set.id, { setId: replay.setId, resume })) {
+        const { runsSpent, judgingSpent } = terms.paused;
+
+        paused.push({
+          replay,
+          resume,
+          isStuck: replay.isStuck(resume, runsSpent.plus(judgingSpent)),
+        });
+      }
+    }
+
+    return paused;
+  }
+
+  // The first of them that resumes now; null when none does.
+  private async resumePaused(
+    paused: readonly HeldCalibration[],
+    set: ReplaySet,
+  ): Promise<ReplayId | null> {
+    const first = paused.find(
+      (each) => each.resume.kind === 'resumes' && each.replay.isResumable,
+    );
+
+    if (!first) {
+      return null;
+    }
+
+    await this.replays.save(
+      first.replay.takenUp(
+        first.resume,
+        this.clock.now(),
+        ChangeActor.spotlight(set.workspaceId),
+      ),
+    );
+
+    return first.replay.id;
   }
 
   // A borderline reading first replays the set's tasks it has not read, so
   // its figures near their bar are read on more of them, on the set as a
   // refresh leaves it. Null when nothing was started: the reading does not
-  // grow, a search or replay is on, or a growth of it is paused at its ceiling.
+  // grow, a search or replay is on, or a calibration is stuck at its ceiling.
+  // One paused whose budget now allows the rest is taken up instead.
   async grow(set: ReplaySet): Promise<ReplayId | null> {
     if (!(await this.ceilingOf(set))) {
       return null;
@@ -864,13 +949,20 @@ export class ReplayCalibrations {
       }
 
       const status = await this.statusOf(locked);
-      const runs = status ? await this.growthOf(locked, status) : [];
 
-      if (
-        status?.kind !== 'borderline' ||
-        runs.length === 0 ||
-        (await this.isGrowthPaused(locked, status.calibration))
-      ) {
+      if (status?.kind !== 'borderline') {
+        return null;
+      }
+
+      const paused = await this.pausedCalibrationsOf(locked);
+
+      if (paused.length > 0) {
+        return this.resumePaused(paused, locked);
+      }
+
+      const runs = await this.growthOf(locked, status);
+
+      if (runs.length === 0) {
         return null;
       }
 
@@ -1188,6 +1280,13 @@ export class ReplayCalibrations {
 
   // Whether a paused calibration resumes now, and under what ceiling, from the station's config, judge, price and month as they are.
   async resumeOf(replay: Replay, set: ReplaySet): Promise<CalibrationResume> {
+    return calibrationResumeOf(await this.resumeTermsOf(replay, set));
+  }
+
+  private async resumeTermsOf(
+    replay: Replay,
+    set: ReplaySet,
+  ): Promise<ResumeTerms> {
     const { lineId, stationId, teamId } = set.station;
     const config = await this.configs.live(lineId, stationId);
     const candidate = await this.candidates.find(replay.candidateId);
@@ -1199,12 +1298,13 @@ export class ReplayCalibrations {
       .filter((each) => each.currency === currency)
       .reduce((sum, each) => sum.plus(each), Money.none(currency));
 
-    return calibrationResumeOf({
+    return {
       paused: {
         runs: replay.entries.length,
         tasks: replay.originals.length,
         runsLeft: replay.runsLeft,
         judgedRuns: replay.judgedRuns,
+        measuredRuns: replay.keptMeasuredRuns,
         runsSpent: replay.charged,
         judgingSpent,
         judgedBy: replay.judgedBy,
@@ -1224,7 +1324,7 @@ export class ReplayCalibrations {
       search: config?.search ?? null,
       renews: nextMonthStartOf(this.clock.now()),
       searching: (await this.searches.activeAtStation(stationId)) !== null,
-    });
+    };
   }
 
   /**
@@ -1247,7 +1347,7 @@ export class ReplayCalibrations {
     return resume;
   }
 
-  // Why the station's paused calibration still waits, while its budget does not allow the rest; null otherwise.
+  // Why the station's paused calibration still waits: its budget does not allow the rest, or a search measures the station first; null otherwise.
   async pauseOf(set: ReplaySet): Promise<StationPause | null> {
     const paused = await this.pausedAt(set);
 
@@ -1255,11 +1355,10 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const resume = await this.resumeOf(paused, set);
+    const terms = await this.resumeTermsOf(paused, set);
+    const pause = calibrationPauseOf(terms);
 
-    return resume.kind === 'paused'
-      ? { replayId: paused.id, pause: resume.pause }
-      : null;
+    return pause && { replayId: paused.id, pause, searching: terms.searching };
   }
 
   // The tasks a calibrating search's seed replays, in its order, until its reading has enough decided ones; the fewest a reading needs when it never has.

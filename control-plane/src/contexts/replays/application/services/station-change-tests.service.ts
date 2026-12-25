@@ -41,6 +41,7 @@ import type {
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { CalibrationInProgressError } from '@replays/domain/exceptions/calibration-in-progress.error';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
@@ -109,6 +110,8 @@ interface ReadinessAsk {
   readonly live: LiveConfig;
   readonly request: StationChangeTestRequest;
   readonly aim: PatternAim | null;
+  // A scheduled search still holds the station and would give way.
+  readonly givingWay: boolean;
 }
 
 // Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason.
@@ -331,6 +334,7 @@ export class StationChangeTests {
             policy,
             live,
             request,
+            givingWay: givingWay !== null,
           })
         : stepped;
     const refusal = requestRefusalOf({
@@ -373,6 +377,7 @@ export class StationChangeTests {
         live,
         request,
         aim,
+        givingWay: refresh.kind === 'before',
         refresh,
         month: await this.monthRoomOf(request.lineId, policy, poolOf(aim)),
       });
@@ -398,7 +403,7 @@ export class StationChangeTests {
     };
 
     if (givingWay) {
-      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
+      // Checked on the set as it is, so that a search refused on that set does not stop the scheduled one. The set takes the pattern's tasks in only once it stopped: where those tasks let a reading near its bar grow, the pattern's search still waits for that growth after the stop.
       const before = await readyFor({ kind: 'before' });
 
       if ('outcome' in before) {
@@ -526,6 +531,9 @@ export class StationChangeTests {
     }
     if (error instanceof UnsearchableRequestError) {
       return invalid(error.problems);
+    }
+    if (error instanceof CalibrationInProgressError) {
+      return this.refused('calibrating');
     }
     if (!(error instanceof SearchInProgressError)) {
       throw error;
@@ -944,6 +952,7 @@ export class StationChangeTests {
       perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
+      givingWay: input.givingWay,
     });
   }
 

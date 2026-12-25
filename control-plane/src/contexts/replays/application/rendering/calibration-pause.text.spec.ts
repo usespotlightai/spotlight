@@ -67,4 +67,23 @@ describe('calibrationPauseText', () => {
       'It resumes once the line’s search month has room.',
     );
   });
+
+  it('says that it also waits for the search that measures the station', () => {
+    const ceiling = {
+      kind: 'ceiling',
+      raiseTo: Money.ceiling(19, 'USD'),
+      ceiling: Money.ceiling(9, 'USD'),
+      raise: null,
+    } as const;
+
+    expect(calibrationPauseTodo(ceiling, true)).toBe(
+      'It resumes once the replay_check ceiling is raised and the search is over.',
+    );
+    expect(calibrationPauseText({ kind: 'search' })).toBe(
+      'Paused while a search measures the station.',
+    );
+    expect(calibrationPauseTodo({ kind: 'search' }, true)).toBe(
+      'It resumes once the search is over.',
+    );
+  });
 });

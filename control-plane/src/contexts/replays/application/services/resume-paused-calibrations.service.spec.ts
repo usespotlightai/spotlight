@@ -12,6 +12,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const LINE = LineId.of('line_1');
@@ -76,6 +77,16 @@ describe('ResumePausedCalibrations', () => {
 
     await resumer.lineChanged(LINE);
 
+    expect(takeUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks at once at the paused calibrations of a workspace whose search ended, and only those', async () => {
+    const { resumer, takeUp } = resumerOf([pausedOn('replay_1', LINE)]);
+
+    await resumer.searchEnded(WorkspaceId.of('workspace_other'));
+    expect(takeUp).not.toHaveBeenCalled();
+
+    await resumer.searchEnded(STATION.workspaceId);
     expect(takeUp).toHaveBeenCalledTimes(1);
   });
 

@@ -6,12 +6,14 @@ import type { SearchMonths } from '@replays/application/services/search-months.s
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { CalibrationInProgressError } from '@replays/domain/exceptions/calibration-in-progress.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay-set.error';
 import { UnknownSearchScheduleError } from '@replays/domain/exceptions/unknown-search-schedule.error';
 import { UnsearchableRequestError } from '@replays/domain/exceptions/unsearchable-request.error';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
@@ -77,6 +79,7 @@ export class StartSearch {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly judges: JudgesPort,
+    private readonly replays: Pick<ReplayRepository, 'dispatchingAtStation'>,
   ) {}
 
   async begin(beginning: SearchBeginning): Promise<HeldOutSplit> {
@@ -104,9 +107,8 @@ export class StartSearch {
     await this.admitted(beginning, at);
 
     try {
-      if (await this.searches.activeAtStation(stationId)) {
-        throw new SearchInProgressError(stationId);
-      }
+      // Asked before the schedule changes, so an automatic search can still postpone its station.
+      await this.refuseInUse(beginning.set);
 
       const split = await this.scheduled(beginning, candidates, at);
 
@@ -230,9 +232,8 @@ export class StartSearch {
       if (!set) {
         throw new UnknownReplaySetError(beginning.set.id.value);
       }
-      if (await this.searches.activeAtStation(set.station.stationId)) {
-        throw new SearchInProgressError(set.station.stationId);
-      }
+      // Asked again under the set lock, which a search and a growth both start under.
+      await this.refuseInUse(set);
 
       await this.searches.add(
         Search.start({
@@ -262,5 +263,22 @@ export class StartSearch {
         }),
       );
     });
+  }
+
+  // A search holds the station, or a growth of the set replays, which would change the reading midway through a search. A full calibration is left to readiness: one resumed just after that check is not seen here.
+  private async refuseInUse({
+    id,
+    station: { stationId },
+  }: ReplaySet): Promise<void> {
+    if (await this.searches.activeAtStation(stationId)) {
+      throw new SearchInProgressError(stationId);
+    }
+    if (
+      (await this.replays.dispatchingAtStation(stationId)).some(
+        (each) => each.grows !== null && each.setId.equals(id),
+      )
+    ) {
+      throw new CalibrationInProgressError(stationId);
+    }
   }
 }

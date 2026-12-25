@@ -227,7 +227,7 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
     const waiting = await requests().request(asked(name, patternTasks));
 
     expect(waiting.outcome === 'refused' ? waiting.reason : '').toContain(
-      'Spotlight searches once it ends',
+      'It searches once that ends',
     );
     // DOP-74: a borderline reading keeps its caveat while the replay growing it runs.
     expect(await searchabilityOf(BUILD)).toMatchObject({
