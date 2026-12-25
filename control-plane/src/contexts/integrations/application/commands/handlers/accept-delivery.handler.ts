@@ -3,7 +3,7 @@ import type { AcceptDeliveryCommand } from '@integrations/application/commands/a
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import type {
-  Delivered,
+  UnverifiedDelivery,
   WebhookProviderPort,
 } from '@integrations/application/ports/webhook-provider.port';
 import type { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
@@ -58,13 +58,15 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         return this.refused(command, to, 'unknown-integration');
       }
 
-      const refusal = await this.refusalOf(provider, command.delivered);
+      const refusal = await this.refusalOf(provider, command.delivery);
 
       if (refusal) {
         return this.refused(command, to, refusal);
       }
 
-      const answer = provider.answer?.(command.delivered) ?? null;
+      const { headers, raw } = command.delivery;
+      const delivered = { headers, raw, body: command.delivery.read() };
+      const answer = provider.answer?.(delivered) ?? null;
 
       if (answer !== null) {
         return { kind: 'answered', body: answer };
@@ -76,9 +78,9 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
           {
             integration: IntegrationKey.of(provider.key),
             to,
-            id: InboundDeliveryId.of(provider.delivery(command.delivered)),
-            headers: command.delivered.headers,
-            body: command.delivered.body,
+            id: InboundDeliveryId.of(provider.delivery(delivered)),
+            headers,
+            body: delivered.body,
             causeFiringId:
               command.causeFiringId !== null &&
               command.causeFiringId.trim() !== ''
@@ -137,10 +139,10 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
 
   private async refusalOf(
     provider: WebhookProviderPort,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
   ): Promise<Refusal | null> {
     try {
-      return (await provider.verifies(delivered)) ? null : 'bad-signature';
+      return (await provider.verifies(delivery)) ? null : 'bad-signature';
     } catch (error) {
       this.logger.warn(
         {

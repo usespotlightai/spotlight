@@ -20,6 +20,7 @@ import type { OutboundLimitsPort } from '@integrations/application/ports/outboun
 import type {
   Delivered,
   HappeningDeclaration,
+  UnverifiedDelivery,
   WebhookHeaders,
   WebhookProviderPort,
   WebhookReading,
@@ -43,7 +44,9 @@ import { textOf } from '@integrations/infrastructure/integrations/templating';
 import type { HttpOutbound } from '@integrations/infrastructure/outbound/http-outbound';
 import {
   type CelVariables,
+  MOST_VALUES,
   sanitizedForCel,
+  tooManyValues,
 } from '@platform/expressions/cel-variables';
 import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
 import type { Expression } from '@platform/expressions/expression-engine.port';
@@ -71,12 +74,12 @@ const headed = (headers: WebhookHeaders, name: string): string | undefined => {
 };
 
 const receivedIn = (
-  delivered: Delivered,
+  delivered: UnverifiedDelivery,
   header: string | null,
 ): string | undefined =>
   !nonEmpty(header) ? undefined : headed(delivered.headers, header);
 
-const rawOf = (delivered: Delivered): Buffer => {
+const rawOf = (delivered: UnverifiedDelivery): Buffer => {
   if (delivered.raw === null) {
     throw new InconsistentStateError(
       'webhook delivery',
@@ -90,7 +93,7 @@ const rawOf = (delivered: Delivered): Buffer => {
 // Without an answer nothing was signed: a signature of an empty text says nothing about what came.
 const signedOver = (
   signed: Expression | null,
-  delivered: Delivered,
+  delivered: UnverifiedDelivery,
   against: () => CelVariables,
 ): Buffer | null => {
   if (!signed) {
@@ -100,6 +103,20 @@ const signedOver = (
   const text = evaluateText(signed, against());
 
   return text === null ? null : Buffer.from(text);
+};
+
+// For a signature that an expression in the body says something about. No expression reads more values than that, so a
+// body that has more is refused before it is read.
+const readToVerify = (delivery: UnverifiedDelivery): Delivered => {
+  if (delivery.hasMoreValuesThan(MOST_VALUES)) {
+    throw tooManyValues('body');
+  }
+
+  return {
+    headers: delivery.headers,
+    raw: delivery.raw,
+    body: delivery.read(),
+  };
 };
 
 const DIGEST = { sha256: 'sha256', sha1: 'sha1', sha512: 'sha512' } as const;
@@ -149,10 +166,10 @@ export class WebhookRuntime implements WebhookProviderPort {
     }));
   }
 
-  async verifies(delivered: Delivered): Promise<boolean> {
+  async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
     const webhook = this.readable.webhook;
 
-    if (!webhook || delivered.raw === null) {
+    if (!webhook || delivery.raw === null) {
       return false;
     }
 
@@ -160,8 +177,8 @@ export class WebhookRuntime implements WebhookProviderPort {
 
     try {
       const verified =
-        (await this.trusts(webhook.verify, delivered, budget)) &&
-        this.fresh(webhook.verify, delivered, budget);
+        (await this.trusts(webhook.verify, delivery, budget)) &&
+        this.fresh(webhook.verify, delivery, budget);
 
       if (!verified && budget.wasTooLarge) {
         throw new DeliveryTooLargeError(
@@ -181,18 +198,18 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private async trusts(
     auth: AuthIR,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): Promise<boolean> {
     switch (auth.kind) {
       case 'hmac':
-        return this.hmac(auth, delivered, budget);
+        return this.hmac(auth, delivery, budget);
       case 'token':
-        return this.token(auth, delivered);
+        return this.token(auth, delivery);
       case 'asymmetric':
-        return this.asymmetric(auth, delivered, budget);
+        return this.asymmetric(auth, delivery, budget);
       case 'jwt':
-        return this.jwt(auth, delivered);
+        return this.jwt(auth, delivery);
       case 'oauth2':
       case 'secrets':
         return false;
@@ -201,9 +218,9 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private async token(
     auth: Extract<AuthIR, { kind: 'token' }>,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const received = receivedIn(delivered, auth.header);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
@@ -216,10 +233,10 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private async hmac(
     auth: Extract<AuthIR, { kind: 'hmac' }>,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): Promise<boolean> {
-    const received = receivedIn(delivered, auth.header);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
@@ -229,8 +246,8 @@ export class WebhookRuntime implements WebhookProviderPort {
       await this.signing.named(SecretName.of(auth.secret))
     ).revealed();
 
-    const material = signedOver(auth.signed, delivered, () =>
-      this.bindings(delivered, budget),
+    const material = signedOver(auth.signed, delivery, () =>
+      this.bindings(readToVerify(delivery), budget),
     );
 
     if (material === null) {
@@ -248,18 +265,18 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private asymmetric(
     auth: Extract<AuthIR, { kind: 'asymmetric' }>,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): boolean {
-    const received = receivedIn(delivered, auth.header);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
     }
 
-    const against = this.bindings(delivered, budget);
+    const against = this.bindings(readToVerify(delivery), budget);
     const raw = textOf(auth.key, against);
-    const message = signedOver(auth.signed, delivered, () => against);
+    const message = signedOver(auth.signed, delivery, () => against);
 
     // A part of the key that had no answer would leave another key.
     if (!nonEmpty(raw) || message === null || !budget.allAnswered) {
@@ -291,9 +308,9 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private async jwt(
     auth: Extract<AuthIR, { kind: 'jwt' }>,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const carried = headed(delivered.headers, auth.header ?? 'authorization');
+    const carried = headed(delivery.headers, auth.header ?? 'authorization');
     const token = carried?.replace(/^Bearer\s+/i, '');
 
     if (!nonEmpty(token)) {
@@ -360,7 +377,7 @@ export class WebhookRuntime implements WebhookProviderPort {
 
   private fresh(
     auth: AuthIR,
-    delivered: Delivered,
+    delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): boolean {
     const freshness =
@@ -373,7 +390,10 @@ export class WebhookRuntime implements WebhookProviderPort {
     }
 
     const at = Number.parseInt(
-      evaluateText(freshness.at, this.bindings(delivered, budget)) ?? '',
+      evaluateText(
+        freshness.at,
+        this.bindings(readToVerify(delivery), budget),
+      ) ?? '',
       10,
     );
 

@@ -13,6 +13,17 @@ export interface Delivered {
   readonly raw: Uint8Array | null;
 }
 
+/** A delivery that anyone can have sent. Its body is read only once it is known who did, or where telling needs it. */
+export interface UnverifiedDelivery {
+  readonly headers: WebhookHeaders;
+  readonly raw: Uint8Array | null;
+
+  /** Told without reading the body, and only where it is certain. */
+  hasMoreValuesThan(most: number): boolean;
+
+  read(): unknown;
+}
+
 export interface HappeningDeclaration {
   readonly happening: HappeningName;
   readonly label: string;
@@ -37,7 +48,7 @@ export interface WebhookProviderPort {
 
   readonly happenings: readonly HappeningDeclaration[];
 
-  verifies(delivered: Delivered): Promise<boolean>;
+  verifies(delivery: UnverifiedDelivery): Promise<boolean>;
 
   delivery(delivered: Delivered): string;
 
