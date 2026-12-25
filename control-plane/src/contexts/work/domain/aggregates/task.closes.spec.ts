@@ -9,6 +9,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { closeHappening } from '@work/domain/value-objects/close-happening';
@@ -135,6 +136,8 @@ const reactedTo = (
   return reacted;
 };
 
+const LEON = UserId.of('user_leon');
+
 const NOTE = {
   line: LINE,
   body: TaskNoteBody.of('A pull request closed.'),
@@ -178,6 +181,18 @@ describe('Task, a move held until its last pull request closes', () => {
     expect(() =>
       held(waiting().pullRequestClosed(API, FIRST, on(LINE)), CHECK, closed),
     ).toThrow('has no other open pull request');
+  });
+
+  it('is let go when a person moves the task meanwhile', () => {
+    const moved = holding(CHECK, true).moveTo(
+      LINE,
+      COMPLETED,
+      TaskRank.of('m'),
+      { ...NOTE, at: SECOND, voice: Voice.person(LEON) },
+      { mover: LEON },
+    );
+
+    expect(moved.moveHeldTo).toBeNull();
   });
 
   it('is made by the last close, with a note that says so, and asks nobody after merges', () => {

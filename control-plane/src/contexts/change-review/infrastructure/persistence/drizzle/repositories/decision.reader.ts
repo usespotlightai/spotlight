@@ -81,11 +81,15 @@ const toDecision = (
   title: row.title,
   why: row.why,
   alternatives: row.alternatives,
-  paths: row.paths,
+  paths: row.paths.filter((each) => WorkingCopyPath.parsed(each) !== null),
   runId: row.runId,
   journalSteps: row.journalSteps,
   disputes: disputes
-    .filter((dispute) => dispute.decisionId === row.id)
+    .filter(
+      (dispute) =>
+        dispute.decisionId === row.id &&
+        WorkingCopyPath.parsed(dispute.path) !== null,
+    )
     .map((dispute) => ({
       id: dispute.id,
       path: dispute.path,
@@ -176,7 +180,7 @@ export class DrizzleDecisionReader implements DecisionReaderPort {
       const matching = decisionsIn(set, decisions, disputes, (each) =>
         each.paths.some(
           (path) =>
-            WorkingCopyPath.of(path).isWithin(repository) &&
+            WorkingCopyPath.parsed(path)?.isWithin(repository) &&
             lies(path, sought.within),
         ),
       );
