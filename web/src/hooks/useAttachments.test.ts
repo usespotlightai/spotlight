@@ -18,6 +18,7 @@ const device = vi.hoisted(() => ({
 
 vi.mock('@/lib/device-files', () => ({
   ...device,
+  holdOnPage: () => () => {},
   deviceFileState: () => device.state,
   watchDeviceFiles: (watcher: () => void) => {
     device.watchers.add(watcher);

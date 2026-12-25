@@ -67,8 +67,8 @@ export const uploadAttachment = async ({
   if (!ok) {
     throw sentWith(
       new Error(t('common.uploadAttachment.failed', { status })),
-      // Each try gets a new address, so any refusal by the storage can pass.
-      { method: 'PUT', url, status: 503 },
+      // A storage that fails with any 5xx can work a moment later.
+      { method: 'PUT', url, status: status >= 500 ? 503 : status },
     );
   }
 };

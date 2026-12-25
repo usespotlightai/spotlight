@@ -6,8 +6,8 @@ import {
 
 import { unsubscribeFromPush } from '@/lib/api';
 import { authClient } from '@/lib/authClient';
-import { t } from '@/lib/i18n';
 import { forgetDeviceFilesOf } from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import { isToldAbout } from '@/lib/inbox-writes';
 import { currentPushSubscription } from '@/lib/notifications';
 import { forgetQueryCache, queryCacheOwner } from '@/lib/query-cache';

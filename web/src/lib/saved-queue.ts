@@ -191,6 +191,10 @@ export const unreachable = (error: unknown): boolean => {
   );
 };
 
+// The upload address can have expired, or the upload stalled. A new try gets a new address.
+export const isStorageRefusal = (error: unknown): boolean =>
+  sentRequestOf(error)?.method === 'PUT' && !unreachable(error);
+
 export const whenReachable = (again: () => void): (() => void) => {
   const silence = watchLive(() => {
     if (isLive()) {

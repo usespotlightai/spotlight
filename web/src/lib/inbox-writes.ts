@@ -35,7 +35,7 @@ type AnswerWrite = InTask & {
   readonly kind: 'answer';
   readonly slug: string;
   readonly itemId: string;
-  readonly taskId?: string;
+  readonly taskId: string;
   readonly files: OutgoingMessage['files'];
   readonly coAuthors?: string[];
   readonly draftGeneration?: number;
@@ -81,7 +81,7 @@ const conversationOf = (write: MessageWrite): string => {
     case 'chat-message':
       return write.chatId;
     case 'answer':
-      return write.taskId ?? write.itemId;
+      return write.taskId;
     case 'run-message':
       return write.taskId ?? write.runId;
     case 'task-message':

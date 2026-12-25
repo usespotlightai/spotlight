@@ -8,6 +8,7 @@ import {
   forgetDeviceFilesOf,
   forgetOnDevice,
   forgetUnusedDeviceFiles,
+  holdOnPage,
   keepOnDevice,
   uploadFromDevice,
   watchDeviceFiles,
@@ -150,6 +151,37 @@ describe('a file on the device', () => {
     expect([...saved.keys()]).toEqual(['file_2', 'file_3']);
   });
 
+  it('stays while a page still shows it', async () => {
+    const held: string[] = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (name: string, _: unknown, work: () => unknown) => {
+          held.push(name);
+          await work();
+          held.splice(held.indexOf(name), 1);
+        },
+        query: async () => ({ held: held.map((name) => ({ name })) }),
+      },
+    });
+    saved.set('file_shown', {
+      owner: 'ada',
+      slug: 'acme',
+      file: shot,
+      keptAt: Date.now() - 8 * DAY,
+      uploadedAt: null,
+    });
+
+    const release = holdOnPage('file_shown');
+    await forgetUnusedDeviceFiles();
+    expect(saved.has('file_shown')).toBe(true);
+
+    release();
+    await vi.waitFor(() => expect(held).toEqual([]));
+    await forgetUnusedDeviceFiles();
+    expect(saved.has('file_shown')).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('stays the same file when other files change, so its picture stays', async () => {
     await kept('file_1');
     const before = deviceFile('file_1');
@@ -231,6 +263,26 @@ describe('filesArrived', () => {
 
     expect(deviceFileState('file_full')).toBe('uploaded');
     await expect(filesArrived(['file_full'])).resolves.toBe(true);
+  });
+
+  it('gives up after some tries when the storage keeps refusing the file', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    upload.mockRejectedValue(
+      sentWith(new Error('Forbidden'), {
+        method: 'PUT',
+        url: '/x',
+        status: 403,
+      }),
+    );
+    await kept('file_forbidden');
+
+    await expect(filesArrived(['file_forbidden'])).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(deviceFileState('file_forbidden')).toBe('waiting');
+
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(upload).toHaveBeenCalledTimes(5);
+    expect(deviceFileState('file_forbidden')).toBe('refused');
   });
 
   it('fails when the server refuses the file', async () => {

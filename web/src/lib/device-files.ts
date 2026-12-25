@@ -15,6 +15,7 @@ import { isRecord } from '@/lib/record';
 import { sentWith } from '@/lib/request-failure';
 import {
   isSavedWrites,
+  isStorageRefusal,
   retryAfterMs,
   sentBy,
   unreachable,
@@ -40,6 +41,7 @@ export type DeviceFileState =
   | 'uploaded'
   | 'refused';
 
+const STORAGE_TRIES = 5;
 const KEPT_WITHIN_MS = 15_000;
 const UNUSED_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -52,6 +54,7 @@ const watchers = new Set<() => void>();
 const running = new Map<string, Promise<void>>();
 const retries = new Map<string, ReturnType<typeof setTimeout>>();
 const failures = new Map<string, number>();
+const storageRefusals = new Map<string, number>();
 const uploadedNow = new Map<string, number>();
 const refusals = new Map<string, unknown>();
 
@@ -280,13 +283,24 @@ const retryLater = (id: string) => {
   }
 };
 
+const canPass = (id: string, error: unknown): boolean => {
+  if (!isStorageRefusal(error)) {
+    return unreachable(error);
+  }
+
+  const tries = (storageRefusals.get(id) ?? 0) + 1;
+  storageRefusals.set(id, tries);
+
+  return tries < STORAGE_TRIES;
+};
+
 const uploadOnce = async (id: string): Promise<void> => {
   try {
     await inTurn(id);
     failures.delete(id);
     await changed();
   } catch (error) {
-    if (unreachable(error)) {
+    if (canPass(id, error)) {
       retryLater(id);
     } else {
       refusals.set(id, error);
@@ -363,6 +377,44 @@ export const forgetDeviceFilesOf = async (
   }
 };
 
+const USED = 'spotlight:device-file-used:';
+
+// Tells the other tabs that this page still shows the file. Gives the end of that.
+export const holdOnPage = (id: string): (() => void) => {
+  if (!('locks' in navigator)) {
+    return () => undefined;
+  }
+
+  const ended = new AbortController();
+
+  void navigator.locks
+    .request(
+      `${USED}${id}`,
+      { mode: 'shared' },
+      async () =>
+        new Promise<void>((resolve) => {
+          if (ended.signal.aborted) {
+            resolve();
+          }
+
+          ended.signal.addEventListener('abort', () => resolve());
+        }),
+    )
+    .catch(() => undefined);
+
+  return () => ended.abort();
+};
+
+const usedOnPages = async (): Promise<ReadonlySet<string>> => {
+  const locks = 'locks' in navigator ? await navigator.locks.query() : {};
+
+  return new Set(
+    (locks.held ?? []).flatMap(({ name = '' }) =>
+      name.startsWith(USED) ? [name.slice(USED.length)] : [],
+    ),
+  );
+};
+
 const neededFiles = async (): Promise<(id: string) => boolean> => {
   const writes = (await within(keys())).filter(isSavedWrites);
   const drafts = Object.entries(localStorage).filter(([key]) =>
@@ -371,7 +423,9 @@ const neededFiles = async (): Promise<(id: string) => boolean> => {
 
   const needs = JSON.stringify([await within(getMany(writes)), drafts]);
 
-  return (id) => needs.includes(id);
+  const used = await usedOnPages();
+
+  return (id) => used.has(id) || needs.includes(id);
 };
 
 // A closed page can leave a file behind that nothing sends any more.

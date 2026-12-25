@@ -18,6 +18,7 @@ import { type SendResult, sentOrKept } from '@/lib/saved-inbox-writes';
 type AnswerInboxItemInput = {
   slug: string;
   itemId: string;
+  // An answer without it is never sent late, because nothing could keep its order.
   taskId?: string;
   body: string;
   attachments: string[];
@@ -36,7 +37,7 @@ const keepable = (input: AnswerInboxItemInput): NewInboxWrite | null => {
   const { slug, itemId, taskId, body, attachments, files = [] } = input;
   const { after, approve, coAuthors, draftGeneration } = input;
 
-  return approve !== undefined || after === undefined
+  return approve !== undefined || after === undefined || taskId === undefined
     ? null
     : {
         kind: 'answer',

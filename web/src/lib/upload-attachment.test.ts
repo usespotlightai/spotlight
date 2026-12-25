@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sentRequestOf } from '@/lib/request-failure';
-import { unreachable } from '@/lib/saved-queue';
+import { isStorageRefusal, unreachable } from '@/lib/saved-queue';
 import { uploadAttachment } from '@/lib/upload-attachment';
 
 const grant = vi.hoisted(() => vi.fn<(options: unknown) => Promise<unknown>>());
@@ -62,12 +62,22 @@ describe('uploadAttachment', () => {
     expect(sentRequestOf(error)?.path).toBe('/pending/file_1');
   });
 
-  it.each([400, 403, 500, 503])(
-    'can be tried later when the storage answers %i',
-    async (status) => {
+  it.each([
+    [429, true],
+    [500, true],
+    [503, true],
+    [400, false],
+    [403, false],
+    [413, false],
+  ])(
+    'with a %i from the storage, can be tried later: %s',
+    async (status, later) => {
       send.mockResolvedValue(new Response(null, { status }));
 
-      expect(unreachable(await failure())).toBe(true);
+      const error = await failure();
+
+      expect(unreachable(error)).toBe(later);
+      expect(isStorageRefusal(error)).toBe(!later);
     },
   );
 });

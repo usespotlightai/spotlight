@@ -13,13 +13,13 @@ import {
   type TaskResponseDto,
 } from '@/lib/api';
 import { readBoard } from '@/lib/board-sync';
-import { t } from '@/lib/i18n';
 import {
   filesArrived,
   forgetOnDevice,
   uploadFromDevice,
   watchDeviceFiles,
 } from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import { failureMessage } from '@/lib/request-failure';
 import {
   ANSWER_WITHIN_MS,

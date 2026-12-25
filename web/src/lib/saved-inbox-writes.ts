@@ -17,13 +17,13 @@ import {
   sendMessage,
   sendTaskMessage,
 } from '@/lib/api';
-import { t } from '@/lib/i18n';
 import {
   filesArrived,
   forgetOnDevice,
   uploadFromDevice,
   watchDeviceFiles,
 } from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import type { InboxEntry } from '@/lib/inbox';
 import {
   type InboxWrite,

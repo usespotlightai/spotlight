@@ -18,15 +18,16 @@ import {
   sizeProblem,
 } from '@/lib/attachment';
 import { attachmentsMachine } from '@/lib/attachments-machine';
-import { t } from '@/lib/i18n';
 import { UPLOAD_MAX_AGE_MS } from '@/lib/chat-draft';
 import {
   deviceFileState,
   forgetOnDevice,
+  holdOnPage,
   keepOnDevice,
   startUpload,
   watchDeviceFiles,
 } from '@/lib/device-files';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { unreachable } from '@/lib/saved-queue';
 import { uploadAttachment } from '@/lib/upload-attachment';
@@ -111,9 +112,17 @@ export function useAttachments(
         dispatch(event);
         ready.current?.({ ...each, uploadedAt, onDevice: 'uploaded' });
       } else if (state === 'refused') {
-        dispatch({ type: 'failed', key, problem: t('common.useAttachments.uploadFailed') });
+        dispatch({
+          type: 'failed',
+          key,
+          problem: t('common.useAttachments.uploadFailed'),
+        });
       } else if (state === 'missing' && (waits || isExpired(each))) {
-        dispatch({ type: 'failed', key, problem: t('common.useAttachments.noLongerHere') });
+        dispatch({
+          type: 'failed',
+          key,
+          problem: t('common.useAttachments.noLongerHere'),
+        });
       }
     };
     const followAll = () => {
@@ -124,12 +133,23 @@ export function useAttachments(
       }
     };
 
-    for (const id of onDevice.split(' ')) {
+    const ids = onDevice.split(' ');
+    const releases = ids.map(holdOnPage);
+
+    for (const id of ids) {
       startUpload(id);
     }
 
     followAll();
-    return watchDeviceFiles(followAll);
+    const silence = watchDeviceFiles(followAll);
+
+    return () => {
+      silence();
+
+      for (const release of releases) {
+        release();
+      }
+    };
   }, [onDevice]);
 
   const upload = (file: File, pending: PendingAttachment) => {
@@ -151,7 +171,11 @@ export function useAttachments(
       dispatch(
         kept
           ? { type: 'kept', key: pending.key, id, keptAt: Date.now() }
-          : { type: 'failed', key: pending.key, problem: t('common.useAttachments.uploadFailed') },
+          : {
+              type: 'failed',
+              key: pending.key,
+              problem: t('common.useAttachments.uploadFailed'),
+            },
       );
     };
 

@@ -22,6 +22,7 @@ vi.mock('@/lib/device-files', () => ({
   keepOnDevice: async () => true,
   deviceFileState: () => 'waiting',
   startUpload: () => {},
+  holdOnPage: () => () => {},
   watchDeviceFiles: () => () => {},
 }));
 
