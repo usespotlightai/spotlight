@@ -138,8 +138,11 @@ export function DashboardLayout({
   const close = (section: SectionName) => {
     const at = section === 'main' ? 0 : 1;
     const row = paneRef.current;
-    if (row?.children[at]?.contains(document.activeElement)) {
-      row.children[1 - at]?.querySelector('section')?.focus();
+    if (row?.children.item(at)?.contains(document.activeElement)) {
+      row.children
+        .item(1 - at)
+        ?.querySelector('section')
+        ?.focus();
     }
 
     setLeaving({ pane: shown[at], section });

@@ -22,7 +22,7 @@ oracleProperty({
     authority:
       "pool-occupancy.vo.spec.ts: 'counts an idle sandbox and the runner that enters it as one' and 'counts every runner and every idle sandbox no runner enters'. runner-pool.aggregate.spec.ts: 'gives a runner that enters an idle sandbox the slot of that sandbox'.",
     limits:
-      'At most three sandboxes and three runners, all of one pool on one host that stays online. A pool of one to four runs, for hosts that pull from it. Runners work on runs only.',
+      'At most three sandboxes and three runners, all of one pool on one host that stays online. A pool of one to four runs, for hosts that pull from it. Runners work on runs only. A pool with no limit, one that is disabled or deleted, and one of the other mode than the caller asks for are in runner-pool.aggregate.spec.ts.',
   },
   owns: [
     'src/contexts/runners/domain/aggregates/runner-pool.aggregate.ts#RunnerPool.capacity',

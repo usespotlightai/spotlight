@@ -19,7 +19,7 @@ const TEAM_KEYS: Record<string, string> = {
   [GROWTH_ID]: 'growth',
 };
 
-const LINES: Record<string, readonly LineResponseDto[]> = {
+const LINES: Partial<Record<string, readonly LineResponseDto[]>> = {
   [PLATFORM_ID]: PLATFORM_LINES,
   [GROWTH_ID]: GROWTH_LINES,
 };

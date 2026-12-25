@@ -11,6 +11,11 @@ export interface KeptWarmSandbox {
   readonly placed: boolean;
 }
 
+export interface LostWarmSandbox {
+  readonly lineId: LineId;
+  readonly fingerprint: WarmFingerprint;
+}
+
 export interface WarmSandboxRequest {
   readonly line: WarmLine;
   readonly fingerprint: WarmFingerprint;
@@ -32,7 +37,7 @@ export const WarmSandboxDemands = {
   of(input: {
     lines: readonly WarmLine[];
     kept: readonly KeptWarmSandbox[];
-    lostRecently: readonly LineId[];
+    lostRecently: readonly LostWarmSandbox[];
   }): WarmSandboxDemand {
     const lines = input.lines.filter(keepsWarmSandboxes);
     const requested: WarmSandboxRequest[] = [];
@@ -48,8 +53,9 @@ export const WarmSandboxDemands = {
         .sort((a, b) => Number(b.placed) - Number(a.placed));
       const wanted = line.warmSandboxes;
       const missing = wanted - current.length;
-      const backingOff = input.lostRecently.some((each) =>
-        each.equals(line.id),
+      const backingOff = input.lostRecently.some(
+        (each) =>
+          each.lineId.equals(line.id) && each.fingerprint.equals(fingerprint),
       );
 
       retired.push(

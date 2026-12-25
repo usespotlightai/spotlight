@@ -5,6 +5,7 @@ import type { SuiteRerun } from '@github/domain/value-objects/pull-request-check
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 
 export const RERUN_EVERY_MS = 30_000;
 
@@ -80,7 +81,7 @@ export class InfrastructureReruns {
           {
             pullRequest: pullRequest.url.value,
             run,
-            reason: error instanceof Error ? error.message : String(error),
+            reason: textOfError(error),
           },
           'GitHub would not run again checks that failed before they started; the GitHub App needs Actions: read and write',
         );

@@ -1,5 +1,5 @@
 {
-  "id": "a70e500b-6d32-4671-92d7-67b0f729fdcf",
+  "id": "c9ef18ed-747a-4390-8c0c-f9ed066dccf9",
   "prevId": "398d2888-9f78-44fd-b556-543f3a06c941",
   "version": "7",
   "dialect": "postgresql",
@@ -20033,28 +20033,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "runner_platform_ended_idx": {
-          "name": "runner_platform_ended_idx",
-          "columns": [
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"runner\".\"platform\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {},
@@ -20652,6 +20630,12 @@
         },
         "idle_since": {
           "name": "idle_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "host_missed_since": {
+          "name": "host_missed_since",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false

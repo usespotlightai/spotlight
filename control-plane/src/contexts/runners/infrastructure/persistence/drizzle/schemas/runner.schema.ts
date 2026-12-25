@@ -298,7 +298,9 @@ export interface SandboxLeaseRecord {
   readonly person?: string;
   readonly port?: number;
   readonly renewedAt: string;
+  // Of an archive. Servers from before runAttempt refuse a lease of a run that has it.
   readonly attempt?: number;
+  readonly runAttempt?: number;
 }
 
 export interface SandboxWarmRecord {
@@ -348,6 +350,7 @@ export const sandbox = pgTable(
     state: sandboxState('state').notNull(),
     leases: jsonb('leases').$type<SandboxLeaseRecord[]>().notNull().default([]),
     idleSince: timestamptz('idle_since'),
+    hostMissedSince: timestamptz('host_missed_since'),
     startedAt: timestamptz('started_at').notNull(),
     goneAt: timestamptz('gone_at'),
     warm: jsonb('warm').$type<SandboxWarmRecord>(),

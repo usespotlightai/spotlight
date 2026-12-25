@@ -107,6 +107,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type {
   JudgeProposalRepository,
@@ -543,6 +544,11 @@ export class InMemoryReplays {
       ),
   };
 
+  // The change judgings the month reads, none until a test sets them.
+  judgings: Pick<ChangeJudgingRepository, 'secondJudgingsOut'> = {
+    secondJudgingsOut: async () => [],
+  };
+
   months(): SearchMonths {
     return new SearchMonths(
       this.searchRepository,
@@ -563,22 +569,36 @@ export class InMemoryReplays {
       this.proposalSpendRepository,
       this.replaySpendRepository,
       this.budgetRepository,
+      {
+        secondJudgingsOut: (lineId, askedAfter) =>
+          this.judgings.secondJudgingsOut(lineId, askedAfter),
+      },
     );
   }
 
+  // What another process commits just before the next lock on the month is granted.
+  beforeMonthLock: (() => Promise<void>) | null = null;
+
   readonly budgetRepository: LineSearchBudgetRepository = {
+    opened: async (budget) => {
+      const meanwhile = this.beforeMonthLock;
+
+      this.beforeMonthLock = null;
+      await meanwhile?.();
+
+      const key = this.budgetKey(budget);
+      const found = this.budgets.get(key) ?? budget;
+
+      this.budgets.set(key, found);
+
+      return found;
+    },
     locked: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     of: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     ofTeam: async (teamId) =>
       [...this.budgets.values()].filter((each) => each.teamId.equals(teamId)),
-    add: async (budget) => {
-      if (this.budgets.has(this.budgetKey(budget))) {
-        throw new LineSearchBudgetVersionConflictError(budget.lineId);
-      }
-      this.budgets.set(this.budgetKey(budget), budget);
-    },
     save: async (budget) => {
       if (
         this.budgets.get(this.budgetKey(budget))?.version !== budget.version

@@ -62,7 +62,7 @@ export type EditedCall =
   | { readonly call: ToolCall }
   | { readonly problem: string | null };
 
-type Shapes = Readonly<Record<string, InputSchema>>;
+type Shapes = Readonly<Partial<Record<string, InputSchema>>>;
 
 export class ToolCall {
   private constructor(
@@ -101,10 +101,9 @@ export class ToolCall {
       tool: this.tool.value,
       inputs: this.inputs.values,
       shapes: Object.fromEntries(
-        Object.entries(this.shapes).map(([name, shape]) => [
-          name,
-          shape.written,
-        ]),
+        Object.entries(this.shapes).flatMap(([name, shape]) =>
+          shape ? [[name, shape.written] as const] : [],
+        ),
       ),
     };
   }

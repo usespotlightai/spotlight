@@ -169,6 +169,7 @@ var stopHelp = help.Command{
 	Path:    "host stop",
 	Summary: "Stop the service.",
 	Usage:   []string{"spotlight host stop"},
+	Notes:   []string{"Running sandboxes stop too. Saving a large workspace may take up to 4 minutes."},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 
@@ -183,7 +184,7 @@ var restartHelp = help.Command{
 	Path:    "host restart",
 	Summary: "Restart the service when its running sandboxes finish.",
 	Usage:   []string{"spotlight host restart [--now]"},
-	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop."}},
+	Flags:   []help.Flag{{Name: "now", Usage: "Restart at once. Running sandboxes stop, and saving a large workspace may take up to 4 minutes."}},
 	Docs:    docs + "#spotlight-host-start-stop-and-restart",
 }
 
@@ -197,6 +198,18 @@ var logsHelp = help.Command{
 	},
 	Examples: []help.Example{{Command: "spotlight host logs -f"}},
 	Docs:     docs + "#spotlight-host-logs",
+}
+
+var updateServiceHelp = help.Command{
+	Path:    "host update-service",
+	Summary: "Give an installed service the stop limit of this release.",
+	Usage:   []string{"spotlight host update-service"},
+	Notes: []string{
+		"The host then has 4 minutes to stop and save its workspaces. It does not restart. On macOS the new limit counts only once the file is loaded again: when no run works and nobody uses a sandbox in an editor, run spotlight host stop and then spotlight host start.",
+		"On Linux without root, systemd may still end the host about 2 minutes after the computer starts to shut down.",
+		"If the service file was edited, the command changes nothing and prints the lines to set.",
+	},
+	Docs: docs + "#spotlight-host-start-stop-and-restart",
 }
 
 var uninstallHelp = help.Command{
@@ -224,5 +237,5 @@ var updateHelp = help.Command{
 
 var Commands = []help.Command{
 	hostHelp, serveHelp, initHelp, statusHelp, baseHelp, configHelp, configGetHelp, configSetHelp, configUnsetHelp, configKeysHelp,
-	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, uninstallHelp, updateHelp, homeHelp,
+	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, updateServiceHelp, uninstallHelp, updateHelp, homeHelp,
 }

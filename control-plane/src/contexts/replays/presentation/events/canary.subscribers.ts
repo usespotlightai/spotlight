@@ -51,6 +51,12 @@ export const canarySubscribers = (
     ['canary.started'],
     (event) => concluding.started(event),
   ),
+  subscribing<CanaryStarted>(
+    'replays.stop-canary-started-on-changed-live-config',
+    ['canary.started'],
+    (event) => reading.started(event.canaryId),
+    { callsOut: true },
+  ),
   subscribing<CanaryEnded>(
     'replays.conclude-ended-canary',
     ['canary.ended'],

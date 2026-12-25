@@ -8,11 +8,9 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 
 const CLAIM_WINDOW = 20;
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export class ProcessDueDeliveries implements DeliveryWorkPort {
   constructor(
@@ -117,7 +115,7 @@ export class ProcessDueDeliveries implements DeliveryWorkPort {
         );
 
         // A failure in Spotlight itself, such as a task that cannot be loaded, may pass or be mended by a deploy, so the delivery is tried again with its other attempts.
-        return DeliveryFailure.transient(because(error));
+        return DeliveryFailure.transient(textOfError(error));
       });
 
     return failure

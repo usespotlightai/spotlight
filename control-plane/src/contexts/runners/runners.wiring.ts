@@ -190,6 +190,7 @@ import { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/d
 import { FullPools } from '@runners/application/services/full-pools';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
+import { HostSources } from '@runners/application/services/host-sources.service';
 import { HostWarmSlots } from '@runners/application/services/host-warm-slots.service';
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import { PurgeStaleHosts } from '@runners/application/services/purge-stale-hosts.service';
@@ -208,7 +209,6 @@ import { SandboxForwards } from '@runners/application/services/sandbox-forwards.
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
-import { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { WorkingCopyStores } from '@runners/application/services/working-copy-stores.service';
@@ -609,7 +609,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       LOGGER,
-      SourceWorkingCopies,
+      HostSources,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -620,7 +620,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       tokens: TokenIssuer,
       clock: ClockPort,
       logger: LoggerPort,
-      sources: SourceWorkingCopies,
+      sources: HostSources,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -639,12 +639,12 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
-    provide: SourceWorkingCopies,
+    provide: HostSources,
     inject: [DrizzleRunnerPoolRepository, DrizzleRunnerTrustRepository],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
-    ) => new SourceWorkingCopies(pools, trusts),
+    ) => new HostSources(pools, trusts),
   },
   { provide: SANDBOXES, useExisting: Sandboxes },
   { provide: ATTACHED_SANDBOXES, useExisting: Sandboxes },
@@ -1122,6 +1122,9 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(DeregisterHostCommand, DeregisterHostHandler, [
     RUNNER_AUTHENTICATOR,
     DrizzleRunnerHostRepository,
+    SANDBOX_UPKEEP,
+    LOGGER,
+    CLOCK,
   ]),
   ...bindCommandHandler(DeleteHostCommand, DeleteHostHandler, [
     WORKSPACE_ACCESS,

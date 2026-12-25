@@ -88,7 +88,7 @@ describe('PendingSearchSteps', () => {
       candidateOf('live', `live_of_${ABANDONED.value}`),
     );
     await memory.scheduleRepository.save(startedAt(ABANDONED, NOW));
-    await memory.budgetRepository.add(
+    await memory.budgetRepository.opened(
       LineSearchBudget.open({
         lineId: STATION.lineId,
         workspaceId: STATION.workspaceId,
@@ -109,6 +109,7 @@ describe('PendingSearchSteps', () => {
           canaryExtra: Money.none('USD'),
           judgeProposals: Money.none('USD'),
           calibrationJudging: Money.none('USD'),
+          secondJudgings: Money.none('USD'),
         },
       ),
     );

@@ -2,6 +2,7 @@ import type { WarmSandboxesPort } from '@runners/application/ports/warm-sandboxe
 import type { WarmSandboxKeepingPort } from '@runs/application/ports/warm-sandbox-keeping.port';
 import type {
   KeptWarmSandbox,
+  LostWarmSandbox,
   WarmSandboxRequest,
 } from '@runs/domain/services/warm-sandbox-demand';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
@@ -20,10 +21,11 @@ export class RunnersWarmSandboxKeeping implements WarmSandboxKeepingPort {
     }));
   }
 
-  async linesLostSince(cutoff: Date): Promise<readonly LineId[]> {
-    return (await this.sandboxes.linesLostSince(cutoff)).map((each) =>
-      LineId.of(each),
-    );
+  async lostSince(cutoff: Date): Promise<readonly LostWarmSandbox[]> {
+    return (await this.sandboxes.lostSince(cutoff)).map((each) => ({
+      lineId: LineId.of(each.lineId),
+      fingerprint: WarmFingerprint.of(each.fingerprint),
+    }));
   }
 
   request({ line, fingerprint }: WarmSandboxRequest, at: Date): Promise<void> {

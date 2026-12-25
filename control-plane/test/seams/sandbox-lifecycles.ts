@@ -381,7 +381,8 @@ const acted = (world: World, act: Act): Outcome => {
 
   switch (act.does) {
     case 'place':
-      return waitsForAHost && (!warm || act.fits === 'fitting')
+      return waitsForAHost &&
+        (!warm || (act.fits === 'fitting' && !beat.stopping))
         ? started(sandbox, now)
         : 'refused';
     case 'place and hold':
@@ -839,7 +840,9 @@ const applied = (
         now,
       );
     case 'stranded on':
-      return sandbox.strandedOn(act.host === 'its host' ? host : null, now);
+      return act.host === 'its host'
+        ? sandbox.strandedOn(host, now)
+        : sandbox.withoutHost(false, now);
     case 'purge':
       return sandbox.isExpiredAt(now) ? 'removed' : sandbox;
   }
@@ -854,6 +857,7 @@ const reloaded = (sandbox: Sandbox): Sandbox =>
     stage: sandbox.stage,
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
+    hostMissedSince: sandbox.hostMissedSince,
     startedAt: sandbox.startedAt,
     base: sandbox.base,
     version: sandbox.version,

@@ -1241,7 +1241,7 @@ export const hostHeartbeat = <ThrowOnError extends boolean = false>(options: Opt
 export const listRunners = <ThrowOnError extends boolean = false>(options: Options<ListRunnersData, ThrowOnError>): RequestResult<ListRunnersResponses, ListRunnersErrors, ThrowOnError> => (options.client ?? client).get<ListRunnersResponses, ListRunnersErrors, ThrowOnError>({ url: '/workspaces/{slug}/runners', ...options });
 
 /**
- * Remove a host from the Runners page. A host that still sends heartbeats comes back
+ * Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To keep the host out, delete its pool or trust: its sandboxes then end within about 30 seconds. The host then stops the runs in them, and each gets a next attempt if it has one left. A run that the host does not stop can still report until it ends
  */
 export const deleteHost = <ThrowOnError extends boolean = false>(options: Options<DeleteHostData, ThrowOnError>): RequestResult<DeleteHostResponses, DeleteHostErrors, ThrowOnError> => (options.client ?? client).delete<DeleteHostResponses, DeleteHostErrors, ThrowOnError>({ url: '/workspaces/{slug}/runners/hosts/{hostId}', ...options });
 
@@ -1342,7 +1342,7 @@ export const createRunnerPool = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
- * Delete a runner pool. Runs that its runners already have a lease on continue until they end
+ * Delete a runner pool. Runs that its runners already have a lease on continue until they end, except on its hosts: a host stops the runs on it, and each gets a next attempt if it has one left
  */
 export const deleteRunnerPool = <ThrowOnError extends boolean = false>(options: Options<DeleteRunnerPoolData, ThrowOnError>): RequestResult<DeleteRunnerPoolResponses, DeleteRunnerPoolErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRunnerPoolResponses, DeleteRunnerPoolErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

@@ -9,6 +9,7 @@ import {
   poolOf,
   sizedSearchCeiling,
   type SpendingSearch,
+  withoutSecondJudgings,
 } from '@replays/domain/services/search-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -60,6 +61,7 @@ const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
   canaryExtra: usd(0),
   judgeProposals: usd(0),
   calibrationJudging: usd(0),
+  secondJudgings: usd(0),
   ...over,
 });
 
@@ -215,6 +217,7 @@ describe('the month tally', () => {
         canaryExtra: usd(2.5),
         judgeProposals: usd(0),
         calibrationJudging: usd(0),
+        secondJudgings: usd(0),
       }),
       'USD',
     );
@@ -317,5 +320,38 @@ describe('the month tally', () => {
       search: usd(5.75),
       canary: usd(0),
     });
+  });
+
+  it('holds what second judgings are expected to cost while their verdicts are out, on top of what is spent, in the search pool', () => {
+    const spent = monthSpendingOf({
+      searches: [search('a')],
+      judgeSpends: [],
+      canaries: [],
+      secondJudgingsOut: Array.from({ length: 40 }, () => ({ search: null })),
+      currency: 'USD',
+    });
+
+    expect(monthTallyOf(spent, 'USD')).toEqual({
+      search: usd(5 + 6),
+      canary: usd(0),
+    });
+    expect(monthTallyOf(withoutSecondJudgings(spent), 'USD').search).toEqual(
+      usd(5),
+    );
+  });
+
+  it('holds nothing for the second judgings of a search that holds its station, which its own ceiling pays for', () => {
+    const { secondJudgings } = monthSpendingOf({
+      searches: [],
+      judgeSpends: [],
+      canaries: [],
+      secondJudgingsOut: [
+        { search: { holdsStation: true } },
+        { search: { holdsStation: false } },
+      ],
+      currency: 'USD',
+    });
+
+    expect(secondJudgings).toEqual(usd(0.15));
   });
 });

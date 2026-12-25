@@ -73,6 +73,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -103,9 +104,6 @@ type Opened =
       readonly reason: ConfigPullRequestReason;
       readonly gone: boolean;
     };
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const goneAs = (
   code: ConfigPullRequestReason['code'],
@@ -201,7 +199,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           { err: error, pullRequestId: pullRequest.id.value },
           'Opening a config pull request failed; Spotlight retries it later',
         );
-        await this.saved(pullRequest.tried(because(error), this.clock.now()));
+        await this.saved(
+          pullRequest.tried(textOfError(error), this.clock.now()),
+        );
         return;
       }
 
@@ -261,7 +261,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!named || !path) {
+    if (!named || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -457,7 +457,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -571,7 +571,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       ),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',
@@ -678,7 +678,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       this.people.teamKey(pullRequest.teamId),
     ]);
 
-    if (!repository || !path) {
+    if (!repository || path === null) {
       return goneAs(
         'no-source',
         'The config pull request has no target repository.',

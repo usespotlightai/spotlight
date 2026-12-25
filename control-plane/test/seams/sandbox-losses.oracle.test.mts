@@ -18,11 +18,11 @@ oracleProperty({
   id: 'sandbox-losses',
   law: {
     statement:
-      'A sandbox on a host is gone once that host drops it, is unknown or silent for 90 seconds, or does not report it a minute or more after it started. Word of another host changes nothing. It is gone from one time on, keeps its holders until they let go, and is removed a day after that time, not before.',
+      'A sandbox on a host is gone once that host drops it, is silent for 90 seconds, is unknown and its pool deleted, or does not report it a minute or more after it started. Word of another host changes nothing. It is gone from one time on, keeps its holders until they let go, and is removed a day after that time, not before.',
     authority:
-      "sandbox.aggregate.spec.ts: 'is gone once the host it is on stops reporting it, and ignores another host', 'gives a sandbox a minute to appear in its host\u2019s report before it counts as gone', 'is lost when its host is gone or silent past the online window, and kept while the host is online', 'is purged once it has been gone for a day, not before' and 'does not drain twice and is never drained once gone'.",
+      "sandbox.aggregate.spec.ts: 'is gone once the host it is on stops reporting it, and ignores another host', 'gives a sandbox a minute to appear in its host\u2019s report before it counts as gone', 'is lost when its host is silent past the online window, and kept while the host is online', 'is purged once it has been gone for a day, not before' and 'does not drain twice and is never drained once gone'.",
     limits:
-      'Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts.',
+      'An unknown host whose pool still exists has 90 seconds to come back while a run works in the sandbox: see sandbox-host-departures. Not a sandbox that builds a base, or one that a port forward holds: plain tests cover those. At most two runs, two editors and two attempts.',
   },
   owns: [
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.droppedBy',
@@ -34,6 +34,10 @@ oracleProperty({
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.isExpiredAt',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.goneBefore',
     'src/contexts/runners/domain/aggregates/sandbox.aggregate.ts#Sandbox.rehydrate',
+    'src/contexts/runners/domain/aggregates/runner-host.aggregate.ts#RunnerHost.reportsSandbox',
+    'src/contexts/runners/domain/aggregates/runner-host.aggregate.ts#RunnerHost.isOnlineAt',
+    'src/contexts/runners/domain/aggregates/runner-host.aggregate.ts#RunnerHost.isOnline',
+    'src/contexts/runners/domain/aggregates/runner-host.aggregate.ts#RunnerHost.onlineCutoff',
   ],
   histories: historiesOf(LOSING_IT),
   label: labelOf,
