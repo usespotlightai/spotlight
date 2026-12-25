@@ -308,6 +308,26 @@ describe('secret values set outside Terraform (e2e)', () => {
     ]);
   });
 
+  it('grants each of many tool calls that ask at once the secret it needs', async () => {
+    const names = Array.from({ length: 8 }, (_, at) => `TOOL_KEY_${at}`);
+    const runId = randomUUID();
+    const injection = app.get<SecretInjectionPort>(SECRET_INJECTION);
+
+    for (const name of names) {
+      await defined({ ...LINEAR, name });
+    }
+
+    const granted = await Promise.allSettled(
+      names.map((name) =>
+        injection.grant({ workspaceId, runId, attempt: 1, secrets: [name] }),
+      ),
+    );
+
+    expect(granted.map((each) => each.status)).toEqual(
+      names.map(() => 'fulfilled'),
+    );
+  });
+
   it('lists a secret Terraform defined without a value as awaiting one', async () => {
     await defined(STAGING);
     await defined(LINEAR);

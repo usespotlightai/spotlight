@@ -1,9 +1,12 @@
 import { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
 import type { RunGrants } from '@secrets/domain/aggregates/run-grants.aggregate';
 import { RunGrantsVersionConflictError } from '@secrets/domain/exceptions/run-grants-version-conflict.error';
+import { BoundHost } from '@secrets/domain/value-objects/bound-host.vo';
 import { Recipient } from '@secrets/domain/value-objects/recipient.vo';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import { SecretFetcher } from '@secrets/domain/value-objects/secret-fetcher.vo';
+import { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
+import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
 import {
   InMemoryGrants,
   NOW,
@@ -45,9 +48,34 @@ describe('RunGrantsChanges', () => {
     expect(grants.of('run_1')?.recipient?.key).toBe('recipient-key');
   });
 
+  it('lands each of many changes that load the same grants at once', async () => {
+    const grants = new InMemoryGrants();
+    const changes = new RunGrantsChanges(grants);
+    const hosts = Array.from({ length: 12 }, (_, at) => `api${at}.example.com`);
+
+    await Promise.all(
+      hosts.map((host) =>
+        changes.changed(RUN, (current) =>
+          current.grant(LEASE, [
+            SecretGrant.of({
+              runId: LEASE.runId,
+              workspaceId: WORKSPACE,
+              secretId: SecretId.of('secret_linear'),
+              host: BoundHost.of(host),
+            }),
+          ]),
+        ),
+      ),
+    );
+
+    expect(grants.all.map((each) => each.host.value).sort()).toEqual(
+      [...hosts].sort(),
+    );
+  });
+
   it('gives up once the grants keep moving on', async () => {
     await expect(
-      new RunGrantsChanges(new Contended(3)).changed(RUN, pinning),
+      new RunGrantsChanges(new Contended(20)).changed(RUN, pinning),
     ).rejects.toThrow(RunGrantsVersionConflictError);
   });
 
