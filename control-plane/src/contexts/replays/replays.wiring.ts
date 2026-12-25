@@ -3123,6 +3123,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: StartWantedBaseline,
     inject: [
+      DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
@@ -3131,6 +3132,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       JUDGES,
     ],
     useFactory: (
+      checks: DrizzleReplayCheckRepository,
       sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
@@ -3139,6 +3141,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judges: JudgesPort,
     ) =>
       new StartWantedBaseline(
+        checks,
         sets,
         replays,
         candidates,

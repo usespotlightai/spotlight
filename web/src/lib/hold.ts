@@ -22,13 +22,13 @@ type Choice<T> = {
 export const HOLD_VERDICTS: readonly Choice<HoldVerdict>[] = [
   {
     value: 'not-right',
-    label: t('hold.hold.theLineGotItWrong'),
-    description: t('hold.hold.countsAgainstTheLastRun'),
+    label: t('hold.hold.notRight'),
+    description: t('hold.hold.notRightDescription'),
   },
   {
     value: 'exploring',
-    label: t('hold.hold.iWantToTrySomething'),
-    description: t('hold.hold.doesNotCountAgainstThe'),
+    label: t('hold.hold.exploring'),
+    description: t('hold.hold.exploringDescription'),
   },
 ];
 
@@ -68,13 +68,13 @@ export const heldUntilResumed = (
 
   if (nonEmpty(hold.chatId)) {
     return mine
-      ? t('hold.hold.yourAgentChatOpenedThe', { startedAt })
-      : t('hold.hold.theAgentChatOfName', { name, startedAt });
+      ? t('hold.hold.heldByYourChat', { startedAt })
+      : t('hold.hold.heldByChat', { name, startedAt });
   }
 
   return mine
-    ? t('hold.hold.youPutTheTaskOnHold', { startedAt })
-    : t('hold.hold.namePutTheTaskOnHold', { name, startedAt });
+    ? t('hold.hold.heldByYou', { startedAt })
+    : t('hold.hold.heldBy', { name, startedAt });
 };
 
 export const lockedHold = (
@@ -83,8 +83,8 @@ export const lockedHold = (
 
 export const heldBecause = (verdict: HoldVerdict): string =>
   verdict === 'exploring'
-    ? t('hold.hold.theTaskIsOnHold')
-    : t('hold.hold.theTaskIsOnHoldBecause');
+    ? t('hold.hold.heldExploring')
+    : t('hold.hold.heldNotRight');
 
 export const resumedTo = (
   next: HoldEnd,
@@ -96,12 +96,12 @@ export const resumedTo = (
     next === 'finish' ||
     (next === 'continue' && held?.kind === 'completed')
   ) {
-    return t('hold.hold.theTaskIsCompleted');
+    return t('hold.hold.resumed.finish');
   }
   if (next === 'move-on' && to) {
-    return t('hold.hold.theTaskMovedToName', { name: to.name });
+    return t('hold.hold.resumed.moveOn', { name: to.name });
   }
-  return t('hold.hold.nameRunsAgainWithYour', { name: station.name });
+  return t('hold.hold.resumed.continue', { name: station.name });
 };
 
 export const resumeNotePrompt = (
@@ -114,20 +114,20 @@ export const resumeNotePrompt = (
     next === 'finish' ||
     (next === 'continue' && held?.kind === 'completed')
   ) {
-    return t('hold.hold.noteForYourTeamOptional');
+    return t('hold.hold.notePlaceholder.finish');
   }
   if (next === 'move-on' && to) {
-    return t('hold.hold.whatShouldNameKnowOptional', { name: to.name });
+    return t('hold.hold.notePlaceholder.moveOn', { name: to.name });
   }
-  return t('hold.hold.whatShouldNameDoNext', { name: station.name });
+  return t('hold.hold.notePlaceholder.continue', { name: station.name });
 };
 
 export const resumeAction = (next: HoldEnd): string => {
   if (next === 'move-on') {
-    return t('hold.hold.moveItOn');
+    return t('hold.hold.moveOn');
   }
   if (next === 'finish') {
-    return t('hold.hold.finishTheTask');
+    return t('hold.hold.finish');
   }
   return t('hold.hold.resume');
 };
@@ -145,17 +145,17 @@ const givenBack = (
   if (held?.kind === 'completed') {
     return {
       value: 'continue',
-      label: t('hold.hold.resumeTheLine'),
-      description: t('hold.hold.anEventAskedToFinish'),
+      label: t('hold.hold.resumeLine'),
+      description: t('hold.hold.resumeThenFinishDescription'),
     };
   }
 
   return {
     value: 'continue',
-    label: t('hold.hold.resumeAtName', { name: station.name }),
+    label: t('hold.hold.resumeAt', { name: station.name }),
     description: held
-      ? t('hold.hold.theStationAgentReadsYour', { name: held.name })
-      : t('hold.hold.theStationAgentReadsYourChanges'),
+      ? t('hold.hold.resumeThenMoveDescription', { name: held.name })
+      : t('hold.hold.resumeAtDescription'),
   };
 };
 
@@ -171,9 +171,9 @@ export const resumeChoices = (
           value: 'move-on' as const,
           label:
             moveOn.length === 1
-              ? t('hold.hold.moveOnToName', { name: moveOn[0]?.name })
-              : t('hold.hold.moveItOn'),
-          description: t('hold.hold.yourChangesAreTheWork'),
+              ? t('hold.hold.moveOnTo', { name: moveOn[0]?.name })
+              : t('hold.hold.moveOn'),
+          description: t('hold.hold.moveOnDescription'),
         },
       ]
     : []),
@@ -182,8 +182,8 @@ export const resumeChoices = (
     : [
         {
           value: 'finish' as const,
-          label: t('hold.hold.finishTheTask'),
-          description: t('hold.hold.theTaskMovesToCompleted'),
+          label: t('hold.hold.finish'),
+          description: t('hold.hold.finishDescription'),
         },
       ]),
 ];

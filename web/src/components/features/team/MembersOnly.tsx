@@ -10,7 +10,7 @@ type MembersOnlyProps = {
 export function MembersOnly({ title }: MembersOnlyProps) {
   return (
     <EmptyState icon={Lock} title={title}>
-      {t('team.membersOnly.pleaseAskATeamMember')}
+      {t('team.membersOnly.description')}
     </EmptyState>
   );
 }

@@ -21,7 +21,7 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
 
   if (loading(lines)) {
     return (
-      <LoadingStatus label={t('maintenance.patternsTab.loadingTheLines')}>
+      <LoadingStatus label={t('maintenance.patternsTab.loading')}>
         <SkeletonLine className="w-32 text-base leading-7" />
       </LoadingStatus>
     );
@@ -30,7 +30,7 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
   if (failed(lines) || !lines.data) {
     return (
       <CouldNotLoad
-        what={t('maintenance.patternsTab.theTeamsLines')}
+        what={t('maintenance.patternsTab.loadErrorSubject')}
         retrying={lines.isFetching}
         onRetry={() => void lines.refetch()}
       />
@@ -41,10 +41,10 @@ export function PatternsTab({ slug, teamId }: PatternsTabProps) {
     return (
       <EmptyState
         icon={Repeat}
-        title={t('maintenance.patternsTab.noLinesYet')}
+        title={t('maintenance.patternsTab.emptyTitle')}
         className="mx-auto mt-16"
       >
-        {t('maintenance.patternsTab.patternsShowHereWhenPeople')}
+        {t('maintenance.patternsTab.emptyDescription')}
       </EmptyState>
     );
   }

@@ -32,7 +32,7 @@ export function InstallGitHubLink({ slug, teamId }: InstallGitHubLinkProps) {
 
   return (
     <ButtonLink href={installUrl} target="_self" variant="outline">
-      {t('onboarding.installGitHubLink.configureOnGitHub')}
+      {t('onboarding.installGitHubLink.configure')}
     </ButtonLink>
   );
 }

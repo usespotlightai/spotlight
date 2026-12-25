@@ -43,7 +43,7 @@ export function BeforeAfter({
   if (failed(changes) || !changes.data) {
     return (
       <CouldNotLoad
-        what={t('insights.beforeAfter.theChange')}
+        what={t('insights.beforeAfter.loadErrorSubject')}
         retrying={changes.isFetching}
         onRetry={() => void changes.refetch()}
         className="items-start"
@@ -57,14 +57,14 @@ export function BeforeAfter({
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-muted-foreground text-sm">
-          {t('insights.beforeAfter.thisChangeIsOutsideThe')}
+          {t('insights.beforeAfter.outsidePeriod')}
         </p>
         {named && (
           <ButtonLink
             variant="outline"
             to={stationPath(slug, teamId, named.lineId, named.stationId)}
           >
-            {t('insights.beforeAfter.openTheStation')}
+            {t('insights.beforeAfter.openStation')}
           </ButtonLink>
         )}
       </div>
@@ -81,7 +81,7 @@ export function BeforeAfter({
 
       <section className="flex flex-col gap-1">
         <h3 className="font-medium text-foreground text-sm">
-          {t('insights.beforeAfter.whatChanged')}
+          {t('insights.beforeAfter.configTitle')}
         </h3>
         {marker.changes.length > 0 ? (
           <ConfigPlan entries={configPlan(configChangesOf(marker.changes))} />
@@ -94,10 +94,10 @@ export function BeforeAfter({
 
       <section className="flex flex-col gap-1">
         <h3 className="font-medium text-foreground text-sm">
-          {t('insights.beforeAfter.runsBeforeAndAfter')}
+          {t('insights.beforeAfter.runsTitle')}
         </h3>
         <TallyComparison
-          label={t('insights.beforeAfter.runsBeforeAndAfterThe')}
+          label={t('insights.beforeAfter.runsLabel')}
           oneLabel={t('insights.beforeAfter.before')}
           otherLabel={t('insights.beforeAfter.after')}
           runs={{ one: marker.before.runs, other: marker.after.runs }}
@@ -110,7 +110,7 @@ export function BeforeAfter({
           variant="outline"
           to={stationPath(slug, teamId, marker.lineId, marker.stationId)}
         >
-          {t('insights.beforeAfter.openTheStation')}
+          {t('insights.beforeAfter.openStation')}
         </ButtonLink>
         {named && (
           <ImproveStationLink

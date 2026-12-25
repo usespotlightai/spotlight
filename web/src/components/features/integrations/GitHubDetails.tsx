@@ -40,7 +40,7 @@ export function GitHubDetails({
                   : t('integrations.gitHubDetails.notInstalled')}
               </span>
               <span className="text-muted-foreground text-xs leading-5">
-                {t('integrations.gitHubDetails.agentsReadCodeAndOpen')}
+                {t('integrations.gitHubDetails.appPurpose')}
               </span>
             </div>
             {nonEmpty(href) && (
@@ -78,7 +78,7 @@ export function GitHubDetails({
                       tone="destructive"
                       label={t('integrations.gitHubDetails.notAccessible')}
                       tooltip={t(
-                        'integrations.gitHubDetails.theAppCantAccessRepository',
+                        'integrations.gitHubDetails.notAccessibleTooltip',
                         { repository },
                       )}
                     />

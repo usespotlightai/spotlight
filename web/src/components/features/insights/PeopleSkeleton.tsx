@@ -32,10 +32,10 @@ const LOAD: readonly TileBones[] = [
 export function PeopleSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.peopleSkeleton.loadingThePeople')}
+      label={t('insights.peopleSkeleton.loading')}
       className={OVERVIEW_LAYOUT}
     >
-      <InsightsSection title={t('insights.peopleSkeleton.whatTheWorkAsksOf')}>
+      <InsightsSection title={t('insights.peopleSkeleton.loadTitle')}>
         <InsightsTilesSkeleton
           label={t('insights.peopleSkeleton.humanLoad')}
           tiles={LOAD}
@@ -43,9 +43,9 @@ export function PeopleSkeleton() {
         />
       </InsightsSection>
 
-      <InsightsSection title={t('insights.peopleSkeleton.whoIsUsingSpotlight')}>
+      <InsightsSection title={t('insights.peopleSkeleton.adoptionTitle')}>
         <NestedTableSkeleton
-          label={t('insights.peopleSkeleton.loadingWhatEachPersonDid')}
+          label={t('insights.peopleSkeleton.adoptionLoading')}
           headings={PEOPLE_HEADINGS}
           compact
         />

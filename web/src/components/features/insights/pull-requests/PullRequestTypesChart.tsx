@@ -21,9 +21,7 @@ export function PullRequestTypesChart({
   return (
     <figure data-slot="types-chart" className="flex flex-col gap-3">
       <ul
-        aria-label={t(
-          'insights.pullRequestTypesChart.mergedPullRequestsByType',
-        )}
+        aria-label={t('insights.pullRequestTypesChart.label')}
         className="flex flex-col gap-2"
       >
         {types.map((each) => (

@@ -31,7 +31,7 @@ export function TaskCouldNotLoad({
 
       <Notice>
         <CouldNotLoad
-          what={t('board.taskCouldNotLoad.theTask')}
+          what={t('board.taskCouldNotLoad.loadErrorSubject')}
           retrying={retrying}
           onRetry={onRetry}
         />

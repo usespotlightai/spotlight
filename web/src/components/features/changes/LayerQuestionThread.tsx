@@ -56,7 +56,7 @@ export function LayerQuestionThread({
 
   return (
     <section
-      aria-label={t('changes.layerQuestionThread.questionText', {
+      aria-label={t('changes.layerQuestionThread.questionLabel', {
         question: question.question,
       })}
       className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
@@ -88,7 +88,7 @@ export function LayerQuestionThread({
               </p>
             ) : (
               <p className="text-muted-foreground text-sm leading-5">
-                {t('changes.layerQuestionThread.iDontKnow')}
+                {t('changes.layerQuestionThread.dontKnow')}
               </p>
             )}
           </ThreadEntry>
@@ -106,7 +106,7 @@ export function LayerQuestionThread({
             }
           >
             <p className="text-muted-foreground text-sm leading-5">
-              {t('changes.layerQuestionThread.theCodeChangedAfterYou')}
+              {t('changes.layerQuestionThread.changedDescription')}
             </p>
           </ThreadEntry>
         )}
@@ -123,14 +123,12 @@ export function LayerQuestionThread({
                 role="status"
                 className="text-muted-foreground text-sm leading-5"
               >
-                {t('changes.layerQuestionThread.gradingYourAnswer')}
+                {t('changes.layerQuestionThread.gradingAnswer')}
               </p>
             )}
             {current.grading === 'failed' && (
               <p className="text-muted-foreground text-sm leading-5">
-                {t(
-                  'changes.layerQuestionThread.spotlightCouldntGradeYourAnswer',
-                )}
+                {t('changes.layerQuestionThread.gradingError')}
               </p>
             )}
             {nonEmpty(current.feedback) && (
@@ -139,7 +137,7 @@ export function LayerQuestionThread({
               </p>
             )}
             <p className="whitespace-pre-wrap break-words text-muted-foreground text-sm leading-5">
-              {t('changes.layerQuestionThread.expectedAnswerExpected', {
+              {t('changes.layerQuestionThread.expectedAnswer', {
                 expected: current.expected ?? '',
               })}
             </p>

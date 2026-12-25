@@ -113,7 +113,7 @@ export function StationSection({
                 <button
                   type="button"
                   onClick={onAddTask}
-                  aria-label={t('board.stationSection.addTaskToName', { name })}
+                  aria-label={t('board.stationSection.addTaskTo', { name })}
                   className="relative ml-auto flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors after:absolute after:-inset-2 hover:bg-foreground/10 hover:text-foreground"
                 />
               }
@@ -123,10 +123,10 @@ export function StationSection({
             <TooltipContent align="end">
               {entry ? (
                 <ShortcutHint id="task.create">
-                  {t('board.stationSection.createATask')}
+                  {t('board.stationSection.createTask')}
                 </ShortcutHint>
               ) : (
-                t('board.stationSection.createATaskInName', { name })
+                t('board.stationSection.createTaskInStation', { name })
               )}
             </TooltipContent>
           </Tooltip>

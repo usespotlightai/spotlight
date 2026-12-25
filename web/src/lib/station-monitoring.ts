@@ -7,12 +7,12 @@ export type AlertRule = StationAlertResponseDto;
 export type AlertMeasure = AlertRule['measure'];
 
 const MEASURES: Record<AlertMeasure, string> = {
-  sent_back_rate: t('stations.stationMonitoring.sentBackRate'),
-  accepted_rate: t('stations.stationMonitoring.acceptedRate'),
-  checks_failed_rate: t('stations.stationMonitoring.checksFailedRate'),
-  failed_rate: t('stations.stationMonitoring.failedRate'),
-  merged_rate: t('stations.stationMonitoring.mergedRate'),
-  cost_per_run: t('stations.stationMonitoring.costPerRun'),
+  sent_back_rate: t('stations.stationMonitoring.measure.sentBackRate'),
+  accepted_rate: t('stations.stationMonitoring.measure.acceptedRate'),
+  checks_failed_rate: t('stations.stationMonitoring.measure.checksFailedRate'),
+  failed_rate: t('stations.stationMonitoring.measure.failedRate'),
+  merged_rate: t('stations.stationMonitoring.measure.mergedRate'),
+  cost_per_run: t('stations.stationMonitoring.measure.costPerRun'),
 };
 
 export const alertMeasureLabel = (measure: AlertMeasure): string =>
@@ -92,13 +92,13 @@ const formatThreshold = (
 
 const CONDITION_TEXT: Record<AlertCondition, (threshold: string) => string> = {
   rises: (threshold) =>
-    t('stations.stationMonitoring.risesThresholdOrMore', { threshold }),
+    t('stations.stationMonitoring.condition.rises', { threshold }),
   falls: (threshold) =>
-    t('stations.stationMonitoring.fallsThresholdOrMore', { threshold }),
+    t('stations.stationMonitoring.condition.falls', { threshold }),
   below: (threshold) =>
-    t('stations.stationMonitoring.dropsBelowThreshold', { threshold }),
+    t('stations.stationMonitoring.condition.below', { threshold }),
   above: (threshold) =>
-    t('stations.stationMonitoring.goesAboveThreshold', { threshold }),
+    t('stations.stationMonitoring.condition.above', { threshold }),
 };
 
 export const alertRow = (
@@ -124,7 +124,7 @@ export const alertPhrase = (
 ): string => {
   const { measure, change, window } = alertRow(alert, currency);
 
-  return t('stations.stationMonitoring.alertsWhenTheMeasureChange', {
+  return t('stations.stationMonitoring.alertRule', {
     measure: measure.toLowerCase(),
     change,
     window,

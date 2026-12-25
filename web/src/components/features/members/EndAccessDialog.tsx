@@ -223,7 +223,7 @@ function EndAccess(props: EndAccessProps) {
 
       {!left && access.checking && (
         <p role="status" className="text-muted-foreground text-sm">
-          {t('members.endAccessDialog.checkingForTokens')}
+          {t('members.endAccessDialog.checkingTokens')}
         </p>
       )}
 
@@ -240,7 +240,7 @@ function EndAccess(props: EndAccessProps) {
 
       {!left && (
         <p className="text-muted-foreground text-sm">
-          {t('members.endAccessDialog.whatGoesOn')}
+          {t('members.endAccessDialog.consequences')}
         </p>
       )}
 
@@ -289,15 +289,13 @@ function EndAccessActions({
   busy,
 }: AccessPartProps & { change: AccessChange }) {
   const working = left
-    ? t('members.endAccessDialog.working')
+    ? t('members.endAccessDialog.pending')
     : wordingOf(change).busy;
 
   return (
     <DialogFooter>
       <DialogClose disabled={busy} render={<Button variant="outline" />}>
-        {left
-          ? t('members.endAccessDialog.close')
-          : t('members.endAccessDialog.cancel')}
+        {left ? t('common.action.close') : t('common.action.cancel')}
       </DialogClose>
       {(!left || revoke.length > 0) && (
         <Button

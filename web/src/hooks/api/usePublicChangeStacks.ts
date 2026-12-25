@@ -30,7 +30,7 @@ const readPublic = async (
     return null;
   }
   if (!data) {
-    throw new Error(t('common.usePublicChangeStacks.couldNotLoad'));
+    throw new Error(t('common.usePublicChangeStacks.loadError'));
   }
 
   return { stacks: data.stacks.map(stackOfPublic) };

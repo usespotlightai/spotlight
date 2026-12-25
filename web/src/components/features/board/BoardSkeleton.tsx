@@ -11,7 +11,7 @@ export function BoardSkeleton() {
       contentClassName="min-h-full flex flex-col gap-0.5 py-1.5"
     >
       <LoadingStatus
-        label={t('board.boardSkeleton.loadingTheLine')}
+        label={t('board.boardSkeleton.loading')}
         className="contents"
       >
         <StationSectionSkeleton>

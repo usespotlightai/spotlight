@@ -58,8 +58,8 @@ export function GitHubRow({
         inaccessible.size > 0 && (
           <WarningTooltip
             tone="destructive"
-            label={t('integrations.gitHubRow.repositoriesNotAccessible')}
-            tooltip={t('integrations.gitHubRow.cannotAccess', {
+            label={t('integrations.gitHubRow.notAccessible')}
+            tooltip={t('integrations.gitHubRow.notAccessibleTooltip', {
               repositories: [...inaccessible].join(', '),
             })}
           />
@@ -67,12 +67,12 @@ export function GitHubRow({
       }
       summary={
         !connected
-          ? t('integrations.gitHubRow.notInstalledOnThisTeams')
+          ? t('integrations.gitHubRow.notInstalled')
           : repositories.data
             ? t('integrations.gitHubRow.canAccess', {
                 count: accessible.length,
               })
-            : t('integrations.gitHubRow.worksInThisTeamsRepositories')
+            : t('integrations.gitHubRow.installed')
       }
       need={
         !connected &&

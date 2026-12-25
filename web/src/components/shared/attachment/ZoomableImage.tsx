@@ -26,7 +26,7 @@ function Tile({ src, name, className, loading, onError }: ZoomableImageProps) {
         event.stopPropagation();
         open();
       }}
-      aria-label={t('shared.zoomableImage.viewName', { name })}
+      aria-label={t('shared.zoomableImage.view', { name })}
       className={cn(
         'size-full cursor-zoom-in rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         shown && 'bg-muted',

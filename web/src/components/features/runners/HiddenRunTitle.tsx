@@ -5,7 +5,7 @@ import {
 } from '@/components/ui/tooltip';
 import { t } from '@/lib/i18n';
 
-const STAND_IN = t('runners.hiddenRunTitle.tidyTheRetryHandling');
+const STAND_IN = t('runners.hiddenRunTitle.sampleTitle');
 
 export function HiddenRunTitle({ tip }: { tip: string }) {
   return (

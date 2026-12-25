@@ -52,14 +52,14 @@ export const tokensHeading = (
   certain: boolean,
 ): string =>
   certain
-    ? t('members.memberAccess.tokensThatStillWork', { name, count })
-    : t('members.memberAccess.tokensThatMayStillWork', { name, count });
+    ? t('members.memberAccess.tokensCreated', { name, count })
+    : t('members.memberAccess.tokensCreatedUncertain', { name, count });
 
 export const trustsHeading = (name: string, count: number): string =>
   t('members.memberAccess.trustsCreated', { name, count });
 
 export const trustsAbout = (count: number): string =>
-  t('members.memberAccess.checkTheWorkloads', { count });
+  t('members.memberAccess.checkWorkloads', { count });
 
 type ChangeWording = {
   readonly title: (name: string) => string;
@@ -79,10 +79,10 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: t('members.memberAccess.suspend.confirm'),
     confirmAndRevoke: (count) =>
       t('members.memberAccess.suspend.confirmAndRevoke', { count }),
-    busy: t('members.memberAccess.suspend.busy'),
-    done: (name) => t('members.memberAccess.suspend.done', { name }),
+    busy: t('members.memberAccess.suspend.pending'),
+    done: (name) => t('members.memberAccess.suspend.success', { name }),
     doneBut: (name, found) =>
-      t('members.memberAccess.suspend.doneBut', { name, found }),
+      t('members.memberAccess.suspend.successWithRemaining', { name, found }),
     unanswered: (name) =>
       t('members.memberAccess.suspend.unanswered', { name }),
   },
@@ -92,10 +92,13 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: t('members.memberAccess.makeMember.confirm'),
     confirmAndRevoke: (count) =>
       t('members.memberAccess.makeMember.confirmAndRevoke', { count }),
-    busy: t('members.memberAccess.makeMember.busy'),
-    done: (name) => t('members.memberAccess.makeMember.done', { name }),
+    busy: t('members.memberAccess.makeMember.pending'),
+    done: (name) => t('members.memberAccess.makeMember.success', { name }),
     doneBut: (name, found) =>
-      t('members.memberAccess.makeMember.doneBut', { name, found }),
+      t('members.memberAccess.makeMember.successWithRemaining', {
+        name,
+        found,
+      }),
     unanswered: () => t('members.memberAccess.makeMember.unanswered'),
   },
 };
@@ -122,13 +125,13 @@ export const describeUnread = ({
   trusts,
 }: UnreadAccess): string | null => {
   if (tokens && trusts) {
-    return t('members.memberAccess.tokensAndTrustsUnread');
+    return t('members.memberAccess.loadError');
   }
   if (tokens) {
-    return t('members.memberAccess.tokensUnread');
+    return t('members.memberAccess.tokensLoadError');
   }
 
-  return trusts ? t('members.memberAccess.trustsUnread') : null;
+  return trusts ? t('members.memberAccess.trustsLoadError') : null;
 };
 
 type BeforeRound = {
@@ -145,8 +148,8 @@ const describeTokens = (
   const count = tokens.length;
   const names = listOf(tokens.map((each) => each.name));
   const works = unread.tokens
-    ? t('members.memberAccess.namesMayStillWork', { names, count })
-    : t('members.memberAccess.namesStillWork', { names, count });
+    ? t('members.memberAccess.tokensMayStillWork', { names, count })
+    : t('members.memberAccess.tokensStillWork', { names, count });
   const next = tokens.some((each) => tried.has(each.id))
     ? t('members.memberAccess.tryAgain')
     : t('members.memberAccess.revokeToo', { count });
@@ -179,7 +182,7 @@ export const describeLeft = (
   const trusts = left.trusts.length > 0 ? describeTrusts(left, before) : null;
   const found =
     tokens !== null && trusts !== null
-      ? t('members.memberAccess.tokensAlsoTrusts', { tokens, trusts })
+      ? t('members.memberAccess.tokensAndTrusts', { tokens, trusts })
       : (tokens ?? trusts);
 
   return found === null ? null : CHANGE[change].doneBut(name, found);

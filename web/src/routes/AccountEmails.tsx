@@ -22,12 +22,12 @@ export function AccountEmails() {
   return (
     <>
       <SettingsPage
-        title={t('pages.accountEmails.emails')}
-        description={t('pages.accountEmails.spotlightRecognizesYouByYour')}
+        title={t('pages.accountEmails.title')}
+        description={t('pages.accountEmails.description')}
       >
         {loading(emails) && (
           <LoadingStatus
-            label={t('pages.accountEmails.loadingYourEmails')}
+            label={t('pages.accountEmails.loading')}
             className="contents"
           >
             <SettingsSection title={t('pages.accountEmails.signInEmail')}>
@@ -42,7 +42,7 @@ export function AccountEmails() {
         {failed(emails) && (
           <SettingsSection>
             <CouldNotLoad
-              what={t('pages.accountEmails.yourEmails')}
+              what={t('pages.accountEmails.loadErrorSubject')}
               retrying={emails.isFetching}
               onRetry={() => void emails.refetch()}
               className="px-4 py-6 text-center"
@@ -71,7 +71,7 @@ export function AccountEmails() {
             >
               {emails.data.additional.length === 0 ? (
                 <li className="px-4 py-4 text-muted-foreground text-sm">
-                  {t('pages.accountEmails.noAdditionalEmailAddressesYet')}
+                  {t('pages.accountEmails.empty')}
                 </li>
               ) : (
                 emails.data.additional.map((email) => (

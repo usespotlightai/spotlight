@@ -21,22 +21,22 @@ type StopRunningProps = {
 
 const WORDS = {
   search: {
-    question: t('stations.stopRunning.stopTheSearch'),
-    effect: t('stations.stopRunning.itsQueuedReplaysAreDropped'),
-    confirm: t('stations.stopRunning.stopSearch'),
-    failed: t('stations.stopRunning.couldNotStopTheSearch'),
+    question: t('stations.stopRunning.title.search'),
+    effect: t('stations.stopRunning.description.search'),
+    confirm: t('stations.stopRunning.confirm.search'),
+    failed: t('stations.stopRunning.error.search'),
   },
   calibration: {
-    question: t('stations.stopRunning.stopTheCalibration'),
-    effect: t('stations.stopRunning.itsQueuedReplaysAreDropped2'),
-    confirm: t('stations.stopRunning.stopCalibration'),
-    failed: t('stations.stopRunning.couldNotStopTheCalibration'),
+    question: t('stations.stopRunning.title.calibration'),
+    effect: t('stations.stopRunning.description.calibration'),
+    confirm: t('stations.stopRunning.confirm.calibration'),
+    failed: t('stations.stopRunning.error.calibration'),
   },
   check: {
-    question: t('stations.stopRunning.stopTheReplayCheck'),
-    effect: t('stations.stopRunning.itsQueuedReplaysAreDroppedIt'),
-    confirm: t('stations.stopRunning.stopCheck'),
-    failed: t('stations.stopRunning.couldNotStopTheCheck'),
+    question: t('stations.stopRunning.title.check'),
+    effect: t('stations.stopRunning.description.check'),
+    confirm: t('stations.stopRunning.confirm.check'),
+    failed: t('stations.stopRunning.error.check'),
   },
 } as const;
 
@@ -58,7 +58,7 @@ export function StopRunning({ target, onStopped }: StopRunningProps) {
           render={
             <Button variant="outline" size="sm" disabled={stopping.isPending}>
               {stopping.isPending
-                ? t('stations.stopRunning.stopping')
+                ? t('stations.stopRunning.pending')
                 : t('stations.stopRunning.stop')}
             </Button>
           }
@@ -75,7 +75,7 @@ export function StopRunning({ target, onStopped }: StopRunningProps) {
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              {t('stations.stopRunning.cancel')}
+              {t('common.action.cancel')}
             </Button>
             <Button variant="destructive" size="sm" onClick={stop}>
               {words.confirm}

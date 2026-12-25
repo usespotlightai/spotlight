@@ -19,9 +19,7 @@ export class StopFailedChecks {
   concluded(event: ReplayEntryConcluded): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const seen = await this.replays.find(event.replayId);
-      const check = (await this.checks.ofSet(event.setId)).find(
-        (each) => each.replayId?.equals(event.replayId) ?? false,
-      );
+      const check = await this.checks.ofReplay(event.setId, event.replayId);
 
       if (!seen?.isStoppable || !check || !(await this.fails(check))) {
         return;
@@ -43,7 +41,7 @@ export class StopFailedChecks {
   }
 
   private async fails(check: ReplayCheck): Promise<boolean> {
-    const { evaluation } = await this.evaluations.of(check);
+    const { evaluation } = await this.evaluations.toStop(check);
 
     return check.stopsItsReplayOn(evaluation.result);
   }

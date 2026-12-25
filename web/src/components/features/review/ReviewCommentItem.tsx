@@ -77,7 +77,7 @@ export function ReviewCommentItem({
               </span>
               <span className="text-faint">
                 {nonEmpty(comment.editedAt)
-                  ? t('review.reviewCommentItem.createdAndEdited', {
+                  ? t('review.reviewCommentItem.createdEdited', {
                       createdAt: since(comment.createdAt),
                     })
                   : since(comment.createdAt)}
@@ -90,9 +90,9 @@ export function ReviewCommentItem({
 
             {editing ? (
               <Composer
-                label={t('review.reviewCommentItem.editTheComment')}
+                label={t('review.reviewCommentItem.editLabel')}
                 submitLabel={t('review.reviewCommentItem.save')}
-                placeholder={t('review.reviewCommentItem.leaveAComment')}
+                placeholder={t('review.reviewCommentItem.placeholder')}
                 initial={comment.body}
                 pending={edit.isPending}
                 onCancel={() => setEditing(false)}

@@ -19,14 +19,12 @@ export type MemoryTile = {
   readonly detail: string;
 };
 
-export const STANDING_DETAIL = t(
-  'insights.insightsMemory.inTheTeamsMemorySets',
-);
+export const STANDING_DETAIL = t('insights.insightsMemory.standingDetail');
 
 export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
   {
     id: 'standing',
-    label: t('insights.insightsMemory.standingMemories'),
+    label: t('insights.insightsMemory.standing'),
     value: formatCount(memory.standingCount),
     detail: STANDING_DETAIL,
   },
@@ -34,7 +32,7 @@ export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
     id: 'briefed',
     label: t('insights.insightsMemory.briefed'),
     value: formatCount(memory.memoriesBriefed),
-    detail: t('insights.insightsMemory.inTheBriefsOfRuns', {
+    detail: t('insights.insightsMemory.briefedDetail', {
       count: memory.runsBriefed,
       runs: formatCount(memory.runsBriefed),
     }),
@@ -43,7 +41,7 @@ export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
     id: 'read',
     label: t('insights.insightsMemory.read'),
     value: formatCount(memory.memoriesRead),
-    detail: t('insights.insightsMemory.fromTheMemoryFolderInRuns', {
+    detail: t('insights.insightsMemory.readDetail', {
       count: memory.runsRead,
       runs: formatCount(memory.runsRead),
     }),
@@ -52,7 +50,7 @@ export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
     id: 'recalled',
     label: t('insights.insightsMemory.recalled'),
     value: formatCount(memory.memoriesRecalled),
-    detail: t('insights.insightsMemory.withSpotlightRecallInRuns', {
+    detail: t('insights.insightsMemory.recalledDetail', {
       count: memory.runsRecalled,
       runs: formatCount(memory.runsRecalled),
     }),
@@ -61,7 +59,7 @@ export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
     id: 'delivered',
     label: t('insights.insightsMemory.delivered'),
     value: formatCount(memory.memoriesDelivered),
-    detail: t('insights.insightsMemory.atAPathTheyAreAboutInRuns', {
+    detail: t('insights.insightsMemory.deliveredDetail', {
       count: memory.runsDelivered,
       runs: formatCount(memory.runsDelivered),
     }),
@@ -76,12 +74,10 @@ export const usedNoMemory = (memory: InsightsMemory): boolean =>
   memory.memoriesDelivered === 0 &&
   memory.forgotten.length === 0;
 
-export const FORGOTTEN_NOTE = t(
-  'insights.insightsMemory.memoriesThatAMergedPull',
-);
+export const FORGOTTEN_NOTE = t('insights.insightsMemory.forgottenDescription');
 
 export const cutNote = (memory: InsightsMemory): string =>
-  t('insights.insightsMemory.memoriesTheCapLeftOut', {
+  t('insights.insightsMemory.cutDescription', {
     count: memory.runsCutThenRead,
     runs: formatCount(memory.runsCutThenRead),
   });
@@ -91,11 +87,11 @@ export const CUT_DETAILS: readonly MemoryDetailHeading[] = [
 ];
 
 export const MEMORY_COMPARISON_TITLE = t(
-  'insights.insightsMemory.runsThatUsedMemoriesAnd',
+  'insights.insightsMemory.comparisonTitle',
 );
 
 export const MEMORY_COMPARISON_NOTE = t(
-  'insights.insightsMemory.runsThatGotAMemory',
+  'insights.insightsMemory.comparisonDescription',
 );
 
 export const FORGOTTEN_DETAILS: readonly MemoryDetailHeading[] = [

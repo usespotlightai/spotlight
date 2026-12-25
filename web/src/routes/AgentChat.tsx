@@ -49,11 +49,11 @@ function ChatNotLoaded({
   if (notFound(error)) {
     return (
       <NotFound
-        title={t('pages.agentChat.chatNotFound')}
+        title={t('pages.agentChat.notFoundTitle')}
         to={agentAt}
-        action={t('pages.agentChat.openTheAgent')}
+        action={t('pages.agentChat.openAgent')}
       >
-        {t('pages.agentChat.thisTeamHasNoChat')}
+        {t('pages.agentChat.notFoundDescription')}
       </NotFound>
     );
   }
@@ -64,7 +64,7 @@ function ChatNotLoaded({
 
       <div className={THREAD_COLUMN}>
         <CouldNotLoad
-          what={t('pages.agentChat.theChat')}
+          what={t('pages.agentChat.loadErrorSubject')}
           retrying={retrying}
           onRetry={onRetry}
           className="py-16 [@media(max-height:520px)]:py-4"
@@ -83,8 +83,8 @@ function RepliesLost({ journal }: { journal: RunJournals }) {
     <CouldNotLoad
       what={
         failed(journal)
-          ? t('pages.agentChat.theAgentsReplies')
-          : t('pages.agentChat.someOfTheAgentsReplies')
+          ? t('pages.agentChat.repliesLoadErrorSubject')
+          : t('pages.agentChat.partialLoadErrorSubject')
       }
       retrying={journal.isFetching}
       onRetry={journal.refetch}
@@ -114,7 +114,7 @@ export function AgentChat() {
     useAgentChatTrail(slug, teamId, chat?.title),
   );
 
-  useTabTitle(chat ? undefined : t('pages.agentChat.chat'));
+  useTabTitle(chat ? undefined : t('pages.agentChat.title'));
 
   if (!nonEmpty(slug) || !nonEmpty(teamId)) {
     return null;

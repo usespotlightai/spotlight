@@ -19,17 +19,17 @@ import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
 
 const SENTENCES = {
-  held: 'agent.chatPullRequestCard.hand',
-  line: 'agent.chatPullRequestCard.handed',
-  completed: 'agent.chatPullRequestCard.completed',
-  gone: 'agent.chatPullRequestCard.deleted',
+  held: 'agent.chatPullRequestCard.state.held',
+  line: 'agent.chatPullRequestCard.state.line',
+  completed: 'agent.chatPullRequestCard.state.completed',
+  gone: 'agent.chatPullRequestCard.state.gone',
 } as const satisfies Record<ChatPullRequest['state'], MessageKey>;
 
 const SENTENCES_WITH_STATION = {
-  held: 'agent.chatPullRequestCard.handToStation',
-  line: 'agent.chatPullRequestCard.handedToStation',
-  completed: 'agent.chatPullRequestCard.completedAtStation',
-  gone: 'agent.chatPullRequestCard.deleted',
+  held: 'agent.chatPullRequestCard.stateAtStation.held',
+  line: 'agent.chatPullRequestCard.stateAtStation.line',
+  completed: 'agent.chatPullRequestCard.stateAtStation.completed',
+  gone: 'agent.chatPullRequestCard.state.gone',
 } as const satisfies Record<ChatPullRequest['state'], MessageKey>;
 
 type ChatPullRequestCardProps = {
@@ -107,7 +107,7 @@ export function ChatPullRequestCard({
               disabled={pending}
               onClick={onHandToLine}
             >
-              {t('agent.chatPullRequestCard.handToTheLine')}
+              {t('agent.chatPullRequestCard.handToLine')}
             </DecisionButton>
           )}
         </DecisionControls>

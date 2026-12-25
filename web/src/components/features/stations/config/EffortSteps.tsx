@@ -8,7 +8,7 @@ export function EffortSteps({ effort }: { effort: EffortLevel }) {
   return (
     <span
       role="img"
-      aria-label={t('stations.effortSteps.effortNameAtOfTotal', {
+      aria-label={t('stations.effortSteps.label', {
         name: effort.name,
         at: effort.at,
         total: count,

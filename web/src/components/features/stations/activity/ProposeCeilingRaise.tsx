@@ -51,7 +51,7 @@ export function ProposeCeilingRaise({
         }
       >
         {proposing.isPending
-          ? t('stations.proposeCeilingRaise.proposing')
+          ? t('stations.proposeCeilingRaise.pending')
           : proposeLabel(raise)}
       </Button>
       {raise.failed !== null && !proposing.isSuccess && (
@@ -74,7 +74,7 @@ export function ProposeCeilingRaise({
         >
           {messageOf(
             proposing.error,
-            t('stations.proposeCeilingRaise.couldNotProposeTheRaise'),
+            t('stations.proposeCeilingRaise.proposeError'),
           )}
         </span>
       )}

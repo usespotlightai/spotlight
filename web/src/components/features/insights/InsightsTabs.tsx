@@ -14,7 +14,7 @@ export function InsightsTabs({ slug, teamId, view }: InsightsTabsProps) {
 
   return (
     <TabLinks
-      label={t('insights.insightsTabs.insights')}
+      label={t('insights.insightsTabs.label')}
       current={view.tab}
       className="border-border border-b px-1"
       onIntent={prefetch}

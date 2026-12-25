@@ -102,7 +102,7 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
 
   return (
     <NestedTable
-      label={t('insights.mcpServersTable.howEachMCPServerBehaved')}
+      label={t('insights.mcpServersTable.label')}
       headings={SERVER_HEADINGS}
     >
       {servers.map((server) => {
@@ -123,7 +123,7 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
               <NestedCell heading={t('insights.mcpServersTable.medianCall')}>
                 {formatLatency(server.p50Ms)}
               </NestedCell>
-              <NestedCell heading={t('insights.mcpServersTable.slowest5')}>
+              <NestedCell heading={t('insights.mcpServersTable.slowestCalls')}>
                 {formatLatency(server.p95Ms)}
               </NestedCell>
               <NestedCell heading={t('insights.mcpServersTable.errorRate')}>

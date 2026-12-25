@@ -3,7 +3,7 @@ import { fieldOf } from '@/lib/record';
 
 export function messageOf(
   thrown: unknown,
-  fallback = t('common.error.sorryTheRequestFailed'),
+  fallback = t('common.error.requestFailed'),
 ): string {
   if (typeof thrown === 'string') {
     return thrown;

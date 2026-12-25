@@ -22,7 +22,7 @@ export function DraftOffline({ shared }: { shared: SharedDraft }) {
           {t('shared.draftOffline.offline')}
         </TooltipTrigger>
         <TooltipContent className="text-xs">
-          {t('shared.draftOffline.yourChangesStayHereThey')}
+          {t('shared.draftOffline.tooltip')}
         </TooltipContent>
       </Tooltip>
     </span>

@@ -22,9 +22,7 @@ export function useResendInvite(
       });
 
       if (!data) {
-        throw new Error(
-          messageOf(error, t('common.useResendInvite.sorryTheInviteCouldntBe')),
-        );
+        throw new Error(messageOf(error, t('common.useResendInvite.error')));
       }
       return data;
     },

@@ -60,7 +60,7 @@ export function useStartingServer(
           setPhase('idle');
           toast.add({
             type: 'error',
-            title: t('common.useStartingServer.sorryPortPortCouldNot', {
+            title: t('common.useStartingServer.startError', {
               port: server.port,
             }),
             description: messageOf(error),
@@ -83,10 +83,10 @@ export function useStartingServer(
       setPhase('idle');
       toast.add({
         type: 'error',
-        title: t('common.useStartingServer.theSandboxForPortPort', {
+        title: t('common.useStartingServer.sandboxError', {
           port: server.port,
         }),
-        description: t('common.useStartingServer.theTasksSandboxDidNot'),
+        description: t('common.useStartingServer.sandboxErrorDescription'),
       });
     }, left());
 
@@ -110,10 +110,10 @@ export function useStartingServer(
       setPhase('idle');
       toast.add({
         type: 'error',
-        title: t('common.useStartingServer.portPortDidNotOpen', {
+        title: t('common.useStartingServer.portError', {
           port: server.port,
         }),
-        description: t('common.useStartingServer.theServerStartedButStopped', {
+        description: t('common.useStartingServer.portErrorDescription', {
           log: `/tmp/spotlight-server-${server.port}.log`,
         }),
       });

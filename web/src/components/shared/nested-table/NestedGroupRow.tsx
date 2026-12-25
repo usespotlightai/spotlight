@@ -37,8 +37,8 @@ export function NestedGroupRow({
           aria-expanded={open}
           aria-label={
             open
-              ? t('shared.nestedGroupRow.collapseLabel', { label })
-              : t('shared.nestedGroupRow.expandLabel', { label })
+              ? t('shared.nestedGroupRow.collapse', { label })
+              : t('shared.nestedGroupRow.expand', { label })
           }
           onClick={onToggle}
           className="relative flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"

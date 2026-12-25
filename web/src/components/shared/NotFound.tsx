@@ -17,7 +17,7 @@ type NotFoundProps = {
 export function NotFound({
   title,
   to,
-  action = t('shared.notFound.openTheTeam'),
+  action = t('shared.notFound.openTeam'),
   children,
 }: NotFoundProps) {
   return (

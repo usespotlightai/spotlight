@@ -12,11 +12,8 @@ export function SettingUpWorkspace() {
         className="size-5 animate-spin text-muted-foreground"
       />
       <div role="status">
-        <AuthTitle
-          title={t('onboarding.settingUpWorkspace.settingUpYourWorkspace')}
-          large
-        >
-          {t('onboarding.settingUpWorkspace.spotlightCreatesTheLinesOf')}
+        <AuthTitle title={t('onboarding.settingUpWorkspace.title')} large>
+          {t('onboarding.settingUpWorkspace.description')}
         </AuthTitle>
       </div>
     </AuthScreen>

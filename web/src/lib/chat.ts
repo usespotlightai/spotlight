@@ -121,9 +121,7 @@ export type ChatMoment =
       readonly count: number;
     };
 
-export const CHAT_KEEPS_REPOSITORIES = t(
-  'common.chat.aChatKeepsTheRepositories',
-);
+export const CHAT_KEEPS_REPOSITORIES = t('common.chat.keepsRepositories');
 
 export const chatPath = (
   slug: string,
@@ -291,11 +289,11 @@ export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
 const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
-  open: t('common.chat.createThisTask'),
-  accepted: t('common.chat.creatingTheTask'),
-  created: t('common.chat.taskCreated'),
-  dismissed: t('common.chat.dismissed'),
-  replaced: t('common.chat.replacedByANewerProposal'),
+  open: t('common.chat.proposalTitle.open'),
+  accepted: t('common.chat.proposalTitle.accepted'),
+  created: t('common.chat.proposalTitle.created'),
+  dismissed: t('common.chat.proposalTitle.dismissed'),
+  replaced: t('common.chat.proposalTitle.replaced'),
 };
 
 export const proposalTitleOf = (
@@ -303,7 +301,7 @@ export const proposalTitleOf = (
   replacement: string | null = null,
 ): string =>
   proposal.state === 'replaced' && replacement !== null
-    ? t('common.chat.replacedByReplacement', { replacement })
+    ? t('common.chat.proposalReplacedBy', { replacement })
     : PROPOSAL_TITLES[proposal.state];
 
 export const replacementIn = (
@@ -338,10 +336,10 @@ export const pullRequestStatusOf = (
 ): ApprovalStatus => PULL_REQUEST_STATUSES[state];
 
 const PULL_REQUEST_TITLES: Record<ChatPullRequest['state'], string> = {
-  held: t('common.chat.handThisToTheLine'),
-  line: t('common.chat.handedToTheLine'),
-  completed: t('common.chat.taskCompleted'),
-  gone: t('common.chat.taskDeleted'),
+  held: t('common.chat.pullRequestTitle.held'),
+  line: t('common.chat.pullRequestTitle.line'),
+  completed: t('common.chat.pullRequestTitle.completed'),
+  gone: t('common.chat.pullRequestTitle.gone'),
 };
 
 export const pullRequestTitleOf = (pullRequest: ChatPullRequest): string =>

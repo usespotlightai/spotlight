@@ -20,7 +20,7 @@ export function InboxIndex() {
     <PageNotice>
       {failed(inbox) ? (
         <CouldNotLoad
-          what={t('pages.inboxIndex.theInbox')}
+          what={t('pages.inboxIndex.loadErrorSubject')}
           retrying={inbox.isFetching}
           onRetry={() => void inbox.refetch()}
         />
@@ -28,7 +28,7 @@ export function InboxIndex() {
         <InboxEmpty slug={slug} />
       ) : (
         <p className="text-muted-foreground text-sm">
-          {t('pages.inboxIndex.chooseAnItemInThe')}
+          {t('pages.inboxIndex.chooseItem')}
         </p>
       )}
     </PageNotice>

@@ -100,7 +100,7 @@ export function Board({
   useCommands(
     options.map((option) => ({
       id: option.command,
-      title: t('board.board.moveToName', { name: option.name }),
+      title: t('board.board.moveTo', { name: option.name }),
       run: () => moveSelected(option.id),
     })),
   );

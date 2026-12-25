@@ -66,11 +66,11 @@ export function InboxItemFooter({
         teamId={item.teamId}
         taskId={item.taskId}
         station={item.station}
-        label={t('inbox.inboxItemFooter.answerStation', {
+        label={t('inbox.inboxItemFooter.label', {
           station: item.station,
         })}
         placeholder={placeholder}
-        because={t('inbox.inboxItemFooter.youFollowThisTaskIts')}
+        because={t('inbox.inboxItemFooter.followerReadOnly')}
         stopRunId={stoppable({ ...item, progress }) ? item.runId : null}
       />
     );
@@ -80,8 +80,8 @@ export function InboxItemFooter({
     return (
       <p className="pb-5 text-center text-muted-foreground text-xs">
         {item.standing === null
-          ? t('inbox.inboxItemFooter.itsAssigneeAnswersHere')
-          : t('inbox.inboxItemFooter.youSeeTheTasksOf')}
+          ? t('inbox.inboxItemFooter.assigneeOnly')
+          : t('inbox.inboxItemFooter.viewerReadOnly')}
       </p>
     );
   }
@@ -112,14 +112,14 @@ export function InboxItemFooter({
       teamId={item.teamId}
       taskId={item.taskId}
       station={item.station}
-      label={t('inbox.inboxItemFooter.answerStation', {
+      label={t('inbox.inboxItemFooter.label', {
         station: item.station,
       })}
       placeholder={placeholder}
       because={
         currentStation.name === item.station
-          ? t('inbox.inboxItemFooter.theConversationIsClosedHere')
-          : t('inbox.inboxItemFooter.theTaskMovedOnTo', {
+          ? t('inbox.inboxItemFooter.conversationClosed')
+          : t('inbox.inboxItemFooter.movedTo', {
               name: currentStation.name,
             })
       }

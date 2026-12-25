@@ -37,11 +37,8 @@ export function useInviteToWorkspace(
 
       throw new Error(
         response?.status === 404
-          ? t('common.useInviteToWorkspace.sorryYouCanNoLonger')
-          : messageOf(
-              error,
-              t('common.useInviteToWorkspace.sorryTheInvitesCouldntBe'),
-            ),
+          ? t('common.useInviteToWorkspace.notAllowed')
+          : messageOf(error, t('common.useInviteToWorkspace.error')),
       );
     },
     onSettled: () => {

@@ -27,11 +27,11 @@ export function RunStrip({ runs }: { runs: readonly StationRunOutcome[] }) {
   return (
     <span
       role="img"
-      aria-label={t('stations.runStrip.latestRuns', {
+      aria-label={t('stations.runStrip.label', {
         count: latest.length,
         outcomes: summaryOf(latest),
       })}
-      title={t('stations.runStrip.oldestToLatest')}
+      title={t('stations.runStrip.tooltip')}
       className="flex h-6 items-end gap-0.5"
     >
       {latest.map((run) => (

@@ -10,17 +10,15 @@ const stoppedHint = (
   forwardable: boolean,
 ): string | null => {
   if (opening) {
-    return t('sandbox.sandboxServerDetails.openingTheTasksSandboxThe');
+    return t('sandbox.sandboxServerDetails.opening');
   }
   if (starting) {
     return forwardable
-      ? t('sandbox.sandboxServerDetails.startingYourBrowserShowsIt')
-      : t('sandbox.sandboxServerDetails.startingItOpensHereOnce');
+      ? t('sandbox.sandboxServerDetails.startingInBrowser')
+      : t('sandbox.sandboxServerDetails.startingHere');
   }
 
-  return forwardable
-    ? null
-    : t('sandbox.sandboxServerDetails.stoppedClickToStartIt');
+  return forwardable ? null : t('sandbox.sandboxServerDetails.stopped');
 };
 
 export function SandboxServerDetails({
@@ -51,7 +49,7 @@ export function SandboxServerDetails({
       ) : forwardable ? null : (
         <div className="flex flex-col gap-1.5">
           <p className="text-muted-foreground text-xs">
-            {t('sandbox.sandboxServerDetails.openItOnYourComputer')}
+            {t('sandbox.sandboxServerDetails.openLocally')}
           </p>
           <CopyBlock
             text={forwardCommand(taskId, server.port)}

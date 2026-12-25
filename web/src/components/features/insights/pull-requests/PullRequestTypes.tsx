@@ -8,7 +8,7 @@ export function PullRequestTypes({ types }: { types: readonly TypeShare[] }) {
   return (
     <InsightsCard
       flat
-      title={t('insights.pullRequestTypes.whatSpotlightShips')}
+      title={t('insights.pullRequestTypes.title')}
       description={TYPES_NOTE}
       table={<PullRequestTypesTable types={types} />}
     >

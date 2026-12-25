@@ -12,12 +12,10 @@ import { ignore } from '@/lib/utils';
 
 export function CandidatesSkeleton() {
   return (
-    <LoadingStatus
-      label={t('insights.candidatesSkeleton.loadingTheCandidates')}
-    >
+    <LoadingStatus label={t('insights.candidatesSkeleton.loading')}>
       <InsightsCardSkeleton
         flat
-        title={t('insights.candidatesSkeleton.replayedCandidates')}
+        title={t('insights.candidatesSkeleton.title')}
         description={CANDIDATES_NOTE}
         actions={
           <div inert>
@@ -26,7 +24,7 @@ export function CandidatesSkeleton() {
         }
       >
         <NestedTableSkeleton
-          label={t('insights.candidatesSkeleton.loadingTheReplayedCandidates')}
+          label={t('insights.candidatesSkeleton.tableLoading')}
           headings={candidateHeadings(false, MIN_GAIN_EXTENT)}
           rows={3}
           trailing

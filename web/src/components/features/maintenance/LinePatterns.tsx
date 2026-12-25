@@ -36,17 +36,17 @@ export function LinePatterns({
     return (
       <InsightsSection title={name}>
         <LoadingStatus
-          label={t('maintenance.linePatterns.loadingThePatternsOnName', {
+          label={t('maintenance.linePatterns.loading', {
             name,
           })}
           className="flex flex-col gap-10"
         >
           <InsightsTilesSkeleton
-            label={t('maintenance.linePatterns.maintenanceMeasures')}
+            label={t('maintenance.linePatterns.measuresLabel')}
             tiles={MAINTENANCE_TILES}
           />
           <InsightsTableSkeleton
-            label={t('maintenance.linePatterns.loadingThePatterns')}
+            label={t('maintenance.linePatterns.loadingPatterns')}
             headers={PATTERN_HEADINGS.map((heading) => heading.label)}
             rows={1}
           />
@@ -59,7 +59,7 @@ export function LinePatterns({
     return (
       <InsightsSection title={name}>
         <CouldNotLoad
-          what={t('maintenance.linePatterns.thePatternsOnName', { name })}
+          what={t('maintenance.linePatterns.loadErrorSubject', { name })}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -69,7 +69,7 @@ export function LinePatterns({
 
   const needsStation = line.needsStation && (
     <p className="text-muted-foreground text-sm">
-      {t('maintenance.linePatterns.codeFixesWaitUntilThe')}
+      {t('maintenance.linePatterns.needsStation')}
       <br />
       {MAINTENANCE_STATION_SETTING}
     </p>
@@ -77,10 +77,7 @@ export function LinePatterns({
 
   if (!line.enabled) {
     return (
-      <InsightsSection
-        title={name}
-        aside={t('maintenance.linePatterns.maintenanceIsOff')}
-      >
+      <InsightsSection title={name} aside={t('maintenance.linePatterns.off')}>
         {needsStation}
       </InsightsSection>
     );

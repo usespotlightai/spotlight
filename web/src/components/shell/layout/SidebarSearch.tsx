@@ -21,7 +21,7 @@ export function SidebarSearch({ onOpen }: SidebarSearchProps) {
       )}
     >
       <Search className="size-3.5 shrink-0" />
-      <span className="truncate">{t('shell.sidebarSearch.search')}</span>
+      <span className="truncate">{t('shell.sidebarSearch.label')}</span>
       <ShortcutKeys
         id="palette.open"
         plain

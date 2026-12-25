@@ -30,7 +30,7 @@ export function OpenInEditor({ slug, target }: OpenInEditorProps) {
   const editor = useEditorLaunch(slug, target);
   const group = useRef<HTMLDivElement>(null);
   const app = editor.preferred;
-  const label = t('editor.openInEditor.openInEditorNames', {
+  const label = t('editor.openInEditor.open', {
     editor: EDITOR_NAMES[app],
   });
   const named = useRef<HTMLSpanElement>(null);
@@ -70,7 +70,7 @@ export function OpenInEditor({ slug, target }: OpenInEditorProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={t('editor.openInEditor.chooseTheEditor')}
+          aria-label={t('editor.openInEditor.chooseEditor')}
           className="flex h-full items-center rounded-r-lg pr-2 pl-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:text-foreground"
         >
           <ChevronDown aria-hidden className="size-3.5" />

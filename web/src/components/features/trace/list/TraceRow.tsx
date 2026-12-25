@@ -26,7 +26,7 @@ export function TraceRow({
   selected,
   onSelectedChange,
 }: TraceRowProps) {
-  const errorsLabel = t('trace.traceRow.errors', { count: trace.errors });
+  const errorsLabel = t('trace.traceRow.errorCount', { count: trace.errors });
 
   return (
     <div
@@ -48,7 +48,7 @@ export function TraceRow({
         <Checkbox
           checked={selected}
           onCheckedChange={onSelectedChange}
-          aria-label={t('trace.traceRow.selectTitle', { title: trace.title })}
+          aria-label={t('trace.traceRow.select', { title: trace.title })}
           className={cn(
             'pointer-events-auto relative opacity-0 transition-opacity focus-visible:opacity-100 group-hover/trace:opacity-100 pointer-coarse:size-4 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3',
             selected && 'opacity-100',
@@ -87,7 +87,7 @@ export function TraceRow({
 
         {trace.runs.length < trace.total && (
           <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {t('trace.traceRow.shownRunsOfTotal', {
+            {t('trace.traceRow.shownRuns', {
               count: trace.total,
               runs: trace.runs.length,
             })}

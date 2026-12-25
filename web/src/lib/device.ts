@@ -6,7 +6,7 @@ export type DeviceDecision = 'approve' | 'deny';
 
 export const DEVICE_PATH = '/device';
 
-export const TOO_MANY_ATTEMPTS = t('common.device.sorryThereWereTooMany');
+export const TOO_MANY_ATTEMPTS = t('common.device.tooManyAttempts');
 
 export const devicePath = (userCode: string): string =>
   `${DEVICE_PATH}?user_code=${encodeURIComponent(userCode)}`;

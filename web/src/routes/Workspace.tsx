@@ -122,7 +122,7 @@ export function Workspace({ pages }: WorkspaceProps) {
         <DashboardLayout tabs={strip}>
           <PageNotice>
             <CouldNotLoad
-              what={t('pages.workspace.theWorkspace')}
+              what={t('pages.workspace.loadErrorSubject')}
               retrying={workspace.isFetching}
               onRetry={() => void workspace.refetch()}
             />
@@ -136,15 +136,15 @@ export function Workspace({ pages }: WorkspaceProps) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 px-4">
         <h1 className="font-medium text-2xl tracking-tight">
-          {t('pages.workspace.workspaceNotFound')}
+          {t('pages.workspace.notFoundTitle')}
         </h1>
         <p className="max-w-sm text-center text-muted-foreground text-sm">
-          {t('pages.workspace.noWorkspaceAt', {
+          {t('pages.workspace.notFoundDescription', {
             address: `${WORKSPACE_URL_PREFIX}${slug}`,
           })}
         </p>
         <ButtonLink to="/workspaces/new" variant="outline">
-          {t('pages.workspace.createAWorkspace')}
+          {t('pages.workspace.createWorkspace')}
         </ButtonLink>
       </main>
     );

@@ -13,12 +13,12 @@ import { t } from '@/lib/i18n';
 type Rule = ConnectionToolRuleResponseDto['rule'];
 
 const RULES = [
-  { value: 'allowed', label: t('integrations.toolRuleSelect.allow') },
+  { value: 'allowed', label: t('integrations.toolRuleSelect.rule.allowed') },
   {
     value: 'needs-approval',
-    label: t('integrations.toolRuleSelect.askMeFirst'),
+    label: t('integrations.toolRuleSelect.rule.needsApproval'),
   },
-  { value: 'blocked', label: t('integrations.toolRuleSelect.block') },
+  { value: 'blocked', label: t('integrations.toolRuleSelect.rule.blocked') },
 ] as const;
 
 type ToolRuleSelectProps = {
@@ -39,7 +39,7 @@ export function ToolRuleSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('integrations.toolRuleSelect.ruleForTool', { tool })}
+        aria-label={t('integrations.toolRuleSelect.label', { tool })}
         disabled={disabled}
         className="flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 text-foreground text-sm outline-none transition-colors hover:bg-accent disabled:opacity-50 data-[popup-open]:bg-accent"
       >

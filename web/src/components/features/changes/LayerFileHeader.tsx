@@ -13,9 +13,9 @@ import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
 const STATUS: Record<LayerFile['file']['status'], string | null> = {
-  added: t('changes.layerFileHeader.added'),
-  deleted: t('changes.layerFileHeader.deleted'),
-  renamed: t('changes.layerFileHeader.renamed'),
+  added: t('changes.layerFileHeader.status.added'),
+  deleted: t('changes.layerFileHeader.status.deleted'),
+  renamed: t('changes.layerFileHeader.status.renamed'),
   modified: null,
 };
 
@@ -79,7 +79,7 @@ export function LayerFileHeader({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t('changes.layerFileHeader.commentOnThisFile')}
+                  aria-label={t('changes.layerFileHeader.comment')}
                   className="relative text-muted-foreground"
                   onClick={onComment}
                 />
@@ -88,7 +88,7 @@ export function LayerFileHeader({
               <MessageSquarePlus aria-hidden />
             </TooltipTrigger>
             <TooltipContent>
-              {t('changes.layerFileHeader.commentOnThisFile')}
+              {t('changes.layerFileHeader.comment')}
             </TooltipContent>
           </Tooltip>
         )}

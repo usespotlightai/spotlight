@@ -9,9 +9,9 @@ import { since } from '@/lib/since';
 import { cn } from '@/lib/utils';
 
 const SHOWN: Record<Review['state'], string> = {
-  pending: t('runs.reviewMarker.waitingForYou'),
-  answered: t('runs.reviewMarker.answered'),
-  'moved-on': t('runs.reviewMarker.movedOnWithoutAnAnswer'),
+  pending: t('runs.reviewMarker.status.pending'),
+  answered: t('runs.reviewMarker.status.answered'),
+  'moved-on': t('runs.reviewMarker.status.movedOn'),
 };
 
 type ReviewMarkerProps = {

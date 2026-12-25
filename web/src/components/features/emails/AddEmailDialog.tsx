@@ -52,9 +52,9 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('emails.addEmailDialog.addAnEmail')}</DialogTitle>
+          <DialogTitle>{t('emails.addEmailDialog.title')}</DialogTitle>
           <DialogDescription>
-            {t('emails.addEmailDialog.spotlightWillSendAVerification')}
+            {t('emails.addEmailDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -64,7 +64,7 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
               htmlFor={emailId}
               className="font-medium text-foreground text-xs"
             >
-              {t('emails.addEmailDialog.email')}
+              {t('emails.addEmailDialog.emailLabel')}
             </label>
             <FieldInput
               id={emailId}
@@ -84,11 +84,11 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              {t('emails.addEmailDialog.cancel')}
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!written || busy}>
               {busy
-                ? t('emails.addEmailDialog.sending')
+                ? t('emails.addEmailDialog.pending')
                 : t('emails.addEmailDialog.sendVerificationLink')}
             </Button>
           </DialogFooter>

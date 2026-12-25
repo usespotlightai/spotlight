@@ -36,7 +36,7 @@ export function AddBlockerMenu({
 
   return (
     <DropdownMenu>
-      <WithTooltip tooltip={t('board.addBlockerMenu.theTaskStartsWhenEach')}>
+      <WithTooltip tooltip={t('board.addBlockerMenu.tooltip')}>
         <DropdownMenuTrigger className="flex h-7 pointer-coarse:h-10 w-full items-center gap-2 rounded-md px-2 text-left text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground data-[popup-open]:bg-accent">
           <Plus className="size-4 shrink-0" aria-hidden />
           <span className="truncate">
@@ -49,7 +49,7 @@ export function AddBlockerMenu({
         <DropdownMenuGroup>
           {candidates.length === 0 && (
             <p className="px-2 py-1.5 text-muted-foreground text-sm">
-              {t('board.addBlockerMenu.noOtherOpenTasks')}
+              {t('board.addBlockerMenu.empty')}
             </p>
           )}
           {candidates.map((candidate) => (

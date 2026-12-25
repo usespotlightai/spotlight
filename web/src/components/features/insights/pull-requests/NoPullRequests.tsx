@@ -16,17 +16,17 @@ export function NoPullRequests({ slug, teamId }: NoPullRequestsProps) {
     <EmptyFrame>
       <EmptyState
         icon={GitPullRequest}
-        title={t('insights.noPullRequests.noPullRequestsInThis')}
+        title={t('insights.noPullRequests.title')}
         action={
           <ButtonLink
             to={teamSettingsPath(slug, teamId, 'integrations')}
             variant="outline"
           >
-            {t('insights.noPullRequests.connectARepository')}
+            {t('insights.noPullRequests.connectRepository')}
           </ButtonLink>
         }
       >
-        {t('insights.noPullRequests.pullRequestsBySpotlightPeople')}
+        {t('insights.noPullRequests.description')}
       </EmptyState>
     </EmptyFrame>
   );

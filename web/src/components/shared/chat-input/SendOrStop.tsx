@@ -36,7 +36,7 @@ export function SendOrStop({
         >
           <Square className="size-3 fill-current" />
         </TooltipTrigger>
-        <TooltipContent>{t('shared.sendOrStop.stopTheAgent')}</TooltipContent>
+        <TooltipContent>{t('shared.sendOrStop.stopTooltip')}</TooltipContent>
       </Tooltip>
     );
   }

@@ -6,8 +6,8 @@ import type { TooltipNote } from '@/lib/tooltip-note';
 type SearchObjective = NonNullable<StationSearchResponseDto['objective']>;
 
 const OBJECTIVES: Record<SearchObjective, string> = {
-  success: t('stations.searchPolicy.moreSuccess'),
-  cost: t('stations.searchPolicy.theSameSuccessForLess'),
+  success: t('stations.searchPolicy.objectiveSuccess'),
+  cost: t('stations.searchPolicy.objectiveCost'),
 };
 
 export type SearchPolicy = StationSearchResponseDto;
@@ -34,27 +34,27 @@ const agentOf = (agent: SearchPolicy['agent']): string =>
 
 export const searchCost = (policy: SearchPolicy): string =>
   policy.ceiling === null
-    ? t('stations.searchPolicy.sizedToEachSearchsPlan')
-    : t('stations.searchPolicy.upToASearch', {
+    ? t('stations.searchPolicy.ceilingFromPlan')
+    : t('stations.searchPolicy.ceilingPerSearch', {
         ceiling: costTick(policy.ceiling, policy.currency),
       });
 
 export const searchPolicyNote = (policy: SearchPolicy): TooltipNote => ({
-  body: t('stations.searchPolicy.spotlightSearchesForABetter'),
+  body: t('stations.searchPolicy.hint'),
   rows: [
     [
       t('stations.searchPolicy.lineCeiling'),
       policy.monthlyCeiling === null
-        ? t('stations.searchPolicy.sizedFromTheLinesLive')
-        : t('stations.searchPolicy.monthlyCeilingAMonth', {
+        ? t('stations.searchPolicy.ceilingFromLiveSpend')
+        : t('stations.searchPolicy.ceilingPerMonth', {
             monthlyCeiling: costTick(policy.monthlyCeiling, policy.currency),
           }),
     ],
     [
-      t('stations.searchPolicy.afterAnAlert'),
+      t('stations.searchPolicy.afterAlert'),
       policy.onAlert
-        ? t('stations.searchPolicy.startsASearch')
-        : t('stations.searchPolicy.doesntStartASearch'),
+        ? t('stations.searchPolicy.startsSearch')
+        : t('stations.searchPolicy.startsNoSearch'),
     ],
     [t('stations.searchPolicy.cooldown'), durationWords(policy.cooldown)],
     [t('stations.searchPolicy.agent'), agentOf(policy.agent)],

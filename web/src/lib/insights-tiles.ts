@@ -36,7 +36,7 @@ export const TALLY_TILES: readonly TileBones[] = [
     detail: true,
   },
   { label: t('insights.insightsTiles.accepted'), delta: true },
-  { label: t('insights.insightsTiles.sentBackByAPerson'), delta: true },
+  { label: t('insights.insightsTiles.sentBack'), delta: true },
   { label: t('insights.insightsTiles.merged'), delta: true },
   { label: t('insights.insightsTiles.cost'), wide: true, delta: true },
   { label: t('insights.insightsTiles.medianRun'), delta: true, detail: true },

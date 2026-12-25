@@ -42,7 +42,7 @@ export function DecisionTray({ tray, alongside, children }: DecisionTrayProps) {
             {shown && (
               <div
                 role="group"
-                aria-label={t('shared.decisionTray.waitingForYou')}
+                aria-label={t('shared.decisionTray.label')}
                 className="flex max-w-full flex-wrap items-center gap-1"
               >
                 {decisionGroups(tray.decisions).map((group) => (

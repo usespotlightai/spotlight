@@ -6,19 +6,19 @@ import type { PullRequestRoute, ReviewComment } from '@/lib/review';
 import { cn } from '@/lib/utils';
 
 const STATE_DESCRIPTION: Record<ReviewComment['state'], string> = {
-  draft: t('review.reviewCommentState.draft'),
-  sending: t('review.reviewCommentState.sendingToGitHub'),
-  posted: t('review.reviewCommentState.onGitHub'),
-  failed: t('review.reviewCommentState.notPostedToGitHub'),
+  draft: t('review.reviewCommentState.state.draft'),
+  sending: t('review.reviewCommentState.state.sending'),
+  posted: t('review.reviewCommentState.state.posted'),
+  failed: t('review.reviewCommentState.state.failed'),
 };
 
 const SENDING_DESCRIPTION: Record<PullRequestRoute, string> = {
   routed: STATE_DESCRIPTION.sending,
-  waiting: t('review.reviewCommentState.postsWhenThePullRequest'),
-  ambiguous: t('review.reviewCommentState.namesNoRepository'),
+  waiting: t('review.reviewCommentState.waitingForPullRequest'),
+  ambiguous: t('review.reviewCommentState.noRepository'),
 };
 
-const AMBIGUOUS = t('review.reviewCommentState.theTaskHasMoreThan');
+const AMBIGUOUS = t('review.reviewCommentState.noRepositoryHint');
 
 export function ReviewCommentState({
   comment,

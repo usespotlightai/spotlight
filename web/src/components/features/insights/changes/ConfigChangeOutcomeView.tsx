@@ -37,7 +37,7 @@ export function ConfigChangeOutcomeView({
   if (outcome === null) {
     return (
       <p className="text-muted-foreground text-xs leading-5">
-        {t('insights.configChangeOutcomeView.noOutcomeOnRecordFor')}
+        {t('insights.configChangeOutcomeView.empty')}
       </p>
     );
   }
@@ -57,7 +57,7 @@ export function ConfigChangeOutcomeView({
       return (
         <p className={LINE}>
           <Translated
-            message="insights.configChangeOutcomeView.noVerdictANewerChange"
+            message="insights.configChangeOutcomeView.replacedAfter"
             parts={{ runs: <SupersededRuns /> }}
             values={{ runs: windowLabel(outcome) }}
           />
@@ -72,7 +72,7 @@ function ClosedOutcome({ outcome }: { outcome: ConfigChangeOutcome }) {
   return (
     <div className="flex flex-col gap-1">
       <ComparisonTable
-        label={t('insights.configChangeOutcomeView.outcomeOfTheChange')}
+        label={t('insights.configChangeOutcomeView.label')}
         slot="config-change-outcome"
         oneLabel={t('insights.configChangeOutcomeView.before')}
         otherLabel={t('insights.configChangeOutcomeView.after')}

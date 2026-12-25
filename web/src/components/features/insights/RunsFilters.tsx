@@ -58,7 +58,7 @@ export function RunsFilters({
 
   return (
     <fieldset
-      aria-label={t('insights.runsFilters.narrowTheRuns')}
+      aria-label={t('insights.runsFilters.label')}
       className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
     >
       <ChoiceSelect
@@ -92,7 +92,7 @@ export function RunsFilters({
           {formatValue(key, filter[key] ?? '')}
           <button
             type="button"
-            aria-label={t('insights.runsFilters.stopNarrowingBy', {
+            aria-label={t('insights.runsFilters.removeFilter', {
               filter: filterName(key),
             })}
             onClick={() => change(key, null)}

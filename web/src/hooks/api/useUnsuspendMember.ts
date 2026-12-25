@@ -22,12 +22,7 @@ export function useUnsuspendMember(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(
-            error,
-            t('common.useUnsuspendMember.sorryTheMemberCouldntBe'),
-          ),
-        );
+        throw new Error(messageOf(error, t('common.useUnsuspendMember.error')));
       }
     },
     onSettled: () => refreshMembers(queryClient, slug),

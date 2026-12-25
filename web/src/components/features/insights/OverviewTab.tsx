@@ -37,7 +37,7 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
   if (failed(overview) || !overview.data) {
     return (
       <InsightsFailed
-        what={t('insights.overviewTab.theOverview')}
+        what={t('insights.overviewTab.loadErrorSubject')}
         query={overview}
       />
     );
@@ -57,7 +57,7 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
   if (headline.runs === 0 && headline.mergedPullRequests === 0) {
     return (
       <NoRuns slug={slug} teamId={teamId} period={period}>
-        {t('insights.overviewTab.costAndDeliveryShowHere')}
+        {t('insights.overviewTab.emptyDescription')}
       </NoRuns>
     );
   }

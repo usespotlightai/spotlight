@@ -40,7 +40,7 @@ export function ImageThumbs({ images, onRemove }: ImageThumbsProps) {
             <button
               type="button"
               onClick={() => onRemove(image.key)}
-              aria-label={t('shared.imageThumbs.removeName', {
+              aria-label={t('shared.imageThumbs.remove', {
                 name: image.name,
               })}
               className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-foreground/70 text-background opacity-0 outline-none transition-opacity focus-visible:opacity-100 group-hover:opacity-100"

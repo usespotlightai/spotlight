@@ -126,17 +126,15 @@ export function SpotlightAgainstPeople({
       flat
       tableOnly
       scrolls
-      title={t('insights.spotlightAgainstPeople.spotlightAgainstPeople')}
+      title={t('insights.spotlightAgainstPeople.title')}
       description={
         comparison.repositories.length > 0
-          ? `${AGAINST_PEOPLE_NOTE} ${t('insights.spotlightAgainstPeople.repositoriesSpotlightMergedInto', { repositories: comparison.repositories.join(', ') })}`
-          : t('insights.spotlightAgainstPeople.spotlightMergedNoPullRequests')
+          ? `${AGAINST_PEOPLE_NOTE} ${t('insights.spotlightAgainstPeople.comparedRepositories', { repositories: comparison.repositories.join(', ') })}`
+          : t('insights.spotlightAgainstPeople.emptyDescription')
       }
     >
       <InsightsTable
-        label={t(
-          'insights.spotlightAgainstPeople.spotlightsPullRequestsComparedWith',
-        )}
+        label={t('insights.spotlightAgainstPeople.tableLabel')}
         columns={columns}
         rows={MEASURES}
         rowKey={(measure) => measure.id}

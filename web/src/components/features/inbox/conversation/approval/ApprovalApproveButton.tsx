@@ -35,7 +35,7 @@ export function ApprovalApproveButton({
       <DecisionButton
         variant="default"
         onClick={onApprove}
-        aria-label={t('inbox.approvalApproveButton.approveName', {
+        aria-label={t('inbox.approvalApproveButton.approveLabel', {
           name: approval.name,
         })}
         className="gap-1.5"
@@ -60,7 +60,7 @@ export function ApprovalApproveButton({
             <DecisionButton
               variant="default"
               onClick={onApprove}
-              aria-label={t('inbox.approvalApproveButton.approveName', {
+              aria-label={t('inbox.approvalApproveButton.approveLabel', {
                 name: approval.name,
               })}
             />
@@ -85,7 +85,7 @@ export function ApprovalApproveButton({
           disabled={disabled}
           aria-describedby={describedBy}
           onClick={onApprove}
-          aria-label={t('inbox.approvalApproveButton.approveName', {
+          aria-label={t('inbox.approvalApproveButton.approveLabel', {
             name: approval.name,
           })}
         >

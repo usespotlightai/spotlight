@@ -37,24 +37,24 @@ export function GitHubInstalled() {
         {requested ? (
           <>
             <h1 className="font-medium text-foreground text-lg">
-              {t('pages.gitHubInstalled.approvalRequested')}
+              {t('pages.gitHubInstalled.requestedTitle')}
             </h1>
             <p className="text-muted-foreground text-sm leading-6">
-              {t('pages.gitHubInstalled.aGitHubOrganisationOwnerMust')}
+              {t('pages.gitHubInstalled.requestedDescription')}
             </p>
           </>
         ) : failed(connect) ? (
           <>
             <h1 className="font-medium text-foreground text-lg">
-              {t('pages.gitHubInstalled.sorryTheGitHubAppCouldnt')}
+              {t('pages.gitHubInstalled.errorTitle')}
             </h1>
             <p className="text-muted-foreground text-sm leading-6">
-              {t('pages.gitHubInstalled.pleaseTryAgainInA')}
+              {t('pages.gitHubInstalled.errorDescription')}
             </p>
           </>
         ) : (
           <p className="text-muted-foreground text-sm">
-            {t('pages.gitHubInstalled.connectingTheAppToYour')}
+            {t('pages.gitHubInstalled.pending')}
           </p>
         )}
 
@@ -65,7 +65,7 @@ export function GitHubInstalled() {
             className="flex items-center gap-1.5 self-center rounded-md px-1.5 py-0.5 text-foreground text-sm outline-none transition-colors hover:bg-border/50 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
-            {t('pages.gitHubInstalled.backToTheTeamsIntegrations')}
+            {t('pages.gitHubInstalled.backToIntegrations')}
           </button>
         )}
       </div>

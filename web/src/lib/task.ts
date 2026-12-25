@@ -72,10 +72,10 @@ type HandMove = TaskHandMoveResponseDto;
 type Denial = NonNullable<HandMove['denial']>;
 
 const DENIALS: Record<Denial, string> = {
-  'between-work-stations': t('board.task.onlyRunsMoveItHere'),
-  'out-of-completed': t('board.task.aCompletedTaskStaysCompleted'),
-  'on-hold': t('board.task.onHoldForSomeoneElse'),
-  blocked: t('board.task.waitsForTheTasksIt'),
+  'between-work-stations': t('board.task.denial.betweenWorkStations'),
+  'out-of-completed': t('board.task.denial.outOfCompleted'),
+  'on-hold': t('board.task.denial.onHold'),
+  blocked: t('board.task.denial.blocked'),
 };
 
 const handMoveTo = (task: Task, stationId: string): HandMove | undefined =>
@@ -92,10 +92,10 @@ export const handMoveHint = (
     return DENIALS[move.denial];
   }
   if (move.sendsBack) {
-    return t('board.task.sendsItBackWithA');
+    return t('board.task.sendsBack');
   }
   if (move.reroutes) {
-    return t('board.task.reroutesThisMaintenanceTask');
+    return t('board.task.reroutes');
   }
 
   const skips = new Set(move.skips);
@@ -104,7 +104,7 @@ export const handMoveHint = (
     .map((each) => each.name);
 
   return skipped.length > 0
-    ? t('board.task.skipsSkipped', { skipped: listWithCommaOf(skipped) })
+    ? t('board.task.skips', { skipped: listWithCommaOf(skipped) })
     : null;
 };
 
@@ -147,7 +147,7 @@ export const linkedTaskOf = (
 };
 
 export const linkedTaskTitle = (linked: Pick<LinkedTask, 'title'>): string =>
-  linked.title ?? t('board.task.aTaskOnAnotherTeam');
+  linked.title ?? t('board.task.otherTeamTask');
 
 export const blockedByNote = (
   task: Pick<Task, 'blockedBy'>,
@@ -155,8 +155,8 @@ export const blockedByNote = (
   task.blockedBy.length === 0
     ? null
     : {
-        title: t('board.task.blocked'),
-        body: t('board.task.theTaskStartsWhenEach'),
+        title: t('board.task.blockedTitle'),
+        body: t('board.task.blockedDescription'),
         list: {
           title: t('board.task.blockedBy'),
           items: task.blockedBy.map((each) => linkedTaskTitle(each)),
@@ -167,8 +167,8 @@ export const blocksNote = (task: Pick<Task, 'blocks'>): TooltipNote | null =>
   task.blocks.length === 0
     ? null
     : {
-        title: t('board.task.blocking'),
-        body: t('board.task.eachTaskStartsWhenIts'),
+        title: t('board.task.blockingTitle'),
+        body: t('board.task.blockingDescription'),
         list: {
           title: t('board.task.blocks'),
           items: task.blocks.map((each) => linkedTaskTitle(each)),
@@ -269,9 +269,9 @@ export const placed = (
 };
 
 const DRIFTED: Record<Task['configurationChanged'][number], string> = {
-  image: t('board.task.theRunnerImage'),
-  setup: t('board.task.aRepositorysSetup'),
-  prompt: t('board.task.theStationsPrompt'),
+  image: t('board.task.configurationChanged.image'),
+  setup: t('board.task.configurationChanged.setup'),
+  prompt: t('board.task.configurationChanged.prompt'),
 };
 
 export const configurationChangedNote = (

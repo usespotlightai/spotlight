@@ -13,7 +13,7 @@ export function TeamMemoryTable({ children }: { children: ReactNode }) {
       contentClassName="min-h-full px-1.5 pt-2 pb-1.5"
     >
       <MemoryList
-        label={t('memory.teamMemoryTable.memories')}
+        label={t('memory.teamMemoryTable.label')}
         columns={MEMORY_COLUMNS}
         details={TEAM_MEMORY_DETAILS}
       >

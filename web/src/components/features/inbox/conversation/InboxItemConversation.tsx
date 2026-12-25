@@ -90,7 +90,7 @@ export function InboxItemConversation({
       ? {
           id: CLOSE_TASK,
           kind: t('inbox.inboxItemConversation.suggestion'),
-          label: t('inbox.inboxItemConversation.closeTheTask'),
+          label: t('inbox.inboxItemConversation.closeTask'),
           groupId: 'suggestions',
           group: t('inbox.inboxItemConversation.suggestions'),
           content: (

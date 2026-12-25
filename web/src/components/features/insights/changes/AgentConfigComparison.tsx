@@ -90,14 +90,14 @@ export function AgentConfigComparison({
   return (
     <InsightsCard
       flat
-      title={t('insights.agentConfigComparison.harnessModelEffortAndProfile')}
+      title={t('insights.agentConfigComparison.title')}
       description={
         drawn
-          ? t('insights.agentConfigComparison.measureAndReplaysAgainstCost', {
+          ? t('insights.agentConfigComparison.descriptionWithReplays', {
               measure: outcomeLabel(measure),
               minRuns: comparison.minRuns,
             })
-          : t('insights.agentConfigComparison.measureAgainstCost', {
+          : t('insights.agentConfigComparison.description', {
               measure: outcomeLabel(measure),
               minRuns: comparison.minRuns,
             })
@@ -122,11 +122,11 @@ export function AgentConfigComparison({
     >
       {comparison.agentConfigs.length === 0 ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
-          {t('insights.agentConfigComparison.noRunsMatchTheseFilters')}
+          {t('insights.agentConfigComparison.noMatches')}
         </p>
       ) : !scattered || !nonEmpty(comparison.currency) ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
-          {t('insights.agentConfigComparison.noPricedRunsToChart')}
+          {t('insights.agentConfigComparison.chartEmpty')}
         </p>
       ) : (
         <AgentConfigScatter

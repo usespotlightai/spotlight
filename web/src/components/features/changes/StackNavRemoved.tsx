@@ -8,11 +8,11 @@ export function StackNavRemoved({ stack }: { stack: ChangeStack }) {
 
   return (
     <section
-      aria-label={t('changes.stackNavRemoved.removedSinceThePreviousStack')}
+      aria-label={t('changes.stackNavRemoved.title')}
       className="flex flex-col gap-2.5"
     >
       <h3 className="px-2 py-1 font-medium text-muted-foreground text-xs">
-        {t('changes.stackNavRemoved.removedSinceThePreviousStack')}
+        {t('changes.stackNavRemoved.title')}
       </h3>
       <ul className="flex flex-col gap-1">
         {stack.removed.map((each) => (

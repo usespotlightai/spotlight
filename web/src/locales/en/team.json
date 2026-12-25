@@ -1,8 +1,8 @@
 {
   "createTaskLink": {
-    "createATask": "Create a task"
+    "createTask": "Create a task"
   },
   "membersOnly": {
-    "pleaseAskATeamMember": "Please ask a team member or workspace admin to add you."
+    "description": "Please ask a team member or workspace admin to add you."
   }
 }

@@ -10,9 +10,9 @@ import { t } from '@/lib/i18n';
 import { DELIVERY_NOTE, DELIVERY_SCOPE, WAITS_NOTE } from '@/lib/insights';
 
 const DELIVERY = [
-  t('insights.flowSkeleton.pRsOpened'),
+  t('insights.flowSkeleton.prsOpened'),
   t('insights.flowSkeleton.firstHumanReviews'),
-  t('insights.flowSkeleton.pRsMerged'),
+  t('insights.flowSkeleton.prsMerged'),
 ];
 
 const LEGEND = WAIT_SERIES.map(({ label, fill }) => ({ label, color: fill }));
@@ -20,13 +20,13 @@ const LEGEND = WAIT_SERIES.map(({ label, fill }) => ({ label, color: fill }));
 export function FlowSkeleton({ stations }: { stations: number }) {
   return (
     <LoadingStatus
-      label={t('insights.flowSkeleton.loadingTheFlow')}
+      label={t('insights.flowSkeleton.loading')}
       className="flex flex-col gap-10"
     >
       <InsightsCardSkeleton
         flat
         switchable
-        title={t('insights.flowSkeleton.whereTasksWait')}
+        title={t('insights.flowSkeleton.waitsTitle')}
         description={WAITS_NOTE}
       >
         <figure className="flex flex-col gap-1">
@@ -36,7 +36,7 @@ export function FlowSkeleton({ stations }: { stations: number }) {
       </InsightsCardSkeleton>
 
       <TileGroup
-        title={t('insights.flowSkeleton.pastTheLastStation')}
+        title={t('insights.flowSkeleton.deliveryTitle')}
         aside={DELIVERY_SCOPE}
         tooltip={DELIVERY_NOTE}
       >

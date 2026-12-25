@@ -27,7 +27,7 @@ const DETAIL_PANE: PaneConfig = {
   min: 288,
   max: 960,
   initial: 520,
-  label: t('trace.spanDetail.resizeTheDetails'),
+  label: t('trace.spanDetail.resize'),
 };
 
 export function SpanDetail({
@@ -76,10 +76,7 @@ export function SpanDetail({
           node={node}
           action={
             <span className="-mt-0.5 -mr-1">
-              <IconAction
-                label={t('trace.spanDetail.closeTheDetails')}
-                onClick={onClose}
-              >
+              <IconAction label={t('trace.spanDetail.close')} onClick={onClose}>
                 <X aria-hidden />
               </IconAction>
             </span>

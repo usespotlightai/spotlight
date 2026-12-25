@@ -8,7 +8,7 @@ import { TEAM_MEMORY_DETAILS } from '@/lib/memory';
 export function TeamMemorySkeleton() {
   return (
     <LoadingStatus
-      label={t('memory.teamMemorySkeleton.loadingTheTeamsMemory')}
+      label={t('memory.teamMemorySkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <TeamMemoryTable>

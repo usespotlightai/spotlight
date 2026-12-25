@@ -25,12 +25,7 @@ export function useAddTeamMember(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(
-            error,
-            t('common.useAddTeamMember.sorryTheMemberCouldntBe'),
-          ),
-        );
+        throw new Error(messageOf(error, t('common.useAddTeamMember.error')));
       }
     },
     onSettled: () =>

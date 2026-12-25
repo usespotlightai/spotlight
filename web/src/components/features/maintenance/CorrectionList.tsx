@@ -32,7 +32,7 @@ export function CorrectionList({
         id="pattern-corrections"
         className="font-medium text-foreground text-sm"
       >
-        {t('maintenance.correctionList.corrections')}
+        {t('maintenance.correctionList.title')}
       </h2>
       <ul className="flex flex-col divide-y divide-border">
         {corrections.map((correction) => {

@@ -1,7 +1,7 @@
 {
   "decideDevice": {
     "deny": "Deny",
-    "approving": "Approving…",
+    "pending": "Approving…",
     "approve": "Approve"
   },
   "enterUserCode": {

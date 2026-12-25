@@ -7,7 +7,7 @@ import { t } from '@/lib/i18n';
 export function InboxItemSkeleton() {
   return (
     <LoadingStatus
-      label={t('inbox.inboxItemSkeleton.loadingTheConversation')}
+      label={t('inbox.inboxItemSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <InboxHeaderSkeleton />

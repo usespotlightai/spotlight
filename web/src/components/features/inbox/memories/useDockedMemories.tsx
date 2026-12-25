@@ -28,12 +28,12 @@ export function useDockedMemories({
           ? [
               {
                 id: memoryDecisionId(memory),
-                kind: t('inbox.useDockedMemories.memoryProposal'),
-                label: t('inbox.useDockedMemories.memoryValue', {
+                kind: t('inbox.useDockedMemories.kind'),
+                label: t('inbox.useDockedMemories.label', {
                   number: at + 1,
                 }),
                 groupId: 'memories',
-                group: t('inbox.useDockedMemories.memoriesProposed'),
+                group: t('inbox.useDockedMemories.group'),
                 content: (
                   <MemoryDecision
                     slug={slug}

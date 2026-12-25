@@ -49,7 +49,7 @@ export function InboxListSkeleton({
 }: InboxListSkeletonProps) {
   return (
     <LoadingStatus
-      label={t('inbox.inboxListSkeleton.loadingTheInbox')}
+      label={t('inbox.inboxListSkeleton.loading')}
       className="flex flex-1 flex-col"
     >
       <SectionSkeleton

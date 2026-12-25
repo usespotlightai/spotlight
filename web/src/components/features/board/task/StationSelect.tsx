@@ -175,8 +175,8 @@ export function StationSelect({
           ) : (
             <ShortcutHint id="task.station">
               {held
-                ? t('board.stationSelect.moveToAStationAnd')
-                : t('board.stationSelect.moveToAStation')}
+                ? t('board.stationSelect.moveAndResume')
+                : t('board.stationSelect.move')}
             </ShortcutHint>
           )}
         </TooltipContent>
