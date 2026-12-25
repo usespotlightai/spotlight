@@ -2,10 +2,18 @@ import { randomUUID } from 'node:crypto';
 
 import { DeleteHarnessProfileCommand } from '@configuration/application/commands/delete-harness-profile.command';
 import { DeleteHarnessProfileHandler } from '@configuration/application/commands/handlers/delete-harness-profile.handler';
-import { CreateTeamJudgeHandler } from '@configuration/application/commands/handlers/team-judge.handlers';
-import { CreateTeamJudgeCommand } from '@configuration/application/commands/team-judge.commands';
+import {
+  CreateTeamJudgeHandler,
+  UpdateTeamJudgeHandler,
+} from '@configuration/application/commands/handlers/team-judge.handlers';
+import {
+  CreateTeamJudgeCommand,
+  UpdateTeamJudgeCommand,
+} from '@configuration/application/commands/team-judge.commands';
 import { CreateLineCommand } from '@lines/application/commands/create-line.command';
 import { CreateLineHandler } from '@lines/application/commands/handlers/create-line.handler';
+import { UpdateLineHandler } from '@lines/application/commands/handlers/update-line.handler';
+import { UpdateLineCommand } from '@lines/application/commands/update-line.command';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -37,6 +45,8 @@ const CAREFUL = {
   key: 'careful',
   permissions: { allow: ['read'], ask: [], deny: [] },
 };
+
+const CALM = { ...CAREFUL, key: 'calm' };
 
 const GRAFANA = {
   key: 'grafana',
@@ -132,9 +142,10 @@ describe('configuration that is deleted while something starts to use it (e2e)',
         new CreateLineCommand(teamId, actor(), randomUUID(), lineWith(uses)),
       );
 
+  // Only in this database: other test files run beside this one on the same server, and wait for locks of their own.
   const aLockIsAwaited = async () => {
     const { rows } = await db.execute(
-      sql`select 1 from pg_locks where locktype = 'advisory' and not granted`,
+      sql`select 1 from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
     );
 
     return rows.length > 0;
@@ -191,6 +202,31 @@ describe('configuration that is deleted while something starts to use it (e2e)',
     });
   });
 
+  it('keeps a profile that a line starts to name when it is changed', async () => {
+    const profile = await created('harness-profiles', CAREFUL);
+    const line = await created('lines', lineWith({}));
+
+    const answered = await whileUncommitted(
+      () =>
+        app
+          .get(UpdateLineHandler)
+          .execute(
+            new UpdateLineCommand(
+              line.id,
+              actor(),
+              line.version,
+              lineWith({ profile: CAREFUL.key }),
+            ),
+          ),
+      () => deleted('harness-profiles', profile),
+    );
+
+    expect(answered.status).toBe(409);
+    expect(answered.body).toMatchObject({
+      type: 'urn:spotlight:problem:in-use',
+    });
+  });
+
   it('keeps a profile that the team’s judge starts to use', async () => {
     const profile = await created('harness-profiles', CAREFUL);
 
@@ -200,6 +236,24 @@ describe('configuration that is deleted while something starts to use it (e2e)',
           .get(CreateTeamJudgeHandler)
           .execute(
             new CreateTeamJudgeCommand(teamId, actor(), randomUUID(), JUDGE),
+          ),
+      () => deleted('harness-profiles', profile),
+    );
+
+    expect(answered.status).toBe(409);
+  });
+
+  it('keeps a profile that the team’s judge changes to', async () => {
+    const profile = await created('harness-profiles', CAREFUL);
+    await created('harness-profiles', CALM);
+    const judge = await created('team-judges', { ...JUDGE, profile: CALM.key });
+
+    const answered = await whileUncommitted(
+      () =>
+        app
+          .get(UpdateTeamJudgeHandler)
+          .execute(
+            new UpdateTeamJudgeCommand(judge.id, actor(), judge.version, JUDGE),
           ),
       () => deleted('harness-profiles', profile),
     );
