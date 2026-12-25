@@ -71,7 +71,7 @@ export class DrizzleNoticeRepository implements NoticeRepository {
     });
   }
 
-  // False when its subject is taken. A savepoint rather than on conflict: that takes one index, and a notice about the whole workspace is held to both.
+  // False when its subject is taken. On conflict takes one named index or all of them, the id's too; a notice about the whole workspace is held to two.
   private async inserted(added: Notice): Promise<boolean> {
     try {
       await this.context.inSavepoint(() =>
