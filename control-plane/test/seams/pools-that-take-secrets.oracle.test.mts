@@ -498,6 +498,8 @@ const walked = async (whole: History): Promise<Outcome> => {
       of: async () =>
         uses.some((way) => way.startsWith('harness key')) ? [KEY] : [],
     }),
+    { report: () => undefined },
+    { isOutage: () => false },
   );
 
   const reveal = new RevealSandboxEnvHandler(
