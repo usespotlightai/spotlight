@@ -12,6 +12,7 @@ import type {
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooDeepError } from '@integrations/domain/exceptions/inbound-delivery-too-deep.error';
 import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -358,6 +359,22 @@ describe('AcceptDeliveryHandler', () => {
       expect.objectContaining({
         integration: 'github',
         reason: 'too-large-to-store',
+      }),
+      'Refused a webhook delivery',
+    );
+  });
+
+  it('tells the sender of a signed delivery that it is too deep to store', async () => {
+    const { handler, deliveries, logger } = accepting();
+    deliveries.add.mockRejectedValueOnce(new InboundDeliveryTooDeepError(1000));
+
+    await expect(handler.execute(accept())).rejects.toThrow(
+      'more than 1000 levels',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integration: 'github',
+        reason: 'too-deep-to-store',
       }),
       'Refused a webhook delivery',
     );

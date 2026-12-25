@@ -130,11 +130,17 @@ export interface ConditionUnanswered {
   readonly code: 'timeout' | 'too-large' | 'errored';
 }
 
+export interface FiringVersion {
+  readonly id: HookFiringId;
+  readonly version: number;
+}
+
+export interface FinishedFiring extends FiringVersion {
+  readonly finishedAt: Date;
+}
+
 export class HookFiring extends EventRecorder {
-  private constructor(
-    private readonly state: State,
-    readonly isDiscarded = false,
-  ) {
+  private constructor(private readonly state: State) {
     super();
   }
 
@@ -204,6 +210,10 @@ export class HookFiring extends EventRecorder {
 
   static retentionCutoff(now: Date): Date {
     return new Date(now.getTime() - RETENTION_MS);
+  }
+
+  static isPastRetention({ finishedAt }: FinishedFiring, now: Date): boolean {
+    return finishedAt.getTime() + RETENTION_MS <= now.getTime();
   }
 
   get id(): HookFiringId {
@@ -598,25 +608,6 @@ export class HookFiring extends EventRecorder {
     });
   }
 
-  isPastRetention(now: Date): boolean {
-    const at = this.finishedAt;
-
-    return at !== null && at.getTime() + RETENTION_MS <= now.getTime();
-  }
-
-  purge(now: Date): HookFiring {
-    if (!this.isPastRetention(now)) {
-      throw new InvalidHookFiringTransitionError(
-        'is stored for 30 days after it finishes',
-      );
-    }
-
-    const purged = new HookFiring(this.state, true);
-    purged.inheritEvents(this);
-
-    return purged;
-  }
-
   private doneAfter(hook: Hook, step: HookStepName): HookStepOutcome[] {
     const names = hook.steps.map((each) => each.name.value);
     const taken = new Map(
@@ -675,7 +666,7 @@ export class HookFiring extends EventRecorder {
   }
 
   private with(part: Partial<State>): HookFiring {
-    const next = new HookFiring({ ...this.state, ...part }, this.isDiscarded);
+    const next = new HookFiring({ ...this.state, ...part });
 
     next.inheritEvents(this);
 

@@ -12,6 +12,7 @@ import {
   type DeliveryAddressee,
   InboundDelivery,
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooDeepError } from '@integrations/domain/exceptions/inbound-delivery-too-deep.error';
 import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
@@ -27,7 +28,8 @@ type Refusal =
   | 'unknown-integration'
   | 'bad-signature'
   | 'too-large'
-  | 'too-large-to-store';
+  | 'too-large-to-store'
+  | 'too-deep-to-store';
 
 const REFUSED: DeliveryReceipt = { kind: 'refused' };
 
@@ -111,6 +113,10 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         this.refused(command, delivery.to, 'too-large-to-store');
 
         return { kind: 'too-large', mostBytes: error.mostBytes };
+      }
+
+      if (error instanceof InboundDeliveryTooDeepError) {
+        this.refused(command, delivery.to, 'too-deep-to-store');
       }
 
       throw error;

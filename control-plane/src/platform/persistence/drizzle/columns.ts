@@ -21,6 +21,15 @@ export const jsonb = customType<{ data: unknown; driverData: unknown }>({
   toDriver: storableJson,
 });
 
+/**
+ * For JSON of any shape that comes from outside and that no query looks into. Postgres keeps the text as it was sent,
+ * where a jsonb of `[{},{},…]` takes it over a hundred times the memory of the text, and one of `1e308` 309 digits for each.
+ */
+export const json = customType<{ data: unknown; driverData: unknown }>({
+  dataType: () => 'json',
+  toDriver: storableJson,
+});
+
 export const literals = (values: readonly string[]): SQL =>
   sql.raw(values.map((value) => `'${value.replaceAll("'", "''")}'`).join(', '));
 
