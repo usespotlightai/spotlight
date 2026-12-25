@@ -152,6 +152,21 @@ describe('the lessons a brief reads across lines (DOP-45)', () => {
 });
 
 describe('superseding lessons of one key', () => {
+  it('points a lesson only the gate speaks for at one proposers may see, in any order, and at none when the gate is all there is', () => {
+    const gated = (id: string) =>
+      aLesson({
+        id,
+        evidence: [evidenceOf({ source: 'gate', proposerVisible: false })],
+      });
+    const seen = aLesson({ id: 'seen' });
+    const pointers = (...lessons: ReturnType<typeof aLesson>[]) =>
+      supersededOf(lessons).map((each) => each.supersededBy?.value ?? null);
+
+    expect(pointers(gated('gated'), seen)).toEqual(['seen', null]);
+    expect(pointers(seen, gated('gated'))).toEqual([null, 'seen']);
+    expect(pointers(gated('one'), gated('other'))).toEqual([null, null]);
+  });
+
   it('points every lesson at the strongest on what proposers may see, and the strongest at none, so a gate result never chooses', () => {
     const screened = aLesson({ id: 'screened' });
     const picked = aLesson({
