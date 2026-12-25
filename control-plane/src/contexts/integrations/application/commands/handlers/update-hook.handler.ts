@@ -2,6 +2,7 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import type { UpdateHookCommand } from '@integrations/application/commands/update-hook.command';
 import type { HookCompilerPort } from '@integrations/application/ports/hook-compiler.port';
 import { HookProblems } from '@integrations/application/rendering/hook-problems';
+import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { signingSecretChange } from '@integrations/application/services/signing-secrets';
 import { HookDefinitionVersionConflictError } from '@integrations/domain/exceptions/hook-definition-version-conflict.error';
@@ -26,6 +27,7 @@ export class UpdateHookHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly compiler: HookCompilerPort,
     private readonly allowances: HookAllowancesService,
+    private readonly enabledTools: EnabledTools,
     private readonly definitions: HookDefinitionRepository,
     private readonly transaction: TransactionPort,
   ) {}
@@ -58,16 +60,18 @@ export class UpdateHookHandler implements CommandHandlerPort<
         return { outcome: 'invalid', problems: compiled.problems };
       }
 
-      await this.transaction.inTransaction(async () =>
-        this.definitions.save(
+      await this.transaction.inTransaction(async () => {
+        await this.enabledTools.lock(existing.teamId);
+
+        await this.definitions.save(
           existing.update(
             compiled,
             signingSecretChange(compiled.secret),
             await this.allowances.onTeam(existing.teamId, existing.workspaceId),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'updated', id: id.value };
     } catch (error) {

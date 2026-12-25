@@ -104,6 +104,7 @@ import { ImportHookQuery } from '@integrations/application/queries/import-hook.q
 import { ListHookResourcesQuery } from '@integrations/application/queries/list-hook-resources.query';
 import { ReadHookQuery } from '@integrations/application/queries/read-hook.query';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { HookCallbackTokens } from '@integrations/application/services/hook-callback-tokens.service';
 import { HookSteps } from '@integrations/application/services/hook-steps.service';
@@ -588,6 +589,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     TEAM_DIRECTORY,
     HOOK_COMPILER,
     HookAllowancesService,
+    EnabledTools,
     HOOK_DEFINITIONS,
     IDEMPOTENT_CREATES,
     ID_GENERATOR,
@@ -598,6 +600,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_ACCESS,
     HOOK_COMPILER,
     HookAllowancesService,
+    EnabledTools,
     HOOK_DEFINITIONS,
     TRANSACTION,
   ]),

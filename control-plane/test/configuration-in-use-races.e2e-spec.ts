@@ -10,6 +10,12 @@ import {
   CreateTeamJudgeCommand,
   UpdateTeamJudgeCommand,
 } from '@configuration/application/commands/team-judge.commands';
+import { CreateHookCommand } from '@integrations/application/commands/create-hook.command';
+import { DeleteIntegrationCommand } from '@integrations/application/commands/delete-integration.command';
+import { CreateHookHandler } from '@integrations/application/commands/handlers/create-hook.handler';
+import { DeleteIntegrationHandler } from '@integrations/application/commands/handlers/delete-integration.handler';
+import { UpdateHookHandler } from '@integrations/application/commands/handlers/update-hook.handler';
+import { UpdateHookCommand } from '@integrations/application/commands/update-hook.command';
 import { CreateLineCommand } from '@lines/application/commands/create-line.command';
 import { CreateLineHandler } from '@lines/application/commands/handlers/create-line.handler';
 import { UpdateLineHandler } from '@lines/application/commands/handlers/update-line.handler';
@@ -55,6 +61,41 @@ const GRAFANA = {
       '---\nname: grafana\ndescription: Look up dashboards\n---\nSearch first.',
   },
 };
+
+const SEARCH = 'dashboards.search';
+
+const DASHBOARDS = {
+  integration: 'dashboards',
+  name: 'Dashboards',
+  actions: {
+    search: {
+      request: {
+        method: 'GET',
+        url: 'https://dashboards.example.com/api/search',
+      },
+    },
+  },
+  tools: {
+    search: { description: 'Search dashboards', action: 'search' },
+    find: { description: 'Find one dashboard', action: 'search' },
+  },
+};
+
+const WITHOUT_SEARCH = {
+  ...DASHBOARDS,
+  tools: { find: DASHBOARDS.tools.find },
+};
+
+const hookOn = (tool: string) => ({
+  key: 'audit',
+  on: 'tool.used',
+  match: { tools: [tool] },
+  steps: [{ name: 'audit', request: { url: 'https://127.0.0.1/audit' } }],
+  signing: {
+    secret: `whsec_${Buffer.from('s'.repeat(32)).toString('base64')}`,
+    secretVersion: 1,
+  },
+});
 
 const JUDGE = {
   harness: 'claude-code',
@@ -120,6 +161,13 @@ describe('configuration that is deleted while something starts to use it (e2e)',
       .delete(`/api/v1/resources/${kind}/${made.id}`)
       .set(TEST_USER_HEADER, owner)
       .set('If-Match', `"${made.version}"`);
+
+  const changed = (kind: string, made: Made, body: object) =>
+    served(app)
+      .put(`/api/v1/resources/${kind}/${made.id}`)
+      .set(TEST_USER_HEADER, owner)
+      .set('If-Match', `"${made.version}"`)
+      .send(body);
 
   const lineWith = (uses: object) => {
     const line = definitionOf(BUILT_IN_LINES[0]);
@@ -281,6 +329,96 @@ describe('configuration that is deleted while something starts to use it (e2e)',
           .set(TEST_USER_HEADER, owner)
           .set('Idempotency-Key', randomUUID())
           .send(JUDGE),
+    );
+
+    expect(answered.status).toBe(422);
+  });
+
+  const savingHook = (hook: object) => () =>
+    app
+      .get(CreateHookHandler)
+      .execute(new CreateHookCommand(teamId, actor(), randomUUID(), hook));
+
+  it('keeps an integration whose tool a line starts to enable', async () => {
+    const integration = await created('integrations', DASHBOARDS);
+
+    const answered = await whileUncommitted(
+      savingLine({ tools: [SEARCH] }),
+      () => deleted('integrations', integration),
+    );
+
+    expect(answered.status).toBe(409);
+    expect(answered.body).toMatchObject({
+      type: 'urn:spotlight:problem:in-use',
+    });
+  });
+
+  it('keeps the tool of an integration that a line starts to enable', async () => {
+    const integration = await created('integrations', DASHBOARDS);
+
+    const answered = await whileUncommitted(
+      savingLine({ tools: [SEARCH] }),
+      () => changed('integrations', integration, WITHOUT_SEARCH),
+    );
+
+    expect(answered.status).toBe(409);
+    expect(answered.body).toMatchObject({
+      type: 'urn:spotlight:problem:in-use',
+    });
+  });
+
+  it('keeps an integration whose tool a new hook starts to match', async () => {
+    const integration = await created('integrations', DASHBOARDS);
+
+    const answered = await whileUncommitted(savingHook(hookOn(SEARCH)), () =>
+      deleted('integrations', integration),
+    );
+
+    expect(answered.status).toBe(409);
+  });
+
+  it('keeps the tool of an integration that a hook changes to', async () => {
+    const integration = await created('integrations', DASHBOARDS);
+    const hook = await created('hooks', hookOn('dashboards.find'));
+
+    const answered = await whileUncommitted(
+      () =>
+        app
+          .get(UpdateHookHandler)
+          .execute(
+            new UpdateHookCommand(
+              hook.id,
+              actor(),
+              hook.version,
+              hookOn(SEARCH),
+            ),
+          ),
+      () => changed('integrations', integration, WITHOUT_SEARCH),
+    );
+
+    expect(answered.status).toBe(409);
+  });
+
+  it('makes no hook on a tool of an integration that is being deleted', async () => {
+    const integration = await created('integrations', DASHBOARDS);
+
+    const answered = await whileUncommitted(
+      () =>
+        app
+          .get(DeleteIntegrationHandler)
+          .execute(
+            new DeleteIntegrationCommand(
+              integration.id,
+              actor(),
+              integration.version,
+            ),
+          ),
+      () =>
+        served(app)
+          .post(`/api/v1/resources/teams/${teamId}/hooks`)
+          .set(TEST_USER_HEADER, owner)
+          .set('Idempotency-Key', randomUUID())
+          .send(hookOn(SEARCH)),
     );
 
     expect(answered.status).toBe(422);

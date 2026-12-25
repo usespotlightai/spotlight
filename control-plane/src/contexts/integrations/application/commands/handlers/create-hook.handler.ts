@@ -3,6 +3,7 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import type { CreateHookCommand } from '@integrations/application/commands/create-hook.command';
 import type { HookCompilerPort } from '@integrations/application/ports/hook-compiler.port';
 import { HookProblems } from '@integrations/application/rendering/hook-problems';
+import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { signingSecretChange } from '@integrations/application/services/signing-secrets';
 import { HookDefinition } from '@integrations/domain/aggregates/hook-definition.aggregate';
@@ -37,6 +38,7 @@ export class CreateHookHandler implements CommandHandlerPort<
     private readonly teams: TeamDirectoryPort,
     private readonly compiler: HookCompilerPort,
     private readonly allowances: HookAllowancesService,
+    private readonly enabledTools: EnabledTools,
     private readonly definitions: HookDefinitionRepository,
     private readonly creates: IdempotentCreatesPort,
     private readonly ids: IdGeneratorPort,
@@ -84,6 +86,8 @@ export class CreateHookHandler implements CommandHandlerPort<
       try {
         return await this.transaction.inTransaction(() =>
           createIdempotently(this.creates, create, async () => {
+            await this.enabledTools.lock(permissions.teamId);
+
             const created = HookDefinition.create({
               ...compiled,
               id: HookDefinitionId.of(this.ids.generate()),
