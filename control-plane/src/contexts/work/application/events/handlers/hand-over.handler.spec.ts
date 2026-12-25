@@ -47,6 +47,7 @@ import { HandoverFor } from '@work/domain/services/handover-for';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
+import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
   routesOf,
@@ -58,6 +59,7 @@ import { PullRequestChecks } from '@work/domain/value-objects/pull-request-check
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -498,6 +500,37 @@ describe('HandOver', () => {
       expect(after.currentRunId).toBeNull();
       expect(after.notes[0]?.body.value).toBe(
         'The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Triage open one, or close it if nothing needs to land.',
+      );
+    });
+
+    it('leaves it to the person who drives the run whether a pull request is needed', async () => {
+      const by = UserId.of('user_1');
+      const driven = task('run_0')
+        .heldOnMessage(
+          null,
+          {
+            id: HoldId.of('hold_1'),
+            members: TeamMembers.of([by]),
+            line: OPENING,
+            currentRunStarted: true,
+            at: NOW,
+          },
+          {
+            line: null,
+            body: TaskNoteBody.of('Look into the queue first.'),
+            at: NOW,
+            voice: Voice.person(by),
+          },
+          StationId.of('station_1'),
+          { person: by, team: MEMBER },
+        )
+        .assignRun(RunId.of('run_1'), OPENING);
+      const after = await routed(driven);
+
+      expect(driven.drivenByAPerson(RunId.of('run_1'))).toBe(true);
+      expect(after.finished).toBe(false);
+      expect(after.notes[after.notes.length - 1]?.body.value).toBe(
+        'The change is sound.',
       );
     });
 
