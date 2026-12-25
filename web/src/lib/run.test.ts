@@ -297,6 +297,20 @@ describe('waitReason', () => {
     );
   });
 
+  it('says that the only pool that can take the work is off, and whom to ask, for each kind of work', () => {
+    const off = { ...waiting, reason: 'platform-pool-disabled' } as const;
+
+    expect(waitReason({ state: 'queued', waiting: off })).toBe(
+      'Only the platform pool can take this run, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the run uses secrets, ask the operator to allow those too.',
+    );
+
+    for (const what of ['chat', 'judging run', 'replay run'] as const) {
+      expect(waitWordsOf(off, what)).toBe(
+        `Only the platform pool can take this ${what}, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the ${what} uses secrets, ask the operator to allow those too.`,
+      );
+    }
+  });
+
   it('says a run waits for a pool or trust that keeps its working copies', () => {
     expect(
       waitReason({
