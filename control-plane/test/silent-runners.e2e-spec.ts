@@ -80,7 +80,7 @@ describe('the runners that Spotlight has not heard from for a day', () => {
     const reader = new DrizzleRunnerReader(
       db,
       partial<ClockPort>({ now: () => NOW }),
-      { platformEgressSet: false },
+      { platformEgressSet: false, platformPoolSet: false },
     );
 
     const models = await reader.supportedModels(WorkspaceId.of(WORKSPACE));
