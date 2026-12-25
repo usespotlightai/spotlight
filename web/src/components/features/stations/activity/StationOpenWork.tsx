@@ -67,7 +67,7 @@ export function StationOpenWork({
     ) : null;
   const couldNotLoad = failed ? (
     <CouldNotLoad
-      what={t('stations.stationOpenWork.theStationsPatternsAndTests')}
+      what={t('stations.stationOpenWork.loadErrorSubject')}
       retrying={retrying}
       onRetry={onRetry}
       className="py-2"

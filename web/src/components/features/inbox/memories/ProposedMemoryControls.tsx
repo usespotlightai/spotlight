@@ -31,7 +31,7 @@ export function ProposedMemoryControls({
       <DecisionButton
         disabled={pending || !dismissable(memory)}
         onClick={onReject}
-        aria-label={t('inbox.proposedMemoryControls.dismissMemoryPosition', {
+        aria-label={t('inbox.proposedMemoryControls.dismissLabel', {
           position,
         })}
         aria-describedby={bodyId}
@@ -45,8 +45,8 @@ export function ProposedMemoryControls({
           onClick={onAccept}
           aria-label={
             memory.forgets
-              ? t('inbox.proposedMemoryControls.forgetMemory', { position })
-              : t('inbox.proposedMemoryControls.rememberMemory', { position })
+              ? t('inbox.proposedMemoryControls.forgetLabel', { position })
+              : t('inbox.proposedMemoryControls.rememberLabel', { position })
           }
           aria-describedby={bodyId}
         >
@@ -59,16 +59,16 @@ export function ProposedMemoryControls({
         <>
           <MemoryCopyButton
             text={memory.draft.hcl}
-            label={t('inbox.proposedMemoryControls.copyMemoryPositionAsHCL', {
+            label={t('inbox.proposedMemoryControls.copyHclLabel', {
               position,
             })}
           >
-            {t('inbox.proposedMemoryControls.copyAsHCL')}
+            {t('inbox.proposedMemoryControls.copyHcl')}
           </MemoryCopyButton>
           <MemoryCopyButton
             primary
             text={memory.draft.text}
-            label={t('inbox.proposedMemoryControls.copyTheFileOfMemory', {
+            label={t('inbox.proposedMemoryControls.copyLabel', {
               position,
             })}
           >

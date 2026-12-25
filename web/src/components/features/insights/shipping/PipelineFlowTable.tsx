@@ -24,12 +24,12 @@ import { cn } from '@/lib/utils';
 const GROUPS = [
   {
     id: 'stations',
-    label: t('insights.pipelineFlowTable.atTheStations'),
+    label: t('insights.pipelineFlowTable.atStations'),
     station: true,
   },
   {
     id: 'pull-request',
-    label: t('insights.pipelineFlowTable.onThePullRequest'),
+    label: t('insights.pipelineFlowTable.onPullRequest'),
     station: false,
   },
 ] as const;
@@ -63,7 +63,7 @@ export function PipelineFlowTable({
 
   return (
     <NestedTable
-      label={t('insights.pipelineFlowTable.flowThroughThePipeline')}
+      label={t('insights.pipelineFlowTable.label')}
       headings={headings}
     >
       {GROUPS.map((group) => {
@@ -103,7 +103,7 @@ export function PipelineFlowTable({
                     {stage.worst && (
                       <WithTooltip
                         tooltip={t(
-                          'insights.pipelineFlowTable.theStageWithTheLongest',
+                          'insights.pipelineFlowTable.slowestStageTooltip',
                         )}
                       >
                         <span className="inline-flex shrink-0">

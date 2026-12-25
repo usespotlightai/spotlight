@@ -41,7 +41,7 @@ export function FoldedVisitNotes({
   if (notes.isError) {
     return (
       <CouldNotLoad
-        what={t('inbox.foldedVisitNotes.theNotesOfThisVisit')}
+        what={t('inbox.foldedVisitNotes.loadErrorSubject')}
         retrying={notes.isFetching}
         onRetry={() => void notes.refetch()}
         className={cn('items-start pt-3 pb-4 pl-6', className)}

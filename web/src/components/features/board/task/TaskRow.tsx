@@ -91,7 +91,7 @@ export function TaskRow({
         <Checkbox
           checked={selected}
           onCheckedChange={onSelectedChange}
-          aria-label={t('board.taskRow.selectTitle', { title: task.title })}
+          aria-label={t('board.taskRow.selectLabel', { title: task.title })}
           className={cn(
             'pointer-events-auto relative opacity-0 transition-opacity',
             'pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-3',

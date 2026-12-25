@@ -45,10 +45,7 @@ export function useConnectionOffer({
 
       if (error !== undefined || !data) {
         throw new Error(
-          messageOf(
-            error,
-            t('common.useConnectionOffer.sorryAccessCouldntBeRead'),
-          ),
+          messageOf(error, t('common.useConnectionOffer.loadError')),
         );
       }
 

@@ -22,11 +22,11 @@ const planNote = (
   plan: CalibrationPlanResponseDto | undefined,
 ): string => {
   if (error !== null) {
-    return messageOf(error, t('stations.startCalibration.couldNotReadThePlan'));
+    return messageOf(error, t('stations.startCalibration.loadError'));
   }
 
   return plan === undefined
-    ? t('stations.startCalibration.readingThePlan')
+    ? t('stations.startCalibration.loading')
     : calibrationPlanText(plan);
 };
 
@@ -64,7 +64,7 @@ export function StartCalibration({
           render={
             <Button variant="outline" disabled={starting.isPending}>
               {starting.isPending
-                ? t('stations.startCalibration.starting')
+                ? t('stations.startCalibration.pending')
                 : label}
             </Button>
           }
@@ -75,7 +75,7 @@ export function StartCalibration({
         >
           <div className="flex flex-col gap-0.5">
             <h2 className="font-medium text-foreground text-sm">
-              {t('stations.startCalibration.calibrateTheStation')}
+              {t('stations.startCalibration.title')}
             </h2>
             <p className="text-muted-foreground text-xs">
               {planNote(plan.isError ? plan.error : null, shown)}
@@ -103,7 +103,7 @@ export function StartCalibration({
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              {t('stations.startCalibration.cancel')}
+              {t('common.action.cancel')}
             </Button>
             <Button
               size="sm"
@@ -120,10 +120,7 @@ export function StartCalibration({
           role="alert"
           className="max-w-xs text-right text-destructive text-xs"
         >
-          {messageOf(
-            starting.error,
-            t('stations.startCalibration.couldNotStartTheCalibration'),
-          )}
+          {messageOf(starting.error, t('stations.startCalibration.startError'))}
         </p>
       )}
     </div>

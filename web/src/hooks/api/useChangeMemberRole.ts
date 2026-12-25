@@ -25,10 +25,7 @@ export function useChangeMemberRole(
 
       if (error !== undefined) {
         throw new Error(
-          messageOf(
-            error,
-            t('common.useChangeMemberRole.sorryTheRoleCouldntBe'),
-          ),
+          messageOf(error, t('common.useChangeMemberRole.error')),
         );
       }
     },

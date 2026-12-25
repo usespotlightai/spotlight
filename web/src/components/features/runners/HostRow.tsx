@@ -71,7 +71,7 @@ export function HostRow({
           {selectable && (
             <span className="absolute inset-y-0 -left-9 w-9">
               <RowCheckbox
-                label={t('runners.hostRow.selectName', { name: host.name })}
+                label={t('runners.hostRow.select', { name: host.name })}
                 selected={selected}
                 onSelectedChange={onSelectedChange}
               />

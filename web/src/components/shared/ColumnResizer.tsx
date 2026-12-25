@@ -21,7 +21,7 @@ export function ColumnResizer({
     <hr
       aria-hidden
       aria-orientation="vertical"
-      aria-label={t('shared.columnResizer.resizeLabel', { label })}
+      aria-label={t('shared.columnResizer.resize', { label })}
       onPointerDown={(event) => {
         const cell = event.currentTarget.parentElement;
 

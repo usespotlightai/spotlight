@@ -35,7 +35,7 @@ export function MadeAccessList({
       {made.tokens.length > 0 && (
         <Made
           title={tokensHeading(name, made.tokens.length, certain)}
-          about={t('members.madeAccessList.anyoneWithACopy')}
+          about={t('members.madeAccessList.tokensDescription')}
         >
           {made.tokens.map((token) => (
             <li key={token.id}>
@@ -45,7 +45,7 @@ export function MadeAccessList({
               >
                 <Checkbox
                   id={`revoke-${token.id}`}
-                  aria-label={t('members.madeAccessList.revokeToken', {
+                  aria-label={t('members.madeAccessList.revokeTokenLabel', {
                     name: token.name,
                   })}
                   aria-describedby={`use-${token.id} about-${token.id}`}
@@ -56,7 +56,7 @@ export function MadeAccessList({
                 />
                 <span className="min-w-0">
                   <Translated
-                    message="members.madeAccessList.revokeTheToken"
+                    message="members.madeAccessList.revokeToken"
                     values={{ name: token.name }}
                     parts={{ token: <Name /> }}
                   />

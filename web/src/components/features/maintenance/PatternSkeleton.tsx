@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 export function PatternSkeleton({ titled }: { titled: boolean }) {
   return (
     <LoadingStatus
-      label={t('maintenance.patternSkeleton.loadingThePattern')}
+      label={t('maintenance.patternSkeleton.loading')}
       className="flex flex-col gap-6"
     >
       {titled && <SkeletonLine className="w-72 text-base leading-6" />}

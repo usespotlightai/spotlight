@@ -79,7 +79,7 @@ export function PullRequestsTable({
 
     const reviewTask = pullRequest.reviewTaskIds[0];
     const author =
-      pullRequest.author ?? t('insights.pullRequestsTable.someone');
+      pullRequest.author ?? t('insights.pullRequestsTable.unknownAuthor');
 
     return (
       <span className="flex min-w-0 items-center gap-2">
@@ -127,7 +127,7 @@ export function PullRequestsTable({
     },
     {
       id: 'by',
-      header: t('insights.pullRequestsTable.writtenBy'),
+      header: t('insights.pullRequestsTable.author'),
       size: 'minmax(0,10rem)',
       cell: writtenBy,
     },
@@ -157,14 +157,14 @@ export function PullRequestsTable({
     },
     {
       id: 'to-merge',
-      header: t('insights.pullRequestsTable.toMerge'),
+      header: t('insights.pullRequestsTable.timeToMerge'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) => formatDurationOrNone(pullRequest.toMergeMs),
     },
     {
       id: 'in-review',
-      header: t('insights.pullRequestsTable.inReview'),
+      header: t('insights.pullRequestsTable.timeInReview'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) => formatDurationOrNone(pullRequest.inReviewMs),
@@ -194,7 +194,7 @@ export function PullRequestsTable({
     >
       <InsightsTable
         key={roomy ? 'roomy' : 'narrow'}
-        label={t('insights.pullRequestsTable.pullRequests')}
+        label={t('insights.pullRequestsTable.label')}
         columns={columns}
         rows={pullRequests}
         rowKey={(pullRequest) => pullRequest.pullRequest}

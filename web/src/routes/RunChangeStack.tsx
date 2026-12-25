@@ -42,7 +42,7 @@ export function RunChangeStack() {
     return (
       <PageNotice title={<Breadcrumbs segments={trail} />}>
         <CouldNotLoad
-          what={t('pages.runChangeStack.theChangeStack')}
+          what={t('pages.runChangeStack.loadErrorSubject')}
           retrying={stacks.isFetching}
           onRetry={() => void stacks.refetch()}
         />
@@ -61,7 +61,7 @@ export function RunChangeStack() {
         trail={trail}
         back={{
           to: runPath(slug, teamId, runId),
-          label: t('pages.runChangeStack.backToTheRun'),
+          label: t('pages.runChangeStack.backToRun'),
         }}
       />
     </TrailContext>

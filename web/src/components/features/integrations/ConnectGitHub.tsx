@@ -43,7 +43,7 @@ export function ConnectGitHub({
         data-need="github"
         size={size}
       >
-        {t('integrations.connectGitHub.installOnGitHub')}
+        {t('integrations.connectGitHub.install')}
       </ButtonLink>
     );
   }
@@ -55,7 +55,7 @@ export function ConnectGitHub({
         disabled={connect.isPending}
         render={<Button size={size} />}
       >
-        {t('integrations.connectGitHub.connectGitHub')}
+        {t('integrations.connectGitHub.connect')}
         <ChevronDown className="size-3.5" aria-hidden />
       </DropdownMenuTrigger>
 
@@ -77,7 +77,7 @@ export function ConnectGitHub({
               {each.usedElsewhere && (
                 <div className="text-muted-foreground text-xs">
                   {each.usedBy === null
-                    ? t('integrations.connectGitHub.usedByAnotherWorkspace')
+                    ? t('integrations.connectGitHub.usedByUnknown')
                     : t('integrations.connectGitHub.usedBy', {
                         workspace: each.usedBy,
                       })}
@@ -90,7 +90,7 @@ export function ConnectGitHub({
               id={hint}
               className="max-w-60 px-1.5 py-1 text-muted-foreground text-xs leading-5"
             >
-              {t('integrations.connectGitHub.anInstallationServesOneWorkspace')}
+              {t('integrations.connectGitHub.installHint')}
             </p>
           )}
         </DropdownMenuGroup>

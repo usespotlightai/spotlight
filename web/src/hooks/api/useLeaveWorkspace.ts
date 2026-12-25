@@ -22,12 +22,7 @@ export function useLeaveWorkspace(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(
-            error,
-            t('common.useLeaveWorkspace.sorryYouCouldntLeaveThe'),
-          ),
-        );
+        throw new Error(messageOf(error, t('common.useLeaveWorkspace.error')));
       }
     },
     onSuccess: () =>

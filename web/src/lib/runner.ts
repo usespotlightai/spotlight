@@ -107,13 +107,13 @@ export const hostStatus = (host: Host): string => {
   }
 
   return host.runners.length > 0
-    ? t('runners.runner.runningRunners', { runners: host.runners.length })
+    ? t('runners.runner.hostRunningCount', { runners: host.runners.length })
     : t('runners.runner.idle');
 };
 
 export const hostSlots = (host: Host): string | null =>
   host.online
-    ? t('runners.runner.slotsTakenOfCapacity', {
+    ? t('runners.runner.slotsTaken', {
         slotsTaken: host.slotsTaken,
         capacity: host.capacity,
       })
@@ -149,10 +149,10 @@ export const sourceLabel = (source: CredentialSourceResponseDto): string => {
 
 export const heartbeatAt = (host: Host): string =>
   host.online
-    ? t('runners.runner.onlineSinceOnlineSince', {
+    ? t('runners.runner.onlineSince', {
         onlineSince: since(host.onlineSince),
       })
-    : t('runners.runner.lastHeartbeatLastHeartbeatAt', {
+    : t('runners.runner.lastHeartbeat', {
         lastHeartbeatAt: since(host.lastHeartbeatAt),
       });
 
@@ -260,9 +260,9 @@ export const PLATFORM_POOL_WITH_EGRESS = t(
   'runners.runner.spotlightPoolWithEgress',
 );
 
-const PLATFORM_POOL_TIP = t('runners.runner.spotlightAddsThisPoolTo');
+const PLATFORM_POOL_TIP = t('runners.runner.spotlightPoolTooltip');
 
-export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.theRunsOfThisPool');
+export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.spotlightEgressTooltip');
 
 const THROUGH_SPOTLIGHT_EGRESS = t('runners.runner.throughSpotlightEgress');
 
@@ -296,7 +296,7 @@ export const poolStatus = (pool: PushPool): string => {
   ).length;
 
   return running > 0
-    ? t('runners.runner.runningRunning', { running })
+    ? t('runners.runner.poolRunningCount', { running })
     : t('runners.runner.starting');
 };
 
@@ -308,7 +308,7 @@ export const runnerStatus = (runner: ActiveRunner): string => {
 
 export const hiddenRunTip = (run: LeasedRun): string => run.hiddenReason ?? '';
 
-const UNNAMED_RUN = t('runners.runner.aRun');
+const UNNAMED_RUN = t('runners.runner.unnamedRun');
 
 export const formatRun = (run: LeasedRun | null): string =>
   run === null
@@ -419,15 +419,15 @@ export const warmSandboxLabel = (
 ): string =>
   nonEmpty(lineName)
     ? t('runners.runner.warmSandboxesForLine', { count, lineName })
-    : t('runners.runner.warmSandboxesCounted', { count });
+    : t('runners.runner.warmSandboxCount', { count });
 
 export const baseBuildLabel = (
   baseName: string,
   lineName: string | undefined,
 ): string =>
   nonEmpty(lineName)
-    ? t('runners.runner.buildsBaseNameOfLineName', { baseName, lineName })
-    : t('runners.runner.buildsBaseName', { baseName });
+    ? t('runners.runner.buildsBaseOfLine', { baseName, lineName })
+    : t('runners.runner.buildsBase', { baseName });
 
 export const idleSandboxLabel = (sandbox: IdleSandbox): string =>
   sandbox.lastRun
@@ -462,11 +462,11 @@ export const sandboxStatusTip = (
   lineName: string | undefined,
 ): string | null => {
   if (sandbox.status === 'draining') {
-    return t('runners.runner.spotlightStopsThisSandboxIts');
+    return t('runners.runner.sandboxHint.stopping');
   }
 
   if (sandbox.baseName !== null) {
-    return t('runners.runner.sandboxBuildsBaseBaseNameIt', {
+    return t('runners.runner.sandboxHint.building', {
       baseName: sandbox.baseName,
     });
   }
@@ -476,30 +476,30 @@ export const sandboxStatusTip = (
   }
 
   if (!isWarm(sandbox)) {
-    return t('runners.runner.sandboxHoldsThisTasksWorkspace');
+    return t('runners.runner.sandboxHint.task');
   }
 
   return nonEmpty(lineName)
-    ? t('runners.runner.sandboxHasTheRepositoriesOfTheLine', { lineName })
-    : t('runners.runner.sandboxHasTheRepositoriesOfThisLine');
+    ? t('runners.runner.sandboxHint.warmForLine', { lineName })
+    : t('runners.runner.sandboxHint.warm');
 };
 
 export const sandboxActivity = (row: SandboxRow): string => {
   const [first] = row.sandboxes;
 
   return isWarm(first)
-    ? t('runners.runner.startedStartedAt', {
+    ? t('runners.runner.startedAt', {
         startedAt: since(oldestOf(row).startedAt),
       })
-    : t('runners.runner.idleSinceIdleSince', {
+    : t('runners.runner.idleSince', {
         idleSince: since(first.idleSince),
       });
 };
 
 export const NONE_IN_FILTER: Record<Exclude<RunnerFilter, 'all'>, string> = {
-  running: t('runners.runner.noRunsInProgress'),
-  idle: t('runners.runner.noIdleHosts'),
-  offline: t('runners.runner.allHostsAreOnline'),
+  running: t('runners.runner.noneInFilter.running'),
+  idle: t('runners.runner.noneInFilter.idle'),
+  offline: t('runners.runner.noneInFilter.offline'),
 };
 
 export const connectedIn = (

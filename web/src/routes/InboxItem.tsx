@@ -90,7 +90,7 @@ function InboxItemNotLoaded({
       }
     >
       <CouldNotLoad
-        what={t('pages.inboxItem.theMessage')}
+        what={t('pages.inboxItem.loadErrorSubject')}
         retrying={found.isFetching}
         onRetry={() => void found.refetch()}
       />

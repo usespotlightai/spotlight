@@ -21,7 +21,7 @@ export function useInvite(
         return null;
       }
       if (!data) {
-        throw new Error(t('common.useInvite.couldNotLoad'));
+        throw new Error(t('common.useInvite.loadError'));
       }
       return data;
     },

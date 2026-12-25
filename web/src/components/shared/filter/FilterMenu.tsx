@@ -59,7 +59,7 @@ export function FilterMenu({
       <PopoverTrigger
         aria-label={
           filled
-            ? t('shared.filterMenu.labelAppliedApplied', { label, applied })
+            ? t('shared.filterMenu.appliedLabel', { label, applied })
             : label
         }
         render={

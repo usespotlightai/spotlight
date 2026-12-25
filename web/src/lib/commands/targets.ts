@@ -109,7 +109,7 @@ export const navigationTargets = (
   ...teams.flatMap((team) =>
     keysOf(TEAM_SECTIONS).map((section) => ({
       id: `team:${team.id}:${section}`,
-      label: t('shell.targets.goToLabel', {
+      label: t('shell.targets.goToTeamPage', {
         label: TEAM_SECTIONS[section].label,
       }),
       context: team.name,
@@ -194,7 +194,7 @@ export const settingsTargets = (
 ): CommandTarget[] => [
   {
     id: 'settings:emails',
-    label: t('shell.targets.goToYourEmails'),
+    label: t('shell.targets.goToEmails'),
     icon: Mail,
     to: emailsPath(slug),
   },
@@ -230,7 +230,7 @@ export const settingsTargets = (
     ? [
         {
           id: 'settings:api-access',
-          label: t('shell.targets.goToAPIAccess'),
+          label: t('shell.targets.goToApiAccess'),
           icon: KeyRound,
           to: apiAccessPath(slug),
         },

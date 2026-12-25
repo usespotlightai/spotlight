@@ -32,7 +32,9 @@ export function WorkspaceSidebar({
   const { data: waiting } = useInbox(slug);
   const unseen = unreadCountOf(waiting ?? []);
   const unread =
-    unseen > 0 ? t('shell.workspaceSidebar.new', { count: unseen }) : undefined;
+    unseen > 0
+      ? t('shell.workspaceSidebar.newCount', { count: unseen })
+      : undefined;
 
   return (
     <>

@@ -53,7 +53,7 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
         {t('agent.agentQueued.queued', {
           why:
             stuckWordsOf(waiting, 'chat', harnesses) ??
-            t('agent.agentQueued.theAgentStartsWhenA'),
+            t('agent.agentQueued.startsWhenRunnerFree'),
         })}
       </span>
     );
@@ -63,7 +63,7 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
     <span className="min-w-0 text-muted-foreground">
       {workspace && isAdmin(workspace.role) ? (
         <Translated
-          message="agent.agentQueued.noHostAddOne"
+          message="agent.agentQueued.noHostForAdmin"
           parts={{
             host: (
               <TrailLink
@@ -74,7 +74,7 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
           }}
         />
       ) : (
-        t('agent.agentQueued.noHostAskAnAdmin')
+        t('agent.agentQueued.noHostForMember')
       )}
     </span>
   );

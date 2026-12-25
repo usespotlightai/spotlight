@@ -86,7 +86,7 @@ const TipContent = ({
     <ChartTip
       placement={placement}
       note={{
-        title: t('inbox.alertChart.runEndedEndedAt', {
+        title: t('inbox.alertChart.runEndedAt', {
           endedAt: formatDay(point.endedAt.slice(0, 10)),
         }),
         rows: [

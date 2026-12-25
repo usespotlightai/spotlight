@@ -3,27 +3,27 @@ import type { JournalStep } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 
 const TOOL_VERBS = new Map<string | null, string>([
-  ['read', t('inbox.journalStep.read')],
-  ['edit', t('inbox.journalStep.edited')],
-  ['write', t('inbox.journalStep.wrote')],
-  ['create', t('inbox.journalStep.created')],
-  ['execute', t('inbox.journalStep.ran')],
-  ['search', t('inbox.journalStep.searched')],
-  ['grep', t('inbox.journalStep.grepped')],
-  ['web', t('inbox.journalStep.fetched')],
-  ['fetch', t('inbox.journalStep.fetched')],
-  ['mcp', t('inbox.journalStep.called')],
+  ['read', t('inbox.journalStep.done.read')],
+  ['edit', t('inbox.journalStep.done.edit')],
+  ['write', t('inbox.journalStep.done.write')],
+  ['create', t('inbox.journalStep.done.create')],
+  ['execute', t('inbox.journalStep.done.execute')],
+  ['search', t('inbox.journalStep.done.search')],
+  ['grep', t('inbox.journalStep.done.grep')],
+  ['web', t('inbox.journalStep.done.fetch')],
+  ['fetch', t('inbox.journalStep.done.fetch')],
+  ['mcp', t('inbox.journalStep.done.mcp')],
 ]);
 
 const KIND_VERBS = new Map<JournalStep['kind'], string>([
-  ['thought', t('inbox.journalStep.thought')],
-  ['planned', t('inbox.journalStep.planned')],
-  ['hook', t('inbox.journalStep.ran')],
-  ['subagent', t('inbox.journalStep.delegated')],
-  ['waited', t('inbox.journalStep.waitedFor')],
-  ['lost', t('inbox.journalStep.stopped')],
-  ['reminded', t('inbox.journalStep.reminded')],
-  ['turn', t('inbox.journalStep.continuedOnItsOwn')],
+  ['thought', t('inbox.journalStep.done.thought')],
+  ['planned', t('inbox.journalStep.done.planned')],
+  ['hook', t('inbox.journalStep.done.execute')],
+  ['subagent', t('inbox.journalStep.done.subagent')],
+  ['waited', t('inbox.journalStep.done.waited')],
+  ['lost', t('inbox.journalStep.done.lost')],
+  ['reminded', t('inbox.journalStep.done.reminded')],
+  ['turn', t('inbox.journalStep.done.turn')],
 ]);
 
 const PROSE_KINDS = new Set<JournalStep['kind']>([
@@ -34,24 +34,24 @@ const PROSE_KINDS = new Set<JournalStep['kind']>([
 ]);
 
 const TOOL_DOING = new Map<string | null, string>([
-  ['read', t('inbox.journalStep.reading')],
-  ['edit', t('inbox.journalStep.editing')],
-  ['write', t('inbox.journalStep.writing')],
-  ['create', t('inbox.journalStep.creating')],
-  ['execute', t('inbox.journalStep.running')],
-  ['search', t('inbox.journalStep.searching')],
-  ['grep', t('inbox.journalStep.searching')],
-  ['web', t('inbox.journalStep.fetching')],
-  ['fetch', t('inbox.journalStep.fetching')],
-  ['mcp', t('inbox.journalStep.calling')],
+  ['read', t('inbox.journalStep.doing.read')],
+  ['edit', t('inbox.journalStep.doing.edit')],
+  ['write', t('inbox.journalStep.doing.write')],
+  ['create', t('inbox.journalStep.doing.create')],
+  ['execute', t('inbox.journalStep.doing.execute')],
+  ['search', t('inbox.journalStep.doing.search')],
+  ['grep', t('inbox.journalStep.doing.search')],
+  ['web', t('inbox.journalStep.doing.fetch')],
+  ['fetch', t('inbox.journalStep.doing.fetch')],
+  ['mcp', t('inbox.journalStep.doing.mcp')],
 ]);
 
 const KIND_DOING = new Map<JournalStep['kind'], string>([
-  ['planned', t('inbox.journalStep.planning')],
-  ['hook', t('inbox.journalStep.running')],
-  ['subagent', t('inbox.journalStep.delegating')],
-  ['waited', t('inbox.journalStep.waitingFor')],
-  ['reminded', t('inbox.journalStep.reminding')],
+  ['planned', t('inbox.journalStep.doing.planned')],
+  ['hook', t('inbox.journalStep.doing.execute')],
+  ['subagent', t('inbox.journalStep.doing.subagent')],
+  ['waited', t('inbox.journalStep.doing.waited')],
+  ['reminded', t('inbox.journalStep.doing.reminded')],
 ]);
 
 const TOOL_TITLES = new Map<string | null, readonly string[]>([
@@ -78,7 +78,7 @@ const withoutToolName = (step: JournalStep): string => {
 const verbFor = (step: JournalStep): string =>
   KIND_VERBS.get(step.kind) ??
   TOOL_VERBS.get(step.tool) ??
-  t('inbox.journalStep.used');
+  t('inbox.journalStep.done.fallback');
 
 export interface ShownStep {
   readonly keyword: string;
@@ -136,29 +136,29 @@ const HOOKS: ReadonlyMap<string, { name: string; doing: string }> = new Map([
   [
     'restore',
     {
-      name: t('inbox.journalStep.restoreTheWorkspace'),
-      doing: t('inbox.journalStep.restoringTheWorkspace'),
+      name: t('inbox.journalStep.phase.restore'),
+      doing: t('inbox.journalStep.phaseDoing.restore'),
     },
   ],
   [
     'prepare',
     {
-      name: t('inbox.journalStep.prepareTheWorkspace'),
-      doing: t('inbox.journalStep.preparingTheWorkspace'),
+      name: t('inbox.journalStep.phase.prepare'),
+      doing: t('inbox.journalStep.phaseDoing.prepare'),
     },
   ],
   [
     'setup',
     {
-      name: t('inbox.journalStep.runSetup'),
-      doing: t('inbox.journalStep.runningSetup'),
+      name: t('inbox.journalStep.phase.setup'),
+      doing: t('inbox.journalStep.phaseDoing.setup'),
     },
   ],
   [
     'archive',
     {
-      name: t('inbox.journalStep.saveTheWorkspace'),
-      doing: t('inbox.journalStep.savingTheWorkspace'),
+      name: t('inbox.journalStep.phase.archive'),
+      doing: t('inbox.journalStep.phaseDoing.archive'),
     },
   ],
 ]);
@@ -168,7 +168,7 @@ export const hookNameOf = (hook: string): string | null =>
 
 export const doingOf = (step: JournalStep): string => {
   if (step.kind === 'thought') {
-    return t('inbox.journalStep.thinking');
+    return t('inbox.journalStep.doing.thought');
   }
   const hook = step.kind === 'hook' ? HOOKS.get(step.text)?.doing : undefined;
   if (nonEmpty(hook)) {
@@ -177,11 +177,11 @@ export const doingOf = (step: JournalStep): string => {
   const verb =
     KIND_DOING.get(step.kind) ??
     TOOL_DOING.get(step.tool) ??
-    t('inbox.journalStep.using');
+    t('inbox.journalStep.doing.fallback');
   const detail = shownStep(step).detail.split('\n')[0]?.trim() ?? '';
   if (!detail || UNNAMED.has(detail)) {
     return step.tool === 'execute'
-      ? t('inbox.journalStep.runningACommand')
+      ? t('inbox.journalStep.doing.unnamedCommand')
       : verb;
   }
 

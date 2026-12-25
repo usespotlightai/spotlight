@@ -15,7 +15,7 @@ export function PromptDisclosure({ prompt }: { prompt: string }) {
         onToggle={() => setOpen(!open)}
         className="pointer-coarse:min-h-8"
       >
-        {t('inbox.promptDisclosure.prompt')}
+        {t('inbox.promptDisclosure.label')}
       </DisclosureToggle>
 
       <Collapsible open={open} appear={false} lazy>

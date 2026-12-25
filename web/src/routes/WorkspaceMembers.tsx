@@ -24,9 +24,9 @@ import { failed } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
 import { workspacePath } from '@/lib/workspace';
 
-const TITLE = t('pages.workspaceMembers.members');
+const TITLE = t('pages.workspaceMembers.title');
 
-const DESCRIPTION = t('pages.workspaceMembers.everyoneInThisWorkspaceTheir');
+const DESCRIPTION = t('pages.workspaceMembers.description');
 
 export function WorkspaceMembers() {
   const { slug } = useParams();
@@ -53,7 +53,7 @@ export function WorkspaceMembers() {
       <SettingsPage title={TITLE} description={DESCRIPTION}>
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.workspaceMembers.theWorkspacesMembers')}
+            what={t('pages.workspaceMembers.loadErrorSubject')}
             retrying={found.isFetching}
             onRetry={() => void found.refetch()}
             className="items-start px-4 py-3"

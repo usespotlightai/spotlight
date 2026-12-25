@@ -32,12 +32,12 @@ export function TeamSkills() {
 
   return (
     <SettingsPage
-      title={t('pages.teamSkills.skills')}
-      description={t('pages.teamSkills.skillReusableInstructionsAndContext')}
+      title={t('pages.teamSkills.title')}
+      description={t('pages.teamSkills.description')}
     >
       {loading(skills) && (
         <SettingsSection>
-          <LoadingStatus label={t('pages.teamSkills.loadingTheSkills')}>
+          <LoadingStatus label={t('pages.teamSkills.loading')}>
             <IconRowSkeleton nameWidth="w-28" aboutWidth="w-48" />
           </LoadingStatus>
         </SettingsSection>
@@ -46,7 +46,7 @@ export function TeamSkills() {
       {failed(skills) && (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.teamSkills.skills')}
+            what={t('pages.teamSkills.title')}
             retrying={skills.isFetching}
             onRetry={() => void skills.refetch()}
             className="items-start px-4 py-3"
@@ -57,7 +57,7 @@ export function TeamSkills() {
       {skills.data?.skills.length === 0 && (
         <SettingsEmpty>
           <Translated
-            message="pages.teamSkills.noSkills"
+            message="pages.teamSkills.empty"
             parts={{ resource: <TerraformResourceLink resource="skill" /> }}
           />
         </SettingsEmpty>

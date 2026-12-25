@@ -16,7 +16,7 @@ export function useDesktopSignInCode(
       );
 
       if (error !== null) {
-        throw new Error(t('common.useDesktopSignInCode.couldNotLogIn'));
+        throw new Error(t('common.useDesktopSignInCode.error'));
       }
 
       return data.code;

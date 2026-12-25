@@ -45,7 +45,7 @@ export function useStationAgent({
         ? {
             name: nonEmpty(effort)
               ? capitalized(effort)
-              : t('common.useStationAgent.default'),
+              : t('common.useStationAgent.defaultEffort'),
             at: nonEmpty(effort) ? efforts.indexOf(effort) + 1 : 0,
             levels: efforts.map(capitalized),
           }

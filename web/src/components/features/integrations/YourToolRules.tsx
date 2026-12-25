@@ -23,7 +23,7 @@ export function YourToolRules({
 
   return (
     <ul
-      aria-label={t('integrations.yourToolRules.whatMayActAsYou', {
+      aria-label={t('integrations.yourToolRules.label', {
         integration,
       })}
       className="-my-0.5 -mr-2 flex flex-col"

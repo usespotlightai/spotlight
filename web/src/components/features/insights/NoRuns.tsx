@@ -19,10 +19,10 @@ export function NoRuns({ slug, teamId, period, children }: NoRunsProps) {
     <Notice>
       <EmptyState
         icon={ChartNoAxesColumn}
-        title={t('insights.noRuns.noRuns')}
+        title={t('insights.noRuns.title')}
         action={<CreateTaskLink slug={slug} teamId={teamId} />}
       >
-        {t('insights.noRuns.noRunsInTheRange', {
+        {t('insights.noRuns.description', {
           range: rangeOf(period).span,
           whatShowsHere: children,
         })}

@@ -34,7 +34,7 @@ function DraftBody({
     return (
       <div
         role="status"
-        aria-label={t('maintenance.filePatternDialog.loadingTheTask')}
+        aria-label={t('maintenance.filePatternDialog.loading')}
         className="flex flex-col gap-3"
       >
         <SkeletonLine className="w-40 text-sm leading-9" />
@@ -47,7 +47,7 @@ function DraftBody({
   if (failed(draft) || !draft.data) {
     return (
       <CouldNotLoad
-        what={t('maintenance.filePatternDialog.theTask')}
+        what={t('maintenance.filePatternDialog.loadErrorSubject')}
         retrying={draft.isFetching}
         onRetry={() => void draft.refetch()}
       />
@@ -77,11 +77,9 @@ export function FilePatternDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>
-            {t('maintenance.filePatternDialog.fileATask')}
-          </DialogTitle>
+          <DialogTitle>{t('maintenance.filePatternDialog.title')}</DialogTitle>
           <DialogDescription>
-            {t('maintenance.filePatternDialog.readTheTaskBeforeYou')}
+            {t('maintenance.filePatternDialog.description')}
           </DialogDescription>
         </DialogHeader>
 

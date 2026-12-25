@@ -44,28 +44,28 @@ function CostTiles({ cost }: { cost: InsightsCost }) {
       />
       {breakdown.runSpend && (
         <InsightsTile
-          label={t('insights.costTab.taskRunsAndChats')}
+          label={t('insights.costTab.runSpend')}
           value={formatSpend(breakdown.runSpend)}
-          detail={t('insights.costTab.withoutChangeStacksJudgingReplays')}
+          detail={t('insights.costTab.runSpendDetail')}
         />
       )}
       {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
         <InsightsTile
           label={t('insights.costTab.toolModels')}
           value={formatSpend(breakdown.meteredSpend)}
-          detail={t('insights.costTab.modelsThatToolsCalledPart')}
+          detail={t('insights.costTab.toolModelsDetail')}
         />
       )}
       <InsightsTile
         label={t('insights.costTab.cacheShare')}
         value={formatCache(breakdown.cache.cacheRate)}
-        detail={t('insights.costTab.ofTokensRead')}
+        detail={t('insights.costTab.cacheShareDetail')}
       />
       {breakdown.unpriced > 0 && (
         <InsightsTile
-          label={t('insights.costTab.runsWithNoPrice')}
+          label={t('insights.costTab.unpricedRuns')}
           value={formatCount(breakdown.unpriced)}
-          detail={t('insights.costTab.theirHarnessReportsNoCost')}
+          detail={t('insights.costTab.unpricedRunsDetail')}
         />
       )}
     </InsightsTiles>
@@ -88,7 +88,12 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
   }
 
   if (failed(cost) || !cost.data) {
-    return <InsightsFailed what={t('insights.costTab.theCost')} query={cost} />;
+    return (
+      <InsightsFailed
+        what={t('insights.costTab.loadErrorSubject')}
+        query={cost}
+      />
+    );
   }
 
   const { cost: breakdown } = cost.data;
@@ -101,7 +106,7 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
   ) {
     return (
       <NoRuns slug={slug} teamId={teamId} period={period}>
-        {t('insights.costTab.costByHarnessModelStation')}
+        {t('insights.costTab.empty')}
       </NoRuns>
     );
   }

@@ -19,11 +19,11 @@ export function LayerQuestions({
 
   return (
     <section
-      aria-label={t('changes.layerQuestions.checkYourUnderstanding')}
+      aria-label={t('changes.layerQuestions.title')}
       className="flex flex-col gap-3"
     >
       <h3 className="font-medium text-foreground text-sm">
-        {t('changes.layerQuestions.checkYourUnderstanding')}
+        {t('changes.layerQuestions.title')}
       </h3>
 
       {layer.questions.map((question) => (

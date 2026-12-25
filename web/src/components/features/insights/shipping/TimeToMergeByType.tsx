@@ -35,12 +35,12 @@ export function TimeToMergeByType({
   return (
     <InsightsCard
       flat
-      title={t('insights.timeToMergeByType.timeToMergeByPR')}
+      title={t('insights.timeToMergeByType.title')}
       description={MERGE_BY_TYPE_NOTE}
       actions={<PercentilePicker value={percentile} onChange={setPercentile} />}
     >
       <ul
-        aria-label={t('insights.timeToMergeByType.timeToMergeByType')}
+        aria-label={t('insights.timeToMergeByType.listLabel')}
         className="flex flex-col gap-2"
       >
         {rows.map((row) => (
@@ -49,7 +49,7 @@ export function TimeToMergeByType({
               <span className="text-foreground">
                 {formatType(row.type)}{' '}
                 <span className="text-xs text-muted-foreground">
-                  {t('insights.timeToMergeByType.mergedBySpotlightAndPeople', {
+                  {t('insights.timeToMergeByType.mergedByAuthor', {
                     spotlight: row.merged.spotlight,
                     people: row.merged.people,
                   })}

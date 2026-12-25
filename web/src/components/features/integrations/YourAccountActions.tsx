@@ -18,7 +18,7 @@ export function YourAccountActions({
 
   return (
     <RowActions
-      label={t('integrations.yourAccountActions.actionsForYourNameAccount', {
+      label={t('integrations.yourAccountActions.label', {
         name: integration.name,
       })}
       disabled={disconnect.isPending}

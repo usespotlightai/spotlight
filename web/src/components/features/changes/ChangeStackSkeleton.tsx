@@ -18,7 +18,7 @@ export function ChangeStackSkeleton({ known }: { known: BreadcrumbSegment[] }) {
 
   return (
     <LoadingStatus
-      label={t('changes.changeStackSkeleton.loadingTheChangeStack')}
+      label={t('changes.changeStackSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader title={<TrailSkeleton known={known} />} />

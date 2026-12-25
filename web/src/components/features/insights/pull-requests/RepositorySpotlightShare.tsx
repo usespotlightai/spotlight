@@ -24,13 +24,10 @@ type RepositorySpotlightShareProps = {
 const weekCell = (repository: Repository, week: WeekShare | undefined) =>
   week && week.merged > 0 ? (
     <WithTooltip
-      tooltip={t(
-        'insights.repositorySpotlightShare.madeOrReviewedBySpotlight',
-        {
-          spotlight: week.spotlight,
-          merged: week.merged,
-        },
-      )}
+      tooltip={t('insights.repositorySpotlightShare.shareTooltip', {
+        spotlight: week.spotlight,
+        merged: week.merged,
+      })}
     >
       <InsightsLink
         tab="productivity"
@@ -94,13 +91,11 @@ export function RepositorySpotlightShare({
       flat
       tableOnly
       scrolls
-      title={t('insights.repositorySpotlightShare.byRepository')}
+      title={t('insights.repositorySpotlightShare.title')}
       description={BY_REPOSITORY_NOTE}
     >
       <InsightsTable
-        label={t(
-          'insights.repositorySpotlightShare.spotlightsShareByRepositoryAnd',
-        )}
+        label={t('insights.repositorySpotlightShare.tableLabel')}
         columns={columns}
         rows={repositories}
         rowKey={(repository) => repository.repository}

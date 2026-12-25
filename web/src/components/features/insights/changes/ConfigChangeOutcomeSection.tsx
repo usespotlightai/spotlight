@@ -30,7 +30,7 @@ export function ConfigChangeOutcomeSection({
   } else if (failed(outcomes) || !outcomes.data) {
     shown = (
       <CouldNotLoad
-        what={t('insights.configChangeOutcomeSection.theOutcome')}
+        what={t('insights.configChangeOutcomeSection.loadErrorSubject')}
         retrying={outcomes.isFetching}
         onRetry={() => void outcomes.refetch()}
         className="items-start"
@@ -47,7 +47,7 @@ export function ConfigChangeOutcomeSection({
   return (
     <section className="flex flex-col gap-1">
       <h3 className="flex items-center gap-1.5 font-medium text-foreground text-sm">
-        {t('insights.configChangeOutcomeSection.outcome')}
+        {t('insights.configChangeOutcomeSection.title')}
         <InfoTooltip tooltip={OUTCOME_NOTE} />
       </h3>
       {shown}

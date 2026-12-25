@@ -15,7 +15,7 @@ export function SignInToAnswer({ signedIn }: SignInToAnswerProps) {
   if (signedIn) {
     return (
       <p className="text-muted-foreground text-sm">
-        {t('changes.signInToAnswer.onlyTeamMembersCanAnswer')}
+        {t('changes.signInToAnswer.membersOnly')}
       </p>
     );
   }
@@ -27,7 +27,7 @@ export function SignInToAnswer({ signedIn }: SignInToAnswerProps) {
   return (
     <p className="text-muted-foreground text-sm">
       <Translated
-        message="changes.signInToAnswer.logInToAnswer"
+        message="changes.signInToAnswer.login"
         parts={{ login, signup: login }}
       />
     </p>

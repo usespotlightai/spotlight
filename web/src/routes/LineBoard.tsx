@@ -57,7 +57,7 @@ export function LineBoard() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what={t('pages.lineBoard.theLine')}
+          what={t('pages.lineBoard.lineLoadErrorSubject')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -69,7 +69,7 @@ export function LineBoard() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what={t('pages.lineBoard.theTasks')}
+          what={t('pages.lineBoard.tasksLoadErrorSubject')}
           retrying={tasks.isFetching}
           onRetry={() => void tasks.refetch()}
         />
@@ -80,10 +80,10 @@ export function LineBoard() {
   if (!loading(lines) && !line) {
     return (
       <NotFound
-        title={t('pages.lineBoard.lineNotFound')}
+        title={t('pages.lineBoard.notFoundTitle')}
         to={teamPath(slug, teamId)}
       >
-        {t('pages.lineBoard.thisTeamHasNoLine')}
+        {t('pages.lineBoard.notFoundDescription')}
       </NotFound>
     );
   }

@@ -26,7 +26,7 @@ export function TeamIndex() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what={t('pages.teamIndex.theLines')}
+          what={t('pages.teamIndex.loadErrorSubject')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -37,7 +37,7 @@ export function TeamIndex() {
   if (loading(lines)) {
     return (
       <LoadingStatus
-        label={t('pages.teamIndex.loadingTheTeam')}
+        label={t('pages.teamIndex.loading')}
         className="flex min-h-0 flex-1 flex-col"
       >
         <PageHeader />

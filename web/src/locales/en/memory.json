@@ -1,37 +1,41 @@
 {
   "addMemoryLink": {
-    "addOnGitHub": "Add on GitHub"
+    "addOnGithub": "Add on GitHub"
   },
   "memory": {
-    "agentProposedCountMemories_one": "{{agent}} proposed {{count}} memory",
-    "agentProposedCountMemories_other": "{{agent}} proposed {{count}} memories",
-    "proposedOpenToReview": "{{proposed}}, {{open}} to review",
+    "proposedCount_one": "{{agent}} proposed {{count}} memory",
+    "proposedCount_other": "{{agent}} proposed {{count}} memories",
+    "proposedToReview": "{{proposed}}, {{open}} to review",
     "proposedAllDecided": "{{proposed}}, all decided",
     "forgotKey": "Forgot {{key}}",
     "forgettingKey": "Forgetting {{key}}",
     "forgetKey": "Forget {{key}}?",
-    "spotlightCouldNotWriteTo": "Spotlight could not write to {{repository}}: {{reason}}. It tries again each hour.",
-    "theAgent": "The agent",
+    "draftError": "Spotlight could not write to {{repository}}: {{reason}}. It tries again each hour.",
+    "agent": "The agent",
     "remembered": "Remembered",
     "remembering": "Remembering",
-    "rememberThis": "Remember this?",
-    "waitingForYou": "Waiting for you",
-    "pullRequestOpen": "Pull request open",
-    "merged": "Merged",
-    "dismissed": "Dismissed",
+    "remember": "Remember this?",
+    "proposalState": {
+      "proposed": "Waiting for you",
+      "opened": "Pull request open",
+      "merged": "Merged",
+      "closed": "Dismissed"
+    },
     "forgetting": "Forgetting",
     "supplied": "Supplied",
     "proposed": "Proposed",
-    "theWholeTeam": "The whole team",
+    "wholeTeam": "The whole team",
     "appliesTo": "Applies to",
     "since": "Since",
     "runs": "Runs",
-    "wholeTeamScope": "the whole team",
-    "lineScope": "this line",
-    "stationScope": "this station"
+    "scope": {
+      "team": "the whole team",
+      "line": "this line",
+      "station": "this station"
+    }
   },
   "memoryFilterMenu": {
-    "filterMemories": "Filter memories",
+    "label": "Filter memories",
     "line": "Line",
     "everyLine": "Every line",
     "station": "Station",
@@ -46,30 +50,30 @@
     "key": "Key"
   },
   "memoryPlace": {
-    "whereItApplies": "Where it applies"
+    "label": "Where it applies"
   },
   "memoryPullRequestPill": {
-    "aPersonPushedToThis": "A person pushed to this pull request, so Spotlight no longer changes it. Remove a memory from it by hand.",
-    "name": "Pull request {{number}} in {{repository}}, {{state}}",
-    "nameHeld": "Pull request {{number}} in {{repository}}, {{state}}, changed by a person"
+    "heldTooltip": "A person pushed to this pull request, so Spotlight no longer changes it. Remove a memory from it by hand.",
+    "label": "Pull request {{number}} in {{repository}}, {{state}}",
+    "labelHeld": "Pull request {{number}} in {{repository}}, {{state}}, changed by a person"
   },
   "teamMemoryResults": {
-    "noMemoriesMatch": "No memories match.",
-    "theTeamsMemory": "The team’s memory",
-    "noMemoriesYet": "No memories yet",
-    "defineInTerraform": "Define memories in Terraform with <resource/>."
+    "noMatches": "No memories match.",
+    "loadErrorSubject": "The team’s memory",
+    "emptyTitle": "No memories yet",
+    "emptyDescription": "Define memories in Terraform with <resource/>."
   },
   "teamMemoryRow": {
-    "editOnGitHub": "Edit on GitHub",
+    "editOnGithub": "Edit on GitHub",
     "appliesTo": "Applies to",
     "since": "Since",
     "runs": "Runs"
   },
   "teamMemorySkeleton": {
-    "loadingTheTeamsMemory": "Loading the team’s memory"
+    "loading": "Loading the team’s memory"
   },
   "teamMemoryTable": {
-    "memories": "Memories"
+    "label": "Memories"
   },
   "memoryPlaceToggle": {
     "show": "Show what is under {{label}}",

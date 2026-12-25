@@ -54,7 +54,7 @@ import {
 
 const STORAGE_KEY = 'spotlight:inbox-writes';
 
-const MOVED_ON = t('common.savedInboxWrites.somethingNewCameInBefore');
+const MOVED_ON = t('common.savedInboxWrites.movedOn');
 
 const optionsFor = (owner: string | null) =>
   ({
@@ -222,7 +222,7 @@ const refusedLateFor =
       toast.add({
         type: 'error',
         timeout: 0,
-        title: t('common.savedInboxWrites.anInboxEntryWasNot'),
+        title: t('common.savedInboxWrites.notResolved'),
         description: refusalOf(error),
       });
     }

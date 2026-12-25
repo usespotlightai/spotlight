@@ -19,7 +19,7 @@ const warningNote = (warnings: readonly HealthReading[]): TooltipNote => {
   return warnings.length === 1 && only !== undefined
     ? { title: only.label, body: only.advice, rows: only.rows }
     : {
-        title: t('insights.setSummary.replaySetWarnings'),
+        title: t('insights.setSummary.warnings'),
         rows: warnings.map((each) => [each.label, each.advice]),
       };
 };
@@ -29,7 +29,7 @@ export function SetSummary({ set }: SetSummaryProps) {
   const warnings = readings.filter((each) => each.tone === 'bad');
   const first = warnings.at(0);
   const health: TooltipNote = {
-    title: t('insights.setSummary.replaySetHealth'),
+    title: t('insights.setSummary.health'),
     rows: readings.map((each) => [
       each.label,
       NOT_RUN.has(each.tone) ? t('insights.setSummary.notRunYet') : each.text,
@@ -50,7 +50,7 @@ export function SetSummary({ set }: SetSummaryProps) {
         <span data-slot="set-warning" className="flex items-center gap-1.5">
           <WarningTooltip
             tone="warning"
-            label={t('insights.setSummary.replaySetWarnings')}
+            label={t('insights.setSummary.warnings')}
             tooltip={warningNote(warnings)}
           />
           {warnings.length > 1
@@ -64,9 +64,7 @@ export function SetSummary({ set }: SetSummaryProps) {
 
       {set.stationGone && <span>{t('insights.setSummary.stationGone')}</span>}
 
-      {!set.baseline && (
-        <span>{t('insights.setSummary.theLiveConfigHasntBeen')}</span>
-      )}
+      {!set.baseline && <span>{t('insights.setSummary.noBaseline')}</span>}
     </div>
   );
 }

@@ -45,13 +45,13 @@ export function TeamIntegrations() {
 
   return (
     <SettingsPage
-      title={t('pages.teamIntegrations.integrations')}
-      description={t('pages.teamIntegrations.theServicesThisTeamWorks')}
+      title={t('pages.teamIntegrations.title')}
+      description={t('pages.teamIntegrations.description')}
     >
       {unread.length > 0 ? (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.teamIntegrations.integrations')}
+            what={t('pages.teamIntegrations.title')}
             retrying={unread.some((query) => query.isFetching)}
             onRetry={() => {
               for (const query of unread) {
@@ -63,16 +63,14 @@ export function TeamIntegrations() {
         </SettingsSection>
       ) : loading(github) || loading(configuration) || loading(connections) ? (
         <SettingsSection>
-          <LoadingStatus
-            label={t('pages.teamIntegrations.loadingTheIntegrations')}
-          >
+          <LoadingStatus label={t('pages.teamIntegrations.loading')}>
             <IconRowSkeleton nameWidth="w-20" aboutWidth="w-44" />
             <IconRowSkeleton nameWidth="w-16" aboutWidth="w-36" />
             <IconRowSkeleton nameWidth="w-24" aboutWidth="w-40" />
           </LoadingStatus>
         </SettingsSection>
       ) : (
-        <SettingsSection listLabel={t('pages.teamIntegrations.integrations')}>
+        <SettingsSection listLabel={t('pages.teamIntegrations.title')}>
           {github.data && (
             <GitHubRow
               slug={slug}

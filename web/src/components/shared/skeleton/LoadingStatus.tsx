@@ -20,7 +20,7 @@ export function LoadingStatus({
     return (
       <div role="status" data-slot={slot} className="px-4 py-6">
         <p className="text-muted-foreground text-sm">
-          {t('shared.loadingStatus.notLoadedYetYouAre')}
+          {t('shared.loadingStatus.offline')}
         </p>
       </div>
     );

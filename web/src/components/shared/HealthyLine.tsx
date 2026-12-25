@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { t } from '@/lib/i18n';
 
 export function HealthyLine({
-  title = t('shared.healthyLine.allSignalsAreHealthy'),
+  title = t('shared.healthyLine.title'),
   action,
   children,
 }: {

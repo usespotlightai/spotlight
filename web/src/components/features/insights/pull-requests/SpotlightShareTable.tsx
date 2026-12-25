@@ -36,7 +36,7 @@ export function SpotlightShareTable({
   const columns: InsightsColumn<WeekShare>[] = [
     {
       id: 'week',
-      header: t('insights.spotlightShareTable.weekOf'),
+      header: t('insights.spotlightShareTable.week'),
       cell: (week) => formatDay(week.week),
     },
     {
@@ -73,7 +73,7 @@ export function SpotlightShareTable({
 
   return (
     <InsightsTable
-      label={t('insights.spotlightShareTable.mergedPullRequestsByWeek')}
+      label={t('insights.spotlightShareTable.label')}
       columns={columns}
       rows={weeks}
       rowKey={(week) => week.week}

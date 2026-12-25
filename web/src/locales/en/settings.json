@@ -1,29 +1,28 @@
 {
   "addTeamMember": {
-    "inTheWorkspace": "In the workspace",
-    "workspaceMembersCouldNotBe": "Workspace members could not be loaded.",
-    "tryAgain": "Try again",
-    "everyoneInTheWorkspaceIs": "Everyone in the workspace is on this team.",
-    "inviteSomeoneNew": "Invite someone new",
-    "adding": "Adding…",
-    "addAMember": "Add a member",
-    "loadingTheWorkspacesMembers": "Loading the workspace’s members"
+    "workspaceMembers": "In the workspace",
+    "loadError": "Workspace members could not be loaded.",
+    "empty": "Everyone in the workspace is on this team.",
+    "invite": "Invite someone new",
+    "pending": "Adding…",
+    "add": "Add a member",
+    "loading": "Loading the workspace’s members"
   },
   "avatarSetting": {
-    "uploadANewImage": "Upload a new image",
+    "upload": "Upload a new image",
     "remove": "Remove",
-    "changeTheAvatarOfName": "Change the avatar of {{name}}",
-    "avatarImageForName": "Avatar image for {{name}}",
-    "avatar": "Avatar",
-    "recommendedSizeIs256256": "Recommended size is 256×256 px"
+    "change": "Change the avatar of {{name}}",
+    "fileLabel": "Avatar image for {{name}}",
+    "label": "Avatar",
+    "hint": "Recommended size is 256×256 px"
   },
   "memberRole": {
-    "roleOfName": "Role of {{name}}"
+    "label": "Role of {{name}}"
   },
   "teamMembers": {
-    "members": "Members",
-    "loadingTheMembers": "Loading the members",
-    "noMembersYetAddOne": "No members yet. Add one to get started.",
-    "noMembersYetPleaseAsk": "No members yet. Please ask an admin to add people."
+    "title": "Members",
+    "loading": "Loading the members",
+    "emptyForAdmin": "No members yet. Add one to get started.",
+    "emptyForMember": "No members yet. Please ask an admin to add people."
   }
 }

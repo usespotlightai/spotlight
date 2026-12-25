@@ -22,7 +22,7 @@ export function StationConfig({ teamId, line, station }: StationConfigProps) {
 
   return (
     <section
-      aria-label={t('stations.stationConfig.config')}
+      aria-label={t('stations.stationConfig.label')}
       className={CONFIG_LAYOUT}
     >
       <div className={CONFIG_MAIN}>

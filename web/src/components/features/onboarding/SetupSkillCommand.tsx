@@ -14,7 +14,7 @@ export function SetupSkillCommand({ origin }: SetupSkillCommandProps) {
         label={t('onboarding.setupSkillCommand.copyCommand')}
       />
       <p className="text-muted-foreground text-sm leading-6">
-        {t('onboarding.setupSkillCommand.runItInTheRepository')}
+        {t('onboarding.setupSkillCommand.hint')}
       </p>
     </div>
   );

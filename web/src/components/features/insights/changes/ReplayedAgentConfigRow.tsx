@@ -37,7 +37,7 @@ export function ReplayedAgentConfigRow({
         {point.mark === 'baseline' ? (
           <WithTooltip tooltip={point.label}>
             <span className="min-w-0 truncate text-foreground">
-              {t('insights.replayedAgentConfigRow.liveConfigReplayed')}
+              {t('insights.replayedAgentConfigRow.baseline')}
             </span>
           </WithTooltip>
         ) : (

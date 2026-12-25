@@ -133,7 +133,7 @@ export function PublicChangeStackPage({
     <StackVisitorContext value={{ signedIn }}>
       <ChangeStackLayout
         view={view}
-        title={t('changes.changeStackPage.changeStack')}
+        title={t('changes.changeStackPage.title')}
         actions={undefined}
         back={null}
       />

@@ -64,12 +64,12 @@ export function TaskProperties({
 
   return (
     <aside
-      aria-label={t('board.taskProperties.properties')}
+      aria-label={t('board.taskProperties.title')}
       className={TASK_PROPERTIES}
     >
       <section className="flex flex-col gap-1.5">
         <h2 className={TASK_PROPERTIES_HEADING}>
-          {t('board.taskProperties.properties')}
+          {t('board.taskProperties.title')}
         </h2>
 
         {line && station && (

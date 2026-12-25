@@ -16,7 +16,7 @@ export function RecentRunsSkeleton() {
     >
       <div className="-mx-2">
         <NestedTableSkeleton
-          label={t('stations.recentRunsSkeleton.loadingTheStationsRuns')}
+          label={t('stations.recentRunsSkeleton.loading')}
           headings={RECENT_RUN_HEADINGS}
           rows={5}
         />

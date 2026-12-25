@@ -48,11 +48,11 @@ export const proposedTasksSummary = (
   const open = proposals.filter(
     (each) => each.proposal.state === 'open',
   ).length;
-  const proposed = t('board.taskProposal.thisRunProposedCountTasks', {
+  const proposed = t('board.taskProposal.proposedCount', {
     count: proposals.length,
   });
 
   return open > 0
-    ? t('board.taskProposal.proposedOpenToDecide', { proposed, open })
-    : t('board.taskProposal.proposedAllDecided', { proposed });
+    ? t('board.taskProposal.openToDecide', { proposed, open })
+    : t('board.taskProposal.allDecided', { proposed });
 };

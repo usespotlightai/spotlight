@@ -28,17 +28,17 @@ export function Secrets() {
   return (
     <>
       <SettingsPage
-        title={t('pages.secrets.secrets')}
-        description={t('pages.secrets.egressSendsEachSecretTo')}
+        title={t('pages.secrets.title')}
+        description={t('pages.secrets.description')}
       >
         <SettingsSection
-          title={t('pages.secrets.secrets')}
+          title={t('pages.secrets.title')}
           count={secrets.data?.length}
-          listLabel={t('pages.secrets.secrets')}
+          listLabel={t('pages.secrets.title')}
         >
           {loading(secrets) && (
             <li>
-              <LoadingStatus label={t('pages.secrets.loadingTheSecrets')}>
+              <LoadingStatus label={t('pages.secrets.loading')}>
                 <IconRowSkeleton
                   nameWidth="w-36"
                   aboutWidth="w-28"
@@ -51,7 +51,7 @@ export function Secrets() {
           {failed(secrets) && (
             <li>
               <CouldNotLoad
-                what={t('pages.secrets.secrets')}
+                what={t('pages.secrets.title')}
                 retrying={secrets.isFetching}
                 onRetry={() => void secrets.refetch()}
                 className="px-4 py-6 text-center"
@@ -62,7 +62,7 @@ export function Secrets() {
           {secrets.data?.length === 0 && (
             <li className="px-4 py-4 text-muted-foreground text-sm">
               <Translated
-                message="pages.secrets.noSecrets"
+                message="pages.secrets.empty"
                 parts={{
                   resource: <TerraformResourceLink resource="secret" />,
                 }}

@@ -27,15 +27,21 @@ The text that a person reads is in `src/locales/en`, one JSON file per area of
 the app. Do not write it in the code: lint refuses text in JSX.
 
 ```tsx
-t('hold.resumeDialog.resumeTheLine');
+t('hold.resumeDialog.title');
 t('board.taskActions.deleteTitle', { title });
-t('runs.runChanges.countFilesChanged', { count }); // …_one and …_other
+t('runs.runChanges.filesChanged', { count }); // …_one and …_other
 <Translated message="…" parts={{ station: <Mention>{name}</Mention> }} />; // “… moved to <station/>”
 ```
 
 - Give `t` a literal key. The types then refuse a key that does not exist, and
   a test refuses a message that nothing uses. In development and in tests, a
   message without one of its values throws.
+- Name a key `area.component.message` after what the message is for, not after
+  its words: `title`, `emptyDescription`, `saveError`, `retry`. The name must
+  still fit when somebody rewords the text. Use at most four words.
+- Group three or more messages that an id chooses: `runs.run.waitReason.hostsPull`.
+- Share a key only for the plain buttons in `common.action`. The same English
+  word can need different translations in other places.
 - Write one message for one sentence. Do not join parts of a sentence, because
   the order of the words is different in other languages.
 - Compare ids, never translated text.

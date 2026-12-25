@@ -11,7 +11,7 @@ type FoldedVisitsProps = {
 export function FoldedVisits({ visits, item, worked }: FoldedVisitsProps) {
   return (
     <div
-      aria-label={t('inbox.foldedVisits.otherStationVisits')}
+      aria-label={t('inbox.foldedVisits.label')}
       role="group"
       className="flex flex-col gap-0.5"
     >

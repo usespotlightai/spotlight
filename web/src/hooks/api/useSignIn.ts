@@ -25,9 +25,7 @@ export function useSignIn(
       });
 
       if (error) {
-        throw new Error(
-          error.message ?? t('common.useSignIn.sorrySignInFailedPlease'),
-        );
+        throw new Error(error.message ?? t('common.useSignIn.error'));
       }
 
       return 'here';

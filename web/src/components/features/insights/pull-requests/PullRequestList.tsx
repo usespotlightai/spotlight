@@ -51,7 +51,7 @@ export function PullRequestList({
     <div ref={here} id={PULL_REQUESTS_LIST_ID} className="scroll-mt-4">
       <InsightsCard
         flat
-        title={t('insights.pullRequestList.allPullRequests')}
+        title={t('insights.pullRequestList.title')}
         description={PULL_REQUEST_LIST_NOTE}
         actions={
           <PullRequestFilters
@@ -66,15 +66,15 @@ export function PullRequestList({
             <PullRequestListSkeleton />
           ) : failed(list) || !list.data ? (
             <InsightsFailed
-              what={t('insights.pullRequestList.thePullRequests')}
+              what={t('insights.pullRequestList.loadErrorSubject')}
               query={list}
             />
           ) : list.data.total === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8">
               <p className="text-muted-foreground text-sm">
                 {narrowed.length > 0
-                  ? t('insights.pullRequestList.noPullRequestsMatch')
-                  : t('insights.pullRequestList.noPullRequestsInThis')}
+                  ? t('insights.pullRequestList.noMatches')
+                  : t('insights.pullRequestList.empty')}
               </p>
               {narrowed.length > 0 && (
                 <Button
@@ -82,7 +82,7 @@ export function PullRequestList({
                   variant="outline"
                   onClick={() => onView({ ...view, filter: {}, page: 1 })}
                 >
-                  {t('insights.pullRequestList.showEveryPullRequest')}
+                  {t('insights.pullRequestList.clearFilters')}
                 </Button>
               )}
             </div>
@@ -94,10 +94,10 @@ export function PullRequestList({
                 pullRequests={list.data.pullRequests}
               />
               <InsightsPager
-                label={t('insights.pullRequestList.pagesOfPullRequests')}
+                label={t('insights.pullRequestList.pagerLabel')}
                 shown={pageShownOf(
                   list.data,
-                  t('insights.pullRequestList.noPullRequests'),
+                  t('insights.pullRequestList.pagerEmpty'),
                 )}
                 page={list.data.page}
                 lastPage={lastPageOf(list.data)}

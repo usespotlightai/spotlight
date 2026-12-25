@@ -10,7 +10,7 @@ export function AgentText({ text }: { text: string }) {
       readOnly
       initialValue={shown}
       placeholder={''}
-      ariaLabel={t('agent.agentText.agentMessage')}
+      ariaLabel={t('agent.agentText.label')}
       className="border-none bg-transparent p-0"
     />
   );

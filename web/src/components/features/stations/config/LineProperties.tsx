@@ -19,7 +19,7 @@ type LinePropertiesProps = {
 
 export function LineProperties({ line, skills, tools }: LinePropertiesProps) {
   return (
-    <TabSection level={3} title={t('stations.lineProperties.line')}>
+    <TabSection level={3} title={t('stations.lineProperties.title')}>
       <PropertyList>
         <Property label={t('stations.lineProperties.name')}>
           {line.name}

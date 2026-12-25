@@ -146,7 +146,7 @@ export function useChatDraft(
     if (start.expired.length > 0) {
       toast.add({
         type: 'warning',
-        title: t('common.useChatDraft.someAttachmentsExpiredAndWere'),
+        title: t('common.useChatDraft.attachmentsExpired'),
         description: start.expired.map((each) => each.name).join(', '),
       });
     }

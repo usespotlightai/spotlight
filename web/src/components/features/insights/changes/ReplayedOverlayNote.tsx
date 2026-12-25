@@ -36,7 +36,7 @@ export function ReplayedOverlayNote({
   if (failed(candidates)) {
     return (
       <CouldNotLoad
-        what={t('insights.replayedOverlayNote.theReplayedCandidates')}
+        what={t('insights.replayedOverlayNote.loadErrorSubject')}
         retrying={candidates.isFetching}
         onRetry={() => void candidates.refetch()}
         className="items-start"
@@ -51,7 +51,7 @@ export function ReplayedOverlayNote({
   if (nonEmpty(hiddenFor)) {
     return (
       <p data-slot="replayed-note" className={NOTE}>
-        {t('insights.replayedOverlayNote.replayedPointsShowSuccessOnly', {
+        {t('insights.replayedOverlayNote.hiddenForMeasure', {
           measure: hiddenFor,
         })}
       </p>
@@ -62,7 +62,7 @@ export function ReplayedOverlayNote({
     <>
       {!scattered && replayed.length > 0 && (
         <p data-slot="replayed-note" className={NOTE}>
-          {t('insights.replayedOverlayNote.replayedCandidatesArentDrawnNo')}
+          {t('insights.replayedOverlayNote.notDrawn')}
         </p>
       )}
       {drawn && (

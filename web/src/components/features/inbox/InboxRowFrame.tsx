@@ -35,7 +35,7 @@ function UnreadMarker({ count }: { count: number }) {
         data-slot="unread-count"
         className="shrink-0 font-medium text-primary text-xs tabular-nums"
       >
-        {t('inbox.inboxRowFrame.new', { count })}
+        {t('inbox.inboxRowFrame.newCount', { count })}
       </span>
     );
   }

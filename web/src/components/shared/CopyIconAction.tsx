@@ -13,12 +13,8 @@ export function CopyIconAction({ text, label }: CopyIconActionProps) {
 
   return (
     <IconAction
-      label={copied ? t('shared.copyIconAction.copied') : label}
-      tip={
-        copied
-          ? t('shared.copyIconAction.copied')
-          : t('shared.copyIconAction.copy')
-      }
+      label={copied ? t('common.action.copied') : label}
+      tip={copied ? t('common.action.copied') : t('shared.copyIconAction.copy')}
       onClick={() => void copy(text)}
     >
       <CopyIcon copied={copied} />

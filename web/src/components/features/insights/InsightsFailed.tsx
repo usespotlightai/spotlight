@@ -14,7 +14,7 @@ export function InsightsFailed({ what, query }: InsightsFailedProps) {
   return (
     <div className="flex justify-center rounded-xl border border-border py-10">
       <MembersOnlyOrCouldNotLoad
-        membersOnly={t('insights.insightsFailed.onlyTeamMembersCanSee')}
+        membersOnly={t('insights.insightsFailed.membersOnly')}
         what={what}
         query={query}
       />

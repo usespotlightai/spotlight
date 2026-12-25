@@ -23,7 +23,7 @@ function PageLoading() {
   return (
     <SettingsSection>
       <LoadingStatus
-        label={t('pages.customSettingsPage.loadingThePage')}
+        label={t('pages.customSettingsPage.loading')}
         className="flex flex-col gap-3 px-4 py-4"
       >
         <SkeletonLine className="w-48 text-sm" />
@@ -51,7 +51,7 @@ function PageElement({ page, slug, role }: PageElementProps) {
     return (
       <SettingsSection>
         <CouldNotLoad
-          what={t('pages.customSettingsPage.theLabelPage', {
+          what={t('pages.customSettingsPage.loadErrorSubject', {
             label: page.label,
           })}
           retrying={false}
@@ -96,10 +96,10 @@ export function CustomSettingsPage() {
     };
 
     return (
-      <SettingsPage title={t('pages.customSettingsPage.settings')}>
+      <SettingsPage title={t('pages.customSettingsPage.title')}>
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.customSettingsPage.thisPage')}
+            what={t('pages.customSettingsPage.loadErrorSubjectUnknown')}
             retrying={retrying}
             onRetry={retry}
             className="items-start px-4 py-3"

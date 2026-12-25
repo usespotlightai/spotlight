@@ -27,12 +27,7 @@ export function useResendMyEmailVerification(): UseMutationResult<
 
       if (!data) {
         throw new Error(
-          messageOf(
-            error,
-            t(
-              'common.useResendMyEmailVerification.sorryTheVerificationLinkCouldnt',
-            ),
-          ),
+          messageOf(error, t('common.useResendMyEmailVerification.error')),
         );
       }
       return data;

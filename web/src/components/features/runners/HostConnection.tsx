@@ -23,7 +23,7 @@ export function HostConnection({ slug, pool }: HostConnectionProps) {
       className="flex items-center gap-1.5 text-muted-foreground text-xs"
     >
       <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-      {t('runners.hostConnection.waitingForAHostIn', { pool })}
+      {t('runners.hostConnection.waiting', { pool })}
     </p>
   );
 }

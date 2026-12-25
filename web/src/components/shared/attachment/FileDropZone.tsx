@@ -99,7 +99,7 @@ function DropIndicator() {
     >
       <span className="absolute inset-1.5 rounded-md bg-black/10 ring-2 ring-primary dark:bg-black/30" />
       <span className="relative whitespace-nowrap rounded-full bg-primary px-4 py-2 font-medium text-primary-foreground text-sm shadow-md">
-        {t('shared.fileDropZone.dropFilesHere')}
+        {t('shared.fileDropZone.dropFiles')}
       </span>
     </div>
   );

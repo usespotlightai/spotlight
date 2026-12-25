@@ -12,11 +12,9 @@ export function CompletedTasksMore({ list }: CompletedTasksMoreProps) {
   return (
     <ShowMore
       list={list}
-      what={t('board.completedTasksMore.theCompletedTasks')}
+      what={t('board.completedTasksMore.completedTasks')}
       skeleton={
-        <LoadingStatus
-          label={t('board.completedTasksMore.loadingTheCompletedTasks')}
-        >
+        <LoadingStatus label={t('board.completedTasksMore.loading')}>
           <ol>
             <TaskRowSkeleton />
           </ol>

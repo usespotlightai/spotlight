@@ -36,7 +36,7 @@ export function HostSelectionBar({
 
       <Button variant="outline" disabled={deleting} onClick={onDelete}>
         {deleting
-          ? t('runners.hostSelectionBar.deleting')
+          ? t('runners.hostSelectionBar.deletePending')
           : t('runners.hostSelectionBar.delete')}
       </Button>
 
@@ -55,7 +55,7 @@ export function HostSelectionBar({
           <X />
         </TooltipTrigger>
         <TooltipContent side="top">
-          {t('runners.hostSelectionBar.clearTheSelection')}
+          {t('runners.hostSelectionBar.clearSelectionTooltip')}
         </TooltipContent>
       </Tooltip>
     </div>

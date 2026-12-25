@@ -65,8 +65,8 @@ export function ExpandableText({
           aria-controls={shown}
           aria-label={
             open
-              ? t('shared.expandableText.showLessOfTheWhat', { what })
-              : t('shared.expandableText.showTheWholeWhat', { what })
+              ? t('shared.expandableText.showLess', { what })
+              : t('shared.expandableText.showAll', { what })
           }
           className={cn(
             'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',

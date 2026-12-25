@@ -157,11 +157,11 @@ export interface ThreadInput {
   readonly agent: string;
 }
 
-const ANOTHER_TOOL = t('inbox.inbox.anotherTool');
+const ANOTHER_TOOL = t('inbox.inbox.unknownTool');
 
 const authorOf = (note: Note): string => {
   if (note.voice === 'person') {
-    return note.author?.name ?? t('inbox.inbox.someone');
+    return note.author?.name ?? t('inbox.inbox.unknownAuthor');
   }
   if (note.voice === 'world') {
     return ANOTHER_TOOL;
@@ -323,7 +323,7 @@ export const openedAt = (at: string): string => {
   const sameDay = opened.toDateString() === today.toDateString();
 
   if (sameDay) {
-    return t('inbox.inbox.todayTime', { time });
+    return t('inbox.inbox.todayAt', { time });
   }
 
   const day = formatDate(opened, {
@@ -334,7 +334,7 @@ export const openedAt = (at: string): string => {
       : { year: 'numeric' }),
   });
 
-  return t('inbox.inbox.dayTime', { day, time });
+  return t('inbox.inbox.dayAt', { day, time });
 };
 
 export const ARRIVING =
@@ -372,12 +372,12 @@ type LiveSession = Pick<RunJournal, 'activity' | 'background'>;
 
 const inProgressWordsOf = (station: string, session?: LiveSession): string => {
   if (session?.activity === 'needs-action') {
-    return t('inbox.inbox.stationNeedsAPermission', { station });
+    return t('inbox.inbox.activity.needsAction', { station });
   }
   if (session?.activity === 'waiting-for-background') {
-    return t('inbox.inbox.stationWaitsForBackgroundWork', { station });
+    return t('inbox.inbox.activity.waitingForBackground', { station });
   }
-  return t('inbox.inbox.stationIsWorking', { station });
+  return t('inbox.inbox.activity.working', { station });
 };
 
 export const workingWordsOf = (
@@ -386,15 +386,15 @@ export const workingWordsOf = (
   session?: LiveSession,
 ): string => {
   if (progress === 'queued') {
-    return t('inbox.inbox.queuedStationStartsWhenA', { station });
+    return t('inbox.inbox.activity.queued', { station });
   }
   if (progress === 'in-progress') {
     return inProgressWordsOf(station, session);
   }
 
   return progress === 'finishing'
-    ? t('inbox.inbox.agentStoppedFinishingTheRun')
-    : t('inbox.inbox.stopping');
+    ? t('inbox.inbox.activity.finishing')
+    : t('inbox.inbox.activity.stopping');
 };
 
 export const noticePath = (slug: string, id: string): string =>
@@ -454,7 +454,7 @@ export const chatPreviewOf = (chat: InboxChat): string => {
   }
 
   return chat.openProposals > 0
-    ? t('inbox.inbox.countTaskProposalsWaitingFor', {
+    ? t('inbox.inbox.openProposals', {
         count: chat.openProposals,
       })
     : t('inbox.inbox.waitingForYou');
@@ -462,7 +462,7 @@ export const chatPreviewOf = (chat: InboxChat): string => {
 
 export const NOTICE_POINTS_LABEL = t('inbox.inbox.details');
 
-export const GONE_FROM_INBOX = t('inbox.inbox.noLongerWaitingForYou');
+export const GONE_FROM_INBOX = t('inbox.inbox.noLongerWaiting');
 
 export const noticePreviewOf = (notice: InboxNotice): string =>
   plainPreview(notice.points[0] ?? '');
@@ -499,7 +499,7 @@ const waitingPreviewOf = (
       const body = askedBody(item);
 
       if (body === null) {
-        return t('inbox.inbox.waitingAtStation', { station: item.station });
+        return t('inbox.inbox.waitingAt', { station: item.station });
       }
 
       // Only a note the station wrote is its question; a person's answer or
@@ -509,15 +509,15 @@ const waitingPreviewOf = (
       }
 
       return kind === 'failure'
-        ? t('inbox.inbox.stationStoppedBody', { station: item.station, body })
-        : t('inbox.inbox.stationAsksBody', { station: item.station, body });
+        ? t('inbox.inbox.stationStopped', { station: item.station, body })
+        : t('inbox.inbox.stationAsks', { station: item.station, body });
     }
     case 'memories':
-      return t('inbox.inbox.runsProposedMemories', { count });
+      return t('inbox.inbox.opened.memories', { count });
     case 'alert':
-      return t('inbox.inbox.alertsFired', { count });
+      return t('inbox.inbox.opened.alert', { count });
     case 'proposals':
-      return t('inbox.inbox.tasksProposed', { count });
+      return t('inbox.inbox.opened.proposals', { count });
   }
 };
 
@@ -526,15 +526,14 @@ const settledPreviewOf = (item: InboxItem, part: InboxPart): string => {
     case 'question':
     case 'failure':
       return (
-        askedBody(item) ??
-        t('inbox.inbox.waitingAtStation', { station: item.station })
+        askedBody(item) ?? t('inbox.inbox.waitingAt', { station: item.station })
       );
     case 'memories':
-      return t('inbox.inbox.proposedMemoriesDecided');
+      return t('inbox.inbox.decided.memories');
     case 'alert':
-      return t('inbox.inbox.stationAlertResolved');
+      return t('inbox.inbox.decided.alert');
     case 'proposals':
-      return t('inbox.inbox.proposedTasksDecided');
+      return t('inbox.inbox.decided.proposals');
   }
 };
 
@@ -552,15 +551,13 @@ export const previewOf = (item: InboxItem): string => {
 
   if (!shown) {
     return (
-      askedBody(item) ??
-      t('inbox.inbox.waitingAtStation', { station: item.station })
+      askedBody(item) ?? t('inbox.inbox.waitingAt', { station: item.station })
     );
   }
 
   // Nothing waits on a person: the latest note, or how its parts settled.
   return shown.open
-    ? (askedBody(item) ??
-        t('inbox.inbox.waitingAtStation', { station: item.station }))
+    ? (askedBody(item) ?? t('inbox.inbox.waitingAt', { station: item.station }))
     : settledPreviewOf(item, shown);
 };
 
@@ -612,6 +609,6 @@ export const answerPlaceholder = (
   const at = stations?.find((each) => each.name === station);
 
   return at && !nonEmpty(at.harness)
-    ? t('inbox.inbox.stationHasNoAgentTo', { station })
-    : t('inbox.inbox.stationReadsYourAnswerAnd', { station });
+    ? t('inbox.inbox.noAgentToAnswer', { station })
+    : t('inbox.inbox.agentReadsAnswer', { station });
 };

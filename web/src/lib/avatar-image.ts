@@ -12,7 +12,7 @@ const encodedType = (type: string): SetAvatarRequestDto['contentType'] => {
   const found = ENCODED.find((each) => each === type);
 
   if (!found) {
-    throw new Error(t('common.avatarImage.couldNotPrepare'));
+    throw new Error(t('common.avatarImage.prepareError'));
   }
 
   return found;
@@ -31,7 +31,7 @@ const base64Of = async (blob: Blob): Promise<string> => {
 
 export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   const image = await createImageBitmap(file).catch(() => {
-    throw new Error(t('common.avatarImage.notAnImage'));
+    throw new Error(t('common.avatarImage.notImage'));
   });
   const side = Math.min(image.width, image.height);
   const canvas = document.createElement('canvas');
@@ -41,7 +41,7 @@ export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   const context = canvas.getContext('2d');
 
   if (!context) {
-    throw new Error(t('common.avatarImage.couldNotPrepare'));
+    throw new Error(t('common.avatarImage.prepareError'));
   }
 
   context.imageSmoothingQuality = 'high';
@@ -63,7 +63,7 @@ export async function avatarUploadOf(file: File): Promise<SetAvatarRequestDto> {
   );
 
   if (!blob) {
-    throw new Error(t('common.avatarImage.couldNotPrepare'));
+    throw new Error(t('common.avatarImage.prepareError'));
   }
 
   return { contentType: encodedType(blob.type), data: await base64Of(blob) };

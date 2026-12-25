@@ -39,7 +39,7 @@ export function PersonMessage({
 
       <AvatarStack
         people={authors}
-        label={t('inbox.personMessage.authorsWroteThis', {
+        label={t('inbox.personMessage.writtenBy', {
           authors: namesOf(authors),
         })}
         className="absolute -top-2 -right-2"

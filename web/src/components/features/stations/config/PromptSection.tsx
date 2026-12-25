@@ -12,18 +12,18 @@ type PromptSectionProps = {
 
 export function PromptSection({ stationId, prompt }: PromptSectionProps) {
   return (
-    <TabSection title={t('stations.promptSection.prompt')}>
+    <TabSection title={t('stations.promptSection.title')}>
       {nonEmpty(prompt) ? (
         <AuthoredText>
           <ExpandableText
-            what={t('stations.promptSection.promptText')}
+            what={t('stations.promptSection.expandableName')}
             size="tall"
           >
             <MarkdownEditor
               key={stationId}
               initialValue={prompt}
               readOnly
-              ariaLabel={t('stations.promptSection.agentPrompt')}
+              ariaLabel={t('stations.promptSection.editorLabel')}
               placeholder=""
               className="border-0 bg-transparent p-0"
             />
@@ -31,7 +31,7 @@ export function PromptSection({ stationId, prompt }: PromptSectionProps) {
         </AuthoredText>
       ) : (
         <p className="text-muted-foreground text-sm">
-          {t('stations.promptSection.noPrompt')}
+          {t('stations.promptSection.empty')}
         </p>
       )}
     </TabSection>

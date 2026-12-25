@@ -27,7 +27,7 @@ export function TaskSkeleton({
 }) {
   return (
     <LoadingStatus
-      label={t('board.taskSkeleton.loadingTheTask')}
+      label={t('board.taskSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader

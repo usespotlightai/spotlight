@@ -58,7 +58,7 @@ export const traceReference = (trace: SharedTrace): Reference => ({
 export const stationReference = (station: TargetStation): Reference => ({
   kind: 'station',
   key: station.stationId,
-  name: t('common.chatInput.stationNameOnLineName', {
+  name: t('common.chatInput.stationOnLine', {
     stationName: station.stationName,
     lineName: station.lineName,
   }),

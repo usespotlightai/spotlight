@@ -37,7 +37,7 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
   if (failed(stations) || !stations.data) {
     return (
       <InsightsFailed
-        what={t('insights.stationsTab.theStations')}
+        what={t('insights.stationsTab.loadErrorSubject')}
         query={stations}
       />
     );
@@ -55,7 +55,7 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
   if (reports.length === 0) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        {t('insights.stationsTab.eachStationsRunsShowHere')}
+        {t('insights.stationsTab.emptyDescription')}
       </NoRunsInPeriod>
     );
   }
@@ -63,7 +63,7 @@ export function StationsTab({ slug, teamId, period, names }: StationsTabProps) {
   return (
     <div className="flex flex-col gap-10">
       <InsightsTiles
-        label={t('insights.stationsTab.theWholeTeam')}
+        label={t('insights.stationsTab.wholeTeam')}
         className={SEVEN_TILES}
       >
         {tallyTiles(team, teamSeen, teamChanges, trendOf(teamTrend)).map(

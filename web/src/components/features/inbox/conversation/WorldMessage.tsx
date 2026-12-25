@@ -50,8 +50,8 @@ export function WorldMessage({
               placeholder={''}
               ariaLabel={
                 nonEmpty(from)
-                  ? t('inbox.worldMessage.whatCameFromFrom', { from })
-                  : t('inbox.worldMessage.whatCameIn')
+                  ? t('inbox.worldMessage.bodyLabel', { from })
+                  : t('inbox.worldMessage.bodyLabelUnknownSource')
               }
               className={cn('border-none bg-transparent p-0', signed && 'pr-7')}
             />
@@ -68,7 +68,7 @@ export function WorldMessage({
 
       {nonEmpty(deferredTo) && (
         <p className="px-3 text-muted-foreground text-xs">
-          {t('inbox.worldMessage.arrivedDuringARunIf', { deferredTo })}
+          {t('inbox.worldMessage.deferredTo', { deferredTo })}
         </p>
       )}
     </div>
@@ -92,13 +92,13 @@ function SourceAvatars({
 
   const label =
     authors.length === 0
-      ? t('inbox.worldMessage.fromFrom', { from: from ?? '' })
+      ? t('inbox.worldMessage.receivedFrom', { from: from ?? '' })
       : nonEmpty(from)
-        ? t('inbox.worldMessage.authorsWroteThisInFrom', {
+        ? t('inbox.worldMessage.writtenByWithSource', {
             authors: namesOf(authors),
             from,
           })
-        : t('inbox.worldMessage.authorsWroteThis', {
+        : t('inbox.worldMessage.writtenBy', {
             authors: namesOf(authors),
           });
 

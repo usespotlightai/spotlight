@@ -62,7 +62,7 @@ export function OutputTable({
     },
     {
       id: 'merged',
-      header: t('insights.outputTable.pRsMerged'),
+      header: t('insights.outputTable.prsMerged'),
       numeric: true,
       cell: (day) => formatCount(day.merged),
     },
@@ -90,7 +90,7 @@ export function OutputTable({
 
   return (
     <InsightsTable
-      label={t('insights.outputTable.outputAgainstCostByDay')}
+      label={t('insights.outputTable.label')}
       columns={columns}
       rows={days}
       rowKey={(day) => day.day}

@@ -46,8 +46,8 @@ export function ConnectionOffer({ offer }: ConnectionOfferProps) {
       <div>
         <dt className={LABEL}>
           {offer.owner === 'person'
-            ? t('shared.connectionOffer.yourAccessGoesTo')
-            : t('shared.connectionOffer.theTeamsAccessGoesTo')}
+            ? t('shared.connectionOffer.yourAccess')
+            : t('shared.connectionOffer.teamAccess')}
         </dt>
         <dd>
           {offer.servers.length > 1 && (

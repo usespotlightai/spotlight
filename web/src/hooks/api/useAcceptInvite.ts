@@ -22,12 +22,7 @@ export function useAcceptInvite(
       });
 
       if (!data) {
-        throw new Error(
-          messageOf(
-            error,
-            t('common.useAcceptInvite.sorryTheInvitationCouldntBe'),
-          ),
-        );
+        throw new Error(messageOf(error, t('common.useAcceptInvite.error')));
       }
       return data;
     },

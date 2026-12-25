@@ -27,13 +27,13 @@ export function WorkspaceGeneral() {
 
   return (
     <SettingsPage
-      title={t('pages.workspaceGeneral.general')}
-      description={t('pages.workspaceGeneral.workspaceNameAvatarAndAddress')}
+      title={t('pages.workspaceGeneral.title')}
+      description={t('pages.workspaceGeneral.description')}
     >
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.workspaceGeneral.theWorkspacesSettings')}
+            what={t('pages.workspaceGeneral.loadErrorSubject')}
             retrying={workspace.isFetching}
             onRetry={() => void workspace.refetch()}
             className="items-start px-4 py-3"
@@ -47,7 +47,7 @@ export function WorkspaceGeneral() {
             ) : (
               <span
                 role="status"
-                aria-label={t('pages.workspaceGeneral.loadingTheWorkspaceName')}
+                aria-label={t('pages.workspaceGeneral.loadingWorkspaceName')}
                 className="flex"
               >
                 <SkeletonLine className="w-24 text-sm" />

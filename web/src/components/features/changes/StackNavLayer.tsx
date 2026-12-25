@@ -81,7 +81,7 @@ export function StackNavLayer({
                   }
                 />
                 <TooltipContent className="text-xs">
-                  {t('changes.stackNavLayer.anAnswerAboutThisLayer')}
+                  {t('changes.stackNavLayer.readAgainTooltip')}
                 </TooltipContent>
               </Tooltip>
             )}

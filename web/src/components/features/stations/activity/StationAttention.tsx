@@ -101,7 +101,7 @@ export function StationAttention({
             slug={at.slug}
             teamId={at.teamId}
             targetStation={targetStation}
-            label={t('stations.stationAttention.askTheAgent')}
+            label={t('stations.stationAttention.askAgent')}
           />
         }
         actionFor={(reading) => (
@@ -109,7 +109,7 @@ export function StationAttention({
             slug={at.slug}
             teamId={at.teamId}
             targetStation={targetStation}
-            label={t('stations.stationAttention.askTheAgent')}
+            label={t('stations.stationAttention.askAgent')}
             prompt={signalPrompt(reading)}
           />
         )}

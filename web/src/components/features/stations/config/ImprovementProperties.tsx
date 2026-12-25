@@ -15,7 +15,7 @@ export function ImprovementProperties({ policy }: { policy: SearchPolicy }) {
   return (
     <TabSection
       level={3}
-      title={t('stations.improvementProperties.automaticImprovement')}
+      title={t('stations.improvementProperties.title')}
       description={policy.enabled ? searchPolicyNote(policy) : undefined}
     >
       <div data-slot="search-policy">

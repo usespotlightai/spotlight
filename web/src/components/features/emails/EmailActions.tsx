@@ -17,7 +17,7 @@ export function EmailActions({ email }: EmailActionsProps) {
 
   return (
     <RowActions
-      label={t('emails.emailActions.actionsForEmail', { email: email.email })}
+      label={t('emails.emailActions.label', { email: email.email })}
       disabled={resend.isPending || remove.isPending}
       actions={[
         ...(email.status === 'verified'
@@ -39,7 +39,7 @@ export function EmailActions({ email }: EmailActionsProps) {
               },
             ]),
         {
-          label: t('emails.emailActions.removeEmail'),
+          label: t('emails.emailActions.remove'),
           icon: Trash2,
           onSelect: () => {
             resend.reset();

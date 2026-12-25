@@ -44,9 +44,7 @@ export function PipelineFlowLegend({
             render={
               <button
                 type="button"
-                aria-label={t(
-                  'insights.pipelineFlowLegend.howTheBottleneckIsMeasured',
-                )}
+                aria-label={t('insights.pipelineFlowLegend.bottleneckHelp')}
                 className="flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               />
             }
@@ -54,7 +52,7 @@ export function PipelineFlowLegend({
             <Info aria-hidden className="size-3" />
           </TooltipTrigger>
           <TooltipContent className="max-w-72 text-xs">
-            {t('insights.pipelineFlowLegend.colourTimeInTheStage')}
+            {t('insights.pipelineFlowLegend.bottleneckTooltip')}
           </TooltipContent>
         </Tooltip>
       </span>

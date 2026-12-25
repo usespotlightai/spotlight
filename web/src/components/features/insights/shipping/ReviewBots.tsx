@@ -40,11 +40,11 @@ export function ReviewBots({ bots }: { bots: readonly ReviewBot[] }) {
       flat
       tableOnly
       scrolls
-      title={t('insights.reviewBots.aiReviewAgents')}
+      title={t('insights.reviewBots.title')}
       description={REVIEW_BOTS_NOTE}
     >
       <InsightsTable
-        label={t('insights.reviewBots.aiReviewAgents')}
+        label={t('insights.reviewBots.title')}
         columns={COLUMNS}
         rows={bots}
         rowKey={(bot) => bot.login}

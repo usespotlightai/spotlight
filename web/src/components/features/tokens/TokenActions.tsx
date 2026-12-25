@@ -17,7 +17,7 @@ export function TokenActions({ name, onRevoke }: TokenActionsProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('tokens.tokenActions.actionsForName', { name })}
+        aria-label={t('tokens.tokenActions.label', { name })}
         className="flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none transition-[opacity,background-color,color] hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/token:opacity-100 data-[popup-open]:bg-accent data-[popup-open]:text-foreground data-[popup-open]:opacity-100 [@media(hover:hover)]:opacity-0"
       >
         <MoreHorizontal aria-hidden className="size-4" />

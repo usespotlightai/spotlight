@@ -16,7 +16,7 @@ export function CredentialFix({ slug, harness }: CredentialFixProps) {
         to={secretsPath(slug)}
         className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        {t('runs.credentialFix.fixItInSecrets')}
+        {t('runs.credentialFix.openSecrets')}
       </TrailLink>
       <HoldRetry slug={slug} harness={harness} />
     </span>

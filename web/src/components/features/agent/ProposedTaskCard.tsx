@@ -93,7 +93,7 @@ export function ProposedTaskCard({
           <span className="flex shrink-0 items-center gap-1">
             {dismissed && (
               <IconAction
-                label={t('agent.proposedTaskCard.restoreTitle', {
+                label={t('agent.proposedTaskCard.restoreLabel', {
                   title: proposal.title,
                 })}
                 tip={t('agent.proposedTaskCard.restore')}
@@ -110,7 +110,7 @@ export function ProposedTaskCard({
             {!docked && (
               <CopyIconAction
                 text={proposalText(proposal)}
-                label={t('agent.proposedTaskCard.copyTitle', {
+                label={t('agent.proposedTaskCard.copy', {
                   title: proposal.title,
                 })}
               />
@@ -118,7 +118,7 @@ export function ProposedTaskCard({
             {dismissed && (
               <FoldToggle
                 folded={folded}
-                what={t('agent.proposedTaskCard.theProposal')}
+                what={t('agent.proposedTaskCard.proposal')}
                 onToggle={() => setUnfolded((was) => !was)}
               />
             )}

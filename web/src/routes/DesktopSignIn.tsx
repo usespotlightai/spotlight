@@ -28,8 +28,8 @@ export function DesktopSignIn() {
   if (challenge === null) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.desktopSignIn.linkDoesntWork')}>
-          {t('pages.desktopSignIn.theLinkIsIncompletePlease')}
+        <AuthTitle title={t('pages.desktopSignIn.invalidTitle')}>
+          {t('pages.desktopSignIn.invalidDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -38,8 +38,8 @@ export function DesktopSignIn() {
   if (guest) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.desktopSignIn.openingGitHub')}>
-          {t('pages.desktopSignIn.logInToGitHubThe')}
+        <AuthTitle title={t('pages.desktopSignIn.openingTitle')}>
+          {t('pages.desktopSignIn.openingDescription')}
         </AuthTitle>
         <ContinueWithGitHub
           onClick={() => signIn.mutate()}

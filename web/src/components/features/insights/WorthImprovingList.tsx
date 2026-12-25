@@ -51,7 +51,7 @@ export function WorthImprovingList({
   return (
     <InsightsCard
       flat
-      title={t('insights.worthImprovingList.stationsWorthImproving')}
+      title={t('insights.worthImprovingList.title')}
       description={STATIONS_WORTH_IMPROVING_NOTE}
     >
       {notCounted !== null && (
@@ -60,14 +60,12 @@ export function WorthImprovingList({
         </p>
       )}
       {stations.length === 0 ? (
-        <HealthyLine
-          title={t('insights.worthImprovingList.allStationsAreHealthy')}
-        >
-          {t('insights.worthImprovingList.noIssuesInThisPeriod')}
+        <HealthyLine title={t('insights.worthImprovingList.emptyTitle')}>
+          {t('insights.worthImprovingList.emptyDescription')}
         </HealthyLine>
       ) : (
         <NestedTable
-          label={t('insights.worthImprovingList.stationsWorthImproving')}
+          label={t('insights.worthImprovingList.title')}
           headings={STATIONS_WORTH_IMPROVING_HEADINGS}
           trailing
         >
@@ -129,7 +127,7 @@ export function WorthImprovingList({
                 </NestedGroupRow>
                 <CollapsibleRows
                   open={open}
-                  label={t('insights.worthImprovingList.signalsForName', {
+                  label={t('insights.worthImprovingList.signalsFor', {
                     name,
                   })}
                 >
@@ -156,9 +154,7 @@ export function WorthImprovingList({
                         OUTER_INDENT,
                       )}
                     >
-                      {t(
-                        'insights.worthImprovingList.costIsntComparedPricesAre',
-                      )}
+                      {t('insights.worthImprovingList.costNotCompared')}
                     </li>
                   )}
                 </CollapsibleRows>

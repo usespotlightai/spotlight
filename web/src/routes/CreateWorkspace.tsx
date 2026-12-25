@@ -112,7 +112,7 @@ export function CreateWorkspace() {
           className="text-foreground text-sm outline-none transition-opacity hover:opacity-70 disabled:opacity-60"
         >
           {signOut.isPending
-            ? t('pages.createWorkspace.loggingOut')
+            ? t('pages.createWorkspace.logOutPending')
             : t('pages.createWorkspace.logOut')}
         </button>
 
@@ -128,18 +128,18 @@ export function CreateWorkspace() {
 
       <AuthScreen logo={false} className="w-72">
         {step === 'workspace' && (
-          <AuthTitle title={t('pages.createWorkspace.createWorkspace')} large>
-            {t('pages.createWorkspace.aWorkspaceIsTheShared')}
+          <AuthTitle title={t('pages.createWorkspace.create')} large>
+            {t('pages.createWorkspace.workspaceDescription')}
           </AuthTitle>
         )}
         {step === 'team' && (
-          <AuthTitle title={t('pages.createWorkspace.nameYourFirstTeam')} large>
-            {t('pages.createWorkspace.aTeamHasItsOwn')}
+          <AuthTitle title={t('pages.createWorkspace.teamTitle')} large>
+            {t('pages.createWorkspace.teamDescription')}
           </AuthTitle>
         )}
         {step === 'about' && (
-          <AuthTitle title={t('pages.createWorkspace.tellUsAboutYou')} large>
-            {t('pages.createWorkspace.yourAnswersHelpUsMake')}
+          <AuthTitle title={t('pages.createWorkspace.aboutTitle')} large>
+            {t('pages.createWorkspace.aboutDescription')}
           </AuthTitle>
         )}
 
@@ -163,7 +163,7 @@ export function CreateWorkspace() {
                 />
 
                 <label htmlFor={slugId} className="sr-only">
-                  {t('pages.createWorkspace.workspaceURL')}
+                  {t('pages.createWorkspace.workspaceUrl')}
                 </label>
                 <div className="flex h-9 items-center rounded-md border-[0.5px] border-border bg-card pl-2.5 text-sm focus-within:border-input">
                   <span id={prefixId} className="text-muted-foreground">
@@ -186,7 +186,7 @@ export function CreateWorkspace() {
             {step === 'team' && (
               <>
                 <label htmlFor={teamId} className="sr-only">
-                  {t('pages.createWorkspace.teamName')}
+                  {t('pages.createWorkspace.teamNameLabel')}
                 </label>
                 <FieldInput
                   id={teamId}
@@ -195,7 +195,7 @@ export function CreateWorkspace() {
                   required
                   autoFocus
                   autoComplete="off"
-                  placeholder={t('pages.createWorkspace.product')}
+                  placeholder={t('pages.createWorkspace.teamNamePlaceholder')}
                   value={teamName}
                   onChange={(event) => setTeamName(event.target.value)}
                   className="h-9 bg-card"
@@ -217,8 +217,8 @@ export function CreateWorkspace() {
               {step !== 'about'
                 ? t('pages.createWorkspace.continue')
                 : creating
-                  ? t('pages.createWorkspace.creatingWorkspace')
-                  : t('pages.createWorkspace.createWorkspace')}
+                  ? t('pages.createWorkspace.createPending')
+                  : t('pages.createWorkspace.create')}
             </Button>
 
             {step !== 'workspace' && (

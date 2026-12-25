@@ -16,7 +16,7 @@ type ShippingTabProps = {
   names: StationNames;
 };
 
-const FIRST_SECTION = t('insights.shippingTab.whatTheAgentsShip');
+const FIRST_SECTION = t('insights.shippingTab.shippedTitle');
 
 export function ShippingTab({ slug, teamId, period, names }: ShippingTabProps) {
   const insights = useInsightsShipping(teamId, period);
@@ -29,7 +29,7 @@ export function ShippingTab({ slug, teamId, period, names }: ShippingTabProps) {
     return (
       <InsightsSection title={FIRST_SECTION}>
         <InsightsFailed
-          what={t('insights.shippingTab.whatTheAgentsShip')}
+          what={t('insights.shippingTab.shippedTitle')}
           query={insights}
         />
       </InsightsSection>

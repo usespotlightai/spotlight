@@ -64,7 +64,7 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
         {change.proven ? (
           <>
             <p className="text-foreground">
-              {t('insights.judgeChangeRow.judgeClaimsReJudgedBefore')}
+              {t('insights.judgeChangeRow.claimsReplayed')}
             </p>
             <ul className="text-muted-foreground text-xs tabular-nums">
               {change.readings.map((reading) => (
@@ -74,7 +74,7 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
           </>
         ) : (
           <p className="text-foreground">
-            {t('insights.judgeChangeRow.judgeClaimsSpotlightDraftedNot')}
+            {t('insights.judgeChangeRow.claimsNotReplayed')}
           </p>
         )}
       </div>

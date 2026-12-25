@@ -29,13 +29,13 @@ export function TeamGeneral() {
 
   return (
     <SettingsPage
-      title={t('pages.teamGeneral.general')}
-      description={t('pages.teamGeneral.teamNameAvatarAndMembers')}
+      title={t('pages.teamGeneral.title')}
+      description={t('pages.teamGeneral.description')}
     >
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.teamGeneral.theTeamsSettings')}
+            what={t('pages.teamGeneral.loadErrorSubject')}
             retrying={workspace.isFetching}
             onRetry={() => void workspace.refetch()}
             className="items-start px-4 py-3"
@@ -49,7 +49,7 @@ export function TeamGeneral() {
             ) : (
               <span
                 role="status"
-                aria-label={t('pages.teamGeneral.loadingTheTeamName')}
+                aria-label={t('pages.teamGeneral.loadingTeamName')}
                 className="flex"
               >
                 <SkeletonLine className="w-24 text-sm" />

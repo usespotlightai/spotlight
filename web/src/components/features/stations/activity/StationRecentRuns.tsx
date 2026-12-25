@@ -76,8 +76,8 @@ export function StationRecentRuns({
       {failed(outcomes) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationRecentRuns.onlyTeamMembersCanSee')}
-            what={t('stations.stationRecentRuns.theStationsRuns')}
+            membersOnly={t('stations.stationRecentRuns.membersOnly')}
+            what={t('stations.stationRecentRuns.loadErrorSubject')}
             query={outcomes}
           />
         </div>
@@ -85,9 +85,9 @@ export function StationRecentRuns({
         <EmptyFrame>
           <EmptyState
             icon={Play}
-            title={t('stations.stationRecentRuns.noRunsOnThisConfig')}
+            title={t('stations.stationRecentRuns.emptyTitle')}
           >
-            {ran && t('stations.stationRecentRuns.runsOnEarlierConfigsAre')}
+            {ran && t('stations.stationRecentRuns.emptyDescription')}
           </EmptyState>
         </EmptyFrame>
       ) : (

@@ -23,7 +23,7 @@ export function DecisionPager({ place, count, onStep }: DecisionPagerProps) {
       </IconAction>
       <span>
         <Translated
-          message="shared.decisionPager.placeOfTotal"
+          message="shared.decisionPager.position"
           values={{ total: count }}
           parts={{ place: <RollingNumber value={place + 1} /> }}
         />

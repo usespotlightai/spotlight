@@ -11,10 +11,10 @@ export function InboxEmpty({ slug }: { slug: string }) {
   return (
     <EmptyState
       icon={InboxIcon}
-      title={t('inbox.inboxEmpty.inboxEmpty')}
+      title={t('inbox.inboxEmpty.title')}
       action={<CreateTaskLink slug={slug} teamId={workspace?.teams[0]?.id} />}
     >
-      {t('inbox.inboxEmpty.questionsFromStationsShowUp')}
+      {t('inbox.inboxEmpty.description')}
     </EmptyState>
   );
 }

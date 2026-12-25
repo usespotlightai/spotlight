@@ -36,7 +36,7 @@ export function PullRequestsTab({
   if (failed(insights) || !insights.data) {
     return (
       <InsightsFailed
-        what={t('insights.pullRequestsTab.thePullRequests')}
+        what={t('insights.pullRequestsTab.loadErrorSubject')}
         query={insights}
       />
     );

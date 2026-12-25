@@ -12,7 +12,7 @@ type InfoTooltipProps = {
 /** Like WarningTooltip, the focusable icon has a role and a name, and the tooltip describes it. */
 export function InfoTooltip({
   tooltip,
-  label = t('shared.infoTooltip.moreInformation'),
+  label = t('shared.infoTooltip.label'),
 }: InfoTooltipProps) {
   return (
     <TappableTooltip tooltip={tooltip} delay={100} trackCursorAxis="none">

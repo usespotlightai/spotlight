@@ -31,7 +31,7 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
   return (
     <>
       <SettingsSection
-        title={t('settings.teamMembers.members')}
+        title={t('settings.teamMembers.title')}
         count={members.data?.length}
         action={
           admin && (
@@ -44,14 +44,14 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
         }
       >
         {loading(members) && (
-          <LoadingStatus label={t('settings.teamMembers.loadingTheMembers')}>
+          <LoadingStatus label={t('settings.teamMembers.loading')}>
             <TeamMemberRowSkeleton />
           </LoadingStatus>
         )}
 
         {failed(members) && (
           <CouldNotLoad
-            what={t('settings.teamMembers.members')}
+            what={t('settings.teamMembers.title')}
             retrying={members.isFetching}
             onRetry={() => void members.refetch()}
             className="items-start px-4 py-3"
@@ -61,8 +61,8 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
         {members.data?.length === 0 && (
           <p className="px-4 py-4 text-muted-foreground text-sm">
             {admin
-              ? t('settings.teamMembers.noMembersYetAddOne')
-              : t('settings.teamMembers.noMembersYetPleaseAsk')}
+              ? t('settings.teamMembers.emptyForAdmin')
+              : t('settings.teamMembers.emptyForMember')}
           </p>
         )}
 

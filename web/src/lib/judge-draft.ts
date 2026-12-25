@@ -6,11 +6,11 @@ const SHOWN_RUNS = 3;
 
 export const DRAFT_PROPOSE = t('stations.judgeDraft.propose');
 
-export const DRAFT_OPENING = t('stations.judgeDraft.spotlightIsOpeningThePull');
+export const DRAFT_OPENING = t('stations.judgeDraft.pullRequest.opening');
 
-const DRAFT_OPEN = t('stations.judgeDraft.itsPullRequestIsOpen');
+const DRAFT_OPEN = t('stations.judgeDraft.pullRequest.opened');
 
-const DRAFT_CLOSED = t('stations.judgeDraft.itsPullRequestWasClosed');
+const DRAFT_CLOSED = t('stations.judgeDraft.pullRequest.closed');
 
 export const shownRuns = (
   runs: readonly DraftRunResponseDto[],
@@ -25,11 +25,11 @@ export const offersDraft = (draft: JudgeDraftResponseDto | null): boolean =>
 
 export const DRAFT_NOT_REPLAYED = t('stations.judgeDraft.notReplayed');
 
-const DRAFT_MERGED = t('stations.judgeDraft.itsPullRequestWasMerged');
+const DRAFT_MERGED = t('stations.judgeDraft.pullRequest.merged');
 
-const DRAFT_BLOCKED = t('stations.judgeDraft.spotlightCannotOpenThePull');
+const DRAFT_BLOCKED = t('stations.judgeDraft.pullRequest.blocked');
 
-const DRAFT_FAILED = t('stations.judgeDraft.spotlightCouldNotOpenThe');
+const DRAFT_FAILED = t('stations.judgeDraft.pullRequest.failed');
 
 // What the row says of the pull request of the draft's last take: a link once the host has one, and an alert while it is blocked or failed.
 export type DraftPullRequestNote = {

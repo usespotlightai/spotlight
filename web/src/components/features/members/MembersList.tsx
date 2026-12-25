@@ -20,9 +20,9 @@ type MembersListProps = {
 };
 
 const NO_MATCH: Record<Exclude<MemberShow, 'invited'>, string> = {
-  owner: t('members.membersList.noOwnersMatch'),
-  admin: t('members.membersList.noAdminsMatch'),
-  member: t('members.membersList.noMembersMatch'),
+  owner: t('members.membersList.noMatch.owner'),
+  admin: t('members.membersList.noMatch.admin'),
+  member: t('members.membersList.noMatch.member'),
 };
 
 export function MembersList({
@@ -37,14 +37,14 @@ export function MembersList({
 
   return (
     <SettingsSection
-      title={named ?? t('members.membersList.members')}
+      title={named ?? t('members.membersList.title')}
       count={members.data ? shown?.length : undefined}
       action={action}
-      listLabel={t('members.membersList.members')}
+      listLabel={t('members.membersList.title')}
     >
       {loading(members) && (
         <li>
-          <LoadingStatus label={t('members.membersList.loadingTheMembers')}>
+          <LoadingStatus label={t('members.membersList.loading')}>
             <IconRowSkeleton nameWidth="w-28" aboutWidth="w-56" />
             <IconRowSkeleton nameWidth="w-24" aboutWidth="w-48" />
             <IconRowSkeleton nameWidth="w-32" aboutWidth="w-52" />
@@ -55,7 +55,7 @@ export function MembersList({
       {failed(members) && (
         <li>
           <CouldNotLoad
-            what={t('members.membersList.members')}
+            what={t('members.membersList.title')}
             retrying={members.isFetching}
             onRetry={() => void members.refetch()}
             className="px-4 py-6 text-center"
@@ -67,7 +67,7 @@ export function MembersList({
         <li className="px-4 py-4 text-muted-foreground text-sm">
           {show !== null && show !== 'invited'
             ? NO_MATCH[show]
-            : t('members.membersList.noMembersYet')}
+            : t('members.membersList.empty')}
         </li>
       )}
 

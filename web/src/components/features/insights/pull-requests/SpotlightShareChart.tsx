@@ -29,7 +29,7 @@ export function SpotlightShareChart({
       </figcaption>
 
       <StackedRows
-        label={t('insights.spotlightShareChart.pullRequestsMergedEachWeek')}
+        label={t('insights.spotlightShareChart.label')}
         rows={weeks.map((week) => ({
           key: week.week,
           label: formatDay(week.week),
@@ -50,7 +50,7 @@ export function SpotlightShareChart({
             />
           ),
           tooltip: {
-            title: t('insights.spotlightShareChart.weekOf', {
+            title: t('insights.spotlightShareChart.week', {
               week: formatDay(week.week),
             }),
             rows: [
@@ -58,10 +58,7 @@ export function SpotlightShareChart({
                 series.label,
                 `${week[series.key]}`,
               ]),
-              [
-                t('insights.spotlightShareChart.spotlightsShare'),
-                formatShare(week.rate),
-              ],
+              [t('insights.spotlightShareChart.share'), formatShare(week.rate)],
             ],
           },
         }))}

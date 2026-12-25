@@ -15,7 +15,7 @@ export function ReplayedSetChart({ set }: ReplayedSetChartProps) {
     <>
       {points.length === 0 || !nonEmpty(currency) ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
-          {t('insights.replayedSetChart.nothingOnThisSetHas')}
+          {t('insights.replayedSetChart.empty')}
         </p>
       ) : (
         <ReplayedScatter points={points} currency={currency} />

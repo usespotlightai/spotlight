@@ -26,19 +26,19 @@ export function RunNotStartedNotice({
   return (
     <div
       role="status"
-      aria-label={t('runs.runNotStartedNotice.theRunDidNotStart')}
+      aria-label={t('runs.runNotStartedNotice.label')}
       data-slot="run-not-started"
       className="flex items-center justify-between gap-3 px-3 pb-2"
     >
       <p className="text-muted-foreground text-xs">
         {start.isError
-          ? t('runs.runNotStartedNotice.sorrySpotlightCouldNotTry')
+          ? t('runs.runNotStartedNotice.retryError')
           : still
-            ? t('runs.runNotStartedNotice.spotlightStillCannotStart', {
+            ? t('runs.runNotStartedNotice.stillCannotStart', {
                 agent,
                 station,
               })
-            : t('runs.runNotStartedNotice.spotlightCannotStart', {
+            : t('runs.runNotStartedNotice.cannotStart', {
                 agent,
                 station,
               })}
@@ -51,7 +51,7 @@ export function RunNotStartedNotice({
         disabled={start.isPending}
         onClick={() => start.mutate({ teamId, taskId })}
       >
-        {t('runs.runNotStartedNotice.tryAgain')}
+        {t('common.action.tryAgain')}
       </Button>
     </div>
   );

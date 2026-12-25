@@ -18,7 +18,7 @@ export function HostChildren({ slug, host, harnesses }: HostChildrenProps) {
 
   return (
     <ul
-      aria-label={t('runners.hostChildren.runnersOnName', { name: host.name })}
+      aria-label={t('runners.hostChildren.label', { name: host.name })}
       className="flex flex-col"
     >
       {rows.map((child) =>

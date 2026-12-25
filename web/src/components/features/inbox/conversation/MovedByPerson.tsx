@@ -11,7 +11,7 @@ export function MovedByPerson({ note }: { note: Note }) {
 
   return (
     <p className="text-muted-foreground text-xs">
-      {t('inbox.movedByPerson.nameMovedTheTask', { name })}
+      {t('inbox.movedByPerson.movedBy', { name })}
     </p>
   );
 }

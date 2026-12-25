@@ -26,7 +26,7 @@ export function AcceptAsSignedIn({
     <div className="flex flex-col gap-3">
       {asSomeoneElse ? (
         <p role="alert" className="text-center text-muted-foreground text-sm">
-          {t('invites.acceptAsSignedIn.theInvitationIsForInvitedEmail', {
+          {t('invites.acceptAsSignedIn.wrongAccount', {
             invitedEmail,
             signedInAs,
           })}
@@ -46,8 +46,8 @@ export function AcceptAsSignedIn({
           }
         >
           {accept.isPending
-            ? t('invites.acceptAsSignedIn.joining')
-            : t('invites.acceptAsSignedIn.acceptInvitation')}
+            ? t('invites.acceptAsSignedIn.pending')
+            : t('invites.acceptAsSignedIn.accept')}
         </Button>
       )}
     </div>

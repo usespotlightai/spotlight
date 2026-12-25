@@ -75,8 +75,8 @@ export function NewChatComposer({
   return (
     <ChatInput
       slug={slug}
-      label={t('agent.newChatComposer.planWithTheAgent')}
-      placeholder={t('agent.newChatComposer.whatDoYouWantTo')}
+      label={t('agent.newChatComposer.label')}
+      placeholder={t('agent.newChatComposer.placeholder')}
       pending={start.isPending}
       locked={harness ? null : heldBecause(harnesses, harnessesFailed)}
       draft={draft}
@@ -129,10 +129,10 @@ const heldBecause = (
   failed: boolean,
 ): string => {
   if (failed) {
-    return t('agent.newChatComposer.theAgentsCouldNotBe');
+    return t('agent.newChatComposer.agentsLoadError');
   }
 
   return harnesses
-    ? t('agent.newChatComposer.noAgentIsSetUp')
-    : t('agent.newChatComposer.loadingTheAgents');
+    ? t('agent.newChatComposer.noAgent')
+    : t('agent.newChatComposer.agentsLoading');
 };

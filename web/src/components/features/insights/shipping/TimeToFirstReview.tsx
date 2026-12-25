@@ -22,13 +22,13 @@ export function TimeToFirstReview({ days }: { days: readonly ReviewDay[] }) {
   return (
     <InsightsCard
       flat
-      title={t('insights.timeToFirstReview.timeToFirstReview')}
+      title={t('insights.timeToFirstReview.title')}
       description={FIRST_REVIEW_NOTE}
       actions={
         <div className="flex items-center gap-1.5">
           <PercentilePicker value={percentile} onChange={setPercentile} />
           <Segmented
-            label={t('insights.timeToFirstReview.smoothing')}
+            label={t('insights.timeToFirstReview.smoothingLabel')}
             segments={SMOOTHINGS}
             value={smoothing}
             onChange={setSmoothing}
@@ -37,7 +37,7 @@ export function TimeToFirstReview({ days }: { days: readonly ReviewDay[] }) {
       }
     >
       <DayChart
-        label={t('insights.timeToFirstReview.timeToFirstReviewAt', {
+        label={t('insights.timeToFirstReview.chartLabel', {
           percentile,
         })}
         points={days.map((each) => ({
@@ -47,7 +47,7 @@ export function TimeToFirstReview({ days }: { days: readonly ReviewDay[] }) {
         series={[
           {
             key: 'review',
-            label: t('insights.timeToFirstReview.toFirstReview'),
+            label: t('insights.timeToFirstReview.seriesLabel'),
             color: 'var(--chart-primary)',
             as: 'line',
           },

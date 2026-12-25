@@ -30,9 +30,9 @@ const adoptionNote = (adoption: InsightsPeople['adoption']): TooltipNote => ({
   body: ADOPTION_NOTE,
   rows: [
     [
-      t('insights.peopleTab.againstThePeriodBefore'),
+      t('insights.peopleTab.changeFromPreviousPeriod'),
       shownDeltaOf(adoption.activeChange)?.shown ??
-        t('insights.peopleTab.notKnown'),
+        t('insights.peopleTab.unknown'),
     ],
     [t('insights.peopleTab.last7Days'), formatCount(adoption.weeklyCount)],
     [t('insights.peopleTab.last30Days'), formatCount(adoption.monthlyCount)],
@@ -59,7 +59,10 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
 
   if (failed(people) || !people.data) {
     return (
-      <InsightsFailed what={t('insights.peopleTab.thePeople')} query={people} />
+      <InsightsFailed
+        what={t('insights.peopleTab.loadErrorSubject')}
+        query={people}
+      />
     );
   }
 
@@ -68,14 +71,14 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
   if (load.tasks === 0 && adoption.activeCount === 0) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        {t('insights.peopleTab.loadOnPeopleShowsHere')}
+        {t('insights.peopleTab.emptyDescription')}
       </NoRunsInPeriod>
     );
   }
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsSection title={t('insights.peopleTab.whatTheWorkAsksOf')}>
+      <InsightsSection title={t('insights.peopleTab.loadTitle')}>
         <InsightsTiles
           label={t('insights.peopleTab.humanLoad')}
           className={TILE_ROW}
@@ -83,11 +86,11 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
           <InsightsTile
             label={t('insights.peopleTab.conversationsPerTask')}
             value={formatPer(load.asksPerTask)}
-            detail={t('insights.peopleTab.overTasksTasks', {
+            detail={t('insights.peopleTab.taskCount', {
               count: load.tasks,
               tasks: formatCount(load.tasks),
             })}
-            tooltip={t('insights.peopleTab.asksConversationsInAllEach', {
+            tooltip={t('insights.peopleTab.conversationsTooltip', {
               count: load.asks,
               asks: formatCount(load.asks),
             })}
@@ -103,7 +106,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
             tooltip={
               load.toAnswer.p90Ms === null
                 ? undefined
-                : t('insights.peopleTab.slowestTenth', {
+                : t('insights.peopleTab.slowestAnswers', {
                     duration: formatDuration(load.toAnswer.p90Ms),
                   })
             }
@@ -123,7 +126,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
           <InsightsTile
             label={t('insights.peopleTab.dismissed')}
             value={formatCount(load.dismissed)}
-            tooltip={t('insights.peopleTab.toolApprovalsAndPermissionsThat')}
+            tooltip={t('insights.peopleTab.dismissedTooltip')}
             delta={shownDeltaOf(loadChanges.dismissed)}
             drill={tasksDrill(load.dismissedTaskIds)}
           />
@@ -131,8 +134,8 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
       </InsightsSection>
 
       <InsightsSection
-        title={t('insights.peopleTab.whoIsUsingSpotlight')}
-        aside={t('insights.peopleTab.active', {
+        title={t('insights.peopleTab.adoptionTitle')}
+        aside={t('insights.peopleTab.activeCount', {
           active: formatCount(adoption.activeCount),
         })}
         tooltip={adoptionNote(adoption)}

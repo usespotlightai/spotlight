@@ -79,7 +79,7 @@ export function RunnerRow({ slug, runner, slots, harnesses }: RunnerRowProps) {
       <span />
 
       <span className="truncate text-right text-muted-foreground text-xs tabular-nums">
-        {t('runners.runnerRow.startedStartedAt', {
+        {t('runners.runnerRow.startedAt', {
           startedAt: since(runner.startedAt),
         })}
       </span>

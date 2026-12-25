@@ -13,12 +13,12 @@ const summaryOf = (trend: readonly TrendPoint[]): string => {
   const max = Math.max(...trend.map((each) => each.runs), 0);
 
   return first !== undefined && last !== undefined
-    ? t('insights.dailyRunBars.runsPerDayFromTo', {
+    ? t('insights.dailyRunBars.label', {
         from: formatDay(first.day),
         to: formatDay(last.day),
         max,
       })
-    : t('insights.dailyRunBars.noRunsPerDay');
+    : t('insights.dailyRunBars.empty');
 };
 
 export function DailyRunBars({ trend }: { trend: readonly TrendPoint[] }) {
