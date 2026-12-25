@@ -37,13 +37,16 @@ const STAGES = ['watching', 'waits for the team', 'being fixed'] as const;
 
 type Stage = (typeof STAGES)[number];
 
-const LAST_SAYS = ['the same words', 'other words', 'few words'] as const;
+const SAY = [
+  'all say the same words',
+  'the last says other words',
+  'all say the same few words',
+] as const;
 
 interface History {
   // By correction, the first said first.
   readonly sorted: readonly (readonly Key[])[];
-  // The first two corrections say the same words.
-  readonly last: (typeof LAST_SAYS)[number];
+  readonly say: (typeof SAY)[number];
   // By pattern, in the order of KEYS.
   readonly stages: readonly Stage[];
 }
@@ -54,20 +57,26 @@ const allOf = <T extends string | readonly string[]>(
   items.flatMap((a) => items.flatMap((b) => items.map((c) => [a, b, c])));
 
 const HISTORIES: readonly History[] = allOf(SORTED).flatMap((sorted) =>
-  LAST_SAYS.flatMap((last) =>
-    allOf(STAGES).map((stages) => ({ sorted, last, stages })),
+  SAY.flatMap((say) =>
+    allOf(STAGES).map((stages) => ({ sorted, say, stages })),
   ),
 );
 
 // ---- The model ----
 
+const ALIKE: Readonly<Record<History['say'], readonly number[]>> = {
+  'all say the same words': [0, 1, 2],
+  'the last says other words': [0, 1],
+  'all say the same few words': [],
+};
+
 // By pattern, the ones it may end up in: itself when it stays.
 const expectedOf = ({
   sorted,
-  last,
+  say,
   stages,
 }: History): readonly (readonly Key[])[] => {
-  const alike = last === 'the same words' ? [0, 1, 2] : [0, 1];
+  const alike = ALIKE[say];
   const firstSaid = (key: Key) =>
     sorted.findIndex((keys) => keys.includes(key));
   const stageOf = (key: Key) => stages[KEYS.indexOf(key)];
@@ -181,11 +190,24 @@ const patternOf = (
     : pattern;
 };
 
-const LAST_WORDS = {
-  'the same words': 'this change NEEDS a test;   please add one',
-  'other words': 'This change needs a new name, please choose one',
-  'few words': 'Needs a test',
-} as const;
+// Six words are enough to name a mistake, five are not.
+const WORDS: Readonly<Record<History['say'], readonly string[]>> = {
+  'all say the same words': [
+    'Please add a test for this!',
+    'Please, add a test for this',
+    'please ADD a test   for this',
+  ],
+  'the last says other words': [
+    'Please add a test for this!',
+    'Please, add a test for this',
+    'Please add a name for this!',
+  ],
+  'all say the same few words': [
+    'Please add a test here',
+    'Please add a test here',
+    'Please add a test here',
+  ],
+};
 
 const STATES = {
   watching: 'watching',
@@ -197,11 +219,11 @@ oracleProperty({
   id: 'maintenance-twin-patterns',
   law: {
     statement:
-      'When two corrections say the same words, whatever their case, marks and spaces, and each names exactly one mistake that the other does not, those two patterns are the same mistake and become one, and so do all that are joined this way. The one that stays is one being fixed, else one that waits for the team, else the one seen first, by name when both were seen at once. A pattern being fixed never goes into another. Too few words, other words, or a correction that names a further mistake join nothing.',
+      'When two corrections say the same words, whatever their case, marks and spaces, and each names exactly one mistake that the other does not, those two patterns are the same mistake and become one, and so do all that are joined this way. The one that stays is one being fixed, else one that waits for the team, else the one seen first, by name when both were seen at once. A pattern being fixed never goes into another. Fewer than six words, other words, or a correction that names a further mistake join nothing.',
     authority:
       "correction-twins.spec.ts: 'folds each later pattern into the oldest one', 'pairs a correction naming two mistakes with its twin by the one key they differ in', 'keeps apart corrections that say different things', 'folds nothing when one twin names a second mistake besides the pattern both share', 'keeps apart short corrections that read alike', 'folds a watching twin into a pattern already being fixed', 'folds into what absorption keeps, so every fold names the same pattern' and 'folds nothing when neither twin can take the other in'. That the first name stays when both were seen at once is the code’s own.",
     limits:
-      'Three corrections in three patterns of one line, all about the change itself; two always say the same words. Where two patterns being fixed could take the same one, either may. What happens to the corrections of a pattern that goes is in the unit tests of the pattern.',
+      'Three corrections in three patterns of one line, all about the change itself; either all or the first two say the same words. Where two patterns being fixed could take the same one, either may. What happens to the corrections of a pattern that goes is in the unit tests of the pattern.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/correction-twins.ts#twinFoldsOf',
@@ -213,10 +235,10 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/pattern-absorption.ts#furtherAlong',
   ],
   histories: HISTORIES,
-  label: ({ sorted, last, stages }) =>
-    `${sorted.map((keys) => keys.join(' and ')).join('; ')}; the last says ${last}; ${KEYS.map((key, at) => `${key} ${stages[at]}`).join(', ')}`,
+  label: ({ sorted, say, stages }) =>
+    `${sorted.map((keys) => keys.join(' and ')).join('; ')}; ${say}; ${KEYS.map((key, at) => `${key} ${stages[at]}`).join(', ')}`,
   model: expectedOf,
-  driver: noting(({ sorted, last, stages }, observe) => {
+  driver: noting(({ sorted, say, stages }, observe) => {
     const patterns = KEYS.flatMap((key, at) => {
       const said = sorted.flatMap((keys, index) =>
         keys.includes(key) ? [index] : [],
@@ -226,11 +248,7 @@ oracleProperty({
     });
     const folds = twinFoldsOf(
       patterns,
-      new Map([
-        ['said_0', 'This change needs a test, please add one!'],
-        ['said_1', 'This change needs a test. Please add one'],
-        ['said_2', LAST_WORDS[last]],
-      ]),
+      new Map(WORDS[say].map((each, at) => [`said_${at}`, each])),
     );
 
     observe(
