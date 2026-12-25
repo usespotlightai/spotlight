@@ -319,6 +319,7 @@ const platformPoolOf = (env: Env): PlatformPoolSettings | null =>
         egress: env.SPOTLIGHT_PLATFORM_POOL_EGRESS
           ? EgressReference.of(env.SPOTLIGHT_PLATFORM_POOL_EGRESS)
           : null,
+        startsDisabled: env.SPOTLIGHT_PLATFORM_POOL_INITIALLY === 'disabled',
         allows: {
           allowsSecrets: env.SPOTLIGHT_PLATFORM_POOL_ALLOWS.includes('secrets'),
           allowsReviewWork:
@@ -1062,6 +1063,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       new RunnerReadiness(pools, hosts, clock, {
         platformEgressSet: platformEgress !== null,
         platformPoolSet: platformPool !== null,
+        platformPoolStartsDisabled: platformPool?.startsDisabled ?? false,
       }),
   },
   { provide: IDLE_WORKING_COPIES, useExisting: RUNNER_READER },

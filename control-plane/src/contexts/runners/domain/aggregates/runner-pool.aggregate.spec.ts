@@ -558,6 +558,70 @@ describe('RunnerPool for the platform', () => {
     ).toEqual([{ mode: 'push', allowsSecrets: true, allowsReviewWork: false }]);
   });
 
+  it('starts disabled where the deployment says so, and records it', () => {
+    const created = RunnerPool.createPlatform({
+      id: PoolId.of('pool_new'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      labels: RunnerLabels.none(),
+      egress: null,
+      disabled: true,
+      by: BY,
+    });
+
+    expect(created.isDisabled).toBe(true);
+    expect(created.canProvision(true)).toBe(false);
+    expect(
+      created
+        .pullEvents()
+        .flatMap((each) =>
+          each instanceof RunnerPoolCreated ? [each.change.recordedDetail] : [],
+        ),
+    ).toEqual([
+      {
+        mode: 'push',
+        disabled: true,
+        allowsSecrets: false,
+        allowsReviewWork: false,
+      },
+    ]);
+  });
+
+  it('runs no more than the limit the operator sets, until the operator removes it', () => {
+    const limited = aPlatformPool({ maxRuns: 2 });
+
+    expect(limited.roomFor(occupied(1))).toBe(1);
+    expect(limited.capacity('push', occupied(1))).toBe('open');
+    expect(limited.capacity('push', occupied(2))).toBe('full');
+    expect(
+      limited.reconcile({ labels: RunnerLabels.of(['gpu']), egress: null }, BY)
+        .maxRuns?.value,
+    ).toBe(2);
+    expect(limited.disable(BY).enable(BY).maxRuns?.value).toBe(2);
+    expect(
+      limited.configure({ maxRuns: null }, BY).roomFor(occupied(500)),
+    ).toBeNull();
+  });
+
+  it('records each change to its run limit, and nothing when it is already so', () => {
+    const pool = aPlatformPool();
+    pool.pullEvents();
+    const limited = pool.configure({ maxRuns: MaxRuns.of(5) }, BY);
+
+    expect(recordedOf(limited)).toEqual([{ mode: 'push', maxRuns: 5 }]);
+    expect(limited.configure({ maxRuns: MaxRuns.of(5) }, BY)).toBe(limited);
+    expect(recordedOf(limited.configure({ maxRuns: null }, BY))).toEqual([
+      { mode: 'push', maxRuns: null },
+    ]);
+    expect(pool.configure({ maxRuns: null }, BY)).toBe(pool);
+  });
+
+  it('is held back while it is disabled or has a run limit, and a pool of the workspace never is', () => {
+    expect(aPlatformPool().isHeldBack).toBe(false);
+    expect(aPlatformPool({ disabled: true }).isHeldBack).toBe(true);
+    expect(aPlatformPool({ maxRuns: 5 }).isHeldBack).toBe(true);
+    expect(aPullPool({ maxRuns: 5 }).isHeldBack).toBe(false);
+  });
+
   it('records one change when the operator disables the pool and allows it work in one step', () => {
     const pool = aPlatformPool();
     pool.pullEvents();
@@ -604,7 +668,7 @@ describe('RunnerPool for the platform', () => {
     ).toThrow(InconsistentStateError);
   });
 
-  it('does not read back as the platform pool with another key or a run limit', () => {
+  it('does not read back as the platform pool with another key', () => {
     const stored = {
       id: PoolId.of('pool_1'),
       workspaceId: WorkspaceId.of('ws_1'),
@@ -620,13 +684,13 @@ describe('RunnerPool for the platform', () => {
         maxRuns: null,
       }),
     ).toThrow(InconsistentStateError);
-    expect(() =>
+    expect(
       RunnerPool.rehydrate({
         ...stored,
         key: PoolKey.platform(),
         maxRuns: MaxRuns.of(2),
-      }),
-    ).toThrow(InconsistentStateError);
+      }).maxRuns?.value,
+    ).toBe(2);
   });
 
   it('reads back disabled from the access of the platform pool, the only access that can be disabled', () => {

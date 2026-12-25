@@ -124,10 +124,6 @@ export const runnerPool = pgTable(
       sql`not ${table.platform} or ${table.key} = 'spotlight'`,
     ),
     check(
-      'runner_pool_platform_unbounded',
-      sql`not ${table.platform} or ${table.maxRuns} is null`,
-    ),
-    check(
       'runner_pool_working_copies_pull',
       sql`(${table.workingCopyBase} is null or ${table.workingCopyStore} is not null) and (${table.workingCopyStore} is null or ${table.tokenHash} is not null)`,
     ),
