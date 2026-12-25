@@ -101,7 +101,8 @@ type EndAccessProps = {
   onDone: () => void;
 };
 
-function EndAccess({
+/** Each press of the button is a round: what it left over is asked about in the next one. */
+function useEndAccess({
   slug,
   workspaceId,
   question: { member, change },
@@ -113,16 +114,12 @@ function EndAccess({
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [round, setRound] = useState<Round>(FIRST_ROUND);
   const { left } = round;
-  const wording = wordingOf(change);
-  const checking = loading(tokens) || loading(trusts);
   const unread = describeUnread(
     left?.unread ?? { tokens: failed(tokens), trusts: failed(trusts) },
   );
   const made =
     left ?? madeAccessOf(member.id, tokens.data ?? [], trusts.data ?? []);
   const revoke = made.tokens.filter((each) => !kept.has(each.id));
-  const busy = end.isPending;
-  const found = left && describeLeft(change, member.name, left, round);
 
   const keep = (tokenId: string, keeps: boolean) => {
     const next = new Set(kept);
@@ -189,6 +186,29 @@ function EndAccess({
     }
   };
 
+  return {
+    left,
+    round: round.number,
+    found: left && describeLeft(change, member.name, left, round),
+    checking: loading(tokens) || loading(trusts),
+    rechecking: tokens.isFetching || trusts.isFetching,
+    unread,
+    made,
+    kept,
+    keep,
+    revoke,
+    work,
+    checkAgain,
+  };
+}
+
+function EndAccess(props: EndAccessProps) {
+  const { member, change } = props.question;
+  const { isPending: busy, isError, error } = props.end;
+  const access = useEndAccess(props);
+  const { left, found, made } = access;
+  const wording = wordingOf(change);
+
   return (
     <>
       <DialogHeader>
@@ -198,39 +218,23 @@ function EndAccess({
         {!left && <DialogDescription>{wording.description}</DialogDescription>}
       </DialogHeader>
 
-      {found !== null && <Message key={round.number}>{found}</Message>}
+      {found !== null && <Message key={access.round}>{found}</Message>}
 
-      {!left && checking && (
+      {!left && access.checking && (
         <p role="status" className="text-muted-foreground text-sm">
           Checking for tokens…
         </p>
       )}
 
-      {unread !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          {left && found === null ? (
-            <Message key={round.number}>{unread}</Message>
-          ) : (
-            <p>{unread}</p>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || tokens.isFetching || trusts.isFetching}
-            onClick={checkAgain}
-          >
-            Check again
-          </Button>
-        </div>
-      )}
+      <UnreadAccess access={access} busy={busy} />
 
       <MadeAccessList
         name={member.name}
         made={made}
         certain={!left?.unread.tokens}
-        kept={kept}
+        kept={access.kept}
         disabled={busy}
-        onKeep={keep}
+        onKeep={access.keep}
       />
 
       {!left && (
@@ -240,29 +244,67 @@ function EndAccess({
         </p>
       )}
 
-      {end.isError && nonEmpty(end.error.message) && (
-        <Message>{end.error.message}</Message>
-      )}
+      {isError && nonEmpty(error.message) && <Message>{error.message}</Message>}
 
-      <DialogFooter>
-        <DialogClose disabled={busy} render={<Button variant="outline" />}>
-          {left ? 'Close' : 'Cancel'}
-        </DialogClose>
-        {(!left || revoke.length > 0) && (
-          <Button
-            variant="destructive"
-            disabled={busy || (!left && checking)}
-            onClick={() => work({ revoke, unrevoked: [] })}
-          >
-            {busy
-              ? left
-                ? 'Working…'
-                : wording.busy
-              : confirmLabel(change, revoke.length, left !== null)}
-          </Button>
-        )}
-      </DialogFooter>
+      <EndAccessActions access={access} change={change} busy={busy} />
     </>
+  );
+}
+
+type AccessPartProps = {
+  access: ReturnType<typeof useEndAccess>;
+  busy: boolean;
+};
+
+function UnreadAccess({
+  access: { left, found, unread, round, rechecking, checkAgain },
+  busy,
+}: AccessPartProps) {
+  if (unread === null) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      {left && found === null ? (
+        <Message key={round}>{unread}</Message>
+      ) : (
+        <p>{unread}</p>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy || rechecking}
+        onClick={checkAgain}
+      >
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+function EndAccessActions({
+  access: { left, checking, revoke, work },
+  change,
+  busy,
+}: AccessPartProps & { change: AccessChange }) {
+  const working = left ? 'Working…' : wordingOf(change).busy;
+
+  return (
+    <DialogFooter>
+      <DialogClose disabled={busy} render={<Button variant="outline" />}>
+        {left ? 'Close' : 'Cancel'}
+      </DialogClose>
+      {(!left || revoke.length > 0) && (
+        <Button
+          variant="destructive"
+          disabled={busy || (!left && checking)}
+          onClick={() => work({ revoke, unrevoked: [] })}
+        >
+          {busy ? working : confirmLabel(change, revoke.length, left !== null)}
+        </Button>
+      )}
+    </DialogFooter>
   );
 }
 
