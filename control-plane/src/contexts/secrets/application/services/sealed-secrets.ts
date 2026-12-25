@@ -7,12 +7,12 @@ import type {
   SealingRecipient,
   SecretSealingPort,
 } from '@secrets/application/ports/secret-sealing.port';
-import type { SecretStorePort } from '@secrets/application/ports/secret-store.port';
+import type {
+  SecretStorePort,
+  StoredSecret,
+} from '@secrets/application/ports/secret-store.port';
 import { deniedFor } from '@secrets/application/services/denied-secrets';
-import { storedValueOf } from '@secrets/application/services/stored-value';
-import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { NoSuchSecretError } from '@secrets/domain/exceptions/no-such-secret.error';
-import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
 import { SecretTargets } from '@secrets/domain/value-objects/secret-targets.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -26,7 +26,6 @@ export interface SealedSecretsRequest {
 
 export class SealedSecrets {
   constructor(
-    private readonly secrets: SecretRepository,
     private readonly store: SecretStorePort,
     private readonly sealing: SecretSealingPort,
   ) {}
@@ -40,18 +39,20 @@ export class SealedSecrets {
 
     for (const name of new Set(request.secrets)) {
       try {
-        const secret = await this.secrets.named(
+        const stored = await this.store.withValue(
           workspaceId,
           SecretName.of(name),
         );
 
-        if (!secret) {
+        if (!stored) {
           throw new NoSuchSecretError(name);
         }
 
+        const { secret } = stored;
+
         targets = targets.claim(secret.name, secret.injectedBindings());
         secrets.push(
-          ...(await this.fetched(secret, recipient, request.subject)),
+          ...(await this.fetched(stored, recipient, request.subject)),
         );
       } catch (error) {
         denied.push(deniedFor(name, error));
@@ -62,12 +63,13 @@ export class SealedSecrets {
   }
 
   private async fetched(
-    secret: Secret,
+    stored: StoredSecret,
     recipient: SealingRecipient,
     subject: string,
   ): Promise<readonly FetchedSecret[]> {
+    const { secret } = stored;
     const bindings = secret.injectedBindings();
-    const value = secret.injectable(await storedValueOf(this.store, secret));
+    const value = secret.injectable(await stored.value());
 
     return bindings.map((binding) => ({
       secret: secret.name.value,

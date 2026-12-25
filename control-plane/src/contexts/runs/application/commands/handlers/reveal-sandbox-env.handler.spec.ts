@@ -23,6 +23,7 @@ const setUp = (
   run: Run = aLeasedRun({ sandboxEnv: [KEY] }),
   over: {
     claimant?: boolean;
+    withdrawnDuringReveal?: boolean;
     mayUseSecrets?: boolean;
     duringReveal?: (stored: Map<string, Run>) => void;
   } = {},
@@ -44,7 +45,9 @@ const setUp = (
       runs,
       {
         registeredClaimantOf: async () => null,
-        mayUseSecrets: async () => over.mayUseSecrets ?? true,
+        mayUseSecrets: async () =>
+          (over.mayUseSecrets ?? true) &&
+          !(over.withdrawnDuringReveal === true && asked.length > 0),
         claimantOf: async () =>
           over.claimant === false
             ? null
@@ -128,6 +131,26 @@ describe('RevealSandboxEnvHandler', () => {
     expect(run?.state).toBe('queued');
     expect(run?.reservation).toBeNull();
     expect(run?.attempt.number).toBe(1);
+  });
+
+  it('gives no value where the operator takes the permission away while the values are read, and puts the run back in the queue', async () => {
+    const { reveal, asked, stored, released } = setUp(undefined, {
+      withdrawnDuringReveal: true,
+    });
+
+    await expect(
+      reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
+    ).rejects.toMatchObject({
+      kind: 'conflict',
+      message: expect.stringContaining(
+        'the operator does not allow the platform pool',
+      ) as unknown,
+    });
+
+    expect(asked).toHaveLength(1);
+    expect(released).toEqual(['runner_1']);
+    expect(stored.get('run_1')?.state).toBe('queued');
+    expect(stored.get('run_1')?.attempt.number).toBe(1);
   });
 
   it('ends a run that a person stopped instead of putting it back in the queue', async () => {
