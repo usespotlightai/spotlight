@@ -275,7 +275,7 @@ describe('configuration that is deleted while something starts to use it (e2e)',
 
     expect([...statuses].sort((a, b) => a - b)).toEqual([
       200,
-      ...all(412).slice(1),
+      ...all(409).slice(1),
     ]);
   });
 
