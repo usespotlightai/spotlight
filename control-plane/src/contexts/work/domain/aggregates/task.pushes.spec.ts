@@ -233,6 +233,10 @@ describe('a task stacked on another', () => {
     ).toBe('release/1.x');
     expect(stacked.baseMerged(Branch.of('feat/uploads'), null).base).toBeNull();
     expect(stacked.baseMerged(Branch.of('feat/other'), null)).toBe(stacked);
+
+    const alone = added();
+
+    expect(alone.baseMerged(Branch.of('feat/uploads'), null)).toBe(alone);
   });
 
   it('records where its base moved from and to', () => {
