@@ -54,7 +54,10 @@ const aNotice = (
     subject: NoticeSubject.of(subject),
     link: NoticeLink.of({ path: 'lines/line_1', label: 'Open the line' }),
     externalLink: null,
-    wording: NoticeWording.of({ headline: 'It stalled', points: [] }),
+    wording: NoticeWording.of({
+      headline: 'It stalled',
+      points: ['Look at it.'],
+    }),
     autoResolve: false,
     causeSince: null,
     at: new Date('2026-12-25T10:00:00.000Z'),
