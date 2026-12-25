@@ -14,14 +14,22 @@ import { CreateLineCommand } from '@lines/application/commands/create-line.comma
 import { CreateLineHandler } from '@lines/application/commands/handlers/create-line.handler';
 import { UpdateLineHandler } from '@lines/application/commands/handlers/update-line.handler';
 import { UpdateLineCommand } from '@lines/application/commands/update-line.command';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import type { INestApplication } from '@nestjs/common';
+import { ENV } from '@platform/config/config.constants';
+import type { Env } from '@platform/config/env.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { inArray, sql } from 'drizzle-orm';
 import {
@@ -62,6 +70,9 @@ const JUDGE = {
   model: 'claude-opus-5-5',
   effort: 'high',
 };
+
+// More than the connections of the pool, as when Terraform applies a team's configuration beside other people.
+const AT_ONCE = Array.from({ length: 12 }, (_, at) => at);
 
 interface Made {
   readonly id: string;
@@ -121,6 +132,13 @@ describe('configuration that is deleted while something starts to use it (e2e)',
       .set(TEST_USER_HEADER, owner)
       .set('If-Match', `"${made.version}"`);
 
+  const changed = (kind: string, made: Made, body: object) =>
+    served(app)
+      .put(`/api/v1/resources/${kind}/${made.id}`)
+      .set(TEST_USER_HEADER, owner)
+      .set('If-Match', `"${made.version}"`)
+      .send(body);
+
   const lineWith = (uses: object) => {
     const line = definitionOf(BUILT_IN_LINES[0]);
     const first = line.stations.find((each) => each.kind === 'work')?.key;
@@ -143,12 +161,12 @@ describe('configuration that is deleted while something starts to use it (e2e)',
       );
 
   // Only in this database: other test files run beside this one on the same server, and wait for locks of their own.
-  const aLockIsAwaited = async () => {
-    const { rows } = await db.execute(
+  const locksAwaited = async () => {
+    const { rows } = await context.db.execute(
       sql`select 1 from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
     );
 
-    return rows.length > 0;
+    return rows.length;
   };
 
   // Runs the second while the first is done but not yet committed, until the second is through or waits for the first.
@@ -168,11 +186,144 @@ describe('configuration that is deleted while something starts to use it (e2e)',
     await context.inTransaction(async () => {
       await first();
       hold();
-      await eventually(async () => through || (await aLockIsAwaited()));
+      await eventually(async () => through || (await locksAwaited()) > 0);
     });
 
     return running;
   };
+
+  // Holds the lock of the team until every other connection of the pool waits for it. A save that needs a second connection under the lock then gets none, and fails.
+  const whenAllWait = async (
+    save: (at: number) => PromiseLike<{ readonly status: number }>,
+  ): Promise<readonly number[]> => {
+    const { DATABASE_POOL_MAX } = app.get<Env>(ENV);
+    let start = () => {};
+    const started = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    const saves = AT_ONCE.map((at) => started.then(() => save(at)));
+    const reading = started.then(() =>
+      served(app)
+        .get(`/api/v1/resources/workspaces/${teamId}/lines`)
+        .set(TEST_USER_HEADER, owner),
+    );
+
+    expect(AT_ONCE.length).toBeGreaterThan(DATABASE_POOL_MAX);
+
+    await context.inTransaction(async () => {
+      await app
+        .get<StationReferenceLocksPort>(STATION_REFERENCE_LOCKS)
+        .lock(TeamId.of(teamId));
+      start();
+      await eventually(
+        async () => (await locksAwaited()) >= DATABASE_POOL_MAX - 1,
+      );
+    });
+
+    expect((await reading).status).toBe(200);
+
+    return (await Promise.all(saves)).map(({ status }) => status);
+  };
+
+  const all = (status: number) => AT_ONCE.map(() => status);
+
+  const numbered = (at: number) => {
+    const { role: _role, ...line } = lineWith({});
+
+    return { ...line, key: `line-${at}` };
+  };
+
+  const createdAll = async (kind: string, body: (at: number) => object) => {
+    const made: Made[] = [];
+
+    for (const at of AT_ONCE) {
+      made.push(await created(kind, body(at)));
+    }
+
+    return (at: number): Made => present(made[at]);
+  };
+
+  it('creates more lines at once than the pool has connections', async () => {
+    const statuses = await whenAllWait((at) =>
+      served(app)
+        .post(`/api/v1/resources/teams/${teamId}/lines`)
+        .set(TEST_USER_HEADER, owner)
+        .set('Idempotency-Key', randomUUID())
+        .send(numbered(at)),
+    );
+
+    expect(statuses).toEqual(all(201));
+  });
+
+  it('changes more lines at once than the pool has connections', async () => {
+    const line = await createdAll('lines', numbered);
+
+    const statuses = await whenAllWait((at) =>
+      changed('lines', line(at), { ...numbered(at), name: 'Renamed' }),
+    );
+
+    expect(statuses).toEqual(all(200));
+  });
+
+  it('answers more changes of the judge at once than the pool has connections', async () => {
+    await created('harness-profiles', CAREFUL);
+    const judge = await created('team-judges', JUDGE);
+
+    const statuses = await whenAllWait(() =>
+      changed('team-judges', judge, { ...JUDGE, effort: 'low' }),
+    );
+
+    expect([...statuses].sort((a, b) => a - b)).toEqual([
+      200,
+      ...all(412).slice(1),
+    ]);
+  });
+
+  it('answers more new judges at once than the pool has connections', async () => {
+    await created('harness-profiles', CAREFUL);
+
+    const statuses = await whenAllWait(() =>
+      served(app)
+        .post(`/api/v1/resources/teams/${teamId}/team-judges`)
+        .set(TEST_USER_HEADER, owner)
+        .set('Idempotency-Key', randomUUID())
+        .send(JUDGE),
+    );
+
+    expect([...statuses].sort((a, b) => a - b)).toEqual([
+      201,
+      ...all(409).slice(1),
+    ]);
+  });
+
+  it('deletes more profiles at once than the pool has connections', async () => {
+    const profile = await createdAll('harness-profiles', (at) => ({
+      ...CAREFUL,
+      key: `profile-${at}`,
+    }));
+
+    const statuses = await whenAllWait((at) =>
+      deleted('harness-profiles', profile(at)),
+    );
+
+    expect(statuses).toEqual(all(204));
+  });
+
+  it('deletes more skills at once than the pool has connections', async () => {
+    const skill = await createdAll('skills', (at) => ({
+      key: `skill-${at}`,
+      files: {
+        'SKILL.md': GRAFANA.files['SKILL.md'].replace(
+          'name: grafana',
+          `name: skill-${at}`,
+        ),
+      },
+    }));
+
+    const statuses = await whenAllWait((at) => deleted('skills', skill(at)));
+
+    expect(statuses).toEqual(all(204));
+  });
 
   it('keeps a profile that a line starts to name', async () => {
     const profile = await created('harness-profiles', CAREFUL);
