@@ -58,13 +58,16 @@ const lineWorking = async (of: {
   });
 };
 
-const starting = (repositories: readonly string[]) =>
+const starting = (
+  repositories: readonly string[],
+  body = 'Why do retries fail?',
+) =>
   served(app)
     .post(`/api/teams/${team.teamId.value}/chats`)
     .set(TEST_USER_HEADER, team.owner.value)
     .send({
       harness: 'claude-code',
-      body: 'Why do retries fail?',
+      body,
       repositories,
     });
 
@@ -116,6 +119,19 @@ describe('where a chat runs when the lines of its team run differently', () => {
     );
 
     expect(run.image).toBe('node:22');
+  });
+
+  it('starts from a message that holds a character Postgres refuses', async () => {
+    const { id } = bodyOf<{ readonly id: string }>(
+      await starting([API], `Why a${String.fromCharCode(0)}b?`).expect(201),
+    );
+
+    expect(
+      await db
+        .select({ body: schema.chatMessage.body })
+        .from(schema.chatMessage)
+        .where(eq(schema.chatMessage.chatId, id)),
+    ).toEqual([{ body: 'Why a\uFFFDb?' }]);
   });
 
   it('refuses repositories that no line works in together', async () => {

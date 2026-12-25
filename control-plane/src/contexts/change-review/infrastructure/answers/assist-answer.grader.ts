@@ -12,6 +12,7 @@ import {
   sessionFailureOf,
 } from '@change-review/infrastructure/assist/assist-rounds';
 import { JsonSchema } from '@platform/json/json-schema';
+import { startOf } from '@shared-kernel/domain/cut';
 import { z } from 'zod';
 
 export const ANSWER_FILE = 'answer.md';
@@ -68,7 +69,7 @@ const cited = (request: GradingRequest): string[] => {
     const shown = `## ${hunk.path}\n${hunk.patch}`;
     left -= shown.length;
 
-    return [left < 0 ? `${shown.slice(0, shown.length + left)}\n…` : shown];
+    return [left < 0 ? `${startOf(shown, shown.length + left)}\n…` : shown];
   });
 };
 

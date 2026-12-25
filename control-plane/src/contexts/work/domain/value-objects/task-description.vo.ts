@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { InvalidTaskDescriptionError } from '@work/domain/exceptions/invalid-task-description.error';
 
 const MAX_LENGTH = 20_000;
@@ -27,7 +28,7 @@ export class TaskDescription {
       throw new InvalidTaskDescriptionError('must not be empty');
     }
 
-    return new TaskDescription(trimmed.slice(0, MAX_LENGTH).trimEnd());
+    return new TaskDescription(startOf(trimmed, MAX_LENGTH).trimEnd());
   }
 
   /** What a task proposed for the rest of another says, where one pull request did only part of it. */

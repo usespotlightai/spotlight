@@ -1,3 +1,4 @@
+import { DigestingStoppedError } from '@maintenance/application/errors/digesting-stopped.error';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import {
@@ -69,11 +70,14 @@ const trailOf = (
     : null,
 });
 
+class Outage extends Error {}
+
 const world = (input: {
   attempts: readonly Attempt[];
   unreadable?: readonly string[];
   broken?: readonly string[];
   down?: readonly string[];
+  refused?: Set<string>;
   stored?: readonly (readonly [Attempt, number, RunDigestState?])[];
   recordedAt?: Readonly<Record<string, Date>>;
 }) => {
@@ -112,7 +116,7 @@ const world = (input: {
       read.push(key);
 
       if (input.down?.includes(key)) {
-        throw new Error('the database is down');
+        throw new Outage('the database is down');
       }
 
       if (input.broken?.includes(key)) {
@@ -150,6 +154,10 @@ const world = (input: {
   };
   const digests = partial<RunDigestRepository>({
     add: async (digest) => {
+      if (input.refused?.has(digest.key) === true) {
+        throw new Error('the row is refused');
+      }
+
       if (!added.has(digest.key) && !stored.has(digest.key)) {
         added.set(digest.key, digest);
         stored.set(digest.key, { ...digest, version: 0 });
@@ -197,6 +205,7 @@ const world = (input: {
       logger,
       reports,
       SHAPE,
+      { isOutage: (error) => error instanceof Outage },
     ),
   };
 };
@@ -246,6 +255,7 @@ describe('digesting run attempts', () => {
       digested: 1,
       unreadable: 1,
       undigestible: 1,
+      failed: [],
       next: null,
     });
     expect(
@@ -336,14 +346,70 @@ describe('digesting run attempts', () => {
       down: ['run_1:1'],
     });
 
-    await expect(digesting.page({ after: null, limit: 10 })).rejects.toThrow(
-      'the database is down',
-    );
+    await expect(
+      digesting.page({ after: null, limit: 10 }),
+    ).rejects.toMatchObject({
+      attempt: { runId: RunId.of('run_1'), attempt: 1 },
+      cause: new Outage('the database is down'),
+    });
     await expect(digesting.usageRecorded(RunId.of('run_1'), 1)).rejects.toThrow(
       'the database is down',
     );
     expect(added.size).toBe(0);
     expect(reported).toEqual([]);
+  });
+
+  it('passes over an attempt whose digest cannot be saved, says so, and digests those behind it', async () => {
+    const refused = new Set(['run_1:1']);
+    const { added, logged, reported, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+      ],
+      refused,
+    });
+    const run = { runId: RunId.of('run_1'), attempt: 1 };
+
+    expect(await digesting.page({ after: null, limit: 10 })).toMatchObject({
+      digested: 1,
+      failed: [run],
+      next: null,
+    });
+    expect([...added.keys()]).toEqual(['run_2:1']);
+    expect(logged).toMatchObject([{ runId: 'run_1', attempt: 1 }]);
+    expect(reported).toHaveLength(1);
+
+    expect(await digesting.triedAgain(run)).toBe(false);
+    refused.clear();
+    expect(await digesting.triedAgain(run)).toBe(true);
+    expect([...added.keys()]).toEqual(['run_2:1', 'run_1:1']);
+  });
+
+  it('counts no attempt as tried again while the database is down', async () => {
+    const { digesting } = world({ attempts: [], down: ['run_1:1'] });
+
+    await expect(
+      digesting.triedAgain({ runId: RunId.of('run_1'), attempt: 1 }),
+    ).rejects.toBeInstanceOf(DigestingStoppedError);
+  });
+
+  it('leaves out the attempts that wait to be tried again', async () => {
+    const { added, digesting } = world({
+      attempts: [
+        ['run_1', 1],
+        ['run_2', 1],
+      ],
+      down: ['run_1:1'],
+    });
+
+    expect(
+      await digesting.page({
+        after: null,
+        limit: 10,
+        except: [{ runId: RunId.of('run_1'), attempt: 1 }],
+      }),
+    ).toMatchObject({ digested: 1, failed: [] });
+    expect([...added.keys()]).toEqual(['run_2:1']);
   });
 
   it('reads an unreadable or undigestible attempt again at the current shape, and saves only a changed outcome', async () => {

@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import type { EvidencedHunk } from '@work/application/ports/run-evidence.port';
 
 const MAX_ANSWER = 60_000;
@@ -14,7 +15,7 @@ const hunkOf = (hunk: EvidencedHunk): string =>
   [`--- ${hunk.path}`, hunk.header, ...hunk.lines].join('\n');
 
 const clipped = (text: string): string =>
-  text.length > MAX_ANSWER ? `${text.slice(0, MAX_ANSWER)}\n…` : text;
+  text.length > MAX_ANSWER ? `${startOf(text, MAX_ANSWER)}\n…` : text;
 
 const wholeHunks = (hunks: readonly EvidencedHunk[]): string => {
   const included: string[] = [];

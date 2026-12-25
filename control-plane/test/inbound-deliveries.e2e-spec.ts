@@ -14,6 +14,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -180,5 +181,51 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     await expect(deliveries.remove(finished)).rejects.toThrow(
       InboundDeliveryVersionConflictError,
     );
+  });
+
+  it('stores a delivery, and why it failed, with the characters Postgres refuses replaced', async () => {
+    const id = randomUUID();
+    const nul = String.fromCharCode(0);
+    const half = '🚀'.slice(0, 1);
+
+    await deliveries.add(
+      InboundDelivery.receive(
+        {
+          integration: IntegrationKey.of('github'),
+          to: null,
+          id: InboundDeliveryId.of(id),
+          headers: { 'x-github-delivery': id },
+          body: { [`k${nul}`]: `a${nul}b`, half, written: 'a\\u0000b 🚀' },
+          causeFiringId: null,
+        },
+        NOW,
+      ),
+    );
+    const row = await rowOf(id);
+    expect(row.body).toEqual({
+      'k\uFFFD': 'a\uFFFDb',
+      half: '\uFFFD',
+      written: 'a\\u0000b 🚀',
+    });
+
+    const delivery = present(
+      (await deliveries.claimCandidates(at(3), 20)).find(
+        (each) => each.id.value === id,
+      ),
+    );
+    await deliveries.save(delivery.claimed(at(3)));
+    const working = present(await deliveries.current(delivery));
+    await deliveries.save(
+      working.failedWith(
+        DeliveryFailure.transient(`answered a${nul}b \\u0000`),
+        at(3),
+      ),
+    );
+
+    await expect(rowOf(id)).resolves.toMatchObject({
+      state: 'pending',
+      attempts: 1,
+      failed: 'answered a\uFFFDb \\u0000',
+    });
   });
 });

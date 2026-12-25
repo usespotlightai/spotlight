@@ -21,6 +21,7 @@ import {
 import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { JsonSchema } from '@platform/json/json-schema';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ModelCall } from '@shared-kernel/domain/value-objects/model-usage.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -149,7 +150,7 @@ const sameMistakesOf = (
     const key = each.key.trim().toLowerCase();
     const into = each.into.trim().toLowerCase();
 
-    const why = each.why?.replace(/\s+/g, ' ').trim().slice(0, MAX_WHY);
+    const why = startOf(each.why?.replace(/\s+/g, ' ').trim() ?? '', MAX_WHY);
 
     return key !== into && known.has(key) && known.has(into)
       ? [{ key, into, why: nonEmpty(why) ? why : null }]

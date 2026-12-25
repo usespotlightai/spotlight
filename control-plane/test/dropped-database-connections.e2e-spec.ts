@@ -11,6 +11,10 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
+import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
 import { S3Readiness } from '@work/infrastructure/storage/s3-readiness';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { Client } from 'pg';
@@ -58,6 +62,12 @@ const outcomeOf = (work: Promise<unknown>): Promise<string> =>
     (error: unknown) => `failed: ${String(error)}`,
   );
 
+const failureOf = (work: Promise<unknown>): Promise<unknown> =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
 describe('a dropped database connection', () => {
   let app: INestApplication;
   let db: DrizzleDatabase;
@@ -75,6 +85,7 @@ describe('a dropped database connection', () => {
   });
   let idleOutcome: Promise<string>;
   let busyOutcome: Promise<string>;
+  let failures: Promise<unknown[]>;
 
   beforeAll(async () => {
     process.on('uncaughtException', crash);
@@ -108,6 +119,7 @@ describe('a dropped database connection', () => {
     );
     idleOutcome = outcomeOf(idle);
     busyOutcome = outcomeOf(busy);
+    failures = Promise.all([idle, busy].map(failureOf));
     await open;
 
     await terminateConnectionsOf(app);
@@ -143,6 +155,15 @@ describe('a dropped database connection', () => {
   afterAll(async () => {
     process.off('uncaughtException', crash);
     await app.close();
+  });
+
+  it('tells such a failure from one of the work itself, also once the rollback failed as well', async () => {
+    const outages = app.get<OutagesPort>(OUTAGES);
+
+    expect((await failures).map((each) => outages.isOutage(each))).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it('fails the transactions that held a connection, and does not end the process', async () => {

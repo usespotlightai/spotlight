@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import {
   CONFIGURATION_ACTIONS,
   type RecordedDetail,
@@ -7,7 +7,6 @@ import {
   bigint,
   boolean,
   index,
-  jsonb,
   pgEnum,
   pgTable,
   text,

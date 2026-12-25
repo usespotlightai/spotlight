@@ -64,6 +64,7 @@ import { HostResolution } from '@platform/outbound/host-resolution';
 import { OutboundCalls } from '@platform/outbound/outbound-calls';
 import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import { OutboundResolution } from '@platform/outbound/outbound-resolution';
+import { DrizzleOutages } from '@platform/persistence/drizzle/drizzle-outages';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DrizzleModule } from '@platform/persistence/drizzle/drizzle.module';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
@@ -96,6 +97,7 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
+import { OUTAGES } from '@shared-kernel/application/ports/outages.port';
 import {
   TELEMETRY,
   type TelemetryPort,
@@ -313,6 +315,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: CLOCK, useClass: SystemClock },
     { provide: WALL_CLOCK, useClass: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
+    { provide: OUTAGES, useClass: DrizzleOutages },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },
     RandomTokenIssuer,
@@ -341,6 +344,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     AccessRechecks,
     CollabServer,
     ERROR_REPORTS,
+    OUTAGES,
     TELEMETRY,
     ReadinessChecks,
     ConfigModule,

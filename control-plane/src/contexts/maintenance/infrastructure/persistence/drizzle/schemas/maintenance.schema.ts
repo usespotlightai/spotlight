@@ -26,14 +26,17 @@ import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-sourc
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
 import { USAGE_WAITING_FOR } from '@maintenance/domain/value-objects/usage-settling';
-import { amount, timestamptz } from '@platform/persistence/drizzle/columns';
+import {
+  amount,
+  jsonb,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

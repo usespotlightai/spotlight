@@ -104,6 +104,7 @@ import {
 import { evaluateText, value } from '@platform/expressions/readings';
 import { type Sleep, sleeping } from '@platform/time/sleep';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -113,7 +114,7 @@ const MAX_OUTPUT_CHARS = 500;
 
 const serviceErrorOf = (result: OutboundResult): ServiceError => ({
   status: result.status,
-  output: asJson(result.response ?? null).slice(0, MAX_OUTPUT_CHARS),
+  output: startOf(asJson(result.response ?? null), MAX_OUTPUT_CHARS),
 });
 
 type GivenBy<Subject extends BindingSubject> = Readonly<
@@ -152,7 +153,7 @@ const upstreamErrorUsing = (
 ): UpstreamError =>
   new UpstreamError(
     `using ${tool}`,
-    `the integration answered ${status}: ${asJson(response ?? null).slice(0, MAX_OUTPUT_CHARS)}`,
+    `the integration answered ${status}: ${startOf(asJson(response ?? null), MAX_OUTPUT_CHARS)}`,
     status,
     answersTransiently(status),
   );
