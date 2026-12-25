@@ -4,13 +4,18 @@ import type { QueuedRunStores } from '@runs/application/services/queued-run-stor
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
-import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import { Run } from '@runs/domain/aggregates/run.aggregate';
+import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
+import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
+import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
+import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { runsSubscribers } from '@runs/presentation/events/runs.subscribers';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import {
@@ -27,6 +32,7 @@ import {
 } from '@shared-kernel/application/integration-events/workspace-runners-changed.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -184,17 +190,90 @@ describe('runsSubscribers', () => {
     const workspace = WorkspaceId.of('ws_1');
 
     await freeing?.handle(
+      new RunLeaseExpired(
+        run,
+        workspace,
+        RunnerId.of('runner_1'),
+        new Date('2026-09-27T09:00:00.000Z'),
+        RunAttempt.of(run, 1),
+      ),
+      anOutboxRecord(),
+    );
+    await freeing?.handle(
       new RunUnclaimed(run, workspace, RunnerId.of('runner_1')),
       anOutboxRecord(),
     );
 
+    // A suspended run reported its turn, so it got past the limit.
     expect(freeing?.kinds).toEqual([
       'run.lease-expired',
-      'run.suspended',
       'run.unfetched',
       'run.unclaimed',
+      'run.requeued',
+      'run.ended',
     ]);
-    expect(probeLeft).toHaveBeenCalledWith(workspace, run);
+    expect(probeLeft.mock.calls).toEqual([
+      [workspace, run, RunnerId.of('runner_1')],
+      [workspace, run, RunnerId.of('runner_1')],
+    ]);
+  });
+
+  it('frees the usage-limit probe of a run that goes back or ends before its agent ran, not of one that reported (R11-P3-4)', async () => {
+    const probeLeft = vi.fn(async () => {});
+    const freeing = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({
+        harnessHolds: partial<HarnessHolds>({ probeLeft }),
+      }),
+    ).find((each) => each.name === 'runs.free-usage-limit-probe-of-left-run');
+    const run = RunId.of('run_1');
+    const workspace = WorkspaceId.of('ws_1');
+    const runner = RunnerId.of('runner_1');
+    const at = new Date('2026-09-27T09:00:00.000Z');
+    const claimed = () =>
+      Run.enqueue({
+        id: run,
+        workspaceId: workspace,
+        harness: HarnessId.of('dev'),
+        ...orderedFor.holdingTurn(),
+        spec: RunSpec.of({
+          command: { executable: 'sh', args: [] },
+          briefing: 'do the thing',
+          handover: { options: [], noteLimit: 4_000 },
+          resume: {},
+        }),
+      }).claim(claimer(runner), at);
+    const heard = async (changed: Run) => {
+      probeLeft.mockClear();
+
+      for (const event of changed.pullEvents()) {
+        if (freeing?.kinds.includes(event.kind)) {
+          await freeing.handle(event, anOutboxRecord());
+        }
+      }
+
+      return probeLeft.mock.calls;
+    };
+
+    expect(await heard(claimed().requeue(runner, at, 'no answer'))).toEqual([
+      [workspace, run, runner],
+    ]);
+    // A run that ended is claimed no more, so its word needs no runner.
+    expect(await heard(claimed().deniedStart(runner, 'not now', at))).toEqual([
+      [workspace, run, null],
+    ]);
+    expect(
+      await heard(claimed().requestStop(at).unclaimedBy(runner, at)),
+    ).toEqual([[workspace, run, runner]]);
+    expect(
+      await heard(
+        claimed().complete(
+          runner,
+          RunOutcome.of({ exitCode: ExitCode.of(1), failed: true }),
+          HandoverReport.of({}),
+          at,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('lets a harness held for a rejected credential try again when a workspace secret changes (R11-P3-14)', async () => {
