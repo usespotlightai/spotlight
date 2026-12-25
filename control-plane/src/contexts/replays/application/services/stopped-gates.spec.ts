@@ -230,7 +230,7 @@ describe('a finished search whose gate reopened', () => {
 
     const cancelling = new CancelSearch(
       memory.searchRepository,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       suppliers.dispatch,
       CLOCK,
       TRANSACTION,

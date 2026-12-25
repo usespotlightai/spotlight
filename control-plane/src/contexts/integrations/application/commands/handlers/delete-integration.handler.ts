@@ -49,16 +49,16 @@ export class DeleteIntegrationHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const enabled = await this.enabledTools.onTeam(existing.teamId);
+      await this.transaction.inTransaction(async () => {
+        await this.enabledTools.lock(existing.teamId);
 
-      await this.transaction.inTransaction(() =>
-        this.definitions.save(
+        await this.definitions.save(
           existing.delete(
-            enabled,
+            await this.enabledTools.onTeam(existing.teamId),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'deleted' };
     } catch (error) {

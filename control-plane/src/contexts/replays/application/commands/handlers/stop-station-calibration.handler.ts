@@ -1,10 +1,6 @@
 import type { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
-import {
-  REPLAY_REVISION_ATTEMPTS,
-  REPLAY_REVISION_PAUSE_MS,
-} from '@replays/application/services/replay-revisions';
+import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
-import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { UnknownReplayError } from '@replays/domain/exceptions/unknown-replay.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -52,39 +48,29 @@ export class StopStationCalibrationHandler implements CommandHandlerPort<
 
       const by = ChangeActor.of(command.actor, replay.workspaceId);
 
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await this.transaction.inTransaction(async () => {
-            const fresh = await this.replays.find(replay.id);
+      const stopped = await reviseReplay(
+        this.replays,
+        this.transaction,
+        this.clock,
+        () => this.replays.locked(replay.id),
+        async (locked) =>
+          locked.stopCalibration(
+            this.clock.now(),
+            by,
+            keptBySearch(
+              locked,
+              locked.searchId
+                ? await this.searches.find(locked.searchId)
+                : null,
+            ),
+          ),
+      );
 
-            if (!fresh) {
-              throw new UnknownReplayError(command.replayId);
-            }
-
-            const search = fresh.searchId
-              ? await this.searches.find(fresh.searchId)
-              : null;
-
-            await this.replays.save(
-              fresh.stopCalibration(
-                this.clock.now(),
-                by,
-                keptBySearch(fresh, search),
-              ),
-            );
-          });
-
-          return { outcome: 'updated', id: replay.id.value };
-        } catch (error) {
-          if (
-            !(error instanceof ReplayVersionConflictError) ||
-            attempt >= REPLAY_REVISION_ATTEMPTS
-          ) {
-            throw error;
-          }
-          await this.clock.sleep(attempt * REPLAY_REVISION_PAUSE_MS);
-        }
+      if (!stopped) {
+        throw new UnknownReplayError(command.replayId);
       }
+
+      return { outcome: 'updated', id: replay.id.value };
     } catch (error) {
       rethrowAsApplicationError(error);
     }

@@ -262,7 +262,7 @@ describe('PoolRoom', () => {
       [BURST, 1],
       [STEADY, null],
     ]);
-    const taken = room.afterTaking(BURST).afterTaking(STEADY);
+    const taken = room.afterTaking(BURST, null).afterTaking(STEADY, null);
 
     expect(taken.leftIn(BURST)).toBe(0);
     expect(taken.leftIn(STEADY)).toBeNull();
@@ -272,8 +272,85 @@ describe('PoolRoom', () => {
   it('knows a pool by its id, not by the object naming it', () => {
     const room = PoolRoom.of([[BURST, 1]]);
 
-    expect(room.hasRoomIn(PoolId.of('burst'))).toBe(true);
-    expect(room.afterTaking(PoolId.of('burst')).hasRoomIn(BURST)).toBe(false);
+    expect(room.hasRoomIn(PoolId.of('burst'), null)).toBe(true);
+    expect(
+      room.afterTaking(PoolId.of('burst'), null).hasRoomIn(BURST, null),
+    ).toBe(false);
+  });
+
+  it('has no room for an image that the pool is not ready for, and room for any other image and for work that names none', () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+    const gears = RunnerImage.of('ghcr.io/acme/gears:1');
+    const room = PoolRoom.of(
+      [
+        [BURST, null],
+        [STEADY, null],
+      ],
+      [{ pool: BURST, image: widgets, left: 0 }],
+    );
+
+    expect(room.hasRoomIn(BURST, widgets)).toBe(false);
+    expect(room.hasRoomIn(BURST, gears)).toBe(true);
+    expect(room.hasRoomIn(BURST, null)).toBe(true);
+    expect(room.hasRoomIn(STEADY, widgets)).toBe(true);
+    expect(room.anyLeft).toBe(true);
+  });
+
+  it('takes the room for an image apart from that for others, also for work that names none', () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+    const room = PoolRoom.of(
+      [[BURST, 5]],
+      [
+        { pool: BURST, image: widgets, left: 1 },
+        { pool: BURST, image: null, left: 1 },
+      ],
+    );
+    const taken = room.afterTaking(BURST, null);
+
+    expect(taken.hasRoomIn(BURST, null)).toBe(false);
+    expect(taken.hasRoomIn(BURST, widgets)).toBe(true);
+    expect(taken.leftIn(BURST)).toBe(4);
+  });
+
+  it('has room for work of 10 images that ask again, and still for other work', () => {
+    const images = Array.from({ length: 25 }, (_, at) =>
+      RunnerImage.of(`ghcr.io/acme/widgets:${at}`),
+    );
+    const taken = images.slice(0, 10).reduce(
+      (room, image) => room.afterTaking(BURST, image),
+      PoolRoom.of(
+        [[BURST, null]],
+        images.map((image) => ({ pool: BURST, image, left: 1 })),
+      ),
+    );
+
+    expect(images.some((image) => taken.hasRoomIn(BURST, image))).toBe(false);
+    expect(taken.hasRoomIn(BURST, RunnerImage.of('ghcr.io/acme/gears:1'))).toBe(
+      true,
+    );
+    expect(taken.hasRoomIn(BURST, null)).toBe(true);
+  });
+
+  it('has room for work that asks again, however much other work is placed', () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+    const gears = RunnerImage.of('ghcr.io/acme/gears:1');
+    const taken = Array.from({ length: 10 }).reduce<PoolRoom>(
+      (room) => room.afterTaking(BURST, gears),
+      PoolRoom.of([[BURST, null]], [{ pool: BURST, image: widgets, left: 1 }]),
+    );
+
+    expect(taken.hasRoomIn(BURST, widgets)).toBe(true);
+  });
+
+  it('has no room for a ready image in a full pool', () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+
+    expect(
+      PoolRoom.of(
+        [[BURST, 0]],
+        [{ pool: BURST, image: widgets, left: 1 }],
+      ).hasRoomIn(BURST, widgets),
+    ).toBe(false);
   });
 
   it('finds room while some pool is unbounded or has runs to spare, the platform pool too', () => {

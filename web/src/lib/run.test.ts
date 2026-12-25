@@ -282,7 +282,7 @@ describe('waitReason', () => {
 
   it('says why a queued run waits', () => {
     expect(waitReason({ state: 'queued', waiting })).toBe(
-      'The pools that can take this run are full. It starts when one of them has space.',
+      'The pools that can take this run are full or not ready for its image. It starts when one of them can take it.',
     );
   });
 

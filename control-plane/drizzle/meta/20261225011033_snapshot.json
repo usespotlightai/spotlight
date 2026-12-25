@@ -1,5 +1,5 @@
 {
-  "id": "5a06c714-a8ec-4110-9bf0-1d33d7d68130",
+  "id": "a4036285-180b-434b-af01-2c22a3dd7173",
   "prevId": "b192c1a2-2d92-4693-8883-3629843485a6",
   "version": "7",
   "dialect": "postgresql",
@@ -20033,28 +20033,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "runner_platform_ended_idx": {
-          "name": "runner_platform_ended_idx",
-          "columns": [
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"runner\".\"platform\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {},
@@ -20449,10 +20427,6 @@
         "runner_pool_platform_key": {
           "name": "runner_pool_platform_key",
           "value": "not \"runner_pool\".\"platform\" or \"runner_pool\".\"key\" = 'spotlight'"
-        },
-        "runner_pool_platform_unbounded": {
-          "name": "runner_pool_platform_unbounded",
-          "value": "not \"runner_pool\".\"platform\" or \"runner_pool\".\"max_runs\" is null"
         },
         "runner_pool_working_copies_pull": {
           "name": "runner_pool_working_copies_pull",

@@ -1594,8 +1594,15 @@
     {
       "idx": 227,
       "version": "7",
-      "when": 1798161032797,
-      "tag": "20261225011032_ended_platform_runners",
+      "when": 1798161033046,
+      "tag": "20261225011033_platform_pool_run_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 228,
+      "version": "7",
+      "when": 1798193339152,
+      "tag": "20261225100859_ended_platform_runners",
       "breakpoints": true
     }
   ]

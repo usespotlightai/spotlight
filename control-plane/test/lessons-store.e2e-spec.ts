@@ -29,6 +29,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
+import { cooldownLifted } from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
@@ -271,10 +272,7 @@ describe('the lessons store (C2)', () => {
     });
 
     // The next search of the station for the pattern reads the lesson, without the gate's result. The declined pull request's cooldown is lifted for it.
-    await db
-      .update(schema.stationSearchSchedule)
-      .set({ lastRejectedAt: null })
-      .where(eq(schema.stationSearchSchedule.stationId, BUILD));
+    await cooldownLifted({ db, stationId: BUILD });
 
     const next = await searchFor(pattern);
     const proposer = await leasedSearchRun(next.id, 1);

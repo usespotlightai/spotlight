@@ -637,7 +637,7 @@ export const verifyMyEmail = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Watch for changes in your workspaces and messages sent to you
  *
- * Sends "changed" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. Give "since" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then "ready". "ready" has "heads", the last sequence of each channel, and "complete", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with "since". "changed" with the topic "workspaces" means you joined a workspace: open a new stream to watch it. "resync" means some changes were not sent: open a new stream with "since". After about 10 minutes the server sends "reopen", then closes the stream 15 seconds later: open a new stream before it closes.
+ * Sends "changed" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. The same change can come more than once: pass over a sequence that you already applied. Give "since" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then "ready". "ready" has "heads", the last sequence of each channel, and "complete", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with "since". "changed" with the topic "workspaces" means you joined a workspace: open a new stream to watch it. "resync" means some changes were not sent: open a new stream with "since". After about 10 minutes the server sends "reopen", then closes the stream 15 seconds later: open a new stream before it closes.
  */
 export const watchLive = <ThrowOnError extends boolean = false>(options?: Options<WatchLiveData, ThrowOnError>): RequestResult<WatchLiveResponses, WatchLiveErrors, ThrowOnError> => (options?.client ?? client).get<WatchLiveResponses, WatchLiveErrors, ThrowOnError>({ url: '/me/live', ...options });
 
@@ -1506,9 +1506,9 @@ export const importWorkspaceRunners = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Enable or disable the platform pool of a workspace, and set the work it takes
+ * Enable or disable the platform pool of a workspace, and set its run limit and the work it takes
  *
- * The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.
+ * The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.
  */
 export const setWorkspacePlatformPool = <ThrowOnError extends boolean = false>(options: Options<SetWorkspacePlatformPoolData, ThrowOnError>): RequestResult<SetWorkspacePlatformPoolResponses, SetWorkspacePlatformPoolErrors, ThrowOnError> => (options.client ?? client).put<SetWorkspacePlatformPoolResponses, SetWorkspacePlatformPoolErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

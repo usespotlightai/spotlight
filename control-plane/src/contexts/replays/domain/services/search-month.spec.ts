@@ -292,6 +292,49 @@ describe('the month tally', () => {
     expect(spent.canaryExtra).toEqual(usd(3 + 10 + 12));
   });
 
+  it('holds the ceiling of a running canary that nobody has read yet', () => {
+    const spent = monthSpendingOf({
+      searches: [],
+      judgeSpends: [],
+      canaries: [
+        partial<Canary>({
+          isRunning: true,
+          plan: partial<Canary['plan']>({ currency: 'USD', ceiling: 10 }),
+          reading: null,
+        }),
+      ],
+      currency: 'USD',
+    });
+
+    expect(spent.canaryExtra).toEqual(usd(10));
+  });
+
+  it('holds the estimate of a judge proposal that is proving until it spends past it, and then what it spent', () => {
+    const proposal = (proving: boolean, estimate: number, cost: number) => ({
+      proving,
+      estimate: usd(estimate),
+      spent: usd(cost),
+    });
+    const held = (proposals: Parameters<typeof proposal>[]) =>
+      monthSpendingOf({
+        searches: [],
+        judgeSpends: [],
+        canaries: [],
+        proposals: proposals.map((each) => proposal(...each)),
+        currency: 'USD',
+      }).judgeProposals;
+
+    expect(held([[true, 5, 2]])).toEqual(usd(5));
+    expect(held([[true, 5, 7]])).toEqual(usd(7));
+    expect(held([[false, 5, 2]])).toEqual(usd(2));
+    expect(
+      held([
+        [true, 5, 2],
+        [false, 5, 1],
+      ]),
+    ).toEqual(usd(6));
+  });
+
   it('counts judging the line’s calibrations outside a search in the search pool, in the line’s currency (DOP-77)', () => {
     const judging = (key: string, amount: number, currency = 'USD') => ({
       workspaceId: WorkspaceId.of('ws_1'),

@@ -1216,7 +1216,7 @@ describe('StopReplayCheckHandler', () => {
     new StopReplayCheckHandler(
       accessFor(memory, suppliers, mayPlan),
       checks,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       evaluations(),
       CLOCK,
       TRANSACTION,
@@ -1465,7 +1465,7 @@ describe('StopSupersededChecks', () => {
   const stoppingSuperseded = async () => {
     const stopping = new StopSupersededChecks(
       checks,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       CLOCK,
       TRANSACTION,
     );
@@ -1778,7 +1778,7 @@ describe('StopFailedChecks', () => {
 
     await new StopFailedChecks(
       checks,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       evaluations(),
       CLOCK,
       TRANSACTION,

@@ -9,6 +9,7 @@ import type {
 import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { Runners } from '@runners/application/services/runners.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import type { Egress } from '@runners/domain/aggregates/egress.aggregate';
 import {
   anEgress,
@@ -92,6 +93,7 @@ const PROVISIONER: PlatformPoolSettings = {
   labels: RunnerLabels.none(),
   egress: EgressReference.platform(),
   images: null,
+  startsDisabled: false,
   allows: {},
 };
 
@@ -100,8 +102,10 @@ const running = (
   input: {
     alive?: readonly Runner[];
     existing?: Runner | null;
+    working?: readonly Runner[];
     answer?: ProvisionAnswer;
     unsaved?: Error;
+    unadded?: Error;
     trust?: RunnerTrust | null;
     host?: RunnerHost | null;
     decryptionFails?: boolean;
@@ -123,6 +127,8 @@ const running = (
   const saved: Runner[] = [];
   const called: ProvisionCall[] = [];
   const fullPools = new FullPools();
+  const unreadyImages = new UnreadyImages();
+  const informed: unknown[] = [];
   let issued = 0;
   const { sandboxes, placements } = storedSandboxes(
     {},
@@ -139,11 +145,16 @@ const running = (
     partial<RunnerRepository>({
       aliveIn: vi.fn(async () => input.alive ?? []),
       add: vi.fn(async (runner: Runner) => {
+        if (input.unadded) {
+          throw input.unadded;
+        }
         added.push(runner);
       }),
       find: vi.fn(
-        async () =>
-          input.existing ?? (added.length > 0 ? added[added.length - 1] : null),
+        async (id: RunnerId) =>
+          input.working?.find((each) => each.id.equals(id)) ??
+          input.existing ??
+          (added.length > 0 ? added[added.length - 1] : null),
       ),
       save: vi.fn(async (runner: Runner) => {
         if (input.unsaved) {
@@ -151,7 +162,9 @@ const running = (
         }
         saved.push(runner);
       }),
-      findByWork: vi.fn(async () => (input.existing ? [input.existing] : [])),
+      findByWork: vi.fn(
+        async () => input.working ?? (input.existing ? [input.existing] : []),
+      ),
     }),
     sandboxes,
     placements,
@@ -193,16 +206,41 @@ const running = (
     }),
     partial<LoggerPort>({
       warn: () => undefined,
+      info: (fields: unknown) => {
+        informed.push(fields);
+      },
       error: (fields: unknown) => {
         logged.push(fields);
       },
     }),
     fullPools,
+    unreadyImages,
     { now: () => input.answeredAt ?? STARTED_AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, called, logged, hosts, fullPools };
+  return {
+    service,
+    added,
+    saved,
+    called,
+    logged,
+    informed,
+    hosts,
+    fullPools,
+    unreadyImages,
+  };
 };
+
+// The pool may be asked for no work with this image then.
+const isHeld = (
+  unready: UnreadyImages,
+  poolId: string,
+  image: RunnerImage | null,
+  now: Date,
+): boolean =>
+  unready
+    .roomsIn(poolId, now)
+    .some((each) => each.left === 0 && each.image?.value === image?.value);
 
 describe('Runners', () => {
   describe('starting a runner for a pull pool', () => {
@@ -872,6 +910,129 @@ describe('Runners', () => {
       expect(fullPools.holds(request.poolId, after(120_999))).toBe(true);
     });
 
+    describe('to a pool that is not ready for the image', () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const image = RunnerImage.of(IMAGE);
+      const forImage = { ...request, image: IMAGE };
+      const notReady = {
+        outcome: 'not-ready',
+        detail: 'The image is being prepared.',
+        retryAfterMs: 15_000,
+      } as const;
+
+      it('releases the runner, holds that image from when the answer came, and logs the reason', async () => {
+        const { service, saved, informed, fullPools, unreadyImages } = running(
+          aPushPool(),
+          { answer: notReady, answeredAt: after(8_000) },
+        );
+
+        await expect(service.provision(forImage, STARTED_AT)).resolves.toEqual({
+          outcome: 'not-ready',
+        });
+        expect(saved[0]?.isDiscarded).toBe(true);
+        expect(
+          isHeld(unreadyImages, request.poolId, image, after(22_999)),
+        ).toBe(true);
+        expect(
+          isHeld(unreadyImages, request.poolId, image, after(23_000)),
+        ).toBe(false);
+        expect(fullPools.holds(request.poolId, after(8_000))).toBe(false);
+        expect(informed).toEqual([
+          expect.objectContaining({
+            pool: request.poolId,
+            image: IMAGE,
+            reason: 'The image is being prepared.',
+          }),
+        ]);
+      });
+
+      it('makes no call for the held image, and calls for another one', async () => {
+        const { service, called, added, unreadyImages } = running(aPushPool());
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await expect(service.provision(forImage, STARTED_AT)).resolves.toEqual({
+          outcome: 'not-ready',
+        });
+        expect(called).toEqual([]);
+        expect(added).toEqual([]);
+
+        await expect(
+          service.provision({ ...request, image: null }, STARTED_AT),
+        ).resolves.toEqual({ outcome: 'provisioned' });
+      });
+
+      it.each([
+        { outcome: 'accepted' } as const,
+        { outcome: 'http-error', detail: 'It answered 500.' } as const,
+      ])(
+        'calls once for work that comes together after the hold, and again after the pool answered $outcome',
+        async (answer) => {
+          const { service, called, unreadyImages } = running(aPushPool(), {
+            answer,
+            answeredAt: after(15_000),
+          });
+          unreadyImages.noteNotReady(request.poolId, image, {
+            calledAt: STARTED_AT,
+            answeredAt: STARTED_AT,
+            retryAfterMs: 15_000,
+          });
+
+          const [, second] = await Promise.all([
+            service.provision(forImage, after(15_000)),
+            service.provision(forImage, after(15_000)),
+          ]);
+
+          expect(second).toEqual({ outcome: 'not-ready' });
+          expect(called).toHaveLength(1);
+
+          await service.provision(forImage, after(15_000));
+
+          expect(called).toHaveLength(2);
+        },
+      );
+
+      it('lets other work ask after the hold when the work before it failed on an error', async () => {
+        const lost = new Error('the database is down');
+        const { service, unreadyImages } = running(aPushPool(), {
+          unadded: lost,
+          answeredAt: after(15_000),
+        });
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await expect(
+          service.provision(forImage, after(15_000)),
+        ).rejects.toThrow(lost);
+        await expect(
+          service.provision(forImage, after(15_000)),
+        ).rejects.toThrow(lost);
+      });
+
+      it('forgets the image once the pool takes work with it', async () => {
+        const { service, unreadyImages } = running(aPushPool(), {
+          answeredAt: after(15_000),
+        });
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await service.provision(forImage, after(15_000));
+
+        expect(unreadyImages.roomsIn(request.poolId, after(15_000))).toEqual(
+          [],
+        );
+      });
+    });
+
     it('still says why provision failed when releasing the runner fails, and logs it', async () => {
       const lost = new Error('the database is down');
       const { service, logged } = running(aPushPool(), {
@@ -1018,9 +1179,32 @@ describe('Runners', () => {
     const existing = aRunner().claim(RunnerWork.run('run_1'), STARTED_AT);
     const { service, saved } = running(aPullPool(), { existing });
 
-    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT);
+    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT, null);
 
     expect(saved[0]?.hasEnded).toBe(true);
+  });
+
+  it('ends only the runner of the work whose lease ended, and every runner of it where none is named', async () => {
+    const work = RunnerWork.of('diff', 'diff_1');
+    const all = ['before', 'done', 'next'].map((id) =>
+      aRunner({ id }).claim(work, STARTED_AT),
+    );
+    const at = new Date(STARTED_AT.getTime() + 3_000);
+    const endedAtWord = async (by: string | null) => {
+      const { service, saved } = running(aPullPool(), { working: all });
+
+      await service.workEnded(
+        { kind: 'diff', id: 'diff_1' },
+        at,
+        by === null ? null : RunnerId.of(by),
+      );
+
+      return saved.map((each) => each.id.value);
+    };
+
+    expect(await endedAtWord('done')).toEqual(['done']);
+    expect(await endedAtWord('gone')).toEqual([]);
+    expect(await endedAtWord(null)).toEqual(['before', 'done', 'next']);
   });
 
   it('records the work a runner claimed', async () => {

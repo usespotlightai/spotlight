@@ -307,7 +307,7 @@
     },
     "/admin/workspaces/{workspaceId}/platform-pool": {
       "put": {
-        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
+        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
         "operationId": "setWorkspacePlatformPool",
         "parameters": [
           {
@@ -342,7 +342,7 @@
             }
           },
           "400": {
-            "description": "A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false"
+            "description": "A body that sets none of the fields, or sets one to a value it does not take"
           },
           "401": {
             "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
@@ -352,6 +352,9 @@
           },
           "409": {
             "description": "This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time"
+          },
+          "422": {
+            "description": "A maxRuns that is no whole number from 1 to 10000"
           }
         },
         "security": [
@@ -359,7 +362,7 @@
             "bearer": []
           }
         ],
-        "summary": "Enable or disable the platform pool of a workspace, and set the work it takes",
+        "summary": "Enable or disable the platform pool of a workspace, and set its run limit and the work it takes",
         "tags": [
           "admin"
         ]
@@ -884,6 +887,14 @@
             "type": "boolean",
             "example": true,
             "description": "True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default"
           }
         }
       },
@@ -904,12 +915,19 @@
             "type": "boolean",
             "example": false,
             "description": "The platform pool takes checks and diffs"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace, or null with no limit"
           }
         },
         "required": [
           "enabled",
           "allowsSecrets",
-          "allowsReviewWork"
+          "allowsReviewWork",
+          "maxRuns"
         ]
       },
       "EndedPlatformRunnerResponseDto": {
