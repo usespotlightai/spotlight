@@ -129,8 +129,8 @@ export const evaluationOf = (
     pattern,
   };
 
-  // Ended early, it stays undecided, whatever its replays or a baseline it shares do next.
-  if (check.endedEarly) {
+  // A person's stop ends it, whatever its replays or a baseline it shares do next.
+  if (check.wasStopped) {
     return {
       ...evaluation,
       result: 'undecided',

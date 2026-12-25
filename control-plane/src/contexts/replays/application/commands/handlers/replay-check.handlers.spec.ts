@@ -1985,11 +1985,7 @@ describe('StopFailedChecks', () => {
     expect(live.every((each) => each.against === undefined)).toBe(true);
   });
 
-  it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {
-    suppliers.lines.threshold = threshold(0);
-    const set = keptAtStation();
-    const id = idOf(await start());
-
+  const failing = async (id: string, set: ReplaySet) => {
     await startingBaselines();
     const baseline = present(
       [...memory.replays.values()].find((each) => each.baseline),
@@ -2012,11 +2008,57 @@ describe('StopFailedChecks', () => {
       CLOCK,
       TRANSACTION,
     ).concluded(new ReplayEntryConcluded(own.id, set.workspaceId, set.id, run));
+  };
 
-    const stopped = present(memory.replays.get(own.id.value));
+  it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {
+    suppliers.lines.threshold = threshold(0);
+    const set = keptAtStation();
+    const id = idOf(await start());
+
+    await failing(id, set);
+
+    const stopped = present(memory.replays.get(ownReplayOf(id).value));
 
     expect(stopped.wasStopped).toBe(true);
     expect(stopped.stoppedBecause).toBe('check-failed');
     expect((await read(id)).result).toBe('failed');
+  });
+
+  // As while a deploy goes on: a server that does not know yet that a later check replaced it starts its replay all the same.
+  const startedThoughSuperseded = async () => {
+    const set = keptAtStation();
+    const id = idOf(await start());
+
+    await startingBaselines();
+    checks.stored.set(id, checkOf(id).superseded(NOW));
+
+    return { id, set };
+  };
+
+  it('stops the replay of a superseded check on a failure too, should it run all the same', async () => {
+    suppliers.lines.threshold = threshold(0);
+    const { id, set } = await startedThoughSuperseded();
+
+    await failing(id, set);
+
+    expect(memory.replays.get(ownReplayOf(id).value)?.stoppedBecause).toBe(
+      'check-failed',
+    );
+    expect((await read(id)).result).toBe('failed');
+  });
+
+  it('reads a superseded check whose replay runs all the same as running, and lets a person stop it', async () => {
+    const { id } = await startedThoughSuperseded();
+
+    expect(await read(id)).toMatchObject({
+      result: 'running',
+      candidate: { stoppedBecause: null },
+    });
+
+    await stop(id);
+
+    expect(memory.replays.get(ownReplayOf(id).value)?.stoppedBecause).toBe(
+      'requested',
+    );
   });
 });

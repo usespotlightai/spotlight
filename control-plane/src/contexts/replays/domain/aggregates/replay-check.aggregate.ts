@@ -394,7 +394,7 @@ export class ReplayCheck extends EventRecorder {
     return this.state.supersededAt !== null;
   }
 
-  // Ended before its replays decided it, so nothing starts for it any more.
+  // Ended before its replays decided it, so nothing starts for it any more. Should a replay of a superseded check run all the same, as a server of an earlier version may start it during a deploy, that replay decides and stops as any other.
   get endedEarly(): boolean {
     return this.wasStopped || this.wasSuperseded;
   }
@@ -505,7 +505,7 @@ export class ReplayCheck extends EventRecorder {
     const awaiting = result === 'running' && this.awaitsBaseline;
 
     if (
-      this.endedEarly ||
+      this.wasStopped ||
       result === 'passed' ||
       result === 'failed' ||
       (result === 'undecided' && replays.length === 0)

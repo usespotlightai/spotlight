@@ -126,7 +126,7 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
           outcome?.current ?? null,
           replay,
           evaluation.candidate,
-          check.wasSuperseded ? 'superseded' : null,
+          check.wasSuperseded && !replay ? 'superseded' : null,
         ),
         baseline: sideOf(
           baseline?.current ?? null,

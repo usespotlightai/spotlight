@@ -644,9 +644,13 @@ describe('ReplayCheck, stopped', () => {
     expect(superseded.wantsBaselineFor(own())).toBe(false);
     expect(superseded.mayKeepRunning(baseline())).toBe(false);
     expect(superseded.superseded(NOW)).toBe(superseded);
-    expect(() => superseded.stop(stopping(), BY, NOW)).toThrow(
-      /has already ended/,
-    );
+    expect(() =>
+      superseded.stop(
+        stopping({ result: 'undecided', replay: null, baseline: null }),
+        BY,
+        NOW,
+      ),
+    ).toThrow(/has already ended/);
     expect(
       instanceOf(ReplayCheckStopRequested, superseded.pullEvents()[0]).change,
     ).toMatchObject({
