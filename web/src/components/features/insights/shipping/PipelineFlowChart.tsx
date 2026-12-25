@@ -4,9 +4,10 @@ import { PipelineStageLabel } from '@/components/features/insights/shipping/Pipe
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { usePipelineParticles } from '@/hooks/usePipelineParticles';
+import { t } from '@/lib/i18n';
 import { formatDurationOrNone } from '@/lib/insights';
 import type { PullRequestType } from '@/lib/insights-pull-requests';
-import { type FlowStage, formatPart } from '@/lib/insights-shipping';
+import { type FlowStage, formatMostly } from '@/lib/insights-shipping';
 import {
   bandEdge,
   bottleneckColor,
@@ -142,7 +143,7 @@ export function PipelineFlowChart({
             className="absolute top-0 bg-card pr-1.5 text-xs text-muted-foreground"
             style={{ left: geometry.centers[0] - BRACKET_EXTENT }}
           >
-            Coding, by station
+            {t('insights.pipelineFlowChart.codingByStation')}
           </span>
         )}
 
@@ -165,13 +166,13 @@ export function PipelineFlowChart({
               aria-hidden
               className="size-1.5 rounded-full bg-destructive"
             />
-            Slowest stage
+            {t('insights.pipelineFlowChart.slowestStage')}
             <span className="tabular-nums">
               {formatDurationOrNone(worst.ms)}
             </span>
             {worstPart && (
               <span className="text-destructive/80">
-                mostly {formatPart(worstPart)}
+                {formatMostly(worstPart)}
               </span>
             )}
           </span>

@@ -1,0 +1,7 @@
+{
+  "acceptAsSignedIn": {
+    "theInvitationIsForInvitedEmail": "The invitation is for {{invitedEmail}}, not {{signedInAs}}. Please sign in as {{invitedEmail}} to accept it.",
+    "joining": "Joining…",
+    "acceptInvitation": "Accept invitation"
+  }
+}

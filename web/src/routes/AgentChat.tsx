@@ -23,6 +23,7 @@ import { useAgentChatTrail } from '@/hooks/useAgentChatTrail';
 import { useInboxWrites } from '@/hooks/useInboxWrites';
 import { withMessagesOnTheirWay } from '@/lib/chat';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
@@ -47,8 +48,12 @@ function ChatNotLoaded({
 }: ChatNotLoadedProps) {
   if (notFound(error)) {
     return (
-      <NotFound title="Chat not found" to={agentAt} action="Open the agent">
-        This team has no chat at that address.
+      <NotFound
+        title={t('pages.agentChat.chatNotFound')}
+        to={agentAt}
+        action={t('pages.agentChat.openTheAgent')}
+      >
+        {t('pages.agentChat.thisTeamHasNoChat')}
       </NotFound>
     );
   }
@@ -59,7 +64,7 @@ function ChatNotLoaded({
 
       <div className={THREAD_COLUMN}>
         <CouldNotLoad
-          what="The chat"
+          what={t('pages.agentChat.theChat')}
           retrying={retrying}
           onRetry={onRetry}
           className="py-16 [@media(max-height:520px)]:py-4"
@@ -77,7 +82,9 @@ function RepliesLost({ journal }: { journal: RunJournals }) {
   return (
     <CouldNotLoad
       what={
-        failed(journal) ? 'The agent’s replies' : 'Some of the agent’s replies'
+        failed(journal)
+          ? t('pages.agentChat.theAgentsReplies')
+          : t('pages.agentChat.someOfTheAgentsReplies')
       }
       retrying={journal.isFetching}
       onRetry={journal.refetch}
@@ -107,7 +114,7 @@ export function AgentChat() {
     useAgentChatTrail(slug, teamId, chat?.title),
   );
 
-  useTabTitle(chat ? undefined : 'Chat');
+  useTabTitle(chat ? undefined : t('pages.agentChat.chat'));
 
   if (!nonEmpty(slug) || !nonEmpty(teamId)) {
     return null;

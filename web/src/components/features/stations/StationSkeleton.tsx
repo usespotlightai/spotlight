@@ -6,13 +6,14 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
+import { t } from '@/lib/i18n';
 import { STATION_TABS, type StationTab } from '@/lib/station';
 import { cn } from '@/lib/utils';
 
 export function StationSkeleton({ tab }: { tab: StationTab }) {
   return (
     <LoadingStatus
-      label="Loading the station"
+      label={t('stations.stationSkeleton.loadingTheStation')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader

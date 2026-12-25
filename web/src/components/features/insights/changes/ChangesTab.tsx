@@ -8,6 +8,7 @@ import { NoRunsInPeriod } from '@/components/features/insights/NoRunsInPeriod';
 import { useInsightsAgentConfigs } from '@/hooks/api/useInsightsAgentConfigs';
 import { useInsightsCandidates } from '@/hooks/api/useInsightsCandidates';
 import { useInsightsChanges } from '@/hooks/api/useInsightsChanges';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import {
   type AgentConfigsNarrowed,
@@ -37,11 +38,21 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
   }
 
   if (failed(changes) || !changes.data) {
-    return <InsightsFailed what="The changes" query={changes} />;
+    return (
+      <InsightsFailed
+        what={t('insights.changesTab.theChanges')}
+        query={changes}
+      />
+    );
   }
 
   if (failed(agentConfigs) || !agentConfigs.data) {
-    return <InsightsFailed what="The agent configs" query={agentConfigs} />;
+    return (
+      <InsightsFailed
+        what={t('insights.changesTab.theAgentConfigs')}
+        query={agentConfigs}
+      />
+    );
   }
 
   const narrowing = narrowed.stationId !== null || narrowed.size !== null;
@@ -54,8 +65,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
   ) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        Config changes and results by harness, model and effort show here once
-        stations run tasks.
+        {t('insights.changesTab.configChangesAndResultsBy')}
       </NoRunsInPeriod>
     );
   }

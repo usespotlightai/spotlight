@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 
 type ShowAllToggleProps = {
   all: boolean;
@@ -14,7 +15,9 @@ export function ShowAllToggle({ all, count, onToggle }: ShowAllToggleProps) {
       className="-ml-2.5 self-start text-muted-foreground"
       onClick={onToggle}
     >
-      {all ? 'Show fewer' : `Show all ${count}`}
+      {all
+        ? t('shared.showAllToggle.showFewer')
+        : t('shared.showAllToggle.showAllTotal', { total: count })}
     </Button>
   );
 }

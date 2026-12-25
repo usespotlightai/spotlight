@@ -2,8 +2,11 @@ import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type {
   Delivered,
+  UnverifiedDelivery,
   WebhookProviderPort,
 } from '@integrations/application/ports/webhook-provider.port';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
@@ -23,13 +26,13 @@ const NOW = new Date('2026-09-07T10:00:00.000Z');
 const RAW = new Uint8Array([1, 2, 3]);
 
 const provider = (
-  verifies: (delivered: Delivered) => boolean = () => true,
+  verifies: (delivery: UnverifiedDelivery) => boolean = () => true,
   over: Partial<WebhookProviderPort> = {},
 ) =>
   ({
     key: 'github',
     happenings: [],
-    verifies: vi.fn(async (delivered: Delivered) => verifies(delivered)),
+    verifies: vi.fn(async (delivery: UnverifiedDelivery) => verifies(delivery)),
     delivery: (delivered: Delivered) => {
       const named = delivered.headers['x-delivery'];
 
@@ -100,16 +103,13 @@ const delivered = (
   id = 'd_1',
   body: unknown = { action: 'closed' },
   raw: Uint8Array | null = RAW,
-): Delivered => ({
-  headers: { 'x-delivery': id },
-  body,
-  raw,
-});
+): UnverifiedDelivery =>
+  unverified({ headers: { 'x-delivery': id }, body, raw });
 
 const accept = (
   integration = 'github',
   over: {
-    delivered?: Delivered;
+    delivered?: UnverifiedDelivery;
     to?: { slug: string; teamKey: string } | null;
     cause?: string | null;
   } = {},
@@ -181,11 +181,12 @@ describe('AcceptDeliveryHandler', () => {
 
     await handler.execute(accept());
 
-    expect(github.verifies).toHaveBeenCalledWith({
-      headers: { 'x-delivery': 'd_1' },
-      body: { action: 'closed' },
-      raw: RAW,
-    });
+    expect(github.verifies).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: { 'x-delivery': 'd_1' },
+        raw: RAW,
+      }),
+    );
   });
 
   it('stores a delivery for the team it was addressed to', async () => {
@@ -238,6 +239,60 @@ describe('AcceptDeliveryHandler', () => {
       kind: 'refused',
     });
     expect(taken).toHaveLength(0);
+  });
+
+  it('reads the body of a delivery only after its signature', async () => {
+    for (const [signed, order] of [
+      [false, ['verified']],
+      [true, ['verified', 'read']],
+    ] as const) {
+      const happened: string[] = [];
+      const { handler } = accepting([
+        provider(() => {
+          happened.push('verified');
+
+          return signed;
+        }),
+      ]);
+
+      await handler.execute(
+        accept('github', {
+          delivered: {
+            ...delivered(),
+            read: () => {
+              happened.push('read');
+
+              return {};
+            },
+          },
+        }),
+      );
+
+      expect(happened).toEqual(order);
+    }
+  });
+
+  it('tells the sender of a signed delivery alone that its body cannot be read', async () => {
+    for (const [signed, receipt] of [
+      [true, { kind: 'unreadable', reason: 'No JSON' }],
+      [false, { kind: 'refused' }],
+    ] as const) {
+      const { handler, taken } = accepting([provider(() => signed)]);
+
+      expect(
+        await handler.execute(
+          accept('github', {
+            delivered: {
+              ...delivered(),
+              read: () => {
+                throw new DeliveryUnreadableError('No JSON');
+              },
+            },
+          }),
+        ),
+      ).toEqual(receipt);
+      expect(taken).toHaveLength(0);
+    }
   });
 
   it('refuses what the provider will not vouch for', async () => {

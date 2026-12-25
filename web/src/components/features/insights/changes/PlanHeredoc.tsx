@@ -1,13 +1,13 @@
 import { PlanRow } from '@/components/features/insights/changes/PlanRow';
 import type { PlanEntry } from '@/lib/config-plan';
+import { t } from '@/lib/i18n';
+
+const HEREDOC_END = 'EOT';
 
 type PlanHeredocProps = {
   entry: Extract<PlanEntry, { kind: 'text' }>;
   width: number;
 };
-
-const lines = (count: number): string =>
-  `${count} ${count === 1 ? 'line' : 'lines'}`;
 
 export function PlanHeredoc({ entry, width }: PlanHeredocProps) {
   return (
@@ -21,7 +21,9 @@ export function PlanHeredoc({ entry, width }: PlanHeredocProps) {
             // oxlint-disable-next-line react/no-array-index-key -- lines keep their order
             <PlanRow key={at} depth={1}>
               <span className="text-muted-foreground">
-                # ({lines(line.hidden)} unchanged hidden)
+                {t('insights.planHeredoc.unchangedLinesHidden', {
+                  count: line.hidden,
+                })}
               </span>
             </PlanRow>
           ) : (
@@ -31,7 +33,7 @@ export function PlanHeredoc({ entry, width }: PlanHeredocProps) {
             </PlanRow>
           ),
         )}
-        <PlanRow>EOT</PlanRow>
+        <PlanRow>{HEREDOC_END}</PlanRow>
       </ul>
     </li>
   );

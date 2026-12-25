@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAddTeamMember } from '@/hooks/api/useAddTeamMember';
 import { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 
@@ -37,18 +38,20 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
         disabled={!nonEmpty(teamId) || add.isPending}
         render={<Button variant="outline" />}
       >
-        {add.isPending ? 'Adding…' : 'Add a member'}
+        {add.isPending
+          ? t('settings.addTeamMember.adding')
+          : t('settings.addTeamMember.addAMember')}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" sideOffset={6} className="min-w-60">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="text-muted-foreground">
-            In the workspace
+            {t('settings.addTeamMember.inTheWorkspace')}
           </DropdownMenuLabel>
 
           {loading(members) && (
             <LoadingStatus
-              label="Loading the workspace’s members"
+              label={t('settings.addTeamMember.loadingTheWorkspacesMembers')}
               className="flex flex-col gap-2 px-1.5 py-1.5"
             >
               <SkeletonLine className="w-36 text-sm" />
@@ -62,7 +65,7 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
                 role="alert"
                 className="px-1.5 py-1 text-muted-foreground text-sm"
               >
-                Workspace members could not be loaded.
+                {t('settings.addTeamMember.workspaceMembersCouldNotBe')}
               </p>
               <DropdownMenuItem
                 closeOnClick={false}
@@ -70,14 +73,14 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
                 onClick={() => void members.refetch()}
               >
                 <RotateCw aria-hidden />
-                Try again
+                {t('settings.addTeamMember.tryAgain')}
               </DropdownMenuItem>
             </>
           )}
 
           {members.data && addable.length === 0 && (
             <p className="px-1.5 py-1 text-muted-foreground text-sm">
-              Everyone in the workspace is on this team.
+              {t('settings.addTeamMember.everyoneInTheWorkspaceIs')}
             </p>
           )}
 
@@ -106,7 +109,7 @@ export function AddTeamMember({ slug, teamId, onInvite }: AddTeamMemberProps) {
 
         <DropdownMenuItem onClick={onInvite}>
           <UserPlus aria-hidden />
-          Invite someone new
+          {t('settings.addTeamMember.inviteSomeoneNew')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

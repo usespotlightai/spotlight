@@ -7,6 +7,7 @@ import {
 import { myEmailKeys } from '@/hooks/api/useMyEmails';
 import { addMyEmail, type UserEmailResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 
 export function useAddMyEmail(): UseMutationResult<
   UserEmailResponseDto,
@@ -21,7 +22,7 @@ export function useAddMyEmail(): UseMutationResult<
 
       if (!data) {
         throw new Error(
-          messageOf(error, 'Sorry, the email couldn’t be added.'),
+          messageOf(error, t('common.useAddMyEmail.sorryTheEmailCouldntBe')),
         );
       }
       return data;

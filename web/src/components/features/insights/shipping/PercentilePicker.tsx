@@ -7,6 +7,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { t } from '@/lib/i18n';
 import {
   PERCENTILES,
   type Percentile,
@@ -23,7 +24,7 @@ export function PercentilePicker({ value, onChange }: PercentilePickerProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Percentile"
+        aria-label={t('insights.percentilePicker.percentile')}
         className="flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-muted px-2.5 text-foreground text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-accent dark:bg-background"
       >
         {percentileName(value)}

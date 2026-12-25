@@ -5,6 +5,7 @@ import type {
 } from '@/lib/api';
 import { sized } from '@/lib/attachment';
 import type { Description } from '@/lib/detail';
+import { t } from '@/lib/i18n';
 import type { TraceNode } from '@/lib/trace';
 
 export type ConnectionOutcome = RunConnectionResponseDto['outcome'];
@@ -58,50 +59,47 @@ export const connectionGroups = (
 };
 
 export const CONNECTION_OUTCOME_LABELS: Record<ConnectionOutcome, string> = {
-  passthrough: 'Passthrough',
-  injected: 'Injected',
-  blocked: 'Blocked',
-  failed: 'Failed',
+  passthrough: t('runs.runNetwork.passthrough'),
+  injected: t('runs.runNetwork.injected'),
+  blocked: t('runs.runNetwork.blocked'),
+  failed: t('runs.runNetwork.failed'),
 };
 
 export const OUTCOME_DESCRIPTION: Record<ConnectionOutcome, string> = {
-  passthrough: 'Egress sent this traffic on and did not decrypt it.',
-  injected:
-    'Egress decrypted this traffic, because a secret of the run is bound to this host, and injected the secret.',
-  blocked:
-    'Egress stopped this traffic. The host is not on the allow-list, the address is private or local, or no secret of the run is bound to the host.',
-  failed:
-    'Egress could not connect to the host. For example, the host name is unknown, the host did not answer, or TLS failed.',
+  passthrough: t('runs.runNetwork.egressSentThisTrafficOn'),
+  injected: t('runs.runNetwork.egressDecryptedThisTrafficBecause'),
+  blocked: t('runs.runNetwork.egressStoppedThisTrafficThe'),
+  failed: t('runs.runNetwork.egressCouldNotConnectTo'),
 };
 
 export const ERROR_LABELS: Record<ConnectionError, string> = {
-  blocked: 'Blocked',
-  failed: 'Failed',
-  'auth-failed': 'Auth failed',
-  'server-error': 'Server error',
+  blocked: t('runs.runNetwork.blocked'),
+  failed: t('runs.runNetwork.failed'),
+  'auth-failed': t('runs.runNetwork.authFailed'),
+  'server-error': t('runs.runNetwork.serverError'),
 };
 
 const REASON_DESCRIPTION: Record<ConnectionReason, string> = {
-  'not-allowed':
-    'Egress blocked the connection. The host is not on the allow-list of egress.',
-  'private-address':
-    'Egress blocked the connection. The host has a private or local address, and the allow-list of egress does not name the host.',
-  'not-bound':
-    'Egress blocked the request. Egress injects a secret only for a host that a secret of the run is bound to. No secret is bound to this host, or the run may not use the secret.',
-  'no-such-host': 'Egress could not connect. The host name has no DNS record.',
-  'timed-out': 'Egress could not connect. The host did not answer in time.',
-  'tls-failed':
-    'Egress could not connect. TLS to the host failed, for example because the certificate of the host is not valid.',
-  unreachable: 'Egress could not connect to the host.',
+  'not-allowed': t('runs.runNetwork.egressBlockedTheConnectionThe'),
+  'private-address': t('runs.runNetwork.egressBlockedTheConnectionTheHost'),
+  'not-bound': t('runs.runNetwork.egressBlockedTheRequestEgress'),
+  'no-such-host': t('runs.runNetwork.egressCouldNotConnectThe'),
+  'timed-out': t('runs.runNetwork.egressCouldNotConnectTheHost'),
+  'tls-failed': t('runs.runNetwork.egressCouldNotConnectTLS'),
+  unreachable: t('runs.runNetwork.egressCouldNotConnectToThe'),
 };
 
 const errorCause = (connection: TraceConnectionResponseDto): string => {
   if (connection.error === 'auth-failed') {
-    return `The host did not accept the request. Status: ${connection.status}. Egress injected a secret into the request. The secret can be wrong, expired or without the necessary permission.`;
+    return t('runs.runNetwork.theHostDidNotAccept', {
+      status: connection.status ?? '',
+    });
   }
 
   if (connection.error === 'server-error') {
-    return `The host answered the request with server error ${connection.status}.`;
+    return t('runs.runNetwork.theHostAnsweredTheRequest', {
+      status: connection.status ?? '',
+    });
   }
 
   return connection.reason
@@ -111,36 +109,41 @@ const errorCause = (connection: TraceConnectionResponseDto): string => {
 
 export const describeConnection = (node: TraceNode): Description | null =>
   node.connection
-    ? { title: 'Cause', body: errorCause(node.connection), prose: true }
+    ? {
+        title: t('runs.runNetwork.cause'),
+        body: errorCause(node.connection),
+        prose: true,
+      }
     : null;
 
 export const REASON_LABELS: Record<ConnectionReason, string> = {
-  'not-allowed': 'Not on the allow-list',
-  'private-address': 'Private address',
-  'not-bound': 'No bound secret',
-  'no-such-host': 'Unknown host',
-  'timed-out': 'Timed out',
-  'tls-failed': 'TLS failed',
-  unreachable: 'No connection',
+  'not-allowed': t('runs.runNetwork.notOnTheAllowList'),
+  'private-address': t('runs.runNetwork.privateAddress'),
+  'not-bound': t('runs.runNetwork.noBoundSecret'),
+  'no-such-host': t('runs.runNetwork.unknownHost'),
+  'timed-out': t('runs.runNetwork.timedOut'),
+  'tls-failed': t('runs.runNetwork.tlsFailed'),
+  unreachable: t('runs.runNetwork.noConnection'),
 };
 
 export const ENFORCEMENT_LABELS: Record<
   NonNullable<RunNetworkResponseDto['egressEnforcement']>,
   string
 > = {
-  enforced: 'Enforced',
-  'not-enforced': 'Not enforced',
+  enforced: t('runs.runNetwork.enforced'),
+  'not-enforced': t('runs.runNetwork.notEnforced'),
 };
 
 export const ENFORCEMENT_DESCRIPTION: Record<
   NonNullable<RunNetworkResponseDto['egressEnforcement']>,
   string
 > = {
-  enforced:
-    'The runner reported that the sandbox could not connect around egress. All its traffic went through egress.',
-  'not-enforced':
-    'The runner reported that the sandbox could connect directly. Only tools that use the proxy went through egress. To enforce egress, set the firewall of the sandbox provider to let the sandbox connect only to egress.',
+  enforced: t('runs.runNetwork.theRunnerReportedThatThe'),
+  'not-enforced': t('runs.runNetwork.theRunnerReportedThatTheSandbox'),
 };
 
 export const formatTraffic = (group: ConnectionGroup): string =>
-  `${sized(group.bytesOut)} out · ${sized(group.bytesIn)} in`;
+  t('runs.runNetwork.bytesOutOutBytesInIn', {
+    bytesOut: sized(group.bytesOut),
+    bytesIn: sized(group.bytesIn),
+  });

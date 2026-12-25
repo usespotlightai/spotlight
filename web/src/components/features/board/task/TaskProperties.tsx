@@ -20,6 +20,7 @@ import { TaskMaintenanceLink } from '@/components/features/maintenance/TaskMaint
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { stopsRun, type Task } from '@/lib/task';
 
@@ -62,9 +63,14 @@ export function TaskProperties({
   };
 
   return (
-    <aside aria-label="Properties" className={TASK_PROPERTIES}>
+    <aside
+      aria-label={t('board.taskProperties.properties')}
+      className={TASK_PROPERTIES}
+    >
       <section className="flex flex-col gap-1.5">
-        <h2 className={TASK_PROPERTIES_HEADING}>Properties</h2>
+        <h2 className={TASK_PROPERTIES_HEADING}>
+          {t('board.taskProperties.properties')}
+        </h2>
 
         {line && station && (
           <StationSelect

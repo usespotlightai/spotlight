@@ -1,33 +1,30 @@
 import type { StationSearchResponseDto } from '@/lib/api';
 import { costTick } from '@/lib/chart';
+import { t } from '@/lib/i18n';
 import type { TooltipNote } from '@/lib/tooltip-note';
 
 type SearchObjective = NonNullable<StationSearchResponseDto['objective']>;
 
 const OBJECTIVES: Record<SearchObjective, string> = {
-  success: 'More success',
-  cost: 'The same success for less',
+  success: t('stations.searchPolicy.moreSuccess'),
+  cost: t('stations.searchPolicy.theSameSuccessForLess'),
 };
 
 export type SearchPolicy = StationSearchResponseDto;
 
-const UNITS: Readonly<Record<string, readonly [string, string]>> = {
-  m: ['minute', 'minutes'],
-  h: ['hour', 'hours'],
-  d: ['day', 'days'],
+const UNITS: Readonly<Record<string, (count: number) => string>> = {
+  m: (count) => t('stations.searchPolicy.minutes', { count }),
+  h: (count) => t('stations.searchPolicy.hours', { count }),
+  d: (count) => t('stations.searchPolicy.days', { count }),
 };
 
-const SPOTLIGHT_PICKS = 'Spotlight picks';
+const SPOTLIGHT_PICKS = t('stations.searchPolicy.spotlightPicks');
 
 export const durationWords = (written: string): string => {
   const [, amount, unit] = /^(\d+)([mhd])$/.exec(written) ?? [];
-  const words = unit ? UNITS[unit] : undefined;
+  const wordsOf = unit ? UNITS[unit] : undefined;
 
-  if (!amount || !words) {
-    return written;
-  }
-
-  return `${amount} ${Number(amount) === 1 ? words[0] : words[1]}`;
+  return amount && wordsOf ? wordsOf(Number(amount)) : written;
 };
 
 const agentOf = (agent: SearchPolicy['agent']): string =>
@@ -37,29 +34,43 @@ const agentOf = (agent: SearchPolicy['agent']): string =>
 
 export const searchCost = (policy: SearchPolicy): string =>
   policy.ceiling === null
-    ? 'Sized to each search’s plan'
-    : `Up to ${costTick(policy.ceiling, policy.currency)} a search`;
+    ? t('stations.searchPolicy.sizedToEachSearchsPlan')
+    : t('stations.searchPolicy.upToASearch', {
+        ceiling: costTick(policy.ceiling, policy.currency),
+      });
 
 export const searchPolicyNote = (policy: SearchPolicy): TooltipNote => ({
-  body: 'Spotlight searches for a better config of this station and opens a pull request for it. A search often spends less than its ceiling. The stations of the line share one monthly ceiling.',
+  body: t('stations.searchPolicy.spotlightSearchesForABetter'),
   rows: [
     [
-      'Line ceiling',
+      t('stations.searchPolicy.lineCeiling'),
       policy.monthlyCeiling === null
-        ? 'Sized from the line’s live spend'
-        : `${costTick(policy.monthlyCeiling, policy.currency)} a month`,
+        ? t('stations.searchPolicy.sizedFromTheLinesLive')
+        : t('stations.searchPolicy.monthlyCeilingAMonth', {
+            monthlyCeiling: costTick(policy.monthlyCeiling, policy.currency),
+          }),
     ],
     [
-      'After an alert',
-      policy.onAlert ? 'Starts a search' : "Doesn't start a search",
+      t('stations.searchPolicy.afterAnAlert'),
+      policy.onAlert
+        ? t('stations.searchPolicy.startsASearch')
+        : t('stations.searchPolicy.doesntStartASearch'),
     ],
-    ['Cooldown', durationWords(policy.cooldown)],
-    ['Agent', agentOf(policy.agent)],
-    ['Iterations', policy.iterations?.toString() ?? SPOTLIGHT_PICKS],
-    ['Repeats', policy.repeats?.toString() ?? SPOTLIGHT_PICKS],
+    [t('stations.searchPolicy.cooldown'), durationWords(policy.cooldown)],
+    [t('stations.searchPolicy.agent'), agentOf(policy.agent)],
     [
-      'Objective',
-      policy.objective ? OBJECTIVES[policy.objective] : 'Station health picks',
+      t('stations.searchPolicy.iterations'),
+      policy.iterations?.toString() ?? SPOTLIGHT_PICKS,
+    ],
+    [
+      t('stations.searchPolicy.repeats'),
+      policy.repeats?.toString() ?? SPOTLIGHT_PICKS,
+    ],
+    [
+      t('stations.searchPolicy.objective'),
+      policy.objective
+        ? OBJECTIVES[policy.objective]
+        : t('stations.searchPolicy.stationHealthPicks'),
     ],
   ],
 });

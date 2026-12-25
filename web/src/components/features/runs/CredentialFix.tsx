@@ -1,5 +1,6 @@
 import { HoldRetry } from '@/components/features/runs/HoldRetry';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import { secretsPath } from '@/lib/run-waiting';
 
 type CredentialFixProps = {
@@ -15,7 +16,7 @@ export function CredentialFix({ slug, harness }: CredentialFixProps) {
         to={secretsPath(slug)}
         className="rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        Fix it in Secrets
+        {t('runs.credentialFix.fixItInSecrets')}
       </TrailLink>
       <HoldRetry slug={slug} harness={harness} />
     </span>

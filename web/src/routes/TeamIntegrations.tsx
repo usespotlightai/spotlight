@@ -13,6 +13,7 @@ import { useIntegrationConnections } from '@/hooks/api/useIntegrationConnections
 import { useMembers } from '@/hooks/api/useMembers';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useClearedParam } from '@/hooks/useClearedParam';
+import { t } from '@/lib/i18n';
 import { actsAsEachPerson, joinedOf } from '@/lib/integration';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
@@ -44,13 +45,13 @@ export function TeamIntegrations() {
 
   return (
     <SettingsPage
-      title="Integrations"
-      description="The services this team works with, and the accounts agents use in each."
+      title={t('pages.teamIntegrations.integrations')}
+      description={t('pages.teamIntegrations.theServicesThisTeamWorks')}
     >
       {unread.length > 0 ? (
         <SettingsSection>
           <CouldNotLoad
-            what="Integrations"
+            what={t('pages.teamIntegrations.integrations')}
             retrying={unread.some((query) => query.isFetching)}
             onRetry={() => {
               for (const query of unread) {
@@ -62,14 +63,16 @@ export function TeamIntegrations() {
         </SettingsSection>
       ) : loading(github) || loading(configuration) || loading(connections) ? (
         <SettingsSection>
-          <LoadingStatus label="Loading the integrations">
+          <LoadingStatus
+            label={t('pages.teamIntegrations.loadingTheIntegrations')}
+          >
             <IconRowSkeleton nameWidth="w-20" aboutWidth="w-44" />
             <IconRowSkeleton nameWidth="w-16" aboutWidth="w-36" />
             <IconRowSkeleton nameWidth="w-24" aboutWidth="w-40" />
           </LoadingStatus>
         </SettingsSection>
       ) : (
-        <SettingsSection listLabel="Integrations">
+        <SettingsSection listLabel={t('pages.teamIntegrations.integrations')}>
           {github.data && (
             <GitHubRow
               slug={slug}

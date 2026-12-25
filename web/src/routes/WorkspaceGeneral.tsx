@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useWorkspaceAvatar } from '@/hooks/api/useAvatar';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -26,13 +27,13 @@ export function WorkspaceGeneral() {
 
   return (
     <SettingsPage
-      title="General"
-      description="Workspace name, avatar and address."
+      title={t('pages.workspaceGeneral.general')}
+      description={t('pages.workspaceGeneral.workspaceNameAvatarAndAddress')}
     >
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad
-            what="The workspace’s settings"
+            what={t('pages.workspaceGeneral.theWorkspacesSettings')}
             retrying={workspace.isFetching}
             onRetry={() => void workspace.refetch()}
             className="items-start px-4 py-3"
@@ -40,13 +41,13 @@ export function WorkspaceGeneral() {
         </SettingsSection>
       ) : (
         <SettingsSection>
-          <SettingsRow label="Workspace name">
+          <SettingsRow label={t('pages.workspaceGeneral.workspaceName')}>
             {shown ? (
               <span className="text-foreground text-sm">{shown.name}</span>
             ) : (
               <span
                 role="status"
-                aria-label="Loading the workspace name"
+                aria-label={t('pages.workspaceGeneral.loadingTheWorkspaceName')}
                 className="flex"
               >
                 <SkeletonLine className="w-24 text-sm" />
@@ -62,12 +63,12 @@ export function WorkspaceGeneral() {
               change={change}
             />
           ) : (
-            <SettingsRow label="Avatar">
+            <SettingsRow label={t('pages.workspaceGeneral.avatar')}>
               <Skeleton className="size-9 rounded-lg" />
             </SettingsRow>
           )}
 
-          <SettingsRow label="Address" stack>
+          <SettingsRow label={t('pages.workspaceGeneral.address')} stack>
             <span className="text-foreground text-sm">
               {WORKSPACE_URL_PREFIX}
               {slug}

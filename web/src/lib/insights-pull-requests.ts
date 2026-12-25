@@ -8,6 +8,7 @@ import type {
   TypeShareResponseDto,
   WeekShareResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { isOneOf } from '@/lib/one-of';
 
@@ -109,43 +110,43 @@ export const pullRequestsNarrowedBy = (
   PULL_REQUEST_FILTER_KEYS.filter((key) => Boolean(filter[key]));
 
 const AUTHORS: Record<PullRequestAuthor, string> = {
-  spotlight: 'Spotlight',
-  reviewed: 'Others, with a Spotlight review task',
-  people: 'People alone',
-  bots: 'Bots alone',
+  spotlight: t('insights.insightsPullRequests.spotlight'),
+  reviewed: t('insights.insightsPullRequests.othersWithASpotlightReview'),
+  people: t('insights.insightsPullRequests.peopleAlone'),
+  bots: t('insights.insightsPullRequests.botsAlone'),
 };
 
 const TYPES: Record<PullRequestType, string> = {
-  feature: 'Feature',
-  fix: 'Fix',
-  refactor: 'Refactor',
-  tests: 'Tests',
-  chore: 'Chore',
-  other: 'Other',
+  feature: t('insights.insightsPullRequests.feature'),
+  fix: t('insights.insightsPullRequests.fix'),
+  refactor: t('insights.insightsPullRequests.refactor'),
+  tests: t('insights.insightsPullRequests.tests'),
+  chore: t('insights.insightsPullRequests.chore'),
+  other: t('insights.insightsPullRequests.other'),
 };
 
 const STATES: Record<PullRequestState, string> = {
-  merged: 'Merged',
-  closed: 'Closed unmerged',
-  open: 'Open',
+  merged: t('insights.insightsPullRequests.merged'),
+  closed: t('insights.insightsPullRequests.closedUnmerged'),
+  open: t('insights.insightsPullRequests.open'),
 };
 
 const ROUNDS: Record<RoundBucket, string> = {
-  '0': 'No rounds',
-  '1': '1 round',
-  '2': '2 rounds',
-  '3+': '3 or more rounds',
+  '0': t('insights.insightsPullRequests.noRounds'),
+  '1': t('insights.insightsPullRequests.oneRound'),
+  '2': t('insights.insightsPullRequests.twoRounds'),
+  '3+': t('insights.insightsPullRequests.threeOrMoreRounds'),
 };
 
 const FILTER_LABELS: Record<PullRequestFilterKey, string> = {
-  repository: 'Repository',
-  author: 'Written by',
-  type: 'Type',
-  state: 'State',
-  week: 'Week of',
-  reverted: 'Reverted',
-  rounds: 'Review rounds',
-  compared: 'Repositories',
+  repository: t('insights.insightsPullRequests.repository'),
+  author: t('insights.insightsPullRequests.writtenBy'),
+  type: t('insights.insightsPullRequests.type'),
+  state: t('insights.insightsPullRequests.state'),
+  week: t('insights.insightsPullRequests.weekOf'),
+  reverted: t('insights.insightsPullRequests.reverted'),
+  rounds: t('insights.insightsPullRequests.reviewRounds'),
+  compared: t('insights.insightsPullRequests.repositories'),
 };
 
 export const formatAuthor = (author: PullRequestAuthor): string =>
@@ -153,12 +154,40 @@ export const formatAuthor = (author: PullRequestAuthor): string =>
 
 export const formatType = (type: PullRequestType): string => TYPES[type];
 
+// The type as a sentence names it.
+const TYPE_NAMES: Record<PullRequestType, string> = {
+  feature: t('insights.pullRequestTypeNames.feature'),
+  fix: t('insights.pullRequestTypeNames.fix'),
+  refactor: t('insights.pullRequestTypeNames.refactor'),
+  tests: t('insights.pullRequestTypeNames.tests'),
+  chore: t('insights.pullRequestTypeNames.chore'),
+  other: t('insights.pullRequestTypeNames.other'),
+};
+
+export const pullRequestTypeName = (type: PullRequestType): string =>
+  TYPE_NAMES[type];
+
 export const formatState = (state: PullRequestState): string => STATES[state];
 
 export const formatRounds = (rounds: RoundBucket): string => ROUNDS[rounds];
 
 export const pullRequestFilterLabel = (key: PullRequestFilterKey): string =>
   FILTER_LABELS[key];
+
+// The filter as a sentence names it.
+const FILTER_NAMES: Record<PullRequestFilterKey, string> = {
+  repository: t('insights.pullRequestFilterNames.repository'),
+  author: t('insights.pullRequestFilterNames.author'),
+  type: t('insights.pullRequestFilterNames.type'),
+  state: t('insights.pullRequestFilterNames.state'),
+  week: t('insights.pullRequestFilterNames.week'),
+  reverted: t('insights.pullRequestFilterNames.reverted'),
+  rounds: t('insights.pullRequestFilterNames.rounds'),
+  compared: t('insights.pullRequestFilterNames.compared'),
+};
+
+export const pullRequestFilterName = (key: PullRequestFilterKey): string =>
+  FILTER_NAMES[key];
 
 export const formatPullRequestFilterValue = (
   key: PullRequestFilterKey,
@@ -174,14 +203,16 @@ export const formatPullRequestFilterValue = (
     case 'rounds':
       return isOneOf(ROUND_BUCKETS, value) ? ROUNDS[value] : value;
     case 'reverted':
-      return 'Yes';
+      return t('insights.insightsPullRequests.yes');
     case 'compared':
-      return 'Where Spotlight merged';
+      return t('insights.insightsPullRequests.whereSpotlightMerged');
     case 'repository': {
       const named = value.split(',').filter(Boolean);
       return named.length === 1
         ? (named[0] ?? value)
-        : `${named.length} repositories`;
+        : t('insights.insightsPullRequests.repositoriesCounted', {
+            count: named.length,
+          });
     }
     case 'week':
     default:
@@ -242,28 +273,52 @@ export const formatSize = (pullRequest: InsightsPullRequest): string =>
 
 export const PULL_REQUESTS_LIST_ID = 'pull-request-list';
 
-const SPOTLIGHT_COMPARED_WITH_PEOPLE =
-  'Compares Spotlight’s pull requests with pull requests by people alone, in repositories where Spotlight merged.';
+const SPOTLIGHT_COMPARED_WITH_PEOPLE = t(
+  'insights.insightsPullRequests.comparesSpotlightsPullRequestsWith',
+);
 
-const PULL_REQUEST_TYPE_SOURCE =
-  'The type comes from the change stack. Without one, it comes from the title and branch.';
+const PULL_REQUEST_TYPE_SOURCE = t(
+  'insights.insightsPullRequests.theTypeComesFromThe',
+);
 
-export const TIME_TO_MERGE_NOTE = `Time from when a pull request opens to its merge, at the chosen percentile. ${SPOTLIGHT_COMPARED_WITH_PEOPLE}`;
+export const TIME_TO_MERGE_NOTE = t(
+  'insights.insightsPullRequests.timeFromWhenAPull',
+  { spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE },
+);
 
-export const MERGE_BY_TYPE_NOTE = `Time to merge for each pull request type. ${SPOTLIGHT_COMPARED_WITH_PEOPLE} ${PULL_REQUEST_TYPE_SOURCE}`;
+export const MERGE_BY_TYPE_NOTE = t(
+  'insights.insightsPullRequests.timeToMergeForEach',
+  {
+    spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE,
+    pullRequestTypeSource: PULL_REQUEST_TYPE_SOURCE,
+  },
+);
 
-export const WEEK_BY_WEEK_NOTE =
-  'Merged pull requests each week, by who made them: Spotlight, others with a Spotlight review task, people alone, bots alone.';
+export const WEEK_BY_WEEK_NOTE = t(
+  'insights.insightsPullRequests.mergedPullRequestsEachWeek',
+);
 
-export const BY_REPOSITORY_NOTE =
-  'Share of each repository’s weekly merges that Spotlight made or reviewed.';
+export const BY_REPOSITORY_NOTE = t(
+  'insights.insightsPullRequests.shareOfEachRepositorysWeekly',
+);
 
-export const TYPES_NOTE = `Merged pull requests by type, with Spotlight’s run cost for each type. ${SPOTLIGHT_COMPARED_WITH_PEOPLE} ${PULL_REQUEST_TYPE_SOURCE}`;
+export const TYPES_NOTE = t(
+  'insights.insightsPullRequests.mergedPullRequestsByType',
+  {
+    spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE,
+    pullRequestTypeSource: PULL_REQUEST_TYPE_SOURCE,
+  },
+);
 
-export const REVIEW_DEPTH_NOTE = `Review rounds per merged pull request. ${SPOTLIGHT_COMPARED_WITH_PEOPLE} A person’s approval or change request is a round. Comments after the last round add one more round. Dismissed reviews don’t count.`;
+export const REVIEW_DEPTH_NOTE = t(
+  'insights.insightsPullRequests.reviewRoundsPerMergedPull',
+  { spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE },
+);
 
-export const PULL_REQUEST_LIST_NOTE =
-  'Pull requests in the team’s repositories: opened or closed this period, or still open. Latest first.';
+export const PULL_REQUEST_LIST_NOTE = t(
+  'insights.insightsPullRequests.pullRequestsInTheTeams',
+);
 
-export const AGAINST_PEOPLE_NOTE =
-  'People’s exclude bots’ and any with a Spotlight review task. Times are medians, with the p90 under the info icon; rounds and comments per pull request.';
+export const AGAINST_PEOPLE_NOTE = t(
+  'insights.insightsPullRequests.peoplesExcludeBotsAndAny',
+);

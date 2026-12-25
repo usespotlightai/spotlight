@@ -6,6 +6,7 @@ import {
   readConnectionOffer,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export const connectionOfferKeys = {
@@ -46,7 +47,7 @@ export function useConnectionOffer({
         throw new Error(
           messageOf(
             error,
-            'Sorry, Spotlight couldn’t read where your access goes. Please try again.',
+            t('common.useConnectionOffer.sorryAccessCouldntBeRead'),
           ),
         );
       }

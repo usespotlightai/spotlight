@@ -6,6 +6,7 @@ import { MemoryList } from '@/components/features/memory/MemoryList';
 import { MemoryRowsSkeleton } from '@/components/features/memory/MemoryRowsSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
+import { t } from '@/lib/i18n';
 import {
   FORGOTTEN_DETAILS,
   FORGOTTEN_NOTE,
@@ -17,16 +18,25 @@ import {
 import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
-  { label: 'Standing memories', detail: STANDING_DETAIL },
-  { label: 'Briefed', detail: true },
-  { label: 'Recalled', detail: true },
-  { label: 'Solved with memories', detail: true },
+  {
+    label: t('insights.memorySkeleton.standingMemories'),
+    detail: STANDING_DETAIL,
+  },
+  { label: t('insights.memorySkeleton.briefed'), detail: true },
+  { label: t('insights.memorySkeleton.recalled'), detail: true },
+  { label: t('insights.memorySkeleton.solvedWithMemories'), detail: true },
 ];
 
 export function MemorySkeleton() {
   return (
-    <LoadingStatus label="Loading the memory" className={OVERVIEW_LAYOUT}>
-      <InsightsTilesSkeleton label="Memory use" tiles={TILES} />
+    <LoadingStatus
+      label={t('insights.memorySkeleton.loadingTheMemory')}
+      className={OVERVIEW_LAYOUT}
+    >
+      <InsightsTilesSkeleton
+        label={t('insights.memorySkeleton.memoryUse')}
+        tiles={TILES}
+      />
 
       <InsightsCardSkeleton
         flat
@@ -35,7 +45,7 @@ export function MemorySkeleton() {
         description={MEMORY_COMPARISON_NOTE}
       >
         <NestedTableSkeleton
-          label="Loading runs with memories and without"
+          label={t('insights.memorySkeleton.loadingRunsWithMemoriesAnd')}
           headings={MEMORY_COMPARISON_HEADINGS}
           rows={7}
           rowClassName="py-2"
@@ -45,11 +55,11 @@ export function MemorySkeleton() {
       <InsightsCardSkeleton
         flat
         tableOnly
-        title="Forgotten"
+        title={t('insights.memorySkeleton.forgotten')}
         description={FORGOTTEN_NOTE}
       >
         <MemoryList
-          label="Loading the memories forgotten"
+          label={t('insights.memorySkeleton.loadingTheMemoriesForgotten')}
           columns={FORGOTTEN_MEMORY_COLUMNS}
           details={FORGOTTEN_DETAILS}
         >

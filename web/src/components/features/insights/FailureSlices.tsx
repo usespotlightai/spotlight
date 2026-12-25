@@ -15,11 +15,15 @@ type FailureSlice = {
 
 type FailureSlicesProps = {
   label: string;
-  of: string;
+  tooltipOf: (share: string) => string;
   slices: readonly FailureSlice[];
 };
 
-export function FailureSlices({ label, of, slices }: FailureSlicesProps) {
+export function FailureSlices({
+  label,
+  tooltipOf,
+  slices,
+}: FailureSlicesProps) {
   const total = slices.reduce((sum, slice) => sum + slice.count, 0);
 
   return (
@@ -45,7 +49,9 @@ export function FailureSlices({ label, of, slices }: FailureSlicesProps) {
             title={slice.title}
             values={
               <WithTooltip
-                tooltip={`${formatShare(total > 0 ? slice.count / total : 0)} of ${of}`}
+                tooltip={tooltipOf(
+                  formatShare(total > 0 ? slice.count / total : 0),
+                )}
               >
                 <span className="w-10 text-right text-foreground tabular-nums">
                   {slice.count}

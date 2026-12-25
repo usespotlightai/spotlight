@@ -4,6 +4,7 @@ import { NoCandidates } from '@/components/features/insights/candidates/NoCandid
 import { InsightsFailed } from '@/components/features/insights/InsightsFailed';
 import { TruncatedNote } from '@/components/features/insights/TruncatedNote';
 import { useInsightsCandidates } from '@/hooks/api/useInsightsCandidates';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import { CANDIDATES_TRUNCATED } from '@/lib/insights-candidates';
 import { failed, loading } from '@/lib/query';
@@ -28,7 +29,12 @@ export function CandidatesTab({
   }
 
   if (failed(candidates) || !candidates.data) {
-    return <InsightsFailed what="The candidates" query={candidates} />;
+    return (
+      <InsightsFailed
+        what={t('insights.candidatesTab.theCandidates')}
+        query={candidates}
+      />
+    );
   }
 
   const read = candidates.data;

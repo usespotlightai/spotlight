@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 
 import { ConnectDialog } from '@/components/shared/ConnectDialog';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type YourAccountButtonProps = {
@@ -18,23 +19,34 @@ export function YourAccountButton({
 }: YourAccountButtonProps) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const label = again ? 'Connect your account again' : 'Connect your account';
+  const name = integration.name;
 
   return (
     <>
       <Button
         data-need="you"
         variant="default"
-        aria-label={`${label} for ${integration.name}`}
+        aria-label={
+          again
+            ? t(
+                'integrations.yourAccountButton.connectYourAccountAgainForName',
+                { name },
+              )
+            : t('integrations.yourAccountButton.connectYourAccountForName', {
+                name,
+              })
+        }
         onClick={() => setOpen(true)}
       >
-        {label}
+        {again
+          ? t('integrations.yourAccountButton.connectYourAccountAgain')
+          : t('integrations.yourAccountButton.connectYourAccount')}
       </Button>
 
       <ConnectDialog
         teamId={teamId}
         integration={integration.integration}
-        name={integration.name}
+        name={name}
         again={again}
         actsAs="requester"
         returnTo={pathname}

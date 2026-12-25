@@ -5,6 +5,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatCount, formatShare } from '@/lib/insights';
 import { formatSource, type ReplayedPoint } from '@/lib/insights-candidates';
@@ -36,7 +37,7 @@ export function ReplayedAgentConfigRow({
         {point.mark === 'baseline' ? (
           <WithTooltip tooltip={point.label}>
             <span className="min-w-0 truncate text-foreground">
-              Live config, replayed
+              {t('insights.replayedAgentConfigRow.liveConfigReplayed')}
             </span>
           </WithTooltip>
         ) : (
@@ -46,17 +47,30 @@ export function ReplayedAgentConfigRow({
         )}
         {point.frontier && <BestValueMark />}
       </div>
-      <NestedCell heading="Source" numeric={false}>
+      <NestedCell
+        heading={t('insights.replayedAgentConfigRow.source')}
+        numeric={false}
+      >
         {formatSource(point.mark)}
       </NestedCell>
-      <NestedCell heading="Runs scored">{formatCount(point.scored)}</NestedCell>
-      <NestedCell heading="Cost per run" strong>
+      <NestedCell heading={t('insights.replayedAgentConfigRow.runsScored')}>
+        {formatCount(point.scored)}
+      </NestedCell>
+      <NestedCell
+        heading={t('insights.replayedAgentConfigRow.costPerRun')}
+        strong
+      >
         {spentIn(point.cost, currency)}
       </NestedCell>
-      <NestedCell heading="Replay success" strong>
+      <NestedCell
+        heading={t('insights.replayedAgentConfigRow.replaySuccess')}
+        strong
+      >
         {formatShare(point.value)}
       </NestedCell>
-      <NestedCell heading="Held out">{point.heldOut ?? '–'}</NestedCell>
+      <NestedCell heading={t('insights.replayedAgentConfigRow.heldOut')}>
+        {point.heldOut ?? '–'}
+      </NestedCell>
     </li>
   );
 }

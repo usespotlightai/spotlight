@@ -1,3 +1,5 @@
+
+import { t } from '@/lib/i18n';
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { cn } from "@/lib/utils"
@@ -122,10 +124,10 @@ function ToastClose({
   return (
     <ToastPrimitive.Close
       data-slot="toast-close"
-      aria-label="Close toast"
+      aria-label={t('shared.toast.closeToast')}
       render={
         render ?? (
-          <Button variant="ghost" size="icon-sm" aria-label="Close toast" />
+          <Button variant="ghost" size="icon-sm" aria-label={t('shared.toast.closeToast')} />
         )
       }
       className={cn(

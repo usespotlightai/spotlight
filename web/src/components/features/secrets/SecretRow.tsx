@@ -7,6 +7,7 @@ import { WarningTooltip } from '@/components/shared/WarningTooltip';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { runnersPath } from '@/lib/runner';
 import {
@@ -16,6 +17,7 @@ import {
   allowsSandbox,
   SANDBOX_NOTE,
   setValueLabel,
+  setValueOfLabel,
   showsValueLabel,
   UNREACHED_LABEL,
   unreachedNote,
@@ -47,7 +49,7 @@ function Unreached({ slug, secret, note }: UnreachedProps) {
     <WithTooltip tooltip={note} named={UNREACHED_LABEL}>
       <TrailLink
         to={runnersPath(slug)}
-        aria-label={`${UNREACHED_LABEL}. See runners`}
+        aria-label={t('secrets.secretRow.noRunReceivesItSeeRunners')}
         className="inline-flex shrink-0"
       >
         <TriangleAlert
@@ -70,7 +72,7 @@ function SetValueButton({ secret, onSetValue, ...props }: SetValueButtonProps) {
       variant="outline"
       size="sm"
       {...props}
-      aria-label={`${setValueLabel(secret)} of ${secret.name}`}
+      aria-label={setValueOfLabel(secret)}
       onClick={onSetValue}
     >
       {setValueLabel(secret)}
@@ -97,7 +99,7 @@ export function SecretRow({ slug, secret, onSetValue }: SecretRowProps) {
           {allowsSandbox(secret) && (
             <WithTooltip tooltip={SANDBOX_NOTE}>
               <span className="whitespace-nowrap text-xs text-muted-foreground">
-                Can enter sandboxes
+                {t('secrets.secretRow.canEnterSandboxes')}
               </span>
             </WithTooltip>
           )}

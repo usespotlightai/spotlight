@@ -12,6 +12,7 @@ import {
 } from '@/lib/api';
 import { desktopApp } from '@/lib/desktop';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 type Connecting = ConnectIntegrationRequestDto & { integration: string };
@@ -34,7 +35,7 @@ export function useConnectIntegration(
         throw new Error(
           messageOf(
             error,
-            'Sorry, the account couldn’t be connected. Please try again.',
+            t('common.useConnectIntegration.sorryTheAccountCouldntBe'),
           ),
         );
       }

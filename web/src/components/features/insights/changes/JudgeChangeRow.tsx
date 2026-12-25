@@ -10,6 +10,7 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatStation, type StationNames } from '@/lib/insights';
 import { formatJudgeReading, type JudgeChange } from '@/lib/insights-changes';
 import { linePath } from '@/lib/team';
@@ -44,7 +45,8 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
           LINK_TOUCH_TARGET,
         )}
       >
-        {names.get(change.stationId)?.lineName ?? 'Removed line'}
+        {names.get(change.stationId)?.lineName ??
+          t('insights.judgeChangeRow.removedLine')}
       </TrailLink>
 
       <InsightsLink
@@ -62,7 +64,7 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
         {change.proven ? (
           <>
             <p className="text-foreground">
-              Judge claims, re-judged before merge
+              {t('insights.judgeChangeRow.judgeClaimsReJudgedBefore')}
             </p>
             <ul className="text-muted-foreground text-xs tabular-nums">
               {change.readings.map((reading) => (
@@ -72,13 +74,17 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
           </>
         ) : (
           <p className="text-foreground">
-            Judge claims Spotlight drafted, not replayed before merge
+            {t('insights.judgeChangeRow.judgeClaimsSpotlightDraftedNot')}
           </p>
         )}
       </div>
 
-      <NestedCell heading="Runs before">–</NestedCell>
-      <NestedCell heading="Runs after">–</NestedCell>
+      <NestedCell heading={t('insights.judgeChangeRow.runsBefore')}>
+        –
+      </NestedCell>
+      <NestedCell heading={t('insights.judgeChangeRow.runsAfter')}>
+        –
+      </NestedCell>
     </li>
   );
 });

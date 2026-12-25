@@ -69,6 +69,48 @@
       }
     ],
     "react/no-array-index-key": "error",
+    "react/jsx-no-literals": [
+      "error",
+      {
+        "allowedStrings": [
+          "",
+          "·",
+          ",",
+          ".",
+          ":",
+          "/",
+          "(",
+          ")",
+          "#",
+          "+",
+          "−",
+          "-",
+          "–",
+          "—",
+          "→",
+          "×",
+          "%",
+          "$",
+          "@",
+          "…",
+          "?",
+          "“",
+          "”",
+          "&nbsp;"
+        ],
+        "restrictedAttributes": [
+          "aria-label",
+          "aria-description",
+          "ariaLabel",
+          "description",
+          "heading",
+          "label",
+          "placeholder",
+          "title",
+          "tooltip"
+        ]
+      }
+    ],
     "react/only-export-components": [
       "error",
       {
@@ -164,6 +206,17 @@
         "typescript/unbound-method": "off",
         "typescript/no-misused-spread": "off",
         "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.stories.tsx",
+        "**/*.test.tsx",
+        "src/stories/**",
+        "src/test/**"
+      ],
+      "rules": {
+        "react/jsx-no-literals": "off"
       }
     },
     {

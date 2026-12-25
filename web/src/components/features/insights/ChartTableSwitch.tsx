@@ -1,6 +1,7 @@
 import { ChartNoAxesColumn, type LucideIcon, Table2 } from 'lucide-react';
 
 import { Segmented } from '@/components/shared/Segmented';
+import { t } from '@/lib/i18n';
 
 type ChartTableSwitchProps = {
   tabled: boolean;
@@ -15,10 +16,18 @@ export function ChartTableSwitch({
 }: ChartTableSwitchProps) {
   return (
     <Segmented
-      label="Show as"
+      label={t('insights.chartTableSwitch.showAs')}
       segments={[
-        { id: 'chart', label: 'Chart', icon: chartIcon },
-        { id: 'table', label: 'Table', icon: Table2 },
+        {
+          id: 'chart',
+          label: t('insights.chartTableSwitch.chart'),
+          icon: chartIcon,
+        },
+        {
+          id: 'table',
+          label: t('insights.chartTableSwitch.table'),
+          icon: Table2,
+        },
       ]}
       value={tabled ? 'table' : 'chart'}
       onChange={(shown) => onTabled(shown === 'table')}

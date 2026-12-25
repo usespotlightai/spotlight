@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { listOf } from '@/lib/list-format';
 import { nonEmpty } from '@/lib/non-empty';
 import type { OidcTrust } from '@/lib/oidc-trust';
 import type { WorkspaceToken } from '@/lib/token';
@@ -44,64 +46,62 @@ export const withoutKnown = (
   trusts: found.trusts.filter((each) => !known.has(each.id)),
 });
 
-const countOf = (count: number, one: string): string =>
-  count === 1 ? `1 ${one}` : `${count} ${one}s`;
-
-const stillWork = (count: number, certain: boolean): string =>
-  certain ? `still ${count === 1 ? 'works' : 'work'}` : 'may still work';
-
 export const tokensHeading = (
   name: string,
   count: number,
   certain: boolean,
 ): string =>
-  `${name} created ${countOf(count, 'token')} that ${stillWork(count, certain)}`;
+  certain
+    ? t('members.memberAccess.tokensThatStillWork', { name, count })
+    : t('members.memberAccess.tokensThatMayStillWork', { name, count });
 
 export const trustsHeading = (name: string, count: number): string =>
-  `${name} created ${countOf(count, 'OIDC trust')}`;
+  t('members.memberAccess.trustsCreated', { name, count });
 
 export const trustsAbout = (count: number): string =>
-  count === 1
-    ? 'It keeps giving tokens to this workload. Check that the workload is yours.'
-    : 'They keep giving tokens to these workloads. Check that the workloads are yours.';
+  t('members.memberAccess.checkTheWorkloads', { count });
 
 type ChangeWording = {
   readonly title: (name: string) => string;
   readonly description: string;
   readonly confirm: string;
+  readonly confirmAndRevoke: (count: number) => string;
   readonly busy: string;
   readonly done: (name: string) => string;
+  readonly doneBut: (name: string, found: string) => string;
   readonly unanswered: (name: string) => string;
 };
 
 const CHANGE: Record<AccessChange, ChangeWording> = {
   suspend: {
-    title: (name) => `Suspend ${name}?`,
-    description:
-      'They lose their own access at once. They stay in the members list with their teams and their work, and you can unsuspend them later.',
-    confirm: 'Suspend',
-    busy: 'Suspending…',
-    done: (name) => `${name} is suspended`,
-    unanswered: (name) => `${name} may or may not be suspended`,
+    title: (name) => t('members.memberAccess.suspend.title', { name }),
+    description: t('members.memberAccess.suspend.description'),
+    confirm: t('members.memberAccess.suspend.confirm'),
+    confirmAndRevoke: (count) =>
+      t('members.memberAccess.suspend.confirmAndRevoke', { count }),
+    busy: t('members.memberAccess.suspend.busy'),
+    done: (name) => t('members.memberAccess.suspend.done', { name }),
+    doneBut: (name, found) =>
+      t('members.memberAccess.suspend.doneBut', { name, found }),
+    unanswered: (name) =>
+      t('members.memberAccess.suspend.unanswered', { name }),
   },
   'make-member': {
-    title: (name) => `Make ${name} a member?`,
-    description: 'They can no longer change the workspace’s configuration.',
-    confirm: 'Change role',
-    busy: 'Changing the role…',
-    done: (name) => `${name} is a member now`,
-    unanswered: () => 'the role may or may not have changed',
+    title: (name) => t('members.memberAccess.makeMember.title', { name }),
+    description: t('members.memberAccess.makeMember.description'),
+    confirm: t('members.memberAccess.makeMember.confirm'),
+    confirmAndRevoke: (count) =>
+      t('members.memberAccess.makeMember.confirmAndRevoke', { count }),
+    busy: t('members.memberAccess.makeMember.busy'),
+    done: (name) => t('members.memberAccess.makeMember.done', { name }),
+    doneBut: (name, found) =>
+      t('members.memberAccess.makeMember.doneBut', { name, found }),
+    unanswered: () => t('members.memberAccess.makeMember.unanswered'),
   },
 };
 
 export const wordingOf = (change: AccessChange): ChangeWording =>
   CHANGE[change];
-
-export const describeUnanswered = (
-  change: AccessChange,
-  name: string,
-): string =>
-  `Sorry, no answer came, so ${CHANGE[change].unanswered(name)}. Try again.`;
 
 export const confirmLabel = (
   change: AccessChange,
@@ -109,30 +109,26 @@ export const confirmLabel = (
   changed: boolean,
 ): string => {
   if (changed) {
-    return `Revoke ${countOf(revoked, 'token')}`;
+    return t('members.memberAccess.revokeTokens', { count: revoked });
   }
 
   return revoked === 0
     ? CHANGE[change].confirm
-    : `${CHANGE[change].confirm} and revoke ${countOf(revoked, 'token')}`;
+    : CHANGE[change].confirmAndRevoke(revoked);
 };
-
-const NAMES = new Intl.ListFormat('en-GB', { type: 'conjunction' });
-
-const namesOf = (names: readonly string[]): string => NAMES.format(names);
 
 export const describeUnread = ({
   tokens,
   trusts,
 }: UnreadAccess): string | null => {
-  const unread = [
-    ...(tokens ? ['tokens'] : []),
-    ...(trusts ? ['OIDC trusts'] : []),
-  ];
+  if (tokens && trusts) {
+    return t('members.memberAccess.tokensAndTrustsUnread');
+  }
+  if (tokens) {
+    return t('members.memberAccess.tokensUnread');
+  }
 
-  return unread.length > 0
-    ? `Sorry, the ${namesOf(unread)} couldn’t be checked.`
-    : null;
+  return trusts ? t('members.memberAccess.trustsUnread') : null;
 };
 
 type BeforeRound = {
@@ -146,26 +142,30 @@ const describeTokens = (
   { tokens, unread }: LeftAccess,
   { tried }: BeforeRound,
 ): string => {
-  const one = tokens.length === 1;
-  const works = stillWork(tokens.length, !unread.tokens);
+  const count = tokens.length;
+  const names = listOf(tokens.map((each) => each.name));
+  const works = unread.tokens
+    ? t('members.memberAccess.namesMayStillWork', { names, count })
+    : t('members.memberAccess.namesStillWork', { names, count });
   const next = tokens.some((each) => tried.has(each.id))
-    ? 'Try again.'
-    : `Revoke ${one ? 'it' : 'them'} too.`;
+    ? t('members.memberAccess.tryAgain')
+    : t('members.memberAccess.revokeToo', { count });
 
-  return `${namesOf(tokens.map((each) => each.name))} ${works}. ${next}`;
+  return `${works} ${next}`;
 };
 
 const describeTrusts = (
   { trusts }: LeftAccess,
   { trustsRead }: BeforeRound,
 ): string => {
-  const names = namesOf(trusts.map((each) => each.key));
+  const named = {
+    count: trusts.length,
+    names: listOf(trusts.map((each) => each.key)),
+  };
 
-  if (trusts.length === 1) {
-    return `${trustsRead ? 'a new OIDC trust was created' : 'an OIDC trust they created still works'}: ${names}. Check it.`;
-  }
-
-  return `${trustsRead ? 'new OIDC trusts were created' : 'OIDC trusts they created still work'}: ${names}. Check them.`;
+  return trustsRead
+    ? t('members.memberAccess.newTrusts', named)
+    : t('members.memberAccess.trustsStillWork', named);
 };
 
 /** What still works, or null when nothing is known to. */
@@ -175,12 +175,12 @@ export const describeLeft = (
   left: LeftAccess,
   before: BeforeRound,
 ): string | null => {
-  const found = [
-    ...(left.tokens.length > 0 ? [describeTokens(left, before)] : []),
-    ...(left.trusts.length > 0 ? [describeTrusts(left, before)] : []),
-  ];
+  const tokens = left.tokens.length > 0 ? describeTokens(left, before) : null;
+  const trusts = left.trusts.length > 0 ? describeTrusts(left, before) : null;
+  const found =
+    tokens !== null && trusts !== null
+      ? t('members.memberAccess.tokensAlsoTrusts', { tokens, trusts })
+      : (tokens ?? trusts);
 
-  return found.length > 0
-    ? `${CHANGE[change].done(name)}, but ${found.join(' Also, ')}`
-    : null;
+  return found === null ? null : CHANGE[change].doneBut(name, found);
 };

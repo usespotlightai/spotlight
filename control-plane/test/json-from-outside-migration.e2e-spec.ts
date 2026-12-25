@@ -103,11 +103,11 @@ describe('the migration of JSON from outside to json', () => {
 
   it('keeps every value, except one whose text is larger than a server can handle, and says which', async () => {
     await asBefore();
-    // The text of the second takes 547 MB. The third takes 109 MB, and stays.
+    // The text of the second takes 547 MB. The third takes 78 MB, and stays.
     const values = [
       `'{"b": 1, "a": [1e308]}'::jsonb`,
       numbers(1_760_000),
-      numbers(350_000),
+      numbers(250_000),
     ];
     for (const [at, value] of values.entries()) {
       await rowsOf(
@@ -115,12 +115,13 @@ describe('the migration of JSON from outside to json', () => {
          values ('use_${at}', 'run_1', 1, 'meter.record', ${value}, '', false, now())`,
       );
     }
-    // The text does not compress, so it is stored in more than 16 kB.
+    // The text does not compress, so it is stored in more than 16 kB. Each control character takes six in the text, so 540 MB.
     await rowsOf(
       `insert into effect (scope, key, fingerprint, state, settled_at, result)
        values ('s', 'none', 'f', 'settled', now(), null),
               ('s', 'text', 'f', 'settled', now(), (select to_jsonb(string_agg(md5(n::text), '')) from generate_series(1, 2000) as n)),
-              ('s', 'large', 'f', 'settled', now(), ${numbers(1_760_000)})`,
+              ('s', 'large', 'f', 'settled', now(), ${numbers(1_760_000)}),
+              ('s', 'controls', 'f', 'settled', now(), to_jsonb(repeat(chr(1), 90_000_000)))`,
     );
     await rowsOf(
       `insert into hook_firing (id, hook_id, workspace_id, team_id, task_id, station_key, "on", occurrence, event, matched, cause, link, steps, state, attempts, due_at, fired_at)
@@ -130,9 +131,17 @@ describe('the migration of JSON from outside to json', () => {
     const { warned, lockTimeout } = await migrate();
 
     expect(lockTimeout).toBe('0');
-    expect(warned.map((each) => each.replace(/5\d{8} bytes$/, '5…'))).toEqual(
-      ['effect s large', 'hook_firing firing_1', 'tool_use use_1'].map(
-        (place) => `Replaced the JSON of ${place}, whose text takes about 5…`,
+    expect(
+      warned.map((each) => each.replace(/(?<=\d)\d{7,8} bytes$/, '…')),
+    ).toEqual(
+      [
+        ['effect s large', '5'],
+        ['effect s controls', '9'],
+        ['hook_firing firing_1', '5'],
+        ['tool_use use_1', '5'],
+      ].map(
+        ([place, size]) =>
+          `Replaced the JSON of ${place}, whose text takes about ${size}…`,
       ),
     );
     expect(await typesOf()).toEqual(
@@ -155,7 +164,7 @@ describe('the migration of JSON from outside to json', () => {
       { use_id: 'use_1', bytes: 2, begins: '{}' },
       {
         use_id: 'use_2',
-        bytes: 350_000 * 311,
+        bytes: 250_000 * 311,
         begins: '[1000000000000000000',
       },
     ]);
@@ -164,6 +173,7 @@ describe('the migration of JSON from outside to json', () => {
         `select key, octet_length(result::text) as bytes from effect order by key`,
       ),
     ).toEqual([
+      { key: 'controls', bytes: 'null'.length },
       { key: 'large', bytes: 'null'.length },
       { key: 'none', bytes: null },
       { key: 'text', bytes: 2_000 * 32 + 2 },

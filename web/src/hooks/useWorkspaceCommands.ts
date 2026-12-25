@@ -5,6 +5,7 @@ import { useCommands } from '@/hooks/useCommands';
 import { useCurrentTeam } from '@/hooks/useCurrentTeam';
 import type { Command } from '@/lib/commands/registry';
 import type { PalettePick } from '@/lib/commands/targets';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { workspaceGeneralPath } from '@/lib/settings';
 import { creatingState } from '@/lib/task-create';
@@ -65,15 +66,23 @@ export function useWorkspaceCommands({
       ? [
           {
             id: 'go.lines' as const,
-            title: `Go to ${firstLine.name}`,
+            title: t('common.useWorkspaceCommands.goToName', {
+              name: firstLine.name,
+            }),
             ...go(linePath(slug, team.id, firstLine.id)),
           },
         ]
       : [{ id: 'go.lines' as const, run: () => onPalette(LINES) }]),
     { id: 'go.settings', ...go(workspaceGeneralPath(slug)) },
     { id: 'open.line', run: () => onPalette(LINES) },
-    { id: 'open.station', run: () => onPalette({ section: 'Stations' }) },
-    { id: 'open.task', run: () => onPalette({ section: 'Tasks' }) },
+    {
+      id: 'open.station',
+      run: () => onPalette({ section: 'Stations' }),
+    },
+    {
+      id: 'open.task',
+      run: () => onPalette({ section: 'Tasks' }),
+    },
     ...(team && firstLine
       ? [
           {
@@ -83,7 +92,10 @@ export function useWorkspaceCommands({
                 ? void navigate(linePath(slug, team.id, firstLine.id), {
                     state: creatingState(),
                   })
-                : onPalette({ section: 'Lines', creating: true }),
+                : onPalette({
+                    section: 'Lines',
+                    creating: true,
+                  }),
           },
         ]
       : []),

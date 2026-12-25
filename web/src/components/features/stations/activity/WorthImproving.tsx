@@ -6,6 +6,7 @@ import { HealthyLine } from '@/components/shared/HealthyLine';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { useInsightsOverview } from '@/hooks/api/useInsightsOverview';
+import { t } from '@/lib/i18n';
 import {
   type InsightsPeriod,
   type SignalReading,
@@ -40,7 +41,7 @@ export function WorthImproving({
     return (
       <div className="-mx-2">
         <NestedTableSkeleton
-          label="Loading the station’s signals"
+          label={t('stations.worthImproving.loadingTheStationsSignals')}
           headings={WORTH_IMPROVING_HEADINGS}
           trailing
         />
@@ -51,7 +52,7 @@ export function WorthImproving({
   if (failed(overview)) {
     return (
       <CouldNotLoad
-        what="The station’s signals"
+        what={t('stations.worthImproving.theStationsSignals')}
         retrying={overview.isFetching}
         onRetry={() => void overview.refetch()}
         className="py-6"
@@ -61,12 +62,19 @@ export function WorthImproving({
 
   if (!flagged || flagged.signals.length === 0) {
     return othersOpen ? (
-      <HealthyLine title="No signal got worse" action={action}>
-        in the {WORTH_IMPROVING_SPAN}.
+      <HealthyLine
+        title={t('stations.worthImproving.noSignalGotWorse')}
+        action={action}
+      >
+        {t('stations.worthImproving.inTheWorthImprovingSpan', {
+          worthImprovingSpan: WORTH_IMPROVING_SPAN,
+        })}
       </HealthyLine>
     ) : (
       <HealthyLine action={action}>
-        No issues in the {WORTH_IMPROVING_SPAN}.
+        {t('stations.worthImproving.noIssuesInTheWorthImprovingSpan', {
+          worthImprovingSpan: WORTH_IMPROVING_SPAN,
+        })}
       </HealthyLine>
     );
   }
@@ -74,7 +82,7 @@ export function WorthImproving({
   return (
     <div className="-mx-2">
       <NestedTable
-        label="Signals worth improving"
+        label={t('stations.worthImproving.signalsWorthImproving')}
         headings={WORTH_IMPROVING_HEADINGS}
         trailing
       >

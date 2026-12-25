@@ -14,6 +14,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
 import type { SetupStepResponseDto } from '@/lib/api/types.gen';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { runnersPath } from '@/lib/runner';
@@ -137,7 +138,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
         )}
 
         <CouldNotLoad
-          what="The setup steps"
+          what={t('onboarding.setupSteps.theSetupSteps')}
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
           className="items-start"
@@ -165,7 +166,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
 
     return (
       <ButtonLink to={runnersPath(slug)} variant="outline">
-        Go to runners
+        {t('onboarding.setupSteps.goToRunners')}
       </ButtonLink>
     );
   };

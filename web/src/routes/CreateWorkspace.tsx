@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { useCreateWorkspace } from '@/hooks/api/useCreateWorkspace';
 import { useSession } from '@/hooks/api/useSession';
 import { useSignOut } from '@/hooks/api/useSignOut';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { markCreatedHere } from '@/lib/setup-status';
 import type { JobFunction } from '@/lib/signup-survey';
@@ -37,6 +38,7 @@ export function CreateWorkspace() {
   const signOut = useSignOut();
   const navigate = useNavigate();
   const createWorkspace = useCreateWorkspace();
+  const creating = createWorkspace.isPending;
 
   const [step, setStep] = useState<Step>('workspace');
   const [name, setName] = useState('');
@@ -97,7 +99,7 @@ export function CreateWorkspace() {
   const canSubmit = {
     workspace: namedWorkspace,
     team: teamName.trim() !== '',
-    about: jobFunction !== null && !createWorkspace.isPending,
+    about: jobFunction !== null && !creating,
   }[step];
 
   return (
@@ -109,11 +111,15 @@ export function CreateWorkspace() {
           disabled={signOut.isPending}
           className="text-foreground text-sm outline-none transition-opacity hover:opacity-70 disabled:opacity-60"
         >
-          {signOut.isPending ? 'Logging out…' : 'Log out'}
+          {signOut.isPending
+            ? t('pages.createWorkspace.loggingOut')
+            : t('pages.createWorkspace.logOut')}
         </button>
 
         <p className="text-right text-sm leading-5">
-          <span className="block text-muted-foreground">Logged in as:</span>
+          <span className="block text-muted-foreground">
+            {t('pages.createWorkspace.loggedInAs')}
+          </span>
           <span className="font-[450] text-foreground">
             {session?.user.email}
           </span>
@@ -122,18 +128,18 @@ export function CreateWorkspace() {
 
       <AuthScreen logo={false} className="w-72">
         {step === 'workspace' && (
-          <AuthTitle title="Create workspace" large>
-            A workspace is the shared space your company’s teams work in.
+          <AuthTitle title={t('pages.createWorkspace.createWorkspace')} large>
+            {t('pages.createWorkspace.aWorkspaceIsTheShared')}
           </AuthTitle>
         )}
         {step === 'team' && (
-          <AuthTitle title="Name your first team" large>
-            A team has its own board, repository and integrations.
+          <AuthTitle title={t('pages.createWorkspace.nameYourFirstTeam')} large>
+            {t('pages.createWorkspace.aTeamHasItsOwn')}
           </AuthTitle>
         )}
         {step === 'about' && (
-          <AuthTitle title="Tell us about you" large>
-            Your answers help us make Spotlight better.
+          <AuthTitle title={t('pages.createWorkspace.tellUsAboutYou')} large>
+            {t('pages.createWorkspace.yourAnswersHelpUsMake')}
           </AuthTitle>
         )}
 
@@ -142,7 +148,7 @@ export function CreateWorkspace() {
             {step === 'workspace' && (
               <>
                 <label htmlFor={nameId} className="sr-only">
-                  Workspace name
+                  {t('pages.createWorkspace.workspaceName')}
                 </label>
                 <FieldInput
                   id={nameId}
@@ -150,14 +156,14 @@ export function CreateWorkspace() {
                   type="text"
                   required
                   autoComplete="off"
-                  placeholder="Workspace name"
+                  placeholder={t('pages.createWorkspace.workspaceName')}
                   value={name}
                   onChange={onNameChange}
                   className="h-9 bg-card"
                 />
 
                 <label htmlFor={slugId} className="sr-only">
-                  Workspace URL
+                  {t('pages.createWorkspace.workspaceURL')}
                 </label>
                 <div className="flex h-9 items-center rounded-md border-[0.5px] border-border bg-card pl-2.5 text-sm focus-within:border-input">
                   <span id={prefixId} className="text-muted-foreground">
@@ -180,7 +186,7 @@ export function CreateWorkspace() {
             {step === 'team' && (
               <>
                 <label htmlFor={teamId} className="sr-only">
-                  Team name
+                  {t('pages.createWorkspace.teamName')}
                 </label>
                 <FieldInput
                   id={teamId}
@@ -189,7 +195,7 @@ export function CreateWorkspace() {
                   required
                   autoFocus
                   autoComplete="off"
-                  placeholder="Product"
+                  placeholder={t('pages.createWorkspace.product')}
                   value={teamName}
                   onChange={(event) => setTeamName(event.target.value)}
                   className="h-9 bg-card"
@@ -209,20 +215,20 @@ export function CreateWorkspace() {
           <div className="flex flex-col items-center gap-2">
             <Button type="submit" size="lg" disabled={!canSubmit}>
               {step !== 'about'
-                ? 'Continue'
-                : createWorkspace.isPending
-                  ? 'Creating workspace…'
-                  : 'Create workspace'}
+                ? t('pages.createWorkspace.continue')
+                : creating
+                  ? t('pages.createWorkspace.creatingWorkspace')
+                  : t('pages.createWorkspace.createWorkspace')}
             </Button>
 
             {step !== 'workspace' && (
               <button
                 type="button"
                 onClick={() => setStep(PREVIOUS[step])}
-                disabled={createWorkspace.isPending}
+                disabled={creating}
                 className="text-muted-foreground text-sm outline-none transition-opacity hover:opacity-70 disabled:opacity-60"
               >
-                Back
+                {t('pages.createWorkspace.back')}
               </button>
             )}
           </div>
