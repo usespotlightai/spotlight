@@ -285,11 +285,11 @@ describe('Notices', () => {
         await notices.create(surfaced('It came back', cause(20, skew)));
         await settled(cause(10, skew));
 
-        expect(states()).toEqual([['It surfaced', 'open']]);
+        expect(states()).toEqual([['It came back', 'open']]);
 
         await settled(cause(30, skew));
 
-        expect(states()).toEqual([['It surfaced', 'resolved']]);
+        expect(states()).toEqual([['It came back', 'resolved']]);
       });
 
       it(`stays resolved for a comeback from before it settled, as one delivered late, with the cause times ${name}`, async () => {
@@ -304,14 +304,15 @@ describe('Notices', () => {
       });
     }
 
-    it('keeps one open notice, its wording as it was, for a comeback delivered twice', async () => {
+    it('keeps one open notice, with the wording of the latest comeback, however often and late each is delivered', async () => {
       const { notices, states } = over();
 
       await notices.create(surfaced('It surfaced', cause(0, 0)));
       await notices.create(surfaced('It came back', cause(20, 0)));
       await notices.create(surfaced('It came back', cause(20, 0)));
+      await notices.create(surfaced('Late', cause(10, 0)));
 
-      expect(states()).toEqual([['It surfaced', 'open']]);
+      expect(states()).toEqual([['It came back', 'open']]);
     });
 
     it('stays resolved once a later settling arrived, when a comeback from between the two arrives last', async () => {

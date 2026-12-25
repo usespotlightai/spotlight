@@ -2358,6 +2358,23 @@ describe('Task, what it is doing', () => {
           );
         });
 
+        it('tells of a close once, and takes a later close only as the time it last closed', () => {
+          const later = new Date(NOW.getTime() + 60_000);
+          const once = closed(false);
+          const told = once
+            .pullEvents()
+            .filter((each) => each.kind === 'task.pull-request-closed');
+
+          expect(told).toEqual([
+            expect.objectContaining({ taskId: once.id, url }),
+          ]);
+
+          const again = once.pullRequestClosed(url, later, NOTHING_HELD);
+
+          expect(again.ownedPullRequests[0]?.closedAt).toEqual(later);
+          expect(again.pullEvents()).toEqual([]);
+        });
+
         it('opens a new one where it was closed without merging', () => {
           expect(closed(false).pullRequestIn(widgets)).toBeNull();
           expect(closed(false).pullRequestStep(widgets)).toEqual({

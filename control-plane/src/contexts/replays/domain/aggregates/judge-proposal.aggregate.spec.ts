@@ -545,7 +545,10 @@ describe('a judge proposal that loosens the judge, read on no work people sent b
       AT,
     );
 
+    const sent = newer.sentByAPerson(ConfigPullRequestId.of('pr_1'), AT);
+
     expect(held().supersededBy(newer, AT).stage).toBe('released');
+    expect(held().supersededBy(sent, AT).stage).toBe('released');
     expect(held().supersededBy(held(), AT).stage).toBe('held');
     expect(held().supersededBy(removing(), AT).stage).toBe('held');
     expect(removing().supersededBy(newer, AT).stage).toBe('proving');

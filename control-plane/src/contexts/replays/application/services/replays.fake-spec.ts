@@ -158,6 +158,7 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -379,6 +380,41 @@ export class InMemoryReplays {
 
   readonly proposalSpends = new Map<string, JudgeProposalSpend>();
 
+  private heldProposals(stationId: StationId): readonly JudgeProposal[] {
+    return [...this.proposals.values()]
+      .filter((each) => each.isHeld && each.station.stationId.equals(stationId))
+      .sort(
+        (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
+      );
+  }
+
+  // Transactions that run one after another; one that fails leaves the judge proposals as they were.
+  proposalTransactions(): TransactionPort {
+    let last: Promise<unknown> = Promise.resolve();
+
+    return {
+      inTransaction: <T>(work: () => Promise<T>): Promise<T> => {
+        const run = last.then(async () => {
+          const before = [...this.proposals];
+
+          try {
+            return await work();
+          } catch (error) {
+            this.proposals.clear();
+            for (const [id, proposal] of before) {
+              this.proposals.set(id, proposal);
+            }
+            throw error;
+          }
+        });
+
+        last = run.catch(() => undefined);
+
+        return run;
+      },
+    };
+  }
+
   readonly proposalRepository: JudgeProposalRepository = {
     find: async (id) => this.proposals.get(id.value) ?? null,
     marking: async (run) =>
@@ -391,14 +427,8 @@ export class InMemoryReplays {
       [...this.proposals.values()].find(
         (each) => each.isProving && each.station.stationId.equals(stationId),
       ) ?? null,
-    heldAt: async (stationId) =>
-      [...this.proposals.values()]
-        .filter(
-          (each) => each.isHeld && each.station.stationId.equals(stationId),
-        )
-        .sort(
-          (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
-        )[0] ?? null,
+    heldAt: async (stationId) => this.heldProposals(stationId)[0] ?? null,
+    allHeldAt: async (stationId) => this.heldProposals(stationId),
     noBetterOn: async (stationId, replayId) =>
       [...this.proposals.values()]
         .filter(

@@ -272,7 +272,11 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
   }
 
   async heldAt(stationId: StationId): Promise<JudgeProposal | null> {
-    const found = firstOf(
+    return firstOf(await this.allHeldAt(stationId)) ?? null;
+  }
+
+  async allHeldAt(stationId: StationId): Promise<readonly JudgeProposal[]> {
+    return (
       await this.context.db
         .select()
         .from(judgeProposal)
@@ -282,11 +286,8 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
             eq(judgeProposal.stage, 'held'),
           ),
         )
-        .orderBy(desc(judgeProposal.createdAt))
-        .limit(1),
-    );
-
-    return found ? toProposal(found) : null;
+        .orderBy(desc(judgeProposal.createdAt), desc(judgeProposal.id))
+    ).map(toProposal);
   }
 
   async noBetterOn(
@@ -461,6 +462,7 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
         .select()
         .from(judgeProposal)
         .where(eq(judgeProposal.teamId, teamId.value))
+        .orderBy(desc(judgeProposal.createdAt), desc(judgeProposal.id))
     ).map(toProposal);
   }
 }
