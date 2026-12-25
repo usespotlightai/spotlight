@@ -112,7 +112,12 @@ const driver = async (
   let ids = 0;
   let team: TeamProfile | null = TEAM;
   const newId = { generate: () => `id_${(ids += 1)}` };
-  const applying = new ApplyLines(lines, lines, newId);
+  const applying = new ApplyLines(
+    lines,
+    lines,
+    { lock: async () => {} },
+    newId,
+  );
 
   // As a person's request does it, which finds no team once that is deleted, and is refused where the key or role is taken.
   const make = async (making: Making): Promise<void> => {
