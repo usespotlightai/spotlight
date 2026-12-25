@@ -34,7 +34,7 @@ const namesAFile = (token: string): boolean =>
 export const namesStationFile = (text: string): boolean =>
   text
     .split(/[\s`'"()[\]<>,;]+/)
-    .map((each) => each.replace(/[.:!?]+$/, ''))
+    .map((each) => each.replace(/(?<![.:!?])[.:!?]+$/, ''))
     .some((each) => each.length > 0 && namesAFile(each) && !isGuidance(each));
 
 // Usage modes with no per-run signal take their cue from the finding's summary, which names the station, its skill or its memory.

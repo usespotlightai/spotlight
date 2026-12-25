@@ -3,7 +3,7 @@ import type { StackCheck } from '@change-review/domain/aggregates/stack-check.ag
 import type { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
-const PATH = /[\w@.-]+(?:\/[\w@.-]+)+\.[a-z]{1,5}/g;
+const PATH = /(?<![\w@.-]|[\w@.-]\/)[\w@.-]+(?:\/[\w@.-]+)+\.[a-z]{1,5}/g;
 
 interface RedraftedLayer {
   readonly title: string;

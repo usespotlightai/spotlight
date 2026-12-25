@@ -32,7 +32,7 @@ const ESCAPE = String.fromCharCode(27);
 const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*[A-Za-z]`, 'g');
 
 const IDENTITY =
-  /^(?:FAIL(?:ED)? +\S|ERROR \S|[A-Z]{1,4}\d{3,4} |● \S|--- FAIL: |test \S+ \.\.\. FAILED$|rspec \S|\(fail\) |\d+\) \[[^\]]+\] › |\d+:\d+ +error +)|<<< (?:FAILURE|ERROR)!$| > .+ FAILED$|rust-clippy\/\S*#|^\S+:\d+(?::\d+)?: (?:[A-Z]{1,4}\d{3,4} |error: .+\[[a-z][\w-]*\]$)|^\S+\.go:\d+(?::\d+)?: .+\([a-z][\w-]*\)$/;
+  /^(?:FAIL(?:ED)? +\S|ERROR \S|[A-Z]{1,4}\d{3,4} |● \S|--- FAIL: |test \S+ \.\.\. FAILED$|rspec \S|\(fail\) |\d+\) \[[^\]]+\] › |\d+:\d+ +error +)|<<< (?:FAILURE|ERROR)!$|^(?=.* FAILED$).* > .+ FAILED$|rust-clippy\/(?:(?!rust-clippy\/)\S)*#|^\S+:\d+(?::\d+)?: (?:[A-Z]{1,4}\d{3,4} |error: .+\[[a-z][\w-]*\]$)|^\S+\.go:\d+(?::\d+)?: .+\([a-z][\w-]*\)$/;
 
 const isFailureLine = (line: string): boolean =>
   FAILURE_WORDS.test(line) || FAILURE_CODES.test(line);

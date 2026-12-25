@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import { describe, expect, it } from 'vitest';
 
@@ -268,5 +272,23 @@ describe('the failure a check output shows', () => {
       kind: 'unshown',
       tail: ['8;;https://ci.example.com/1 cut'],
     });
+  });
+
+  it.each([
+    ['× reads it 12ms', 'reads it'],
+    ['  ✗ reads 5 ms  3 ms', 'reads 5 ms'],
+    ['✕ 7ms', '7ms'],
+    ['× waits for 20ms or more', 'waits for 20ms or more'],
+  ])('names the test in %j without how long it took', (line, name) => {
+    expect(checkFailureOf(line)).toMatchObject({ tests: [name] });
+  });
+
+  it.each([
+    ['spaces', `a${' '.repeat(65_000)}b`],
+    ['spaces in the name of a test', `× a${' '.repeat(65_000)}b`],
+    ['arrows before a line separator', `FAIL a${' > b'.repeat(40_000)}\u2028b`],
+    ['counts of failed tests', `== ${'1 failed '.repeat(20_000)}`],
+  ])('reads a long line of %s quickly', (_, line) => {
+    expect(cpuMsOf(() => checkFailureOf(line))).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });
