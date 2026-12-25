@@ -23,8 +23,11 @@ const UNPROCESSABLE = 422;
 
 const TOO_MANY_REQUESTS = 429;
 
-// A 422 declines the work only when its body is {"type": "work.declined", "reason": "<text>"}. Another 422 stays an HTTP error, so older provision endpoints keep their retries.
-const declinedReason = (text: string): string | null => {
+// The body {"type": "<type>", "reason": "<text>"} says more than the status alone. A 422 declines the work only with work.declined: another 422 stays an HTTP error, so older provision endpoints keep their retries. A 429 holds only the work with the same image with work.not-ready: another 429 says that the whole pool is full.
+const reasonIn = (
+  text: string,
+  expected: 'work.declined' | 'work.not-ready',
+): string | null => {
   let parsed: unknown;
 
   try {
@@ -39,7 +42,7 @@ const declinedReason = (text: string): string | null => {
 
   const { type, reason } = parsed as { type?: unknown; reason?: unknown };
 
-  if (type !== 'work.declined' || typeof reason !== 'string') {
+  if (type !== expected || typeof reason !== 'string') {
     return null;
   }
 
@@ -178,11 +181,18 @@ export class SignedProvisionCalls implements ProvisionCallsPort {
     }
 
     if (answered.status === TOO_MANY_REQUESTS) {
-      return { outcome: 'full', retryAfterMs: retryAfterMsOf(answered) };
+      const retryAfterMs = retryAfterMsOf(answered);
+      const notReady = reasonIn(text, 'work.not-ready');
+
+      return nonEmpty(notReady)
+        ? { outcome: 'not-ready', detail: notReady, retryAfterMs }
+        : { outcome: 'full', retryAfterMs };
     }
 
     const reason =
-      answered.status === UNPROCESSABLE ? declinedReason(text) : null;
+      answered.status === UNPROCESSABLE
+        ? reasonIn(text, 'work.declined')
+        : null;
 
     if (nonEmpty(reason)) {
       return { outcome: 'declined', detail: reason };

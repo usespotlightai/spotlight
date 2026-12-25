@@ -142,7 +142,7 @@ const applying = (
     generate: () => `new_${++next}`,
   };
 
-  const applier = new ApplyLines(lines, tallies, ids);
+  const applier = new ApplyLines(lines, tallies, { lock: async () => {} }, ids);
 
   return {
     applied: (): Promise<Line> =>
@@ -295,6 +295,7 @@ describe('ApplyLines', () => {
         add,
       }),
       partial<StationDeletionGuardPort>({}),
+      { lock: async () => {} },
       { generate: () => 'new' },
     );
 

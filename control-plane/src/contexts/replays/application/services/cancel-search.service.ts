@@ -64,7 +64,7 @@ export class CancelSearch {
       this.replays,
       this.transaction,
       this.clock,
-      () => this.replays.find(replayId),
+      () => this.replays.locked(replayId),
       (replay) =>
         replay.isStoppable
           ? replay.stop(

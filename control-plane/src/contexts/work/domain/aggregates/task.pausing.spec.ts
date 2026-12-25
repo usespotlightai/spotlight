@@ -368,6 +368,16 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(task.hasCurrentRun(RUN)).toBe(true);
   });
 
+  it('is stored awaiting only a turn of its own run', () => {
+    expect(() => Task.rehydrate({ ...awaiting() })).not.toThrow();
+    expect(() =>
+      Task.rehydrate({
+        ...awaiting(),
+        awaitedTurn: AwaitedTurn.of(RunId.of('run_9'), 1),
+      }),
+    ).toThrow('awaits the turn of a run it does not hold');
+  });
+
   it('says whether the run itself asked when it puts the task to a person', () => {
     const askedOf = (runAsked: boolean) =>
       assigned()
@@ -430,6 +440,19 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(said.awaitedTurn?.equals(TURN)).toBe(true);
     expect(answered.awaitedTurn).toBeNull();
     expect(answered.answeredTurnAt).toEqual(NOW);
+  });
+
+  it('forgets the answer to the last turn once it awaits the next one', () => {
+    const next = answer(awaiting()).awaitTurn({
+      turn: AwaitedTurn.of(RUN, 2),
+      note: newNote('And which region?', Voice.station(RUN)),
+      session: null,
+      runner: null,
+      runAsked: true,
+    });
+
+    expect(next.awaitingReview).toBe(true);
+    expect(next.answeredTurnAt).toBeNull();
   });
 
   it('says an answer to an approval was to no turn (R7b)', () => {

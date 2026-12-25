@@ -91,7 +91,7 @@ export class RecordLineChange {
     return this.transaction.inTransaction(async () => {
       await this.sets.locked(set.id);
 
-      const oracle = await this.replays.find(oracleId);
+      const oracle = await this.replays.locked(oracleId);
 
       if (oracle?.isStoppable) {
         await this.replays.save(

@@ -7,6 +7,7 @@
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import {
   aPlatformPool,
   aPullPool,
@@ -284,6 +285,7 @@ const waitOf = async ({ hosts, push, wants }: History): Promise<Wait> => {
     ).hosts,
     { now: () => minutesAfter(NOW), sleep: async () => {} },
     new FullPools(),
+    new UnreadyImages(),
   ).offersIn([WorkspaceId.of('ws_1')]);
 
   const image = {

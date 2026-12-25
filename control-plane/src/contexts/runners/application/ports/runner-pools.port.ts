@@ -59,6 +59,12 @@ export interface HostOfferAtWork extends OfferAtWork {
   readonly defaultImages: readonly DefaultImageAtWork[];
 }
 
+// How many more pieces of work that name this image, or that name none when it is null, a push pool may be asked for now, after it said that it is not ready for them.
+export interface ImageRoomAtWork {
+  readonly image: RunnerImage | null;
+  readonly left: number;
+}
+
 export interface OffersAtWork {
   readonly pools: readonly PoolAtWork[];
   readonly hostOffers: readonly HostOfferAtWork[];
@@ -76,4 +82,7 @@ export interface RunnerPoolsPort {
   running(poolId: string, now: Date): Promise<number>;
 
   roomIn(poolId: string, now: Date): Promise<number | null>;
+
+  // The images with less room than the pool has. Any other image has the room of the pool.
+  imageRoomsIn(poolId: string, now: Date): readonly ImageRoomAtWork[];
 }

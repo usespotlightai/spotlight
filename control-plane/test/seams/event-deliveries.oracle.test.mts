@@ -402,8 +402,8 @@ oracleProperty({
     'src/platform/events/event-delivery.ts#EventDelivery.unsettled',
     'src/platform/events/event-delivery.ts#EventDelivery.failed',
     'src/platform/events/event-delivery.ts#EventDelivery.nextDue',
-    'src/platform/events/event-delivery.ts#because',
     'src/platform/events/event-outbox.ts#EventOutbox.record',
+    'src/shared-kernel/application/services/text-of-error.ts#textOfError',
   ],
   histories: HISTORIES,
   label: ({ subscriber, failedBefore, troubles }) =>

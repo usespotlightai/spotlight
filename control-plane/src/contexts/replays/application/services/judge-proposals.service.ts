@@ -114,7 +114,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { MAX_CLAIMS } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -349,29 +349,39 @@ export class JudgeProposals implements PendingJobsPort {
 
   // A held proposal is released once the station's reading reads work people sent back; the station is looked at afresh on that reading.
   private async released(set: ReplaySet): Promise<void> {
-    const held = await this.proposals.heldAt(set.station.stationId);
+    const held = await this.proposals.allHeldAt(set.station.stationId);
     const status =
-      held && settledReadingOf(await this.calibrations.statusOf(set));
+      held.length > 0
+        ? settledReadingOf(await this.calibrations.statusOf(set))
+        : null;
 
-    if (!held || !status) {
+    if (!status) {
       return;
     }
 
     const now = this.clock.now();
-    const released = held.releasedBy(status.calibration, now);
+    let ended: JudgeProposal | null = null;
 
-    if (released !== held) {
-      await this.saved(released);
-      await this.holdEnded(released, now);
+    for (const each of held) {
+      const released = each.releasedBy(status.calibration, now);
+
+      if (released !== each) {
+        ended = await this.saved(released);
+      }
+    }
+
+    if (ended) {
+      await this.holdEnded(ended, now);
     }
   }
 
-  // A person sends a held proposal anyway: its config pull request opens in their name.
+  // A person sends the newest held proposal anyway: its config pull request opens in their name, and every older hold ends with it.
   async sentByAPerson(
     stationId: StationId,
     by: ChangeActor,
   ): Promise<JudgeProposal> {
-    const held = await this.proposals.heldAt(stationId);
+    const waiting = await this.proposals.allHeldAt(stationId);
+    const held = firstOf(waiting);
 
     if (!held) {
       throw new NoHeldJudgeProposalError(stationId);
@@ -386,6 +396,7 @@ export class JudgeProposals implements PendingJobsPort {
       (id) => held.sentByAPerson(id, now),
       by,
       now,
+      waiting.slice(1),
     );
 
     if (sent !== held) {
@@ -1257,14 +1268,11 @@ export class JudgeProposals implements PendingJobsPort {
 
     // A change that loosens the judge, read on no work people sent back, waits for that side (R11-P3-20).
     if (proposal.holdsWith(reading, effects)) {
-      const earlier = await this.proposals.heldAt(proposal.station.stationId);
-      const held = await this.saved(
+      const held = await this.heldInPlaceOfEarlier(
         proposal.heldOn(reading, effects, this.calibrations.standard, now),
+        now,
       );
 
-      if (earlier) {
-        await this.superseded(earlier, held, now);
-      }
       await this.heldNoticed(held, now);
       return held;
     }
@@ -1312,12 +1320,13 @@ export class JudgeProposals implements PendingJobsPort {
     }
   }
 
-  // The proposal concludes with its config pull request, in one transaction.
+  // The proposal concludes with its config pull request and the end of the older holds it replaces, in one transaction.
   private async opened(
     proposal: JudgeProposal,
     concluded: (id: ConfigPullRequestId) => JudgeProposal,
     by: ChangeActor,
     now: Date,
+    older: readonly JudgeProposal[] = [],
   ): Promise<JudgeProposal> {
     const view = await this.lines.station(
       proposal.station.lineId,
@@ -1334,6 +1343,9 @@ export class JudgeProposals implements PendingJobsPort {
       const proposed = concluded(id);
 
       await this.proposals.save(proposed);
+      for (const each of older) {
+        await this.superseded(each, proposed, now);
+      }
       await this.pullRequests.add(
         ConfigPullRequest.proposeJudge({
           id,
@@ -1351,7 +1363,26 @@ export class JudgeProposals implements PendingJobsPort {
     });
   }
 
-  // The newer hold replaces an earlier one, so only one waits at the station; one a person sent meanwhile stays sent.
+  // The newer hold ends every earlier one in the same transaction, so only one waits at the station.
+  // A station proves one proposal at a time, so the next hold there starts after this one is stored, and reads it.
+  private async heldInPlaceOfEarlier(
+    held: JudgeProposal,
+    now: Date,
+  ): Promise<JudgeProposal> {
+    return this.transaction.inTransaction(async () => {
+      await this.proposals.save(held);
+
+      for (const each of await this.proposals.allHeldAt(
+        held.station.stationId,
+      )) {
+        await this.superseded(each, held, now);
+      }
+
+      return held;
+    });
+  }
+
+  // One a person sent or a reading released meanwhile stays so: it is not held any more.
   private async superseded(
     earlier: JudgeProposal,
     newer: JudgeProposal,
@@ -1363,7 +1394,7 @@ export class JudgeProposals implements PendingJobsPort {
       return;
     }
     try {
-      await this.saved(superseded);
+      await this.proposals.save(superseded);
     } catch (error) {
       if (!(error instanceof JudgeProposalVersionConflictError)) {
         throw error;
@@ -1393,22 +1424,23 @@ export class JudgeProposals implements PendingJobsPort {
       );
   }
 
+  // The team is told that nothing is held only once that is so: a newer hold may have come meanwhile.
   private async holdEnded(proposal: JudgeProposal, now: Date): Promise<void> {
-    await this.notices
-      .endAdvice(
-        {
-          teamId: proposal.station.teamId,
-          stationId: proposal.station.stationId,
-          about: HELD_ABOUT,
-        },
-        now,
-      )
-      .catch((error: unknown) =>
-        this.logger.warn(
-          { err: error, proposalId: proposal.id.value },
-          'Spotlight could not end the advice that a judge proposal is held',
-        ),
+    const { teamId, stationId } = proposal.station;
+
+    try {
+      if (!(await this.proposals.heldAt(stationId))) {
+        await this.notices.endAdvice(
+          { teamId, stationId, about: HELD_ABOUT },
+          now,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        { err: error, proposalId: proposal.id.value },
+        'Spotlight could not end the advice that a judge proposal is held',
       );
+    }
   }
 
   private async saved(proposal: JudgeProposal): Promise<JudgeProposal> {

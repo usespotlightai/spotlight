@@ -372,7 +372,7 @@ export class Notice extends EventRecorder {
     return resolved;
   }
 
-  // The cause of a notice that Spotlight resolves came back at cameBackAt, or another one joined it. A notice whose cause ended before then, or that a person resolved before then, is raised again: open, unread, with the wording and links of now. An open notice only keeps when its cause came back. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
+  // The cause of a notice that Spotlight resolves came back at cameBackAt, or another one joined it. A notice whose cause ended before then, or that a person resolved before then, is raised again: open, unread, with the wording and links of now. An open notice takes the wording and links of now too, as it is about what goes on now, and stays the notice it was: nobody is told again, and it keeps its time. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
   cameBack(as: {
     readonly link: NoticeLink;
     readonly externalLink: NoticeExternalLink | null;
@@ -397,6 +397,9 @@ export class Notice extends EventRecorder {
 
       const kept = new Notice({
         ...this.state,
+        link: as.link,
+        externalLink: as.externalLink,
+        wording: as.wording,
         autoResolve: as.autoResolve,
         causeSince: as.cameBackAt,
       });

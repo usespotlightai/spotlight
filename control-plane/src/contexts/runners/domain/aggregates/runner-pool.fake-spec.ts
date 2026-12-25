@@ -124,6 +124,7 @@ export const aPlatformPool = (
     disabled?: boolean;
     workspaceId?: WorkspaceId;
     allows?: PlatformPoolAllowances;
+    maxRuns?: number;
   } = {},
 ): RunnerPool => {
   const created = RunnerPool.createPlatform({
@@ -134,11 +135,16 @@ export const aPlatformPool = (
     by: changeActorIn(),
   });
 
-  return input.disabled || input.allows !== undefined
+  return input.disabled ||
+    input.allows !== undefined ||
+    input.maxRuns !== undefined
     ? created.configure(
         {
           ...input.allows,
           ...(input.disabled ? { enabled: false } : {}),
+          ...(input.maxRuns === undefined
+            ? {}
+            : { maxRuns: MaxRuns.of(input.maxRuns) }),
         },
         changeActorIn(),
       )
