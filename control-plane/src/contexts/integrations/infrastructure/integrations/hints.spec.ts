@@ -22,6 +22,8 @@ describe('a hinted type', () => {
       'list<string>',
       'map<string, Issue>',
       'map<string, list<User>>',
+      'list<\nint>',
+      'map<string,\n  Issue\n>',
     ]) {
       expect(typeProblem(type, known)).toBeNull();
     }

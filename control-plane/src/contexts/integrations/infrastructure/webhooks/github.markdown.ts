@@ -63,19 +63,19 @@ const isNestedTooDeeply = (html: string): boolean => {
   return false;
 };
 
-// Marked looks through a run of spaces again from each of them. More than this many say nothing more to a reader.
+// More spaces in a row than this say nothing more to a reader.
 const MANY_SPACES = / {500,}/g;
 
 const SPACES_KEPT = ' '.repeat(500);
 
-// Marked looks for the end of an emphasis up to the end of its paragraph, from each start. In a paragraph longer than this, an emphasis longer than this keeps its signs, and so do those after the first 1,000.
+// In a paragraph longer than this, an emphasis longer than this keeps its signs, and so do those after the first 1,000.
 const LONGEST_EMPHASIS = 2_000;
 
 const MOST_EMPHASES = 1_000;
 
 const BEFORE_IT = 100;
 
-// Marked reads ahead to the end of the paragraph for plain text and for mail addresses too, from each sign in it.
+// Plain text and mail addresses are read in pieces of a paragraph.
 const LONGEST_PIECE = 1_000;
 
 const WEB_ADDRESS = /^(?:https?:|ftp:|www\.)/i;
@@ -187,7 +187,7 @@ const turndown = new TurndownService({
 export const holdsHtml = (text: string): boolean =>
   text.includes('<!--') || TAG.test(text.slice(0, text.lastIndexOf('>') + 1));
 
-// The rule for the whole text takes its Markdown before Turndown trims it, since that needs seconds for a text with many blank characters.
+// The rule for the whole text takes its Markdown before Turndown trims it, so that it is trimmed once.
 export const markdownFromHtml = (text: string): string => {
   const html = marked.parse(text.replace(MANY_SPACES, SPACES_KEPT), {
     async: false,

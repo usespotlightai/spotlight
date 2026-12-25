@@ -369,6 +369,39 @@ describe('unbackedClaims', () => {
     ).toEqual(['failed']);
   });
 
+  it('takes a pattern it cannot read as one that may leave failures out', () => {
+    const why = (pattern: string) =>
+      unbackedClaims('Tests pass.', [
+        ran(`npx vitest run | grep -E '${pattern}'`, ' Tests  5 passed (5)'),
+      ]).map((each) => each.why);
+    const nested = `${'('.repeat(3)}.*${')*'.repeat(3)}#`;
+
+    expect(why('FAIL|^ *(Tests|Test Files)')).toEqual([]);
+    // Written with a class of its own, it was read as keeping them before.
+    expect(why('FAIL|[T]ests')).toEqual(['unseen']);
+    expect(cpuMsOf(() => expect(why(nested)).toEqual(['unseen']))).toBeLessThan(
+      LINEAR_WITHIN_MS,
+    );
+  });
+
+  it('reads no status where nothing tells the printed ones apart', () => {
+    const status = (index: string) => ['$', `{PIPESTATUS[${index}]}`].join('');
+    const why = (printed: string, output: string) =>
+      unbackedClaims('Tests pass.', [
+        ran(`npm test | tail -8; echo rc=${printed}`, output),
+      ]).map((each) => each.why);
+
+    expect(why(`${status('0')} ${status('1')}`, 'rc=0 0')).toEqual([]);
+    expect(why(`${status('0')}${status('1')}`, 'rc=00')).toEqual(['unseen']);
+    expect(why(`${status('@')} ${status('@')}`, 'rc=0 0 0 0')).toEqual([
+      'unseen',
+    ]);
+    expect(why(status('0'), 'rc=0000')).toEqual(['unseen']);
+    expect(
+      cpuMsOf(() => why(status('0').repeat(12), `rc=${'0'.repeat(4_000)}x`)),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
+  });
+
   it('trusts a pipe into a command that passes the whole output on', () => {
     expect(
       unbackedClaims('Tests pass.', [

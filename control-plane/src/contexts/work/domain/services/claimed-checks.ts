@@ -7,6 +7,7 @@ import {
   shellStatementsOf,
 } from '@shared-kernel/domain/services/shell-commands';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { keptBy } from '@work/domain/services/kept-lines';
 
 /** What a hand-over note may claim passes. */
 export type ClaimedCheck = 'tests' | 'typecheck';
@@ -288,6 +289,8 @@ const pipefailOf = (words: readonly string[], on: boolean): boolean => {
 
 const PIPE_STATUS = /\$\{PIPESTATUS\[(\d+|@|\*)\]\}/;
 
+const isAll = (index: string): boolean => index === '@' || index === '*';
+
 const escaped = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -329,21 +332,35 @@ const printedStatusOf = (
     return null;
   }
 
+  // Between two statuses, something has to tell where the first one ends.
+  if (
+    parts.some(
+      (each, place) =>
+        place % 2 === 0 &&
+        place > 0 &&
+        place < parts.length - 1 &&
+        (isAll(parts[place - 1]) || isAll(parts[place + 1])
+          ? /^[\d ]*$/
+          : /^\d*$/
+        ).test(each),
+    )
+  ) {
+    return null;
+  }
+
   const pattern = parts
     .map((each, place) =>
       place % 2 === 0
         ? escaped(each)
-        : each === '@' || each === '*'
-          ? '(\\d+(?: \\d+)*)'
-          : '(\\d+)',
+        : isAll(each)
+          ? '(\\d{1,3}(?: \\d{1,3})*)'
+          : '(\\d{1,3})',
     )
     .join('');
   const reads = [...output.matchAll(new RegExp(`^${pattern}$`, 'gm'))];
   const read = reads.length === 1 ? reads[0] : undefined;
   const index = parts.findIndex(
-    (each, place) =>
-      place % 2 === 1 &&
-      (each === String(stage) || each === '@' || each === '*'),
+    (each, place) => place % 2 === 1 && (each === String(stage) || isAll(each)),
   );
 
   if (!read || index === -1) {
@@ -352,10 +369,7 @@ const printedStatusOf = (
 
   const shown = read[(index + 1) / 2] ?? '';
   const statuses = shown.split(' ');
-  const status =
-    parts[index] === '@' || parts[index] === '*'
-      ? itemAt(statuses, stage)
-      : shown;
+  const status = isAll(parts[index]) ? itemAt(statuses, stage) : shown;
 
   return status === undefined ? null : Number(status);
 };
@@ -496,23 +510,17 @@ const keepsFailures = (words: readonly string[], runner: string): boolean => {
           .filter((each) => !each.startsWith('-'))
           .slice(0, 1);
   const extended = program.some((each) => /^-[a-zA-Z]*[EP]/.test(each));
-  const flags = program.some((each) => /^-[a-zA-Z]*i|^--ignore-case/.test(each))
-    ? 'i'
-    : '';
+  const ignoringCase = program.some((each) =>
+    /^-[a-zA-Z]*i|^--ignore-case/.test(each),
+  );
 
   return patterns.some((each) => {
-    try {
-      const pattern = new RegExp(
-        extended ? each : each.replaceAll('\\|', '|'),
-        flags,
-      );
+    const keeps = keptBy(each, { extended, ignoringCase });
 
-      return (FAILURE_SAMPLES[runner] ?? FAILURE_SAMPLES.other).every((line) =>
-        pattern.test(line),
-      );
-    } catch {
-      return false;
-    }
+    return (
+      keeps !== null &&
+      (FAILURE_SAMPLES[runner] ?? FAILURE_SAMPLES.other).every(keeps)
+    );
   });
 };
 

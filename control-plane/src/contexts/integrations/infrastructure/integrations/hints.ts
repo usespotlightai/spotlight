@@ -17,8 +17,8 @@ const PRIMITIVES = new Set([
 
 const MAP_KEYS = new Set(['string', 'int', 'uint', 'bool']);
 
-const LIST = /^list<(.+)>$/;
-const MAP = /^map<([^,<>]+),(.+)>$/;
+const LIST = /^list<([\s\S]+)>$/;
+const MAP = /^map<([^,<>]+),([\s\S]+)>$/;
 
 export const typeProblem = (
   written: string,

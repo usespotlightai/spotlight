@@ -30,7 +30,7 @@ class TooMuchWork extends Error {}
 const digestOf = (text: string): string =>
   createHash('sha256').update(text).digest('base64');
 
-/** Converts on a thread of its own, since Turndown and Marked need seconds for some texts. */
+/** Converts on a thread of its own, so that the control plane does its other work meanwhile. */
 export class ThreadedGitHubMarkdown {
   // A description comes with every event of its pull request, so one that took too much work is not tried each time.
   private readonly tooMuch = new Set<string>();

@@ -10,8 +10,9 @@ const UNHURRIED = { withinMs: 30_000, workingMs: 30_000 };
 
 const NO_ROWS = 'See <table></table> there';
 
-// Marked looks for the end of each of these from each of them.
-const LABORIOUS = `<br>${'![**http://'.repeat(20_000)}`;
+const OPENINGS = ['![', '**', 'http://'].join('');
+
+const LONG = `<br>${OPENINGS.repeat(20_000)}`;
 
 const reading = (limits = UNHURRIED) => {
   const warn = vi.fn<LoggerPort['warn']>();
@@ -40,7 +41,7 @@ describe('ThreadedGitHubMarkdown', () => {
   }, 30_000);
 
   it.each([
-    ['takes too much work', LABORIOUS, { ...UNHURRIED, workingMs: 100 }],
+    ['takes too much work', LONG, { ...UNHURRIED, workingMs: 100 }],
     ['is late', NO_ROWS, { ...UNHURRIED, withinMs: 1 }],
     ['has a table without rows', NO_ROWS, UNHURRIED],
   ])(
@@ -60,8 +61,8 @@ describe('ThreadedGitHubMarkdown', () => {
   it('does not try a text again that took too much work', async () => {
     const { markdown, warn } = reading({ ...UNHURRIED, workingMs: 100 });
 
-    await markdown.read(LABORIOUS);
-    await expect(markdown.read(LABORIOUS)).resolves.toBe(LABORIOUS);
+    await markdown.read(LONG);
+    await expect(markdown.read(LONG)).resolves.toBe(LONG);
 
     expect(warn).toHaveBeenCalledTimes(1);
   }, 30_000);
@@ -78,7 +79,7 @@ describe('ThreadedGitHubMarkdown', () => {
   it('leaves the main thread free while it converts', async () => {
     const before = performance.eventLoopUtilization();
 
-    await reading({ ...UNHURRIED, workingMs: 3_000 }).markdown.read(LABORIOUS);
+    await reading({ ...UNHURRIED, workingMs: 3_000 }).markdown.read(LONG);
 
     expect(performance.eventLoopUtilization(before).active).toBeLessThan(1_500);
   }, 30_000);
