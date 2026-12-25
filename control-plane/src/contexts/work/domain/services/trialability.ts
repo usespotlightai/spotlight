@@ -13,10 +13,9 @@ import type { UntrialableReason } from '@work/domain/value-objects/untrialable-r
 
 export type TrialArchive = 'none' | 'stored' | 'gone';
 
-// A run its runner never got ready, or whose credential the model provider rejected, or that the operator stopped letting use secrets, did no work at its station, so it is none of the station's runs to replay (R11-P3-1, R11-P3-14).
+// A run its runner never got ready, or whose credential the model provider rejected, did no work at its station, so it is none of the station's runs to replay (R11-P3-1, R11-P3-14).
 export const BEFORE_ITS_WORK: readonly RunFailureCode[] = [
   'credential-rejected',
-  'secrets-not-allowed',
   'unprepared',
   'unfetched',
   'unprovisioned',

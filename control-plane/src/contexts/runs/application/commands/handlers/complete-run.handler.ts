@@ -173,7 +173,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     await this.holds.ranPast(run, now);
   }
 
-  // From what the operator lets the runner do now, not from the words of egress in the message.
+  // The message of the harness only shows that this may be so. What the operator lets the runner do now decides it.
   private async refusedItsSecrets(run: Run, by: RunnerId): Promise<boolean> {
     const leased = await this.fetches.leasedBy(
       run.id,

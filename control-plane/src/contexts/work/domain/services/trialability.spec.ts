@@ -224,10 +224,9 @@ describe('replyToFirstAskOf', () => {
 });
 
 describe('BEFORE_ITS_WORK', () => {
-  it('leaves a run out of the runs of its station when its key was rejected or its operator took away the permission to use secrets, and keeps one that failed in its work', () => {
-    expect(BEFORE_ITS_WORK).toEqual(
-      expect.arrayContaining(['credential-rejected', 'secrets-not-allowed']),
-    );
+  it('leaves a run out of the runs of its station when its key was rejected, and keeps one that failed in its work or lost its secrets during it', () => {
+    expect(BEFORE_ITS_WORK).toContain('credential-rejected');
     expect(BEFORE_ITS_WORK).not.toContain('exited');
+    expect(BEFORE_ITS_WORK).not.toContain('secrets-not-allowed');
   });
 });

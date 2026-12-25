@@ -124,6 +124,12 @@ describe('HarnessFailures.showsARefusalByEgress', () => {
     expect(
       failures.showsARefusalByEgress('API Error: 401 Invalid bearer token'),
     ).toBe(false);
+    // Another proxy on the way.
+    expect(
+      failures.showsARefusalByEgress(
+        'API Error: 407 Proxy Authentication Required',
+      ),
+    ).toBe(false);
     expect(
       readFileSync(
         join(__dirname, '../../../../../../data-plane/egress/serve/serve.go'),
