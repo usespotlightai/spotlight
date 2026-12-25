@@ -24,6 +24,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -83,6 +84,24 @@ const listening = async (): Promise<{
     url: `http://127.0.0.1:${addressOf(server).port}/runs`,
     calls,
   };
+};
+
+// As it starts, an app adds the platform pool to each workspace that has none, and serves without waiting for that. A test that adds a workspace first waits until the app is done, so that only the test decides which app adds the pool.
+const openedOnceItsPoolsAreAdded = async (
+  options: Parameters<typeof openApp>[1],
+): Promise<INestApplication> => {
+  const reconcile = vi.spyOn(PlatformPools.prototype, 'reconcile');
+
+  try {
+    const opened = await openApp(undefined, options);
+
+    expect(reconcile).toHaveBeenCalledOnce();
+    await reconcile.mock.results[0]?.value;
+
+    return opened;
+  } finally {
+    reconcile.mockRestore();
+  }
 };
 
 describe('platform runner pool (e2e)', () => {
@@ -161,7 +180,7 @@ describe('platform runner pool (e2e)', () => {
 
   beforeAll(async () => {
     platformEndpoint = await listening();
-    app = await openApp(undefined, {
+    app = await openedOnceItsPoolsAreAdded({
       env: { ...platformEnv(), SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN },
     });
     db = app.get<DrizzleDatabase>(DRIZZLE);
@@ -246,7 +265,7 @@ describe('platform runner pool (e2e)', () => {
   });
 
   it('adds the platform pool disabled where SPOTLIGHT_PLATFORM_POOL_INITIALLY says so, and promises no platform runners before', async () => {
-    const holdingBack = await openApp(undefined, {
+    const holdingBack = await openedOnceItsPoolsAreAdded({
       env: { ...platformEnv(), SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled' },
       sharingDatabaseOf: app,
     });
