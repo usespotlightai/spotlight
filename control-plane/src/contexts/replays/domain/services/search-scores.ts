@@ -1,5 +1,9 @@
 import type { RateInterval } from '@replays/domain/services/bootstrap';
 import {
+  type CostComparison,
+  costsBetween,
+} from '@replays/domain/services/cost-comparison';
+import {
   type GainEstimate,
   type GainSignificance,
   gainBetween,
@@ -54,7 +58,12 @@ interface CandidateScores {
   readonly searchScored: number;
   readonly heldOutScore: number | null;
   readonly heldOutInterval: RateInterval | null;
+  // Over all its scored searched runs, to show; null while any of them has no price.
   readonly costPerRun: number | null;
+  // Its cost and the seed's on the searched tasks that have a price on both sides; null when too few do, and for the seed.
+  readonly costAgainstSeed: CostComparison | null;
+  // What ranks the configs of one search by cost: only the order means something.
+  readonly comparableCost: number | null;
   readonly spent: Money;
 }
 
@@ -175,6 +184,49 @@ const removesOnlyUnused = (
 ): boolean =>
   changes !== null && search.aim !== null && search.aim.isLowRisk(changes);
 
+/**
+ * How a search's configs rank by cost. Each candidate may lack a price on other
+ * tasks, so they rank by how much more they cost than the seed on the same
+ * tasks. When none compares with the seed, they rank by their own cost per run.
+ */
+const withComparableCosts = (scores: {
+  readonly seed: Omit<CandidateScores, 'comparableCost'>;
+  readonly candidates: readonly Omit<CandidateScores, 'comparableCost'>[];
+}): SearchScores => {
+  const againstSeed = scores.candidates.some(
+    (each) => each.costAgainstSeed !== null,
+  );
+
+  return {
+    seed: {
+      ...scores.seed,
+      comparableCost: againstSeed ? 0 : scores.seed.costPerRun,
+    },
+    candidates: scores.candidates.map((each) => ({
+      ...each,
+      comparableCost: againstSeed
+        ? each.costAgainstSeed &&
+          each.costAgainstSeed.candidate - each.costAgainstSeed.baseline
+        : each.costPerRun,
+    })),
+  };
+};
+
+// What a run of a candidate and of the live config cost, to show side by side: on the same tasks where they compare.
+export const costsPerRunOf = (
+  scores: SearchScores,
+  candidateId: CandidateId,
+): { readonly candidate: number | null; readonly live: number | null } => {
+  const scored = scores.candidates.find((each) =>
+    each.candidateId.equals(candidateId),
+  );
+
+  return {
+    candidate: scored?.costAgainstSeed?.candidate ?? scored?.costPerRun ?? null,
+    live: scored?.costAgainstSeed?.baseline ?? scores.seed.costPerRun,
+  };
+};
+
 export const scoresOf = (
   search: ScoredSearch,
   replays: readonly ReplayOutcome[],
@@ -195,7 +247,7 @@ export const scoresOf = (
   );
   const seedHeldOut = scoredOn(seedReplay, search.split.heldOutRuns, currency);
 
-  return {
+  return withComparableCosts({
     seed: {
       candidateId: search.seed.candidateId,
       searchedGain: null,
@@ -218,6 +270,7 @@ export const scoresOf = (
       heldOutScore: comparableSeed(seedReplay) ? seedHeldOut.score : null,
       heldOutInterval: comparableSeed(seedReplay) ? seedHeldOut.interval : null,
       costPerRun: seedSearched.costPerRun,
+      costAgainstSeed: null,
       spent: seedReplay?.spent ?? Money.none(currency),
     },
     candidates: search.proposals.map((proposal) => {
@@ -285,10 +338,14 @@ export const scoresOf = (
         heldOutScore: finished(heldOutReplay) ? heldOut.score : null,
         heldOutInterval: finished(heldOutReplay) ? heldOut.interval : null,
         costPerRun: searched.costPerRun,
+        costAgainstSeed:
+          searchReplay && seedReplay
+            ? costsBetween(searchReplay, seedReplay, search.split.searchedRuns)
+            : null,
         spent: searched.spent.plus(heldOut.spent),
       };
     }),
-  };
+  });
 };
 
 interface SearchGains {

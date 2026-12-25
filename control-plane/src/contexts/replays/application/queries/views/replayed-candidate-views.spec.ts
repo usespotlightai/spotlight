@@ -475,6 +475,18 @@ describe('replayedCandidatesView', () => {
     });
   });
 
+  it('shows both costs on the priced tasks when a run of the baseline has no price', () => {
+    const unpriced = replayedAs(
+      replayFor(world.set, 'replay_partial', 'candidate_live', null, true),
+      () => 'completed',
+      (original) => (original === 'original_0' ? null : 2),
+    );
+
+    expect(
+      candidateNamed('terse', { baselines: [unpriced.outcome()] }).shown,
+    ).toMatchObject({ costPerRun: 1, liveCostPerRun: 2 });
+  });
+
   it('counts distinct tasks apart from runs', () => {
     expect(candidateNamed('terse')).toMatchObject({
       tasks: world.search.split.searchedTasks,
