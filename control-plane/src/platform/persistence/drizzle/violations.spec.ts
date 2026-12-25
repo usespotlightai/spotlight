@@ -9,6 +9,9 @@ import { describe, expect, it } from 'vitest';
 const pgError = (code: string): Error =>
   Object.assign(new Error('pg'), { code });
 
+const poolerError = (message: string) =>
+  Object.assign(new Error(message), { code: '08P01' });
+
 const queryError = (cause: Error): DrizzleQueryError =>
   new DrizzleQueryError('select 1', [], cause);
 
@@ -52,6 +55,27 @@ describe('unavailabilityReason', () => {
 
   it('ignores a network code outside a query', () => {
     expect(unavailabilityReason(pgError('ECONNRESET'))).toBeNull();
+  });
+
+  it.each([
+    'server conn crashed?',
+    'server login has been failing, cached error: connect failed (server_login_retry)',
+    'server shutting down',
+    'pooler is shutting down',
+    'client_login_timeout (server down)',
+    'query_wait_timeout',
+    'no more connections allowed (max_client_conn)',
+  ])('gives what PgBouncer says when it has no database: %s', (message) => {
+    expect(unavailabilityReason(queryError(poolerError(message)))).toBe(
+      message,
+    );
+  });
+
+  it.each([
+    'bind message supplies 1 parameters, but prepared statement "" requires 2',
+    'query timeout',
+  ])('ignores the same code for a fault of the query: %s', (message) => {
+    expect(unavailabilityReason(queryError(poolerError(message)))).toBeNull();
   });
 
   it.each(['23505', '08P01', '53200', '53100', '25006'])(

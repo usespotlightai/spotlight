@@ -65,6 +65,24 @@ const CONNECTION_LOSS_MESSAGES = new Set([
   'Client was closed and is not queryable',
 ]);
 
+// PgBouncer reports its own failures as 08P01, which Postgres uses for a faulty query as well, so only what it says tells them apart. Left out is what a single slow query can cause, such as `query timeout`.
+const POOLER_SQLSTATE = '08P01';
+
+const POOLER_LOSS_MESSAGES = [
+  'server conn crashed?',
+  'server login has been failing',
+  'server shutting down',
+  'pooler is shutting down',
+  'client_login_timeout (server down)',
+  'query_wait_timeout',
+  'no more connections allowed',
+];
+
+const poolerLost = (code: string | null, message: string | null): boolean =>
+  code === POOLER_SQLSTATE &&
+  message !== null &&
+  POOLER_LOSS_MESSAGES.some((each) => message.startsWith(each));
+
 // A disk that is full, memory that ran out, a database that only reads. Whatever is written meets them, though a single large query can cause the first two as well, so they are no unavailable database to report as one.
 const REFUSING_SQLSTATES = new Set(['53100', '53200', '25006']);
 
@@ -125,7 +143,10 @@ export const unavailabilityReason = (error: unknown): string | null => {
       return code;
     }
 
-    if (message !== null && CONNECTION_LOSS_MESSAGES.has(message)) {
+    if (
+      message !== null &&
+      (CONNECTION_LOSS_MESSAGES.has(message) || poolerLost(code, message))
+    ) {
       return message;
     }
 
