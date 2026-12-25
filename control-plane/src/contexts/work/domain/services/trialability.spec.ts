@@ -9,6 +9,7 @@ import {
   type TaskNoteKind,
 } from '@work/domain/entities/task-note.entity';
 import {
+  BEFORE_ITS_WORK,
   type TrialFacts,
   type TrialRepositories,
   trialBlockOf,
@@ -219,5 +220,14 @@ describe('replyToFirstAskOf', () => {
         ofTheRun(2, 'asked'),
       ]).replyToFirstAsk,
     ).toBe(1);
+  });
+});
+
+describe('BEFORE_ITS_WORK', () => {
+  it('leaves a run out of the runs of its station when its key was rejected or its operator took away the permission to use secrets, and keeps one that failed in its work', () => {
+    expect(BEFORE_ITS_WORK).toEqual(
+      expect.arrayContaining(['credential-rejected', 'secrets-not-allowed']),
+    );
+    expect(BEFORE_ITS_WORK).not.toContain('exited');
   });
 });

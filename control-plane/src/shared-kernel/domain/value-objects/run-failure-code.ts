@@ -2,6 +2,7 @@ export const RUN_FAILURE_CODES = [
   'exited',
   'usage-limited',
   'credential-rejected',
+  'secrets-not-allowed',
   'unprepared',
   'unfetched',
   'refused',
