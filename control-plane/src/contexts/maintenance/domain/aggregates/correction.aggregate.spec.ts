@@ -96,6 +96,17 @@ describe('a correction', () => {
         ),
       ).toEqual([RunId.of('run_1'), RunId.of('run_2')]);
     });
+
+    it('still tells of the first run when it moves before it is saved', () => {
+      expect(
+        faultChanges(
+          noted({ source: 'held', key: 'note:9' }).attributedTo({
+            runId: RunId.of('run_2'),
+            stationId: StationId.of('station_build'),
+          }),
+        ),
+      ).toEqual([RunId.of('run_1'), RunId.of('run_1'), RunId.of('run_2')]);
+    });
   });
 
   // A correction awaiting grouping holds its run off calibration's sides, so calibration reads them again once grouping finds no mistake: no fault changed, so nothing else says so (R11-P3-49 follow-up).
