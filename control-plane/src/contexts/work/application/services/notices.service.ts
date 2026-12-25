@@ -101,21 +101,17 @@ export class Notices implements NoticesPort {
 
   // Adds the notice. Null once it is added, else the one on its subject that was stored since this looked.
   private async storedMeanwhile(created: Notice): Promise<Notice | null> {
-    try {
-      await this.notices.add(created);
+    if (await this.notices.add(created)) {
       return null;
-    } catch (error) {
-      const stored =
-        error instanceof NoticeAlreadySentError
-          ? await this.storedLike(created)
-          : null;
-
-      if (!stored) {
-        throw error;
-      }
-
-      return stored;
     }
+
+    const stored = await this.storedLike(created);
+
+    if (!stored) {
+      throw new NoticeAlreadySentError(created.subject.value);
+    }
+
+    return stored;
   }
 
   private resolved(

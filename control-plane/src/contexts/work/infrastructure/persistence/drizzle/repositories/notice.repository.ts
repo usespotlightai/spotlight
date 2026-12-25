@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
+  UNIQUE_VIOLATION,
+  violates,
+} from '@platform/persistence/drizzle/violations';
+import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
@@ -9,7 +13,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
-import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
 import { NoticeVersionConflictError } from '@work/domain/exceptions/notice-version-conflict.error';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import { NoticeExternalLink } from '@work/domain/value-objects/notice-external-link.vo';
@@ -56,44 +59,55 @@ export class DrizzleNoticeRepository implements NoticeRepository {
     private readonly events: DomainEventDispatcher,
   ) {}
 
-  async add(added: Notice): Promise<void> {
-    await this.context.inTransaction(async () => {
+  async add(added: Notice): Promise<boolean> {
+    return this.context.inTransaction(async () => {
       if (!(await this.inserted(added))) {
-        throw new NoticeAlreadySentError(added.subject.value);
+        return false;
       }
 
       await this.events.dispatch(added.pullEvents());
+
+      return true;
     });
   }
 
-  // Leaves out a notice whose subject is already stored rather than failing the statement, so the caller's transaction can go on.
+  // False when its subject is taken. A savepoint rather than on conflict: that takes one index, and a notice about the whole workspace is held to both.
   private async inserted(added: Notice): Promise<boolean> {
-    const written = await this.context.db
-      .insert(notice)
-      .values({
-        id: added.id.value,
-        workspaceId: added.workspaceId.value,
-        teamId: added.teamId?.value ?? null,
-        addresseeId: added.addressee?.value ?? null,
-        form: added.form,
-        subject: added.subject.value,
-        link: added.link.path,
-        linkLabel: added.link.label,
-        externalUrl: added.externalLink?.url ?? null,
-        externalLabel: added.externalLink?.label ?? null,
-        headline: added.wording.headline,
-        points: [...added.wording.points],
-        autoResolve: added.autoResolve,
-        causeSince: added.causeSince,
-        causeEndedAt: added.causeEndedAt,
-        createdAt: added.createdAt,
-        resolvedAt: added.resolvedAt,
-        version: added.version,
-      })
-      .onConflictDoNothing()
-      .returning({ id: notice.id });
+    try {
+      await this.context.inSavepoint(() =>
+        this.context.db.insert(notice).values({
+          id: added.id.value,
+          workspaceId: added.workspaceId.value,
+          teamId: added.teamId?.value ?? null,
+          addresseeId: added.addressee?.value ?? null,
+          form: added.form,
+          subject: added.subject.value,
+          link: added.link.path,
+          linkLabel: added.link.label,
+          externalUrl: added.externalLink?.url ?? null,
+          externalLabel: added.externalLink?.label ?? null,
+          headline: added.wording.headline,
+          points: [...added.wording.points],
+          autoResolve: added.autoResolve,
+          causeSince: added.causeSince,
+          causeEndedAt: added.causeEndedAt,
+          createdAt: added.createdAt,
+          resolvedAt: added.resolvedAt,
+          version: added.version,
+        }),
+      );
 
-    return written.length > 0;
+      return true;
+    } catch (error) {
+      if (
+        violates(error, UNIQUE_VIOLATION, 'notice_subject_idx') ||
+        violates(error, UNIQUE_VIOLATION, 'notice_workspace_subject_idx')
+      ) {
+        return false;
+      }
+
+      throw error;
+    }
   }
 
   async save(saved: Notice): Promise<void> {
