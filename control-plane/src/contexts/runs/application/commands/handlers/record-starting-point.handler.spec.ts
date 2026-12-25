@@ -58,6 +58,7 @@ const setUp = async (
       archives,
       {
         registeredClaimantOf: async () => null,
+        mayUseSecrets: async () => true,
         claimantOf: async () =>
           known
             ? {

@@ -9875,10 +9875,16 @@
             "type": "boolean",
             "example": true,
             "description": "The runs of the pool go out through the platform egress of this deployment"
+          },
+          "allowsSecrets": {
+            "type": "boolean",
+            "example": false,
+            "description": "The operator of this deployment lets the pool take runs that use secrets"
           }
         },
         "required": [
-          "egress"
+          "egress",
+          "allowsSecrets"
         ]
       },
       "CredentialSourceResponseDto": {

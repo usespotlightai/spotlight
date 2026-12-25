@@ -1063,6 +1063,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RUN_REPOSITORY,
     RUNNER_CLAIMANTS,
     SANDBOX_ENV_REVEALS,
+    ClaimsTaken,
     CLOCK,
   ]),
 

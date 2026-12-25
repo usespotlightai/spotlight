@@ -1,14 +1,17 @@
 import { EGRESS_ID } from '@runners/domain/aggregates/egress.fake-spec';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
   aHost,
   aPlatformPool,
   aPullPool,
   aPushPool,
   aSandboxReport,
+  aTrust,
   HOST_ID,
   STARTED_AT,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import {
   type WorkspaceRunnerFacts,
   WorkspaceReadiness,
@@ -18,6 +21,7 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
+import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -143,6 +147,33 @@ describe('WorkspaceReadiness', () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it('says that runs that use secrets wait for the operator only while the platform pool is there without permission, and no own pool or trust', () => {
+    const waits = (
+      pools: RunnerPool[],
+      trusts: RunnerTrust[] = [],
+      poolSet = true,
+    ) =>
+      WorkspaceReadiness.secretsWaitForTheOperator({
+        pools,
+        trusts,
+        platform: { poolSet },
+      });
+
+    expect(waits([aPlatformPool()])).toBe(true);
+    expect(waits([aPlatformPool({ allows: { allowsSecrets: true } })])).toBe(
+      false,
+    );
+    expect(waits([aPlatformPool(), aPushPool()])).toBe(false);
+    expect(waits([aPlatformPool(), aPullPool()])).toBe(false);
+    expect(waits([aPlatformPool()], [aTrust()])).toBe(false);
+    expect(waits([aPlatformPool()], [aTrust().delete(changeActorIn())])).toBe(
+      true,
+    );
+    expect(waits([aPlatformPool({ disabled: true })])).toBe(false);
+    expect(waits([aPlatformPool()], [], false)).toBe(false);
+    expect(waits([])).toBe(false);
   });
 
   it('gives platform runners while the deployment sets the provisioner and the operator did not disable the pool, also before the pool is there', () => {

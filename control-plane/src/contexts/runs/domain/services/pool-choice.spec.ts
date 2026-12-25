@@ -23,13 +23,25 @@ const PLATFORM = PoolId.of('spotlight');
 const CLAUDE = HarnessId.of('claude-code');
 const CODEX = HarnessId.of('codex');
 
-const RUN: WorkNeeds = { secrets: false, reviewWork: false, harness: CLAUDE };
-const SECRET_RUN: WorkNeeds = {
-  secrets: true,
+const RUN: WorkNeeds = {
+  secrets: false,
+  egress: false,
   reviewWork: false,
   harness: CLAUDE,
 };
-const CHECK: WorkNeeds = { secrets: false, reviewWork: true, harness: null };
+const SECRET_RUN: WorkNeeds = {
+  secrets: true,
+  egress: true,
+  reviewWork: false,
+  harness: CLAUDE,
+};
+const SANDBOX_SECRET_RUN: WorkNeeds = { ...SECRET_RUN, egress: false };
+const CHECK: WorkNeeds = {
+  secrets: false,
+  egress: false,
+  reviewWork: true,
+  harness: null,
+};
 
 const aPool = (
   pool: PoolId,
@@ -786,6 +798,23 @@ describe('waitReasonFor', () => {
       quiet: null,
       image: null,
     });
+  });
+
+  it('says the operator does not allow it when the platform pool names no egress and the run only has real values in its sandbox', () => {
+    const refusing = [aPlatformPool([], false, REFUSING)];
+
+    expect(
+      waitReasonFor(
+        RunnerPlacement.anywhere(),
+        refusing,
+        [],
+        SANDBOX_SECRET_RUN,
+      ).reason,
+    ).toBe('platform-pool-not-allowed');
+    expect(
+      waitReasonFor(RunnerPlacement.anywhere(), refusing, [], SECRET_RUN)
+        .reason,
+    ).toBe('no-pool-matches');
   });
 
   it('says no pool matches when no pool or host could take the work at all', () => {

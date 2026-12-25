@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import type { AccessQuestion } from '@/components/features/members/EndAccessDialog';
 import { MemberRow } from '@/components/features/members/MemberRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -12,11 +13,18 @@ import { failed, loading } from '@/lib/query';
 type MembersListProps = {
   slug: string;
   members: ReturnType<typeof useWorkspaceMembers>;
+  onEndAccess: (question: AccessQuestion) => void;
   show: MemberShow | null;
   action?: ReactNode;
 };
 
-export function MembersList({ slug, members, show, action }: MembersListProps) {
+export function MembersList({
+  slug,
+  members,
+  show,
+  action,
+  onEndAccess,
+}: MembersListProps) {
   const shown = visibleMembers(members.data ?? [], show);
   const named = MEMBER_SHOWS.find((each) => each.value === show)?.label;
 
@@ -57,7 +65,12 @@ export function MembersList({ slug, members, show, action }: MembersListProps) {
       )}
 
       {shown?.map((member) => (
-        <MemberRow key={member.id} slug={slug} member={member} />
+        <MemberRow
+          key={member.id}
+          slug={slug}
+          member={member}
+          onEndAccess={onEndAccess}
+        />
       ))}
     </SettingsSection>
   );

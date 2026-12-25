@@ -28,7 +28,7 @@ export const trustNote = (trust: OidcTrust): TooltipNote => ({
     ? `Created by ${trust.createdBy.name}`
     : 'Created by a deleted account',
   body: nonEmpty(trust.createdBy.name)
-    ? 'Its tokens act for this person.'
+    ? 'It keeps working if this person loses access.'
     : 'Its tokens act for that account.',
   rows: [
     ['Created', exactly(trust.createdAt)],

@@ -624,6 +624,7 @@ describe('Runners', () => {
       tags: { taskId: 'task_1' },
       labels: ['sandbox'],
       image: 'ghcr.io/acme/widgets:1',
+      usesSecrets: false,
       needsEgress: false,
       claimBy: CLAIM_BY,
     };
@@ -1128,7 +1129,14 @@ describe('Runners', () => {
       );
 
       await expect(
-        service.provision({ ...request, needsEgress: true }, STARTED_AT),
+        service.provision(
+          { ...request, usesSecrets: true, needsEgress: true },
+          STARTED_AT,
+        ),
+      ).resolves.toEqual({ outcome: 'gone' });
+      // The sandbox gets the real value of a secret, which needs no egress.
+      await expect(
+        service.provision({ ...request, usesSecrets: true }, STARTED_AT),
       ).resolves.toEqual({ outcome: 'gone' });
       await expect(
         service.provision(
