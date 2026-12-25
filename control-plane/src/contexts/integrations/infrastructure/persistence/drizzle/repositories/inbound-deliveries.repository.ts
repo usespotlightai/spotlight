@@ -5,6 +5,7 @@ import {
   InboundDelivery,
   type InboundDeliveryProgress,
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooDeepError } from '@integrations/domain/exceptions/inbound-delivery-too-deep.error';
 import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
@@ -14,7 +15,6 @@ import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/map
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { JsonTooDeepError } from '@platform/persistence/json-too-deep.error';
 import {
   isDeeperThan,
   MOST_RECEIVED_BYTES,
@@ -88,7 +88,7 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
 
   async add(delivery: InboundDelivery): Promise<boolean> {
     if (isDeeperThan(delivery.body, MOST_RECEIVED_LEVELS)) {
-      throw new JsonTooDeepError('The body', MOST_RECEIVED_LEVELS);
+      throw new InboundDeliveryTooDeepError(MOST_RECEIVED_LEVELS);
     }
 
     const body = storableJson(delivery.body ?? {});

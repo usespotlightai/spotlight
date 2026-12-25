@@ -10,7 +10,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export const INBOUND_DELIVERIES = Symbol('INBOUND_DELIVERIES');
 
 export interface InboundDeliveryRepository {
-  // Throws an InboundDeliveryTooLargeError for one that is too large to store.
+  // Throws an InboundDeliveryTooLargeError or an InboundDeliveryTooDeepError for one that cannot be stored.
   add(delivery: InboundDelivery): Promise<boolean>;
 
   // The ones of the ids that a delivery of the integration was received under.

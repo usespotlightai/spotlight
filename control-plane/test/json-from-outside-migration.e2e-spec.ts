@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { fieldOf } from '@platform/json/field-of';
 import { sql } from 'drizzle-orm';
+import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 
 const MIGRATION = readFileSync(
-  join(__dirname, '..', 'drizzle', '20261225165721_json_from_outside.sql'),
+  join(__dirname, '..', 'drizzle', '20261225182553_json_from_outside.sql'),
   'utf8',
 );
 
@@ -42,18 +44,69 @@ const typesOf = () =>
 const numbers = (count: number) =>
   `(select jsonb_agg(1e308) from generate_series(1, ${count}))`;
 
-describe('the migration of JSON from outside to json', () => {
-  it('keeps every value, except one whose text is larger than a server or Postgres can handle', async () => {
-    for (const [table, column] of COLUMNS) {
-      await rowsOf(
-        `alter table ${table} alter column ${column} set data type jsonb`,
-      );
+const asBefore = async () => {
+  for (const [table, column] of COLUMNS) {
+    await rowsOf(
+      `alter table ${table} alter column ${column} set data type jsonb`,
+    );
+  }
+};
+
+const migrate = async (migration = MIGRATION) => {
+  const client = new Client({ connectionString: database.url });
+  const warned: string[] = [];
+  client.on('notice', ({ message }) => warned.push(message ?? ''));
+  await client.connect();
+
+  try {
+    await client.query('begin');
+
+    for (const statement of migration.split('--> statement-breakpoint')) {
+      await client.query(statement);
     }
-    // The text of the second takes 547 MB, and that of the third more than 1 GB. The fourth takes 109 MB, and stays.
+
+    const { rows } = await client.query<{ lock_timeout: string }>(
+      'show lock_timeout',
+    );
+    await client.query('commit');
+
+    return { warned, lockTimeout: rows[0]?.lock_timeout };
+  } finally {
+    await client.end();
+  }
+};
+
+describe('the migration of JSON from outside to json', () => {
+  it.each(COLUMNS)(
+    'gives up where something holds on to %s, with nothing changed',
+    async (table) => {
+      await asBefore();
+      const before = await typesOf();
+
+      await database.db.transaction(async (holding) => {
+        await holding.execute(
+          sql.raw(`lock table ${table} in row exclusive mode`),
+        );
+
+        const refused = await migrate(
+          MIGRATION.replace(`'10s'`, `'100ms'`),
+        ).catch((error: unknown) => error);
+
+        expect(fieldOf(refused, 'code')).toBe('55P03');
+        // Before it has rewritten a table.
+        expect(fieldOf(refused, 'where')).toContain('LOCK TABLE');
+      });
+
+      expect(await typesOf()).toEqual(before);
+    },
+  );
+
+  it('keeps every value, except one whose text is larger than a server can handle, and says which', async () => {
+    await asBefore();
+    // The text of the second takes 547 MB. The third takes 109 MB, and stays.
     const values = [
       `'{"b": 1, "a": [1e308]}'::jsonb`,
       numbers(1_760_000),
-      numbers(3_600_000),
       numbers(350_000),
     ];
     for (const [at, value] of values.entries()) {
@@ -62,21 +115,26 @@ describe('the migration of JSON from outside to json', () => {
          values ('use_${at}', 'run_1', 1, 'meter.record', ${value}, '', false, now())`,
       );
     }
+    // The text does not compress, so it is stored in more than 16 kB.
     await rowsOf(
       `insert into effect (scope, key, fingerprint, state, settled_at, result)
-       values ('s', 'none', 'f', 'settled', now(), null), ('s', 'large', 'f', 'settled', now(), ${numbers(1_760_000)})`,
+       values ('s', 'none', 'f', 'settled', now(), null),
+              ('s', 'text', 'f', 'settled', now(), (select to_jsonb(string_agg(md5(n::text), '')) from generate_series(1, 2000) as n)),
+              ('s', 'large', 'f', 'settled', now(), ${numbers(1_760_000)})`,
     );
     await rowsOf(
       `insert into hook_firing (id, hook_id, workspace_id, team_id, task_id, station_key, "on", occurrence, event, matched, cause, link, steps, state, attempts, due_at, fired_at)
-       values ('firing_1', 'hook_1', 'ws_1', 'team_1', 'task_1', 'build', 'tool.used', 'o', jsonb_build_object('tool', 'meter.record', 'inputs', jsonb_build_object('values', ${numbers(3_600_000)}), 'failed', false), true, '{}', '{}', '[]', 'pending', 0, now(), now())`,
+       values ('firing_1', 'hook_1', 'ws_1', 'team_1', 'task_1', 'build', 'tool.used', 'o', jsonb_build_object('tool', 'meter.record', 'inputs', jsonb_build_object('values', ${numbers(1_760_000)}), 'output', null, 'failed', false), true, '{}', '{}', '[]', 'pending', 0, now(), now())`,
     );
 
-    await database.db.transaction(async (tx) => {
-      for (const statement of MIGRATION.split('--> statement-breakpoint')) {
-        await tx.execute(sql.raw(statement));
-      }
-    });
+    const { warned, lockTimeout } = await migrate();
 
+    expect(lockTimeout).toBe('0');
+    expect(warned.map((each) => each.replace(/5\d{8} bytes$/, '5…'))).toEqual(
+      ['effect s large', 'hook_firing firing_1', 'tool_use use_1'].map(
+        (place) => `Replaced the JSON of ${place}, whose text takes about 5…`,
+      ),
+    );
     expect(await typesOf()).toEqual(
       COLUMNS.map(([table_name, column_name]) => ({
         table_name,
@@ -95,23 +153,30 @@ describe('the migration of JSON from outside to json', () => {
         begins: `{"a": [1000000000000`,
       },
       { use_id: 'use_1', bytes: 2, begins: '{}' },
-      { use_id: 'use_2', bytes: 2, begins: '{}' },
       {
-        use_id: 'use_3',
+        use_id: 'use_2',
         bytes: 350_000 * 311,
         begins: '[1000000000000000000',
       },
     ]);
     expect(
       await rowsOf(
-        `select key, result, result is null as missing from effect order by key`,
+        `select key, octet_length(result::text) as bytes from effect order by key`,
       ),
     ).toEqual([
-      { key: 'large', result: null, missing: false },
-      { key: 'none', result: null, missing: true },
+      { key: 'large', bytes: 'null'.length },
+      { key: 'none', bytes: null },
+      { key: 'text', bytes: 2_000 * 32 + 2 },
     ]);
     expect(await rowsOf(`select event from hook_firing`)).toEqual([
-      { event: { tool: 'meter.record', inputs: {}, failed: false } },
+      {
+        event: {
+          tool: 'meter.record',
+          inputs: {},
+          output: null,
+          failed: false,
+        },
+      },
     ]);
   }, 120_000);
 

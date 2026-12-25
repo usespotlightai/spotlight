@@ -372,7 +372,7 @@ describe('the event outbox', () => {
     failing = 0;
     const { outbox, delivery, reports } = outboxWith();
     const migration = await readFile(
-      join(__dirname, '..', 'drizzle', '20261225165721_json_from_outside.sql'),
+      join(__dirname, '..', 'drizzle', '20261225182553_json_from_outside.sql'),
       'utf8',
     );
     await outbox.record([new Rang(Marker.of('emptied'))]);
