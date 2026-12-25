@@ -2,10 +2,12 @@ import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-
 import type { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import type {
   UnverifiedDelivery,
   WebhookProviderPort,
 } from '@integrations/application/ports/webhook-provider.port';
+import { addresseeOf } from '@integrations/application/services/delivery-addressee';
 import type { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import {
   type DeliveryAddressee,
@@ -44,7 +46,7 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
 
   async execute(command: AcceptDeliveryCommand): Promise<DeliveryReceipt> {
     try {
-      const to = await this.addresseeOf(command);
+      const to = await addresseeOf(this.workspaces, command.addressedTo);
 
       if (to === undefined) {
         return this.refused(command, null, 'unknown-team');
@@ -91,6 +93,10 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         ),
       );
     } catch (error) {
+      if (error instanceof DeliveryUnreadableError) {
+        return { kind: 'unreadable', reason: error.message };
+      }
+
       rethrowAsApplicationError(error);
     }
   }
@@ -112,29 +118,6 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
     }
 
     return { kind: 'accepted' };
-  }
-
-  private async addresseeOf(
-    command: AcceptDeliveryCommand,
-  ): Promise<DeliveryAddressee | null | undefined> {
-    const address = command.addressedTo;
-
-    if (!address) {
-      return null;
-    }
-
-    const team = await this.workspaces.identifyTeam(
-      address.slug,
-      address.teamKey,
-    );
-
-    return team
-      ? {
-          workspaceId: team.workspaceId,
-          teamId: team.teamId,
-          teamKey: address.teamKey,
-        }
-      : undefined;
   }
 
   private async refusalOf(

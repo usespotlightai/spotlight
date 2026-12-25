@@ -6,8 +6,8 @@ const OBJECT = 0x7b;
 
 /**
  * Whether a JSON text has more values than that, told from its bytes. Reading a value takes many times the memory of its
- * text, so this says no to a text before it is read. It counts what stands behind a comma, and lists and objects, so it
- * says yes only where reading would find more, though not always when it would.
+ * text, so this says no to a text before it is read. It counts what stands behind a comma, and lists and objects: not
+ * every value, but none that is not written there. A key that is written again counts again, though reading keeps only the last.
  */
 export const hasMoreValuesThan = (json: Uint8Array, most: number): boolean => {
   let within = false;

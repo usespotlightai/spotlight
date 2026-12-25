@@ -17,6 +17,8 @@ const WEBHOOK_SECRET = 'e2e-webhook-secret';
 
 const NOT_JSON = '{not json';
 
+const WRONG_SIGNATURE = 'sha256=00';
+
 const signatureOf = (body: string | Buffer): string =>
   `sha256=${createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex')}`;
 
@@ -38,6 +40,7 @@ const sending = (
         'content-type': 'application/json',
         'x-github-event': 'ping',
         'x-github-delivery': randomUUID(),
+        'x-hub-signature-256': WRONG_SIGNATURE,
         ...headers,
       },
     },
@@ -74,6 +77,13 @@ describe('who has a large body read (e2e)', () => {
         ...headers,
       })
       .send(body);
+
+  // A body that says how it is encoded counts as a large one.
+  const largeToGitHub = () =>
+    toGitHub('{}', {
+      'content-encoding': 'identity',
+      'x-hub-signature-256': WRONG_SIGNATURE,
+    });
 
   const signed = (
     body: string,
@@ -150,6 +160,24 @@ describe('who has a large body read (e2e)', () => {
     ).resolves.toBe(415);
   });
 
+  it('checks the signature of the very bytes that came', async () => {
+    const body = Buffer.concat([
+      Buffer.from('{"zen":"'),
+      Buffer.from([0xff]),
+      Buffer.from('"}'),
+    ]);
+
+    for (const [signature, status] of [
+      [signatureOf(body), 204],
+      [signatureOf(body.toString()), 401],
+    ] as const) {
+      const delivery = sending(app, { 'x-hub-signature-256': signature });
+      delivery.request.end(body);
+
+      expect(await delivery.answered).toBe(status);
+    }
+  });
+
   it('takes a signed delivery larger than an ordinary request, compressed or not', async () => {
     const body = JSON.stringify({ text: 'a'.repeat(ORDINARY_BODY_BYTES) });
 
@@ -171,23 +199,37 @@ describe('who has a large body read (e2e)', () => {
       request.write('{"text":"');
     }
     await vi.waitFor(async () => {
-      const { status, headers } = await toGitHub('{}', {
-        'content-encoding': 'identity',
-      });
+      const { status, headers } = await largeToGitHub();
 
       expect(status).toBe(503);
       expect(headers['retry-after']).toBe('60');
     }, 20_000);
     expect((await signed('{"zen":"One."}')).status).toBe(204);
 
-    const waiting = toGitHub('{}', { 'content-encoding': 'identity' });
+    // Nobody can have signed these, so they do not wait.
+    for (const path of ['github', 'nobody', 'w/acme/t/platform/linear']) {
+      expect(
+        (
+          await served(app)
+            .post(`/api/webhooks/${path}`)
+            .set({
+              'content-type': 'application/json',
+              'content-encoding': 'identity',
+              ...(path !== 'github' && {
+                'x-hub-signature-256': WRONG_SIGNATURE,
+              }),
+            })
+            .send('{}')
+        ).status,
+      ).toBe(401);
+    }
+
+    const waiting = largeToGitHub();
     first.request.destroy();
     expect((await waiting).status).toBe(401);
 
     second.request.end('"}');
     expect(await second.answered).toBe(401);
-    expect(
-      (await toGitHub('{}', { 'content-encoding': 'identity' })).status,
-    ).toBe(401);
+    expect((await largeToGitHub()).status).toBe(401);
   });
 });

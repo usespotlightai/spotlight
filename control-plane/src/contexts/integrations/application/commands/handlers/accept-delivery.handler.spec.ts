@@ -2,6 +2,7 @@ import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type {
   Delivered,
@@ -30,6 +31,7 @@ const provider = (
   ({
     key: 'github',
     happenings: [],
+    isSigned: () => true,
     verifies: vi.fn(async (delivery: UnverifiedDelivery) => verifies(delivery)),
     delivery: (delivered: Delivered) => {
       const named = delivered.headers['x-delivery'];
@@ -267,6 +269,29 @@ describe('AcceptDeliveryHandler', () => {
       );
 
       expect(happened).toEqual(order);
+    }
+  });
+
+  it('tells the sender of a signed delivery alone that its body cannot be read', async () => {
+    for (const [signed, receipt] of [
+      [true, { kind: 'unreadable', reason: 'No JSON' }],
+      [false, { kind: 'refused' }],
+    ] as const) {
+      const { handler, taken } = accepting([provider(() => signed)]);
+
+      expect(
+        await handler.execute(
+          accept('github', {
+            delivered: {
+              ...delivered(),
+              read: () => {
+                throw new DeliveryUnreadableError('No JSON');
+              },
+            },
+          }),
+        ),
+      ).toEqual(receipt);
+      expect(taken).toHaveLength(0);
     }
   });
 

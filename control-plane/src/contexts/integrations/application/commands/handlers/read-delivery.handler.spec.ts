@@ -88,6 +88,7 @@ const reading = (
         {
           key: 'github',
           happenings: [],
+          isSigned: () => true,
           verifies: async () => true,
           delivery: () => 'delivery_1',
           routes: async () =>

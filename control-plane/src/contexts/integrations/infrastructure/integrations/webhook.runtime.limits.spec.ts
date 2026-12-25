@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
 import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { compileIntegration } from '@integrations/infrastructure/integrations/integration.compile';
@@ -385,6 +386,61 @@ ${raising('quick', 'body.id')}`);
     expect(ms).toBeLessThan(SOON_MS);
   });
 
+  it('verifies the bytes of a body that cannot be read', async () => {
+    const unreadable = (by: string) => ({
+      ...unverified(signedWith('{not json', by)),
+      read: () => {
+        throw new DeliveryUnreadableError('No JSON');
+      },
+    });
+
+    for (const [by, signed, verified] of [
+      ['right', 'raw', true],
+      ['another', 'raw', false],
+      ['right', 'body.id + raw', false],
+    ] as const) {
+      expect(
+        await verifying(`      signed: '\${{ ${signed} }}'\n`).verifies(
+          unreadable(by),
+        ),
+      ).toBe(verified);
+    }
+  });
+
+  it('takes no body for unreadable that could not be read for another reason', async () => {
+    await expect(
+      verifying(`      signed: '\${{ raw }}'\n`).verifies({
+        ...unverified(signedWith('{}', 'right')),
+        read: () => {
+          throw new Error('Out of order');
+        },
+      }),
+    ).rejects.toThrow('Out of order');
+  });
+
+  it('counts the values of a body before it reads the key of the signature from it', async () => {
+    const read = vi.fn(() => ({}));
+
+    await expect(
+      runtimeOf(`
+integration: x
+webhook:
+  verify:
+    asymmetric:
+      algorithm: ed25519
+      key: '\${{ body.key }}'
+      header: x-signature
+  events:
+    - when: '\${{ true }}'
+${raising('quick', 'body.id')}`).verifies({
+        ...unverified(signedWith('text', 'right')),
+        hasMoreValuesThan: () => true,
+        read,
+      }),
+    ).rejects.toThrow(DeliveryTooLargeError);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('does not read a body with more values than an expression reads, and says that it is too large', async () => {
     const asked: number[] = [];
     const read = vi.fn(() => ({}));
@@ -425,5 +481,28 @@ ${raising('quick', 'body.id')}`);
         `      signed: '\${{ raw.split(",").size() == 1 ? raw : raw }}'\n`,
       ).verifies(unverified(signedWith('a'.repeat(5_000_000), 'right'))),
     ).rejects.toThrow(DeliveryTooLargeError);
+  });
+});
+
+describe('telling from the headers whether a delivery is signed', () => {
+  it.each([
+    ['token', 'secret: secret.X_TOKEN\n      header: x-token', 'x-token'],
+    ['hmac', 'secret: secret.X_SECRET\n      header: x-sig', 'x-sig'],
+    ['jwt', 'jwks: https://x.example/keys', 'authorization'],
+    ['jwt', 'jwks: https://x.example/keys\n      header: x-jwt', 'x-jwt'],
+  ])('looks where the %s is: %s', (kind, rule, header) => {
+    const runtime = runtimeOf(`
+integration: x
+webhook:
+  verify:
+    ${kind}:
+      ${rule}
+  events:
+    - when: '\${{ true }}'
+${raising('quick', 'body.id')}`);
+
+    expect(runtime.isSigned({ [header]: 'right or wrong' })).toBe(true);
+    expect(runtime.isSigned({ [header]: '' })).toBe(false);
+    expect(runtime.isSigned({ 'x-other': 'anything' })).toBe(false);
   });
 });

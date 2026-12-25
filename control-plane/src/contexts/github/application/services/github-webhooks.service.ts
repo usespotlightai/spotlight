@@ -62,6 +62,10 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     this.belonging = new AuthorBelonging(collaborators, logger);
   }
 
+  isSigned(headers: UnverifiedGitHubDelivery['headers']): boolean {
+    return nonEmpty(this.parser.signatureOf({ headers, raw: null }));
+  }
+
   verifies(delivery: UnverifiedGitHubDelivery): boolean {
     return (
       delivery.raw !== null &&

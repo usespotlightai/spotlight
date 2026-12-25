@@ -8,6 +8,7 @@ import {
 
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
 import { TeamConnectionMissingError } from '@integrations/application/errors/team-connection-missing.error';
 import type {
@@ -73,11 +74,17 @@ const headed = (headers: WebhookHeaders, name: string): string | undefined => {
   return Array.isArray(value) ? value[0] : value;
 };
 
+const JWT_HEADER = 'authorization';
+
 const receivedIn = (
-  delivered: UnverifiedDelivery,
-  header: string | null,
-): string | undefined =>
-  !nonEmpty(header) ? undefined : headed(delivered.headers, header);
+  { headers }: Pick<UnverifiedDelivery, 'headers'>,
+  auth: Extract<AuthIR, { header: string | null }>,
+): string | undefined => {
+  const header =
+    auth.kind === 'jwt' ? (auth.header ?? JWT_HEADER) : auth.header;
+
+  return nonEmpty(header) ? headed(headers, header) : undefined;
+};
 
 const rawOf = (delivered: UnverifiedDelivery): Buffer => {
   if (delivered.raw === null) {
@@ -105,6 +112,19 @@ const signedOver = (
   return text === null ? null : Buffer.from(text);
 };
 
+// A body that cannot be read has no fields. Its sender is told so, once the signature of the bytes is right.
+const bodyOf = (delivery: UnverifiedDelivery): unknown => {
+  try {
+    return delivery.read();
+  } catch (error) {
+    if (error instanceof DeliveryUnreadableError) {
+      return {};
+    }
+
+    throw error;
+  }
+};
+
 // For a signature that an expression in the body says something about. No expression reads more values than that, so a
 // body that has more is refused before it is read.
 const readToVerify = (delivery: UnverifiedDelivery): Delivered => {
@@ -115,7 +135,7 @@ const readToVerify = (delivery: UnverifiedDelivery): Delivered => {
   return {
     headers: delivery.headers,
     raw: delivery.raw,
-    body: delivery.read(),
+    body: bodyOf(delivery),
   };
 };
 
@@ -164,6 +184,16 @@ export class WebhookRuntime implements WebhookProviderPort {
       summary: each.summary,
       answers: each.answers,
     }));
+  }
+
+  isSigned(headers: WebhookHeaders): boolean {
+    const auth = this.readable.webhook?.verify;
+
+    return (
+      auth !== undefined &&
+      'header' in auth &&
+      nonEmpty(receivedIn({ headers }, auth))
+    );
   }
 
   async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
@@ -220,7 +250,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     auth: Extract<AuthIR, { kind: 'token' }>,
     delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const received = receivedIn(delivery, auth.header);
+    const received = receivedIn(delivery, auth);
 
     if (!nonEmpty(received)) {
       return false;
@@ -236,7 +266,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): Promise<boolean> {
-    const received = receivedIn(delivery, auth.header);
+    const received = receivedIn(delivery, auth);
 
     if (!nonEmpty(received)) {
       return false;
@@ -268,7 +298,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): boolean {
-    const received = receivedIn(delivery, auth.header);
+    const received = receivedIn(delivery, auth);
 
     if (!nonEmpty(received)) {
       return false;
@@ -310,7 +340,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     auth: Extract<AuthIR, { kind: 'jwt' }>,
     delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const carried = headed(delivery.headers, auth.header ?? 'authorization');
+    const carried = receivedIn(delivery, auth);
     const token = carried?.replace(/^Bearer\s+/i, '');
 
     if (!nonEmpty(token)) {

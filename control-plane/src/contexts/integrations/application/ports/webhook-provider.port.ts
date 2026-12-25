@@ -18,9 +18,10 @@ export interface UnverifiedDelivery {
   readonly headers: WebhookHeaders;
   readonly raw: Uint8Array | null;
 
-  /** Told without reading the body, and only where it is certain. */
+  /** Told from the text of the body, without reading it. It says no where it cannot tell. */
   hasMoreValuesThan(most: number): boolean;
 
+  /** Throws a DeliveryUnreadableError where the body is not what its content type says. */
   read(): unknown;
 }
 
@@ -47,6 +48,9 @@ export interface WebhookProviderPort {
   readonly key: string;
 
   readonly happenings: readonly HappeningDeclaration[];
+
+  /** Whether the headers have what says who sent the delivery, right or wrong. */
+  isSigned(headers: WebhookHeaders): boolean;
 
   verifies(delivery: UnverifiedDelivery): Promise<boolean>;
 

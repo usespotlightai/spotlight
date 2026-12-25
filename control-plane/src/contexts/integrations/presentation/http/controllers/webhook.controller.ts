@@ -3,8 +3,11 @@ import {
   type DeliveryAddress,
 } from '@integrations/application/commands/accept-delivery.command';
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import type { UnverifiedDelivery } from '@integrations/application/ports/webhook-provider.port';
+import { ExpectedDeliveryGuard } from '@integrations/presentation/http/guards/expected-delivery.guard';
 import {
+  BadRequestException,
   Controller,
   HttpStatus,
   Param,
@@ -13,6 +16,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
@@ -44,6 +48,16 @@ const causeIn = (headers: DeliveryHeaders): string | null => {
   return !nonEmpty(trimmed) ? null : trimmed;
 };
 
+const readJson = (json: UnreadJson): unknown => {
+  try {
+    return json.read();
+  } catch (error) {
+    throw error instanceof BadRequestException
+      ? new DeliveryUnreadableError(error.message)
+      : error;
+  }
+};
+
 // A form is read as every ordinary request is, and has few fields.
 const deliveryIn = ({
   headers,
@@ -54,10 +68,11 @@ const deliveryIn = ({
   raw: rawBody ?? null,
   hasMoreValuesThan: (most) =>
     body instanceof UnreadJson && body.hasMoreValuesThan(most),
-  read: () => (body instanceof UnreadJson ? body.read() : body),
+  read: () => (body instanceof UnreadJson ? readJson(body) : body),
 });
 
 @ApiTags('webhooks')
+@UseGuards(ExpectedDeliveryGuard)
 @Controller('webhooks')
 export class WebhookController {
   constructor(private readonly commandBus: CommandBus) {}
@@ -112,6 +127,10 @@ export class WebhookController {
       throw new PayloadTooLargeException(
         `The body takes more than ${receipt.mostBytes / 1024 / 1024} MB with each number written out in full, as in 1000000 for 1e6.`,
       );
+    }
+
+    if (receipt.kind === 'unreadable') {
+      throw new BadRequestException(receipt.reason);
     }
 
     if (receipt.kind === 'answered') {

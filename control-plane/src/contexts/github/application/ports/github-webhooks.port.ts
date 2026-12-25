@@ -8,6 +8,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 export const GITHUB_WEBHOOKS = Symbol('GITHUB_WEBHOOKS');
 
 export interface GitHubWebhooksPort {
+  isSigned(headers: UnverifiedGitHubDelivery['headers']): boolean;
+
   verifies(delivery: UnverifiedGitHubDelivery): boolean;
 
   idOf(delivery: GitHubDelivery): string;

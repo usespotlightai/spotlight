@@ -11,6 +11,7 @@ import type {
   Delivered,
   HappeningDeclaration,
   UnverifiedDelivery,
+  WebhookHeaders,
   WebhookProviderPort,
   WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
@@ -334,6 +335,10 @@ export class GitHubWebhookProvider
     private readonly github: GitHubWebhooksPort,
     private readonly markdown: ThreadedGitHubMarkdown,
   ) {}
+
+  isSigned(headers: WebhookHeaders): boolean {
+    return this.github.isSigned(headers);
+  }
 
   async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
     return this.github.verifies(delivery);

@@ -62,6 +62,7 @@ const OPENED: PullRequestActivity = {
 const providerOver = (activity: readonly PullRequestActivity[]) => {
   const order: string[] = [];
   const github = {
+    isSigned: vi.fn(() => true),
     verifies: vi.fn(() => true),
     idOf: vi.fn(() => 'd_1'),
     workspaceOf: vi.fn(async () => WorkspaceId.of('ws_1')),
@@ -790,6 +791,8 @@ describe('GitHubWebhookProvider', () => {
 
     const delivery = unverified(DELIVERED);
 
+    expect(provider.isSigned(delivery.headers)).toBe(true);
+    expect(github.isSigned).toHaveBeenCalledWith(delivery.headers);
     expect(await provider.verifies(delivery)).toBe(true);
     expect(provider.delivery(DELIVERED)).toBe('d_1');
     expect(await provider.routes(DELIVERED)).toEqual(WorkspaceId.of('ws_1'));

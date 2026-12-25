@@ -33,7 +33,11 @@ const receivedBy = async (
   request: Request,
   response: Response,
 ): Promise<void> => {
+  // What unpacks a compressed body waits for ever for the rest of one whose sender left.
   const failure = await new Promise<unknown>((resolve) => {
+    response.once('close', () =>
+      resolve(new BadRequestException('The sender left')),
+    );
     void reader(request, response, resolve);
   });
 
@@ -72,13 +76,18 @@ const places = new Places(2);
 // GitHub waits 10 seconds for its answer.
 const WAIT_MS = 5_000;
 
-const RECEIVE_MS = 60_000;
+// The few places are free again soon, whoever holds them. It is twice what GitHub waits.
+const RECEIVE_MS = 20_000;
 
 const RETRY_AFTER_SECONDS = 60;
 
-const isOrdinary = ({ headers }: Request): boolean =>
+const isOrdinary = ({ headers }: Pick<Request, 'headers'>): boolean =>
   headers['content-encoding'] === undefined &&
   Number(headers['content-length'] ?? Number.NaN) <= ORDINARY_BODY_BYTES;
+
+/** Whether its body waits for one of the few places of large bodies. */
+export const needsPlace = (request: Pick<Request, 'headers'>): boolean =>
+  isJson(request) && !isOrdinary(request);
 
 /** Receives the bytes of a body that anyone can have sent, few large ones at once, and leaves them unread. */
 @Injectable()
@@ -101,7 +110,7 @@ export class LargeBodyOfAnyoneInterceptor implements NestInterceptor {
     const charset = charsetOf(request);
     UnreadJson.canRead(charset);
 
-    if (!isOrdinary(request)) {
+    if (needsPlace(request)) {
       await this.takePlace(request, response);
     }
 

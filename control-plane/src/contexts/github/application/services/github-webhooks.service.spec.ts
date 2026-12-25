@@ -204,7 +204,8 @@ const hooks = (
     service: new GitHubWebhooks(
       {
         idOf: () => 'd_1',
-        signatureOf: () => 'sha256=abc',
+        signatureOf: ({ headers }) =>
+          'x-unsigned' in headers ? undefined : 'sha256=abc',
         parse: () => parsed,
       },
       signature,
@@ -234,6 +235,13 @@ describe('GitHubWebhooks', () => {
 
       expect(service.verifies(DELIVERY)).toBe(true);
       expect(signature.signs).toHaveBeenCalledWith(DELIVERY.raw, 'sha256=abc');
+    });
+
+    it('says whether a delivery has a signature, right or wrong', () => {
+      const { service } = hooks({ installation: null, events: [] });
+
+      expect(service.isSigned({})).toBe(true);
+      expect(service.isSigned({ 'x-unsigned': '' })).toBe(false);
     });
 
     it('rejects a delivery without its bytes, or with a bad signature', () => {
