@@ -176,24 +176,31 @@ describe('receiving a large body that anyone can have sent', () => {
     expect((await next.answered)?.status).toBe(RECEIVED);
   });
 
-  it.each(['/', '/known'])(
-    'holds nothing of a compressed body whose sender left, at %s',
-    async (path) => {
-      const compressed = gzipSync('{"a":1}');
-      const { request, answered } = send({ 'content-encoding': 'gzip' }, path);
-      request.write(compressed.subarray(0, compressed.length - 4));
-      await begun(1);
-      expect(settled).toBe(0);
+  it('holds nothing of a compressed body whose sender left', async () => {
+    const compressed = gzipSync('{"a":1}');
+    const { request, answered } = send({ 'content-encoding': 'gzip' });
+    request.write(compressed.subarray(0, compressed.length - 4));
+    await begun(1);
+    expect(settled).toBe(0);
 
-      request.destroy();
-      await answered;
-      await vi.waitFor(() => {
-        expect(settled).toBe(1);
-      });
-      expect(bodies).toEqual([]);
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
+    request.destroy();
+    await answered;
+    await vi.waitFor(() => {
+      expect(settled).toBe(1);
+    });
+    expect(bodies).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('refuses a compressed body of a sender that the guards let in', async () => {
+    const { request, answered } = send(
+      { 'content-encoding': 'gzip' },
+      '/known',
+    );
+    request.end(gzipSync('{"a":1}'));
+
+    expect((await answered)?.status).toBe(415);
+  });
 
   it.each(
     ['/', '/known'].flatMap((path) =>

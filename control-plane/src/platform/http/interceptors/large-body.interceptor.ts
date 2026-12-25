@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   type CallHandler,
   type ExecutionContext,
   Injectable,
@@ -12,50 +11,21 @@ import {
 } from '@platform/http/body-limits';
 import { charsetOf, isJson } from '@platform/http/json-content';
 import { Places } from '@platform/http/places';
+import { type Received, receivedBy } from '@platform/http/received';
 import { UnreadJson } from '@platform/http/unread-json';
-import type { Request, RequestHandler, Response } from 'express';
+import type { Request, Response } from 'express';
 import { json, raw } from 'express';
 import type { Observable } from 'rxjs';
 
-type Received = Request & { rawBody?: Buffer };
-
 const parse = json({
   limit: LARGE_BODY_BYTES,
+  inflate: false,
   verify: (request: Received, _response, bytes) => {
     request.rawBody = bytes;
   },
 });
 
 const receive = raw({ limit: LARGE_BODY_BYTES, type: () => true });
-
-const receivedBy = async (
-  reader: RequestHandler,
-  request: Request,
-  response: Response,
-): Promise<void> => {
-  // A body that can no longer be read counts as read already, so the handler would run without one.
-  if (!request.socket.readable) {
-    throw new BadRequestException('The sender left');
-  }
-
-  // What unpacks a compressed body waits for ever for the rest of one whose sender left.
-  const failure = await new Promise<unknown>((resolve) => {
-    response.once('close', () =>
-      resolve(new BadRequestException('The sender left')),
-    );
-    void reader(request, response, resolve);
-  });
-
-  if (failure instanceof SyntaxError) {
-    throw new BadRequestException(failure.message);
-  }
-
-  if (failure !== undefined) {
-    throw failure instanceof Error
-      ? failure
-      : new Error('The body could not be received');
-  }
-};
 
 /** Reads a large body once the guards let the request in. */
 @Injectable()
