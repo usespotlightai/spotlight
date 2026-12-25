@@ -974,6 +974,25 @@ describe('Task, what it is doing', () => {
       ).toThrow(InvalidTaskTransitionError);
     });
 
+    it('tells that it was reopened, and when', () => {
+      const reopened = added()
+        .askedAbout(newNote, null)
+        .resolveAs(OWNER, NotePosition.of(0), ownersNote)
+        .reopenAs(OWNER, NotePosition.of(0), ownersNote);
+
+      expect(
+        reopened
+          .pullEvents()
+          .filter((each) => each.kind === 'task.conversation-reopened'),
+      ).toEqual([expect.objectContaining({ taskId: reopened.id, at: NOW })]);
+    });
+
+    it('rejects reopening where nobody was ever asked', () => {
+      expect(() =>
+        added().reopenAs(OWNER, NotePosition.of(0), ownersNote),
+      ).toThrow(InvalidTaskTransitionError);
+    });
+
     it('rejects resolving a conversation that starts somewhere else', () => {
       const asked = added().askedAbout(newNote, null);
 
@@ -1190,6 +1209,30 @@ describe('Task, what it is doing', () => {
           },
         )?.assignee,
       ).toBeNull();
+    });
+
+    it('stays with its assignee when another member answers it from outside', () => {
+      expect(
+        unowned()
+          .assign(ANA, MEMBERS)
+          .reactTo(
+            {
+              kind: 'answers',
+              to: ASKED,
+              line: LINE,
+              body: newNote.body,
+              anchor: null,
+              aside: null,
+            },
+            {
+              at: NOW,
+              voice: Voice.world(BEN),
+              attachments: [],
+              ranksAtDestination: [],
+              members: MEMBERS,
+            },
+          )?.assignee,
+      ).toEqual(ANA);
     });
 
     const SEES_ONLY = TeamStanding.of({
@@ -3863,6 +3906,24 @@ describe('Task and the happenings received while it has a current run', () => {
       task.pullEvents();
       return task;
     };
+
+    it('keeps a note its run has not read for when the run goes on, and says that the run asks', () => {
+      const task = happenedOn(assigned(), {
+        ...newNote,
+        voice: Voice.world(),
+      });
+      const unread = task.pendingFor(RUN).length;
+      const asked = task.putToAPerson(RUN, {
+        ...newNote,
+        voice: Voice.station(RUN),
+      });
+
+      expect(unread).toBeGreaterThan(0);
+      expect(asked.pendingFor(RUN).length).toBeGreaterThanOrEqual(unread);
+      expect(
+        asked.pullEvents().filter((each) => each instanceof TaskAsked),
+      ).toEqual([expect.objectContaining({ by: RUN, runAsked: true })]);
+    });
 
     it('defers a move, keeping the run and the question', () => {
       const noted = paused().deferMove(LINE, SPEC, world);

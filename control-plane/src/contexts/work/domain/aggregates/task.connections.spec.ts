@@ -165,6 +165,9 @@ describe('Task connection asks', () => {
     expect(() =>
       working().askToConnect(RunId.of('run_2'), asking, ask()),
     ).toThrow(InvalidTaskTransitionError);
+    expect(() =>
+      asked().askToConnect(RunId.of('run_2'), asking, ask()),
+    ).toThrow(InvalidTaskTransitionError);
   });
 
   it('is answered once the asked person connects that integration in that team, and the run is taken up', () => {
