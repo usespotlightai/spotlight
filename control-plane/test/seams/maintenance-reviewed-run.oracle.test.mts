@@ -24,6 +24,7 @@ const DID = [
   'changes the parser, and its start was not kept',
   'changes the docs',
   'changes the parser of another repository',
+  'takes the last commit back',
 ] as const;
 
 type Did = (typeof DID)[number];
@@ -50,7 +51,10 @@ const HISTORIES: readonly History[] = DID.flatMap((first) =>
     DID.flatMap((third) =>
       ABOUT.flatMap((about) =>
         SEEN_ON.flatMap((on) =>
-          [0, 1, 2, 3].map((ordered) => ({
+          ([first, second, third].includes('takes the last commit back')
+            ? [0, 3]
+            : [0, 1, 2, 3]
+          ).map((ordered) => ({
             runs: [first, second, third],
             about,
             on,
@@ -79,9 +83,22 @@ const NO_START: ReadonlySet<Did> = new Set([
   'changes the parser, and its start was not kept',
 ]);
 
-// How many commits the repository has once a run ended.
-const commitsAfter = (runs: readonly Did[], run: number): number =>
-  runs.slice(0, run + 1).filter((each) => COMMITS.has(each)).length;
+// The commit the repository is at once a run ended, 0 before any: each new one has the next number, and one taken back leaves the one before it.
+const commitAfter = (runs: readonly Did[], run: number): number => {
+  const line = [0];
+  let made = 0;
+
+  for (const did of runs.slice(0, run + 1)) {
+    if (COMMITS.has(did)) {
+      made += 1;
+      line.push(made);
+    } else if (did === 'takes the last commit back' && line.length > 1) {
+      line.pop();
+    }
+  }
+
+  return line[line.length - 1];
+};
 
 const expectedOf = ({
   runs,
@@ -97,7 +114,7 @@ const expectedOf = ({
           .filter(
             (at) =>
               looksAt(runs[at]) &&
-              commitsAfter(runs, at) === commitsAfter(runs, on),
+              commitAfter(runs, at) === commitAfter(runs, on),
           )
           .pop()
       : undefined;
@@ -106,11 +123,14 @@ const expectedOf = ({
   const wrote = places.filter(
     (at) =>
       at < upTo &&
-      COMMITS.has(runs[at]) &&
+      commitAfter(runs, at) !== commitAfter(runs, at - 1) &&
       (!NO_START.has(runs[at]) || runs.slice(0, at).some(looksAt)),
   );
   const changedIt = wrote.filter(
-    (at) => about === 'the parser' && runs[at] !== 'changes the docs',
+    (at) =>
+      about === 'the parser' &&
+      runs[at] !== 'changes the docs' &&
+      runs[at] !== 'takes the last commit back',
   );
 
   return {
@@ -165,8 +185,8 @@ const runsOf = (runs: readonly Did[]): readonly ProducingRunCandidate[] =>
               folder: 'api',
               started: NO_START.has(did)
                 ? null
-                : commitOf(commitsAfter(runs, at - 1)),
-              ended: commitOf(commitsAfter(runs, at)),
+                : commitOf(commitAfter(runs, at - 1)),
+              ended: commitOf(commitAfter(runs, at)),
             },
           ]
         : [elsewhere],
@@ -182,14 +202,14 @@ const headOf = (runs: readonly Did[], on: History['on']): string | null => {
 
   return on === 'an unknown commit' || !looksAt(runs[on])
     ? UNKNOWN
-    : commitOf(commitsAfter(runs, on));
+    : commitOf(commitAfter(runs, on));
 };
 
 oracleProperty({
   id: 'maintenance-reviewed-run',
   law: {
     statement:
-      'A review on GitHub counts against the last run that changed the file it names, and when none did, or it names none, against the last run that committed to that repository. Only the runs up to the last one that ended at the commit it was on are looked at, whatever the clocks say; for a review without a commit, or on one no run ended at, those ordered before it was said. A run that committed nothing, or only in another repository, never takes it. When no run takes it, Spotlight says whether the commit was unknown or no run came before; it says neither of words on the task, which are about no commit.',
+      'A review on GitHub counts against the last run that changed the file it names, and when none did, or it names none, against the last run that committed to that repository or took a commit back there. Only the runs up to the last one that ended at the commit it was on are looked at, whatever the clocks say; for a review without a commit, or on one no run ended at, those ordered before it was said. A run that committed nothing, or only in another repository, never takes it. When no run takes it, Spotlight says whether the commit was unknown or no run came before; it says neither of words on the task, which are about no commit.',
     authority:
       "producing-run.spec.ts: 'is the last run that changed the file, not the review run it was said during', 'stops at the commit the person reviewed', 'is the last run that committed when the correction is about the whole pull request or a file no run changed', 'leaves out runs ordered after the correction and runs in other repositories', 'takes a run that recorded no start as starting where the run before it ended', 'is none when no run committed', 'is the run that made the reviewed commit even when the review is stamped before every run (R11-P3-3)', 'goes by the runs’ own order when a later run ends on the reviewed commit too', 'goes by time only for a commit no run made' and 'names an unknown commit only when no run ended at it'.",
     limits:
