@@ -57,10 +57,28 @@ const STEPS = [
 
 type Step = (typeof STEPS)[number];
 
-type History = readonly Step[];
+// What one session says of the corrections it was asked about.
+const ANSWERS = [
+  'names each',
+  'names only the first',
+  'names none',
+  'fails',
+] as const;
+
+type Answer = (typeof ANSWERS)[number];
 
 // What is left to do is done at the end: the task is decided, and Spotlight looks until every answer came.
-const HISTORIES: readonly History[] = sequences(STEPS, 5);
+type History =
+  | { readonly steps: readonly Step[] }
+  // So many corrections, all there when the task is decided, and what each session in turn says; one after those names each.
+  | { readonly corrections: number; readonly answers: readonly Answer[] };
+
+const HISTORIES: readonly History[] = [
+  ...sequences(STEPS, 5).map((steps) => ({ steps })),
+  ...[1, 2, 3, 4].flatMap((corrections) =>
+    sequences(ANSWERS, 4).map((answers) => ({ corrections, answers })),
+  ),
+];
 
 // ---- The model ----
 
@@ -71,11 +89,40 @@ interface Expected {
   readonly putAside: number;
 }
 
+interface Observed extends Expected {
+  readonly sessions: number;
+}
+
+const WORDS = ['A', 'B', 'C', 'D'] as const;
+
+const cameIn = (history: History): readonly string[] =>
+  'steps' in history
+    ? WORDS.filter((each) =>
+        history.steps.some((step) => step === `${each} comes`),
+      )
+    : WORDS.slice(0, history.corrections);
+
+// How many of the corrections count: the sessions name them one after the other, until one names them all, or gives up on the rest.
+const countingIn = (history: History): number => {
+  const all = cameIn(history).length;
+
+  if ('steps' in history) {
+    return all;
+  }
+
+  const last = history.answers.findIndex(
+    (each) => each !== 'names only the first',
+  );
+  const before = last === -1 ? history.answers.length : last;
+
+  return last === -1 || history.answers[last] === 'names each'
+    ? all
+    : Math.min(before, all);
+};
+
 const expectedOf = (history: History): Expected => ({
   counted: Object.fromEntries(
-    (['A', 'B'] as const)
-      .filter((each) => history.includes(`${each} comes`))
-      .map((each) => [each, 1]),
+    cameIn(history).map((each, at) => [each, at < countingIn(history) ? 1 : 0]),
   ),
   leftToSort: false,
   putAside: 0,
@@ -91,14 +138,21 @@ const TASK = TaskId.of('task_1');
 const STATION = StationId.of('station_build');
 const ADA = UserId.of('user_ada');
 
-const WORDS = ['A', 'B'] as const;
-
 interface Session {
   readonly asked: readonly string[];
+  readonly answer: Answer;
   answered: boolean;
 }
 
-const walked = async (history: History): Promise<Expected> => {
+const namedBy = ({ asked, answer }: Session): readonly string[] =>
+  answer === 'names each'
+    ? asked
+    : answer === 'names only the first'
+      ? asked.slice(0, 1)
+      : [];
+
+const walked = async (history: History): Promise<Observed> => {
+  const steps: readonly Step[] = 'steps' in history ? history.steps : [];
   const corrections = new Map<string, Correction>();
   const patterns = new Map<string, Pattern>();
   // One session for each key, about what was open when it was ordered, as Assist keeps them.
@@ -205,16 +259,30 @@ const walked = async (history: History): Promise<Expected> => {
       const key = `${taskId.value}:${round}`;
       const session = sessions.get(key) ?? {
         asked: open.map((each) => each.id),
+        answer:
+          'steps' in history
+            ? 'names each'
+            : (history.answers[sessions.size] ?? 'names each'),
         answered: false,
       };
 
       sessions.set(key, session);
 
-      return session.answered
-        ? {
+      if (!session.answered) {
+        return { status: 'waiting' };
+      }
+
+      const charge = reported({
+        amount: ESTIMATED_SESSION_USD,
+        currency: 'USD',
+      });
+
+      return session.answer === 'fails'
+        ? { status: 'failed', reason: 'The session ended', charge }
+        : {
             status: 'grouped',
             classifications: new Map(
-              session.asked.map((id) => {
+              namedBy(session).map((id) => {
                 const word =
                   corrections.get(id)?.text?.slice('Mistake '.length, 9) ?? '';
 
@@ -229,12 +297,8 @@ const walked = async (history: History): Promise<Expected> => {
               }),
             ),
             sameMistakes: [],
-            charge: reported({
-              amount: ESTIMATED_SESSION_USD,
-              currency: 'USD',
-            }),
-          }
-        : { status: 'waiting' };
+            charge,
+          };
     },
     roundOf: ({ key }) => ({
       taskId: TASK,
@@ -305,12 +369,18 @@ const walked = async (history: History): Promise<Expected> => {
   };
   const isPending = (): boolean => grouping?.pending ?? false;
 
-  for (const step of history) {
-    await takes(step);
+  if ('steps' in history) {
+    for (const step of history.steps) {
+      await takes(step);
+    }
+  } else {
+    for (let each = 0; each < history.corrections; each += 1) {
+      await recording.noted(TASK, each, 'message');
+    }
   }
 
   // Deciding it again changes nothing while it is still being sorted.
-  if (!history.includes('the task is decided')) {
+  if (!steps.includes('the task is decided')) {
     await recording.decided(TASK);
   }
 
@@ -332,6 +402,7 @@ const walked = async (history: History): Promise<Expected> => {
     ),
     leftToSort: isPending(),
     putAside: spend.reserved.length,
+    sessions: sessions.size,
   };
 };
 
@@ -339,11 +410,11 @@ oracleProperty({
   id: 'maintenance-grouped-corrections',
   law: {
     statement:
-      'Once a task is decided, each correction of it is sorted, and counts once for the pattern of its mistake, whenever it comes: before the task is decided, while Spotlight waits for the answer about the others, or after it. In the end no correction is left to sort, and no money is put aside.',
+      'Once a task is decided, each correction of it is sorted, and counts once for the pattern of its mistake, whenever it comes: before the task is decided, while Spotlight waits for the answer about the others, or after it. A session that forgets some of them leaves those to a next one, but one that names none, or fails, is the last. So a task causes at most as many sessions as it has corrections. In the end no correction is left to sort, and no money is put aside.',
     authority:
       "The class comment of the grouping loop: a task is sorted again when a correction comes after it was sorted. record-corrections.service.spec.ts and maintenance-corrections.e2e-spec.ts: 'surfaces a repeated correction, files it as a task and follows it through'.",
     limits:
-      'One task and two corrections, and an answer that names a mistake for each correction it was asked about. An answer that leaves one out, a session that fails and a month whose money is spent are in the e2e tests.',
+      'One task. Either two corrections that come at any moment, with answers that name each correction they were asked about; or one to four that are all there when the task is decided, with answers that forget some, name none or fail. A correction whose words change, or that is restored, is open again and can cause one more session. A month whose money is spent is in the e2e tests.',
   },
   owns: [
     'src/contexts/maintenance/application/services/group-corrections.service.ts#GroupCorrections.grouped',
@@ -353,18 +424,33 @@ oracleProperty({
     'src/contexts/maintenance/application/services/group-corrections.service.ts#GroupCorrections.settled',
   ],
   histories: HISTORIES,
-  label: (history) => history.join('; '),
+  label: (history) =>
+    'steps' in history
+      ? history.steps.join('; ')
+      : `${history.corrections} corrections; the sessions: ${history.answers.join('; ')}`,
   model: expectedOf,
   driver: noting(async (history, observe) => {
-    observe('in the end', await walked(history));
+    const { sessions, ...end } = await walked(history);
+
+    observe('in the end', end);
+    observe('sessions', sessions);
   }),
-  check: (_history, observations, expected): Verdict =>
+  check: (history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs(
       'in the end',
       'each correction counts once for its pattern',
       seen(observations, 'in the end'),
       expected,
+    ) ??
+    differs(
+      'sessions beyond one for each correction',
+      'at most one session for each correction',
+      Math.max(
+        0,
+        Number(seen(observations, 'sessions')) - cameIn(history).length,
+      ),
+      0,
     ) ??
     pass,
   calibrations: [
@@ -383,6 +469,12 @@ oracleProperty({
         leftToSort: false,
         putAside: 0,
       }),
+    },
+    {
+      name: 'a task never stops asking',
+      law: 'at most one session for each correction',
+      history: { enumerated: 0 },
+      corrupt: saying('sessions', 5),
     },
   ],
 });
