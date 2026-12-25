@@ -16,7 +16,6 @@ import {
 } from '@/hooks/useLoadAhead';
 import { client as api } from '@/lib/api/client.gen';
 import { setFresh } from '@/lib/live';
-import { CACHE_MAX_AGE_MS } from '@/lib/query-cache';
 import { withSentRequest } from '@/lib/request-failure';
 
 const TEAMS = [{ id: 'team_0' }, { id: 'team_1' }];
@@ -74,7 +73,7 @@ describe('loading pages ahead in the background', () => {
     asked = [];
     periods = [];
     client = new QueryClient({
-      defaultOptions: { queries: { gcTime: CACHE_MAX_AGE_MS } },
+      defaultOptions: { queries: { gcTime: Number.POSITIVE_INFINITY } },
     });
     api.setConfig({ baseUrl: `${window.location.origin}/api` });
     api.interceptors.error.use(withSentRequest);
