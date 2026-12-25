@@ -63,6 +63,7 @@ const sandboxForRun = (run: Run, host: string): SandboxForRun => ({
   lineFingerprint: run.lineFingerprint?.value ?? null,
   hostId: host,
   runId: run.id.value,
+  attempt: run.attempt.number,
 });
 
 const claimantOf = (
@@ -327,6 +328,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         await this.taken.dropRun(run, claimant.runner).catch(() => undefined);
         throw error;
       });
+
+    if (!sandbox) {
+      await this.taken.dropRun(run, claimant.runner);
+      return 'requeued';
+    }
 
     return {
       kind: 'work',

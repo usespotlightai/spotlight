@@ -238,6 +238,11 @@ export class Canary extends EventRecorder {
     return this.state.basedOn;
   }
 
+  // Whether its live arm runs that config: what it reads or read says nothing of another one, or of a station that is gone.
+  comparesWith(live: StationFingerprint | null): boolean {
+    return live?.equals(this.state.basedOn) ?? false;
+  }
+
   get proposing(): StationFingerprint {
     return this.state.proposing;
   }

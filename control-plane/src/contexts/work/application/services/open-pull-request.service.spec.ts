@@ -561,6 +561,7 @@ describe('OpenPullRequest', () => {
         task.reactTo(
           {
             kind: 'stays',
+            closed: null,
             line: delivery(),
             body: TaskNoteBody.of('One more thing.'),
             anchor: null,

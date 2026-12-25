@@ -94,6 +94,18 @@ describe('loading pages ahead', () => {
     },
   );
 
+  it('tells whether every page was loaded or refused', async () => {
+    const { failing, load, pageOf } = setUp();
+    const pages = [pageOf('a'), pageOf('b')];
+
+    failing.set('a', refusedWith(null));
+    await expect(load(pages, never)).resolves.toBe(false);
+
+    failing.set('a', refusedWith(404));
+    await expect(load(pages, never)).resolves.toBe(true);
+    await expect(load([pageOf('c')], () => true)).resolves.toBe(false);
+  });
+
   it('stops when it is told to', async () => {
     const { load, asked, pageOf } = setUp();
     let stopped = false;

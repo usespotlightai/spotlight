@@ -1,8 +1,13 @@
 import type { CanaryNoticesPort } from '@replays/application/ports/canary-notices.port';
 import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import type {
+  ConfigPullRequest,
+  LiveStanding,
+} from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
 import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
@@ -80,6 +85,78 @@ const patternUnclearPoints = (canary: Canary): string[] => {
   ];
 };
 
+const LOOKS = 3;
+
+// Where the live config went since the canary was compared with it, as its pull request sees it. For it, Spotlight closed the pull request, or gave up closing it, so that it is still open on GitHub.
+type LiveMove = LiveStanding | 'closed' | 'close-failed';
+
+const LIVE_CHANGED =
+  "The canary passed, but the station's live config changed since";
+
+const movedHeadline = (move: LiveMove, merges: boolean): string => {
+  switch (move) {
+    case 'pending':
+      return merges
+        ? `${LIVE_CHANGED}, so Spotlight did not merge the config pull request: merge or close it`
+        : `${LIVE_CHANGED}: merge or close the config pull request`;
+    case 'live':
+      return 'The canary passed, and the station already runs this change: close the config pull request';
+    case 'stale':
+      return `${LIVE_CHANGED}, so Spotlight closes the config pull request`;
+    case 'closed':
+      return `${LIVE_CHANGED}, so Spotlight closed the config pull request`;
+    case 'close-failed':
+      return `${LIVE_CHANGED}, and Spotlight could not close the config pull request: close it`;
+  }
+};
+
+const STOPPED = "The canary stopped because the station's live config changed";
+
+// Null once the live config is again the one the canary was compared with.
+const stoppedHeadline = (move: LiveMove | null): string => {
+  switch (move) {
+    case null:
+      return `${STOPPED}, and it has changed back since: the pull request is yours to merge or close`;
+    case 'pending':
+      return `${STOPPED}: merge or close the pull request`;
+    case 'live':
+      return 'The canary stopped because the station already runs this change: close the pull request';
+    case 'stale':
+      return `${STOPPED}, so Spotlight closes the pull request`;
+    case 'closed':
+      return `${STOPPED}, so Spotlight closed the pull request`;
+    case 'close-failed':
+      return `${STOPPED}, and Spotlight could not close the pull request: close it`;
+  }
+};
+
+// For a pull request that is not open: the live change was heard of first, and Spotlight closes it already, closed it or gave up.
+const closedForLive = (pullRequest: ConfigPullRequest): LiveMove | null => {
+  if (pullRequest.closedBecause !== 'stale') {
+    return null;
+  }
+
+  if (pullRequest.current === 'closing') {
+    return 'stale';
+  }
+
+  return pullRequest.closeFailure ? 'close-failed' : 'closed';
+};
+
+const movedPoints = (move: LiveMove): readonly string[] =>
+  move === 'pending'
+    ? [
+        'The canary compared the new config with the live config from before that change. The change is in settings this pull request leaves alone, and merging keeps them. Merge it if the result still holds for you; close it if not.',
+      ]
+    : [];
+
+const mediumPoints = (canary: Canary): readonly string[] =>
+  canary.confidence === 'medium'
+    ? [
+        `Its quality guards were bounded within ${canary.plan.harmMargin.toFixed(2)} of live, not the strict ${canary.plan.margin}, so Spotlight does not merge it by itself.`,
+      ]
+    : [];
+
 export interface ApprovedReview {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: PullRequestUrl;
@@ -98,6 +175,10 @@ export class ConcludeCanaries {
     private readonly configs: ConfigRepositoryPort,
     private readonly notices: CanaryNoticesPort,
     private readonly starting: StartCanary,
+    private readonly following: Pick<
+      FollowConfigPullRequests,
+      'liveComparison' | 'check'
+    >,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -142,14 +223,13 @@ export class ConcludeCanaries {
     await this.stations.close(event.stationId, event.canaryId);
 
     const canary = await this.canaries.find(event.canaryId);
-    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+    const loaded = await this.pullRequests.find(event.pullRequestId);
 
-    if (!canary || !pullRequest) {
+    if (!canary || !loaded) {
       return;
     }
 
-    const url = pullRequest.url?.value ?? null;
-    const open = pullRequest.current === 'opened';
+    const url = loaded.url?.value ?? null;
     const notify = (headline: string, more: readonly string[] = []) =>
       this.notices.notify({
         workspaceId: event.workspaceId,
@@ -165,21 +245,41 @@ export class ConcludeCanaries {
 
     switch (event.state) {
       case 'passed': {
+        const merges =
+          canary.plan.onPass === 'merge' && canary.confidence !== 'medium';
+        const onHost = merges ? await this.onHost(canary, loaded) : 'not-asked';
+        // Checked last before the merge, and before any advice to merge: the pass is worth what the live config it was compared with still is. One that cannot be read fails, and the event is delivered again.
+        const { move, pullRequest } =
+          onHost === 'merged' || onHost === 'closed'
+            ? { move: null, pullRequest: loaded }
+            : await this.liveMove(canary, loaded);
+        // GitHub can have it closed before Spotlight hears of it.
+        const open = pullRequest.current === 'opened' && onHost !== 'closed';
+
+        if (move) {
+          await notify(movedHeadline(move, merges), [
+            ...movedPoints(move),
+            ...mediumPoints(canary),
+          ]);
+          return;
+        }
+
         if (canary.confidence === 'medium') {
           await notify(
             open
               ? 'The canary passed at medium confidence: the pattern went down, so consider merging the config pull request'
               : 'The canary passed at medium confidence',
-            [
-              `Its quality guards were bounded within ${canary.plan.harmMargin.toFixed(2)} of live, not the strict ${canary.plan.margin}, so Spotlight does not merge it by itself.`,
-            ],
+            mediumPoints(canary),
           );
           return;
         }
 
-        const merge = await this.merged(canary);
+        const merge =
+          onHost === 'open' && open
+            ? await this.merged(canary, pullRequest)
+            : onHost;
 
-        if (merge === 'refused') {
+        if (merge === 'refused' && open) {
           await notify(
             'The canary passed, but Spotlight could not merge the config pull request',
             [
@@ -217,7 +317,9 @@ export class ConcludeCanaries {
         );
         return;
       }
-      case 'inconclusive':
+      case 'inconclusive': {
+        const open = loaded.current === 'opened';
+
         await (event.because === 'pattern-unclear'
           ? notify(
               open
@@ -229,14 +331,20 @@ export class ConcludeCanaries {
               'The canary ended without a clear answer: the pull request is yours to merge or close',
             ));
         return;
-      case 'stopped':
+      }
+      case 'stopped': {
         // A canary only runs on the live config it was proved on, and a pull request a live change kept open runs none again (R11-P2-95).
-        if (event.because === 'live-changed' && open) {
-          await notify(
-            "The canary stopped because the station's live config changed: merge or close the pull request",
-          );
+        if (event.because !== 'live-changed') {
+          return;
+        }
+
+        const { move, pullRequest } = await this.liveMove(canary, loaded);
+
+        if (move || pullRequest.current === 'opened') {
+          await notify(stoppedHeadline(move));
         }
         return;
+      }
     }
   }
 
@@ -306,42 +414,86 @@ export class ConcludeCanaries {
     }
   }
 
-  // Whether Spotlight merged it after the canary passed: not asked to, merged, or refused, for one whose head moved on or that GitHub would not merge.
-  private async merged(
+  // How GitHub has the pull request of a passed canary, or refused when that cannot be told or the canary ran no known commit.
+  private async onHost(
     canary: Canary,
-  ): Promise<'not-asked' | 'merged' | 'refused'> {
-    if (canary.plan.onPass !== 'merge') {
-      return 'not-asked';
-    }
+    pullRequest: ConfigPullRequest,
+  ): Promise<'open' | 'closed' | 'merged' | 'refused'> {
+    const at = pullRequest.hostPullRequest;
 
-    const pullRequest = await this.pullRequests.find(canary.pullRequestId);
-    const at = pullRequest?.hostPullRequest;
-    const head = canary.commit;
-
-    if (!pullRequest || !at || head === null) {
+    if (!at || canary.commit === null) {
       return 'refused';
     }
 
     try {
-      const status = await this.configs.statusOf(pullRequest.workspaceId, at);
-
-      if (status.state === 'merged') {
-        return 'merged';
-      }
-      if (status.state !== 'open' || pullRequest.current !== 'opened') {
-        return 'not-asked';
-      }
-
-      // Only the commit the canary ran merges: a push after the approval stops it.
-      await this.configs.merged(pullRequest.workspaceId, at, head);
-      return 'merged';
+      return (await this.configs.statusOf(pullRequest.workspaceId, at)).state;
     } catch (error) {
-      this.logger.warn(
-        { err: error, pullRequestId: pullRequest.id.value },
-        'A config pull request whose canary passed could not be merged',
-      );
+      return this.unmerged(error, pullRequest);
+    }
+  }
+
+  // The move is null while its station runs the config the canary was compared with, and for a pull request that is not open for another reason. With it, the pull request as it is by then.
+  private async liveMove(
+    canary: Canary,
+    loaded: ConfigPullRequest,
+  ): Promise<{
+    readonly move: LiveMove | null;
+    readonly pullRequest: ConfigPullRequest;
+  }> {
+    let pullRequest = loaded;
+
+    for (let look = 1; look <= LOOKS; look++) {
+      if (pullRequest.current !== 'opened') {
+        return { move: closedForLive(pullRequest), pullRequest };
+      }
+
+      const live = await this.following.liveComparison(pullRequest);
+
+      if (canary.comparesWith(live?.fingerprint ?? null)) {
+        return { move: null, pullRequest };
+      }
+
+      const move = pullRequest.standingAgainst(live);
+
+      if (move !== 'stale' || (await this.following.check(pullRequest.id))) {
+        return { move, pullRequest };
+      }
+
+      // Nothing closes it: the live config changed again, or somebody merged or closed it, so what to say is decided again.
+      pullRequest =
+        (await this.pullRequests.find(pullRequest.id)) ?? pullRequest;
+    }
+
+    throw new Error(
+      `The live config of config pull request ${loaded.id.value} changes too fast to say what follows from its canary.`,
+    );
+  }
+
+  // Only the commit the canary ran merges: a push after the approval stops it.
+  private async merged(
+    canary: Canary,
+    pullRequest: ConfigPullRequest,
+  ): Promise<'merged' | 'refused'> {
+    const at = pullRequest.hostPullRequest;
+
+    if (!at || canary.commit === null) {
       return 'refused';
     }
+
+    try {
+      await this.configs.merged(pullRequest.workspaceId, at, canary.commit);
+      return 'merged';
+    } catch (error) {
+      return this.unmerged(error, pullRequest);
+    }
+  }
+
+  private unmerged(error: unknown, pullRequest: ConfigPullRequest): 'refused' {
+    this.logger.warn(
+      { err: error, pullRequestId: pullRequest.id.value },
+      'A config pull request whose canary passed could not be merged',
+    );
+    return 'refused';
   }
 
   // True when Spotlight closes it now or already did; false when it was no longer open.

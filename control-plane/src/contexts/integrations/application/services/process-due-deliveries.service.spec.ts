@@ -252,6 +252,23 @@ describe('ProcessDueDeliveries', () => {
     );
   });
 
+  it('counts the try, and reads the next delivery, after a failure that has no readable text', async () => {
+    const { service, done, retried } = working(
+      [waiting('d_1'), waiting('d_2')],
+      async (command) => {
+        if (command.delivered.id.value === 'd_1') {
+          throw Object.assign(new Error('a bug'), { message: { code: 7 } });
+        }
+        return null;
+      },
+    );
+
+    expect(await service.processDue()).toBe(2);
+
+    expect(retried).toEqual([expect.objectContaining({ id: 'd_1' })]);
+    expect(done).toEqual(['d_2']);
+  });
+
   it('carries on with the next one after a failure', async () => {
     let seen = 0;
     const { service, done, retried } = working(

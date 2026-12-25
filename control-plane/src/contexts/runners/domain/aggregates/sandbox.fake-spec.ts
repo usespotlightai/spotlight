@@ -81,6 +81,7 @@ export const aSandbox = (input: {
   hostId: HostId;
   source?: CredentialSource;
   runId?: string;
+  attempt?: number;
   at: Date;
 }): Sandbox =>
   Sandbox.startForRun({
@@ -99,6 +100,7 @@ export const aSandbox = (input: {
     tokenHash: tokenHashOf(input.id ?? 'sandbox_1'),
     workingCopies: null,
     runId: RunId.of(input.runId ?? 'run_1'),
+    attempt: input.attempt,
     at: input.at,
   });
 
@@ -347,4 +349,13 @@ export const storedSandboxes = (
   } satisfies SandboxPlacementsPort;
 
   return { stored, sandboxes, placements };
+};
+
+// What a run that has to get one was given.
+export const theSandbox = <T>(given: T | null): T => {
+  if (given === null) {
+    throw new Error('the run got no sandbox');
+  }
+
+  return given;
 };

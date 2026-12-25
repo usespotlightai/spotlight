@@ -11,6 +11,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 
 const CLAIM_MS = 10 * 60_000;
 
@@ -42,9 +43,6 @@ export const staleCommentOf = (pullRequest: ConfigPullRequest): string => {
 
 export const CANARY_FAILED_COMMENT =
   "Spotlight closed this pull request. Its config did worse, or cost more, than the station's live config on the station's own tasks: see the canary on the station in Spotlight.";
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export class CloseStaleConfigPullRequests implements PendingJobsPort {
   readonly name = 'Closing stale config pull requests';
@@ -99,7 +97,7 @@ export class CloseStaleConfigPullRequests implements PendingJobsPort {
         'Closing a stale config pull request failed. Spotlight tries again later.',
       );
       await this.settled(due, (current) =>
-        current.closeTried(because(error), this.clock.now()),
+        current.closeTried(textOfError(error), this.clock.now()),
       );
     }
   }
