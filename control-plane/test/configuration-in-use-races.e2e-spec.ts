@@ -29,7 +29,10 @@ import type { INestApplication } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import type { Env } from '@platform/config/env.schema';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  DRIZZLE,
+  PG_POOL,
+} from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
@@ -38,6 +41,7 @@ import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.v
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { inArray, sql } from 'drizzle-orm';
+import type { Pool } from 'pg';
 import {
   afterAll,
   afterEach,
@@ -233,11 +237,12 @@ describe('configuration that is deleted while something starts to use it (e2e)',
     return running;
   };
 
-  // Holds the lock of the team until every other connection of the pool waits for it. A save that needs a second connection under the lock then gets none, and fails.
+  // Holds the lock of the team until the pool has no connection left, most of them waiting for the lock. A save that needs a second connection under the lock then gets none, and fails. A few may be with deliveries of events, which can wait for a second connection themselves.
   const whenAllWait = async (
     save: (at: number) => PromiseLike<{ readonly status: number }>,
   ): Promise<readonly number[]> => {
     const { DATABASE_POOL_MAX } = app.get<Env>(ENV);
+    const pool = app.get<Pool>(PG_POOL);
     let start = () => {};
     const started = new Promise<void>((resolve) => {
       start = resolve;
@@ -257,7 +262,9 @@ describe('configuration that is deleted while something starts to use it (e2e)',
         .lock(TeamId.of(teamId));
       start();
       await eventually(
-        async () => (await locksAwaited()) >= DATABASE_POOL_MAX - 1,
+        async () =>
+          pool.waitingCount > 0 &&
+          (await locksAwaited()) >= DATABASE_POOL_MAX / 2,
       );
     });
 
