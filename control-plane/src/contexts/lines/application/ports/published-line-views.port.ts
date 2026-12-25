@@ -1,4 +1,5 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
+import type { StoredLine } from '@lines/application/contracts/stored-line.contract';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -19,4 +20,7 @@ export interface PublishedLineViewsPort {
   keepingWarmSandboxes(): Promise<readonly LineView[]>;
 
   all(): Promise<readonly LineView[]>;
+
+  // Those of these lines that are there. `all` and `keepingWarmSandboxes` leave out a line that cannot be read back, so a line missing there may not be gone.
+  stored(lineIds: readonly LineId[]): Promise<readonly StoredLine[]>;
 }

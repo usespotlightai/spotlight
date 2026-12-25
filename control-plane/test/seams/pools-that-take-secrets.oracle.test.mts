@@ -62,6 +62,7 @@ import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -579,8 +580,7 @@ const walked = async (whole: History): Promise<Outcome> => {
       of: async () =>
         uses.some((way) => way.startsWith('harness key')) ? [KEY] : [],
     }),
-    { report: () => undefined },
-    { isOutage: () => false },
+    entriesApart(() => clock.now()).apart,
   );
 
   const claimants = new RunnerClaimants(runners, pools, trusted, {

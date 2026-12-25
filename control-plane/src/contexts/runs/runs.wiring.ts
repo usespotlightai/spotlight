@@ -456,10 +456,6 @@ import {
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import {
-  ERROR_REPORTS,
-  type ErrorReportsPort,
-} from '@shared-kernel/application/ports/error-reports.port';
-import {
   ID_GENERATOR,
   type IdGeneratorPort,
 } from '@shared-kernel/application/ports/id-generator.port';
@@ -467,10 +463,6 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
-import {
-  OUTAGES,
-  type OutagesPort,
-} from '@shared-kernel/application/ports/outages.port';
 import {
   TELEMETRY,
   type TelemetryPort,
@@ -484,6 +476,10 @@ import {
   WORK_SIGNALS,
   type WorkSignalsPort,
 } from '@shared-kernel/application/ports/work-signals.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const RUNS_HARNESS_KEYS = Symbol('RUNS_HARNESS_KEYS');
@@ -692,12 +688,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: NetworkCalls,
-    inject: [NETWORK_CALL_REPOSITORY, ID_GENERATOR, CLOCK],
+    inject: [NETWORK_CALL_REPOSITORY, ID_GENERATOR, CLOCK, ENTRIES_APART],
     useFactory: (
       calls: NetworkCallRepository,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new NetworkCalls(calls, ids, clock),
+      apart: EntriesApartOf,
+    ) => new NetworkCalls(calls, ids, clock, apart),
   },
 
   { provide: NETWORK_CALLS, useExisting: NetworkCalls },
@@ -940,13 +937,9 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunLeases,
-    inject: [RUN_REPOSITORY, LOGGER, ERROR_REPORTS, OUTAGES],
-    useFactory: (
-      runs: RunRepository,
-      logger: LoggerPort,
-      reports: ErrorReportsPort,
-      outages: OutagesPort,
-    ) => new RunLeases(runs, logger, reports, outages),
+    inject: [RUN_REPOSITORY, ENTRIES_APART],
+    useFactory: (runs: RunRepository, apart: EntriesApartOf) =>
+      new RunLeases(runs, apart),
   },
 
   DrizzleRunTraceLinks,
@@ -1343,8 +1336,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       RUN_WAITS,
       HeldHarnessKeys,
-      ERROR_REPORTS,
-      OUTAGES,
+      ENTRIES_APART,
     ],
     useFactory: (
       runs: RunRepository,
@@ -1359,8 +1351,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       waits: RunWaitsPort,
       harnessKeys: HeldHarnessKeys,
-      reports: ErrorReportsPort,
-      outages: OutagesPort,
+      apart: EntriesApartOf,
     ) =>
       new ProvisionWork(
         runs,
@@ -1375,8 +1366,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         logger,
         waits,
         harnessKeys,
-        reports,
-        outages,
+        apart,
       ),
   },
 

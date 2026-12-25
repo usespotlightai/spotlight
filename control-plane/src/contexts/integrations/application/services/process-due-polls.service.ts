@@ -2,9 +2,13 @@ import type { TeamDirectoryPort } from '@identity/application/ports/team-directo
 import type {
   DefinedIntegration,
   DefinedIntegrationsPort,
+  TeamDefinedIntegrations,
 } from '@integrations/application/ports/defined-integrations.port';
 import type { DeliveryReactionsPort } from '@integrations/application/ports/delivery-reactions.port';
-import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
+import type {
+  IntegrationRuntimePort,
+  PollResult,
+} from '@integrations/application/ports/integration-runtime.port';
 import type { LookupCallsPort } from '@integrations/application/ports/lookup-calls.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import type { PollCursor } from '@integrations/domain/aggregates/poll-cursor.aggregate';
@@ -14,12 +18,25 @@ import type { Integration } from '@integrations/domain/value-objects/integration
 import type { Poll } from '@integrations/domain/value-objects/poll.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { OncePer } from '@shared-kernel/application/services/once-per';
+import { sideBySide } from '@shared-kernel/application/services/side-by-side';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 const SKIPPED_FOR_MS = 10 * 60_000;
 
+// A cron or an interval may be a minute, so one that fails is not left out for long.
+const LONGEST_REST_MS = 5 * 60_000;
+
+// One team at a service that takes long to answer holds up no other.
+const TEAMS_AT_ONCE = { inAll: 8, each: 1 };
+
 export class ProcessDuePolls {
+  readonly #entries: EntriesApart;
+
   readonly #skipped = new OncePer(SKIPPED_FOR_MS);
 
   constructor(
@@ -32,24 +49,37 @@ export class ProcessDuePolls {
     private readonly lookups: LookupCallsPort,
     private readonly clock: ClockPort,
     private readonly log: LoggerPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#entries = apart.job('Polls', { longestMs: LONGEST_REST_MS });
+  }
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
 
-    for (const applied of await this.defined.everywhere()) {
-      const definitions = applied.integrations;
+    await sideBySide(
+      await this.defined.everywhere(),
+      (each) => each.teamId.value,
+      TEAMS_AT_ONCE,
+      (applied) => this.ofTeam(applied, now),
+    );
+  }
 
-      for (const integration of this.runtime.integrations(definitions)) {
-        if (integration.poll) {
-          await this.one(
-            applied.teamId,
-            definitions,
-            integration,
-            integration.poll,
-            now,
-          );
-        }
+  private async ofTeam(
+    { teamId, integrations }: TeamDefinedIntegrations,
+    now: Date,
+  ): Promise<void> {
+    for (const integration of this.runtime.integrations(integrations)) {
+      const { poll } = integration;
+
+      if (poll) {
+        await this.#entries.work(
+          {
+            key: `${teamId.value} ${integration.key.value}`,
+            named: { team: teamId.value, integration: integration.key.value },
+          },
+          () => this.one(teamId, integrations, integration, poll, now),
+        );
       }
     }
   }
@@ -90,90 +120,107 @@ export class ProcessDuePolls {
       return;
     }
 
+    const polled = await this.asked(teamId, definitions, integration, held);
+
+    if (!polled) {
+      return;
+    }
+
+    if (polled.kind === 'failed') {
+      this.log.warn(
+        {
+          team: teamId.value,
+          integration: integrationKey,
+          error: polled.error,
+        },
+        'A service answered a poll with an error',
+      );
+      return;
+    }
+
+    const failure = await this.reactions.react(
+      team.workspaceId,
+      teamId,
+      polled.happenings,
+      held.happeningsKeyFor(polled.cursor),
+    );
+
+    if (failure) {
+      this.log.warn(
+        {
+          team: teamId.value,
+          integration: integrationKey,
+          transient: failure.transient,
+          error: failure.reason,
+        },
+        'Work could not react to what a poll found',
+      );
+      return;
+    }
+
+    if (polled.unanswered.length > 0) {
+      this.log.warn(
+        {
+          team: teamId.value,
+          integration: integrationKey,
+          expressions: polled.unanswered,
+        },
+        'Expressions of a poll had no answer, so what they read is missing',
+      );
+    }
+
+    for (const { later, ...notRead } of polled.notRead) {
+      this.log.warn(
+        { team: teamId.value, integration: integrationKey, ...notRead },
+        later
+          ? 'A poll did not read all of an event, so the next poll reads the rest'
+          : 'A poll gave up on an event, so what it would have raised is missing',
+      );
+    }
+
+    if (polled.unread === 0 && !polled.cursorUnanswered) {
+      await this.saved(held.advancedTo(polled.cursor));
+      return;
+    }
+
+    if (polled.unread > 0) {
+      this.log.warn(
+        {
+          team: teamId.value,
+          integration: integrationKey,
+          unread: polled.unread,
+        },
+        'A poll reached its limit of lookup calls or of time, so the next poll reads its other events',
+      );
+    }
+
+    await this.saved(held.keptWith(polled.handled));
+  }
+
+  // Null when it could not be asked at all, which the log then says.
+  private async asked(
+    teamId: TeamId,
+    definitions: readonly DefinedIntegration[],
+    integration: Integration,
+    held: PollCursor,
+  ): Promise<PollResult | null> {
+    const callAuth = await this.callAuthResolver.of(teamId, integration);
+
     try {
-      const polled = await this.runtime.poll(
+      return await this.runtime.poll(
         definitions,
         integration,
         held.cursor,
         new Set(held.handled),
-        await this.callAuthResolver.of(teamId, integration),
+        callAuth,
         this.lookups.forRead(teamId),
       );
-
-      if (polled.kind === 'failed') {
-        this.log.warn(
-          {
-            team: teamId.value,
-            integration: integrationKey,
-            error: polled.error,
-          },
-          'A service answered a poll with an error',
-        );
-        return;
-      }
-
-      const failure = await this.reactions.react(
-        team.workspaceId,
-        teamId,
-        polled.happenings,
-        held.happeningsKeyFor(polled.cursor),
-      );
-
-      if (failure) {
-        this.log.warn(
-          {
-            team: teamId.value,
-            integration: integrationKey,
-            transient: failure.transient,
-            error: failure.reason,
-          },
-          'Work could not react to what a poll found',
-        );
-        return;
-      }
-
-      if (polled.unanswered.length > 0) {
-        this.log.warn(
-          {
-            team: teamId.value,
-            integration: integrationKey,
-            expressions: polled.unanswered,
-          },
-          'Expressions of a poll had no answer, so what they read is missing',
-        );
-      }
-
-      for (const { later, ...notRead } of polled.notRead) {
-        this.log.warn(
-          { team: teamId.value, integration: integrationKey, ...notRead },
-          later
-            ? 'A poll did not read all of an event, so the next poll reads the rest'
-            : 'A poll gave up on an event, so what it would have raised is missing',
-        );
-      }
-
-      if (polled.unread === 0 && !polled.cursorUnanswered) {
-        await this.saved(held.advancedTo(polled.cursor));
-        return;
-      }
-
-      if (polled.unread > 0) {
-        this.log.warn(
-          {
-            team: teamId.value,
-            integration: integrationKey,
-            unread: polled.unread,
-          },
-          'A poll reached its limit of lookup calls or of time, so the next poll reads its other events',
-        );
-      }
-
-      await this.saved(held.keptWith(polled.handled));
     } catch (error) {
       this.log.warn(
-        { err: error, team: teamId.value, integration: integrationKey },
+        { err: error, team: teamId.value, integration: integration.key.value },
         'Polling a service',
       );
+      return null;
     }
   }
 

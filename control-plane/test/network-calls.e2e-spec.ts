@@ -9,6 +9,7 @@ import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/drizzle/repositories/network-call.repository';
 import { networkCall } from '@runs/infrastructure/persistence/drizzle/schemas/network-call.schema';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -201,6 +202,7 @@ describe('DrizzleNetworkCallRepository', () => {
         calls,
         { generate: () => 'unused' },
         clock,
+        entriesApart(clock.now).apart,
       ).stateOf(claimed.id.value),
     ).toEqual({
       kind: 'answered',
@@ -231,12 +233,13 @@ describe('DrizzleNetworkCallRepository', () => {
       ),
     );
     const expired = await queued({ at: later(-20_000), expiresAt: later(-1) });
-    const [expiring, ...more] = await calls.expiringBy(NOW, 10);
+    const [expiring, ...more] = await calls.expiringBy(NOW, 10, []);
 
     expect(expiring.id).toEqual(expired.id);
     expect(more).toEqual([]);
+    expect(await calls.expiringBy(NOW, 10, [expiring.id.value])).toEqual([]);
 
-    await calls.save(expiring.expire(NOW));
+    await calls.save(expired.expire(NOW));
 
     const stored = await database.db
       .select({
@@ -303,16 +306,25 @@ describe('DrizzleNetworkCallRepository', () => {
     });
 
     const week = 7 * 24 * 60 * 60_000;
-    expect(await calls.completedBy(later(1_000 - 1), 10)).toEqual([]);
+    expect(await calls.completedBy(later(1_000 - 1), 10, [])).toEqual([]);
 
-    const completed = firstOf(await calls.completedBy(later(1_000), 10));
+    const completed = firstOf(await calls.completedBy(later(1_000), 10, []));
 
     if (completed === undefined) {
       throw new Error('expected a completed call');
     }
     expect(completed.id).toEqual(waited.id);
 
-    await calls.save(completed.purge(later(1_000 + week)));
+    expect(
+      await calls.completedBy(later(1_000), 10, [completed.id.value]),
+    ).toEqual([]);
+
+    const loaded = await calls.find(completed.id);
+
+    if (!loaded) {
+      throw new Error('expected the completed call');
+    }
+    await calls.save(loaded.purge(later(1_000 + week)));
 
     expect(await calls.find(waited.id)).toBeNull();
   });

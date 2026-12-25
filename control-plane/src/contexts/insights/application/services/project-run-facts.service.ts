@@ -8,7 +8,10 @@ import { runStopOf } from '@insights/application/services/run-stop';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import type { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
-import type { RunRecordRepository } from '@insights/domain/repositories/run-record.repository';
+import type {
+  EndedRun,
+  RunRecordRepository,
+} from '@insights/domain/repositories/run-record.repository';
 import type { TaskActionsRepository } from '@insights/domain/repositories/task-actions.repository';
 import { followedAtOf } from '@insights/domain/services/followed-run';
 import type {
@@ -16,9 +19,14 @@ import type {
   TaskOpeningFact,
 } from '@insights/domain/value-objects/run-fact.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type {
+  EntriesApart,
+  Entry,
+} from '@shared-kernel/application/services/entries-apart';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface RunFactsDrift {
   readonly checked: number;
@@ -26,9 +34,10 @@ export interface RunFactsDrift {
 }
 
 export interface RunFactsMaintenance {
-  repairEndedSince(since: Date): Promise<RunFactsDrift>;
+  // Both project each task on its own, kept apart as given, so one that fails keeps no other customer's facts from being right.
+  repairEndedSince(since: Date, tasks: EntriesApart): Promise<RunFactsDrift>;
 
-  projectWithoutStationOutcome(): Promise<number>;
+  projectWithoutStationOutcome(tasks: EntriesApart): Promise<number>;
 
   projectUnsettledAmong(runIds: readonly RunId[]): Promise<void>;
 
@@ -67,6 +76,22 @@ const tasksOf = (records: readonly RunRecord[]): readonly TaskId[] =>
   ]
     .sort()
     .map(TaskId.of);
+
+// A run whose fact is projected again, with its task when it has one.
+interface Drifted {
+  readonly runId: RunId;
+  readonly taskId: TaskId | null;
+  readonly workspaceId?: WorkspaceId;
+}
+
+const entryOf = ({ runId, taskId, workspaceId }: Drifted): Entry => ({
+  key: taskId?.value ?? runId.value,
+  about: {
+    runId: runId.value,
+    ...(taskId ? { taskId: taskId.value } : {}),
+    ...(workspaceId ? { workspaceId: workspaceId.value } : {}),
+  },
+});
 
 export class ProjectRunFacts implements RunFactsMaintenance {
   constructor(
@@ -159,14 +184,15 @@ export class ProjectRunFacts implements RunFactsMaintenance {
   }
 
   // Projects again, a batch at a time, the facts stored before they kept their station outcome.
-  async projectWithoutStationOutcome(): Promise<number> {
-    const runIds = await this.facts.withoutStationOutcome(AT_ONCE);
+  async projectWithoutStationOutcome(tasks: EntriesApart): Promise<number> {
+    const found = await this.facts.withoutStationOutcome(
+      AT_ONCE,
+      tasks.resting(),
+    );
 
-    if (runIds.length > 0) {
-      await this.ofRuns(runIds);
-    }
+    await this.eachTask(found, tasks);
 
-    return runIds.length;
+    return found.length;
   }
 
   // Projects again those of the runs whose fact has no station outcome yet, or was judged on a send-back cause or correction maintenance no longer reads, so a reader never takes a stale fact for a success or a failure, whether or not maintenance's ask to judge the run again came first.
@@ -194,29 +220,26 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     );
   }
 
-  async repairEndedSince(since: Date): Promise<RunFactsDrift> {
-    const repaired = new Map<string, RunId>();
+  async repairEndedSince(
+    since: Date,
+    tasks: EntriesApart,
+  ): Promise<RunFactsDrift> {
+    const drifted = new Map<string, Drifted>();
     let after: RunId | null = null;
     let checked = 0;
 
     for (;;) {
-      const records = await this.records.endedSince(since, after, AT_ONCE);
-      const last = itemAt(records, records.length - 1);
+      const ended = await this.records.endedSince(since, after, AT_ONCE);
+      const last = itemAt(ended, ended.length - 1);
 
       if (last === undefined) {
         break;
       }
 
-      checked += records.length;
-      const differing = await this.facts.differing(
-        await this.factsOf(
-          records,
-          await this.records.ofTasks(tasksOf(records)),
-        ),
-      );
+      checked += ended.length;
 
-      for (const runId of differing) {
-        repaired.set(runId.value, runId);
+      for (const each of await this.differingAmong(ended, tasks)) {
+        drifted.set(each.runId.value, each);
       }
 
       after = last.runId;
@@ -225,16 +248,73 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     for (const runId of await this.orphansOf(
       await this.facts.runsEndedSince(since),
     )) {
-      repaired.set(runId.value, runId);
+      drifted.set(runId.value, { runId, taskId: null });
     }
 
-    const all = [...repaired.values()];
+    const repaired = await this.eachTask([...drifted.values()], tasks);
 
-    for (let at = 0; at < all.length; at += AT_ONCE) {
-      await this.ofRuns(all.slice(at, at + AT_ONCE));
+    return { checked, repaired: repaired.map((each) => each.value) };
+  }
+
+  // Reads a page together. When that fails, each run is read on its own, to go on with the others past the one that fails.
+  private async differingAmong(
+    ended: readonly EndedRun[],
+    tasks: EntriesApart,
+  ): Promise<readonly Drifted[]> {
+    const compared = async (
+      runs: readonly EndedRun[],
+    ): Promise<readonly Drifted[]> => {
+      const some = await this.records.ofRuns(runs.map((each) => each.runId));
+      const differing = new Set(
+        (
+          await this.facts.differing(
+            await this.factsOf(some, await this.records.ofTasks(tasksOf(some))),
+          )
+        ).map((each) => each.value),
+      );
+
+      return some.filter((each) => differing.has(each.runId.value));
+    };
+
+    try {
+      return await compared(ended);
+    } catch {
+      const found: Drifted[] = [];
+
+      for (const run of ended) {
+        const alone = await tasks.work(entryOf(run), () => compared([run]));
+
+        found.push(...(alone.kind === 'done' ? alone.value : []));
+      }
+
+      return found;
+    }
+  }
+
+  // Projects the runs again, each task in a transaction of its own, and returns those projected.
+  private async eachTask(
+    runs: readonly Drifted[],
+    tasks: EntriesApart,
+  ): Promise<readonly RunId[]> {
+    const byTask = new Map<string, { of: Drifted; runIds: RunId[] }>();
+
+    for (const each of runs) {
+      const { key } = entryOf(each);
+      const task = byTask.get(key) ?? { of: each, runIds: [] };
+
+      task.runIds.push(each.runId);
+      byTask.set(key, task);
     }
 
-    return { checked, repaired: all.map((each) => each.value) };
+    const projected: RunId[] = [];
+
+    for (const { of, runIds } of byTask.values()) {
+      const worked = await tasks.work(entryOf(of), () => this.ofRuns(runIds));
+
+      projected.push(...(worked.kind === 'done' ? runIds : []));
+    }
+
+    return projected;
   }
 
   async workspaces(): Promise<readonly string[]> {
@@ -255,9 +335,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     for (let at = 0; at < runIds.length; at += AT_ONCE) {
       const batch = runIds.slice(at, at + AT_ONCE);
       const ended = new Set(
-        (await this.records.ofRuns(batch))
-          .filter((each) => each.hasEnded)
-          .map((each) => each.runId.value),
+        (await this.records.endedAmong(batch)).map((each) => each.value),
       );
 
       orphans.push(...batch.filter((each) => !ended.has(each.value)));

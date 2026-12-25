@@ -163,6 +163,12 @@ export const unavailabilityReason = (error: unknown): string | null => {
   return null;
 };
 
+/** Whether an error of this class is anywhere among the causes. */
+export const causedBy = (
+  error: unknown,
+  kind: abstract new (...args: never[]) => Error,
+): boolean => [...causeChain(error)].some((each) => each instanceof kind);
+
 /** Whether the database, and not the work itself, is why it failed. */
 export const isDatabaseOutage = (error: unknown): boolean =>
   unavailabilityReason(error) !== null ||

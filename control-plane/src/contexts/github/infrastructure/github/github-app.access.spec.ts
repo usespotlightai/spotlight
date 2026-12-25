@@ -1,5 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
+import { InstallationRefusedError } from '@github/application/errors/installation-refused.error';
 import type { InstallationsPort } from '@github/application/ports/installations.port';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { GitHubAppAccess } from '@github/infrastructure/github/github-app.access';
@@ -134,6 +136,47 @@ describe('GitHubAppAccess', () => {
     vi.advanceTimersByTime(31_000);
     await access.of(WORKSPACE);
     expect(fetching).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([403, 404])(
+    'says that GitHub gives no token for the installation at a %d',
+    async (status) => {
+      vi.stubGlobal('fetch', async () => ({
+        ok: false,
+        status,
+        json: async () => ({}),
+      }));
+
+      await expect(
+        new GitHubAppAccess(env, installed()).credential(WORKSPACE),
+      ).rejects.toBeInstanceOf(InstallationRefusedError);
+    },
+  );
+
+  it.each([
+    ['cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+    [
+      'breaks off its answer',
+      async () => ({
+        ok: true,
+        status: 201,
+        json: () => Promise.reject(new TypeError('terminated')),
+      }),
+    ],
+  ])('says that GitHub sent no answer when it %s', async (_how, fetching) => {
+    vi.stubGlobal('fetch', fetching);
+
+    await expect(
+      new GitHubAppAccess(env, installed()).credential(WORKSPACE),
+    ).rejects.toBeInstanceOf(GitHubTokenUnansweredError);
+  });
+
+  it('gives up on a token that GitHub does not answer for', async () => {
+    const fetching = github({ current: { workflows: 'write' } });
+
+    await new GitHubAppAccess(env, installed()).credential(WORKSPACE);
+
+    expect(fetching.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('mints a new token once someone accepts new permissions, so pushes get them', async () => {

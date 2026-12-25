@@ -28,6 +28,7 @@ import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -311,6 +312,7 @@ const run = async (
         { now: () => clock.now, sleep: nothing },
         partial<LoggerPort>({ info: () => undefined }),
         { of: async () => null, exists: async () => true },
+        entriesApart(() => clock.now).apart,
       ),
     };
   };

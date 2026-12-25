@@ -36,13 +36,19 @@ export const WarmSandboxDemands = {
 
   of(input: {
     lines: readonly WarmLine[];
+    // Lines that ask for warm sandboxes but could not be read: theirs stay as they are.
+    unread: readonly LineId[];
     kept: readonly KeptWarmSandbox[];
     lostRecently: readonly LostWarmSandbox[];
   }): WarmSandboxDemand {
     const lines = input.lines.filter(keepsWarmSandboxes);
     const requested: WarmSandboxRequest[] = [];
     const retired = input.kept
-      .filter((each) => !lines.some((line) => line.id.equals(each.lineId)))
+      .filter(
+        (each) =>
+          !lines.some((line) => line.id.equals(each.lineId)) &&
+          !input.unread.some((lineId) => lineId.equals(each.lineId)),
+      )
       .map((each) => each.id);
 
     for (const line of lines) {

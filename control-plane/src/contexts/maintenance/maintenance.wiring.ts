@@ -196,6 +196,10 @@ import {
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
 import {
+  STORED_LINES,
+  type StoredLinesPort,
+} from '@maintenance/application/ports/stored-lines.port';
+import {
   USAGE_DIGESTS,
   type UsageDigestsPort,
 } from '@maintenance/application/ports/usage-digests.port';
@@ -328,6 +332,7 @@ import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adap
 import { StationLiveConfigs } from '@maintenance/infrastructure/acl/station-live-configs.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
+import { StoredLines } from '@maintenance/infrastructure/acl/stored-lines.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
@@ -426,6 +431,10 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
+import {
   FILED_TASKS,
   type FiledTasksPort,
 } from '@work/application/ports/filed-tasks.port';
@@ -500,6 +509,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: LINES,
     inject: [LINES_VIEW],
     useFactory: (lines: LinesViewPort) => new Lines(lines),
+  },
+  {
+    provide: STORED_LINES,
+    inject: [LINES_VIEW],
+    useFactory: (lines: LinesViewPort) => new StoredLines(lines),
   },
   {
     provide: STATION_ICONS,
@@ -1141,7 +1155,16 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AttributeCorrections,
-    inject: [CORRECTIONS, PATTERNS, WORK, LINES, CLOCK, TRANSACTION, LOGGER],
+    inject: [
+      CORRECTIONS,
+      PATTERNS,
+      WORK,
+      LINES,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      ENTRIES_APART,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
@@ -1150,6 +1173,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new AttributeCorrections(
         corrections,
@@ -1159,6 +1183,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1174,6 +1199,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       corrections: CorrectionRepository,
@@ -1186,6 +1212,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ReadOutsideCauses(
         corrections,
@@ -1198,6 +1225,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1211,6 +1239,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       reviews: ReviewsToRereadRepository,
@@ -1221,6 +1250,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new ReviewsInOwnWords(
         reviews,
@@ -1231,6 +1261,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1283,6 +1314,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENTRIES_APART,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -1299,6 +1331,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      apart: EntriesApartOf,
     ) =>
       new FollowThrough(
         patterns,
@@ -1315,6 +1348,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        apart,
       ),
   },
   {
@@ -1371,6 +1405,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_DETECTION_SCHEDULES,
       DetectUsagePatterns,
       LINES,
+      STORED_LINES,
       RUN_TRAILS,
       WORK,
       CLOCK,
@@ -1383,6 +1418,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       schedules: UsageDetectionScheduleRepository,
       detection: DetectUsagePatterns,
       lines: LinesPort,
+      storedLines: StoredLinesPort,
       trails: RunTrailsPort,
       work: WorkPort,
       clock: ClockPort,
@@ -1395,6 +1431,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         schedules,
         detection,
         lines,
+        storedLines,
         trails,
         work,
         clock,

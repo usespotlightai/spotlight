@@ -974,6 +974,13 @@ describe('a line, created through the resource API (e2e)', () => {
     const ids = all.map((each) => each.id);
     expect(ids).toContain(good.body.id);
     expect(ids).not.toContain(bad.body.id);
+    // It is there all the same, unlike a line that is gone.
+    const stored = await views.stored(
+      [bad.body.id, good.body.id, 'line_gone'].map((id) => LineId.of(id)),
+    );
+    expect(new Set(stored.map((each) => each.id.value))).toEqual(
+      new Set([bad.body.id, good.body.id]),
+    );
     expect(reported).toEqual([
       {
         source: 'Stored lines',
