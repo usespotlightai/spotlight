@@ -2,6 +2,7 @@ import { Unplug } from 'lucide-react';
 
 import { RowActions } from '@/components/shared/RowActions';
 import { useDisconnectIntegration } from '@/hooks/api/useDisconnectIntegration';
+import { t } from '@/lib/i18n';
 import type { Integration } from '@/lib/integration';
 
 type YourAccountActionsProps = {
@@ -17,11 +18,13 @@ export function YourAccountActions({
 
   return (
     <RowActions
-      label={`Actions for your ${integration.name} account`}
+      label={t('integrations.yourAccountActions.actionsForYourNameAccount', {
+        name: integration.name,
+      })}
       disabled={disconnect.isPending}
       actions={[
         {
-          label: 'Disconnect',
+          label: t('integrations.yourAccountActions.disconnect'),
           icon: Unplug,
           onSelect: () => disconnect.mutate(integration.integration),
         },

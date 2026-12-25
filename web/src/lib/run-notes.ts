@@ -1,5 +1,6 @@
 import type { RunNotesResponseDto } from '@/lib/api';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import {
   type ConversationItem,
   type Note,
@@ -253,7 +254,7 @@ export const runThreadText = (
             .join('\n\n'),
     notes: conversation?.notes ?? [],
     ran,
-    agent: run.station?.name ?? 'The agent',
+    agent: run.station?.name ?? t('runs.runNotes.theAgent'),
   });
 
 export const stayedQuiet = (

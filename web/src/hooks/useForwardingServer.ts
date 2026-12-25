@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { desktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 type ForwardingServer = {
@@ -20,9 +21,8 @@ export function useForwardingServer(
   const failed = () =>
     toast.add({
       type: 'error',
-      title: `Sorry, port ${port} could not be opened`,
-      description:
-        'The server stopped, or its sandbox is not running. Please try again.',
+      title: t('common.useForwardingServer.sorryPortPortCouldNot', { port }),
+      description: t('common.useForwardingServer.theServerStoppedOrIts'),
     });
 
   const forwardFor = (starting: boolean) => {

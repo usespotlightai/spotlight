@@ -10,6 +10,7 @@ import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import type { InboxConnectionResponseDto } from '@/lib/api';
 import { type ApprovalStatus, NO_LONGER_APPLIES } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ConnectionCardProps = {
@@ -37,7 +38,7 @@ const titleOf = (
   const name = connection.integrationName;
 
   if (connection.met) {
-    return `Connected ${name}`;
+    return t('inbox.connectionCard.connectedName', { name });
   }
 
   if (outdated) {
@@ -45,8 +46,8 @@ const titleOf = (
   }
 
   return nonEmpty(connection.newHost)
-    ? `Connect ${name} again?`
-    : `Connect ${name}?`;
+    ? t('inbox.connectionCard.connectNameAgain', { name })
+    : t('inbox.connectionCard.connectName', { name });
 };
 
 export function ConnectionCard({
@@ -63,7 +64,9 @@ export function ConnectionCard({
 
   return (
     <DecisionCard
-      aria-label={`Connect ${connection.integrationName}`}
+      aria-label={t('inbox.connectionCard.connectIntegrationName', {
+        integrationName: connection.integrationName,
+      })}
       className={status === 'dismissed' ? 'opacity-70' : undefined}
     >
       <DecisionHeader
@@ -83,7 +86,9 @@ export function ConnectionCard({
       {status === 'pending' && theirs && nonEmpty(teamId) && (
         <DecisionControls>
           <DecisionButton variant="default" onClick={() => setOpen(true)}>
-            {again ? 'Connect again' : 'Connect'}
+            {again
+              ? t('inbox.connectionCard.connectAgain')
+              : t('inbox.connectionCard.connect')}
           </DecisionButton>
           <ConnectDialog
             teamId={teamId}

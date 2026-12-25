@@ -6,6 +6,7 @@ import {
   type PlanEntry,
   planNameWidth,
 } from '@/lib/config-plan';
+import { t } from '@/lib/i18n';
 
 type ConfigPlanProps = {
   entries: readonly PlanEntry[];
@@ -19,7 +20,7 @@ export function ConfigPlan({ entries, firstLine = false }: ConfigPlanProps) {
   if (firstLine) {
     return (
       <ul
-        aria-label="What changed"
+        aria-label={t('insights.configPlan.whatChanged')}
         data-slot="config-plan"
         className="min-w-0 font-mono text-xs text-foreground leading-4"
       >
@@ -31,7 +32,7 @@ export function ConfigPlan({ entries, firstLine = false }: ConfigPlanProps) {
 
   return (
     <ul
-      aria-label="What changed"
+      aria-label={t('insights.configPlan.whatChanged')}
       data-slot="config-plan"
       className="min-w-0 font-mono text-xs text-foreground leading-4"
     >

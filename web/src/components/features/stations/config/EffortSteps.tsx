@@ -1,4 +1,5 @@
 import type { EffortLevel } from '@/hooks/useStationAgent';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function EffortSteps({ effort }: { effort: EffortLevel }) {
@@ -7,7 +8,11 @@ export function EffortSteps({ effort }: { effort: EffortLevel }) {
   return (
     <span
       role="img"
-      aria-label={`Effort: ${effort.name}, ${effort.at} of ${count}`}
+      aria-label={t('stations.effortSteps.effortNameAtOfTotal', {
+        name: effort.name,
+        at: effort.at,
+        total: count,
+      })}
       className="inline-flex h-3 items-end gap-0.5"
     >
       {effort.levels.map((level, step) => (

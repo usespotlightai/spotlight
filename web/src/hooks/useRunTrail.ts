@@ -1,5 +1,6 @@
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { TeamRun } from '@/lib/run';
 import { taskPath } from '@/lib/task';
@@ -24,9 +25,9 @@ export function useRunTrail({
   return [
     ...(team ? [teamCrumb(slug, team)] : []),
     {
-      label: title ?? run.taskTitle ?? 'Run',
+      label: title ?? run.taskTitle ?? t('common.useRunTrail.run'),
       to: nonEmpty(run.taskId) ? taskPath(slug, teamId, run.taskId) : undefined,
     },
-    { label: run.station?.name ?? 'Run' },
+    { label: run.station?.name ?? t('common.useRunTrail.run') },
   ];
 }

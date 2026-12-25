@@ -1,10 +1,14 @@
 import { FactRow } from '@/components/shared/FactRow';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 
 export function PatternSkeleton({ titled }: { titled: boolean }) {
   return (
-    <LoadingStatus label="Loading the pattern" className="flex flex-col gap-6">
+    <LoadingStatus
+      label={t('maintenance.patternSkeleton.loadingThePattern')}
+      className="flex flex-col gap-6"
+    >
       {titled && <SkeletonLine className="w-72 text-base leading-6" />}
       <FactRow wide>
         <SkeletonLine className="w-16 text-sm leading-6" />

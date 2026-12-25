@@ -3,6 +3,7 @@ import { Server } from 'lucide-react';
 import { AddHostLink } from '@/components/features/runners/AddHostLink';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Notice } from '@/components/shared/Notice';
+import { t } from '@/lib/i18n';
 
 type NoHostsYetProps = {
   slug: string;
@@ -14,12 +15,19 @@ export function NoHostsYet({ slug, adds }: NoHostsYetProps) {
     <Notice>
       <EmptyState
         icon={Server}
-        title="No hosts yet"
-        action={adds && <AddHostLink slug={slug} label="Add the first host" />}
+        title={t('runners.noHostsYet.noHostsYet')}
+        action={
+          adds && (
+            <AddHostLink
+              slug={slug}
+              label={t('runners.noHostsYet.addTheFirstHost')}
+            />
+          )
+        }
       >
         {adds
-          ? 'Add a host to start runs. The host starts a fresh runner for each run.'
-          : 'Only workspace owners and admins can add hosts.'}
+          ? t('runners.noHostsYet.addAHostToStart')
+          : t('runners.noHostsYet.onlyWorkspaceOwnersAndAdmins')}
       </EmptyState>
     </Notice>
   );

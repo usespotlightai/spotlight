@@ -2,6 +2,7 @@ import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { Button } from '@/components/ui/button';
 import { useOpenDesktopApp } from '@/hooks/useOpenDesktopApp';
 import { openInDesktop } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 
 type OpenDesktopAppProps = {
   challenge: string;
@@ -13,24 +14,24 @@ export function OpenDesktopApp({ challenge, email }: OpenDesktopAppProps) {
 
   if (failed) {
     return (
-      <AuthTitle title="Login didn’t finish">
-        Please log in from the Spotlight app again.
+      <AuthTitle title={t('desktop.openDesktopApp.loginDidntFinish')}>
+        {t('desktop.openDesktopApp.pleaseLogInFromThe')}
       </AuthTitle>
     );
   }
 
   if (link === null) {
     return (
-      <AuthTitle title="Opening the Spotlight app…">
-        Logged in as {email}.
+      <AuthTitle title={t('desktop.openDesktopApp.openingTheSpotlightApp')}>
+        {t('desktop.openDesktopApp.loggedInAsEmail', { email })}
       </AuthTitle>
     );
   }
 
   return (
     <>
-      <AuthTitle title="Opened the Spotlight app">
-        Logged in as {email}. You can close this tab.
+      <AuthTitle title={t('desktop.openDesktopApp.openedTheSpotlightApp')}>
+        {t('desktop.openDesktopApp.loggedInAsEmailYou', { email })}
       </AuthTitle>
       <Button
         variant="outline"
@@ -38,7 +39,7 @@ export function OpenDesktopApp({ challenge, email }: OpenDesktopAppProps) {
         className="self-center"
         onClick={() => openInDesktop(link)}
       >
-        Open the app again
+        {t('desktop.openDesktopApp.openTheAppAgain')}
       </Button>
     </>
   );

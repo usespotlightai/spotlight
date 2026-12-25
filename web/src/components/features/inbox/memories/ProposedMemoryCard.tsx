@@ -11,6 +11,7 @@ import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { FoldToggle } from '@/components/shared/FoldToggle';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import {
   dismissable,
   type MemoryDraftFailure,
@@ -95,13 +96,17 @@ export function ProposedMemoryCard({
             {!docked && (
               <CopyIconAction
                 text={memory.body}
-                label={`Copy memory ${position}`}
+                label={t('inbox.proposedMemoryCard.copyMemoryPosition', {
+                  position,
+                })}
               />
             )}
             {closed && (
               <FoldToggle
                 folded={folded}
-                what={`memory ${position}`}
+                what={t('inbox.proposedMemoryCard.memoryPosition', {
+                  position,
+                })}
                 onToggle={() => setUnfolded((was) => !was)}
               />
             )}

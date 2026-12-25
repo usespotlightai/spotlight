@@ -1,4 +1,5 @@
 import type { StationAlertResponseDto } from '@/lib/api';
+import { LANGUAGE, t } from '@/lib/i18n';
 import { amountIn } from '@/lib/inbox';
 
 export type AlertRule = StationAlertResponseDto;
@@ -6,18 +7,18 @@ export type AlertRule = StationAlertResponseDto;
 export type AlertMeasure = AlertRule['measure'];
 
 const MEASURES: Record<AlertMeasure, string> = {
-  sent_back_rate: 'Sent-back rate',
-  accepted_rate: 'Accepted rate',
-  checks_failed_rate: 'Checks-failed rate',
-  failed_rate: 'Failed rate',
-  merged_rate: 'Merged rate',
-  cost_per_run: 'Cost per run',
+  sent_back_rate: t('stations.stationMonitoring.sentBackRate'),
+  accepted_rate: t('stations.stationMonitoring.acceptedRate'),
+  checks_failed_rate: t('stations.stationMonitoring.checksFailedRate'),
+  failed_rate: t('stations.stationMonitoring.failedRate'),
+  merged_rate: t('stations.stationMonitoring.mergedRate'),
+  cost_per_run: t('stations.stationMonitoring.costPerRun'),
 };
 
 export const alertMeasureLabel = (measure: AlertMeasure): string =>
   MEASURES[measure];
 
-const PERCENT = new Intl.NumberFormat('en', {
+const PERCENT = new Intl.NumberFormat(LANGUAGE, {
   style: 'percent',
   maximumFractionDigits: 1,
 });
@@ -36,14 +37,14 @@ const amountOf = (
 const pointsText = (share: number): string => {
   const points = Math.round(share * 1000) / 10;
 
-  return `${points} ${points === 1 ? 'point' : 'points'}`;
+  return t('stations.stationMonitoring.points', { count: points });
 };
 
 const overRuns = (over: number): string =>
-  over === 1 ? 'in a single run' : `over ${over} runs`;
+  t('stations.stationMonitoring.windowOfRuns', { count: over });
 
 const changeOverRuns = (over: number): string =>
-  over === 1 ? 'from one run to the next' : `over ${over} runs`;
+  t('stations.stationMonitoring.changeOverRuns', { count: over });
 
 type AlertCondition = 'rises' | 'falls' | 'above' | 'below';
 
@@ -90,10 +91,14 @@ const formatThreshold = (
 };
 
 const CONDITION_TEXT: Record<AlertCondition, (threshold: string) => string> = {
-  rises: (threshold) => `rises ${threshold} or more`,
-  falls: (threshold) => `falls ${threshold} or more`,
-  below: (threshold) => `drops below ${threshold}`,
-  above: (threshold) => `goes above ${threshold}`,
+  rises: (threshold) =>
+    t('stations.stationMonitoring.risesThresholdOrMore', { threshold }),
+  falls: (threshold) =>
+    t('stations.stationMonitoring.fallsThresholdOrMore', { threshold }),
+  below: (threshold) =>
+    t('stations.stationMonitoring.dropsBelowThreshold', { threshold }),
+  above: (threshold) =>
+    t('stations.stationMonitoring.goesAboveThreshold', { threshold }),
 };
 
 export const alertRow = (
@@ -119,5 +124,9 @@ export const alertPhrase = (
 ): string => {
   const { measure, change, window } = alertRow(alert, currency);
 
-  return `Alerts when the ${measure.toLowerCase()} ${change} ${window}`;
+  return t('stations.stationMonitoring.alertsWhenTheMeasureChange', {
+    measure: measure.toLowerCase(),
+    change,
+    window,
+  });
 };

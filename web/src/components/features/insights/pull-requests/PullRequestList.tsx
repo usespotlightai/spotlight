@@ -9,6 +9,7 @@ import { PullRequestsTable } from '@/components/features/insights/pull-requests/
 import { Button } from '@/components/ui/button';
 import { useInsightsPullRequestList } from '@/hooks/api/useInsightsPullRequestList';
 import { useScrollIntoViewOn } from '@/hooks/useScrollIntoViewOn';
+import { t } from '@/lib/i18n';
 import { type InsightsView, lastPageOf, pageShownOf } from '@/lib/insights';
 import {
   PULL_REQUEST_LIST_NOTE,
@@ -50,7 +51,7 @@ export function PullRequestList({
     <div ref={here} id={PULL_REQUESTS_LIST_ID} className="scroll-mt-4">
       <InsightsCard
         flat
-        title="All pull requests"
+        title={t('insights.pullRequestList.allPullRequests')}
         description={PULL_REQUEST_LIST_NOTE}
         actions={
           <PullRequestFilters
@@ -64,13 +65,16 @@ export function PullRequestList({
           {loading(list) ? (
             <PullRequestListSkeleton />
           ) : failed(list) || !list.data ? (
-            <InsightsFailed what="The pull requests" query={list} />
+            <InsightsFailed
+              what={t('insights.pullRequestList.thePullRequests')}
+              query={list}
+            />
           ) : list.data.total === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8">
               <p className="text-muted-foreground text-sm">
                 {narrowed.length > 0
-                  ? 'No pull requests match.'
-                  : 'No pull requests in this period.'}
+                  ? t('insights.pullRequestList.noPullRequestsMatch')
+                  : t('insights.pullRequestList.noPullRequestsInThis')}
               </p>
               {narrowed.length > 0 && (
                 <Button
@@ -78,7 +82,7 @@ export function PullRequestList({
                   variant="outline"
                   onClick={() => onView({ ...view, filter: {}, page: 1 })}
                 >
-                  Show every pull request
+                  {t('insights.pullRequestList.showEveryPullRequest')}
                 </Button>
               )}
             </div>
@@ -90,8 +94,11 @@ export function PullRequestList({
                 pullRequests={list.data.pullRequests}
               />
               <InsightsPager
-                label="Pages of pull requests"
-                shown={pageShownOf(list.data, 'No pull requests')}
+                label={t('insights.pullRequestList.pagesOfPullRequests')}
+                shown={pageShownOf(
+                  list.data,
+                  t('insights.pullRequestList.noPullRequests'),
+                )}
                 page={list.data.page}
                 lastPage={lastPageOf(list.data)}
                 onPage={(page) => onView({ ...view, page })}

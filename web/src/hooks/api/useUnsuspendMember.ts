@@ -7,6 +7,7 @@ import {
 import { refreshMembers } from '@/hooks/api/refreshMembers';
 import { unsuspendMember } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useUnsuspendMember(
@@ -22,7 +23,10 @@ export function useUnsuspendMember(
 
       if (error !== undefined) {
         throw new Error(
-          messageOf(error, 'Sorry, the member couldn’t be unsuspended.'),
+          messageOf(
+            error,
+            t('common.useUnsuspendMember.sorryTheMemberCouldntBe'),
+          ),
         );
       }
     },

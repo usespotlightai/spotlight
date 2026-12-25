@@ -1,0 +1,11 @@
+{
+  "decideDevice": {
+    "deny": "Deny",
+    "approving": "Approving…",
+    "approve": "Approve"
+  },
+  "enterUserCode": {
+    "code": "Code",
+    "continue": "Continue"
+  }
+}

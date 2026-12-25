@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { FieldTextarea } from '@/components/shared/form/FieldTextarea';
 import { RadioRow } from '@/components/shared/form/RadioRow';
+import { Translated } from '@/components/shared/Translated';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -9,6 +10,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useSubmitReview } from '@/hooks/api/useSubmitReview';
+import { t } from '@/lib/i18n';
 import {
   drafts,
   type PullRequestRoute,
@@ -18,12 +20,11 @@ import {
 } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
 
-const LANDS_ON: Record<PullRequestRoute, (comments: string) => string> = {
-  routed: (comments) => `Spotlight posts ${comments} to the pull request.`,
-  waiting: (comments) =>
-    `When the task opens its pull request, Spotlight posts ${comments}.`,
-  ambiguous: () =>
-    'The task has more than one pull request. The review names no repository.',
+const LANDS_ON: Record<PullRequestRoute, (count: number) => string> = {
+  routed: (count) => t('review.submitReviewButton.postsComments', { count }),
+  waiting: (count) =>
+    t('review.submitReviewButton.postsCommentsLater', { count }),
+  ambiguous: () => t('review.submitReviewButton.theTaskHasMoreThan'),
 };
 
 export function SubmitReviewButton() {
@@ -65,7 +66,10 @@ export function SubmitReviewButton() {
         render={
           <Button>
             <span>
-              Finish <span className="@max-2xl/pane:sr-only">review</span>
+              <Translated
+                message="review.submitReviewButton.finish"
+                parts={{ review: <span className="@max-2xl/pane:sr-only" /> }}
+              />
             </span>
             {pending > 0 && (
               <span className="rounded-full bg-primary-foreground/20 px-1.5 text-[11px] tabular-nums">
@@ -82,24 +86,24 @@ export function SubmitReviewButton() {
       >
         <div className="flex flex-col gap-0.5">
           <h2 className="font-medium text-foreground text-sm">
-            Finish your review
+            {t('review.submitReviewButton.finishYourReview')}
           </h2>
           <p className="text-muted-foreground text-xs">
-            {LANDS_ON[routeOf(reviewing.review, reviewing.repository)](
-              `${pending} ${pending === 1 ? 'comment' : 'comments'}`,
-            )}
+            {LANDS_ON[routeOf(reviewing.review, reviewing.repository)](pending)}
           </p>
         </div>
 
         <FieldTextarea
-          aria-label="Review summary"
-          placeholder="Leave a summary (optional)"
+          aria-label={t('review.submitReviewButton.reviewSummary')}
+          placeholder={t('review.submitReviewButton.leaveASummaryOptional')}
           value={body}
           onChange={(event) => setBody(event.target.value)}
         />
 
         <fieldset className="flex flex-col gap-1">
-          <legend className="sr-only">Verdict</legend>
+          <legend className="sr-only">
+            {t('review.submitReviewButton.verdict')}
+          </legend>
           {VERDICTS.map((each) => (
             <RadioRow
               key={each.id}
@@ -116,7 +120,7 @@ export function SubmitReviewButton() {
 
         <div className="flex items-center justify-end gap-2">
           <Button disabled={!ready} onClick={send}>
-            Submit review
+            {t('review.submitReviewButton.submitReview')}
           </Button>
         </div>
       </PopoverContent>

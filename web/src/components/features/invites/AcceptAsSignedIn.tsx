@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router';
 
 import { Button } from '@/components/ui/button';
 import { useAcceptInvite } from '@/hooks/api/useAcceptInvite';
+import { t } from '@/lib/i18n';
 import { inboxPath } from '@/lib/inbox';
 import { sameAddress } from '@/lib/members';
 
@@ -25,8 +26,10 @@ export function AcceptAsSignedIn({
     <div className="flex flex-col gap-3">
       {asSomeoneElse ? (
         <p role="alert" className="text-center text-muted-foreground text-sm">
-          The invitation is for {invitedEmail}, not {signedInAs}. Please sign in
-          as {invitedEmail} to accept it.
+          {t('invites.acceptAsSignedIn.theInvitationIsForInvitedEmail', {
+            invitedEmail,
+            signedInAs,
+          })}
         </p>
       ) : (
         <Button
@@ -42,7 +45,9 @@ export function AcceptAsSignedIn({
             })
           }
         >
-          {accept.isPending ? 'Joining…' : 'Accept invitation'}
+          {accept.isPending
+            ? t('invites.acceptAsSignedIn.joining')
+            : t('invites.acceptAsSignedIn.acceptInvitation')}
         </Button>
       )}
     </div>

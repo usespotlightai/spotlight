@@ -7,6 +7,7 @@ import {
 import { TabSection } from '@/components/features/stations/TabSection';
 import { RepositoryHostLogo } from '@/components/shared/RepositoryHostLogo';
 import type { LineResponseDto, StationToolResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 const ICON = 'mt-0.75 size-3.5 shrink-0 text-muted-foreground';
 
@@ -18,14 +19,21 @@ type LinePropertiesProps = {
 
 export function LineProperties({ line, skills, tools }: LinePropertiesProps) {
   return (
-    <TabSection level={3} title="Line">
+    <TabSection level={3} title={t('stations.lineProperties.line')}>
       <PropertyList>
-        <Property label="Name">{line.name}</Property>
-        <Property label="Repositories">
+        <Property label={t('stations.lineProperties.name')}>
+          {line.name}
+        </Property>
+        <Property label={t('stations.lineProperties.repositories')}>
           {line.repositories.length === 0 ? (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">
+              {t('stations.lineProperties.none')}
+            </span>
           ) : (
-            <ul aria-label="Repositories" className="flex flex-col gap-1.5">
+            <ul
+              aria-label={t('stations.lineProperties.repositories')}
+              className="flex flex-col gap-1.5"
+            >
               {line.repositories.map((repository) => (
                 <li key={repository.fullName}>
                   <a
@@ -47,11 +55,16 @@ export function LineProperties({ line, skills, tools }: LinePropertiesProps) {
             </ul>
           )}
         </Property>
-        <Property label="Skills">
+        <Property label={t('stations.lineProperties.skills')}>
           {skills.length === 0 ? (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">
+              {t('stations.lineProperties.none')}
+            </span>
           ) : (
-            <ul aria-label="Skills" className="flex flex-col gap-1.5">
+            <ul
+              aria-label={t('stations.lineProperties.skills')}
+              className="flex flex-col gap-1.5"
+            >
               {skills.map((skill) => (
                 <li key={skill} className="flex min-w-0 items-start gap-2">
                   <SquareMousePointer aria-hidden className={ICON} />
@@ -61,11 +74,16 @@ export function LineProperties({ line, skills, tools }: LinePropertiesProps) {
             </ul>
           )}
         </Property>
-        <Property label="Tools">
+        <Property label={t('stations.lineProperties.tools')}>
           {tools.length === 0 ? (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">
+              {t('stations.lineProperties.none')}
+            </span>
           ) : (
-            <ul aria-label="Tools" className="flex flex-col gap-1.5">
+            <ul
+              aria-label={t('stations.lineProperties.tools')}
+              className="flex flex-col gap-1.5"
+            >
               {tools.map((tool) => (
                 <li key={tool.value} className="flex min-w-0 items-start gap-2">
                   <Wrench aria-hidden className={ICON} />

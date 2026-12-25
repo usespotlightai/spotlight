@@ -3,8 +3,9 @@ import { useRef } from 'react';
 import { ReviewerAvatar } from '@/components/features/review/ReviewerAvatar';
 import { Composer } from '@/components/shared/form/Composer';
 import { useOffsetHeight } from '@/hooks/useOffsetHeight';
+import { t } from '@/lib/i18n';
 
-const PROMPT = 'Reply…';
+const PROMPT = t('review.replyBox.placeholder');
 
 type ReplyBoxProps = {
   label: string;
@@ -34,7 +35,7 @@ export function ReplyBox({
           <Composer
             label={label}
             placeholder={PROMPT}
-            submitLabel="Reply"
+            submitLabel={t('review.replyBox.reply')}
             avatar={<ReviewerAvatar />}
             pending={pending}
             onCancel={() => onOpenChange(false)}

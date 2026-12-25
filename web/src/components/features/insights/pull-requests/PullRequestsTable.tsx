@@ -8,6 +8,7 @@ import {
 } from '@/components/features/insights/InsightsTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useElementWidth } from '@/hooks/useElementWidth';
+import { t } from '@/lib/i18n';
 import { formatCount, formatDurationOrNone, formatSpend } from '@/lib/insights';
 import {
   formatAuthor,
@@ -27,14 +28,14 @@ const ROOMY_WIDTH = 1312;
 const REVIEW_COLUMNS: InsightsColumn<InsightsPullRequest>[] = [
   {
     id: 'rounds',
-    header: 'Rounds',
+    header: t('insights.pullRequestsTable.rounds'),
     size: 'max-content',
     numeric: true,
     cell: (pullRequest) => formatCount(pullRequest.reviewRounds),
   },
   {
     id: 'comments',
-    header: 'Comments',
+    header: t('insights.pullRequestsTable.comments'),
     size: 'max-content',
     numeric: true,
     cell: (pullRequest) => formatCount(pullRequest.reviewComments),
@@ -70,14 +71,15 @@ export function PullRequestsTable({
             filter={{ taskId: pullRequest.taskId }}
             className="shrink-0 text-muted-foreground"
           >
-            Runs
+            {t('insights.pullRequestsTable.runs')}
           </InsightsLink>
         </span>
       );
     }
 
     const reviewTask = pullRequest.reviewTaskIds[0];
-    const author = pullRequest.author ?? 'Someone';
+    const author =
+      pullRequest.author ?? t('insights.pullRequestsTable.someone');
 
     return (
       <span className="flex min-w-0 items-center gap-2">
@@ -89,7 +91,7 @@ export function PullRequestsTable({
             to={taskPath(slug, teamId, reviewTask)}
             className="truncate text-muted-foreground hover:underline"
           >
-            Spotlight review
+            {t('insights.pullRequestsTable.spotlightReview')}
           </TrailLink>
         )}
       </span>
@@ -99,7 +101,7 @@ export function PullRequestsTable({
   const columns: InsightsColumn<InsightsPullRequest>[] = [
     {
       id: 'pull-request',
-      header: 'Pull request',
+      header: t('insights.pullRequestsTable.pullRequest'),
       size: 'minmax(16rem,1fr)',
       cell: (pullRequest) => (
         <a
@@ -119,48 +121,50 @@ export function PullRequestsTable({
     },
     {
       id: 'repository',
-      header: 'Repository',
+      header: t('insights.pullRequestsTable.repository'),
       size: 'max-content',
       cell: (pullRequest) => pullRequest.repository,
     },
     {
       id: 'by',
-      header: 'Written by',
+      header: t('insights.pullRequestsTable.writtenBy'),
       size: 'minmax(0,10rem)',
       cell: writtenBy,
     },
     {
       id: 'type',
-      header: 'Type',
+      header: t('insights.pullRequestsTable.type'),
       size: 'max-content',
       cell: (pullRequest) => formatType(pullRequest.type),
     },
     {
       id: 'state',
-      header: 'State',
+      header: t('insights.pullRequestsTable.state'),
       size: 'max-content',
       cell: (pullRequest) =>
         pullRequest.reverted
-          ? `${formatState(pullRequest.state)}, reverted`
+          ? t('insights.pullRequestsTable.stateReverted', {
+              state: formatState(pullRequest.state),
+            })
           : formatState(pullRequest.state),
     },
     {
       id: 'opened',
-      header: 'Opened',
+      header: t('insights.pullRequestsTable.opened'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) => since(pullRequest.openedAt),
     },
     {
       id: 'to-merge',
-      header: 'To merge',
+      header: t('insights.pullRequestsTable.toMerge'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) => formatDurationOrNone(pullRequest.toMergeMs),
     },
     {
       id: 'in-review',
-      header: 'In review',
+      header: t('insights.pullRequestsTable.inReview'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) => formatDurationOrNone(pullRequest.inReviewMs),
@@ -168,14 +172,14 @@ export function PullRequestsTable({
     ...(roomy ? REVIEW_COLUMNS : []),
     {
       id: 'size',
-      header: 'Size',
+      header: t('insights.pullRequestsTable.size'),
       size: 'max-content',
       numeric: true,
       cell: formatSize,
     },
     {
       id: 'cost',
-      header: 'Cost',
+      header: t('insights.pullRequestsTable.cost'),
       size: 'max-content',
       numeric: true,
       cell: (pullRequest) =>
@@ -190,7 +194,7 @@ export function PullRequestsTable({
     >
       <InsightsTable
         key={roomy ? 'roomy' : 'narrow'}
-        label="Pull requests"
+        label={t('insights.pullRequestsTable.pullRequests')}
         columns={columns}
         rows={pullRequests}
         rowKey={(pullRequest) => pullRequest.pullRequest}

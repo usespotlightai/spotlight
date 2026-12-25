@@ -10,6 +10,7 @@ import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { costTick } from '@/lib/chart';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { type DayOutput, OUTPUT_NOTE, type StationNames } from '@/lib/insights';
 import { nonEmpty } from '@/lib/non-empty';
@@ -52,13 +53,13 @@ export const TipContent = ({
         title: formatDay(day.day),
         rows: [
           [
-            'Spent',
+            t('insights.outputAgainstCost.spent'),
             day.spend && nonEmpty(currency)
               ? spentIn(day.spend.amount, currency)
               : '–',
           ],
-          ['Runs', `${day.runs}`],
-          ['PRs merged', `${day.merged}`],
+          [t('insights.outputAgainstCost.runs'), `${day.runs}`],
+          [t('insights.outputAgainstCost.pRsMerged'), `${day.merged}`],
         ],
       }}
     />
@@ -94,11 +95,13 @@ export function OutputAgainstCost({
   return (
     <InsightsCard
       flat
-      title="Output against cost"
+      title={t('insights.outputAgainstCost.outputAgainstCost')}
       description={
         priced
           ? OUTPUT_NOTE
-          : `Merged pull requests per day. Spend not shown. ${noSpend}.`
+          : t('insights.outputAgainstCost.mergedPullRequestsPerDay', {
+              noSpend,
+            })
       }
       table={
         <OutputTable
@@ -120,7 +123,7 @@ export function OutputAgainstCost({
           <div {...cursor.area}>
             <ResponsiveChart height={OUTPUT_CHART_HEIGHT}>
               <ComposedChart
-                title="Output against cost"
+                title={t('insights.outputAgainstCost.outputAgainstCost')}
                 data={data}
                 margin={priced ? PRICED_MARGIN : UNPRICED_MARGIN}
               >
@@ -165,7 +168,7 @@ export function OutputAgainstCost({
                 <Bar
                   yAxisId="merged"
                   dataKey="merged"
-                  name="PRs merged"
+                  name={t('insights.outputAgainstCost.pRsMerged')}
                   fill="var(--chart-bar-quiet)"
                   radius={[2, 2, 0, 0]}
                   isAnimationActive={false}
@@ -174,7 +177,7 @@ export function OutputAgainstCost({
                   <Line
                     yAxisId="spend"
                     dataKey={spendOf}
-                    name="Spend"
+                    name={t('insights.outputAgainstCost.spend')}
                     stroke="var(--chart-line)"
                     strokeWidth={1.5}
                     dot={false}

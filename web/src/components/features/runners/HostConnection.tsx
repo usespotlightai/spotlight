@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 import { Navigate } from 'react-router';
 
 import { useRunners } from '@/hooks/api/useRunners';
+import { t } from '@/lib/i18n';
 import { connectedIn, runnersPath } from '@/lib/runner';
 
 type HostConnectionProps = {
@@ -22,7 +23,7 @@ export function HostConnection({ slug, pool }: HostConnectionProps) {
       className="flex items-center gap-1.5 text-muted-foreground text-xs"
     >
       <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-      Waiting for a host in the {pool} pool
+      {t('runners.hostConnection.waitingForAHostIn', { pool })}
     </p>
   );
 }

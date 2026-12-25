@@ -1,5 +1,6 @@
 import { TabLinks } from '@/components/shared/TabLinks';
 import { usePrefetchInsightsTab } from '@/hooks/api/usePrefetchInsightsTab';
+import { t } from '@/lib/i18n';
 import { INSIGHTS_TABS, type InsightsView, insightsPath } from '@/lib/insights';
 
 type InsightsTabsProps = {
@@ -13,7 +14,7 @@ export function InsightsTabs({ slug, teamId, view }: InsightsTabsProps) {
 
   return (
     <TabLinks
-      label="Insights"
+      label={t('insights.insightsTabs.insights')}
       current={view.tab}
       className="border-border border-b px-1"
       onIntent={prefetch}

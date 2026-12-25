@@ -6,6 +6,7 @@ import { YourAccountControls } from '@/components/features/integrations/YourAcco
 import { YourToolRules } from '@/components/features/integrations/YourToolRules';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { formatReadProblem, formatToolsRead } from '@/lib/api-spec';
+import { t } from '@/lib/i18n';
 import {
   actsAsEachPerson,
   type Integration,
@@ -42,7 +43,9 @@ export function IntegrationDetails({
     <IntegrationFacts>
       {usesTeamAccount(integration) && (
         <FactRow>
-          <dt className={FACT_LABEL}>Team account</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.teamAccount')}
+          </dt>
           <dd className={FACT_VALUE}>
             <IntegrationAccount
               linkedAccount={integration.linkedAccount}
@@ -65,13 +68,15 @@ export function IntegrationDetails({
 
       {actsAsEachPerson(integration) && (
         <FactRow>
-          <dt className={FACT_LABEL}>Your account</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.yourAccount')}
+          </dt>
           <dd className={FACT_VALUE}>
             <IntegrationAccount
               linkedAccount={mine?.linkedAccount ?? null}
               connected={Boolean(mine)}
               waits={formatYourNewHosts(integration, mine)}
-              purpose="Its tools act as you on tasks you start."
+              purpose={t('integrations.integrationDetails.itsToolsActAsYou')}
               action={
                 <YourAccountControls
                   integration={integration}
@@ -86,7 +91,9 @@ export function IntegrationDetails({
 
       {mine && mine.tools.length > 0 && (
         <FactRow>
-          <dt className={FACT_LABEL}>Your tool rules</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.yourToolRules')}
+          </dt>
           <dd className={FACT_VALUE}>
             <YourToolRules
               teamId={teamId}
@@ -99,7 +106,9 @@ export function IntegrationDetails({
 
       {joined && (
         <FactRow>
-          <dt className={FACT_LABEL}>People</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.people')}
+          </dt>
           <dd className={FACT_VALUE}>
             <IntegrationPeople joined={joined} />
           </dd>
@@ -108,7 +117,9 @@ export function IntegrationDetails({
 
       {spec && (
         <FactRow>
-          <dt className={FACT_LABEL}>Tools</dt>
+          <dt className={FACT_LABEL}>
+            {t('integrations.integrationDetails.tools')}
+          </dt>
           <dd
             className={cn(FACT_VALUE, nonEmpty(problem) && 'text-destructive')}
           >
@@ -118,7 +129,9 @@ export function IntegrationDetails({
       )}
 
       <FactRow>
-        <dt className={FACT_LABEL}>Defined in</dt>
+        <dt className={FACT_LABEL}>
+          {t('integrations.integrationDetails.definedIn')}
+        </dt>
         <dd className={FACT_VALUE}>{integration.path}</dd>
       </FactRow>
     </IntegrationFacts>

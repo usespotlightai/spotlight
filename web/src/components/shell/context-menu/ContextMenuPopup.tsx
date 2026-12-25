@@ -14,6 +14,7 @@ import type { WorkspaceLink } from '@/lib/app-tabs';
 import type { MenuAction } from '@/lib/context-menu';
 import { copyLink } from '@/lib/copy-link';
 import { desktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 
 export type MenuPoint = { readonly x: number; readonly y: number };
 
@@ -33,7 +34,7 @@ function OpenOutside({ link }: { link: WorkspaceLink }) {
     return (
       <DropdownMenuItem onClick={() => desktop.openWindow?.(link.path)}>
         <AppWindow aria-hidden />
-        New window
+        {t('shell.contextMenuPopup.newWindow')}
       </DropdownMenuItem>
     );
   }
@@ -43,7 +44,9 @@ function OpenOutside({ link }: { link: WorkspaceLink }) {
       onClick={() => window.open(link.href, '_blank', 'noopener')}
     >
       <Globe aria-hidden />
-      {desktop ? 'Browser' : 'Browser tab'}
+      {desktop
+        ? t('shell.contextMenuPopup.browser')
+        : t('shell.contextMenuPopup.browserTab')}
     </DropdownMenuItem>
   );
 }
@@ -86,18 +89,18 @@ export function ContextMenuPopup({
 
             <DropdownMenuItem onClick={() => void copyLink(link.href)}>
               <Link aria-hidden />
-              Copy link
+              {t('shell.contextMenuPopup.copyLink')}
             </DropdownMenuItem>
 
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ExternalLink aria-hidden />
-                Open in
+                {t('shell.contextMenuPopup.openIn')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="min-w-36">
                 <DropdownMenuItem onClick={() => onOpenTab(link.path)}>
                   <Plus aria-hidden />
-                  New tab
+                  {t('shell.contextMenuPopup.newTab')}
                 </DropdownMenuItem>
                 <OpenOutside link={link} />
               </DropdownMenuSubContent>

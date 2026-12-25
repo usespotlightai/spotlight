@@ -9,6 +9,7 @@ import type {
 import { chatPath } from '@/lib/chat';
 import type { CommandTarget } from '@/lib/commands/targets';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { patternPath } from '@/lib/maintenance';
 import { memoryPath } from '@/lib/memory';
 import { runPath } from '@/lib/run';
@@ -78,7 +79,7 @@ export const runTargets = (
 ): CommandTarget[] =>
   runs.map((run) => ({
     id: `run:${run.id}`,
-    label: run.taskTitle ?? 'Run',
+    label: run.taskTitle ?? t('shell.searchedTargets.run'),
     context: ranOn(run),
     keywords: [run.id, team.name],
     icon: Play,

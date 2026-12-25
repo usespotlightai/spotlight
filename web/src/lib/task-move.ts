@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type Move = {
@@ -9,8 +10,16 @@ export const movedBy = (move: Move | null): string | null =>
   move?.person && nonEmpty(move.person.name) ? move.person.name : null;
 
 export const movedTo = (move: Move): string => {
-  const to = `Moved to ${move.station ?? 'another station'}`;
-  const by = movedBy(move);
+  const { station } = move;
+  const person = movedBy(move);
 
-  return by === null ? to : `${to} by ${by}`;
+  if (station === null) {
+    return person === null
+      ? t('board.taskMove.movedToAnother')
+      : t('board.taskMove.movedToAnotherBy', { person });
+  }
+
+  return person === null
+    ? t('board.taskMove.movedTo', { station })
+    : t('board.taskMove.movedToBy', { station, person });
 };

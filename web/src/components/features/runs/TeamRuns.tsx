@@ -19,6 +19,7 @@ import { useTeamRuns } from '@/hooks/api/useTeamRuns';
 import { useCollapsed } from '@/hooks/useCollapsed';
 import { useListKeys } from '@/hooks/useListKeys';
 import { useRunFilter } from '@/hooks/useRunFilter';
+import { t } from '@/lib/i18n';
 import { inboxItemPath } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
@@ -41,7 +42,7 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
     return (
       <Notice>
         <CouldNotLoad
-          what="Runs"
+          what={t('runs.teamRuns.runs')}
           retrying={runs.isFetching}
           onRetry={() => void runs.refetch()}
         />
@@ -54,11 +55,10 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
       <Notice>
         <EmptyState
           icon={Play}
-          title="No runs yet"
+          title={t('runs.teamRuns.noRunsYet')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          A run starts when a station picks up a task. Create a task to start
-          one.
+          {t('runs.teamRuns.aRunStartsWhenA')}
         </EmptyState>
       </Notice>
     );
@@ -66,10 +66,14 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
 
   const shown = (runs.data ?? []).filter((run) => inRunFilter(filter, run));
   const older = !waiting ? (
-    <ShowMore list={runs} what="Older runs" className="mt-2" />
+    <ShowMore
+      list={runs}
+      what={t('runs.teamRuns.olderRuns')}
+      className="mt-2"
+    />
   ) : runs.more.failed ? (
     <CouldNotLoad
-      what="Older runs"
+      what={t('runs.teamRuns.olderRuns')}
       retrying={runs.more.loading}
       onRetry={runs.more.load}
       className="py-4"
@@ -87,14 +91,14 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
           <div className="flex flex-col items-center gap-3">
             <EmptyState
               icon={Play}
-              title="Nothing is waiting for you"
+              title={t('runs.teamRuns.nothingIsWaitingForYou')}
               action={
                 <Button variant="outline" onClick={() => store(ALL_RUNS)}>
-                  Show all runs
+                  {t('runs.teamRuns.showAllRuns')}
                 </Button>
               }
             >
-              Runs with a review for you show here.
+              {t('runs.teamRuns.runsWithAReviewFor')}
             </EmptyState>
             {older}
           </div>

@@ -8,13 +8,14 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { LayerFile } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
 const STATUS: Record<LayerFile['file']['status'], string | null> = {
-  added: 'Added',
-  deleted: 'Deleted',
-  renamed: 'Renamed',
+  added: t('changes.layerFileHeader.added'),
+  deleted: t('changes.layerFileHeader.deleted'),
+  renamed: t('changes.layerFileHeader.renamed'),
   modified: null,
 };
 
@@ -78,7 +79,7 @@ export function LayerFileHeader({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Comment on this file"
+                  aria-label={t('changes.layerFileHeader.commentOnThisFile')}
                   className="relative text-muted-foreground"
                   onClick={onComment}
                 />
@@ -86,7 +87,9 @@ export function LayerFileHeader({
             >
               <MessageSquarePlus aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>Comment on this file</TooltipContent>
+            <TooltipContent>
+              {t('changes.layerFileHeader.commentOnThisFile')}
+            </TooltipContent>
           </Tooltip>
         )}
 

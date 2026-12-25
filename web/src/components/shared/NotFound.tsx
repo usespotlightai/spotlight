@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { PageNotice } from '@/components/shared/PageNotice';
 import { Breadcrumbs } from '@/components/shell/layout/Breadcrumbs';
 import { ButtonLink } from '@/components/ui/button-link';
+import { t } from '@/lib/i18n';
 
 type NotFoundProps = {
   title: string;
@@ -16,7 +17,7 @@ type NotFoundProps = {
 export function NotFound({
   title,
   to,
-  action = 'Open the team',
+  action = t('shared.notFound.openTheTeam'),
   children,
 }: NotFoundProps) {
   return (

@@ -7,6 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 type AttachButtonProps = {
@@ -34,7 +35,7 @@ export function AttachButton({
       className={className}
       disabled={disabled}
       onClick={() => picker.current?.click()}
-      aria-label="Attach files"
+      aria-label={t('shared.attachButton.attachFiles')}
     >
       {icon ?? <Paperclip className="size-3.5" />}
       {label}
@@ -48,7 +49,9 @@ export function AttachButton({
       ) : (
         <Tooltip>
           <TooltipTrigger iconOnly render={button} />
-          <TooltipContent>Attach files</TooltipContent>
+          <TooltipContent>
+            {t('shared.attachButton.attachFiles')}
+          </TooltipContent>
         </Tooltip>
       )}
 

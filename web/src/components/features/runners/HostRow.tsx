@@ -10,6 +10,7 @@ import { HostReleaseCell } from '@/components/features/runners/HostReleaseCell';
 import { HostStatus } from '@/components/features/runners/HostStatus';
 import { RowCheckbox } from '@/components/features/runners/RowCheckbox';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import {
   type Host,
   heartbeatAt,
@@ -70,7 +71,7 @@ export function HostRow({
           {selectable && (
             <span className="absolute inset-y-0 -left-9 w-9">
               <RowCheckbox
-                label={`Select ${host.name}`}
+                label={t('runners.hostRow.selectName', { name: host.name })}
                 selected={selected}
                 onSelectedChange={onSelectedChange}
               />

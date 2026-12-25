@@ -3,6 +3,7 @@ import {
   type InsightsColumn,
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
+import { t } from '@/lib/i18n';
 import { formatCount, formatSpend, whyNoSpend } from '@/lib/insights';
 import {
   formatType,
@@ -30,22 +31,26 @@ export function PullRequestTypesTable({
     );
 
   const columns: InsightsColumn<TypeShare>[] = [
-    { id: 'type', header: 'Type', cell: (share) => formatType(share.type) },
+    {
+      id: 'type',
+      header: t('insights.pullRequestTypesTable.type'),
+      cell: (share) => formatType(share.type),
+    },
     {
       id: 'spotlight',
-      header: 'Spotlight',
+      header: t('insights.pullRequestTypesTable.spotlight'),
       numeric: true,
       cell: (share) => counted(share, 'spotlight', share.spotlight),
     },
     {
       id: 'people',
-      header: 'People',
+      header: t('insights.pullRequestTypesTable.people'),
       numeric: true,
       cell: (share) => counted(share, 'people', share.people),
     },
     {
       id: 'spend',
-      header: 'Spotlight spent',
+      header: t('insights.pullRequestTypesTable.spotlightSpent'),
       numeric: true,
       cell: (share) =>
         share.spend || share.spotlight === 0 ? (
@@ -58,7 +63,7 @@ export function PullRequestTypesTable({
 
   return (
     <InsightsTable
-      label="Merged pull requests by type"
+      label={t('insights.pullRequestTypesTable.mergedPullRequestsByType')}
       columns={columns}
       rows={types}
       rowKey={(share) => share.type}

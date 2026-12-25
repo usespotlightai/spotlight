@@ -17,6 +17,7 @@ import {
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useStackInView } from '@/hooks/useStackInView';
 import type { ChangeStack } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { CodeReview } from '@/lib/review';
 import { StackVisitorContext } from '@/lib/review-context';
@@ -132,7 +133,7 @@ export function PublicChangeStackPage({
     <StackVisitorContext value={{ signedIn }}>
       <ChangeStackLayout
         view={view}
-        title="Change stack"
+        title={t('changes.changeStackPage.changeStack')}
         actions={undefined}
         back={null}
       />

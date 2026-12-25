@@ -14,6 +14,19 @@ import {
 import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import { useConnectionOffer } from '@/hooks/api/useConnectionOffer';
 import { type Agreed, agreedTo, newFirst } from '@/lib/connection-offer';
+import { t } from '@/lib/i18n';
+
+const titleOf = (name: string, yours: boolean, again: boolean): string => {
+  if (yours) {
+    return again
+      ? t('shared.connectDialog.connectYoursAgain', { name })
+      : t('shared.connectDialog.connectYours', { name });
+  }
+
+  return again
+    ? t('shared.connectDialog.connectTheTeamsAgain', { name })
+    : t('shared.connectDialog.connectTheTeams', { name });
+};
 
 type ConnectDialogProps = {
   teamId: string;
@@ -76,13 +89,12 @@ export function ConnectDialog({
       <DialogContent className="flex flex-col">
         <DialogHeader>
           <DialogTitle>
-            Connect {actsAs === 'requester' ? 'your' : 'the team’s'} {name}{' '}
-            account{again && ' again'}?
+            {titleOf(name, actsAs === 'requester', again)}
           </DialogTitle>
           <DialogDescription>
             {actsAs === 'requester'
-              ? 'Tools act as you on tasks you start. If a new address is added, we ask you again.'
-              : 'The whole team uses this account. If a new address is added, we ask an admin again.'}
+              ? t('shared.connectDialog.toolsActAsYou')
+              : t('shared.connectDialog.theWholeTeamUsesIt')}
           </DialogDescription>
         </DialogHeader>
 
@@ -98,7 +110,7 @@ export function ConnectDialog({
         )}
         {offer.isFetching && (
           <p className="text-muted-foreground text-sm">
-            Reading where the access goes…
+            {t('shared.connectDialog.readingWhereTheAccessGoes')}
           </p>
         )}
         {offer.isError && !offer.isFetching && (
@@ -109,14 +121,16 @@ export function ConnectDialog({
 
         <DialogFooter className="sm:justify-end">
           <DialogClose render={<Button variant="outline" />}>
-            Cancel
+            {t('shared.connectDialog.cancel')}
           </DialogClose>
           <Button
             variant="default"
             disabled={!shown || connect.isPending}
             onClick={goOn}
           >
-            {connect.isPending ? 'Opening…' : `Continue to ${name}`}
+            {connect.isPending
+              ? t('shared.connectDialog.opening')
+              : t('shared.connectDialog.continueToName', { name })}
           </Button>
         </DialogFooter>
       </DialogContent>

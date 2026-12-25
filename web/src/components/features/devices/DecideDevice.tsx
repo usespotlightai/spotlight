@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { useDecideDevice } from '@/hooks/api/useDecideDevice';
 import { shownUserCode } from '@/lib/device';
+import { t } from '@/lib/i18n';
 
 type DecideDeviceProps = {
   userCode: string;
@@ -22,7 +23,7 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
           disabled={decide.isPending}
           onClick={() => decide.mutate('deny')}
         >
-          Deny
+          {t('devices.decideDevice.deny')}
         </Button>
         <Button
           size="lg"
@@ -30,8 +31,8 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
           onClick={() => decide.mutate('approve')}
         >
           {decide.isPending && decide.variables === 'approve'
-            ? 'Approving…'
-            : 'Approve'}
+            ? t('devices.decideDevice.approving')
+            : t('devices.decideDevice.approve')}
         </Button>
       </div>
 

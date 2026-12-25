@@ -8,8 +8,10 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { TerraformResourceLink } from '@/components/shared/TerraformResourceLink';
+import { Translated } from '@/components/shared/Translated';
 import { useTeamSkills } from '@/hooks/api/useTeamSkills';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { pointedSkill } from '@/lib/skills';
@@ -30,12 +32,12 @@ export function TeamSkills() {
 
   return (
     <SettingsPage
-      title="Skills"
-      description="Skill: reusable instructions and context for agents. Any station can reference one."
+      title={t('pages.teamSkills.skills')}
+      description={t('pages.teamSkills.skillReusableInstructionsAndContext')}
     >
       {loading(skills) && (
         <SettingsSection>
-          <LoadingStatus label="Loading the skills">
+          <LoadingStatus label={t('pages.teamSkills.loadingTheSkills')}>
             <IconRowSkeleton nameWidth="w-28" aboutWidth="w-48" />
           </LoadingStatus>
         </SettingsSection>
@@ -44,7 +46,7 @@ export function TeamSkills() {
       {failed(skills) && (
         <SettingsSection>
           <CouldNotLoad
-            what="Skills"
+            what={t('pages.teamSkills.skills')}
             retrying={skills.isFetching}
             onRetry={() => void skills.refetch()}
             className="items-start px-4 py-3"
@@ -54,8 +56,10 @@ export function TeamSkills() {
 
       {skills.data?.skills.length === 0 && (
         <SettingsEmpty>
-          No skills. Define them in Terraform with{' '}
-          <TerraformResourceLink resource="skill" />.
+          <Translated
+            message="pages.teamSkills.noSkills"
+            parts={{ resource: <TerraformResourceLink resource="skill" /> }}
+          />
         </SettingsEmpty>
       )}
 

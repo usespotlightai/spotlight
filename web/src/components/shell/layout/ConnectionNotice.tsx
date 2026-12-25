@@ -1,5 +1,6 @@
 import { CloudOff } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 import { unsentWords } from '@/lib/task-writes';
 
 type ConnectionNoticeProps = {
@@ -19,7 +20,11 @@ export function ConnectionNotice({ online, unsent }: ConnectionNoticeProps) {
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col">
-        {!online && <span className="truncate text-sm">Offline</span>}
+        {!online && (
+          <span className="truncate text-sm">
+            {t('shell.connectionNotice.offline')}
+          </span>
+        )}
         {unsent > 0 && (
           <span className="truncate text-muted-foreground text-xs">
             {unsentWords(unsent)}

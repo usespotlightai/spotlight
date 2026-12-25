@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 import type { Attachment, PendingAttachment } from '@/lib/attachment';
 import type { SharedTrace, TargetStation } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 
 type ReferenceKind = 'file' | 'trace' | 'station';
 
@@ -57,7 +58,10 @@ export const traceReference = (trace: SharedTrace): Reference => ({
 export const stationReference = (station: TargetStation): Reference => ({
   kind: 'station',
   key: station.stationId,
-  name: `${station.stationName} on ${station.lineName}`,
+  name: t('common.chatInput.stationNameOnLineName', {
+    stationName: station.stationName,
+    lineName: station.lineName,
+  }),
 });
 
 export const targetStationIdIn = (

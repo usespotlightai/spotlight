@@ -17,6 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDeleteTask } from '@/hooks/api/useDeleteTask';
 import type { LineResponseDto } from '@/lib/api';
 import { holdPathOf } from '@/lib/hold';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Task, taskUrl } from '@/lib/task';
 import { linePath, teamPath } from '@/lib/team';
@@ -101,12 +102,14 @@ export function TaskPage({ slug, teamId, task, line, trail }: TaskPageProps) {
               <MarkdownEditor
                 readOnly
                 initialValue={task.description}
-                placeholder=""
-                ariaLabel="Description"
+                placeholder={''}
+                ariaLabel={t('board.taskPage.description')}
                 className="border-none bg-transparent p-0"
               />
             ) : (
-              <p className="text-muted-foreground text-sm">No description</p>
+              <p className="text-muted-foreground text-sm">
+                {t('board.taskPage.noDescription')}
+              </p>
             )}
 
             <AttachmentTiles attachments={task.attachments} />
