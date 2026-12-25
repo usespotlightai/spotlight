@@ -1,6 +1,9 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
+import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
+import { aLooserJudge, held } from '@replays/domain/judge-proposals.fake-spec';
+import { STATION as STATION_REF } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -270,5 +273,86 @@ describe('DrizzleJudgeProposalRepository with proposals declined as no better (e
       'proposal_old',
     ]);
     expect(read[0]?.declined).toBe('no-better');
+  });
+});
+
+describe('DrizzleJudgeProposalRepository with held proposals (e2e, R11-P3-20)', () => {
+  let database: TestDatabase;
+  let context: DrizzleContext;
+  let proposals: DrizzleJudgeProposalRepository;
+  const at = (hour: number) => new Date(Date.UTC(2026, 11, 19, hour));
+  const heldIds = async () =>
+    (await proposals.allHeldAt(STATION_REF.stationId)).map(
+      (each) => each.id.value,
+    );
+
+  beforeAll(async () => {
+    database = await openDatabase('judge_proposal_held');
+    context = new DrizzleContext(database.db);
+    proposals = new DrizzleJudgeProposalRepository(context);
+  });
+
+  afterAll(async () => {
+    await database.close();
+  });
+
+  it('makes the next proof at a station wait until the hold before it is stored, and then reads that hold', async () => {
+    const first = aLooserJudge('first', at(9));
+
+    await proposals.add(first);
+
+    const order: string[] = [];
+    // Another server, on a connection of its own.
+    const elsewhere = new DrizzleJudgeProposalRepository(
+      new DrizzleContext(database.db),
+    );
+    let second: Promise<readonly JudgeProposal[]> = Promise.resolve([]);
+
+    await context.inTransaction(async () => {
+      await proposals.save(held(first, at(10)));
+
+      second = elsewhere.add(aLooserJudge('second', at(11))).then(() => {
+        order.push('the next proof starts');
+        return elsewhere.allHeldAt(STATION_REF.stationId);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      order.push('the hold is stored');
+    });
+
+    expect((await second).map((each) => each.id.value)).toEqual(['first']);
+    expect(order).toEqual(['the hold is stored', 'the next proof starts']);
+  });
+
+  it('lists every proposal held at a station, newest first, and gives the newest', async () => {
+    const next = await proposals.provingAt(STATION_REF.stationId);
+
+    await proposals.save(held(present(next), at(12)));
+
+    expect(await heldIds()).toEqual(['second', 'first']);
+    expect((await proposals.heldAt(STATION_REF.stationId))?.id.value).toBe(
+      'second',
+    );
+  });
+
+  it('stores the rest of a transaction when a person sent one of its proposals first', async () => {
+    const third = aLooserJudge('third', at(13));
+
+    await proposals.add(third);
+
+    const stale = present(await proposals.heldAt(STATION_REF.stationId));
+
+    await proposals.save(
+      stale.sentByAPerson(ConfigPullRequestId.of('pr_second'), at(14)),
+    );
+    await context.inTransaction(async () => {
+      const newer = held(third, at(14));
+
+      await proposals.save(newer);
+      await expect(
+        proposals.save(stale.supersededBy(newer, at(14))),
+      ).rejects.toThrow(JudgeProposalVersionConflictError);
+    });
+
+    expect(await heldIds()).toEqual(['third', 'first']);
   });
 });

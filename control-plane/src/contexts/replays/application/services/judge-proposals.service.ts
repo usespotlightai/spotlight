@@ -349,20 +349,25 @@ export class JudgeProposals implements PendingJobsPort {
 
   // A held proposal is released once the station's reading reads work people sent back; the station is looked at afresh on that reading.
   private async released(set: ReplaySet): Promise<void> {
-    const held = await this.proposals.heldAt(set.station.stationId);
+    const held = await this.proposals.allHeldAt(set.station.stationId);
     const status =
-      held && settledReadingOf(await this.calibrations.statusOf(set));
+      held.length > 0
+        ? settledReadingOf(await this.calibrations.statusOf(set))
+        : null;
 
-    if (!held || !status) {
+    if (!status) {
       return;
     }
 
     const now = this.clock.now();
-    const released = held.releasedBy(status.calibration, now);
 
-    if (released !== held) {
-      await this.saved(released);
-      await this.holdEnded(released, now);
+    for (const each of held) {
+      const released = each.releasedBy(status.calibration, now);
+
+      if (released !== each) {
+        await this.saved(released);
+        await this.holdEnded(released, now);
+      }
     }
   }
 
@@ -1257,14 +1262,11 @@ export class JudgeProposals implements PendingJobsPort {
 
     // A change that loosens the judge, read on no work people sent back, waits for that side (R11-P3-20).
     if (proposal.holdsWith(reading, effects)) {
-      const earlier = await this.proposals.heldAt(proposal.station.stationId);
-      const held = await this.saved(
+      const held = await this.heldAlone(
         proposal.heldOn(reading, effects, this.calibrations.standard, now),
+        now,
       );
 
-      if (earlier) {
-        await this.superseded(earlier, held, now);
-      }
       await this.heldNoticed(held, now);
       return held;
     }
@@ -1351,7 +1353,26 @@ export class JudgeProposals implements PendingJobsPort {
     });
   }
 
-  // The newer hold replaces an earlier one, so only one waits at the station; one a person sent meanwhile stays sent.
+  // The newer hold ends every earlier one in the same transaction, so only one waits at the station.
+  // A station proves one proposal at a time, so the next hold there starts after this one is stored, and reads it.
+  private async heldAlone(
+    held: JudgeProposal,
+    now: Date,
+  ): Promise<JudgeProposal> {
+    return this.transaction.inTransaction(async () => {
+      await this.proposals.save(held);
+
+      for (const each of await this.proposals.allHeldAt(
+        held.station.stationId,
+      )) {
+        await this.superseded(each, held, now);
+      }
+
+      return held;
+    });
+  }
+
+  // One a person sent or a reading released meanwhile stays so: it is not held any more.
   private async superseded(
     earlier: JudgeProposal,
     newer: JudgeProposal,
@@ -1363,7 +1384,7 @@ export class JudgeProposals implements PendingJobsPort {
       return;
     }
     try {
-      await this.saved(superseded);
+      await this.proposals.save(superseded);
     } catch (error) {
       if (!(error instanceof JudgeProposalVersionConflictError)) {
         throw error;
