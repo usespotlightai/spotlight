@@ -354,13 +354,21 @@ export class Runners implements RunnersPort {
     return runner?.egressWasRefused ?? false;
   }
 
-  async workEnded(work: LeasedWork, at: Date): Promise<void> {
-    for (const leasing of await this.runners.findByWork(
+  async workEnded(
+    work: LeasedWork,
+    at: Date,
+    by: RunnerId | null,
+  ): Promise<void> {
+    const leasing = await this.runners.findByWork(
       RunnerWork.of(work.kind, work.id),
-    )) {
-      await reviseRunner(this.runners, leasing.id, (runner) =>
-        runner.ended(at),
-      );
+    );
+
+    for (const each of leasing) {
+      if (by && !each.id.equals(by)) {
+        continue;
+      }
+
+      await reviseRunner(this.runners, each.id, (runner) => runner.ended(at));
     }
   }
 
