@@ -1360,6 +1360,17 @@ describe('StopReplayCheckHandler', () => {
     expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
   });
 
+  it('starts the baseline of a replay that no check started', async () => {
+    keptAtStation();
+    await start();
+    const wanted = present(wantedBaselines()[0]);
+    checks.stored.clear();
+
+    await startingBaselines();
+
+    expect(memory.replays.get(wanted.baselineId.value)?.baseline).toBe(true);
+  });
+
   it('lets only those who may plan stop a check, and refuses one that has ended', async () => {
     keptAtStation();
     const id = idOf(await start());
