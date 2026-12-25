@@ -1,7 +1,9 @@
+import { type RunningScriptOptions, Script } from 'node:vm';
+
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { ANY_LINES } from '@platform/expressions/long-evaluation.fake-spec';
 import { required } from '@platform/expressions/readings';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const engine = new CelExpressionEngine();
 
@@ -126,7 +128,27 @@ const TOO_LARGE: [string, string, Record<string, unknown>, string][] = [
   ],
 ];
 
+// How long an expression may take is checked in limited-evaluation.spec.ts. Here only its sizes count, and a slow machine can need longer for the largest of them.
+const MUCH_TIME_MS = 30_000;
+
+const runInContext = Script.prototype.runInContext;
+
+const withMuchTime = () => {
+  vi.spyOn(Script.prototype, 'runInContext').mockImplementation(function (
+    this: Script,
+    context,
+    options?: RunningScriptOptions,
+  ): unknown {
+    return runInContext.call(this, context, {
+      ...options,
+      timeout: MUCH_TIME_MS,
+    });
+  });
+};
+
 describe('an expression that reads or answers too much', () => {
+  beforeEach(withMuchTime);
+
   it.each(TOO_LARGE)('refuses %s', (_, source, against, reason) => {
     const from = performance.now();
 
