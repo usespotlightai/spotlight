@@ -38,6 +38,7 @@ import {
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
@@ -158,6 +159,7 @@ const sorting = (input: {
   const clock = { at: NOW };
   const asked: GroupingRequest[] = [];
   const notices: GroupingHeldNotice[] = [];
+  const locked: LineId[] = [];
   const store = {
     grouping: TaskGrouping.decided({
       taskId: TASK,
@@ -209,7 +211,11 @@ const sorting = (input: {
     }),
     partial<PatternRepository>({
       ofLine: async () => [...patterns.values()],
-      ofLineLocked: async () => [...patterns.values()],
+      ofLineLocked: async (lineId) => {
+        locked.push(lineId);
+
+        return [...patterns.values()];
+      },
       withKey: async (lineId, source, key) =>
         [...patterns.values()].find(
           (each) =>
@@ -278,6 +284,7 @@ const sorting = (input: {
     clock,
     asked,
     notices,
+    locked,
     corrections,
     sorted: async () => {
       await service.processDue();
@@ -454,6 +461,49 @@ describe('sorting the corrections of a task into patterns', () => {
     });
   });
 
+  it('counts one that is about the change too where the change was made, and only its other pattern at the writer', async () => {
+    const writer = partial<ProducingRun>({
+      runId: RunId.of('run_writer'),
+      lineId: LINE,
+      stationId: WRITER,
+      pullRequestWrites: [{ repository: 'acme/api', at: ago(DAY_MS) }],
+    });
+    const sort = sorting({
+      corrections: [
+        said('corr_1', {
+          source: 'review-comment',
+          place: CorrectionPlace.of({ repository: API }),
+          notePosition: null,
+        }),
+      ],
+      runs: [writer],
+      answer: answering({
+        corr_1: patternClassification([
+          naming('empty-description', { concerns: 'pull-request' }),
+          naming('null-check'),
+        ]),
+      }),
+    });
+
+    await sort.sorted();
+
+    expect(sort.correction('corr_1').stationId).toEqual(BUILD);
+    expect(
+      ['empty-description', 'null-check'].map(
+        (key) => sort.pattern(key).mainStation,
+      ),
+    ).toEqual([WRITER, BUILD]);
+  });
+
+  it('reads the patterns of the line under its lock, so that two sortings never start one pattern twice', async () => {
+    const sort = sorting({ corrections: [said('corr_1')] });
+
+    await sort.sorted();
+    await sort.service.twinsFolded(LINE);
+
+    expect(sort.locked).toEqual([LINE, LINE]);
+  });
+
   it('keeps what a known pattern is about, whatever the grouper says of it this time (R11-P3-47)', async () => {
     const sort = sorting({
       corrections: [said('corr_1')],
@@ -570,6 +620,50 @@ describe('what the grouper is asked', () => {
     ]);
   });
 
+  it('says which commits a push corrected, why part of one is no mistake, and which patterns the task is in already', async () => {
+    const pair = CorrectionPair.of({
+      repository: API,
+      before: 'a'.repeat(40),
+      after: 'b'.repeat(40),
+    });
+    const here = patternOf('null-check', ['corr_old'], {
+      member: {
+        correctionId: CorrectionId.of('corr_old'),
+        taskId: TASK,
+        stationId: BUILD,
+        at: ago(DAY_MS),
+        by: 'person',
+      },
+    });
+    const sort = sorting({
+      corrections: [
+        said('corr_1', {
+          source: 'push',
+          place: CorrectionPlace.of({ repository: API }),
+          pair,
+          notePosition: null,
+        }),
+        said('corr_2', { source: 'sent-back', outside: 'base-moved' }),
+      ],
+      patterns: [here],
+    });
+
+    await sort.sorted();
+
+    expect(sort.asked).toMatchObject([
+      {
+        corrections: [
+          {
+            commits: { before: 'a'.repeat(40), after: 'b'.repeat(40) },
+            outside: null,
+          },
+          { commits: null, outside: 'base-moved' },
+        ],
+        patterns: [{ onThisTask: true }],
+      },
+    ]);
+  });
+
   it('asks nothing when all are sorted, or the task or its line is gone', async () => {
     for (const input of [
       { corrections: [said('corr_1').classifiedAs(NOT_A_PATTERN)] },
@@ -671,7 +765,7 @@ describe('a sorting that does not get its answer', () => {
 
     expect(sort.held()).toEqual({});
     expect(sort.correction('corr_1').classified).toBe(false);
-    expect(sort.store.grouping.pending).toBe(true);
+    expect(sort.store.grouping).toMatchObject({ pending: true, version: 1 });
   });
 
   it('tries again later when the grouper fails', async () => {
@@ -704,7 +798,7 @@ describe('the monthly cap for sorting', () => {
     await sort.sorted();
 
     expect(sort.asked).toHaveLength(2);
-    expect(sort.store.spend.reservedUsd).toBe(ESTIMATED_SESSION_USD);
+    expect(sort.store.spend.reserved).toEqual(['task_1:1']);
 
     const answered = sorting({ corrections: [said('corr_1')] });
 
@@ -715,6 +809,20 @@ describe('the monthly cap for sorting', () => {
       sessions: 1,
       spentUsd: 0.4,
     });
+  });
+
+  it('looks again at a session that filled the cap itself', async () => {
+    const sort = sorting({
+      corrections: [said('corr_1')],
+      answer: { status: 'waiting' },
+      spend: spent(groupingCapOf(1) - ESTIMATED_SESSION_USD),
+    });
+
+    await sort.sorted();
+    sort.clock.at = new Date(NOW.getTime() + MINUTE_MS);
+    await sort.sorted();
+
+    expect(sort.asked).toHaveLength(2);
   });
 
   it('waits for next month once the team spent it, and tells the team', async () => {

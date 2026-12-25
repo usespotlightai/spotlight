@@ -288,12 +288,13 @@ const checksPattern = (
 
 const checksFiling = (input: {
   patterns: Pattern[];
-  line?: MaintainedLine;
+  line?: MaintainedLine | (() => MaintainedLine | null);
   refuses?: (task: FiledMaintenanceTask) => boolean;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
-  const line = input.line ?? CHECKS_LINE;
+  const given = input.line ?? CHECKS_LINE;
+  const line = typeof given === 'function' ? given : () => given;
   const patterns = partial<PatternRepository>({
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
@@ -306,11 +307,9 @@ const checksFiling = (input: {
       stored.set(pattern.id.value, pattern);
     },
   });
-  const lines: LinesPort = {
-    line: async () => line,
-    all: async () => [line],
-    countOfTeam: async () => 1,
-  };
+  const lines = partial<LinesPort>({
+    line: async () => line(),
+  });
   const work = partial<WorkPort>({
     file: async (task) => {
       if (input.refuses?.(task)) {
@@ -1253,6 +1252,19 @@ describe('filing on a line that is gone, or whose patterns do not load', () => {
     await expect(service.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
       UnknownPatternError,
     );
+  });
+
+  it('files nothing more once a person turned filing off for the line meanwhile', async () => {
+    const pattern = checksPattern();
+    const lines = [true, false].map((files) => ({ ...CHECKS_LINE, files }));
+    const { service, filed } = checksFiling({
+      patterns: [pattern],
+      line: () => lines.shift() ?? null,
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toEqual([]);
   });
 
   it('stops filling the slots when the patterns of the line do not load, and says so', async () => {
@@ -2214,6 +2226,7 @@ describe('what a pattern of corrections takes with it when it is filed', () => {
         taskId: TaskId.of(id === 'corr_3' ? 'task_b' : 'task_a'),
       })),
     );
+    expect(asked[0].evidence?.recent).toEqual({ tasks: 2, days: 1 });
   });
 
   const task = async (taskId: TaskId) =>
