@@ -113,7 +113,7 @@ const WAIT_REASONS: Readonly<
   'hosts-pull': (what) =>
     `The hosts of a pull pool or a trust can take this ${what}. It starts when one of them does.`,
   'no-pool-has-room': (what) =>
-    `The pools that can take this ${what} are full. It starts when one of them has space.`,
+    `The pools that can take this ${what} are full or not ready for its image. It starts when one of them can take it.`,
   'platform-pool-not-allowed': (what) =>
     `Only the platform pool can take this ${what}, and the operator of this deployment does not let it take this kind of run.`,
   'no-pool-keeps-its-working-copies': (what) =>

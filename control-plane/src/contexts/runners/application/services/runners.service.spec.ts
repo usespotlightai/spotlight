@@ -226,6 +226,17 @@ const running = (
   };
 };
 
+// The pool may be asked for no work with this image then.
+const isHeld = (
+  unready: UnreadyImages,
+  poolId: string,
+  image: RunnerImage | null,
+  now: Date,
+): boolean =>
+  unready
+    .roomsIn(poolId, now)
+    .some((each) => each.left === 0 && each.image?.value === image?.value);
+
 describe('Runners', () => {
   describe('starting a runner for a pull pool', () => {
     it('starts one, and returns its one-run token once', async () => {
@@ -914,12 +925,12 @@ describe('Runners', () => {
           outcome: 'not-ready',
         });
         expect(saved[0]?.isDiscarded).toBe(true);
-        expect(unreadyImages.holds(request.poolId, image, after(22_999))).toBe(
-          true,
-        );
-        expect(unreadyImages.holds(request.poolId, image, after(23_000))).toBe(
-          false,
-        );
+        expect(
+          isHeld(unreadyImages, request.poolId, image, after(22_999)),
+        ).toBe(true);
+        expect(
+          isHeld(unreadyImages, request.poolId, image, after(23_000)),
+        ).toBe(false);
         expect(fullPools.holds(request.poolId, after(8_000))).toBe(false);
         expect(informed).toEqual([
           expect.objectContaining({
@@ -948,6 +959,36 @@ describe('Runners', () => {
           service.provision({ ...request, image: null }, STARTED_AT),
         ).resolves.toEqual({ outcome: 'provisioned' });
       });
+
+      it.each([
+        { outcome: 'accepted' } as const,
+        { outcome: 'http-error', detail: 'It answered 500.' } as const,
+      ])(
+        'calls once for work that comes together after the hold, and again after the pool answered $outcome',
+        async (answer) => {
+          const { service, called, unreadyImages } = running(aPushPool(), {
+            answer,
+            answeredAt: after(15_000),
+          });
+          unreadyImages.noteNotReady(request.poolId, image, {
+            calledAt: STARTED_AT,
+            answeredAt: STARTED_AT,
+            retryAfterMs: 15_000,
+          });
+
+          const [, second] = await Promise.all([
+            service.provision(forImage, after(15_000)),
+            service.provision(forImage, after(15_000)),
+          ]);
+
+          expect(second).toEqual({ outcome: 'not-ready' });
+          expect(called).toHaveLength(1);
+
+          await service.provision(forImage, after(15_000));
+
+          expect(called).toHaveLength(2);
+        },
+      );
 
       it('forgets the image once the pool takes work with it', async () => {
         const { service, unreadyImages } = running(aPushPool(), {

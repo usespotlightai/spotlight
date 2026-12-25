@@ -18,6 +18,9 @@ const keyOf = (poolId: string, image: RunnerImage | null): string =>
 export class UnreadyImages {
   readonly #unready = new Map<string, UnreadyImage>();
 
+  // The images for which one piece of work asks now, after a hold.
+  readonly #asking = new Set<string>();
+
   noteNotReady(
     poolId: string,
     image: RunnerImage | null,
@@ -48,8 +51,28 @@ export class UnreadyImages {
     }
   }
 
-  holds(poolId: string, image: RunnerImage | null, now: Date): boolean {
-    return this.#unready.get(keyOf(poolId, image))?.hold.holdsAt(now) ?? false;
+  // Lets a piece of work ask the pool for the image, and returns what to call once the pool answered. Null while the image is held, or while another piece of work asks after its hold.
+  ask(
+    poolId: string,
+    image: RunnerImage | null,
+    now: Date,
+  ): (() => void) | null {
+    const key = keyOf(poolId, image);
+    const room = this.#unready.get(key)?.hold.roomAt(now) ?? null;
+
+    if (room === null) {
+      return () => {};
+    }
+
+    if (room === 0 || this.#asking.has(key)) {
+      return null;
+    }
+
+    this.#asking.add(key);
+
+    return () => {
+      this.#asking.delete(key);
+    };
   }
 
   roomsIn(poolId: string, now: Date): readonly ImageRoomAtWork[] {

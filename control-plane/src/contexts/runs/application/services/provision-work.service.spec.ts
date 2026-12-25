@@ -1406,6 +1406,24 @@ describe('ProvisionWork', () => {
       expect(started(provision)).toEqual(['check_1', 'gears_1']);
     });
 
+    it('starts the work behind 25 images that all ask again', async () => {
+      const images = Array.from({ length: 25 }, (_, index) =>
+        RunnerImage.of(`ghcr.io/acme/widgets:${index}`),
+      );
+      const { provisioner, provision } = pooled(
+        [
+          ...images.map((image, index) => withImage(`again_${index}`, image)),
+          withImage('gears_1', GEARS),
+        ],
+        { pool_burst: images.map((image) => ({ image, left: 1 })) },
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toHaveLength(11);
+      expect(started(provision)).toContain('gears_1');
+    });
+
     it('gives the held work to another pool that fits it', async () => {
       const { provisioner, provision } = pooled(
         [withImage('run_1', WIDGETS)],

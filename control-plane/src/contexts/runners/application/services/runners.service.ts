@@ -258,10 +258,28 @@ export class Runners implements RunnersPort {
 
     const image = request.image === null ? null : RunnerImage.of(request.image);
 
-    if (this.unreadyImages.holds(request.poolId, image, this.clock.now())) {
+    const answered = this.unreadyImages.ask(
+      request.poolId,
+      image,
+      this.clock.now(),
+    );
+
+    if (!answered) {
       return { outcome: 'not-ready' };
     }
 
+    try {
+      return await this.provisionWith(request, image, at);
+    } finally {
+      answered();
+    }
+  }
+
+  private async provisionWith(
+    request: ProvisionRequest,
+    image: RunnerImage | null,
+    at: Date,
+  ): Promise<ProvisionedRunner> {
     const issued = this.tokens.issue();
     let credential: NewToken | null = null;
     const began = await this.beganThroughPool(

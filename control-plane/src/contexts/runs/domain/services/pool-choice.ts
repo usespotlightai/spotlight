@@ -154,11 +154,15 @@ export interface ImageRoom {
 const imageKeyOf = (pool: PoolId, image: RunnerImage | null): string =>
   JSON.stringify([pool.value, image?.value ?? null]);
 
+// At most this many pieces of work of a tick ask for images that a pool was not ready for, so that many such images leave places for other work.
+const MOST_ASKING_AGAIN = 10;
+
 export class PoolRoom {
   private constructor(
     private readonly left: ReadonlyMap<string, number | null>,
     // Only the images with less room than their pool.
     private readonly leftForImage: ReadonlyMap<string, number>,
+    private readonly askingAgainLeft: number,
   ) {}
 
   static of(
@@ -173,6 +177,7 @@ export class PoolRoom {
           left,
         ]),
       ),
+      MOST_ASKING_AGAIN,
     );
   }
 
@@ -181,16 +186,23 @@ export class PoolRoom {
   }
 
   hasRoomIn(pool: PoolId, image: RunnerImage | null): boolean {
+    const forImage = this.leftForImage.get(imageKeyOf(pool, image));
+
     return (
       roomy(this.leftIn(pool)) &&
-      (this.leftForImage.get(imageKeyOf(pool, image)) ?? 1) > 0
+      (forImage === undefined || (forImage > 0 && this.askingAgainLeft > 0))
     );
   }
 
   afterTaking(pool: PoolId, image: RunnerImage | null): PoolRoom {
+    const key = imageKeyOf(pool, image);
+
     return new PoolRoom(
       withOneLess(this.left, pool.value),
-      withOneLess(this.leftForImage, imageKeyOf(pool, image)),
+      withOneLess(this.leftForImage, key),
+      this.leftForImage.has(key)
+        ? Math.max(0, this.askingAgainLeft - 1)
+        : this.askingAgainLeft,
     );
   }
 
