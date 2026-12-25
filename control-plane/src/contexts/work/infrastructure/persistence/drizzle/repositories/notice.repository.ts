@@ -13,7 +13,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
-import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
 import { NoticeVersionConflictError } from '@work/domain/exceptions/notice-version-conflict.error';
 import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
 import { NoticeExternalLink } from '@work/domain/value-objects/notice-external-link.vo';
@@ -60,46 +59,55 @@ export class DrizzleNoticeRepository implements NoticeRepository {
     private readonly events: DomainEventDispatcher,
   ) {}
 
-  async add(added: Notice): Promise<void> {
-    await this.context.inTransaction(async () => {
-      try {
-        await this.inserted(added);
-      } catch (error) {
-        if (
-          violates(error, UNIQUE_VIOLATION, 'notice_subject_idx') ||
-          violates(error, UNIQUE_VIOLATION, 'notice_workspace_subject_idx')
-        ) {
-          throw new NoticeAlreadySentError(added.subject.value);
-        }
-
-        throw error;
+  async add(added: Notice): Promise<boolean> {
+    return this.context.inTransaction(async () => {
+      if (!(await this.inserted(added))) {
+        return false;
       }
 
       await this.events.dispatch(added.pullEvents());
+
+      return true;
     });
   }
 
-  private async inserted(added: Notice): Promise<void> {
-    await this.context.db.insert(notice).values({
-      id: added.id.value,
-      workspaceId: added.workspaceId.value,
-      teamId: added.teamId?.value ?? null,
-      addresseeId: added.addressee?.value ?? null,
-      form: added.form,
-      subject: added.subject.value,
-      link: added.link.path,
-      linkLabel: added.link.label,
-      externalUrl: added.externalLink?.url ?? null,
-      externalLabel: added.externalLink?.label ?? null,
-      headline: added.wording.headline,
-      points: [...added.wording.points],
-      autoResolve: added.autoResolve,
-      causeSince: added.causeSince,
-      causeEndedAt: added.causeEndedAt,
-      createdAt: added.createdAt,
-      resolvedAt: added.resolvedAt,
-      version: added.version,
-    });
+  // False when its subject is taken. On conflict takes one named index or all of them, the id's too; a notice about the whole workspace is held to two.
+  private async inserted(added: Notice): Promise<boolean> {
+    try {
+      await this.context.inSavepoint(() =>
+        this.context.db.insert(notice).values({
+          id: added.id.value,
+          workspaceId: added.workspaceId.value,
+          teamId: added.teamId?.value ?? null,
+          addresseeId: added.addressee?.value ?? null,
+          form: added.form,
+          subject: added.subject.value,
+          link: added.link.path,
+          linkLabel: added.link.label,
+          externalUrl: added.externalLink?.url ?? null,
+          externalLabel: added.externalLink?.label ?? null,
+          headline: added.wording.headline,
+          points: [...added.wording.points],
+          autoResolve: added.autoResolve,
+          causeSince: added.causeSince,
+          causeEndedAt: added.causeEndedAt,
+          createdAt: added.createdAt,
+          resolvedAt: added.resolvedAt,
+          version: added.version,
+        }),
+      );
+
+      return true;
+    } catch (error) {
+      if (
+        violates(error, UNIQUE_VIOLATION, 'notice_subject_idx') ||
+        violates(error, UNIQUE_VIOLATION, 'notice_workspace_subject_idx')
+      ) {
+        return false;
+      }
+
+      throw error;
+    }
   }
 
   async save(saved: Notice): Promise<void> {

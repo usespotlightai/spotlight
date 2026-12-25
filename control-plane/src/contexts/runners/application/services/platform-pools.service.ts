@@ -21,7 +21,7 @@ const lostRace = (error: unknown): boolean =>
   error instanceof RunnerPoolAlreadyExistsError ||
   error instanceof RunnerPoolVersionConflictError;
 
-// Keeps one platform pool in each workspace while the deployment sets the platform provisioner. While it sets none, only the disabled platform pools stay. Another instance can do the same work at the same time, so each step accepts that it lost a race. Spotlight is the actor of each change, except a change that the operator asks for.
+// Keeps one platform pool in each workspace while the deployment sets the platform provisioner. While it sets none, only the platform pools that the operator holds back stay. Another instance can do the same work at the same time, so each step accepts that it lost a race. Spotlight is the actor of each change, except a change that the operator asks for.
 export class PlatformPools {
   constructor(
     private readonly pools: RunnerPoolRepository,
@@ -47,10 +47,10 @@ export class PlatformPools {
     );
 
     if (!this.settings) {
-      // A disabled platform pool provisions nothing. It keeps the choice of the operator until the deployment sets the platform provisioner again.
+      // With no platform provisioner, no platform pool provisions. One that is disabled or has a run limit keeps the choice of the operator until the deployment sets the provisioner again.
       await this.deleteEach(
         platform.filter(
-          (each) => opened.has(each.workspaceId.value) && !each.isDisabled,
+          (each) => opened.has(each.workspaceId.value) && !each.isHeldBack,
         ),
       );
       return;
@@ -90,7 +90,7 @@ export class PlatformPools {
     }
   }
 
-  // The operator of the deployment enables or disables the platform pool of the workspace, and allows it runs that inject secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
+  // The operator of the deployment enables or disables the platform pool of the workspace, sets its run limit, and allows it runs that inject secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
   set(
     workspaceId: WorkspaceId,
     change: PlatformPoolChange,
@@ -125,6 +125,7 @@ export class PlatformPools {
         workspaceId,
         labels: this.settings.labels,
         egress: this.settings.egress,
+        disabled: this.settings.startsDisabled,
         allows: this.settings.allows,
         by,
       });
@@ -140,6 +141,7 @@ export class PlatformPools {
       outcome: changed.isDisabled ? 'disabled' : 'enabled',
       allowsSecrets: changed.allowsSecrets,
       allowsReviewWork: changed.allowsReviewWork,
+      maxRuns: changed.maxRuns?.value ?? null,
     };
   }
 
@@ -176,6 +178,7 @@ export class PlatformPools {
       workspaceId,
       labels: settings.labels,
       egress: settings.egress,
+      disabled: settings.startsDisabled,
       allows: settings.allows,
       by: ChangeActor.spotlight(workspaceId),
     });

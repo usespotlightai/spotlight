@@ -478,6 +478,26 @@ export class DrizzleReplayRepository implements ReplayRepository {
     );
   }
 
+  async locked(id: ReplayId): Promise<Replay | null> {
+    return firstOf(await this.lockedMany([id])) ?? null;
+  }
+
+  // The lock a save takes. The entries are read after it, so they are those of the locked version.
+  async lockedMany(ids: readonly ReplayId[]): Promise<readonly Replay[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    return this.hydrated(
+      await this.context.db
+        .select()
+        .from(replay)
+        .where(inArray(replay.id, [...new Set(ids.map((each) => each.value))]))
+        .orderBy(asc(replay.id))
+        .for('no key update'),
+    );
+  }
+
   async ranAs(run: RunId): Promise<Replay | null> {
     const found = firstOf(
       await this.withEntries(

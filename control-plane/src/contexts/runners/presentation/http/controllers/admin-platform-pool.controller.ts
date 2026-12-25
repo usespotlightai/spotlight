@@ -15,6 +15,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { AdminController } from '@platform/http/decorators/admin-controller.decorator';
 import { SetPlatformPoolCommand } from '@runners/application/commands/platform-pool.commands';
@@ -28,20 +29,22 @@ const UNSET =
 const KEY_TAKEN =
   'Sorry, this workspace has its own runner pool with the key spotlight, so it has no platform pool.';
 
-const FIELDS = ['enabled', 'allowsSecrets', 'allowsReviewWork'] as const;
+const FLAGS = ['enabled', 'allowsSecrets', 'allowsReviewWork'] as const;
 
-interface PlatformPoolChange {
-  readonly enabled?: boolean;
-  readonly allowsSecrets?: boolean;
-  readonly allowsReviewWork?: boolean;
-}
+type Flags = { -readonly [Flag in (typeof FLAGS)[number]]?: boolean };
 
-const changeOf = (raw: unknown): PlatformPoolChange => {
-  const body: object = typeof raw === 'object' && raw !== null ? raw : {};
-  const change: { -readonly [Field in keyof PlatformPoolChange]: boolean } = {};
+type PlatformPoolChange = SetPlatformPoolCommand['change'];
 
-  for (const field of FIELDS) {
-    const value: unknown = Reflect.get(body, field);
+const unclearChange = (): BadRequestException =>
+  new BadRequestException(
+    'Sorry, the body must set enabled, allowsSecrets or allowsReviewWork to true or false, or maxRuns to a number or null, as in {"enabled": false}.',
+  );
+
+const flagsOf = (body: object): Flags => {
+  const flags: Flags = {};
+
+  for (const flag of FLAGS) {
+    const value: unknown = Reflect.get(body, flag);
 
     if (value === undefined) {
       continue;
@@ -51,8 +54,29 @@ const changeOf = (raw: unknown): PlatformPoolChange => {
       throw unclearChange();
     }
 
-    change[field] = value;
+    flags[flag] = value;
   }
+
+  return flags;
+};
+
+const limitOf = (body: object): Pick<PlatformPoolChange, 'maxRuns'> => {
+  const value: unknown = Reflect.get(body, 'maxRuns');
+
+  if (value === undefined) {
+    return {};
+  }
+
+  if (value !== null && typeof value !== 'number') {
+    throw unclearChange();
+  }
+
+  return { maxRuns: value };
+};
+
+const changeOf = (raw: unknown): PlatformPoolChange => {
+  const body: object = typeof raw === 'object' && raw !== null ? raw : {};
+  const change = { ...flagsOf(body), ...limitOf(body) };
 
   if (Object.keys(change).length === 0) {
     throw unclearChange();
@@ -60,11 +84,6 @@ const changeOf = (raw: unknown): PlatformPoolChange => {
 
   return change;
 };
-
-const unclearChange = (): BadRequestException =>
-  new BadRequestException(
-    'Sorry, the body must set at least one of enabled, allowsSecrets and allowsReviewWork to true or false, as in {"enabled": false}.',
-  );
 
 // The admin token is the authorisation. A change shows as made by Spotlight.
 @AdminController('workspaces')
@@ -75,9 +94,9 @@ export class AdminPlatformPoolController {
   @ApiOperation({
     operationId: 'setWorkspacePlatformPool',
     summary:
-      'Enable or disable the platform pool of a workspace, and set the work it takes',
+      'Enable or disable the platform pool of a workspace, and set its run limit and the work it takes',
     description:
-      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
+      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
   })
   @ApiParam({
     name: 'workspaceId',
@@ -87,7 +106,10 @@ export class AdminPlatformPoolController {
   @ApiOkResponse({ type: WorkspacePlatformPoolResponseDto })
   @ApiBadRequestResponse({
     description:
-      'A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false',
+      'A body that sets none of the fields, or sets one to a value it does not take',
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'A maxRuns that is no whole number from 1 to 10000',
   })
   @ApiConflictResponse({
     description:
@@ -119,6 +141,7 @@ export class AdminPlatformPoolController {
           changed.outcome === 'enabled',
           changed.allowsSecrets,
           changed.allowsReviewWork,
+          changed.maxRuns,
         );
     }
   }

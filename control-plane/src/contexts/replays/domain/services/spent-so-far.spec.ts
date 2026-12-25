@@ -10,6 +10,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import {
   ceilingStopsJudging,
+  judgingAtCeilingOf,
   replaySpentSoFar,
   endedCalibrationsShownSince,
   searchSpentSoFar,
@@ -109,5 +110,17 @@ describe('ceilingStopsJudging (R11-P1-78)', () => {
     expect(ceilingStopsJudging({ current: 'finished' }, null, null)).toBe(
       false,
     );
+  });
+});
+
+describe('judgingAtCeilingOf', () => {
+  it('judges below the ceiling; at it, a calibration that pauses holds the judging, and any other replay stops it', () => {
+    const at = (current: 'running' | 'ceiling-reached', holds: boolean) =>
+      judgingAtCeilingOf({ current, holdsJudgingAtCeiling: holds }, null, null);
+
+    expect(at('running', true)).toBe('judges');
+    expect(at('running', false)).toBe('judges');
+    expect(at('ceiling-reached', true)).toBe('holds');
+    expect(at('ceiling-reached', false)).toBe('stops');
   });
 });

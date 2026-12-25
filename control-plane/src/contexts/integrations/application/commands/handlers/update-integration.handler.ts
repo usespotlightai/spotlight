@@ -67,18 +67,18 @@ export class UpdateIntegrationHandler implements CommandHandlerPort<
         return { outcome: 'invalid', problems: compiled.problems };
       }
 
-      const enabled = await this.enabledTools.onTeam(existing.teamId);
+      await this.transaction.inTransaction(async () => {
+        await this.enabledTools.lock(existing.teamId);
 
-      await this.transaction.inTransaction(() =>
-        this.definitions.save(
+        await this.definitions.save(
           existing.update(
             compiled,
             reading,
-            enabled,
+            await this.enabledTools.onTeam(existing.teamId),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'updated', id: id.value };
     } catch (error) {
