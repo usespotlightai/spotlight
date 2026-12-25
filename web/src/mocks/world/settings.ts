@@ -299,7 +299,7 @@ const TOKENS: WorkspaceTokenResourceResponseDto[] = [
   }),
 ];
 
-const oidcTrust = (
+export const oidcTrust = (
   key: string,
   over: Partial<OidcTrustSummaryResponseDto> = {},
 ): OidcTrustSummaryResponseDto => ({
