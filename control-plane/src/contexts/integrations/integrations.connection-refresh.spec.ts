@@ -669,6 +669,19 @@ mcp:
       sentTo,
       stored,
       ahead: async () => refresh.ahead(await stored()),
+      inAPass: async () => {
+        const info = vi.fn();
+
+        await new RefreshConnections(
+          connections,
+          refresh,
+          clock,
+          { warn: vi.fn(), info, error: vi.fn(), debug: vi.fn() },
+          entriesApart(() => now).apart,
+        ).refresh();
+
+        return info;
+      },
       afterUnauthorized: async () =>
         refresh.afterUnauthorized(
           TEAM,
@@ -714,6 +727,16 @@ mcp:
 
     expect(await ahead()).toBe('refreshed');
     expect(sentTo).toEqual([AGREED_TO, AGREED_TO]);
+  });
+
+  it('says so in the log when a pass meets it', async () => {
+    const { inAPass, refuses } = discovering();
+    refuses();
+
+    expect(await inAPass()).toHaveBeenCalledWith(
+      { team: 'team_1', integration: 'slack', owner: 'team' },
+      'Did not refresh a connection whose server names another token address now',
+    );
   });
 
   it('asks to connect again once the token is over and the agreed address refuses', async () => {

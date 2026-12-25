@@ -46,6 +46,8 @@ export interface IntegrationConnectionRepository {
   // Both also remove a connection whose tokens can no longer be decrypted, as once its workspace's data key is deleted.
   removeOfTeam(teamId: TeamId): Promise<void>;
 
+  removeOfPerson(workspaceId: WorkspaceId, person: UserId): Promise<void>;
+
   undecided(): Promise<readonly UndecidedConnection[]>;
 
   undecidedOf(
@@ -58,6 +60,4 @@ export interface IntegrationConnectionRepository {
     connection: UndecidedConnection,
     agreed: TokenDestinations,
   ): Promise<boolean>;
-
-  removeOfPerson(workspaceId: WorkspaceId, person: UserId): Promise<void>;
 }
