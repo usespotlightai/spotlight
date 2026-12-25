@@ -19,6 +19,7 @@ import type { OAuth2NoncesPort } from '@integrations/application/ports/oauth2-no
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
 import type { OAuth2Exchange } from '@integrations/infrastructure/integrations/oauth2-exchange';
 import { OAuth2Linking } from '@integrations/infrastructure/integrations/oauth2-linking';
@@ -27,6 +28,7 @@ import { clientsFrom } from '@integrations/integrations.clients.fake-spec';
 import { defined } from '@integrations/integrations.definitions.fake-spec';
 import { operationsContaining } from '@integrations/integrations.documents.fake-spec';
 import { discoveringNothing } from '@integrations/integrations.mcp.fake-spec';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { OutboundScope } from '@platform/outbound/outbound-scope';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -51,6 +53,7 @@ connection:
   oauth2:
     authorize: https://slack.com/oauth/authorize
     token: https://slack.com/api/oauth.v2.access
+    hosts: [slack.com]
     scopes:
       - chat:write
       - channels:read
@@ -66,6 +69,13 @@ webhook:
           - kind: slack.thread
             value: '\${{ body.event.ts }}'
 `;
+
+const TOKEN_URL = 'https://slack.com/api/oauth.v2.access';
+
+const SHOWN = TokenDestinations.of({
+  origins: ['https://slack.com'],
+  tokenUrl: TOKEN_URL,
+});
 
 const config = () => [defined(SLACK)];
 
@@ -173,8 +183,17 @@ const linking = (
         ? await registered(input.integration.value)
         : null;
 
-      return client ? linked.begin(input, client) : null;
+      const started = client ? await linked.begin(input, client) : null;
+
+      if (started === 'offer-changed') {
+        throw new Error('the integration was changed');
+      }
+
+      return started;
     },
+    beginRaw: (input: OAuth2LinkInput) =>
+      linked.begin(input, { id: 'c-1', secret: 's-1' }),
+    offerOf: linked.offerOf.bind(linked),
   };
 
   return {
@@ -186,13 +205,19 @@ const linking = (
   };
 };
 
-const signed = (integration = 'slack', by = 'user_1', nonce = 'n-1') =>
+const signed = (
+  integration = 'slack',
+  by = 'user_1',
+  nonce = 'n-1',
+  agreed = SHOWN,
+) =>
   new OAuth2State('a-secret').sign({
     teamId: 'team_1',
     integration,
     by,
     owner: 'person',
     returnTo: '/w/acme/inbox/task_1',
+    agreement: OAuth2State.agreementOf(agreed),
     nonce,
   }).token;
 
@@ -202,6 +227,7 @@ const linkInput = (over: Partial<OAuth2LinkInput> = {}): OAuth2LinkInput => ({
   by: UserId.of('user_1'),
   owner: 'team',
   returnTo: null,
+  agreed: goingTo('https://slack.com').refreshingAt(TOKEN_URL),
   ...over,
 });
 
@@ -287,6 +313,68 @@ describe('OAuth2Linking', () => {
     expect(authorized.client).toEqual(OAuth2ClientId.of('c-1'));
   });
 
+  it('offers the servers, the token address and the rights that the integration names now', async () => {
+    const { it } = linking();
+
+    const offer = await it.offerOf(TEAM, SLACK_KEY);
+
+    expect(offer).toMatchObject({
+      authorize: 'https://slack.com/oauth/authorize',
+      tokenUrl: TOKEN_URL,
+      scopes: ['chat:write', 'channels:read'],
+    });
+    expect(offer?.goesTo.origins).toEqual(['https://slack.com']);
+  });
+
+  it('begins only with the servers and the token address the integration names now', async () => {
+    const { it } = linking();
+    const shown = goingTo('https://slack.com');
+
+    for (const agreed of [
+      shown,
+      shown.refreshingAt('https://slack.com/other'),
+      goingTo('https://slack.com', 'https://files.slack.com').refreshingAt(
+        TOKEN_URL,
+      ),
+      TokenDestinations.nowhere().refreshingAt(TOKEN_URL),
+    ]) {
+      expect(await it.beginRaw(linkInput({ agreed }))).toBe('offer-changed');
+    }
+  });
+
+  it('stores what the person agreed to', async () => {
+    const { it } = linking();
+
+    const authorized = await it.authorized(returned());
+
+    if ('refused' in authorized) {
+      throw new Error(authorized.refused);
+    }
+
+    expect(authorized.agreed.equals(SHOWN)).toBe(true);
+  });
+
+  it.each([
+    ['a server', ['https://earlier.example.com'], TOKEN_URL],
+    ['the token address', ['https://slack.com'], 'https://slack.com/earlier'],
+  ])(
+    'sends the code nowhere once %s changed while the person signed in',
+    async (_case, origins, tokenUrl) => {
+      const { it, exchange } = linking();
+      const state = signed(
+        'slack',
+        'user_1',
+        'n-1',
+        TokenDestinations.of({ origins, tokenUrl }),
+      );
+
+      expect(await it.authorized(returned({ state }))).toEqual(
+        refusedFor('offer-changed'),
+      );
+      expect(exchange).not.toHaveBeenCalled();
+    },
+  );
+
   it('exchanges the code within the outbound scope of the team’s workspace', async () => {
     const { it, allowedWhileExchanging } = linking({
       hosts: scopedTo('slack.com'),
@@ -326,6 +414,7 @@ describe('OAuth2Linking', () => {
       by: 'user_1',
       owner: 'team',
       returnTo: null,
+      agreement: OAuth2State.agreementOf(SHOWN),
       nonce: 'n-1',
     }).token;
 
@@ -534,10 +623,16 @@ describe('OAuth2Linking', () => {
     );
 
     const plain = new URL((await it.begin(linkInput()))?.url ?? '');
-    const named = new URL(
-      (await withResource.begin(linkInput(), { id: 'c-1', secret: 's-1' }))
-        ?.url ?? '',
-    );
+    const begun = await withResource.begin(linkInput(), {
+      id: 'c-1',
+      secret: 's-1',
+    });
+
+    if (begun === null || begun === 'offer-changed') {
+      throw new Error('it did not begin');
+    }
+
+    const named = new URL(begun.url);
 
     expect(plain.searchParams.has('resource')).toBe(false);
     expect(named.searchParams.get('resource')).toBe('https://mcp.slack.com/');

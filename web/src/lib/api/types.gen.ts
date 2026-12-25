@@ -3686,6 +3686,10 @@ export type InboxConnectionResponseDto = {
    * Whether they have connected since
    */
   met: boolean;
+  /**
+   * The host that the integration now also uses, where they are asked to connect again to allow it
+   */
+  newHost: string | null;
 };
 
 export type NoteResumptionResponseDto = {
@@ -13112,6 +13116,56 @@ export type AssistResultAcceptedResponseDto = {
   accepted: true;
 };
 
+export type OfferedServerResponseDto = {
+  /**
+   * The scheme, host and port of a server that gets the token
+   */
+  origin: string;
+  /**
+   * Whether the connection there is now was made before the integration used this server
+   */
+  added: boolean;
+};
+
+export type ConnectionOfferResponseDto = {
+  integration: string;
+  name: string;
+  /**
+   * Whose account it connects: the team’s, or the caller’s own
+   */
+  owner: 'team' | 'person';
+  /**
+   * Who changed the definition of the integration last. Null where nobody knows
+   */
+  changedBy: string | null;
+  changedAt: string | null;
+  /**
+   * Each server that gets the token of the connection
+   */
+  servers: Array<OfferedServerResponseDto>;
+  /**
+   * Where the person signs in
+   */
+  authorizeUrl: string;
+  /**
+   * The address that gives the token and refreshes it
+   */
+  tokenUrl: string;
+  /**
+   * Whether the connection there is now was made before the integration used this address
+   */
+  tokenUrlAdded: boolean;
+  scopes: Array<string>;
+};
+
+export type AgreedOfferRequestDto = {
+  /**
+   * Each server that gets the token of the connection
+   */
+  servers: Array<string>;
+  tokenUrl: string;
+};
+
 export type ConnectIntegrationRequestDto = {
   /**
    * Whose connection to make: the team’s, which only an admin makes, or the requester’s own
@@ -13121,6 +13175,10 @@ export type ConnectIntegrationRequestDto = {
    * Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.
    */
   returnTo?: string;
+  /**
+   * What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now
+   */
+  agreed?: AgreedOfferRequestDto;
 };
 
 export type OAuth2StartResponseDto = {
@@ -13145,6 +13203,10 @@ export type MyConnectionResponseDto = {
    */
   linkedAccount: string | null;
   connectedAt: string;
+  /**
+   * The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again
+   */
+  newHosts: Array<string>;
   /**
    * Each tool the integration offers, with the caller’s rule for calls made with this connection
    */
@@ -13404,9 +13466,13 @@ export type IntegrationViewResponseDto = {
    */
   connectionStatus: 'not-required' | 'disconnected' | 'connected';
   /**
-   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none
+   * Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none
    */
-  connectionProblem: 'other-client' | 'refresh-failed' | null;
+  connectionProblem: 'other-client' | 'refresh-failed' | 'new-host' | null;
+  /**
+   * The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again
+   */
+  newHosts: Array<string>;
   /**
    * Whose connection its tools act with: the team’s, or that of the person who started the task
    */
@@ -28005,6 +28071,47 @@ export type SubmitAssistResultResponses = {
 
 export type SubmitAssistResultResponse = SubmitAssistResultResponses[keyof SubmitAssistResultResponses];
 
+export type ReadConnectionOfferData = {
+  body?: never;
+  path: {
+    teamId: string;
+    integration: string;
+  };
+  query?: {
+    actsAs?: 'team' | 'requester';
+  };
+  url: '/teams/{teamId}/integrations/{integration}/connect';
+};
+
+export type ReadConnectionOfferErrors = {
+  /**
+   * It requests a connection that acts as someone other than the team or the requester
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server
+   */
+  403: unknown;
+  /**
+   * The team or the integration is not found, or the integration does not take this connection
+   */
+  404: unknown;
+  /**
+   * The OAuth2 endpoints of the integration are not found
+   */
+  502: unknown;
+};
+
+export type ReadConnectionOfferResponses = {
+  200: ConnectionOfferResponseDto;
+};
+
+export type ReadConnectionOfferResponse = ReadConnectionOfferResponses[keyof ReadConnectionOfferResponses];
+
 export type ConnectIntegrationData = {
   body?: ConnectIntegrationRequestDto;
   path: {
@@ -28032,6 +28139,10 @@ export type ConnectIntegrationErrors = {
    * The team or the integration is not found, or the integration does not take this connection
    */
   404: unknown;
+  /**
+   * The integration does not use the servers now that the person agreed to, or the request names none
+   */
+  409: unknown;
   /**
    * The integration has no OAuth2 client, or none for its authorization server
    */

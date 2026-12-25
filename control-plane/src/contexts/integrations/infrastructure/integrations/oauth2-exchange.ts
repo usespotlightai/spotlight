@@ -13,6 +13,23 @@ type Fetch = typeof globalThis.fetch;
 
 const ANSWERS_WITHIN_MS = 15_000;
 
+// An answer without the tokens in it, at any depth, so that no expression can show one.
+const withoutTokens = (answer: unknown): unknown => {
+  if (Array.isArray(answer)) {
+    return answer.map(withoutTokens);
+  }
+
+  if (typeof answer !== 'object' || answer === null) {
+    return answer;
+  }
+
+  return Object.fromEntries(
+    Object.entries(answer)
+      .filter(([name]) => !name.toLowerCase().endsWith('_token'))
+      .map(([name, held]) => [name, withoutTokens(held)]),
+  );
+};
+
 const TOO_MANY = 429;
 
 const SERVER_ERROR = 500;
@@ -145,7 +162,7 @@ export class OAuth2Exchange {
       linkedAccount: identity
         ? this.named(
             value(identity, {
-              response: sanitizedForCel(response, 'response'),
+              response: sanitizedForCel(withoutTokens(response), 'response'),
             }),
           )
         : null,

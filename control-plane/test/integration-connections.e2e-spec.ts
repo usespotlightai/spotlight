@@ -1,12 +1,30 @@
 import { randomUUID } from 'node:crypto';
 
+import type {
+  TeamWorkspaceMembership,
+  WorkspaceAccessPort,
+} from '@identity/application/ports/workspace-access.port';
+import { DrizzleConfigurationAudit } from '@identity/infrastructure/persistence/drizzle/configuration-audit';
+import { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
+import { FinishOAuth2ConnectionHandler } from '@integrations/application/commands/handlers/oauth2-connection.handler';
+import type { DefinedIntegrationsPort } from '@integrations/application/ports/defined-integrations.port';
+import type { IntegrationRuntimePort } from '@integrations/application/ports/integration-runtime.port';
+import type { OAuth2LinkingPort } from '@integrations/application/ports/oauth2-linking.port';
+import {
+  AgreedDestinations,
+  type Settled,
+} from '@integrations/application/services/agreed-destinations.service';
+import { ConnectionRefresh } from '@integrations/application/services/connection-refresh.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { OAuth2ClientRegistration } from '@integrations/domain/aggregates/oauth2-client-registration.aggregate';
 import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
 import { OAuth2ClientRegistrationVersionConflictError } from '@integrations/domain/exceptions/oauth2-client-registration-version-conflict.error';
+import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
+import type { OAuth2ClientRegistrationRepository } from '@integrations/domain/repositories/oauth2-client-registration.repository';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { OAuth2Endpoint } from '@integrations/domain/value-objects/oauth2-endpoint.vo';
@@ -14,12 +32,19 @@ import { DrizzleConnectedIntegrations } from '@integrations/infrastructure/persi
 import { DrizzleIntegrationConnectionRoster } from '@integrations/infrastructure/persistence/drizzle/readers/integration-connection-roster.reader';
 import { DrizzleIntegrationConnections } from '@integrations/infrastructure/persistence/drizzle/repositories/integration-connections.repository';
 import { DrizzleOAuth2ClientRegistrations } from '@integrations/infrastructure/persistence/drizzle/repositories/oauth2-client-registrations.repository';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { CredentialEncryptionPort } from '@secrets/application/ports/credential-encryption.port';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { itemAt, firstOf } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -31,7 +56,7 @@ import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import * as schema from './support/schema';
@@ -99,10 +124,328 @@ const connection = (
       expiresAt: new Date('2026-10-05T11:00:00.000Z'),
       linkedAccount: `@${accessToken}`,
     }),
+    agreed: goingTo('https://api.linear.app'),
     at: new Date('2026-09-01T00:00:00.000Z'),
   });
 
+// As a server of the version before stores it.
+const fromBefore = async (teamId: TeamId) => {
+  await connections.save(connection(teamId, ConnectionOwner.team(), 'team'));
+  await db
+    .update(schema.integrationConnection)
+    .set({ agreedOrigins: null, agreedTokenUrl: null })
+    .where(eq(schema.integrationConnection.teamId, teamId.value));
+};
+
+const silent: LoggerPort = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+};
+
+// Another server that starts, with a database connection of its own. It has read what is undecided, and settles it when it is called.
+const startingAnother = async (
+  teamId: TeamId,
+): Promise<() => Promise<Settled>> => {
+  const theirs = new DrizzleIntegrationConnections(
+    new DrizzleContext(db),
+    { dispatch: async () => {} },
+    labelled,
+  );
+  const ofThisTeam = await theirs.undecidedOf(teamId, LINEAR);
+
+  const destinations = new AgreedDestinations(
+    partial<IntegrationConnectionRepository>({
+      undecided: async () => ofThisTeam,
+      undecidedOf: (...of) => theirs.undecidedOf(...of),
+      agree: (...agreement) => theirs.agree(...agreement),
+    }),
+    partial<OAuth2ClientRegistrationRepository>({ of: async () => null }),
+    partial<DefinedIntegrationsPort>({ ofTeam: async () => [] }),
+    partial<IntegrationRuntimePort>({
+      integrations: () => [
+        Integration.of({
+          key: LINEAR,
+          apiSpecs: ['mcp'],
+          connectsOver: 'oauth2',
+          tokenGoesTo: goingTo('https://api.linear.app'),
+        }),
+      ],
+    }),
+    silent,
+  );
+
+  return () => destinations.settleAll();
+};
+
+const settledByAnother = async (teamId: TeamId): Promise<Settled> =>
+  (await startingAnother(teamId))();
+
 describe('integration connections stored per owner', () => {
+  it('stores what the owner agreed to, and finds the connections from before that was stored', async () => {
+    const teamId = TeamId.of(randomUUID());
+    const alice = ConnectionOwner.person(UserId.of('user_alice'));
+    const undecided = async () =>
+      (await connections.undecided()).filter((each) =>
+        each.teamId.equals(teamId),
+      );
+
+    await connections.save(connection(teamId, ConnectionOwner.team(), 'team'));
+    await connections.save(connection(teamId, alice, 'alice'));
+    expect(await undecided()).toEqual([]);
+
+    // As a server of the version before stores it.
+    await db
+      .update(schema.integrationConnection)
+      .set({ agreedOrigins: null, agreedTokenUrl: null })
+      .where(
+        and(
+          eq(schema.integrationConnection.teamId, teamId.value),
+          eq(schema.integrationConnection.owner, alice.key),
+        ),
+      );
+
+    expect(await undecided()).toEqual([
+      {
+        teamId,
+        integration: LINEAR,
+        owner: alice,
+        client: OAuth2ClientId.of('client_1'),
+        version: 1,
+      },
+    ]);
+    expect(await connections.undecidedOf(teamId, LINEAR)).toHaveLength(1);
+    expect(
+      await connections.undecidedOf(teamId, IntegrationKey.of('slack')),
+    ).toEqual([]);
+
+    const stale = present(await connections.of(teamId, LINEAR, alice));
+    expect(stale.agreed).toBeNull();
+
+    expect(
+      await connections.agree(stale, goingTo('https://api.linear.app')),
+    ).toBe(true);
+
+    const decided = present(await connections.of(teamId, LINEAR, alice));
+    // The first agreement stays, for a copy from before and for one from now.
+    for (const copy of [stale, decided]) {
+      expect(
+        await connections.agree(copy, goingTo('https://other.example')),
+      ).toBe(false);
+    }
+
+    const { agreed, version, accessToken } = present(
+      await connections.of(teamId, LINEAR, alice),
+    );
+    expect(version).toBe(stale.version + 1);
+    expect(accessToken.value).toBe('alice');
+    expect(agreed?.origins).toEqual(['https://api.linear.app']);
+    expect(agreed?.tokenUrl).toBeNull();
+    expect(await undecided()).toEqual([]);
+  });
+
+  it('decides nothing from a copy that somebody wrote over since', async () => {
+    const teamId = TeamId.of(randomUUID());
+    const team = ConnectionOwner.team();
+    await fromBefore(teamId);
+    const stale = present(await connections.of(teamId, LINEAR, team));
+
+    await connections.save(stale.claimRefresh(NOW));
+
+    expect(
+      await connections.agree(stale, goingTo('https://api.linear.app')),
+    ).toBe(false);
+    expect(await connections.undecidedOf(teamId, LINEAR)).toMatchObject([
+      { version: stale.version + 1 },
+    ]);
+  });
+
+  it('keeps the tokens of a person who connects while another server settles their connection', async () => {
+    const teamId = TeamId.of(randomUUID());
+    await fromBefore(teamId);
+    const context = new DrizzleContext(db);
+    const mine = new DrizzleIntegrationConnections(
+      context,
+      { dispatch: async () => {} },
+      labelled,
+    );
+    const authorized = vi.fn<OAuth2LinkingPort['authorized']>(async () => ({
+      teamId,
+      integration: LINEAR,
+      by: UserId.of('user_alice'),
+      owner: 'team',
+      returnTo: null,
+      client: OAuth2ClientId.of('client_2'),
+      tokens: OAuthTokens.of({ accessToken: 'again', refreshToken: 'again-r' }),
+      agreed: goingTo('https://moved.linear.app'),
+    }));
+    let settledMeanwhile = 0;
+    const finish = new FinishOAuth2ConnectionHandler(
+      partial<OAuth2LinkingPort>({ authorized, landingFor: async () => '/' }),
+      partial<IntegrationConnectionRepository>({
+        of: async (...place) => {
+          const read = await mine.of(...place);
+
+          expect(context.transacting).toBe(true);
+          settledMeanwhile += (await settledByAnother(teamId)).decided;
+
+          return read;
+        },
+        save: (each) => mine.save(each),
+      }),
+      partial<WorkspaceAccessPort>({
+        inWorkspaceOfTeam: async () =>
+          partial<TeamWorkspaceMembership>({
+            workspaceId: WorkspaceId.of('ws_1'),
+            isAdmin: true,
+          }),
+      }),
+      partial<DefinedIntegrationsPort>({ ofTeam: async () => [] }),
+      partial<IntegrationRuntimePort>({
+        integrations: () => [
+          Integration.of({
+            key: LINEAR,
+            apiSpecs: ['mcp'],
+            connectsOver: 'oauth2',
+          }),
+        ],
+      }),
+      context,
+      partial<ClockPort>({ now: () => NOW }),
+      silent,
+    );
+
+    expect(
+      await finish.execute(
+        new FinishOAuth2ConnectionCommand('s', 'code', 'n', 'user_alice'),
+      ),
+    ).toBe('/');
+
+    expect(settledMeanwhile).toBe(1);
+    expect(authorized).toHaveBeenCalledOnce();
+    const stored = present(
+      await connections.of(teamId, LINEAR, ConnectionOwner.team()),
+    );
+    expect(stored.accessToken.value).toBe('again');
+    expect(stored.refreshToken?.value).toBe('again-r');
+    expect(stored.agreed?.origins).toEqual(['https://moved.linear.app']);
+  });
+
+  it('keeps the rotated refresh token of a server from before that refreshes while this one starts and settles', async () => {
+    const teamId = TeamId.of(randomUUID());
+    await fromBefore(teamId);
+    const settling = vi.fn(async () => settledByAnother(teamId));
+    const refresh = new ConnectionRefresh(
+      connections,
+      partial<DefinedIntegrationsPort>({ ofTeam: async () => [] }),
+      partial<IntegrationRuntimePort>({
+        refresh: async () => {
+          await settling();
+
+          return {
+            kind: 'refreshed',
+            tokens: OAuthTokens.of({
+              accessToken: 'team-2',
+              refreshToken: 'team-r-2',
+            }),
+            tokenUrl: 'https://linear.app/oauth/token',
+          };
+        },
+      }),
+      partial<ClockPort>({ now: () => new Date('2026-10-05T10:59:00.000Z') }),
+      { for: async () => {} },
+      // The version before knows nothing of an agreement.
+      partial<AgreedDestinations>({ settled: async (each) => each }),
+    );
+    const read = present(
+      await connections.of(teamId, LINEAR, ConnectionOwner.team()),
+    );
+
+    expect(await refresh.ahead(read)).toBe('refreshed');
+
+    expect(await settling.mock.results[0]?.value).toEqual({
+      decided: 1,
+      left: 0,
+    });
+    const stored = present(
+      await connections.of(teamId, LINEAR, ConnectionOwner.team()),
+    );
+    expect(stored.accessToken.value).toBe('team-2');
+    expect(stored.refreshToken?.value).toBe('team-r-2');
+    expect(stored.refreshClaim).toBeNull();
+    expect(stored.agreed?.origins).toEqual(['https://api.linear.app']);
+  });
+
+  it('decides a connection once where two servers start at the same time, and both say so', async () => {
+    const teamId = TeamId.of(randomUUID());
+    await fromBefore(teamId);
+    const { version } = present(
+      await connections.of(teamId, LINEAR, ConnectionOwner.team()),
+    );
+
+    const one = await startingAnother(teamId);
+    const other = await startingAnother(teamId);
+
+    expect(await Promise.all([one(), other()])).toEqual([
+      { decided: 1, left: 0 },
+      { decided: 1, left: 0 },
+    ]);
+
+    expect(
+      await connections.of(teamId, LINEAR, ConnectionOwner.team()),
+    ).toMatchObject({ version: version + 1 });
+  });
+
+  it('decides a connection whose token cannot be decrypted, and leaves the token alone', async () => {
+    const teamId = TeamId.of(randomUUID());
+    await connections.save(connection(teamId, ConnectionOwner.team(), 'team'));
+    const ofTeam = eq(schema.integrationConnection.teamId, teamId.value);
+    await db
+      .update(schema.integrationConnection)
+      .set({ agreedOrigins: null, accessToken: 'unreadable' })
+      .where(ofTeam);
+
+    for (const each of await connections.undecidedOf(teamId, LINEAR)) {
+      await connections.agree(each, goingTo('https://api.linear.app'));
+    }
+
+    expect(
+      await db.select().from(schema.integrationConnection).where(ofTeam),
+    ).toMatchObject([
+      { agreedOrigins: ['https://api.linear.app'], accessToken: 'unreadable' },
+    ]);
+  });
+
+  it('names the last change that somebody made, and none that Spotlight made', async () => {
+    const audit = new DrizzleConfigurationAudit(new DrizzleContext(db));
+    const workspaceId = WorkspaceId.of(randomUUID());
+    const changed = {
+      resource: 'integration' as const,
+      id: 'definition_1',
+      key: 'x',
+    };
+    const last = () =>
+      audit.lastChangeBySomebody(workspaceId, 'integration', 'definition_1');
+    const spotlight = ConfigurationChange.updated(
+      changed,
+      ChangeActor.spotlight(workspaceId),
+    );
+
+    await audit.record(spotlight);
+    expect(await last()).toBeNull();
+
+    await audit.record(
+      ConfigurationChange.updated(
+        changed,
+        ChangeActor.of(actorFor('user_bob'), workspaceId),
+      ),
+    );
+    await audit.record(spotlight);
+
+    expect((await last())?.by).toEqual({ kind: 'person', userId: 'user_bob' });
+  });
+
   it('keeps the team’s and each person’s connection to one integration apart', async () => {
     const teamId = TeamId.of(randomUUID());
     const alice = ConnectionOwner.person(UserId.of('user_alice'));
@@ -133,6 +476,7 @@ describe('integration connections stored per owner', () => {
         integration: 'linear',
         linkedAccount: '@team',
         client: 'client_1',
+        agreed: goingTo('https://api.linear.app'),
         refreshFailedAt: null,
       },
     ]);
@@ -202,6 +546,7 @@ describe('integration connections stored per owner', () => {
       present(
         claimed?.refreshedWith(
           OAuthTokens.of({ accessToken: 'alice-2', refreshToken: 'alice-r-2' }),
+          'https://linear.app/oauth/token',
         ),
       ),
     );
@@ -228,6 +573,7 @@ describe('integration connections stored per owner', () => {
       first.reconnectedWith(
         OAuthTokens.of({ accessToken: 'alice-again' }),
         OAuth2ClientId.of('client_1'),
+        goingTo('https://api.linear.app'),
         reconnectedAt,
       ),
     );
@@ -311,6 +657,7 @@ describe('tasks waiting on a connection', () => {
           integration: IntegrationName.of('linear'),
           providedBy: 'Linear',
           personId: owner,
+          newHost: 'files.example.com',
         }),
       ).task,
     );
@@ -356,7 +703,7 @@ describe('tasks waiting on a connection', () => {
       'connection',
     );
     expect(
-      read.notes.find((each) => each.connectionAsk)?.connectionAsk?.met,
-    ).toBe(true);
+      read.notes.find((each) => each.connectionAsk)?.connectionAsk,
+    ).toMatchObject({ met: true, newHost: 'files.example.com' });
   });
 });
