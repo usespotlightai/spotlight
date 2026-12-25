@@ -7,21 +7,30 @@ import { DecisionLink } from '@/components/shared/DecisionLink';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import {
   type ChatPullRequest,
   pullRequestNameOf,
   pullRequestStatusOf,
   pullRequestTitleOf,
 } from '@/lib/chat';
+import { type MessageKey, t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
 
-const LEADS: Record<ChatPullRequest['state'], string> = {
-  held: 'Hand',
-  line: 'Handed',
-  completed: 'Completed',
-  gone: 'Deleted the task for',
-};
+const SENTENCES = {
+  held: 'agent.chatPullRequestCard.hand',
+  line: 'agent.chatPullRequestCard.handed',
+  completed: 'agent.chatPullRequestCard.completed',
+  gone: 'agent.chatPullRequestCard.deleted',
+} as const satisfies Record<ChatPullRequest['state'], MessageKey>;
+
+const SENTENCES_WITH_STATION = {
+  held: 'agent.chatPullRequestCard.handToStation',
+  line: 'agent.chatPullRequestCard.handedToStation',
+  completed: 'agent.chatPullRequestCard.completedAtStation',
+  gone: 'agent.chatPullRequestCard.deleted',
+} as const satisfies Record<ChatPullRequest['state'], MessageKey>;
 
 type ChatPullRequestCardProps = {
   slug: string;
@@ -57,24 +66,30 @@ export function ChatPullRequestCard({
       />
 
       <Sentence>
-        {LEADS[pullRequest.state]}{' '}
-        <Mention href={pullRequest.url} title={title}>
-          {title}
-        </Mention>{' '}
-        in <Mention>{pullRequestNameOf(pullRequest.url)}</Mention>
-        {task && nonEmpty(station) && (
-          <>
-            {pullRequest.state === 'completed' ? ' at ' : ' to the line at '}
-            <StationMention
-              name={station}
-              position={pullRequest.stationPosition}
-              count={pullRequest.stationCount}
-              color={pullRequest.stationColor}
-              line={pullRequest.lineName}
-            />
-          </>
-        )}
-        .
+        <Translated
+          message={
+            nonEmpty(station)
+              ? SENTENCES_WITH_STATION[pullRequest.state]
+              : SENTENCES[pullRequest.state]
+          }
+          parts={{
+            task: (
+              <Mention href={pullRequest.url} title={title}>
+                {title}
+              </Mention>
+            ),
+            pr: <Mention>{pullRequestNameOf(pullRequest.url)}</Mention>,
+            station: (
+              <StationMention
+                name={station ?? ''}
+                position={pullRequest.stationPosition}
+                count={pullRequest.stationCount}
+                color={pullRequest.stationColor}
+                line={pullRequest.lineName}
+              />
+            ),
+          }}
+        />
       </Sentence>
 
       {task && (
@@ -84,7 +99,7 @@ export function ChatPullRequestCard({
             className={pullRequest.state === 'held' ? undefined : 'mr-auto'}
             to={taskPath(slug, teamId, pullRequest.taskId)}
           >
-            Open task
+            {t('agent.chatPullRequestCard.openTask')}
           </DecisionLink>
           {pullRequest.state === 'held' && (
             <DecisionButton
@@ -92,7 +107,7 @@ export function ChatPullRequestCard({
               disabled={pending}
               onClick={onHandToLine}
             >
-              Hand to the line
+              {t('agent.chatPullRequestCard.handToTheLine')}
             </DecisionButton>
           )}
         </DecisionControls>

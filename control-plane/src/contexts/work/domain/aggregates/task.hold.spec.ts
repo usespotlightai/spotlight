@@ -300,6 +300,37 @@ describe('a task a person puts on hold', () => {
 
     expect(back.stationId.equals(BUILD)).toBe(true);
     expect(lastOf(back)?.deferredMove?.to.equals(SHIP)).toBe(true);
+    expect(lastOf(back)?.at).toEqual(LATER);
+  });
+
+  it('drops the move it held where the line no longer has that station', () => {
+    const held = onHold().deferMove(
+      line,
+      SHIP,
+      said('The pull request was approved.', Voice.world()),
+    );
+    const back = held.resumeLine({
+      by: LEON,
+      line: lineMapOf({
+        id: line.id,
+        workspaceId: line.workspaceId,
+        teamId: line.teamId,
+        key: line.key,
+        name: line.name,
+        stations: line.stations.filter((each) => !each.id.equals(SHIP)),
+      }),
+      next: 'continue',
+      to: null,
+      rank: null,
+      verdict: null,
+      summary: null,
+      turnHeads: [],
+      at: LATER,
+    });
+
+    expect(back.onHold).toBe(false);
+    expect(lastOf(back)?.form).toBe('resumed');
+    expect(back.deferredMoveTo).toBeNull();
   });
 
   it('holds what a hook reports aside, and hands it to the agent once the line resumes (R11-I-20)', () => {
@@ -471,6 +502,11 @@ describe('a task a person puts on hold', () => {
       happenedOn(onHold(), 'The checks passed.'),
       MAYA,
       'Ship it as it is.',
+    );
+
+    // No chat holds it, so no chat hears of it.
+    expect(task.pullEvents().map((each) => each.kind)).not.toContain(
+      'task.noted-for-chat',
     );
 
     expect(task.notes.slice(-2).map((note) => note.unacknowledged)).toEqual([
@@ -777,6 +813,18 @@ describe('a task a person drives', () => {
     );
   });
 
+  it('is not passed on by a run while it is on hold', () => {
+    expect(() =>
+      driving().passedOn(
+        TURN,
+        line,
+        REVIEW,
+        TaskRank.of('m'),
+        said('Passing it on.', Voice.station(TURN)),
+      ),
+    ).toThrow('on hold');
+  });
+
   it('is not finished by a run while it is on hold', () => {
     expect(() =>
       driving().finishHere(TURN, line, said('Done.', Voice.station(TURN))),
@@ -814,6 +862,8 @@ describe('a task whose line resumes', () => {
     expect(event?.turns.map((each) => each.value)).toEqual(['run_turn_1']);
     expect(event?.from?.equals(LINE_RUN)).toBe(true);
     expect(event?.toHeads.map((each) => each.commit)).toEqual(['b'.repeat(40)]);
+    expect(event?.startedAt).toEqual(NOW);
+    expect(event?.endedAt).toEqual(LATER);
   });
 
   it('counts against the line run it was taken from when the line got it wrong', () => {
@@ -891,6 +941,7 @@ describe('a task whose line resumes', () => {
     });
 
     expect(back.finished).toBe(true);
+    expect(lastOf(back)?.body.value).toContain('The task is finished.');
     expect(lastOf(back)?.body.value).toContain(
       'An event asked for this move while the task was on hold.',
     );

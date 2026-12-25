@@ -5,6 +5,7 @@ import { UnavailableImagesPill } from '@/components/features/runners/Unavailable
 import { Tag } from '@/components/shared/Tag';
 import { useOverflows } from '@/hooks/useOverflows';
 import type { HostImageResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { imageShortName } from '@/lib/runner';
 import { cn } from '@/lib/utils';
@@ -54,7 +55,9 @@ export function HostImageCell({
 
       {unavailable.length > 0 && (
         <UnavailableImagesPill unavailable={unavailable} className="shrink-0">
-          {unavailable.length} unavailable
+          {t('runners.hostImageCell.unavailable', {
+            count: unavailable.length,
+          })}
         </UnavailableImagesPill>
       )}
     </span>

@@ -15,6 +15,7 @@ import { TrailSkeleton } from '@/components/shared/skeleton/TrailSkeleton';
 import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 
 const DESCRIPTION = ['w-full', 'w-11/12', 'w-4/5', 'w-3/5'];
 const ACTIVITY = 3;
@@ -26,7 +27,7 @@ export function TaskSkeleton({
 }) {
   return (
     <LoadingStatus
-      label="Loading the task"
+      label={t('board.taskSkeleton.loadingTheTask')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -56,7 +57,9 @@ export function TaskSkeleton({
 
           <div className={TASK_PROPERTIES}>
             <section className="flex flex-col gap-1.5">
-              <h2 className={TASK_PROPERTIES_HEADING}>Properties</h2>
+              <h2 className={TASK_PROPERTIES_HEADING}>
+                {t('board.taskSkeleton.properties')}
+              </h2>
 
               <PropertySkeleton lead={<StationIconSkeleton />} width="w-24" />
 
@@ -70,7 +73,7 @@ export function TaskSkeleton({
           <div className="min-w-0 pt-4">
             <section className="flex flex-col gap-3 border-border border-t pt-6">
               <h2 className="font-semibold text-foreground text-sm">
-                Activity
+                {t('board.taskSkeleton.activity')}
               </h2>
 
               <ul className="flex flex-col gap-0.5">

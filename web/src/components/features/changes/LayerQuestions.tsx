@@ -1,5 +1,6 @@
 import { LayerQuestionThread } from '@/components/features/changes/LayerQuestionThread';
 import type { ChangeStack, CitedPlace, StackLayer } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 type LayerQuestionsProps = {
   stack: ChangeStack;
@@ -18,11 +19,11 @@ export function LayerQuestions({
 
   return (
     <section
-      aria-label="Check your understanding"
+      aria-label={t('changes.layerQuestions.checkYourUnderstanding')}
       className="flex flex-col gap-3"
     >
       <h3 className="font-medium text-foreground text-sm">
-        Check your understanding
+        {t('changes.layerQuestions.checkYourUnderstanding')}
       </h3>
 
       {layer.questions.map((question) => (

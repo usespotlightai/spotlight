@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useCopied } from '@/hooks/useCopied';
+import { t } from '@/lib/i18n';
 
 const focusOnMount = (button: HTMLButtonElement | null) => {
   button?.focus();
@@ -35,7 +36,7 @@ export function CopyBlock({ text, label, focused, onCopy }: CopyBlockProps) {
                 ref={focused ? focusOnMount : undefined}
                 variant="ghost"
                 size="icon-sm"
-                aria-label={copied ? 'Copied' : label}
+                aria-label={copied ? t('shared.copyBlock.copied') : label}
                 className="m-1.5 text-muted-foreground"
                 onClick={() => {
                   void copy(text);
@@ -46,7 +47,9 @@ export function CopyBlock({ text, label, focused, onCopy }: CopyBlockProps) {
           >
             <CopyIcon copied={copied} />
           </TooltipTrigger>
-          <TooltipContent>{copied ? 'Copied' : label}</TooltipContent>
+          <TooltipContent>
+            {copied ? t('shared.copyBlock.copied') : label}
+          </TooltipContent>
         </Tooltip>
       }
     />

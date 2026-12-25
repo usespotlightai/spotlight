@@ -1,0 +1,267 @@
+{
+  "acceptInvite": {
+    "theInvitationMayBeRevoked": "The invitation may be revoked, or the link may be incomplete. Please request a new one.",
+    "invitedByInvitedYouToWorkspaceName": "{{invitedBy}} invited you to {{workspaceName}}",
+    "thisInvitationIsAlreadyAccepted": "This invitation is already accepted.",
+    "thisInvitationIsRevoked": "This invitation is revoked.",
+    "thisInvitationHasExpiredPlease": "This invitation has expired. Please request a new one.",
+    "theInvitation": "The invitation",
+    "invitationLinkDoesntWork": "Invitation link doesn’t work",
+    "thisInvitationNoLongerWorks": "This invitation no longer works. Ask an admin of the workspace to send a new one."
+  },
+  "accountEmails": {
+    "addEmail": "Add email",
+    "noAdditionalEmailAddressesYet": "No additional email addresses yet. Add any other email addresses you use across connected services.",
+    "emails": "Emails",
+    "spotlightRecognizesYouByYour": "Spotlight recognizes you by your sign-in email and any additional verified email addresses. This allows Spotlight to identify you across connected services, regardless of which verified address you use.",
+    "loadingYourEmails": "Loading your emails",
+    "signInEmail": "Sign-in email",
+    "additionalEmails": "Additional emails",
+    "yourEmails": "Your emails"
+  },
+  "accountNotifications": {
+    "openMacOSSettings": "Open macOS Settings",
+    "thisBrowserCannotShowNotifications": "This browser cannot show notifications.",
+    "theBrowserBlocksNotificationsFrom": "The browser blocks notifications from Spotlight. To turn them on, allow notifications for this site in the browser settings.",
+    "off": "Off.",
+    "onThisBrowserShowsNew": "On. This browser shows new items while Spotlight is open. To turn them off, block notifications for this site in the browser settings.",
+    "onThisBrowserShowsNewItems": "On. This browser shows new items, also when Spotlight is closed.",
+    "notifications": "Notifications",
+    "spotlightTellsYouWhenA": "Spotlight tells you when a new item comes into your inbox. Each browser has its own setting.",
+    "yourNotificationSettings": "Your notification settings",
+    "links": "Links",
+    "openLinksInTheDesktop": "Open links in the desktop app",
+    "aSpotlightLinkOpenedIn": "A Spotlight link opened in this browser goes to the Spotlight desktop app. The browser asks once before it opens the app.",
+    "thisApp": "This app",
+    "thisBrowser": "This browser",
+    "loadingYourNotificationSettings": "Loading your notification settings",
+    "newInboxItems": "New inbox items"
+  },
+  "addHost": {
+    "runners": "Runners",
+    "addAHost": "Add a host",
+    "hostAMachineThatRuns": "Host: a machine that runs agents for this workspace. The host appears here when it connects."
+  },
+  "agentChat": {
+    "thisTeamHasNoChat": "This team has no chat at that address.",
+    "chatNotFound": "Chat not found",
+    "openTheAgent": "Open the agent",
+    "theChat": "The chat",
+    "theAgentsReplies": "The agent’s replies",
+    "someOfTheAgentsReplies": "Some of the agent’s replies",
+    "chat": "Chat"
+  },
+  "apiAccess": {
+    "createToken": "Create token",
+    "noWorkspaceTokensCreateOne": "No workspace tokens. Create one to authenticate Terraform or a script.",
+    "apiAccess": "API access",
+    "workspaceTokensLetTerraformOr": "Workspace tokens let Terraform or a script act in this workspace. OIDC trusts let CI jobs get short-lived tokens without a stored key.",
+    "workspaceTokens": "Workspace tokens",
+    "loadingTheTokens": "Loading the tokens",
+    "tokens": "Tokens"
+  },
+  "authorizeDevice": {
+    "enterTheCodeThatSpotlight": "Enter the code that {{command}} shows in your terminal.",
+    "logInToApproveThe": "Log in to approve the code from your terminal or editor.",
+    "theCodeMayHaveExpired": "The code may have expired, or it may be incomplete. Please run {{command}} again.",
+    "enterAnotherCode": "Enter another code",
+    "youCanCloseThisTab": "You can close this tab and go back to your terminal or editor.",
+    "theSpotlightCLIIsNot": "The Spotlight CLI is not logged in. You can close this tab.",
+    "theCLIActsAsEmail": "The CLI acts as {{email}} in every workspace you are a member of. Approve only a code that you started from your terminal or editor.",
+    "logInToTheSpotlight": "Log in to the Spotlight CLI",
+    "tooManyAttempts": "Too many attempts",
+    "theCode": "The code",
+    "codeDoesntWork": "Code doesn’t work",
+    "spotlightCLIIsLoggedIn": "Spotlight CLI is logged in",
+    "loginDenied": "Login denied",
+    "approveTheSpotlightCLI": "Approve the Spotlight CLI?"
+  },
+  "createWorkspace": {
+    "loggedInAs": "Logged in as:",
+    "aWorkspaceIsTheShared": "A workspace is the shared space your company’s teams work in.",
+    "aTeamHasItsOwn": "A team has its own board, repository and integrations.",
+    "yourAnswersHelpUsMake": "Your answers help us make Spotlight better.",
+    "workspaceName": "Workspace name",
+    "workspaceURL": "Workspace URL",
+    "teamName": "Team name",
+    "back": "Back",
+    "loggingOut": "Logging out…",
+    "logOut": "Log out",
+    "createWorkspace": "Create workspace",
+    "nameYourFirstTeam": "Name your first team",
+    "tellUsAboutYou": "Tell us about you",
+    "product": "Product",
+    "continue": "Continue",
+    "creatingWorkspace": "Creating workspace…"
+  },
+  "customSettingsPage": {
+    "theLabelPage": "The {{label}} page",
+    "loadingThePage": "Loading the page",
+    "settings": "Settings",
+    "thisPage": "This page"
+  },
+  "defaultWorkspace": {
+    "yourWorkspaces": "Your workspaces"
+  },
+  "desktopSignIn": {
+    "theLinkIsIncompletePlease": "The link is incomplete. Please log in from the Spotlight app again.",
+    "logInToGitHubThe": "Log in to GitHub. The Spotlight app then opens and logs in with the same account.",
+    "linkDoesntWork": "Link doesn’t work",
+    "openingGitHub": "Opening GitHub…"
+  },
+  "desktopSignInFailed": {
+    "theLoginCodeExpiredOr": "The login code expired, or the browser logged in to another Spotlight. Please log in again.",
+    "loginDidntFinish": "Login didn’t finish"
+  },
+  "gitHubInstalled": {
+    "approvalRequested": "Approval requested",
+    "aGitHubOrganisationOwnerMust": "A GitHub organisation owner must approve the App. Until then, Spotlight can’t read or write anything.",
+    "sorryTheGitHubAppCouldnt": "Sorry, the GitHub App couldn’t connect",
+    "pleaseTryAgainInA": "Please try again in a few minutes, or reinstall it from the team’s integrations.",
+    "connectingTheAppToYour": "Connecting the App to your workspace…",
+    "backToTheTeamsIntegrations": "Back to the team’s integrations"
+  },
+  "inbox": {
+    "resizeTheInboxList": "Resize the inbox list",
+    "inbox": "Inbox",
+    "inboxList": "Inbox list",
+    "open": "Open",
+    "running": "Running",
+    "following": "Following",
+    "resolved": "Resolved",
+    "resolvedItems": "Resolved items",
+    "theMessage": "The message"
+  },
+  "inboxIndex": {
+    "chooseAnItemInThe": "Choose an item in the list to open it.",
+    "theInbox": "The inbox"
+  },
+  "inboxItem": {
+    "inbox": "Inbox",
+    "theMessage": "The message"
+  },
+  "inboxNotice": {
+    "inbox": "Inbox",
+    "theNotice": "The notice"
+  },
+  "lineBoard": {
+    "thisTeamHasNoLine": "This team has no line at that address.",
+    "theLine": "The line",
+    "theTasks": "The tasks",
+    "lineNotFound": "Line not found"
+  },
+  "login": {
+    "logIn": "Log in",
+    "welcomeBackLogInTo": "Welcome back. Log in to continue."
+  },
+  "pageNotFound": {
+    "spotlightHasNoPageAt": "Spotlight has no page at that address.",
+    "openSpotlight": "Open Spotlight",
+    "pageNotFound": "Page not found"
+  },
+  "publicChangeStack": {
+    "logIn": "Log in",
+    "thisChangeStackIsNot": "This change stack is not public, or it does not exist.",
+    "theChangeStack": "The change stack"
+  },
+  "run": {
+    "thisTeamHasNoRun": "This team has no run at that address.",
+    "theRun": "The run",
+    "runNotFound": "Run not found",
+    "openTheRuns": "Open the runs"
+  },
+  "runChangeStack": {
+    "theChangeStack": "The change stack",
+    "backToTheRun": "Back to the run"
+  },
+  "runners": {
+    "runners": "Runners"
+  },
+  "secrets": {
+    "secrets": "Secrets",
+    "egressSendsEachSecretTo": "Egress sends each secret to its hosts. A run sees a value only where the secret can enter sandboxes. Terraform defines the secrets.",
+    "loadingTheSecrets": "Loading the secrets",
+    "noSecrets": "No secrets. Define them in Terraform with <resource/>."
+  },
+  "station": {
+    "thisLineHasNoStation": "This line has no station at that address.",
+    "theStation": "The station",
+    "stationNotFound": "Station not found"
+  },
+  "task": {
+    "thisTeamHasNoTask": "This team has no task at that address.",
+    "taskNotFound": "Task not found"
+  },
+  "taskChangeStack": {
+    "changeStack": "Change stack",
+    "theChangeStack": "The change stack",
+    "backToTheTask": "Back to the task"
+  },
+  "taskTrace": {
+    "theTraceFillsInAfter": "The trace fills in after a station works this task.",
+    "openTheTask": "Open the task",
+    "task": "Task",
+    "trace": "Trace",
+    "theTrace": "The trace",
+    "noRunsYet": "No runs yet"
+  },
+  "teamGeneral": {
+    "general": "General",
+    "teamNameAvatarAndMembers": "Team name, avatar and members.",
+    "theTeamsSettings": "The team’s settings",
+    "teamName": "Team name",
+    "loadingTheTeamName": "Loading the team name"
+  },
+  "teamIndex": {
+    "theLines": "The lines",
+    "loadingTheTeam": "Loading the team"
+  },
+  "teamIntegrations": {
+    "integrations": "Integrations",
+    "theServicesThisTeamWorks": "The services this team works with, and the accounts agents use in each.",
+    "loadingTheIntegrations": "Loading the integrations"
+  },
+  "teamSkills": {
+    "skills": "Skills",
+    "skillReusableInstructionsAndContext": "Skill: reusable instructions and context for agents. Any station can reference one.",
+    "loadingTheSkills": "Loading the skills",
+    "noSkills": "No skills. Define them in Terraform with <resource/>."
+  },
+  "verifyEmail": {
+    "openSpotlight": "Open Spotlight",
+    "pleaseSignInToSpotlight": "Please sign in to Spotlight to verify this email.",
+    "thisTakesAMoment": "This takes a moment.",
+    "spotlightCanNowRecognizeYou": "Spotlight can now recognize you by {{email}}.",
+    "verifyYourEmail": "Verify your email",
+    "emailNotVerified": "Email not verified",
+    "sorryTheEmailCouldntBe": "Sorry, the email couldn’t be verified.",
+    "verifyingYourEmail": "Verifying your email…",
+    "emailVerified": "Email verified"
+  },
+  "workspace": {
+    "workspaceNotFound": "Workspace not found",
+    "createAWorkspace": "Create a workspace",
+    "theWorkspace": "The workspace",
+    "noWorkspaceAt": "No workspace exists at {{address}}, or you’re not a member of it."
+  },
+  "workspaceGeneral": {
+    "general": "General",
+    "workspaceNameAvatarAndAddress": "Workspace name, avatar and address.",
+    "theWorkspacesSettings": "The workspace’s settings",
+    "workspaceName": "Workspace name",
+    "loadingTheWorkspaceName": "Loading the workspace name",
+    "avatar": "Avatar",
+    "address": "Address"
+  },
+  "workspaceMembers": {
+    "invitePeople": "Invite people",
+    "members": "Members",
+    "everyoneInThisWorkspaceTheir": "Everyone in this workspace, their role and their teams.",
+    "theWorkspacesMembers": "The workspace’s members"
+  },
+  "workspacePageNotFound": {
+    "spotlightHasNoPageAt": "Spotlight has no page at that address.",
+    "pageNotFound": "Page not found",
+    "openTheInbox": "Open the inbox"
+  }
+}

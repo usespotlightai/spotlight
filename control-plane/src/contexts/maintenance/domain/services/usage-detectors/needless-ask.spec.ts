@@ -11,6 +11,10 @@ import type {
   AsksRead,
   StationAsk,
 } from '@maintenance/domain/value-objects/station-ask';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -358,5 +362,16 @@ describe('needless asks', () => {
       gate: 'no',
       why: 'a replay asks no person, so only live runs show it',
     });
+  });
+
+  it('reads a long answer of punctuation quickly', () => {
+    const asked = askOf({ run: 'run_q', task: 'task_q', hoursAgo: 2 });
+    const answer = `a${'!'.repeat(100_000)}a`;
+
+    expect(
+      cpuMsOf(() => {
+        expect(needlessAsksOf([asked], [readingOf(asked, answer)])).toEqual([]);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

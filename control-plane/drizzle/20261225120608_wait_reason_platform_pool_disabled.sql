@@ -1,0 +1,1 @@
+ALTER TYPE "public"."run_wait_reason" ADD VALUE 'platform-pool-disabled' BEFORE 'no-pool-keeps-its-working-copies';

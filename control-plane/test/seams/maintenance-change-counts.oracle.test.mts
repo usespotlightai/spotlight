@@ -16,6 +16,7 @@ import {
   memberOf,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -231,6 +232,7 @@ oracleProperty({
       { now: () => day(looked), sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial({}),
+      entriesApart(() => new Date()).apart,
     );
 
     await following.processDue();

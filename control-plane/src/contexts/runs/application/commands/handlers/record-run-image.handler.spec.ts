@@ -55,6 +55,7 @@ const recording = (options: { run?: Run | null; known?: boolean } = {}) => {
       save,
     }),
     {
+      mayUseSecrets: async () => true,
       claimantOf: seen,
       registeredClaimantOf: async () => null,
     } satisfies RunnerClaimantsPort,

@@ -1,5 +1,6 @@
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { withoutHidden } from '@shared-kernel/domain/services/shown-text';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const REVIEW_TRIGGERS = ['opened', 'mentioned', 'labelled'] as const;
@@ -98,7 +99,7 @@ const statesVerdict = (activity: ReportedActivity): boolean =>
 
 const mentions = (facts: PullRequestActivityFacts): boolean =>
   (facts.activity === 'commented' || facts.activity === 'changes-requested') &&
-  (facts.comment?.includes(MENTION) ?? false);
+  withoutHidden(facts.comment ?? '').includes(MENTION);
 
 // One close of a pull request, as raised to one target, whichever delivery or reconciled close brings it, so that work reacts to it once.
 const closeOccurrenceOf = (

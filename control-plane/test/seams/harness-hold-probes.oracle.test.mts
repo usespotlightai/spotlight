@@ -8,6 +8,7 @@ import { CompleteRunHandler } from '@runs/application/commands/handlers/complete
 import { CompleteRunCommand } from '@runs/application/commands/runner.commands';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import { runFilesFrom } from '@runs/application/ports/run-files.fake-spec';
+import type { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
 import { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
@@ -417,11 +418,13 @@ const run = async (
     {
       showsAUsageLimit: (message) => message === 'limit',
       showsARejectedCredential: () => false,
+      showsARefusalByEgress: () => false,
       usageLimitResetIn: () => at(now + RESETS_IN),
     },
     { showsAPassingFetchFailure: (message) => message === 'fetch' },
     service,
     partial<HeldHarnessKeys>({ of: async () => [] }),
+    partial<EgressSecretFetches>({}),
   );
   let runners = 0;
   const runnerOf = new Map<string, RunnerId>();

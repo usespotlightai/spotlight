@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { SectionLink } from '@/components/shared/SectionLink';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
+import { t } from '@/lib/i18n';
 import { DEFAULT_PERIOD, insightsPath } from '@/lib/insights';
 import { failed, loading } from '@/lib/query';
 import { runPath } from '@/lib/run';
@@ -62,22 +63,31 @@ export function StationRecentRuns({
           ? PREVIOUS_CONFIG
           : period === LIVE_CONFIG
             ? undefined
-            : 'Live config'
+            : t('stations.stationRecentRuns.liveConfig')
       }
-      action={ran && <SectionLink to={all}>All runs</SectionLink>}
+      action={
+        ran && (
+          <SectionLink to={all}>
+            {t('stations.stationRecentRuns.allRuns')}
+          </SectionLink>
+        )
+      }
     >
       {failed(outcomes) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly="Only team members can see this station’s runs"
-            what="The station’s runs"
+            membersOnly={t('stations.stationRecentRuns.onlyTeamMembersCanSee')}
+            what={t('stations.stationRecentRuns.theStationsRuns')}
             query={outcomes}
           />
         </div>
       ) : runs.length === 0 ? (
         <EmptyFrame>
-          <EmptyState icon={Play} title="No runs on this config yet">
-            {ran && 'Runs on earlier configs are under All runs.'}
+          <EmptyState
+            icon={Play}
+            title={t('stations.stationRecentRuns.noRunsOnThisConfig')}
+          >
+            {ran && t('stations.stationRecentRuns.runsOnEarlierConfigsAre')}
           </EmptyState>
         </EmptyFrame>
       ) : (

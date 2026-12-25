@@ -8,11 +8,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { isTheme, type Theme } from '@/hooks/useTheme';
+import { t } from '@/lib/i18n';
 
 const OPTIONS: { value: Theme; label: string; Icon: LucideIcon }[] = [
-  { value: 'light', label: 'Light', Icon: Sun },
-  { value: 'dark', label: 'Dark', Icon: Moon },
-  { value: 'system', label: 'System', Icon: Monitor },
+  { value: 'light', label: t('shell.themeToggle.light'), Icon: Sun },
+  { value: 'dark', label: t('shell.themeToggle.dark'), Icon: Moon },
+  { value: 'system', label: t('shell.themeToggle.system'), Icon: Monitor },
 ];
 
 function ThemeChoice({ value, label, Icon }: (typeof OPTIONS)[number]) {
@@ -50,7 +51,7 @@ export function ThemeToggle({ theme, onChange }: ThemeToggleProps) {
 
   return (
     <div className="flex items-center justify-between gap-4 px-2 py-1 text-sm">
-      <span id="theme-toggle-label">Theme</span>
+      <span id="theme-toggle-label">{t('shell.themeToggle.theme')}</span>
 
       <DropdownMenuRadioGroup
         aria-labelledby="theme-toggle-label"

@@ -30,6 +30,7 @@ import type { HostOutageRepository } from '@runners/domain/repositories/host-out
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -334,6 +335,7 @@ const walked = async ({
       }),
       partial<RunnerTrustRepository>({}),
     ),
+    entriesApart(() => clock.now()).apart,
   );
   const authenticator = {
     authenticate: async () =>

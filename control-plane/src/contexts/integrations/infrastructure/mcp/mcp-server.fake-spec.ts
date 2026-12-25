@@ -53,12 +53,16 @@ export interface FakeMcpServer {
 
 const PATH = '/mcp';
 
-const registered = (server: McpServer, called: McpCalled[]): McpServer => {
+const registered = (
+  server: McpServer,
+  called: McpCalled[],
+  searches: string,
+): McpServer => {
   server.registerTool(
     'search_issues',
     {
       title: 'Search issues',
-      description: 'Search the tracker for issues matching a query.',
+      description: searches,
       inputSchema: {
         query: z.string().describe('What to look for'),
         limit: z.number().int().optional(),
@@ -141,7 +145,11 @@ const headerOf = (request: IncomingMessage, name: string) => {
 };
 
 export const fakeMcpServer = async (
-  options: { readonly token?: string; readonly other?: Other } = {},
+  options: {
+    readonly token?: string;
+    readonly other?: Other;
+    readonly searches?: string;
+  } = {},
 ): Promise<FakeMcpServer> => {
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const received: McpReceived[] = [];
@@ -204,6 +212,7 @@ export const fakeMcpServer = async (
         await registered(
           new McpServer({ name: 'tracker', version: '1.0.0' }),
           called,
+          options.searches ?? 'Search the tracker for issues matching a query.',
         ).connect(transport);
       }
 

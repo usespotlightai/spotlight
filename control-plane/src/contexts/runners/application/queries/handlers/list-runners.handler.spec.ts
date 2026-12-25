@@ -130,6 +130,7 @@ const listing = (
     {
       readyToRun,
       hasPlatformRunners: vi.fn(),
+      secretsWaitForTheOperator: vi.fn(async () => false),
       hostCapacity: vi.fn(),
     },
     partial<RunnerRepository>({ aliveInWorkspace }),

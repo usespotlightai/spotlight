@@ -927,6 +927,7 @@ describe('UseToolHandler', () => {
             integrationName: 'Linear',
             personId: ALICE.value,
             because: 'not-connected',
+            host: null,
           },
         });
         const before = current().notes.length;
@@ -1944,6 +1945,7 @@ describe('UseToolHandler', () => {
       integrationName: 'Linear',
       personId: 'user_1',
       because: 'not-connected',
+      host: null,
     };
 
     it('asks that person to connect, sends nothing, and never asks for approval', async () => {
@@ -1968,6 +1970,19 @@ describe('UseToolHandler', () => {
       expect(asked?.connectionAsk?.integration.value).toBe('linear');
       expect(current().assignee?.value).toBe('user_1');
       expect(current().awaitingReview).toBe(true);
+    });
+
+    it('names the host that a changed integration now also uses', async () => {
+      const { useTool, current } = using(claimed(['linear.comment']), {
+        missing: { ...MISSING, because: 'new-host', host: 'files.example.com' },
+      });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toMatchObject({ kind: 'conflict' });
+
+      const asked = itemAt(current().notes, current().notes.length - 1);
+      expect(asked?.connectionAsk?.newHost).toBe('files.example.com');
     });
 
     it('asks only once while the person has not answered', async () => {

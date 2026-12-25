@@ -124,6 +124,12 @@ const impossibleTrail = (steps: readonly HookStepOutcome[]): string | null => {
 const isLoop = (failure: HookFailure | null): failure is HookFailure =>
   failure?.code === 'loop';
 
+/** Why the condition of a hook had no answer. */
+export interface ConditionUnanswered {
+  readonly unanswered: string;
+  readonly code: 'timeout' | 'too-large' | 'errored';
+}
+
 export class HookFiring extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -453,6 +459,21 @@ export class HookFiring extends EventRecorder {
   hookBroken(hook: string, reason: string, now: Date): HookFiring {
     return this.failedWith(
       HookFailure.of('broken', `Hook ${hook} is broken. Reason: ${reason}`),
+      now,
+      false,
+    );
+  }
+
+  conditionUnanswered(
+    hook: string,
+    { unanswered, code }: ConditionUnanswered,
+    now: Date,
+  ): HookFiring {
+    return this.failedWith(
+      HookFailure.of(
+        code,
+        `The condition of hook ${hook} ${unanswered}, so the hook did not run.`,
+      ),
       now,
       false,
     );

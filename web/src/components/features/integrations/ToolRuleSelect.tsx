@@ -8,13 +8,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { ConnectionToolRuleResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 type Rule = ConnectionToolRuleResponseDto['rule'];
 
 const RULES = [
-  { value: 'allowed', label: 'Allow' },
-  { value: 'needs-approval', label: 'Ask me first' },
-  { value: 'blocked', label: 'Block' },
+  { value: 'allowed', label: t('integrations.toolRuleSelect.allow') },
+  {
+    value: 'needs-approval',
+    label: t('integrations.toolRuleSelect.askMeFirst'),
+  },
+  { value: 'blocked', label: t('integrations.toolRuleSelect.block') },
 ] as const;
 
 type ToolRuleSelectProps = {
@@ -35,7 +39,7 @@ export function ToolRuleSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Rule for ${tool}`}
+        aria-label={t('integrations.toolRuleSelect.ruleForTool', { tool })}
         disabled={disabled}
         className="flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 text-foreground text-sm outline-none transition-colors hover:bg-accent disabled:opacity-50 data-[popup-open]:bg-accent"
       >

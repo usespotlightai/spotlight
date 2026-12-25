@@ -703,29 +703,44 @@ export interface Visit {
   readonly connects: Person | null;
   readonly givable: boolean | null;
   readonly loads: boolean;
-  // Whether it tells of a recorded merge that is not the last close: another pull request closed without one, no earlier.
+  // Whether it records a merge, or tells of a recorded one, that is not the last close: another pull request closed without one, no earlier.
   readonly late: boolean;
 }
 
 interface RecordedClose {
-  readonly at: Date;
+  // Null: a merge that a happening told, and no step recorded yet.
+  readonly at: Date | null;
   readonly merged: boolean;
 }
 
 type RecordedCloses = ReadonlyMap<Repo, RecordedClose>;
 
-// The last close of each pull request and its time on GitHub, by the steps alone. A merge is the last thing that happens to one.
+// The last close of each pull request and its time on GitHub, by the steps alone. A merge is the last thing that happens to one, also when it is told first: a close without one that is recorded afterwards came before it.
 const closesAfterStep = (
   closes: RecordedCloses,
   step: Step,
   now: Date,
   owned: readonly (Repo | null)[],
 ): RecordedCloses => {
+  const told = closedBy(step);
+
+  if (told) {
+    return owned.includes(told) && !closes.get(told)?.merged
+      ? new Map(closes).set(told, { at: null, merged: true })
+      : closes;
+  }
+
   if (step.kind !== 'pr-closed' && step.kind !== 'pr-reopened') {
     return closes;
   }
 
-  if (!owned.includes(step.repo) || closes.get(step.repo)?.merged) {
+  const known = closes.get(step.repo);
+
+  if (!owned.includes(step.repo) || (known?.merged && known.at)) {
+    return closes;
+  }
+
+  if (known?.merged && step.kind === 'pr-closed' && !step.merged) {
     return closes;
   }
 
@@ -741,14 +756,21 @@ const closesAfterStep = (
 };
 
 // In the same second, the close without a merge counts as the last one.
-const tellsLate = (closes: RecordedCloses, step: Step): boolean => {
+const mergesLate = (closes: RecordedCloses, step: Step, now: Date): boolean => {
   const closed = closedBy(step);
-  const merge = closed && closes.get(closed);
+  const told = closed && closes.get(closed);
+  const at =
+    step.kind === 'pr-closed' && step.merged
+      ? closedAt(step, now)
+      : told?.merged
+        ? told.at
+        : null;
 
   return (
-    !!merge &&
-    merge.merged &&
-    [...closes.values()].some((each) => !each.merged && each.at >= merge.at)
+    at !== null &&
+    [...closes.values()].some(
+      (each) => !each.merged && each.at !== null && each.at >= at,
+    )
   );
 };
 
@@ -826,7 +848,7 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
         connection && !connection.met ? nameOf(connection.personId) : null,
       givable: givable(after),
       loads: loadable(after),
-      late: tellsLate(closes, step),
+      late: mergesLate(closes, step, world.now),
     });
     closes = closesAfterStep(
       closes,

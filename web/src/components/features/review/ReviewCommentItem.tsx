@@ -7,6 +7,7 @@ import { Collapsible } from '@/components/shared/Collapsible';
 import { Composer } from '@/components/shared/form/Composer';
 import { useDeleteReviewComment } from '@/hooks/api/useDeleteReviewComment';
 import { useEditReviewComment } from '@/hooks/api/useEditReviewComment';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { routeOf, type ReviewComment, whoWrote } from '@/lib/review';
 import { useReviewing } from '@/lib/review-context';
@@ -75,8 +76,11 @@ export function ReviewCommentItem({
                 {whoWrote(comment)}
               </span>
               <span className="text-faint">
-                {since(comment.createdAt)}
-                {nonEmpty(comment.editedAt) && ' · edited'}
+                {nonEmpty(comment.editedAt)
+                  ? t('review.reviewCommentItem.createdAndEdited', {
+                      createdAt: since(comment.createdAt),
+                    })
+                  : since(comment.createdAt)}
               </span>
               <ReviewCommentState
                 comment={comment}
@@ -86,9 +90,9 @@ export function ReviewCommentItem({
 
             {editing ? (
               <Composer
-                label="Edit the comment"
-                submitLabel="Save"
-                placeholder="Leave a comment"
+                label={t('review.reviewCommentItem.editTheComment')}
+                submitLabel={t('review.reviewCommentItem.save')}
+                placeholder={t('review.reviewCommentItem.leaveAComment')}
                 initial={comment.body}
                 pending={edit.isPending}
                 onCancel={() => setEditing(false)}
@@ -112,7 +116,7 @@ export function ReviewCommentItem({
                   className={ACTION}
                   onClick={() => setEditing(true)}
                 >
-                  Edit
+                  {t('review.reviewCommentItem.edit')}
                 </button>
                 <button
                   type="button"
@@ -123,7 +127,7 @@ export function ReviewCommentItem({
                     remove.mutate(at, { onError: () => leave(false) });
                   }}
                 >
-                  Delete
+                  {t('review.reviewCommentItem.delete')}
                 </button>
               </div>
             )}

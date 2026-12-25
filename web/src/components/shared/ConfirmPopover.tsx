@@ -6,6 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { t } from '@/lib/i18n';
 
 type ConfirmPopoverProps = {
   label: string;
@@ -64,7 +65,7 @@ export function ConfirmPopover({
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Cancel
+              {t('shared.confirmPopover.cancel')}
             </Button>
             <Button variant="destructive" size="sm" onClick={confirm}>
               {confirmLabel}

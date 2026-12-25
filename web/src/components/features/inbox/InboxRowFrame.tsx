@@ -7,6 +7,7 @@ import { useFocusWithin } from '@/hooks/useFocusWithin';
 import { useMenuActions } from '@/hooks/useMenuActions';
 import { useOpenIntent } from '@/hooks/useOpenIntent';
 import type { MenuAction } from '@/lib/context-menu';
+import { t } from '@/lib/i18n';
 import { createdOn } from '@/lib/task';
 import { useForwardTrail } from '@/lib/trail';
 import { cn } from '@/lib/utils';
@@ -34,14 +35,14 @@ function UnreadMarker({ count }: { count: number }) {
         data-slot="unread-count"
         className="shrink-0 font-medium text-primary text-xs tabular-nums"
       >
-        {count} new
+        {t('inbox.inboxRowFrame.new', { count })}
       </span>
     );
   }
 
   return (
     <>
-      <span className="sr-only">Unread</span>
+      <span className="sr-only">{t('inbox.inboxRowFrame.unread')}</span>
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />
     </>
   );

@@ -1,4 +1,5 @@
 import { RadioRow } from '@/components/shared/form/RadioRow';
+import { t } from '@/lib/i18n';
 import {
   GRANTS,
   TOKEN_LEVELS,
@@ -27,7 +28,7 @@ export function TokenAccessField({
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-1.5">
       <legend className="mb-1.5 font-medium text-foreground text-xs">
-        What it may do
+        {t('tokens.tokenAccessField.whatItMayDo')}
       </legend>
 
       <div className="flex flex-col gap-0.5">

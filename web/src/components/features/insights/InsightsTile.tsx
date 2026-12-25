@@ -4,11 +4,12 @@ import { DeltaGlyph } from '@/components/features/insights/DeltaGlyph';
 import { InsightsLink } from '@/components/features/insights/InsightsLink';
 import { TileSparkline } from '@/components/features/insights/TileSparkline';
 import { InfoTooltip } from '@/components/shared/InfoTooltip';
+import { t } from '@/lib/i18n';
 import type { ShownDelta, TileDrill } from '@/lib/insights';
 import { hasTooltip, type TooltipText } from '@/lib/tooltip-note';
 import { cn } from '@/lib/utils';
 
-const AGAINST = 'Against the previous period';
+const AGAINST = t('insights.insightsTile.againstThePreviousPeriod');
 
 type InsightsTileProps = {
   label: string;
@@ -79,7 +80,10 @@ export function InsightsTile({
           <span className="mt-auto pt-2">
             {visual ??
               (sparkline && (
-                <TileSparkline label={`${label}, day by day`} values={trend} />
+                <TileSparkline
+                  label={t('insights.insightsTile.labelDayByDay', { label })}
+                  values={trend}
+                />
               ))}
           </span>
         )}

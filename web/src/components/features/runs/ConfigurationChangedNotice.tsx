@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { StartOverDialog } from '@/components/features/runs/StartOverDialog';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import { configurationChangedNote, type Task } from '@/lib/task';
 
 type ConfigurationChangedNoticeProps = {
@@ -27,7 +28,9 @@ export function ConfigurationChangedNotice({
   return (
     <div
       role="status"
-      aria-label="The line’s configuration changed"
+      aria-label={t(
+        'runs.configurationChangedNotice.theLinesConfigurationChanged',
+      )}
       data-slot="configuration-changed"
       className="flex items-center justify-between gap-3 px-3 pb-2"
     >
@@ -39,7 +42,7 @@ export function ConfigurationChangedNotice({
         className="shrink-0"
         onClick={() => setConfirming(true)}
       >
-        Start over
+        {t('runs.configurationChangedNotice.startOver')}
       </Button>
 
       <StartOverDialog

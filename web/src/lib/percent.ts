@@ -1,4 +1,6 @@
-const PERCENT = new Intl.NumberFormat('en', {
+import { LANGUAGE } from '@/lib/i18n';
+
+const PERCENT = new Intl.NumberFormat(LANGUAGE, {
   style: 'percent',
   maximumFractionDigits: 0,
 });

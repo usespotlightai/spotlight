@@ -20,6 +20,7 @@ import { useCommands } from '@/hooks/useCommands';
 import { useListKeys } from '@/hooks/useListKeys';
 import type { LineResponseDto } from '@/lib/api';
 import { type BoardView, inView } from '@/lib/board';
+import { t } from '@/lib/i18n';
 import { moveOptionsFor, type Task } from '@/lib/task';
 import { cn } from '@/lib/utils';
 
@@ -99,7 +100,7 @@ export function Board({
   useCommands(
     options.map((option) => ({
       id: option.command,
-      title: `Move to ${option.name}`,
+      title: t('board.board.moveToName', { name: option.name }),
       run: () => moveSelected(option.id),
     })),
   );

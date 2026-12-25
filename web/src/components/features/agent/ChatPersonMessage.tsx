@@ -6,6 +6,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { downloadPath, drawn } from '@/lib/attachment';
 import type { ChatMessage, TargetStation } from '@/lib/chat';
 import { stationReference } from '@/lib/chat-input';
+import { t } from '@/lib/i18n';
 import { stationPath } from '@/lib/station';
 import { taskTracePath } from '@/lib/task';
 
@@ -33,7 +34,7 @@ export function ChatPersonMessage({
   return (
     <div className="flex flex-col gap-1.5">
       <MessageCard>
-        <ExpandableText what="message">
+        <ExpandableText what={t('shared.expandableText.message')}>
           <p className="whitespace-pre-wrap break-words text-foreground text-sm leading-6">
             {message.body}
             {message.body && referenced && ' '}

@@ -1,5 +1,4 @@
 import { revisedPushDiff } from '@change-review/application/services/revised-push-diff';
-import type { PushDiff } from '@change-review/domain/aggregates/push-diff.aggregate';
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { PushDiffVersionConflictError } from '@change-review/domain/exceptions/push-diff-version-conflict.error';
 import { StackCheckVersionConflictError } from '@change-review/domain/exceptions/stack-check-version-conflict.error';
@@ -61,15 +60,15 @@ const cursorPlace = (cursor: ReviewWorkCursor): ReviewWorkPlace | null => {
   return null;
 };
 
-const diffWork = (diff: PushDiff): ReviewWork => ({
+const diffWork = (id: PushDiffId): ReviewWork => ({
   kind: 'diff',
-  id: ReviewWorkId.of(diff.id.value),
+  id: ReviewWorkId.of(id.value),
 });
 
-const checkWork = (check: StackCheck): ReviewWork => ({
+const checkWork = (id: StackCheckId): ReviewWork => ({
   kind: 'check',
-  id: ReviewWorkId.of(check.stackId.value),
-  recheck: check.recheck,
+  id: ReviewWorkId.of(id.stackId.value),
+  recheck: id.recheck,
 });
 
 export class ProvisionReviewWork implements ReviewWorkProvisioningPort {
@@ -103,12 +102,12 @@ export class ProvisionReviewWork implements ReviewWorkProvisioningPort {
       waiting: taken.map((each): WaitingReviewWork =>
         each.kind === 'diff'
           ? {
-              work: diffWork(each.diff),
+              work: diffWork(each.diff.id),
               runId: null,
               placement: each.diff.placement,
             }
           : {
-              work: checkWork(each.check),
+              work: checkWork(each.check.id),
               runId: each.check.runId,
               placement: each.check.request.placement,
             },
@@ -193,31 +192,20 @@ export class ProvisionReviewWork implements ReviewWorkProvisioningPort {
   }
 
   async expired(now: Date): Promise<readonly ExpiredReviewWork[]> {
-    const diffs = (await this.diffs.reserved()).flatMap((each) =>
-      each.reservation && each.reservationExpiredAt(now)
-        ? [
-            {
-              work: diffWork(each),
-              runner: each.reservation.runner,
-              until: each.reservation.until,
-            },
-          ]
-        : [],
-    );
+    const diffs = await this.diffs.withExpiredReservations(now);
+    const checks = await this.checks.withExpiredReservations(now);
 
     return [
-      ...diffs,
-      ...(await this.checks.reserved()).flatMap((each) =>
-        each.reservation && each.reservationExpiredAt(now)
-          ? [
-              {
-                work: checkWork(each),
-                runner: each.reservation.runner,
-                until: each.reservation.until,
-              },
-            ]
-          : [],
-      ),
+      ...diffs.map(({ id, runner, until }) => ({
+        work: diffWork(id),
+        runner,
+        until,
+      })),
+      ...checks.map(({ id, runner, until }) => ({
+        work: checkWork(id),
+        runner,
+        until,
+      })),
     ];
   }
 

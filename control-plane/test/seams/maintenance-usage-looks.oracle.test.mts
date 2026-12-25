@@ -140,6 +140,7 @@ const looksOf = async ({ line, steps }: History): Promise<Expected> => {
       all: async () => [partial<MaintainedLine>({ id: LINE })],
       line: async () => partial<MaintainedLine>({ id: LINE }),
     }),
+    { among: async (lineIds) => lineIds },
     partial<RunTrailsPort>({
       recordedAttemptOf: async (runId, attempt) => ({
         ...place,

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useConnectGitHubInstallation } from '@/hooks/api/useConnectGitHubInstallation';
 import { useGitHubInstallations } from '@/hooks/api/useGitHubInstallations';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ConnectGitHubProps = {
@@ -42,7 +43,7 @@ export function ConnectGitHub({
         data-need="github"
         size={size}
       >
-        Install on GitHub
+        {t('integrations.connectGitHub.installOnGitHub')}
       </ButtonLink>
     );
   }
@@ -54,13 +55,15 @@ export function ConnectGitHub({
         disabled={connect.isPending}
         render={<Button size={size} />}
       >
-        Connect GitHub
+        {t('integrations.connectGitHub.connectGitHub')}
         <ChevronDown className="size-3.5" aria-hidden />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align={align} className="w-auto min-w-52">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Installed on</DropdownMenuLabel>
+          <DropdownMenuLabel>
+            {t('integrations.connectGitHub.installedOn')}
+          </DropdownMenuLabel>
           {found.map((each) => (
             <DropdownMenuItem
               key={each.id}
@@ -73,7 +76,11 @@ export function ConnectGitHub({
               <div>{each.account}</div>
               {each.usedElsewhere && (
                 <div className="text-muted-foreground text-xs">
-                  Used by {each.usedBy ?? 'another workspace'}
+                  {each.usedBy === null
+                    ? t('integrations.connectGitHub.usedByAnotherWorkspace')
+                    : t('integrations.connectGitHub.usedBy', {
+                        workspace: each.usedBy,
+                      })}
                 </div>
               )}
             </DropdownMenuItem>
@@ -83,8 +90,7 @@ export function ConnectGitHub({
               id={hint}
               className="max-w-60 px-1.5 py-1 text-muted-foreground text-xs leading-5"
             >
-              An installation serves one workspace. Install on another account
-              to connect this workspace.
+              {t('integrations.connectGitHub.anInstallationServesOneWorkspace')}
             </p>
           )}
         </DropdownMenuGroup>
@@ -93,7 +99,11 @@ export function ConnectGitHub({
 
         <DropdownMenuItem
           closeOnClick
-          render={<a href={installUrl}>Install on another account</a>}
+          render={
+            <a href={installUrl}>
+              {t('integrations.connectGitHub.installOnAnotherAccount')}
+            </a>
+          }
         />
       </DropdownMenuContent>
     </DropdownMenu>

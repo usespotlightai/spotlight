@@ -423,6 +423,59 @@ describe('linking patterns that go to a station search (R9)', () => {
     ).toBe('One station search, as all are about its config');
   });
 
+  it('puts a waiting pattern that overlaps a filed task and a running search into the search, even where the task ranks higher', () => {
+    const inTask = looping(
+      'pattern_a',
+      [...GLOSSARY_TASKS, 'task_e'],
+      NOW,
+    ).filed({ kind: 'task', taskId: TaskId.of('fix_loop') }, NOW);
+    const searching = promptLoop()
+      .claimedForSearch(LATER)
+      .filedToSearch(LATER, LATER);
+    const watched = aToolCallPattern({
+      id: 'pattern_watched',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: GLOSSARY_TASKS,
+      at: LATER,
+      surfaces: false,
+    });
+
+    expect(watched.state).toBe('watching');
+    expect(inTask.rank(LATER)).toBeGreaterThan(searching.rank(LATER));
+    for (const line of [
+      [inTask, searching, watched],
+      [searching, inTask, watched],
+    ]) {
+      expect(linksOf(line)).toEqual([
+        {
+          id: 'pattern_watched',
+          to: 'pattern_loop',
+          reason: 'Same failing command, bash, on the same tasks',
+        },
+      ]);
+    }
+  });
+
+  it('puts a waiting pattern that overlaps two filed tasks into that of the higher ranked', () => {
+    const filedTo = (id: string, task: string, tasks: readonly string[]) =>
+      looping(id, [...tasks], NOW).filed(
+        { kind: 'task', taskId: TaskId.of(task) },
+        NOW,
+      );
+    const lower = filedTo('pattern_a', 'fix_a', GLOSSARY_TASKS);
+    const higher = filedTo('pattern_b', 'fix_b', [...GLOSSARY_TASKS, 'task_e']);
+
+    expect(higher.rank(LATER)).toBeGreaterThan(lower.rank(LATER));
+    expect(linksOf([lower, higher, failing()])).toEqual([
+      {
+        id: 'pattern_failing',
+        to: 'pattern_b',
+        reason: 'Same failing command, bash, on the same tasks',
+      },
+    ]);
+  });
+
   it('never puts a station pattern into a task already filed: it leads its own search', () => {
     const filed = failing().filed(
       { kind: 'task', taskId: TaskId.of('fix_lint') },

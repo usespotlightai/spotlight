@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { FieldInput } from '@/components/shared/form/FieldInput';
 import { Button } from '@/components/ui/button';
 import { devicePath, enteredUserCode } from '@/lib/device';
+import { t } from '@/lib/i18n';
 
 export function EnterUserCode() {
   const codeId = useId();
@@ -19,7 +20,7 @@ export function EnterUserCode() {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <label htmlFor={codeId} className="sr-only">
-        Code
+        {t('devices.enterUserCode.code')}
       </label>
       <FieldInput
         id={codeId}
@@ -28,7 +29,7 @@ export function EnterUserCode() {
         required
         autoFocus
         autoComplete="off"
-        placeholder="ABCD-EFGH"
+        placeholder={'ABCD-EFGH'}
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
         className="h-9 bg-card text-center tracking-widest"
@@ -40,7 +41,7 @@ export function EnterUserCode() {
         disabled={code === ''}
         className="self-center"
       >
-        Continue
+        {t('devices.enterUserCode.continue')}
       </Button>
     </form>
   );

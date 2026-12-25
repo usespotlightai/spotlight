@@ -7,6 +7,7 @@ import type {
   ProposalResponseDto,
 } from '@/lib/api';
 import { type ApprovalStatus } from '@/lib/approval-status';
+import { t } from '@/lib/i18n';
 import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
 import { stretchesOf } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
@@ -120,8 +121,9 @@ export type ChatMoment =
       readonly count: number;
     };
 
-export const CHAT_KEEPS_REPOSITORIES =
-  'A chat keeps the repositories it started with. To use other repositories, start a new chat.';
+export const CHAT_KEEPS_REPOSITORIES = t(
+  'common.chat.aChatKeepsTheRepositories',
+);
 
 export const chatPath = (
   slug: string,
@@ -289,11 +291,11 @@ export const proposalStatusOf = (proposal: Proposal): ApprovalStatus =>
   PROPOSAL_STATUSES[proposal.state];
 
 const PROPOSAL_TITLES: Record<Proposal['state'], string> = {
-  open: 'Create this task?',
-  accepted: 'Creating the task',
-  created: 'Task created',
-  dismissed: 'Dismissed',
-  replaced: 'Replaced by a newer proposal',
+  open: t('common.chat.createThisTask'),
+  accepted: t('common.chat.creatingTheTask'),
+  created: t('common.chat.taskCreated'),
+  dismissed: t('common.chat.dismissed'),
+  replaced: t('common.chat.replacedByANewerProposal'),
 };
 
 export const proposalTitleOf = (
@@ -301,7 +303,7 @@ export const proposalTitleOf = (
   replacement: string | null = null,
 ): string =>
   proposal.state === 'replaced' && replacement !== null
-    ? `Replaced by “${replacement}”`
+    ? t('common.chat.replacedByReplacement', { replacement })
     : PROPOSAL_TITLES[proposal.state];
 
 export const replacementIn = (
@@ -336,10 +338,10 @@ export const pullRequestStatusOf = (
 ): ApprovalStatus => PULL_REQUEST_STATUSES[state];
 
 const PULL_REQUEST_TITLES: Record<ChatPullRequest['state'], string> = {
-  held: 'Hand this to the line?',
-  line: 'Handed to the line',
-  completed: 'Task completed',
-  gone: 'Task deleted',
+  held: t('common.chat.handThisToTheLine'),
+  line: t('common.chat.handedToTheLine'),
+  completed: t('common.chat.taskCompleted'),
+  gone: t('common.chat.taskDeleted'),
 };
 
 export const pullRequestTitleOf = (pullRequest: ChatPullRequest): string =>

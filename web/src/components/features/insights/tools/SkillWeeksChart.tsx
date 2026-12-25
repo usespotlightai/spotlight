@@ -1,5 +1,6 @@
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatShare } from '@/lib/insights';
 import {
   SKILL_WEEK_BAR,
@@ -13,17 +14,27 @@ const HEIGHT = 20;
 const FLOOR = 1;
 
 const runsOf = (count: number): string =>
-  `${count} ${count === 1 ? 'run' : 'runs'}`;
+  t('insights.skillWeeksChart.runs', { count });
 
 const noteOf = (week: SkillWeek): TooltipNote => ({
-  title: `Week of ${formatDay(week.week)}${week.partial ? ', partly in the period' : ''}`,
+  title: week.partial
+    ? t('insights.skillWeeksChart.weekPartlyInThePeriod', {
+        week: formatDay(week.week),
+      })
+    : t('insights.skillWeeksChart.weekOf', { week: formatDay(week.week) }),
   ...(week.runs === 0
-    ? { body: 'No runs ended this week.' }
+    ? { body: t('insights.skillWeeksChart.noRunsEndedThisWeek') }
     : {
         rows: [
-          ['Share read', formatShare(week.usedRate)],
-          ['Runs read', `${week.used} of ${runsOf(week.runs)}`],
-          ['Runs given', runsOf(week.enabled)],
+          [t('insights.skillWeeksChart.shareRead'), formatShare(week.usedRate)],
+          [
+            t('insights.skillWeeksChart.runsRead'),
+            t('insights.skillWeeksChart.usedOfRuns', {
+              count: week.runs,
+              used: week.used,
+            }),
+          ],
+          [t('insights.skillWeeksChart.runsGiven'), runsOf(week.enabled)],
         ],
       }),
 });

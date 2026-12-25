@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 
 type DecisionPillProps = {
   label: string;
@@ -12,7 +13,7 @@ export function DecisionPill({ label, current, onShow }: DecisionPillProps) {
       data-slot="decision-pill"
       data-current={current || undefined}
       variant="outline"
-      aria-label={`Show ${label}`}
+      aria-label={t('shared.decisionPill.showLabel', { label })}
       className="max-w-64 gap-2"
       onClick={onShow}
     >

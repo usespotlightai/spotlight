@@ -1,5 +1,7 @@
 import type {
   HostOfferAtWork,
+  ImageRoomAtWork,
+  OffersAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -28,10 +30,17 @@ import type {
   AwaitingRun,
   ClaimCursor,
 } from '@runs/domain/services/claim-order';
-import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import {
+  type RunSandboxVariable,
+  RunSpec,
+} from '@runs/domain/value-objects/run-spec.vo';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -59,6 +68,7 @@ const waiting = (
   workspace = 'ws_1',
   image: RunnerImage | null = null,
   injectedSecrets: string[] = [],
+  sandboxEnv: readonly RunSandboxVariable[] = [],
 ) =>
   Run.enqueue({
     id: RunId.of(id),
@@ -72,9 +82,20 @@ const waiting = (
       handover: { options: [], noteLimit: 4_000 },
       resume: {},
       ...(injectedSecrets.length > 0 ? { injectedSecrets } : {}),
+      sandboxEnv,
     }),
     placement: RunnerPlacement.of(placement).in(image),
   });
+
+const withASandboxSecret = (id: string) =>
+  waiting(
+    id,
+    [],
+    'ws_1',
+    null,
+    [],
+    [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+  );
 
 const checkWork = (id: string): ReviewWork => ({
   kind: 'check',
@@ -175,6 +196,7 @@ const awaitingOf = (run: Run): AwaitingRun => ({
   provisioning: run.provisioning,
   tags: run.tags,
   placement: run.placement,
+  usesSecrets: run.usesSecrets,
   injectsSecrets: run.injectsSecrets,
   harness: run.harness,
   exclusive: run.policy.exclusive,
@@ -194,7 +216,11 @@ const provisioning = (
   } = {},
   liveKeys: readonly string[] = [],
   hostOffers: readonly HostOfferAtWork[] = [],
+  imageRooms: Record<string, readonly ImageRoomAtWork[]> = {},
+  disabledPlatformPools: OffersAtWork['disabledPlatformPools'] = [],
 ) => {
+  let at = now;
+  const { apart, logged, reported } = entriesApart(() => at);
   const logger = {
     debug: vi.fn(),
     info: vi.fn(),
@@ -288,7 +314,7 @@ const provisioning = (
           : new Date(at.getTime() + 5 * 60_000),
     ),
     unreserve: vi.fn(async () => {}),
-    failed: vi.fn(async () => {}),
+    failed: vi.fn(async (_work: ReviewWork) => {}),
     expired: vi.fn(async () => waitingChecks.expired ?? []),
     workspacesAwaiting: vi.fn(async () =>
       (waitingChecks.awaiting ?? []).length > 0 ? [WorkspaceId.of('ws_1')] : [],
@@ -307,6 +333,7 @@ const provisioning = (
   const offering = vi.fn(async (workspaceIds: readonly WorkspaceId[]) => ({
     pools: inWorkspaces(workspaceIds)(pools),
     hostOffers: inWorkspaces(workspaceIds)(hostOffers),
+    disabledPlatformPools: inWorkspaces(workspaceIds)(disabledPlatformPools),
   }));
 
   return {
@@ -317,6 +344,7 @@ const provisioning = (
     failures,
     recorded,
     checks,
+    runs,
     awaitingProvision,
     enqueue: (run: Run): void => {
       stored.set(run.id.value, run);
@@ -342,6 +370,7 @@ const provisioning = (
 
           return maxRuns === null ? null : Math.max(0, maxRuns - running);
         },
+        imageRoomsIn: (poolId: string) => imageRooms[poolId] ?? [],
       }),
       partial<RunnersPort>({ provision, release, egressRefused }),
       partial<SandboxesPort>({
@@ -360,7 +389,13 @@ const provisioning = (
       partial<HeldHarnessKeys>({
         of: async () => heldKeys.map((each) => SecretName.of(each)),
       }),
+      apart,
     ),
+    later: (minutes: number) => {
+      at = new Date(at.getTime() + minutes * 60_000);
+    },
+    logged,
+    reported,
     logger,
     waits,
   };
@@ -527,6 +562,70 @@ describe('ProvisionWork', () => {
     );
   });
 
+  it('says that the platform pool is off when only that pool could take the run, asks it for no runner, and reads the queue again once that changes', async () => {
+    const { poolId, key, platform, maxRuns, ...off } = aPlatformPool();
+    const disabled = [off];
+    const { provisioner, provision, awaitingProvision, waits } = provisioning(
+      [waiting('run_1')],
+      [],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [],
+      {},
+      disabled,
+    );
+    const said = () =>
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      );
+
+    await provisioner.due();
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(awaitingProvision).toHaveBeenCalledTimes(1);
+    expect(said()).toEqual(['platform-pool-disabled']);
+
+    disabled.pop();
+    await provisioner.due();
+
+    expect(said()).toEqual(['platform-pool-disabled', 'no-pool-matches']);
+  });
+
+  it('says that the platform pool of another workspace is off to none of its runs', async () => {
+    const { poolId, key, platform, maxRuns, ...off } = aPlatformPool();
+    const { provisioner, waits } = provisioning(
+      [waiting('run_1', [], 'ws_2'), waiting('run_2')],
+      [],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [],
+      {},
+      [off],
+    );
+
+    await provisioner.due();
+
+    expect(
+      new Map(
+        waits.note.mock.calls.flatMap(([noted]) =>
+          noted.map((each) => [each.runId.value, each.reason]),
+        ),
+      ),
+    ).toEqual(
+      new Map([
+        ['run_1', 'no-pool-matches'],
+        ['run_2', 'platform-pool-disabled'],
+      ]),
+    );
+  });
+
   it('reads the queue at each tick while its head page is full', async () => {
     const { provisioner, awaitingProvision } = provisioning(
       Array.from({ length: 200 }, (_, at) => waiting(`run_${at}`, ['gpu'])),
@@ -554,6 +653,123 @@ describe('ProvisionWork', () => {
 
     await provisioner.due();
 
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      ),
+    ).toEqual(['platform-pool-not-allowed']);
+  });
+
+  it('says again within 10 minutes why a run waits, after a server with other settings said something else', async () => {
+    const queued = waiting('run_1', [], 'ws_1', null, ['LINEAR_API_KEY']);
+    const now = new Date(NOON);
+    const said = new Map<string, string>();
+    const serverWith = (pools: Parameters<typeof provisioning>[1]) => {
+      const { provisioner, waits } = provisioning([queued], pools, {}, now);
+
+      waits.note.mockImplementation(async (noted) => {
+        for (const each of noted) {
+          said.set(each.runId.value, each.reason);
+        }
+      });
+
+      return provisioner;
+    };
+    const started = serverWith([
+      aPool('spotlight', [], true, true, {
+        allowsSecrets: false,
+        allowsReviewWork: false,
+      }),
+    ]);
+    const stopping = serverWith([]);
+
+    await started.due();
+    await stopping.due();
+
+    expect(said.get('run_1')).toBe('no-pool-matches');
+
+    now.setTime(NOON.getTime() + 10 * 60_000);
+    await started.due();
+
+    expect(said.get('run_1')).toBe('platform-pool-not-allowed');
+  });
+
+  it('looks at an unchanged queue again only every 5 to 10 minutes, and does not log its runs again', async () => {
+    const now = new Date(NOON);
+    const { provisioner, awaitingProvision, waits, logger } = provisioning(
+      [waiting('run_1', ['gpu'])],
+      [aPool('burst', ['arm'])],
+      {},
+      now,
+    );
+    const looks: number[] = [];
+
+    for (let second = 0; second <= 60 * 60; second++) {
+      now.setTime(NOON.getTime() + second * 1_000);
+      const before = awaitingProvision.mock.calls.length;
+      await provisioner.due();
+
+      if (awaitingProvision.mock.calls.length > before) {
+        looks.push(second);
+      }
+    }
+
+    const between = looks.slice(1).map((at, i) => at - (looks[i] ?? 0));
+
+    expect(between.length).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...between)).toBeGreaterThanOrEqual(5 * 60);
+    expect(Math.max(...between)).toBeLessThanOrEqual(10 * 60);
+    expect(waits.note).toHaveBeenCalledTimes(looks.length);
+    expect(logger.info).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a run with a real value in its sandbox off the platform pool that the operator does not allow secrets, and says so', async () => {
+    const { provisioner, provision, waits } = provisioning(
+      [withASandboxSecret('run_1')],
+      [aPlatformPool()],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      ),
+    ).toEqual(['platform-pool-not-allowed']);
+  });
+
+  it('starts a run with a real value in its sandbox through a pool of the workspace that names no egress', async () => {
+    const { provisioner, provision } = provisioning(
+      [withASandboxSecret('run_1')],
+      [aPool('burst')],
+    );
+
+    await provisioner.due();
+
+    expect(provision).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ usesSecrets: true, needsEgress: false }),
+      NOON,
+    );
+  });
+
+  it('reserves nothing for a run whose row does not say that it uses secrets, and stores it so that the row says it', async () => {
+    const { provisioner, provision, waits, run, awaitingProvision } =
+      provisioning([withASandboxSecret('run_1')], [aPlatformPool()]);
+    // As the row that an earlier Spotlight writes during a deploy.
+    awaitingProvision.mockResolvedValueOnce({
+      waiting: [{ ...awaitingOf(run('run_1')), usesSecrets: false }],
+      leasedRequesters: [],
+    });
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(run('run_1').reservation).toBeNull();
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
     expect(
       waits.note.mock.calls.flatMap(([noted]) =>
         noted.map((each) => each.reason),
@@ -772,6 +988,7 @@ describe('ProvisionWork', () => {
         tags: { taskId: 'task_1' },
         labels: ['gpu'],
         image: null,
+        usesSecrets: false,
         needsEgress: false,
         claimBy: LATER,
       },
@@ -1338,6 +1555,138 @@ describe('ProvisionWork', () => {
     expect(reached.mostReads).toBeLessThanOrEqual(2);
   });
 
+  describe('when a pool is not ready for an image', () => {
+    const GEARS = RunnerImage.of('ghcr.io/acme/gears:1');
+    const withImage = (id: string, image: RunnerImage | null) =>
+      waiting(id, [], 'ws_1', image);
+    const pooled = (
+      queue: readonly Run[],
+      imageRooms: Record<string, readonly ImageRoomAtWork[]>,
+      pools = [aPool('burst')],
+      checks: readonly WaitingReviewWork[] = [],
+    ) =>
+      provisioning(
+        queue,
+        pools,
+        {},
+        NOON,
+        0,
+        { awaiting: checks },
+        [],
+        [],
+        imageRooms,
+      );
+    const started = (
+      provision: ReturnType<typeof provisioning>['provision'],
+    ): readonly string[] =>
+      provision.mock.calls.map(([request]) => request.work.id);
+
+    it('starts the work behind 30 held runs in the same tick, and says why they wait', async () => {
+      const { provisioner, provision, waits } = pooled(
+        [
+          ...Array.from({ length: 30 }, (_, index) =>
+            withImage(`held_${index}`, WIDGETS),
+          ),
+          withImage('gears_1', GEARS),
+          withImage('plain_1', null),
+        ],
+        { pool_burst: [{ image: WIDGETS, left: 0 }] },
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['gears_1', 'plain_1']);
+      expect(waits.note.mock.calls[0]?.[0]).toHaveLength(30);
+      expect(waits.note.mock.calls[0]?.[0][0]).toMatchObject({
+        reason: 'no-pool-has-room',
+      });
+    });
+
+    it('asks for one piece of work once the hold is over, a check before a run, and starts the others', async () => {
+      const { provisioner, provision } = pooled(
+        [
+          ...Array.from({ length: 30 }, (_, index) =>
+            withImage(`held_${index}`, WIDGETS),
+          ),
+          withImage('gears_1', GEARS),
+        ],
+        { pool_burst: [{ image: WIDGETS, left: 1 }] },
+        [aPool('burst')],
+        [aWaitingCheck('check_1', [], WIDGETS)],
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['check_1', 'gears_1']);
+    });
+
+    it('starts the work behind 25 images that all ask again', async () => {
+      const images = Array.from({ length: 25 }, (_, index) =>
+        RunnerImage.of(`ghcr.io/acme/widgets:${index}`),
+      );
+      const { provisioner, provision } = pooled(
+        [
+          ...images.map((image, index) => withImage(`again_${index}`, image)),
+          withImage('gears_1', GEARS),
+        ],
+        { pool_burst: images.map((image) => ({ image, left: 1 })) },
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toHaveLength(11);
+      expect(started(provision)).toContain('gears_1');
+    });
+
+    it('gives the held work to another pool that fits it', async () => {
+      const { provisioner, provision } = pooled(
+        [withImage('run_1', WIDGETS)],
+        { pool_a: [{ image: WIDGETS, left: 0 }] },
+        [aPool('a'), aPool('b')],
+      );
+
+      await provisioner.due();
+
+      expect(provision.mock.calls.map(([request]) => request.poolId)).toEqual([
+        'pool_b',
+      ]);
+    });
+
+    it('keeps the run queued, and counts no failed attempt', async () => {
+      const { provisioner, run } = provisioning(
+        [withImage('run_1', WIDGETS)],
+        [aPool('burst')],
+        { pool_burst: { outcome: 'not-ready' } },
+      );
+
+      await provisioner.due();
+
+      expect(run('run_1').state).toBe('queued');
+      expect(run('run_1').reservation).toBeNull();
+      expect(run('run_1').provisioning.attempts).toBe(0);
+    });
+
+    it('reads the queue again once the hold is over', async () => {
+      const imageRooms: Record<string, readonly ImageRoomAtWork[]> = {
+        pool_burst: [{ image: WIDGETS, left: 0 }],
+      };
+      const { provisioner, provision, awaitingProvision } = pooled(
+        [withImage('run_1', WIDGETS)],
+        imageRooms,
+      );
+
+      await provisioner.due();
+      await provisioner.due();
+
+      expect(awaitingProvision).toHaveBeenCalledTimes(1);
+
+      imageRooms.pool_burst = [{ image: WIDGETS, left: 1 }];
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['run_1']);
+    });
+  });
+
   it('sweeps one page further each tick, and starts at the head again after a short page', async () => {
     const { provisioner, provision, awaitingProvision } = provisioning(
       blockedAhead(1_000, ['gpu'], 900),
@@ -1511,6 +1860,7 @@ describe('ProvisionWork', () => {
           tags: {},
           labels: ['gpu'],
           image: null,
+          usesSecrets: false,
           needsEgress: false,
           claimBy: LATER,
         },
@@ -1816,6 +2166,106 @@ describe('ProvisionWork', () => {
         LATER,
       );
       expect(release).not.toHaveBeenCalled();
+    });
+
+    it('ends the expired reservations of others when a run cannot be read', async () => {
+      const { provisioner, run, runs, logged } = provisioning(
+        ['run_1', 'run_2'].map((id) =>
+          waiting(id).reservedFor(
+            RunnerId.of('pooled_9'),
+            PoolId.of('pool_burst'),
+            NOON,
+          ),
+        ),
+        [],
+        {},
+        LATER,
+      );
+      const { findById } = runs;
+      const reading = vi
+        .spyOn(runs, 'findById')
+        .mockImplementation(async (id) => {
+          if (id.value === 'run_1') {
+            throw new Error('the row cannot be read');
+          }
+          return findById(id);
+        });
+
+      await provisioner.due();
+      reading.mockRestore();
+
+      expect(run('run_1').reservation).not.toBeNull();
+      expect(run('run_2').reservation).toBeNull();
+      expect(logged).toMatchObject([{ runId: 'run_1', workspaceId: 'ws_1' }]);
+    });
+
+    it('still provisions the work of every workspace when an expired reservation cannot be ended', async () => {
+      const { provisioner, checks, later, logged, reported, run } =
+        provisioning(
+          [waiting('run_1', ['gpu'])],
+          [aPool('burst', ['gpu'])],
+          {},
+          LATER,
+          0,
+          {
+            expired: ['stack_1', 'stack_2'].map((id) => ({
+              work: checkWork(id),
+              runner: RunnerId.of('pooled_9'),
+              until: LATER,
+            })),
+          },
+        );
+      const refused = new Error('the row is refused');
+      checks.failed.mockImplementation(async (work) => {
+        if (work.id.value === 'stack_1') {
+          throw refused;
+        }
+      });
+
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledTimes(2);
+      expect(logged).toMatchObject([{ reviewWorkId: 'stack_1' }]);
+      expect(run('run_1').reservation?.pool.value).toBe('pool_burst');
+
+      // The one that failed is tried again a minute later, and reported once.
+      await provisioner.due();
+      expect(checks.failed).toHaveBeenCalledTimes(3);
+
+      later(1);
+      await provisioner.due();
+      expect(checks.failed).toHaveBeenCalledTimes(5);
+      expect(reported).toMatchObject([
+        {
+          about: {
+            source: 'Ending expired reservations',
+            reviewWorkId: 'stack_1',
+          },
+        },
+      ]);
+    });
+
+    it('stops while the database is down, which is no failure of one reservation', async () => {
+      const { provisioner, checks, logged, reported } = provisioning(
+        [waiting('run_1', ['gpu'])],
+        [aPool('burst', ['gpu'])],
+        {},
+        LATER,
+        0,
+        {
+          expired: ['stack_1', 'stack_2'].map((id) => ({
+            work: checkWork(id),
+            runner: RunnerId.of('pooled_9'),
+            until: LATER,
+          })),
+        },
+      );
+      checks.failed.mockRejectedValue(new FakeOutage('the database is down'));
+
+      await expect(provisioner.due()).rejects.toThrow('the database is down');
+
+      expect(checks.failed).toHaveBeenCalledOnce();
+      expect([...logged, ...reported]).toEqual([]);
     });
 
     it('says that Spotlight refused the egress of a check reservation nobody claimed in time', async () => {

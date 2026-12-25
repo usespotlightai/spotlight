@@ -8,6 +8,7 @@ import { useInsightsFlow } from '@/hooks/api/useInsightsFlow';
 import { useInsightsPullRequestList } from '@/hooks/api/useInsightsPullRequestList';
 import { useInsightsPullRequests } from '@/hooks/api/useInsightsPullRequests';
 import { useInsightsShipping } from '@/hooks/api/useInsightsShipping';
+import { t } from '@/lib/i18n';
 import type { InsightsView, StationNames } from '@/lib/insights';
 import { loading } from '@/lib/query';
 
@@ -39,7 +40,7 @@ export function ProductivityTab({
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsSection title="Where work waits">
+      <InsightsSection title={t('insights.productivityTab.whereWorkWaits')}>
         <FlowTab
           slug={slug}
           teamId={teamId}
@@ -55,7 +56,7 @@ export function ProductivityTab({
         names={names}
       />
 
-      <InsightsSection title="Pull requests">
+      <InsightsSection title={t('insights.productivityTab.pullRequests')}>
         <PullRequestsTab
           slug={slug}
           teamId={teamId}

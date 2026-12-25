@@ -140,6 +140,7 @@ const recordingLogger: LoggerPort = {
 
 const claimants: RunnerClaimantsPort = {
   registeredClaimantOf: async () => null,
+  mayUseSecrets: async () => true,
   claimantOf: async () =>
     partial<RegisteredClaimant>({
       harnesses: [],

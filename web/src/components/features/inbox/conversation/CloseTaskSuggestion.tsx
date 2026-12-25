@@ -5,8 +5,10 @@ import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import { useCloseTask } from '@/hooks/api/useCloseTask';
 import type { ClosableTask } from '@/hooks/useClosableTask';
+import { t } from '@/lib/i18n';
 
 type CloseTaskSuggestionProps = {
   slug: string;
@@ -24,21 +26,30 @@ export function CloseTaskSuggestion({
   const close = useCloseTask();
 
   return (
-    <DecisionCard aria-label="Close the task">
+    <DecisionCard aria-label={t('inbox.closeTaskSuggestion.label')}>
       <DecisionHeader
-        title={<DecisionTitle status="pending">Close the task?</DecisionTitle>}
+        title={
+          <DecisionTitle status="pending">
+            {t('inbox.closeTaskSuggestion.title')}
+          </DecisionTitle>
+        }
       />
 
       <Sentence>
-        <Mention>{station}</Mention> thinks the work is done. Closing moves it
-        to <Mention>{completed.name}</Mention>.
+        <Translated
+          message="inbox.closeTaskSuggestion.thinksDone"
+          parts={{
+            station: <Mention>{station}</Mention>,
+            completed: <Mention>{completed.name}</Mention>,
+          }}
+        />
       </Sentence>
 
       <DecisionControls>
         <DecisionButton
           variant="default"
           disabled={close.isPending}
-          aria-label="Close the task"
+          aria-label={t('inbox.closeTaskSuggestion.label')}
           onClick={() =>
             close.mutate({
               slug,
@@ -50,7 +61,9 @@ export function CloseTaskSuggestion({
             })
           }
         >
-          {close.isPending ? 'Closing…' : 'Close'}
+          {close.isPending
+            ? t('inbox.closeTaskSuggestion.closing')
+            : t('inbox.closeTaskSuggestion.close')}
         </DecisionButton>
       </DecisionControls>
     </DecisionCard>

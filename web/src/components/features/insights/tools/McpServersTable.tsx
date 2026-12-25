@@ -11,11 +11,13 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { WithTooltip } from '@/components/shared/WithTooltip';
+import { t } from '@/lib/i18n';
 import {
   formatCount,
   formatPer,
   formatShare,
   type InsightsFilter,
+  runsCounted,
 } from '@/lib/insights';
 import {
   dismissedServerFilter,
@@ -36,9 +38,6 @@ const ROW =
 
 const LEAD = 'col-span-full min-w-0 truncate @4xl:col-span-1';
 
-const runsOf = (count: number): string =>
-  `${formatCount(count)} ${count === 1 ? 'run' : 'runs'}`;
-
 const toRuns = (shown: ReactNode, filter: InsightsFilter) => (
   <InsightsLink tab="traces" filter={filter}>
     {shown}
@@ -52,7 +51,13 @@ const shareOf = (
   filter: InsightsFilter,
 ) =>
   count > 0 ? (
-    <WithTooltip tooltip={`${formatCount(count)} of ${runsOf(runs)}`}>
+    <WithTooltip
+      tooltip={t('insights.mcpServersTable.shareOfRuns', {
+        count: runs,
+        part: formatCount(count),
+        runs: formatCount(runs),
+      })}
+    >
       <span>{toRuns(formatShare(rate), filter)}</span>
     </WithTooltip>
   ) : (
@@ -71,9 +76,12 @@ function DismissedToolRow({ dismissed }: { dismissed: ToolDismissals }) {
       {[0, 1, 2, 3, 4, 5].map((at) => (
         <span key={at} aria-hidden className="hidden @4xl:block" />
       ))}
-      <NestedCell heading="Dismissed">
+      <NestedCell heading={t('insights.mcpServersTable.dismissed')}>
         <span className="text-muted-foreground">
-          {toRuns(runsOf(dismissed.dismissed), dismissedToolFilter(dismissed))}
+          {toRuns(
+            runsCounted(dismissed.dismissed),
+            dismissedToolFilter(dismissed),
+          )}
         </span>
       </NestedCell>
     </li>
@@ -93,7 +101,10 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
   );
 
   return (
-    <NestedTable label="How each MCP server behaved" headings={SERVER_HEADINGS}>
+    <NestedTable
+      label={t('insights.mcpServersTable.howEachMCPServerBehaved')}
+      headings={SERVER_HEADINGS}
+    >
       {servers.map((server) => {
         const runs = serverFilter(server.server);
 
@@ -103,22 +114,26 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
               <span className={cn(LEAD, 'text-foreground', EDGE_INDENT)}>
                 {server.server}
               </span>
-              <NestedCell heading="Runs">
+              <NestedCell heading={t('insights.mcpServersTable.runs')}>
                 {toRuns(formatCount(server.runs), runs)}
               </NestedCell>
-              <NestedCell heading="Calls per run">
+              <NestedCell heading={t('insights.mcpServersTable.callsPerRun')}>
                 {toRuns(formatPer(server.callsPerRun), runs)}
               </NestedCell>
-              <NestedCell heading="Median call">
+              <NestedCell heading={t('insights.mcpServersTable.medianCall')}>
                 {formatLatency(server.p50Ms)}
               </NestedCell>
-              <NestedCell heading="Slowest 5%">
+              <NestedCell heading={t('insights.mcpServersTable.slowest5')}>
                 {formatLatency(server.p95Ms)}
               </NestedCell>
-              <NestedCell heading="Error rate">
+              <NestedCell heading={t('insights.mcpServersTable.errorRate')}>
                 {server.failedCalls > 0 ? (
                   <WithTooltip
-                    tooltip={`${formatCount(server.failedCalls)} of ${formatCount(server.calls)} calls failed`}
+                    tooltip={t('insights.mcpServersTable.callsFailed', {
+                      count: server.calls,
+                      failed: formatCount(server.failedCalls),
+                      calls: formatCount(server.calls),
+                    })}
                   >
                     <span>
                       {toRuns(
@@ -131,7 +146,7 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
                   formatShare(server.errorRate)
                 )}
               </NestedCell>
-              <NestedCell heading="Failing runs">
+              <NestedCell heading={t('insights.mcpServersTable.failingRuns')}>
                 {shareOf(
                   server.failingRunRate,
                   server.failingRuns,
@@ -139,7 +154,7 @@ export function McpServersTable({ servers, dismissals }: McpServersTableProps) {
                   failedAfterFilter(server.server),
                 )}
               </NestedCell>
-              <NestedCell heading="Dismissed">
+              <NestedCell heading={t('insights.mcpServersTable.dismissed')}>
                 {shareOf(
                   server.dismissedRate,
                   server.dismissed,

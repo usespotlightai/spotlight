@@ -188,6 +188,15 @@ export const HandoverFor = {
       );
     }
 
+    if (outcome.failure?.code === 'secrets-not-allowed') {
+      return ResolvedHandover.failed(
+        TaskNoteBody.of(
+          'The operator of this deployment stopped letting the platform pool use secrets while the run was going on; answer the task to try again.',
+        ),
+        TaskFailure.fromRun(outcome.failure.code),
+      );
+    }
+
     if (outcome.failure?.code === 'usage-limited') {
       return ResolvedHandover.failed(
         TaskNoteBody.of(

@@ -6,14 +6,14 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 export const RUNNER_POOLS = Symbol('RUNNER_POOLS');
 
 // What a pool, or the hosts of a pull pool or a trust, can take.
-interface OfferAtWork {
+export interface OfferAtWork {
   readonly workspaceId: WorkspaceId;
   readonly labels: RunnerOffer;
   // It can send the traffic of a run through an egress, which injects the run's secrets.
   readonly egress: boolean;
   // The images it runs. Null: any image, as for every pool of the workspace.
   readonly images: readonly RunnerImage[] | null;
-  // The operator allows it runs that inject secrets. Only the platform pool can refuse them.
+  // The operator allows it runs that use secrets. Only the platform pool can refuse them.
   readonly allowsSecrets: boolean;
   // The operator allows it checks and diffs. Only the platform pool can refuse them.
   readonly allowsReviewWork: boolean;
@@ -59,9 +59,17 @@ export interface HostOfferAtWork extends OfferAtWork {
   readonly defaultImages: readonly DefaultImageAtWork[];
 }
 
+// How many more pieces of work that name this image, or that name none when it is null, a push pool may be asked for now, after it said that it is not ready for them.
+export interface ImageRoomAtWork {
+  readonly image: RunnerImage | null;
+  readonly left: number;
+}
+
 export interface OffersAtWork {
   readonly pools: readonly PoolAtWork[];
   readonly hostOffers: readonly HostOfferAtWork[];
+  // What the platform pools that the operator disabled could take, so that work that only such a pool could take says so. They name no pool, because Spotlight asks them for no runner. Empty while the deployment sets no platform provisioner.
+  readonly disabledPlatformPools: readonly OfferAtWork[];
 }
 
 export interface RunnerPoolsPort {
@@ -76,4 +84,7 @@ export interface RunnerPoolsPort {
   running(poolId: string, now: Date): Promise<number>;
 
   roomIn(poolId: string, now: Date): Promise<number | null>;
+
+  // The images with less room than the pool has. Any other image has the room of the pool.
+  imageRoomsIn(poolId: string, now: Date): readonly ImageRoomAtWork[];
 }

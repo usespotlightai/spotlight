@@ -13,6 +13,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useBeforeAfterActions } from '@/lib/before-after-panel';
 import { configPlan } from '@/lib/config-plan';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { formatCount, formatStation, type StationNames } from '@/lib/insights';
 import type { ChangeMarker } from '@/lib/insights-changes';
 import { configChangesOf } from '@/lib/station-config';
@@ -62,7 +63,10 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
           type="button"
           data-pick
           aria-pressed={shown}
-          aria-label={`Impact of the ${station} change, first run ${day}`}
+          aria-label={t('insights.changeMarkerRow.impactOfTheStationChange', {
+            station,
+            day,
+          })}
           onClick={() => (shown ? close() : show(marker))}
           className="text-left text-foreground tabular-nums outline-none after:absolute after:inset-0"
         >
@@ -78,7 +82,8 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
           LINK_TOUCH_TARGET,
         )}
       >
-        {names.get(marker.stationId)?.lineName ?? 'Removed line'}
+        {names.get(marker.stationId)?.lineName ??
+          t('insights.changeMarkerRow.removedLine')}
       </TrailLink>
 
       <InsightsLink
@@ -99,14 +104,16 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
             <ConfigPlan entries={entries} firstLine />
           </div>
         ) : (
-          <p className="truncate text-muted-foreground">Config not on record</p>
+          <p className="truncate text-muted-foreground">
+            {t('insights.changeMarkerRow.configNotOnRecord')}
+          </p>
         )}
       </div>
 
-      <NestedCell heading="Runs before">
+      <NestedCell heading={t('insights.changeMarkerRow.runsBefore')}>
         {formatCount(marker.before.runs)}
       </NestedCell>
-      <NestedCell heading="Runs after">
+      <NestedCell heading={t('insights.changeMarkerRow.runsAfter')}>
         {formatCount(marker.after.runs)}
       </NestedCell>
     </li>

@@ -38,6 +38,10 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -77,6 +81,8 @@ export class Sandboxes
     SandboxUpkeepPort,
     SandboxRetirementPort
 {
+  readonly #upkeep: EntriesApart;
+
   constructor(
     private readonly sandboxes: SandboxRepository,
     private readonly hosts: RunnerHostRepository,
@@ -87,7 +93,10 @@ export class Sandboxes
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
     private readonly sources: Pick<HostSources, 'of' | 'exists'>,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#upkeep = apart.job('Upkeep of idle sandboxes');
+  }
 
   async holdForRun(
     run: SandboxForRun,
@@ -833,67 +842,99 @@ export class Sandboxes
   }
 
   async drainIdle(now: Date): Promise<void> {
-    await this.purgeGone(now);
+    await this.#upkeep.work({ key: 'purge of gone sandboxes' }, () =>
+      this.purgeGone(now),
+    );
 
     for (const idle of await this.sandboxes.idleSince(
       new Date(now.getTime() - this.policy.shortestMs),
     )) {
-      const drained = await reviseSandbox(this.sandboxes, idle, (sandbox) =>
-        sandbox.drainedWhenDue(this.policy, now),
-      );
-
-      if (drained && drained !== idle) {
-        this.logger.info(
-          { sandboxId: idle.id.value, hostId: idle.hostId?.value ?? null },
-          'Draining an idle sandbox',
+      await this.kept('drain', idle, async (found) => {
+        const drained = await reviseSandbox(this.sandboxes, found, (sandbox) =>
+          sandbox.drainedWhenDue(this.policy, now),
         );
-      }
+
+        if (drained && drained !== found) {
+          this.logger.info(
+            { sandboxId: found.id.value, hostId: found.hostId?.value ?? null },
+            'Draining an idle sandbox',
+          );
+        }
+      });
     }
 
     for (const retiring of await this.sandboxes.retiring()) {
-      await reviseSandbox(this.sandboxes, retiring, (sandbox) =>
-        sandbox.withoutExpiredLeases(now),
+      await this.kept('retire', retiring, (found) =>
+        reviseSandbox(this.sandboxes, found, (sandbox) =>
+          sandbox.withoutExpiredLeases(now),
+        ),
       );
     }
 
     for (const archiving of await this.sandboxes.withArchiveLeaseRenewedBefore(
       SandboxLease.archiveRenewedBefore(now),
     )) {
-      await reviseSandbox(this.sandboxes, archiving, (sandbox) =>
-        sandbox.withoutExpiredLeases(now),
+      await this.kept('archive', archiving, (found) =>
+        reviseSandbox(this.sandboxes, found, (sandbox) =>
+          sandbox.withoutExpiredLeases(now),
+        ),
       );
     }
 
     for (const id of await this.placements.liveOnHostsMissedOrSilentSince(
       RunnerHost.onlineCutoff(now),
     )) {
-      const placed = await this.sandboxes.find(id);
-
-      if (placed) {
-        await reviseSandbox(this.sandboxes, placed, async (sandbox) => {
-          const host = await this.hostOf(sandbox);
-
-          return host
-            ? sandbox.strandedOn(host, now)
-            : sandbox.withoutHost(
-                await this.sources.exists(sandbox.source),
-                now,
-              );
-        });
-      }
+      await this.kept('strand', { id }, (found) => this.stranded(found, now));
     }
 
     for (const id of await this.placements.unreportedStartedBefore(
       Sandbox.unreportedStartedBefore(now),
     )) {
-      const unreported = await this.sandboxes.find(id);
-      const host = unreported ? await this.hostOf(unreported) : null;
+      await this.kept('unreported', { id }, (found) =>
+        this.unreported(found, now),
+      );
+    }
+  }
 
-      if (unreported && host) {
-        await reviseSandbox(this.sandboxes, unreported, (sandbox) =>
-          sandbox.unreportedOn(host, now),
-        );
-      }
+  // One sandbox that cannot be kept up must not keep the others from being drained. Each step of its upkeep waits on its own.
+  private async kept(
+    step: string,
+    { id, workspaceId }: { id: SandboxId; workspaceId?: WorkspaceId },
+    work: (found: Sandbox) => Promise<unknown>,
+  ): Promise<void> {
+    await this.#upkeep.work(
+      {
+        key: `${step} ${id.value}`,
+        about: workspaceId ? { workspaceId: workspaceId.value } : {},
+        named: { sandboxId: id.value },
+      },
+      async () => {
+        const found = await this.sandboxes.find(id);
+
+        if (found) {
+          await work(found);
+        }
+      },
+    );
+  }
+
+  private async stranded(placed: Sandbox, now: Date): Promise<void> {
+    await reviseSandbox(this.sandboxes, placed, async (sandbox) => {
+      const host = await this.hostOf(sandbox);
+
+      return host
+        ? sandbox.strandedOn(host, now)
+        : sandbox.withoutHost(await this.sources.exists(sandbox.source), now);
+    });
+  }
+
+  private async unreported(found: Sandbox, now: Date): Promise<void> {
+    const host = await this.hostOf(found);
+
+    if (host) {
+      await reviseSandbox(this.sandboxes, found, (sandbox) =>
+        sandbox.unreportedOn(host, now),
+      );
     }
   }
 

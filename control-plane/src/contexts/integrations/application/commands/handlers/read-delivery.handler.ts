@@ -3,6 +3,7 @@ import type { CausationPort } from '@integrations/application/ports/causation.po
 import type { DeliveryReactionsPort } from '@integrations/application/ports/delivery-reactions.port';
 import type { DeliveryReaderPort } from '@integrations/application/ports/delivery-reader.port';
 import type { HookFiringHistoryPort } from '@integrations/application/ports/hook-firing-history.port';
+import type { WebhookReading } from '@integrations/application/ports/webhook-provider.port';
 import { LOOKUP_CALLS_PER_READ } from '@integrations/application/services/lookup-calls.service';
 import type { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { CauseLinks } from '@integrations/domain/services/cause-links';
@@ -13,12 +14,27 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
-const unreadFailureOf = (unread: number): DeliveryFailure | null =>
-  unread === 0
-    ? null
-    : DeliveryFailure.permanent(
-        `The delivery reached the limit of ${LOOKUP_CALLS_PER_READ} lookup calls in one read, so it did not read ${unread} of its events`,
-      );
+const unreadFailureOf = ({
+  unread,
+  unanswered,
+}: Pick<WebhookReading, 'unread' | 'unanswered'>): DeliveryFailure | null => {
+  const reasons = [
+    ...(unread > 0
+      ? [
+          `The delivery reached the limit of ${LOOKUP_CALLS_PER_READ} lookup calls in one read, so it did not read ${unread} of its events`,
+        ]
+      : []),
+    ...(unanswered.length > 0
+      ? [
+          `These expressions had no answer, so what they read is missing: ${unanswered.map((each) => `${each.location} ${each.reason}`).join(', ')}`,
+        ]
+      : []),
+  ];
+
+  return reasons.length > 0
+    ? DeliveryFailure.permanent(reasons.join('. '))
+    : null;
+};
 
 export class ReadDeliveryHandler implements CommandHandlerPort<
   ReadDeliveryCommand,
@@ -75,7 +91,7 @@ export class ReadDeliveryHandler implements CommandHandlerPort<
       }
 
       const news = reading.happenings.filter((each) => !each.ourOwn);
-      const unread = unreadFailureOf(reading.unread);
+      const unread = unreadFailureOf(reading);
 
       if (news.length === 0) {
         if (!unread) {

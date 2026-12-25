@@ -1,0 +1,21 @@
+{
+  "editorMenuItems": {
+    "openInEditorNames": "Open in {{editor}}"
+  },
+  "editorSetup": {
+    "nameDidNotConnectTo": "{{name}} did not connect to Spotlight",
+    "ifASpotlightLoginPage": "If a Spotlight login page opened in your browser, please approve it. If not, make sure that each step below is done.",
+    "setUpThisComputerOnce": "Set up this computer once",
+    "ifNameDidNotOpen": "If {{name}} did not open, this computer needs the Spotlight CLI, an SSH configuration and a longer connect timeout.",
+    "nameAlsoNeedsTheRemote": "{{name}} also needs the Remote - SSH extension.",
+    "copyStep": "Copy: {{step}}"
+  },
+  "openInEditor": {
+    "openInEditorNames": "Open in {{editor}}",
+    "chooseTheEditor": "Choose the editor"
+  },
+  "openInEditorRow": {
+    "openInEditorNames": "Open in {{editor}}",
+    "chooseTheEditor": "Choose the editor"
+  }
+}

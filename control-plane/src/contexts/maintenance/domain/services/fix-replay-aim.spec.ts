@@ -1,4 +1,7 @@
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  Pattern,
+  RESOLVED_AFTER_MS,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFiledPattern,
   aFixingPattern,
@@ -77,8 +80,17 @@ describe('the pattern a fix is replayed against (R7-5)', () => {
     );
   });
 
-  it('finds none for a pattern not filed to a task, or at another station', () => {
+  it('finds none for a pattern not filed to a task, or resolved, or at another station', () => {
     expect(fixingTaskAt(aSurfacedPattern('p', NOW), BUILD)).toBeNull();
+    // Its task fixed it, so a later pull request of that task is no fix of it.
+    expect(
+      fixingTaskAt(
+        aFixingPattern('p', NOW).quiet(
+          new Date(NOW.getTime() + RESOLVED_AFTER_MS),
+        ),
+        BUILD,
+      ),
+    ).toBeNull();
     expect(
       fixingTaskAt(aFiledPattern('p', NOW), StationId.of('station_review')),
     ).toBeNull();

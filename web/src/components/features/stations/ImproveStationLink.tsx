@@ -3,6 +3,7 @@ import { MousePointer2 } from 'lucide-react';
 import { ButtonLink } from '@/components/ui/button-link';
 import type { ButtonVariantProps } from '@/components/ui/button-variants';
 import type { TargetStation } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 
@@ -20,7 +21,7 @@ export function ImproveStationLink({
   slug,
   teamId,
   targetStation,
-  label = 'Ask the agent',
+  label = t('stations.improveStationLink.askTheAgent'),
   prompt,
   variant = 'outline',
   className,

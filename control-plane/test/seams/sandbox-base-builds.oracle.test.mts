@@ -22,6 +22,7 @@ import { BaseAlreadyBuiltError } from '@runners/domain/exceptions/base-already-b
 import { BaseBuildEndedError } from '@runners/domain/exceptions/base-build-ended.error';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -310,6 +311,7 @@ const walked = async (history: History): Promise<readonly Outcome[]> => {
     { now: () => now, sleep: async () => {} },
     logger,
     { of: async () => null, exists: async () => true },
+    entriesApart(() => now).apart,
   );
 
   const ordered: string[] = [];

@@ -5,6 +5,7 @@ import { chatKeys } from '@/hooks/api/useChats';
 import { useResumeLine } from '@/hooks/api/useHold';
 import type { ChatPullRequest as PullRequest } from '@/lib/chat';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 type ChatPullRequestProps = {
@@ -48,7 +49,7 @@ export function ChatPullRequest({
             onError: (error) =>
               toast.add({
                 type: 'error',
-                title: 'Sorry, the task was not handed to the line',
+                title: t('agent.chatPullRequest.sorryTheTaskWasNot'),
                 description: messageOf(error),
               }),
           },

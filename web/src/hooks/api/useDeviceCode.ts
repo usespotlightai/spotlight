@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
 import { type DeviceStatus, TOO_MANY_ATTEMPTS } from '@/lib/device';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 const DEVICE_STATUSES: readonly DeviceStatus[] = [
@@ -38,12 +39,12 @@ export function useDeviceCode(
         throw new Error(TOO_MANY_ATTEMPTS);
       }
       if (!data) {
-        throw new Error('Sorry, the code couldn’t be checked.');
+        throw new Error(t('common.useDeviceCode.couldNotCheck'));
       }
       const status = DEVICE_STATUSES.find((each) => each === data.status);
 
       if (status === undefined) {
-        throw new Error('Sorry, the code couldn’t be checked.');
+        throw new Error(t('common.useDeviceCode.couldNotCheck'));
       }
       return status;
     },

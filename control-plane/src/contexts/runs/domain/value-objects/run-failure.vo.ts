@@ -19,6 +19,12 @@ export const RUN_FAILURES = {
     initialDelayMs: 0,
     maxDelayMs: 0,
   }),
+  // The operator took away the permission to use secrets, or the platform provisioner, while the run was going on. It waits on the queue for a runner that may use them, with no hold, as often as one whose credential was rejected.
+  'secrets-not-allowed': Retry.backoff({
+    maxAttempts: 6,
+    initialDelayMs: 0,
+    maxDelayMs: 0,
+  }),
   unprepared: Retry.never(),
   // A fetch or clone failed for a reason that passes, such as a 403, 429, 5xx, a network error or a clone the host's mirror left incomplete; tried four times over about three and a half minutes (R11-P3-1, R11-P3-63).
   unfetched: Retry.backoff({
@@ -60,6 +66,7 @@ const RUN_FAILURE_CAUSES = {
   exited: 'work',
   'usage-limited': 'infrastructure',
   'credential-rejected': 'infrastructure',
+  'secrets-not-allowed': 'infrastructure',
   'timed-out': 'work',
   refused: 'refused',
   unprepared: 'setup',

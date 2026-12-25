@@ -32,6 +32,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import { startOf } from '@shared-kernel/domain/cut';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 
 type ChecksFindings =
@@ -76,7 +77,7 @@ export const checkSubjectOf = (check: {
 }): string =>
   JSON.stringify([
     check.repository,
-    check.command.slice(0, MAX_SUBJECT_COMMAND),
+    startOf(check.command, MAX_SUBJECT_COMMAND),
   ]);
 
 const quotedOf = (lines: readonly string[]): string | null => {

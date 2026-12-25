@@ -9,6 +9,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { useTeamAvatar } from '@/hooks/api/useAvatar';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -27,11 +28,14 @@ export function TeamGeneral() {
   }
 
   return (
-    <SettingsPage title="General" description="Team name, avatar and members.">
+    <SettingsPage
+      title={t('pages.teamGeneral.general')}
+      description={t('pages.teamGeneral.teamNameAvatarAndMembers')}
+    >
       {failed(workspace) ? (
         <SettingsSection>
           <CouldNotLoad
-            what="The team’s settings"
+            what={t('pages.teamGeneral.theTeamsSettings')}
             retrying={workspace.isFetching}
             onRetry={() => void workspace.refetch()}
             className="items-start px-4 py-3"
@@ -39,13 +43,13 @@ export function TeamGeneral() {
         </SettingsSection>
       ) : (
         <SettingsSection>
-          <SettingsRow label="Team name">
+          <SettingsRow label={t('pages.teamGeneral.teamName')}>
             {team ? (
               <span className="text-foreground text-sm">{team.name}</span>
             ) : (
               <span
                 role="status"
-                aria-label="Loading the team name"
+                aria-label={t('pages.teamGeneral.loadingTheTeamName')}
                 className="flex"
               >
                 <SkeletonLine className="w-24 text-sm" />

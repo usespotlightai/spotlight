@@ -173,6 +173,7 @@ const pulling = (
     ),
   };
   const heartbeats = {
+    mayUseSecrets: async () => true,
     claimantOf: async () => null,
     registeredClaimantOf: vi.fn(async () => ({
       workspaceId: WorkspaceId.of('ws_1'),

@@ -19,6 +19,7 @@ const linear = (connectionStatus: string, actsAs: string) => ({
   connectionProblem: null,
   actsAs,
   linkedAccount: null,
+  newHosts: [],
   spec: null,
 });
 
@@ -31,6 +32,7 @@ const mine = {
   integration: 'linear',
   linkedAccount: null,
   connectedAt: '2026-12-23T08:00:00.000Z',
+  newHosts: [],
   tools: [],
 };
 

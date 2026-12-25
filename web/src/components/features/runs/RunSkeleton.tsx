@@ -11,13 +11,14 @@ import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { THREAD_COLUMN } from '@/components/shared/thread-column';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { t } from '@/lib/i18n';
 import { STICKY_AT_TOP } from '@/lib/inbox';
 import { cn } from '@/lib/utils';
 
 export function RunSkeleton() {
   return (
     <LoadingStatus
-      label="Loading the run"
+      label={t('runs.runSkeleton.loadingTheRun')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -52,7 +53,9 @@ export function RunSkeleton() {
         </ScrollArea>
 
         <ComposerFooter>
-          <ChatInputSkeleton placeholder="Write a message…" />
+          <ChatInputSkeleton
+            placeholder={t('runs.runSkeleton.writeAMessage')}
+          />
         </ComposerFooter>
       </RunSidePanel>
     </LoadingStatus>

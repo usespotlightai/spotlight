@@ -4,6 +4,7 @@ import { FilePatternDialog } from '@/components/features/maintenance/FilePattern
 import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import {
   type Pattern,
   fileLabelOf,
@@ -76,7 +77,7 @@ export function PatternDecision({
       disabled={pending}
       onClick={() => onDecide('dismiss')}
     >
-      Dismiss
+      {t('maintenance.patternDecision.dismiss')}
     </Button>
   );
 

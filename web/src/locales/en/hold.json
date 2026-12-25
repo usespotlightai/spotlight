@@ -1,0 +1,52 @@
+{
+  "hold": {
+    "yourAgentChatOpenedThe": "Your agent chat opened the pull request of this task {{startedAt}}. The line continues when you hand the task to the line.",
+    "youPutTheTaskOnHold": "You put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
+    "namePutTheTaskOnHold": "{{name}} put the task on hold {{startedAt}}. The line continues when a person on the team resumes it.",
+    "theAgentChatOfName": "The agent chat of {{name}} opened the pull request of this task {{startedAt}}. The line continues when they hand the task to the line.",
+    "theTaskMovedToName": "The task moved to {{name}}.",
+    "nameRunsAgainWithYour": "{{name}} runs again with your changes.",
+    "whatShouldNameKnowOptional": "What should {{name}} know? (optional)",
+    "whatShouldNameDoNext": "What should {{name}} do next? (optional)",
+    "resumeAtName": "Resume at {{name}}",
+    "theStationAgentReadsYour": "The station agent reads your changes and continues. Then the task moves to {{name}}, as an event asked while it was on hold.",
+    "moveOnToName": "Move on to {{name}}",
+    "theLineGotItWrong": "The line got it wrong",
+    "countsAgainstTheLastRun": "Counts against the last run at this station.",
+    "iWantToTrySomething": "I want to try something",
+    "doesNotCountAgainstThe": "Does not count against the line.",
+    "theTaskIsOnHold": "The task is on hold to try something.",
+    "theTaskIsOnHoldBecause": "The task is on hold because the line got it wrong.",
+    "theTaskIsCompleted": "The task is completed.",
+    "noteForYourTeamOptional": "Note for your team (optional)",
+    "moveItOn": "Move it on",
+    "finishTheTask": "Finish the task",
+    "resume": "Resume",
+    "resumeTheLine": "Resume the line",
+    "anEventAskedToFinish": "An event asked to finish the task while it was on hold. The task moves to Completed. Spotlight does not push your commits.",
+    "theStationAgentReadsYourChanges": "The station agent reads your changes and continues.",
+    "yourChangesAreTheWork": "Your changes are the work of this station.",
+    "theTaskMovesToCompleted": "The task moves to Completed. Spotlight does not push your commits."
+  },
+  "onHoldPill": {
+    "onHold": "On hold"
+  },
+  "resumeButton": {
+    "resume": "Resume",
+    "resumeTheLine": "Resume the line"
+  },
+  "resumeDialog": {
+    "resumeTheLine": "Resume the line",
+    "yourChangesStayInThe": "Your changes stay in the workspace. Spotlight records them as the work of {{name}}.",
+    "next": "Next",
+    "to": "To",
+    "whyYouPutItOn": "Why you put it on hold",
+    "change": "Change",
+    "aTurnIsInProgress": "A turn is in progress. You can resume the line when it ends.",
+    "stopTheTurn": "Stop the turn",
+    "cancel": "Cancel",
+    "lineResumed": "Line resumed",
+    "note": "Note",
+    "sorrySpotlightCouldNotResume": "Sorry, Spotlight could not resume the line. Please try again."
+  }
+}

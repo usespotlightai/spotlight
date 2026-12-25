@@ -5,6 +5,7 @@ import {
 } from '@/components/features/insights/InsightsTable';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { formatDay } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import {
   type DayOutput,
@@ -34,12 +35,12 @@ export function OutputTable({
   const columns: InsightsColumn<DayOutput>[] = [
     {
       id: 'day',
-      header: 'Day',
+      header: t('insights.outputTable.day'),
       cell: (day) => formatDay(day.day),
     },
     {
       id: 'runs',
-      header: 'Runs',
+      header: t('insights.outputTable.runs'),
       numeric: true,
       cell: (day) =>
         day.runs > 0 ? (
@@ -52,7 +53,7 @@ export function OutputTable({
     },
     {
       id: 'spend',
-      header: 'Spend',
+      header: t('insights.outputTable.spend'),
       numeric: true,
       cell: (day) =>
         day.spend && nonEmpty(currency)
@@ -61,13 +62,13 @@ export function OutputTable({
     },
     {
       id: 'merged',
-      header: 'PRs merged',
+      header: t('insights.outputTable.pRsMerged'),
       numeric: true,
       cell: (day) => formatCount(day.merged),
     },
     {
       id: 'changes',
-      header: 'Config changes',
+      header: t('insights.outputTable.configChanges'),
       cell: (day) =>
         day.changes.length === 0 ? (
           '–'
@@ -89,7 +90,7 @@ export function OutputTable({
 
   return (
     <InsightsTable
-      label="Output against cost, by day"
+      label={t('insights.outputTable.outputAgainstCostByDay')}
       columns={columns}
       rows={days}
       rowKey={(day) => day.day}

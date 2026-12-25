@@ -5,14 +5,17 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -52,10 +55,44 @@ const taskOf = (taskId: TaskId): CorrectedTask => ({
   ],
 });
 
-const proofsOf = (stored: Pattern, changesConfig = false) => {
+const usagePattern = (): Pattern =>
+  Pattern.ofFinding({
+    id: PatternId.of('p'),
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    lineId: LineId.of('line_1'),
+    finding: UsageFinding.found({
+      detector: 'failing-tool-call',
+      stationId: StationId.of('station_build'),
+      subject: JSON.stringify(['Bash', 'docs-lint', 'index busy']),
+      summary: 'Runs fail docs-lint on 3 tasks',
+      proposal: null,
+      measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+      runs: 3,
+      tasks: 3,
+      from: AT,
+      to: AT,
+      agentFingerprint: null,
+      facts: [],
+      examples: [],
+      namedTasks: [],
+    }),
+    now: AT,
+    surfaces: true,
+  });
+
+const proofsOf = (
+  stored: Pattern,
+  changesConfig = false,
+  over: {
+    readonly task?: CorrectedTask;
+    readonly openHeadOf?: FixChecksPort['openHeadOf'];
+    readonly taskWithPullRequest?: TaskId | null;
+  } = {},
+) => {
   let current = stored;
   const saved: Pattern[] = [];
-  const openHeadOf = vi.fn(async () => HEAD);
+  const openHeadOf = vi.fn(over.openHeadOf ?? (async () => HEAD));
   const proofs = new FixProofs(
     partial<PatternRepository>({
       fixedIn: async () => current,
@@ -65,12 +102,22 @@ const proofsOf = (stored: Pattern, changesConfig = false) => {
       },
     }),
     partial<WorkPort>({
-      task: async (taskId) => taskOf(taskId),
-      taskWithPullRequest: async () => stored.fixedIn,
+      task: async (taskId) => over.task ?? taskOf(taskId),
+      taskWithPullRequest: async () =>
+        over.taskWithPullRequest === undefined
+          ? stored.fixedIn
+          : over.taskWithPullRequest,
     }),
     partial<FixChecksPort>({ openHeadOf }),
     partial<StationConfigChecks>({
-      configFilesOf: async () => (changesConfig ? ['spotlight/line.tf'] : []),
+      // GitHub does not send the files, so only a caller that gives up goes on.
+      configFilesOf: async (_pattern, _merged, givingUp) => {
+        if (!givingUp) {
+          throw new Error('GitHub does not answer');
+        }
+
+        return changesConfig ? ['spotlight/line.tf'] : [];
+      },
     }),
     { now: () => AT, sleep: async () => {} },
     { inTransaction: (work) => work() },
@@ -89,7 +136,12 @@ describe('judging the head of a maintenance fix', () => {
 
     expect(openHeadOf).toHaveBeenCalledTimes(1);
     expect(saved[saved.length - 1]?.fixProofs).toMatchObject([
-      { pullRequest: PR, head: HEAD, proof: { kind: 'proved' } },
+      {
+        pullRequest: PR,
+        head: HEAD,
+        proof: { kind: 'proved', changesConfig: false },
+        at: AT,
+      },
     ]);
   });
 
@@ -123,6 +175,65 @@ describe('judging the head of a maintenance fix', () => {
     await proofs.judgeTask(TaskId.of('fix_p'));
 
     expect(saved).toHaveLength(1);
+  });
+
+  it('judges the other pull requests when GitHub does not answer for one, or says that one is not open', async () => {
+    const other = 'https://github.com/acme/api/pull/8';
+    const filed = checkedOn(aFiledPattern('p', AT), HEAD);
+    const task = {
+      ...taskOf(TaskId.of('fix_p')),
+      pullRequests: [other, PR].map((url) => ({
+        url,
+        merged: false,
+        closed: false,
+      })),
+    };
+
+    for (const headOfOther of [
+      async () => null,
+      async () => {
+        throw new Error('GitHub does not answer');
+      },
+    ]) {
+      const { proofs, saved } = proofsOf(filed, false, {
+        task,
+        openHeadOf: async (_workspace, url) =>
+          url === other ? headOfOther() : HEAD,
+      });
+
+      await proofs.judgeTask(TaskId.of('fix_p'));
+
+      expect(
+        saved[saved.length - 1]?.fixProofs.map((each) => each.pullRequest),
+      ).toEqual([PR]);
+    }
+  });
+
+  it('never fails a fix of a pattern from the runs, which only later runs can show', async () => {
+    const { proofs, saved } = proofsOf(
+      usagePattern().filed({ kind: 'task', taskId: TaskId.of('fix_p') }, AT),
+    );
+
+    await proofs.judgeTask(TaskId.of('fix_p'));
+
+    expect(saved[saved.length - 1]?.fixProofs).toMatchObject([
+      { pullRequest: PR, proof: { kind: 'after-settling' } },
+    ]);
+  });
+
+  it('judges nothing for a push to a pull request no task opened', async () => {
+    const filed = checkedOn(aFiledPattern('p', AT), HEAD);
+    const { proofs, saved } = proofsOf(filed, false, {
+      taskWithPullRequest: null,
+    });
+
+    await proofs.pushed({
+      workspaceId: filed.workspaceId,
+      pullRequest: PR,
+      head: HEAD,
+    });
+
+    expect(saved).toEqual([]);
   });
 
   it('leaves a fix that merged as it is', async () => {

@@ -3,6 +3,7 @@ import { LinkedTaskRow } from '@/components/features/board/task/LinkedTaskRow';
 import { TASK_PROPERTIES_HEADING } from '@/components/features/board/task/TaskLayout';
 import { useBlockTask } from '@/hooks/api/useBlockTask';
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import type { LinkedTask, Task } from '@/lib/task';
 
 type BlockedBySectionProps = {
@@ -34,7 +35,9 @@ export function BlockedBySection({
 
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className={TASK_PROPERTIES_HEADING}>Blocked by</h2>
+      <h2 className={TASK_PROPERTIES_HEADING}>
+        {t('board.blockedBySection.blockedBy')}
+      </h2>
 
       {task.blockedBy.map((blocker) => (
         <LinkedTaskRow

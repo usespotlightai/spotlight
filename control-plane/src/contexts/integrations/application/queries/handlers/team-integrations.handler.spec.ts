@@ -9,6 +9,7 @@ import type {
 } from '@integrations/application/ports/team-integration-readings.port';
 import { TeamIntegrationsHandler } from '@integrations/application/queries/handlers/team-integrations.handler';
 import { TeamIntegrationsQuery } from '@integrations/application/queries/team-integrations.query';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -29,6 +30,8 @@ const reading = (
     ownClient?: string;
     client?: string;
     spec?: boolean;
+    uses?: readonly string[];
+    undecided?: boolean;
   } = {},
 ) =>
   new TeamIntegrationsHandler(
@@ -50,6 +53,10 @@ const reading = (
                 requiresConnection: over.requiresConnection ?? false,
                 ownClient: over.ownClient ?? null,
                 actsAs: 'team',
+                tokenGoesTo: goingTo(
+                  'https://api.linear.app',
+                  ...(over.uses ?? []),
+                ),
                 spec: over.spec
                   ? {
                       kind: 'openapi',
@@ -72,6 +79,9 @@ const reading = (
                 linkedAccount: over.linkedAccount,
                 client: over.client ?? 'client_1',
                 refreshFailedAt: over.refreshFailedAt ?? null,
+                agreed: over.undecided
+                  ? null
+                  : goingTo('https://api.linear.app'),
               },
             ],
       ),
@@ -133,6 +143,39 @@ describe('TeamIntegrationsHandler', () => {
     expect(read?.integrations[0]).toMatchObject({
       connectionStatus: 'connected',
       linkedAccount: 'Acme',
+    });
+  });
+
+  it('names each host the integration uses now that the team account is not allowed for', async () => {
+    const team = {
+      requiresConnection: true,
+      linkedAccount: 'Acme',
+      uses: ['https://files.example.com'],
+    };
+
+    expect(
+      (await reading(team).execute(query()))?.integrations[0],
+    ).toMatchObject({
+      connectionStatus: 'connected',
+      connectionProblem: 'new-host',
+      newHosts: ['files.example.com'],
+    });
+    expect(
+      (await reading({ ...team, uses: [] }).execute(query()))?.integrations[0],
+    ).toMatchObject({ connectionProblem: null, newHosts: [] });
+  });
+
+  it('names no host while nobody has decided what a connection from before agreed to', async () => {
+    const read = await reading({
+      requiresConnection: true,
+      linkedAccount: 'Acme',
+      uses: ['https://files.example.com'],
+      undecided: true,
+    }).execute(query());
+
+    expect(read?.integrations[0]).toMatchObject({
+      connectionProblem: null,
+      newHosts: [],
     });
   });
 

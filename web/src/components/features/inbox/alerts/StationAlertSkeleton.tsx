@@ -2,10 +2,14 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { PillSkeleton } from '@/components/shared/skeleton/PillSkeleton';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 
 export function StationAlertSkeleton({ standalone }: { standalone: boolean }) {
   return (
-    <LoadingStatus label="Loading the alert" className="flex flex-col gap-5">
+    <LoadingStatus
+      label={t('inbox.stationAlertSkeleton.loadingTheAlert')}
+      className="flex flex-col gap-5"
+    >
       <div className="flex flex-col gap-3">
         {standalone && <SkeletonLine className="mx-auto w-24 text-xs" />}
         <SkeletonLine className="w-64 max-w-full text-base" />

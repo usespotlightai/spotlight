@@ -5,6 +5,7 @@ import {
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { t } from '@/lib/i18n';
 import { MEMORY_COMPARISON_HEADINGS } from '@/lib/insights-memory';
 import { comparedRows, type MeasureVerdict } from '@/lib/tally-comparison';
 import { cn } from '@/lib/utils';
@@ -17,7 +18,7 @@ type MemoryComparisonProps = {
 export function MemoryComparison({ runs, verdicts }: MemoryComparisonProps) {
   return (
     <NestedTable
-      label="Runs without memories compared with runs with them"
+      label={t('insights.memoryComparison.runsWithoutMemoriesComparedWith')}
       headings={MEMORY_COMPARISON_HEADINGS}
     >
       {comparedRows({ one: runs.without, other: runs.with }, verdicts).map(
@@ -38,11 +39,13 @@ export function MemoryComparison({ runs, verdicts }: MemoryComparisonProps) {
             >
               {row.label}
             </span>
-            <NestedCell heading="Without">{row.one}</NestedCell>
-            <NestedCell heading="With" strong>
+            <NestedCell heading={t('insights.memoryComparison.without')}>
+              {row.one}
+            </NestedCell>
+            <NestedCell heading={t('insights.memoryComparison.with')} strong>
               {row.other}
             </NestedCell>
-            <NestedCell heading="Change">
+            <NestedCell heading={t('insights.memoryComparison.change')}>
               <span className="flex @4xl:justify-end">
                 {row.delta ? <DeltaGlyph delta={row.delta} /> : '–'}
               </span>

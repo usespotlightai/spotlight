@@ -1,4 +1,5 @@
 import { MenuPicker, type PickerOption } from '@/components/shared/MenuPicker';
+import { t } from '@/lib/i18n';
 import { RANGES, rangeOf } from '@/lib/range';
 
 export function RangePicker({
@@ -12,7 +13,7 @@ export function RangePicker({
 }) {
   return (
     <MenuPicker
-      label="Time range"
+      label={t('shared.rangePicker.timeRange')}
       value={value}
       options={ranges}
       selected={ranges.find((range) => range.id === value) ?? rangeOf(value)}

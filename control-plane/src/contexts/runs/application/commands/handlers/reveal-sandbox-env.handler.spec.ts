@@ -1,10 +1,14 @@
+import type { RunnersPort } from '@runners/application/ports/runners.port';
 import { RevealSandboxEnvHandler } from '@runs/application/commands/handlers/reveal-sandbox-env.handler';
 import { RevealSandboxEnvCommand } from '@runs/application/commands/runner.commands';
+import type { ReviewWorkPort } from '@runs/application/ports/review-work.port';
+import { ClaimsTaken } from '@runs/application/services/claims-taken.service';
 import { aLeasedRun } from '@runs/application/services/working-copy-archives.fake-spec';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { Credential } from '@secrets/application/contracts/credential.contract';
 import type { SandboxEnvReveal } from '@secrets/application/contracts/sandbox-env.contract';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -19,22 +23,31 @@ const setUp = (
   run: Run = aLeasedRun({ sandboxEnv: [KEY] }),
   over: {
     claimant?: boolean;
+    withdrawnDuringReveal?: boolean;
+    mayUseSecrets?: boolean;
     duringReveal?: (stored: Map<string, Run>) => void;
   } = {},
 ) => {
   const asked: SandboxEnvReveal[] = [];
+  const released: string[] = [];
+  const clock = { now: () => new Date(), sleep: async () => {} };
   const stored = new Map<string, Run>([[run.id.value, run]]);
   const runs = partial<RunRepository>({
     findById: async (id: { value: string }) => stored.get(id.value) ?? null,
+    save: async (saved: Run) => void stored.set(saved.id.value, saved),
   });
 
   return {
     asked,
     stored,
+    released,
     reveal: new RevealSandboxEnvHandler(
       runs,
       {
         registeredClaimantOf: async () => null,
+        mayUseSecrets: async () =>
+          (over.mayUseSecrets ?? true) &&
+          !(over.withdrawnDuringReveal === true && asked.length > 0),
         claimantOf: async () =>
           over.claimant === false
             ? null
@@ -59,7 +72,16 @@ const setUp = (
           };
         },
       },
-      { now: () => new Date(), sleep: async () => {} },
+      new ClaimsTaken(
+        runs,
+        partial<ReviewWorkPort>({}),
+        partial<RunnersPort>({
+          release: async (id) => void released.push(id.value),
+        }),
+        clock,
+        partial<LoggerPort>({ info: () => {} }),
+      ),
+      clock,
     ),
   };
 };
@@ -87,6 +109,69 @@ describe('RevealSandboxEnvHandler', () => {
       reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
     ).resolves.toEqual({ variables: [], denied: [] });
     expect(asked).toEqual([]);
+  });
+
+  it('gives no value to a runner of a pool that may not take runs with secrets, and puts the run back in the queue on the same attempt', async () => {
+    const { reveal, asked, stored, released } = setUp(undefined, {
+      mayUseSecrets: false,
+    });
+
+    await expect(
+      reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
+    ).rejects.toMatchObject({
+      kind: 'conflict',
+      message:
+        'Run run_1 uses secrets, and the operator does not let the platform pool use secrets now. The run waits in the queue again, so this runner does nothing more for it.',
+    });
+
+    const run = stored.get('run_1');
+
+    expect(asked).toEqual([]);
+    expect(released).toEqual(['runner_1']);
+    expect(run?.state).toBe('queued');
+    expect(run?.reservation).toBeNull();
+    expect(run?.attempt.number).toBe(1);
+  });
+
+  it('gives no value where the operator takes the permission away while the values are read, and puts the run back in the queue', async () => {
+    const { reveal, asked, stored, released } = setUp(undefined, {
+      withdrawnDuringReveal: true,
+    });
+
+    await expect(
+      reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
+    ).rejects.toMatchObject({
+      kind: 'conflict',
+      message: expect.stringContaining(
+        'the operator does not let the platform pool use secrets now',
+      ) as unknown,
+    });
+
+    expect(asked).toHaveLength(1);
+    expect(released).toEqual(['runner_1']);
+    expect(stored.get('run_1')?.state).toBe('queued');
+    expect(stored.get('run_1')?.attempt.number).toBe(1);
+  });
+
+  it('ends a run that a person stopped instead of putting it back in the queue', async () => {
+    const { reveal, stored } = setUp(
+      aLeasedRun({ sandboxEnv: [KEY] }).requestStop(new Date()),
+      { mayUseSecrets: false },
+    );
+
+    await expect(
+      reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
+    ).rejects.toMatchObject({ kind: 'conflict' });
+    expect(stored.get('run_1')?.hasEnded).toBe(true);
+  });
+
+  it('asks for no permission when the spec puts no secret in the sandbox', async () => {
+    const { reveal, stored } = setUp(aLeasedRun(), { mayUseSecrets: false });
+
+    await expect(
+      reveal.execute(new RevealSandboxEnvCommand('run_1', 'runner_1', 1)),
+    ).resolves.toEqual({ variables: [], denied: [] });
+    expect(stored.get('run_1')?.state).toBe('claimed');
   });
 
   it('refuses another runner, or an attempt the run is no longer on', async () => {

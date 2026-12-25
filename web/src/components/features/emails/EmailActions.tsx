@@ -4,6 +4,7 @@ import { RowActions } from '@/components/shared/RowActions';
 import { useRemoveMyEmail } from '@/hooks/api/useRemoveMyEmail';
 import { useResendMyEmailVerification } from '@/hooks/api/useResendMyEmailVerification';
 import type { UserEmail } from '@/lib/emails';
+import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
 type EmailActionsProps = {
@@ -16,14 +17,14 @@ export function EmailActions({ email }: EmailActionsProps) {
 
   return (
     <RowActions
-      label={`Actions for ${email.email}`}
+      label={t('emails.emailActions.actionsForEmail', { email: email.email })}
       disabled={resend.isPending || remove.isPending}
       actions={[
         ...(email.status === 'verified'
           ? []
           : [
               {
-                label: 'Resend verification link',
+                label: t('emails.emailActions.resendVerificationLink'),
                 icon: Send,
                 onSelect: () => {
                   remove.reset();
@@ -31,14 +32,14 @@ export function EmailActions({ email }: EmailActionsProps) {
                     onSuccess: () =>
                       toast.add({
                         type: 'success',
-                        title: 'Verification link sent',
+                        title: t('emails.emailActions.verificationLinkSent'),
                       }),
                   });
                 },
               },
             ]),
         {
-          label: 'Remove email',
+          label: t('emails.emailActions.removeEmail'),
           icon: Trash2,
           onSelect: () => {
             resend.reset();

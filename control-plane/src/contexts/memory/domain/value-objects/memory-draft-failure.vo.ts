@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 
 const LONGEST_REASON = 500;
@@ -20,7 +21,7 @@ export const memoryDraftFailureOf = (input: {
     ...input,
     reason:
       reason.length > LONGEST_REASON
-        ? `${reason.slice(0, LONGEST_REASON - 1).trimEnd()}…`
+        ? `${startOf(reason, LONGEST_REASON - 1).trimEnd()}…`
         : reason,
   };
 };
