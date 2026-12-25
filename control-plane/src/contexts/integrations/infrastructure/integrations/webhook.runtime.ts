@@ -74,17 +74,11 @@ const headed = (headers: WebhookHeaders, name: string): string | undefined => {
   return Array.isArray(value) ? value[0] : value;
 };
 
-const JWT_HEADER = 'authorization';
-
 const receivedIn = (
-  { headers }: Pick<UnverifiedDelivery, 'headers'>,
-  auth: Extract<AuthIR, { header: string | null }>,
-): string | undefined => {
-  const header =
-    auth.kind === 'jwt' ? (auth.header ?? JWT_HEADER) : auth.header;
-
-  return nonEmpty(header) ? headed(headers, header) : undefined;
-};
+  delivered: UnverifiedDelivery,
+  header: string | null,
+): string | undefined =>
+  !nonEmpty(header) ? undefined : headed(delivered.headers, header);
 
 const rawOf = (delivered: UnverifiedDelivery): Buffer => {
   if (delivered.raw === null) {
@@ -181,16 +175,6 @@ export class WebhookRuntime implements WebhookProviderPort {
     }));
   }
 
-  isSigned(headers: WebhookHeaders): boolean {
-    const auth = this.readable.webhook?.verify;
-
-    return (
-      auth !== undefined &&
-      'header' in auth &&
-      nonEmpty(receivedIn({ headers }, auth))
-    );
-  }
-
   async verifies(delivery: UnverifiedDelivery): Promise<boolean> {
     const webhook = this.readable.webhook;
 
@@ -245,7 +229,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     auth: Extract<AuthIR, { kind: 'token' }>,
     delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const received = receivedIn(delivery, auth);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
@@ -261,7 +245,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): Promise<boolean> {
-    const received = receivedIn(delivery, auth);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
@@ -293,7 +277,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     delivery: UnverifiedDelivery,
     budget: EvaluationBudget,
   ): boolean {
-    const received = receivedIn(delivery, auth);
+    const received = receivedIn(delivery, auth.header);
 
     if (!nonEmpty(received)) {
       return false;
@@ -335,7 +319,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     auth: Extract<AuthIR, { kind: 'jwt' }>,
     delivery: UnverifiedDelivery,
   ): Promise<boolean> {
-    const carried = receivedIn(delivery, auth);
+    const carried = headed(delivery.headers, auth.header ?? 'authorization');
     const token = carried?.replace(/^Bearer\s+/i, '');
 
     if (!nonEmpty(token)) {

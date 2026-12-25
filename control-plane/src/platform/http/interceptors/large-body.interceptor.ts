@@ -33,6 +33,11 @@ const receivedBy = async (
   request: Request,
   response: Response,
 ): Promise<void> => {
+  // A body that can no longer be read counts as read already, so the handler would run without one.
+  if (!request.socket.readable) {
+    throw new BadRequestException('The sender left');
+  }
+
   // What unpacks a compressed body waits for ever for the rest of one whose sender left.
   const failure = await new Promise<unknown>((resolve) => {
     response.once('close', () =>
@@ -76,18 +81,27 @@ const places = new Places(2);
 // GitHub waits 10 seconds for its answer.
 const WAIT_MS = 5_000;
 
-// The few places are free again soon, whoever holds them. It is twice what GitHub waits.
-const RECEIVE_MS = 20_000;
+// The few places are free again soon, whoever holds them. The least is twice what GitHub waits.
+const LEAST_RECEIVE_MS = 20_000;
+
+const MOST_RECEIVE_MS = 60_000;
+
+const BYTES_PER_MS = 1_250;
+
+const statedBytes = ({ headers }: Pick<Request, 'headers'>): number =>
+  Number(headers['content-length'] ?? Number.NaN);
+
+const receiveMs = (request: Pick<Request, 'headers'>): number =>
+  Math.min(
+    MOST_RECEIVE_MS,
+    LEAST_RECEIVE_MS + (statedBytes(request) || 0) / BYTES_PER_MS,
+  );
 
 const RETRY_AFTER_SECONDS = 60;
 
-const isOrdinary = ({ headers }: Pick<Request, 'headers'>): boolean =>
-  headers['content-encoding'] === undefined &&
-  Number(headers['content-length'] ?? Number.NaN) <= ORDINARY_BODY_BYTES;
-
-/** Whether its body waits for one of the few places of large bodies. */
-export const needsPlace = (request: Pick<Request, 'headers'>): boolean =>
-  isJson(request) && !isOrdinary(request);
+const isOrdinary = (request: Pick<Request, 'headers'>): boolean =>
+  request.headers['content-encoding'] === undefined &&
+  statedBytes(request) <= ORDINARY_BODY_BYTES;
 
 /** Receives the bytes of a body that anyone can have sent, few large ones at once, and leaves them unread. */
 @Injectable()
@@ -110,11 +124,11 @@ export class LargeBodyOfAnyoneInterceptor implements NestInterceptor {
     const charset = charsetOf(request);
     UnreadJson.canRead(charset);
 
-    if (needsPlace(request)) {
+    if (!isOrdinary(request)) {
       await this.takePlace(request, response);
     }
 
-    const late = setTimeout(() => request.destroy(), RECEIVE_MS);
+    const late = setTimeout(() => request.destroy(), receiveMs(request));
 
     try {
       await receivedBy(receive, request, response);

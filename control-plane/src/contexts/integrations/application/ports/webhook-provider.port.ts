@@ -49,9 +49,6 @@ export interface WebhookProviderPort {
 
   readonly happenings: readonly HappeningDeclaration[];
 
-  /** Whether the headers have what says who sent the delivery, right or wrong. */
-  isSigned(headers: WebhookHeaders): boolean;
-
   verifies(delivery: UnverifiedDelivery): Promise<boolean>;
 
   delivery(delivered: Delivered): string;

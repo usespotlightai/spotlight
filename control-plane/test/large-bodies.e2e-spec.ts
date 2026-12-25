@@ -17,8 +17,6 @@ const WEBHOOK_SECRET = 'e2e-webhook-secret';
 
 const NOT_JSON = '{not json';
 
-const WRONG_SIGNATURE = 'sha256=00';
-
 const signatureOf = (body: string | Buffer): string =>
   `sha256=${createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex')}`;
 
@@ -40,7 +38,6 @@ const sending = (
         'content-type': 'application/json',
         'x-github-event': 'ping',
         'x-github-delivery': randomUUID(),
-        'x-hub-signature-256': WRONG_SIGNATURE,
         ...headers,
       },
     },
@@ -80,10 +77,7 @@ describe('who has a large body read (e2e)', () => {
 
   // A body that says how it is encoded counts as a large one.
   const largeToGitHub = () =>
-    toGitHub('{}', {
-      'content-encoding': 'identity',
-      'x-hub-signature-256': WRONG_SIGNATURE,
-    });
+    toGitHub('{}', { 'content-encoding': 'identity' });
 
   const signed = (
     body: string,
@@ -206,23 +200,21 @@ describe('who has a large body read (e2e)', () => {
     }, 20_000);
     expect((await signed('{"zen":"One."}')).status).toBe(204);
 
-    // Nobody can have signed these, so they do not wait.
-    for (const path of ['github', 'nobody', 'w/acme/t/platform/linear']) {
-      expect(
-        (
-          await served(app)
-            .post(`/api/webhooks/${path}`)
-            .set({
-              'content-type': 'application/json',
-              'content-encoding': 'identity',
-              ...(path !== 'github' && {
-                'x-hub-signature-256': WRONG_SIGNATURE,
-              }),
-            })
-            .send('{}')
-        ).status,
-      ).toBe(401);
-    }
+    // Nobody learns from the answer which integrations are there.
+    const answers = await Promise.all(
+      ['github', 'nobody', 'w/acme/t/platform/linear'].map(async (each) => {
+        const { status } = await served(app)
+          .post(`/api/webhooks/${each}`)
+          .set({
+            'content-type': 'application/json',
+            'content-encoding': 'identity',
+          })
+          .send('{}');
+
+        return status;
+      }),
+    );
+    expect(answers).toEqual([503, 503, 503]);
 
     const waiting = largeToGitHub();
     first.request.destroy();

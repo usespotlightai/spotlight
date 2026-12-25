@@ -4,7 +4,7 @@ import {
   request as requestTo,
   type Server,
 } from 'node:http';
-import type { Socket } from 'node:net';
+import { connect, type Socket } from 'node:net';
 import { gzipSync } from 'node:zlib';
 
 import { HttpException } from '@nestjs/common';
@@ -28,6 +28,7 @@ describe('receiving a large body that anyone can have sent', () => {
   let raws: unknown[];
   let arrived: number;
   let settled: number;
+  let guarding: Promise<void>;
   let sockets: Socket[];
 
   const send = (headers: Record<string, string> = {}, path = '/') => {
@@ -73,16 +74,20 @@ describe('receiving a large body that anyone can have sent', () => {
     raws = [];
     arrived = 0;
     settled = 0;
+    guarding = Promise.resolve();
     sockets = [];
     const ofAnyone = new LargeBodyOfAnyoneInterceptor();
     const ofKnown = new LargeBodyInterceptor();
     server = createServer((request: Received, response) => {
       arrived += 1;
       sockets.push(request.socket);
-      void (request.url === '/known' ? ofKnown : ofAnyone)
-        .intercept(new ExecutionContextHost([request, response]), {
-          handle: () => of(null),
-        })
+      void guarding
+        .then(() =>
+          (request.url === '/known' ? ofKnown : ofAnyone).intercept(
+            new ExecutionContextHost([request, response]),
+            { handle: () => of(null) },
+          ),
+        )
         .then(
           () => {
             bodies.push(request.body);
@@ -189,6 +194,69 @@ describe('receiving a large body that anyone can have sent', () => {
       expect(vi.getTimerCount()).toBe(0);
     },
   );
+
+  it.each(
+    ['/', '/known'].flatMap((path) =>
+      [
+        { what: 'half a body', sent: '{"a"', leaves: 'hangs up' },
+        { what: 'nothing', sent: '', leaves: 'hangs up' },
+        { what: 'a whole body', sent: '{"a":1}', leaves: 'hangs up' },
+        { what: 'a whole body', sent: '{"a":1}', leaves: 'ends' },
+      ].map((each) => ({ path, ...each })),
+    ),
+  )(
+    'does not go on without a body where one sent $what and $leaves while the guards ask, at $path',
+    async ({ path, sent, leaves }) => {
+      let letIn = () => {};
+      guarding = new Promise((resolve) => {
+        letIn = resolve;
+      });
+      const address = server.address();
+      const sender = connect(
+        typeof address === 'object' ? (address?.port ?? 0) : 0,
+        '127.0.0.1',
+      );
+      sender.on('error', () => {});
+      sender.write(
+        `POST ${path} HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 7\r\n\r\n${sent}`,
+      );
+      await begun(1);
+      const left = new Promise((resolve) => {
+        sockets[0]?.once(leaves === 'ends' ? 'end' : 'close', resolve);
+      });
+
+      if (leaves === 'ends') {
+        sender.end();
+      } else {
+        sender.destroy();
+      }
+
+      await left;
+      letIn();
+      await vi.waitFor(() => {
+        expect(settled).toBe(1);
+      });
+      expect(bodies).toEqual([]);
+    },
+  );
+
+  it('gives a large body the time that 10 Mbit/s need, and a minute at most', async () => {
+    const leftAfter = async (bytes: number, ms: number) => {
+      const before = settled;
+      const { request } = send({ 'content-length': String(bytes) });
+      request.write('{');
+      await begun(arrived + 1);
+      await vi.advanceTimersByTimeAsync(ms - 1_000);
+      expect(settled).toBe(before);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.waitFor(() => {
+        expect(settled).toBe(before + 1);
+      });
+    };
+
+    await leftAfter(25_000_000, 40_000);
+    await leftAfter(64_000_000, 60_000);
+  });
 
   it('keeps no place for who left while waiting', async () => {
     const slow = [send(), send()];

@@ -7,7 +7,6 @@ import type {
   UnverifiedDelivery,
   WebhookProviderPort,
 } from '@integrations/application/ports/webhook-provider.port';
-import { addresseeOf } from '@integrations/application/services/delivery-addressee';
 import type { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import {
   type DeliveryAddressee,
@@ -46,7 +45,7 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
 
   async execute(command: AcceptDeliveryCommand): Promise<DeliveryReceipt> {
     try {
-      const to = await addresseeOf(this.workspaces, command.addressedTo);
+      const to = await this.addresseeOf(command);
 
       if (to === undefined) {
         return this.refused(command, null, 'unknown-team');
@@ -118,6 +117,29 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
     }
 
     return { kind: 'accepted' };
+  }
+
+  private async addresseeOf(
+    command: AcceptDeliveryCommand,
+  ): Promise<DeliveryAddressee | null | undefined> {
+    const address = command.addressedTo;
+
+    if (!address) {
+      return null;
+    }
+
+    const team = await this.workspaces.identifyTeam(
+      address.slug,
+      address.teamKey,
+    );
+
+    return team
+      ? {
+          workspaceId: team.workspaceId,
+          teamId: team.teamId,
+          teamKey: address.teamKey,
+        }
+      : undefined;
   }
 
   private async refusalOf(

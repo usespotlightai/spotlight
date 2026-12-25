@@ -492,6 +492,19 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     }
   });
 
+  it('runs no tool without its input', async () => {
+    const { runId, token } = await aClaimedRun();
+    const before = tracker.called.length;
+
+    await runner(token)
+      .post(`/api/runs/${runId}/tools/tracker.search-issues`)
+      .type('text/plain')
+      .send('No JSON')
+      .expect(400);
+
+    expect(tracker.called).toHaveLength(before);
+  });
+
   it('runs a tool that only reads for a station, and journals it', async () => {
     const { runId, token } = await aClaimedRun();
 

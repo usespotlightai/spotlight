@@ -31,7 +31,6 @@ const provider = (
   ({
     key: 'github',
     happenings: [],
-    isSigned: () => true,
     verifies: vi.fn(async (delivery: UnverifiedDelivery) => verifies(delivery)),
     delivery: (delivered: Delivered) => {
       const named = delivered.headers['x-delivery'];

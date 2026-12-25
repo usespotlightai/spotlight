@@ -171,9 +171,7 @@ import {
 import { WAIT, type WaitPort } from '@integrations/application/ports/wait.port';
 import { WORKSPACE_HOSTS } from '@integrations/application/ports/workspace-hosts.port';
 import { CheckExpressionQuery } from '@integrations/application/queries/check-expression.query';
-import { ExpectsDeliveryQuery } from '@integrations/application/queries/expects-delivery.query';
 import { CheckExpressionHandler } from '@integrations/application/queries/handlers/check-expression.handler';
-import { ExpectsDeliveryHandler } from '@integrations/application/queries/handlers/expects-delivery.handler';
 import { ImportIntegrationHandler } from '@integrations/application/queries/handlers/import-integration.handler';
 import { ListExpressionPositionsHandler } from '@integrations/application/queries/handlers/list-expression-positions.handler';
 import { ListHappeningsHandler } from '@integrations/application/queries/handlers/list-happenings.handler';
@@ -1695,11 +1693,6 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     INBOUND_DELIVERIES,
     CLOCK,
     LOGGER,
-  ]),
-
-  ...bindQueryHandler(ExpectsDeliveryQuery, ExpectsDeliveryHandler, [
-    ProviderForDelivery,
-    WORKSPACE_READER,
   ]),
 
   { provide: DELIVERY_READER, useClass: ProviderDeliveryReader },

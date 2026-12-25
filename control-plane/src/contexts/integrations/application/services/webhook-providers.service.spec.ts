@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 const provider = (key: string): WebhookProviderPort => ({
   key,
   happenings: [],
-  isSigned: () => true,
   verifies: async () => true,
   delivery: () => 'delivery_1',
   routes: async () => null,

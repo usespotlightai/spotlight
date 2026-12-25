@@ -483,26 +483,3 @@ ${raising('quick', 'body.id')}`).verifies({
     ).rejects.toThrow(DeliveryTooLargeError);
   });
 });
-
-describe('telling from the headers whether a delivery is signed', () => {
-  it.each([
-    ['token', 'secret: secret.X_TOKEN\n      header: x-token', 'x-token'],
-    ['hmac', 'secret: secret.X_SECRET\n      header: x-sig', 'x-sig'],
-    ['jwt', 'jwks: https://x.example/keys', 'authorization'],
-    ['jwt', 'jwks: https://x.example/keys\n      header: x-jwt', 'x-jwt'],
-  ])('looks where the %s is: %s', (kind, rule, header) => {
-    const runtime = runtimeOf(`
-integration: x
-webhook:
-  verify:
-    ${kind}:
-      ${rule}
-  events:
-    - when: '\${{ true }}'
-${raising('quick', 'body.id')}`);
-
-    expect(runtime.isSigned({ [header]: 'right or wrong' })).toBe(true);
-    expect(runtime.isSigned({ [header]: '' })).toBe(false);
-    expect(runtime.isSigned({ 'x-other': 'anything' })).toBe(false);
-  });
-});

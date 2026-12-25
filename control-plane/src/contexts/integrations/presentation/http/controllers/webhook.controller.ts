@@ -5,7 +5,6 @@ import {
 import type { DeliveryReceipt } from '@integrations/application/dto/delivery-receipt.dto';
 import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import type { UnverifiedDelivery } from '@integrations/application/ports/webhook-provider.port';
-import { ExpectedDeliveryGuard } from '@integrations/presentation/http/guards/expected-delivery.guard';
 import {
   BadRequestException,
   Controller,
@@ -16,7 +15,6 @@ import {
   Req,
   Res,
   UnauthorizedException,
-  UseGuards,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
@@ -72,7 +70,6 @@ const deliveryIn = ({
 });
 
 @ApiTags('webhooks')
-@UseGuards(ExpectedDeliveryGuard)
 @Controller('webhooks')
 export class WebhookController {
   constructor(private readonly commandBus: CommandBus) {}
