@@ -2286,4 +2286,109 @@ describe('ReactionFor.happened where closes are recorded before their happenings
     expect(end.decisionPending).toBe(true);
     expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
   });
+
+  it('is done with a merge that keeps the task here', () => {
+    const { happens } = on(lineRuling(null, 'station_1'));
+    const end = told(owning(taskAt('station_1'), API), happens(API, true, 1));
+
+    expect(end.stationId.value).toBe('station_1');
+    expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
+  });
+
+  it('waits for the last merge where only the station of the task has a rule for it', () => {
+    const { happens, recorded } = on(
+      lineMapOf({
+        id: LINE.id,
+        workspaceId: LINE.workspaceId,
+        teamId: LINE.teamId,
+        key: LINE.key,
+        name: LINE.name,
+        stations: LINE.stations,
+        reactions: [
+          Reaction.of({
+            happening: CLOSED,
+            from: null,
+            to: StationId.of('station_0'),
+          }),
+          Reaction.of({
+            happening: MERGED,
+            from: StationId.of('station_1'),
+            to: StationId.of('station_2'),
+          }),
+        ],
+      }),
+    );
+    const waits = told(
+      owning(taskAt('station_1'), API, DOCS),
+      recorded(API, false, 1),
+      recorded(DOCS, true, 2),
+      happens(API, false, 1),
+    );
+
+    expect(waits.stationId.value).toBe('station_1');
+    expect(told(waits, happens(DOCS, true, 2)).stationId.value).toBe(
+      'station_2',
+    );
+  });
+
+  describe('and the last close was told before an earlier one', () => {
+    const two = (task = taskAt('station_1')) => owning(task, API, DOCS);
+
+    it('says which close moved the task', () => {
+      const { happens } = on(lineRuling('station_0'));
+      const end = told(two(), happens(DOCS, false, 2), happens(API, true, 1));
+
+      expect(end.stationId.value).toBe('station_0');
+      expect(end.notes.map((each) => each.body.value)).toContain(
+        'Moved to Backlog. Pull request docs#3 was closed without being merged.',
+      );
+    });
+
+    it('keeps that close as the reason of a move that waits for a run', () => {
+      const { happens } = on(lineRuling('station_0'));
+      const end = told(
+        two(handed('station_1')),
+        happens(DOCS, false, 2),
+        happens(API, true, 1),
+      );
+      const waiting = end.notes[end.notes.length - 1]?.deferredMove;
+
+      expect(waiting?.why).toBe(
+        'Pull request docs#3 was closed without being merged.',
+      );
+      expect(waiting?.happening?.value).toBe(CLOSED.value);
+    });
+
+    it('asks nobody when that one is a merge that keeps the task here', () => {
+      const { happens } = on(lineRuling(null, 'station_1'));
+      const end = told(two(), happens(DOCS, true, 2), happens(API, false, 1));
+
+      expect(end.stationId.value).toBe('station_1');
+      expect(end.awaitingReview).toBe(false);
+      expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
+    });
+
+    it('asks once, and is done with the earlier one too', () => {
+      const { happens } = on(lineRuling('station_1'));
+      const end = told(two(), happens(DOCS, false, 2), happens(API, true, 1));
+
+      expect(end.awaitingReview).toBe(true);
+      expect(end.keepsUnsettledPullRequestBeside(WEB)).toBe(false);
+    });
+
+    it('says that a third pull request was merged', () => {
+      const { happens, recorded } = on(lineRuling(null));
+      const end = told(
+        owning(taskAt('station_1'), WEB, API, DOCS),
+        recorded(WEB, true, 0),
+        happens(WEB, true, 0),
+        happens(DOCS, false, 2),
+        happens(API, false, 1),
+      );
+
+      expect(lastNote(end)).toContain(
+        'Pull request docs#3 was closed without being merged. Another pull request of this task was merged.',
+      );
+    });
+  });
 });

@@ -222,6 +222,24 @@ describe('ReactionFor, with a review request', () => {
     }
   });
 
+  it('tells a review that runs again what was asked of it, and moves it nowhere', () => {
+    const anchor = Anchor.of({ body: '@spotlight look at the retries again' });
+    const answer = requested({
+      // No reaction of the line names an opened pull request.
+      request: { trigger: 'opened' },
+      reviews: [finishedOn(review)],
+      anchor,
+    });
+
+    expect(answer.kind === 'reviewsAgain' && answer.outcome).toEqual({
+      kind: 'stays',
+      closed: null,
+      line: review,
+      body: TaskNoteBody.of('@spotlight look at the retries again'),
+      anchor,
+    });
+  });
+
   it('keeps one open review of a pull request on a line, the newest, whichever review the lookup found first', () => {
     const older = finishedOn(review);
     const newer = underwayOn(review, new Date(1));
