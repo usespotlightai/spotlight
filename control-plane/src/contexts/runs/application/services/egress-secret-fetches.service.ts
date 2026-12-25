@@ -67,7 +67,7 @@ export class EgressSecretFetches {
     }
 
     // The operator can take the permission away while the run goes on. The run keeps its hosts, so that egress says why it sends no secret there.
-    if (!(await this.mayKeepSecrets(leased, runner))) {
+    if (!(await this.mayInjectFor(leased, runner))) {
       return {
         ...nothingInjected,
         runId: runId.value,
@@ -109,8 +109,8 @@ export class EgressSecretFetches {
     };
   }
 
-  // Whether egress may go on injecting the secrets that it fetched for the run.
-  async mayKeepSecrets(
+  // Whether egress may inject the secrets of the run now.
+  async mayInjectFor(
     leased: RunLeasedByRunner,
     runner: RunnerId,
   ): Promise<boolean> {

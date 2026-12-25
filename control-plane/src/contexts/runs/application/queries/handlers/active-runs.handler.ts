@@ -84,8 +84,6 @@ export class ActiveRunsHandler implements QueryHandlerPort<
     );
 
     // Egress drops the secrets of a run that this answer leaves out, and authorizes and fetches again at the next request.
-    return (
-      leased !== null && (await this.fetches.mayKeepSecrets(leased, runner))
-    );
+    return leased !== null && (await this.fetches.mayInjectFor(leased, runner));
   }
 }

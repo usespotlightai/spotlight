@@ -529,6 +529,31 @@ describe('platform runner pool (e2e)', () => {
 
       expect(await active()).toEqual([proxyCredential]);
       expect((await fetched()).secrets).toHaveLength(1);
+
+      await allowSecrets(false);
+      await http()
+        .post(`/api/runs/${runId}/completion`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          exitCode: 1,
+          outcome: 'failed',
+          message:
+            'Failed to authenticate. API Error: 403 Egress did not send this request to mcp.linear.app, because Spotlight does not let this run use secret LINEAR_API_KEY. Reason: The operator of this deployment does not allow the platform pool runs that use secrets.',
+        })
+        .expect(204);
+
+      expect(
+        await db
+          .select({ state: schema.run.state, failure: schema.run.failure })
+          .from(schema.run)
+          .where(eq(schema.run.id, runId)),
+      ).toEqual([{ state: 'failed', failure: 'exited' }]);
+      expect(
+        await db
+          .select({ cause: schema.harnessHold.cause })
+          .from(schema.harnessHold)
+          .where(eq(schema.harnessHold.workspaceId, workspaceId)),
+      ).toEqual([]);
     } finally {
       await withEgress.close();
       await db

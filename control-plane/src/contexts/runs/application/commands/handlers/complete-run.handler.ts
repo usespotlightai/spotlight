@@ -2,6 +2,7 @@ import type { CompleteRunCommand } from '@runs/application/commands/runner.comma
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
+import type { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
@@ -39,6 +40,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly prepareFailures: PrepareFailuresPort,
     private readonly holds: HarnessHolds,
     private readonly harnessKeys: HeldHarnessKeys,
+    private readonly fetches: EgressSecretFetches,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -71,8 +73,11 @@ export class CompleteRunHandler implements CommandHandlerPort<
         return;
       }
 
-      const outcome = completion.turnOutcome();
       const run = await this.found(runId);
+      const secretsRefused =
+        completion.saysCredentialRejected &&
+        (await this.refusedItsSecrets(run, runnerId));
+      const outcome = completion.turnOutcome(secretsRefused);
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])
         : [];
@@ -116,6 +121,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
         outcome,
         command.message ?? null,
         workspaceHoldsKey,
+        secretsRefused,
       );
 
       if (reported.takesFilesAtCompletion && files.length > 0) {
@@ -133,6 +139,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     outcome: RunOutcome,
     message: string | null,
     workspaceHoldsKey: boolean,
+    secretsRefused: boolean,
   ): Promise<void> {
     const now = this.clock.now();
 
@@ -155,12 +162,24 @@ export class CompleteRunHandler implements CommandHandlerPort<
       return;
     }
 
-    if (outcome.agentNeverExited) {
+    // Egress refused the run its key, so the run shows nothing about the hold.
+    if (outcome.agentNeverExited || secretsRefused) {
       await this.holds.unprobedBy(run, by, now);
       return;
     }
 
     await this.holds.ranPast(run, now);
+  }
+
+  // From what the operator allows now, not from the words of egress in the message.
+  private async refusedItsSecrets(run: Run, by: RunnerId): Promise<boolean> {
+    const leased = await this.fetches.leasedBy(
+      run.id,
+      by,
+      run.workspaceId.value,
+    );
+
+    return leased !== null && !(await this.fetches.mayInjectFor(leased, by));
   }
 
   private async handedOverBy(

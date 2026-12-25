@@ -115,7 +115,13 @@ export class RunCompletion {
     return this.outcome === 'timed-out';
   }
 
-  turnOutcome(): RunOutcome {
+  // Its harness's message reads as a rejected credential.
+  get saysCredentialRejected(): boolean {
+    return this.outcome === 'failed' && this.credentialRejected;
+  }
+
+  // When Spotlight refused the run its secrets, the model provider never saw the credential, so nobody rejected it.
+  turnOutcome(secretsRefused = false): RunOutcome {
     switch (this.outcome) {
       case 'ended':
         return RunOutcome.of({ exitCode: this.exitCode, failed: false });
@@ -124,7 +130,7 @@ export class RunCompletion {
           exitCode: this.exitCode,
           failed: true,
           usageLimited: this.usageLimited,
-          credentialRejected: this.credentialRejected,
+          credentialRejected: this.credentialRejected && !secretsRefused,
           detail: this.message,
         });
       case 'setup-failed':

@@ -117,11 +117,17 @@ const fetching = (
     partial<RunnerClaimantsPort>({ mayUseSecrets: async () => mayUseSecrets }),
     {
       boundIn: async (_workspace, names) =>
-        ['LINEAR_API_KEY', 'NOT_USED']
-          .filter((name) => names.includes(name))
-          .map((name) => ({
+        [
+          {
+            name: 'LINEAR_API_KEY',
+            hosts: ['mcp.linear.app', 'api.linear.app'],
+          },
+          { name: 'NOT_USED', hosts: ['api.example.com'] },
+        ]
+          .filter(({ name }) => names.includes(name))
+          .map(({ name, hosts }) => ({
             name,
-            bindings: ['mcp.linear.app', 'api.linear.app'].map((host) => ({
+            bindings: hosts.map((host) => ({
               host,
               location: 'header',
               name: 'authorization',

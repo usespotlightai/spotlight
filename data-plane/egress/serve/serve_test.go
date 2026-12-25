@@ -42,6 +42,7 @@ type granted struct {
 	secrets   map[string]string
 	bound     []string
 	denied    string
+	other     string
 }
 
 type controlPlane struct {
@@ -88,6 +89,16 @@ func (c *controlPlane) FetchRunSecretsFor(_ context.Context, credential, recipie
 	fetched := protocol.EgressSecrets{RunID: run.runID, Bound: run.bound}
 	if run.denied != "" {
 		fetched.Denied = []protocol.DeniedSecret{{Secret: "LINEAR_API_KEY", Reason: run.denied}}
+		if run.other == "" {
+			return fetched, nil
+		}
+		sealed, err := sealtest.Seal(recipient, run.other, run.runID, "OTHER_KEY")
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		fetched.Secrets = []protocol.FetchedSecret{{
+			Secret: "OTHER_KEY", Host: "mcp.example.com", Location: protocol.LocationHeader, Name: "X-Api-Key", Sealed: sealed,
+		}}
 		return fetched, nil
 	}
 	for host, value := range run.secrets {
@@ -537,6 +548,29 @@ func TestInjectsNothingOnceTheRunMayNotUseItsSecretsAnyMoreAndSaysWhy(t *testing
 	}
 	if response, _, err := r.tunnel(t, "one", "https://api.example.com/", nil); err != nil || response.StatusCode != http.StatusOK {
 		t.Errorf("another host is out of reach: %v", err)
+	}
+}
+
+func TestSendsARequestWithoutTheStandInOfADeniedSecretToAHostThatItInjectsAnotherSecretFor(t *testing.T) {
+	r := rigged(t, Settings{})
+	r.control.runs["one"].denied = "No such secret."
+	r.control.runs["one"].other = "other-key-value"
+
+	response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("answered %d %s", response.StatusCode, body)
+	}
+	if sent := r.upstream.last().Get("Authorization"); sent != "" {
+		t.Errorf("the host got %q", sent)
+	}
+
+	header := standIn()
+	header.Set("X-Api-Key", protocol.StandInPrefix+"OTHER_KEY")
+	if response, body := r.forward(t, "one", "mcp.example.com:443", "/", header); response.StatusCode != http.StatusOK {
+		t.Fatalf("answered %d %s", response.StatusCode, body)
+	}
+	if sent := r.upstream.last(); sent.Get("X-Api-Key") != "other-key-value" || sent.Get("Authorization") != "" {
+		t.Errorf("the host got %q and %q", sent.Get("X-Api-Key"), sent.Get("Authorization"))
 	}
 }
 
