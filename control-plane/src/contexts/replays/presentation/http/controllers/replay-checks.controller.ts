@@ -157,7 +157,7 @@ export class ReplayChecksController {
     name: IDEMPOTENCY_KEY_HEADER,
     required: true,
     description:
-      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more',
+      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check',
     schema: { type: 'string', maxLength: 255 },
   })
   @ApiBody({ type: StartReplayCheckRequestDto })
