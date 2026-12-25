@@ -675,6 +675,18 @@ describe('picking a search candidate', () => {
     });
   });
 
+  it('counts the try also when it fails with an error that has no text', async () => {
+    configs.failing = Object.defineProperty(new Error('x'), 'message', {
+      get: () => {
+        throw new Error('no message');
+      },
+    });
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opening', retries: 1 });
+  });
+
   it('fails at once when the line names no source', async () => {
     suppliers.lines.station = async () => ({ ...STATION_VIEW, source: null });
     await pick();
