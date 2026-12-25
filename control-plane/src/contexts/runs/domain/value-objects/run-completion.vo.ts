@@ -115,7 +115,13 @@ export class RunCompletion {
     return this.outcome === 'timed-out';
   }
 
-  turnOutcome(): RunOutcome {
+  // Its harness's message reads as a rejected credential.
+  get saysCredentialRejected(): boolean {
+    return this.outcome === 'failed' && this.credentialRejected;
+  }
+
+  // The runner may not use the secrets of the run any more, so egress refused the credential and its provider did not.
+  turnOutcome(secretsNotAllowed = false): RunOutcome {
     switch (this.outcome) {
       case 'ended':
         return RunOutcome.of({ exitCode: this.exitCode, failed: false });
@@ -125,6 +131,7 @@ export class RunCompletion {
           failed: true,
           usageLimited: this.usageLimited,
           credentialRejected: this.credentialRejected,
+          secretsNotAllowed: this.credentialRejected && secretsNotAllowed,
           detail: this.message,
         });
       case 'setup-failed':
