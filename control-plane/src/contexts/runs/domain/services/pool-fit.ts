@@ -10,7 +10,7 @@ export interface Offer {
   readonly egress: boolean;
   // The images it runs. Null: any image.
   readonly images: readonly RunnerImage[] | null;
-  // The operator allows it runs that inject secrets. Only the platform pool can refuse them.
+  // The operator allows it runs that use secrets. Only the platform pool can refuse them.
   readonly allowsSecrets: boolean;
   // The operator allows it checks and diffs. Only the platform pool can refuse them.
   readonly allowsReviewWork: boolean;
@@ -18,8 +18,10 @@ export interface Offer {
 
 // What a piece of work needs from the runner that takes it, besides its placement.
 export interface WorkNeeds {
-  // It injects secrets or a Spotlight token.
+  // It uses secrets: egress injects them, or its sandbox gets their real values.
   readonly secrets: boolean;
+  // Egress injects secrets for it. A real value in its sandbox needs no egress.
+  readonly egress: boolean;
   // It is a check or a diff.
   readonly reviewWork: boolean;
   // The harness it runs. Null for a check or a diff, which runs none.
@@ -47,9 +49,15 @@ export const offerCouldServe = (
   offer: Offer,
   needs: WorkNeeds,
 ): boolean =>
-  (offer.egress || !needs.secrets) &&
+  (offer.egress || !needs.egress) &&
   poolCouldTake(placement, offer.labels) &&
   runsImageOf(placement, offer.images);
+
+// The operator allows the offer work that uses secrets, or the work uses none.
+export const allowsSecretsOf = (
+  offer: Pick<Offer, 'allowsSecrets'>,
+  work: { readonly usesSecrets: boolean },
+): boolean => offer.allowsSecrets || !work.usesSecrets;
 
 // The offer can take the work: it could serve it, and the operator allows it this kind of work. Its room does not count.
 export const poolFits = (
@@ -58,5 +66,5 @@ export const poolFits = (
   needs: WorkNeeds,
 ): boolean =>
   offerCouldServe(placement, offer, needs) &&
-  (offer.allowsSecrets || !needs.secrets) &&
+  allowsSecretsOf(offer, { usesSecrets: needs.secrets }) &&
   (offer.allowsReviewWork || !needs.reviewWork);

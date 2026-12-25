@@ -96,7 +96,7 @@ export class AdminPlatformPoolController {
     summary:
       'Enable or disable the platform pool of a workspace, and set its run limit and the work it takes',
     description:
-      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
+      'The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that use secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.',
   })
   @ApiParam({
     name: 'workspaceId',

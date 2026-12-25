@@ -442,6 +442,26 @@ describe('PlatformPools', () => {
       expect(added.map((each) => each.isDisabled)).toEqual([true]);
     });
 
+    it('allows no runs that use secrets with it, whether the pool started disabled or is only added now', async () => {
+      const settings = { ...SETTINGS, startsDisabled: true };
+      const started = platformPools({ settings });
+      await started.platform.reconcile();
+
+      for (const stored of [started.added.map(settled), []]) {
+        const { platform, added, saved } = platformPools({ settings, stored });
+
+        await expect(
+          platform.set(WS_1, { enabled: true, maxRuns: MaxRuns.of(1) }),
+        ).resolves.toMatchObject({ outcome: 'enabled', allowsSecrets: false });
+
+        const [pool] = [...added, ...saved];
+
+        expect(pool.canProvision(true)).toBe(true);
+        expect(pool.takes({ kind: 'run', usesSecrets: false })).toBe(true);
+        expect(pool.takes({ kind: 'run', usesSecrets: true })).toBe(false);
+      }
+    });
+
     it('keeps the limit that the change does not give', async () => {
       const { platform } = platformPools({
         stored: [settled(aPlatformPool({ maxRuns: 5 }))],

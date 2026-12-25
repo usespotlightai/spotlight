@@ -1055,6 +1055,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleRunnerPoolRepository,
       DrizzleRunnerHostRepository,
+      DrizzleRunnerTrustRepository,
       CLOCK,
       PLATFORM_EGRESS,
       PLATFORM_POOL,
@@ -1062,11 +1063,12 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
       hosts: DrizzleRunnerHostRepository,
+      trusts: DrizzleRunnerTrustRepository,
       clock: ClockPort,
       platformEgress: PlatformEgressSettings | null,
       platformPool: PlatformPoolSettings | null,
     ) =>
-      new RunnerReadiness(pools, hosts, clock, {
+      new RunnerReadiness(pools, hosts, trusts, clock, {
         platformEgressSet: platformEgress !== null,
         platformPoolSet: platformPool !== null,
         platformPoolStartsDisabled: platformPool?.startsDisabled ?? false,

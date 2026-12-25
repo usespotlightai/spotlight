@@ -13,7 +13,7 @@ interface OfferAtWork {
   readonly egress: boolean;
   // The images it runs. Null: any image, as for every pool of the workspace.
   readonly images: readonly RunnerImage[] | null;
-  // The operator allows it runs that inject secrets. Only the platform pool can refuse them.
+  // The operator allows it runs that use secrets. Only the platform pool can refuse them.
   readonly allowsSecrets: boolean;
   // The operator allows it checks and diffs. Only the platform pool can refuse them.
   readonly allowsReviewWork: boolean;

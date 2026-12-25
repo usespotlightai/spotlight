@@ -3,6 +3,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 interface PlatformPoolSummary {
   readonly egress: boolean;
+  // The operator lets it take runs that use secrets.
+  readonly allowsSecrets: boolean;
 }
 
 export type CredentialSourceSummary =

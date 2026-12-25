@@ -44,6 +44,8 @@ export interface ProvisionRequest {
   readonly tags: Readonly<Record<string, string>>;
   readonly labels: readonly string[];
   readonly image: string | null;
+  // Egress injects secrets for the work, or its sandbox gets their real values. Only the first needs egress.
+  readonly usesSecrets: boolean;
   readonly needsEgress: boolean;
   readonly claimBy: Date;
 }
