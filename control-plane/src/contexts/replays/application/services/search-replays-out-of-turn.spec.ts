@@ -266,6 +266,21 @@ describe('a search’s replays held for want of the team’s judge', () => {
     expect([...memory.replays.keys()]).toEqual([replay(RUNGS[0]).value]);
   });
 
+  it('starts a replay once, though its event and a look at the search both ask for it', async () => {
+    const search = proposed(reproduced(costly.steppingDown(RUNGS)));
+
+    await kept(search);
+    await starting().judgeChanged(set.station.teamId);
+
+    const started = memory.replays.get(replay(RUNGS[0]).value);
+
+    // The look reads the search as it was before the replay started.
+    await starting().held(search);
+
+    expect(memory.replays.size).toBe(1);
+    expect(memory.replays.get(replay(RUNGS[0]).value)).toBe(started);
+  });
+
   it('starts none of a search that was stopped while it waited for gate tasks', async () => {
     const tasks = set.entries.slice(0, 2).map((each, at) => ({
       taskId: TaskId.of(`task_new_${at}`),
