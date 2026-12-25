@@ -24,9 +24,14 @@ const audited = () => {
 const advisoryOf = (url) => url.split("/").pop();
 
 const report = JSON.parse(audited());
+
+if (report.vulnerabilities === undefined) {
+  throw new Error(`npm audit gave no vulnerability report: ${JSON.stringify(report)}`);
+}
+
 const found = new Map();
 
-for (const vulnerability of Object.values(report.vulnerabilities ?? {})) {
+for (const vulnerability of Object.values(report.vulnerabilities)) {
   for (const via of vulnerability.via) {
     if (typeof via === "object" && BLOCKING.has(via.severity)) {
       found.set(advisoryOf(via.url), via);
