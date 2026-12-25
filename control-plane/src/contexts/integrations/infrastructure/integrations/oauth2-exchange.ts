@@ -143,7 +143,11 @@ export class OAuth2Exchange {
       expiresAt,
       scopes,
       linkedAccount: identity
-        ? this.named(value(identity, { response: sanitizedForCel(response) }))
+        ? this.named(
+            value(identity, {
+              response: sanitizedForCel(response, 'response'),
+            }),
+          )
         : null,
     });
   }

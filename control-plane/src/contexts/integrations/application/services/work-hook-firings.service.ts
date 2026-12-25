@@ -11,7 +11,7 @@ import type {
   TasksForHooksPort,
   TaskView,
 } from '@integrations/application/ports/tasks-for-hooks.port';
-import { hookMatches } from '@integrations/application/services/hook-matching';
+import { hookMatching } from '@integrations/application/services/hook-matching';
 import type { HookSteps } from '@integrations/application/services/hook-steps.service';
 import type {
   HookFiring,
@@ -251,7 +251,20 @@ export class WorkHookFirings {
     const instance = await this.eventInstanceOf(firing, task);
 
     if (!firing.matched) {
-      if (!hookMatches(this.runtime, hook, instance)) {
+      const condition = hookMatching(this.runtime, hook, instance);
+
+      if (typeof condition === 'object') {
+        await this.firings.save(
+          firing.conditionUnanswered(
+            hook.key.value,
+            condition,
+            this.clock.now(),
+          ),
+        );
+        return null;
+      }
+
+      if (condition !== 'holds') {
         await this.firings.save(
           firing.skipped('no-longer-matches', this.clock.now()),
         );

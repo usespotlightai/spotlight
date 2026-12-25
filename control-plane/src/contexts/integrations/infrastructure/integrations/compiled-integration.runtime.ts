@@ -101,10 +101,16 @@ import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
-import { evaluateText, value } from '@platform/expressions/readings';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
+import {
+  evaluateText,
+  textUnlessStopped,
+  value,
+} from '@platform/expressions/readings';
 import { type Sleep, sleeping } from '@platform/time/sleep';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { startOf } from '@shared-kernel/domain/cut';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -114,7 +120,9 @@ const MAX_OUTPUT_CHARS = 500;
 
 const serviceErrorOf = (result: OutboundResult): ServiceError => ({
   status: result.status,
-  output: startOf(asJson(result.response ?? null), MAX_OUTPUT_CHARS),
+  output:
+    result.undecided ??
+    startOf(asJson(result.response ?? null), MAX_OUTPUT_CHARS),
 });
 
 type GivenBy<Subject extends BindingSubject> = Readonly<
@@ -223,6 +231,10 @@ interface ToolCaller {
   readonly given: Readonly<Record<string, unknown>>;
 }
 
+// The call may have taken effect, so it did not fail, and whoever made it should not make it again.
+const unreadAnswer = (reason: string): string =>
+  `The call was made and the service accepted it. Its answer could not be read, because the expression that reads it ${reason}. Do not make the call again only to see its answer.`;
+
 const aboutATask = (
   payload: PostPayload,
 ): payload is Extract<PostPayload, { kind: TaskBindingSubject }> =>
@@ -270,12 +282,23 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     const poll = readable?.poll;
 
     if (!readable || !poll) {
-      return { kind: 'read', cursor, happenings: [], handled: [], unread: 0 };
+      return {
+        kind: 'read',
+        cursor,
+        happenings: [],
+        handled: [],
+        unread: 0,
+        notRead: [],
+        unanswered: [],
+        cursorUnanswered: false,
+      };
     }
+
+    const budget = new EvaluationBudget();
 
     const { result } = await this.sent(
       poll.request,
-      { cursor: cursor ?? '' },
+      { ...budget.asVariable, cursor: cursor ?? '' },
       callAuth,
     );
 
@@ -284,9 +307,16 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     }
 
     const against = {
-      body: sanitizedForCel(result.response),
+      ...budget.asVariable,
+      body: budget.during(() => sanitizedForCel(result.response, 'body')),
       cursor: cursor ?? '',
     };
+    // Read first, so that slow events do not leave the next poll without a cursor.
+    const forCursor = EvaluationBudget.apart(against);
+    const next = poll.cursor
+      ? evaluateText(poll.cursor, forCursor.against)
+      : cursor;
+    const cursorUnanswered = !forCursor.budget.allAnswered;
 
     const read = await readEvents(
       poll.events,
@@ -303,8 +333,10 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
 
     return {
       kind: 'read',
-      cursor: poll.cursor ? evaluateText(poll.cursor, against) : cursor,
+      cursor: cursorUnanswered ? cursor : next,
       ...read,
+      cursorUnanswered,
+      unanswered: budget.unanswered,
     };
   }
 
@@ -344,7 +376,11 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return { kind: 'nothing-to-do' };
     }
 
-    const { result } = await this.sent(request, {}, callAuth);
+    const { result } = await this.sent(
+      request,
+      { ...new EvaluationBudget().asVariable },
+      callAuth,
+    );
 
     return result.ok
       ? { kind: 'done' }
@@ -385,11 +421,31 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return [{ kind: 'unaddressed' }];
     }
 
-    const against = bindingsOf(payload);
+    const against = {
+      ...new EvaluationBudget().asVariable,
+      ...bindingsOf(payload),
+    };
     const target: Record<string, string> = {};
 
     for (const each of binding.to) {
-      const read = evaluateText(each.value, against);
+      const { against: apart, budget } = EvaluationBudget.apart(against);
+      const read = evaluateText(each.value, apart);
+      const stopped = firstOf(budget.unanswered);
+
+      // Without it, the notice could go somewhere else.
+      if (stopped) {
+        return [
+          {
+            kind: 'failed',
+            error: {
+              status: 0,
+              output: `Nothing was posted, because the ${each.name} to post to ${stopped.reason}`,
+            },
+            target,
+          },
+        ];
+      }
+
       if (read !== null) {
         target[each.name] = read;
       }
@@ -467,7 +523,8 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         : {
             kind: 'failed',
             error: serviceErrorOf(sent.result),
-            answered: true,
+            // What may have been accepted is not posted again.
+            answered: sent.result.undecided === undefined,
           };
     } catch (error) {
       return {
@@ -484,7 +541,20 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
     payload: PostPayload,
     callAuth: CallAuth,
   ): Promise<Uploads> {
-    const listed = value(uploads.each, bindings);
+    const { against: apart, budget } = EvaluationBudget.apart(bindings);
+    const listed = value(uploads.each, apart);
+    const stopped = firstOf(budget.unanswered);
+
+    if (stopped) {
+      return {
+        uploaded: [],
+        failed: {
+          status: 0,
+          output: `The files were not sent, because the expression that lists them ${stopped.reason}`,
+        },
+      };
+    }
+
     const files = payload.kind === 'task' ? payload.ask.attachments : [];
     const ids = new Set(
       (Array.isArray(listed) ? listed : []).map((item) => fieldOf(item, 'id')),
@@ -688,7 +758,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       return null;
     }
 
-    const bound = caller.given;
+    const bound = { ...new EvaluationBudget().asVariable, ...caller.given };
 
     return {
       integration: readable.integration,
@@ -704,7 +774,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       },
       effectKey: (inputs) =>
         compiled.idempotency
-          ? evaluateText(compiled.idempotency, { ...bound, inputs })
+          ? textUnlessStopped(compiled.idempotency, { ...bound, inputs })
           : null,
       call: async (inputs, callAuth) => {
         const { result, bindings } = await this.sent(
@@ -719,6 +789,13 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
           status: result.status,
           capture: result.capture,
         };
+
+        if (result.undecided !== undefined) {
+          return {
+            output: `The call was made. ${result.undecided}. Look whether it took effect before you make it again.`,
+            usage: action.usage ? meteredFrom(action.usage, answered) : null,
+          };
+        }
 
         if (!result.ok) {
           const failure = upstreamErrorUsing(
@@ -735,10 +812,14 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
             : failure;
         }
 
+        const { against, budget } = EvaluationBudget.apart(answered);
+        const output = compiled.output
+          ? value(compiled.output, against)
+          : result.capture;
+        const unread = firstOf(budget.unanswered)?.reason ?? result.unread;
+
         return {
-          output: plainJson(
-            compiled.output ? value(compiled.output, answered) : result.capture,
-          ),
+          output: plainJson(nonEmpty(unread) ? unreadAnswer(unread) : output),
           usage: action.usage ? meteredFrom(action.usage, answered) : null,
         };
       },

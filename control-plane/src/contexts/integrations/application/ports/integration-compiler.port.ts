@@ -22,6 +22,8 @@ export type ParsedIntegration =
       readonly spec: ApiSpec | null;
       readonly skipped: readonly string[];
       readonly warnings: readonly ConfigurationProblem[];
+      /** What a stored definition keeps working with, but none is saved with. */
+      readonly refusedOnSaving: readonly ConfigurationProblem[];
     }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 

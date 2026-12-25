@@ -1,6 +1,7 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import { AcceptDeliveryCommand } from '@integrations/application/commands/accept-delivery.command';
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
+import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import type {
   Delivered,
   WebhookProviderPort,
@@ -33,7 +34,7 @@ const provider = (
       return typeof named === 'string' ? named : 'unnamed';
     },
     routes: async () => null,
-    read: async () => ({ happenings: [], unread: 0 }),
+    read: async () => ({ happenings: [], unread: 0, unanswered: [] }),
     ...over,
   }) satisfies WebhookProviderPort;
 
@@ -270,6 +271,20 @@ describe('AcceptDeliveryHandler', () => {
         error: 'Secret GITHUB_SECRET not found. Please create it first.',
       },
       'A webhook delivery could not be verified',
+    );
+  });
+
+  it('says in the log that a delivery was refused for its size, and not for its signature', async () => {
+    const { handler, logger } = accepting([
+      provider(() => {
+        throw new DeliveryTooLargeError('the list body.items: has 600 items');
+      }),
+    ]);
+
+    expect(await handler.execute(accept())).toEqual({ kind: 'refused' });
+    expect(JSON.stringify(logger.warn.mock.calls)).toContain('"too-large"');
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
+      'bad-signature',
     );
   });
 
