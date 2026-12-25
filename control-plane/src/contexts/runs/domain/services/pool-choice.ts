@@ -256,13 +256,18 @@ const hostsWait = (
   );
 };
 
+// What a workspace offers for its work: its pools, its hosts, and the platform pool while the operator has it disabled, which Spotlight asks for no runner. One value, so that a caller cannot leave the disabled one out.
+interface WorkspaceOffers {
+  readonly pools: readonly PoolOnOffer[];
+  readonly hostOffers: readonly HostOffer[];
+  readonly disabledPlatformPools: readonly Offer[];
+}
+
 // Why no pool takes the work now. A pool that is not ready for the work's image counts as full here. Where hosts fit it, they pull it. When none of them can take it now, the pools of the workspace's own that fit it are full, or, without such a pool, the reason is what keeps the hosts from it: none that is online can start its image or has a default image ready, none that can start its image has its harness in it, or all are offline. Where no host fits it, the pools that fit it are full, a pool could take it once the operator allows it, the disabled platform pool could take it once the operator enables it and allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
-  pools: readonly PoolOnOffer[],
-  hostOffers: readonly HostOffer[],
+  { pools, hostOffers, disabledPlatformPools }: WorkspaceOffers,
   needs: WorkNeeds,
-  disabledPlatformPools: readonly Offer[] = [],
 ): WaitCause => {
   const fits = (offer: Offer): boolean => poolFits(placement, offer, needs);
   const hosts = hostOffers.filter(fits);

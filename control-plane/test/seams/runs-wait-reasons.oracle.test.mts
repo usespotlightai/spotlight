@@ -5,6 +5,7 @@
 //   the same, and a host of a trust that can start it             // → a host pulls the run
 //   one host online whose image does not have the run's harness   // → no online host has the harness
 //   no pool or host fits; the disabled platform pool could        // → the platform pool is off
+//   a run with a secret; the operator does not allow the platform pool secrets  // → the platform pool is not allowed
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
@@ -107,6 +108,12 @@ const hostsUpTo = (
 
 const PUSH = ['no push pool', 'the platform pool', 'a full push pool'] as const;
 
+// The platform pool with an egress, with and without the permission of the operator for secrets.
+const PLATFORM_WITH_EGRESS = [
+  'the platform pool with egress, allowed secrets',
+  'the platform pool with egress, not allowed secrets',
+] as const;
+
 const WANTS = ['no image', 'the default image', 'the other image'] as const;
 
 // The platform pool that the operator disabled, with no permission for secrets: whether it has the labels of the run, runs any image or only one that no run here names, names an egress, and whether the deployment sets its provisioner.
@@ -131,10 +138,10 @@ interface History {
   readonly hosts: readonly Placed[];
   // Whether the pull pool and the trust have the labels of the run.
   readonly hostsFit: boolean;
-  readonly push: (typeof PUSH)[number];
+  readonly push: (typeof PUSH | typeof PLATFORM_WITH_EGRESS)[number];
   readonly off: Off | null;
   readonly wants: (typeof WANTS)[number];
-  // The run has a secret that egress injects. The full push pool names no egress.
+  // The run has a secret that egress injects. The full push pool names no egress, and neither does the platform pool where the history does not say so.
   readonly secret: boolean;
 }
 
@@ -185,7 +192,7 @@ const HISTORIES: readonly History[] = WANTS.flatMap((wants) => [
   // No host fits the run.
   ...EITHER.flatMap((secret) =>
     [[], [ONLINE]].flatMap((hosts) => [
-      ...PUSH.map((push) => ({
+      ...[...PUSH, ...PLATFORM_WITH_EGRESS].map((push) => ({
         hosts,
         hostsFit: false,
         push,
@@ -291,8 +298,15 @@ const offCouldTake = ({ off, wants, secret }: History): boolean =>
 
 const expectedOf = (history: History): Wait => {
   if (!history.hostsFit) {
-    if (history.push !== 'no push pool' && !history.secret) {
+    if (
+      history.push === 'the platform pool with egress, allowed secrets' ||
+      (history.push !== 'no push pool' && !history.secret)
+    ) {
       return because('no-pool-has-room');
+    }
+
+    if (history.push === 'the platform pool with egress, not allowed secrets') {
+      return because('platform-pool-not-allowed');
     }
 
     return because(
@@ -355,6 +369,20 @@ const PUSH_POOLS = {
   'no push pool': [],
   'the platform pool': [aPlatformPool({ labels: LABELS })],
   'a full push pool': [aPushPool({ labels: LABELS })],
+  'the platform pool with egress, allowed secrets': [
+    aPlatformPool({
+      labels: LABELS,
+      egress: EgressReference.platform(),
+      allows: { allowsSecrets: true },
+    }),
+  ],
+  'the platform pool with egress, not allowed secrets': [
+    aPlatformPool({
+      labels: LABELS,
+      egress: EgressReference.platform(),
+      allows: { allowsSecrets: false },
+    }),
+  ],
 };
 
 const waitOf = async ({
@@ -366,7 +394,7 @@ const waitOf = async ({
   secret,
 }: History): Promise<Wait> => {
   const through = hostsFit ? FITTING : UNFIT;
-  const { pools, hostOffers, disabledPlatformPools } = await new RunnerPools(
+  const { pools, ...others } = await new RunnerPools(
     partial<RunnerPoolRepository>({
       inWorkspaces: async () => [
         through.pool,
@@ -412,15 +440,16 @@ const waitOf = async ({
   }[wants];
   const wait = waitReasonFor(
     RunnerPlacement.of(LABELS).in(image),
-    pools.map((each) => ({ ...each, pool: PoolId.of(each.poolId) })),
-    hostOffers,
+    {
+      ...others,
+      pools: pools.map((each) => ({ ...each, pool: PoolId.of(each.poolId) })),
+    },
     {
       secrets: secret,
       egress: secret,
       reviewWork: false,
       harness: HarnessId.of(HARNESS),
     },
-    disabledPlatformPools,
   );
 
   return {
@@ -439,11 +468,11 @@ oracleProperty({
   id: 'runs-wait-reasons',
   law: {
     statement:
-      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when online hosts can start that image and none of them has the harness of the run in it, it waits for a host that has it; the harnesses of other images do not count. Otherwise, when no online host can start any image that has a harness, it waits for the offline hosts that could, whichever harness that is, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing while a host fits the run. When no host fits it, the run waits for room in the pools that do. When none does, and the operator disabled the platform pool that has the labels, the image and the egress that the run needs, it says that this pool is off, whether or not that pool may use secrets; it does not while the deployment sets no platform provisioner. In every other case no pool matches.',
+      'When a full push pool of the workspace fits a queued run that hosts of the workspace fit too, the run waits for room in that pool, unless a host can pull it. Without such a pool, the run says what keeps the hosts from it. It does not matter which pull pool or trust each host is of. When an online host reports that it cannot start the image of the run, and no online host can, the run waits for that image; a run that names no image takes the default image of a host. Otherwise, when online hosts can start that image and none of them has the harness of the run in it, it waits for a host that has it; the harnesses of other images do not count. Otherwise, when no online host can start any image that has a harness, it waits for the offline hosts that could, whichever harness that is, by name and since Spotlight last heard from one. Otherwise, when it names no image, and each online host can start an image but reports no default image, it waits for a default image. In every other case a host pulls it, also next to a full push pool. The platform pool changes nothing while a host fits the run. When no host fits it, the run waits for room in the pools that do. When none does, and only the permission of the operator for secrets keeps the run from the platform pool, it says that the operator does not allow it. When none does, and the operator disabled the platform pool that has the labels, the image and the egress that the run needs, it says that this pool is off, whether or not that pool may use secrets; it does not while the deployment sets no platform provisioner. In every other case no pool matches.',
     authority:
-      "pool-choice.spec.ts: 'names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', 'names no image while one host offer that fits the work can start it', 'names the image also next to hosts that are offline or have not looked at it yet', 'gives the same reason whether the hosts share one offer or have one each', 'says so, also next to hosts that are offline', 'says so when no online host that can start the named image has the harness in it', 'looks at the harnesses of the image the run names, not at those of another image', 'says so when no default image that is ready has the harness', 'says so also when the online host has no harness at all, and that the hosts are offline when none is online', 'still says the hosts are offline when none of them takes work now', 'says hosts pull the work while one host offer that fits it reports in' and 'says the pools are full when a pool of its own fits the work and no online host can take it', 'says so when only that pool could take the work, also when the operator allows it no such work' and 'still says no pool matches when that pool lacks the labels, the image or the egress of the work'. run.ts of the web: 'No online host can start this run's image'.",
+      "pool-choice.spec.ts: 'names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', 'names no image while one host offer that fits the work can start it', 'names the image also next to hosts that are offline or have not looked at it yet', 'gives the same reason whether the hosts share one offer or have one each', 'says so, also next to hosts that are offline', 'says so when no online host that can start the named image has the harness in it', 'looks at the harnesses of the image the run names, not at those of another image', 'says so when no default image that is ready has the harness', 'says so also when the online host has no harness at all, and that the hosts are offline when none is online', 'still says the hosts are offline when none of them takes work now', 'says hosts pull the work while one host offer that fits it reports in' and 'says the pools are full when a pool of its own fits the work and no online host can take it', 'says the operator does not allow the platform pool the work when only that keeps it off', 'says so when only that pool could take the work, also when the operator allows it no such work' and 'still says no pool matches when that pool lacks the labels, the image or the egress of the work'. run.ts of the web: 'No online host can start this run's image'.",
     limits:
-      'One pull pool and one trust, both with the labels of the run, or neither. At most one host next to a disabled platform pool, or when no host fits the run. At most three hosts, two next to a push pool or when an image that starts lacks the harness of the run. An offline host says the same of both images. The run carries a secret, one that egress injects, only when no host fits it. No history has a working copy that a pool keeps elsewhere.',
+      'One pull pool and one trust, both with the labels of the run, or neither. At most one host next to a disabled platform pool, or when no host fits the run. At most three hosts, two next to a push pool or when an image that starts lacks the harness of the run. An offline host says the same of both images. The run carries a secret, one that egress injects, only when no host fits it, and only then does a platform pool that is on name an egress. The platform pool that is on takes every image, and has the labels of the run. No history has a working copy that a pool keeps elsewhere.',
   },
   owns: [
     'src/contexts/runs/domain/services/pool-choice.ts#waitReasonFor',
@@ -498,6 +527,15 @@ oracleProperty({
           'no image, no push pool: online of the pool (default with another harness, other unreported)',
       },
       corrupt: saying('wait', because('hosts-pull')),
+    },
+    {
+      name: 'it says that no pool matches while the disabled platform pool could take the run',
+      law: 'why the run waits',
+      history: {
+        enumerated:
+          'no image, no push pool, the platform pool disabled, hosts that do not fit: no host',
+      },
+      corrupt: saying('wait', because('no-pool-matches')),
     },
   ],
 });

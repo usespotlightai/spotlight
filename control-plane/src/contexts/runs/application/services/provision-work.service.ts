@@ -269,10 +269,8 @@ export class ProvisionWork {
       if (!chosen) {
         const cause = waitReasonFor(
           provisionable.placement,
-          pools,
-          hostOffers,
+          { pools, hostOffers, disabledPlatformPools },
           provisionable.needs,
-          disabledPlatformPools,
         );
 
         this.unplaced(provisionable, cause.reason);

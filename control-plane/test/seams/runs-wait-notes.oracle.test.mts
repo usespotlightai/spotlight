@@ -377,5 +377,16 @@ oracleProperty({
         { reason: 'no-pool-has-room', since: 0, hosts: null, harness: null },
       ]),
     },
+    {
+      name: 'it says that no pool matches while the disabled platform pool could take the run',
+      law: 'why the run waits, each hour',
+      history: {
+        enumerated:
+          'a run without a secret: the platform pool, disabled, with egress and no host',
+      },
+      corrupt: saying('said', [
+        { reason: 'no-pool-matches', since: 0, hosts: null, harness: null },
+      ]),
+    },
   ],
 });
