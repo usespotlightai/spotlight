@@ -27,10 +27,12 @@ class InMemoryNotices implements NoticeRepository {
 
   add = async (notice: Notice) => {
     if (await this.about(notice)) {
-      throw new NoticeAlreadySentError(notice.subject.value);
+      return false;
     }
 
     this.stored.set(notice.id.value, notice);
+
+    return true;
   };
 
   save = async (notice: Notice) => {
@@ -181,9 +183,7 @@ describe('Notices', () => {
 
     it('fails when the one stored first is gone again, rather than losing the notice', async () => {
       const memory = new InMemoryNotices();
-      memory.add = async (notice) => {
-        throw new NoticeAlreadySentError(notice.subject.value);
-      };
+      memory.add = async () => false;
 
       await expect(noticesOver(memory).create(STALLED)).rejects.toThrow(
         NoticeAlreadySentError,

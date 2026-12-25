@@ -280,7 +280,10 @@ oracleProperty({
               memory.notice?.subject.value === subject.value
                 ? memory.notice
                 : null,
-            add: keep,
+            add: async (notice) => {
+              await keep(notice);
+              return true;
+            },
             save: keep,
           }),
           partial<WorkAccess>({
