@@ -1,5 +1,6 @@
 import type {
   HostOfferAtWork,
+  OfferAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -196,6 +197,7 @@ export class ProvisionWork {
       })),
     );
     const hostsBy = byWorkspace(offers.hostOffers);
+    const disabledBy = byWorkspace(offers.disabledPlatformPools);
 
     // A workspace with no pool to ask still notes why its runs wait, as when only the hosts of a pull pool take them.
     await awaitAll(
@@ -204,6 +206,7 @@ export class ProvisionWork {
           queue,
           [...(poolsBy.get(queue.workspaceId.value) ?? [])].sort(offerOrder),
           hostsBy.get(queue.workspaceId.value) ?? [],
+          disabledBy.get(queue.workspaceId.value) ?? [],
         ),
       ),
     );
@@ -223,6 +226,7 @@ export class ProvisionWork {
     queue: AwaitingQueue,
     pools: readonly OfferedPool[],
     hostOffers: readonly HostOfferAtWork[],
+    disabledPlatformPools: readonly OfferAtWork[],
   ): Promise<void> {
     const { workspaceId } = queue;
     const rooms = await Promise.all(
@@ -265,8 +269,7 @@ export class ProvisionWork {
       if (!chosen) {
         const cause = waitReasonFor(
           provisionable.placement,
-          pools,
-          hostOffers,
+          { pools, hostOffers, disabledPlatformPools },
           provisionable.needs,
         );
 
@@ -301,6 +304,7 @@ export class ProvisionWork {
       queue: queue.fingerprint,
       pools,
       hostOffers: hostOffers.map(canonicalJson).sort(),
+      disabledPlatformPools,
       rooms,
       imageRooms,
       held: [...held].sort(),

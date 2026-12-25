@@ -2,6 +2,7 @@ import type { PlatformSetup } from '@runners/application/ports/platform-setup.po
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type {
   ImageRoomAtWork,
+  OfferAtWork,
   OffersAtWork,
   PoolAtWork,
   RunnerPoolsPort,
@@ -74,6 +75,11 @@ export class RunnerPools implements RunnerPoolsPort {
       pools: pools
         .filter((pool) => pool.canProvision(this.setup.platformPoolSet))
         .map((pool) => this.atWork(pool)),
+      disabledPlatformPools: pools
+        .filter((pool) =>
+          pool.provisionsOnceEnabled(this.setup.platformPoolSet),
+        )
+        .map((pool) => this.offerOf(pool)),
       hostOffers: [
         ...pools.filter((pool) => pool.acceptsPullToken),
         ...trusts,
@@ -126,12 +132,18 @@ export class RunnerPools implements RunnerPoolsPort {
 
   private atWork(pool: RunnerPool): PoolAtWork {
     return {
+      ...this.offerOf(pool),
       poolId: pool.id.value,
-      workspaceId: pool.workspaceId,
       key: pool.key.value,
+      platform: pool.isPlatform,
+    };
+  }
+
+  private offerOf(pool: RunnerPool): OfferAtWork {
+    return {
+      workspaceId: pool.workspaceId,
       labels: pool.offer,
       egress: pool.offersEgress(this.setup.platformEgressSet),
-      platform: pool.isPlatform,
       images: pool.isPlatform ? this.setup.platformImages : null,
       allowsSecrets: pool.allowsSecrets,
       allowsReviewWork: pool.allowsReviewWork,
