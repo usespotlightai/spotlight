@@ -13,9 +13,10 @@ import type {
 } from '@platform/live/live-feed.port';
 import type {
   ChannelLog,
+  LastNotices,
   LiveNoticeLogPort,
   LivePositions,
-  NumberedNotice,
+  NumberedAgo,
 } from '@platform/live/live-notice-log.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -103,19 +104,25 @@ export class NoticeLog implements LiveNoticeLogPort {
   }
 
   async lastNumbered(
-    from: Date,
-    before: Date,
+    from: Date | null,
+    { leastMs, mostMs }: NumberedAgo,
     limit: number,
-  ): Promise<readonly NumberedNotice[]> {
-    return this.#rows
+  ): Promise<LastNotices> {
+    const before = this.now - leastMs;
+    const after = Math.max(from?.getTime() ?? 0, this.now - mostMs);
+    const last = this.#rows
       .filter(
         ({ channel, sequence, at }) =>
-          sequence === this.head(channel) &&
-          at >= from.getTime() &&
-          at < before.getTime(),
+          sequence === this.head(channel) && at >= after && at < before,
       )
-      .slice(0, limit)
-      .map(({ at, ...notice }) => ({ ...notice, recordedAt: new Date(at) }));
+      .slice(0, limit);
+
+    return {
+      notices: last.map(({ at: _at, ...notice }) => notice),
+      upTo: new Date(
+        last.length < limit ? before : (last[last.length - 1]?.at ?? before),
+      ),
+    };
   }
 
   changes(): never {

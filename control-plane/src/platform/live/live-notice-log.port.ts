@@ -20,9 +20,21 @@ export interface ChannelChanges {
   readonly notices: readonly ChangeNotice[];
 }
 
-export interface NumberedNotice extends ChangeNotice {
+// The last notice of a channel, which always has a number.
+interface LastNotice extends ChangeNotice {
   readonly sequence: number;
-  readonly recordedAt: Date;
+}
+
+export interface LastNotices {
+  readonly notices: readonly LastNotice[];
+  // Everything numbered before this is read.
+  readonly upTo: Date;
+}
+
+// How long ago a notice was numbered, by the clock of the log.
+export interface NumberedAgo {
+  readonly leastMs: number;
+  readonly mostMs: number;
 }
 
 export interface LiveNoticeLogPort {
@@ -39,12 +51,12 @@ export interface LiveNoticeLogPort {
     limit: number,
   ): Promise<ChannelChanges>;
 
-  // The last notice of each channel, where it was numbered in that time, the oldest first.
+  // The last notice of each channel, where it was numbered in that time and not before "from", the oldest first.
   lastNumbered(
-    from: Date,
-    before: Date,
+    from: Date | null,
+    ago: NumberedAgo,
     limit: number,
-  ): Promise<readonly NumberedNotice[]>;
+  ): Promise<LastNotices>;
 
   logs(
     channels: readonly LiveChannel[],

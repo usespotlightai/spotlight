@@ -9,6 +9,7 @@ import { LIVE_FEED, type LiveFeedPort } from '@platform/live/live-feed.port';
 import {
   LIVE_NOTICE_LOG,
   type LiveNoticeLogPort,
+  type NumberedAgo,
 } from '@platform/live/live-notice-log.port';
 import { LiveWrites } from '@platform/live/live-writes';
 import {
@@ -49,14 +50,16 @@ export class LiveNotices {
     return sequenced.length;
   }
 
-  // A server can die after it numbered a change and before it told anyone. A browser that has the change passes over it, and one that missed some sees the gap and connects again. Gives the time up to which all are told.
-  async tellAgain(from: Date, before: Date, limit: number): Promise<Date> {
-    const last = await this.log.lastNumbered(from, before, limit);
-    this.told(last);
+  // A server can die after it numbered a change and before it told anyone. A browser that missed only this change hears it now; one that missed more sees the gap and connects again. Gives the time up to which all are told.
+  async tellAgain(
+    from: Date | null,
+    ago: NumberedAgo,
+    limit: number,
+  ): Promise<Date> {
+    const { notices, upTo } = await this.log.lastNumbered(from, ago, limit);
+    this.told(notices);
 
-    return last.length < limit
-      ? before
-      : (last[last.length - 1]?.recordedAt ?? before);
+    return upTo;
   }
 
   private told(sequenced: readonly SequencedNotice[]): void {

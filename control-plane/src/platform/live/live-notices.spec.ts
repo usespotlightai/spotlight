@@ -31,20 +31,23 @@ describe('LiveNotices', () => {
 
   it('tells the last changes again under their sequences, and says how far it came', async () => {
     const publish = vi.fn();
-    const at = new Date('2026-12-24T09:00:00.000Z');
-    const before = new Date('2026-12-24T09:00:10.000Z');
+    const upTo = new Date('2026-12-24T09:00:10.000Z');
     const { id: _id, ...change } = notice(1);
     const live = new LiveNotices(
       partial<LiveFeedPort>({ publish }),
       partial<LiveNoticeLogPort>({
-        lastNumbered: async () => [{ ...change, sequence: 4, recordedAt: at }],
+        lastNumbered: async () => ({
+          notices: [{ ...change, sequence: 4 }],
+          upTo,
+        }),
       }),
       partial<LoggerPort>({}),
     );
 
-    expect(await live.tellAgain(at, before, 2)).toEqual(before);
-    expect(await live.tellAgain(at, before, 1)).toEqual(at);
-    expect(publish).toHaveBeenCalledTimes(2);
+    expect(
+      await live.tellAgain(null, { leastMs: 5_000, mostMs: 60_000 }, 2),
+    ).toEqual(upTo);
+    expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith('workspace:ws_1', {
       type: 'changed',
       data: { channel: 'workspace:ws_1', topic: 'task', ids: {}, sequence: 4 },

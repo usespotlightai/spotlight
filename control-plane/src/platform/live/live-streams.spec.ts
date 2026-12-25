@@ -29,7 +29,7 @@ const logged = (
   append: async () => [],
   appendLeft: async () => [],
   changes: async () => ({ head: 0, complete: false, notices: [] }),
-  lastNumbered: async () => [],
+  lastNumbered: async () => ({ notices: [], upTo: new Date(0) }),
   logs: async (channels, since) =>
     new Map<LiveChannel, ChannelLog>(
       channels.map((channel) => [
@@ -52,7 +52,7 @@ const failing: LiveNoticeLogPort = {
   append: async () => [],
   appendLeft: async () => [],
   changes: async () => ({ head: 0, complete: false, notices: [] }),
-  lastNumbered: async () => [],
+  lastNumbered: async () => ({ notices: [], upTo: new Date(0) }),
   logs: async () => {
     throw new Error('database gone');
   },

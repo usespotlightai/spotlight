@@ -17,11 +17,12 @@ const BATCH = 500;
 // Longer than another instance needs to lead after the one that led has died.
 const TOLD_AGAIN_MS = 60_000;
 
+// Finishes what a server that died left undone: it numbers and tells the changes that wait, and tells the last numbered ones again.
 @Injectable()
 export class LeftNoticesWorker implements OnModuleDestroy {
   #ticking: Promise<void> | null = null;
   #stopped = false;
-  // Up to when the last changes are told again. Null: it did not lead at the last tick.
+  // Up to when the last changes are told again, by the clock of the log. Null: it did not lead at the last tick.
   #toldAgainUpTo: Date | null = null;
 
   constructor(
@@ -69,16 +70,10 @@ export class LeftNoticesWorker implements OnModuleDestroy {
 
   // The last change of a channel is enough, once nothing followed it for a while: a later one shows a browser what it missed.
   private async toldAgain(): Promise<void> {
-    const now = this.clock.now().getTime();
-    const from = Math.max(
-      this.#toldAgainUpTo?.getTime() ?? 0,
-      now - TOLD_AGAIN_MS,
-    );
-
     try {
       this.#toldAgainUpTo = await this.live.tellAgain(
-        new Date(from),
-        new Date(now - LEFT_AFTER_MS),
+        this.#toldAgainUpTo,
+        { leastMs: LEFT_AFTER_MS, mostMs: TOLD_AGAIN_MS },
         BATCH,
       );
     } catch (error) {
