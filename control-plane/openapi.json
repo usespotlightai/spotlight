@@ -9200,7 +9200,7 @@
             "description": "No such host in this workspace"
           }
         },
-        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back",
+        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To keep the host out, delete its pool or trust: its sandboxes then end within about 30 seconds. The host then stops the runs in them, and each gets a next attempt if it has one left. A run that the host does not stop can still report until it ends",
         "tags": [
           "runners"
         ]
@@ -10939,7 +10939,7 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a runner pool. Runs that its runners already have a lease on continue until they end",
+        "summary": "Delete a runner pool. Runs that its runners already have a lease on continue until they end, except on its hosts: a host stops the runs on it, and each gets a next attempt if it has one left",
         "tags": [
           "runners"
         ],
@@ -23938,7 +23938,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more",
+            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check",
             "required": true,
             "schema": {
               "type": "string",
@@ -34940,7 +34940,7 @@
           "stopping": {
             "type": "boolean",
             "example": false,
-            "description": "True when the host stopped claiming to update or restart. Spotlight then drains each of its sandboxes when no run holds it"
+            "description": "True when the host claims no more work because it stops or restarts. Spotlight then drains each of its sandboxes when no run holds it. An update does not count: the host keeps its sandboxes through it"
           }
         },
         "required": [

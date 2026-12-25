@@ -1,5 +1,5 @@
 {
-  "id": "5d75a445-18a0-43d3-bfdb-1115b9c2997e",
+  "id": "c9ef18ed-747a-4390-8c0c-f9ed066dccf9",
   "prevId": "398d2888-9f78-44fd-b556-543f3a06c941",
   "version": "7",
   "dialect": "postgresql",
@@ -20428,6 +20428,10 @@
           "name": "runner_pool_platform_key",
           "value": "not \"runner_pool\".\"platform\" or \"runner_pool\".\"key\" = 'spotlight'"
         },
+        "runner_pool_platform_unbounded": {
+          "name": "runner_pool_platform_unbounded",
+          "value": "not \"runner_pool\".\"platform\" or \"runner_pool\".\"max_runs\" is null"
+        },
         "runner_pool_working_copies_pull": {
           "name": "runner_pool_working_copies_pull",
           "value": "(\"runner_pool\".\"working_copy_base\" is null or \"runner_pool\".\"working_copy_store\" is not null) and (\"runner_pool\".\"working_copy_store\" is null or \"runner_pool\".\"token_hash\" is not null)"
@@ -20626,6 +20630,12 @@
         },
         "idle_since": {
           "name": "idle_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "host_missed_since": {
+          "name": "host_missed_since",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false

@@ -76,6 +76,7 @@ export class HostHeartbeatHandler implements CommandHandlerPort<
                 sandboxes,
                 at,
               }),
+        (unknown) => this.canAdd(unknown),
         (known, changed) => this.saved(known, changed, at),
       );
 
@@ -92,12 +93,26 @@ export class HostHeartbeatHandler implements CommandHandlerPort<
     }
   }
 
+  private async canAdd(unknown: RunnerHost): Promise<boolean> {
+    if (!(await this.sandboxes.canAddHost(unknown))) {
+      return false;
+    }
+
+    await this.sandboxes.foundOn(unknown);
+    return true;
+  }
+
+  // The warm sandboxes of a host that stops drain before its report is stored, so before Spotlight hears which ones it dropped.
   // A host that moved to another pool or trust ends the outage of the one it left, if it was the last there.
   private async saved(
     known: RunnerHost,
     changed: RunnerHost,
     at: Date,
   ): Promise<void> {
+    if (changed.isStopping) {
+      await this.sandboxes.drainWarmOn(changed.id);
+    }
+
     if (changed.hasSource(known.source)) {
       await this.hosts.save(changed);
       return;

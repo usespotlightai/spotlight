@@ -13,7 +13,7 @@ type Unknown = (raw: string, where: string) => void;
 const hunkIn = (raw: string, where: string, unknown: Unknown): HunkId[] => {
   const hunk = HunkId.parsed(raw);
 
-  if (!hunk) {
+  if (hunk === null) {
     unknown(raw, where);
     return [];
   }

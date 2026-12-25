@@ -9,6 +9,7 @@ export const reviseHost = async (
   hosts: RunnerHostRepository,
   id: HostId,
   change: (known: RunnerHost | null) => RunnerHost,
+  canAdd = async (_unknown: RunnerHost): Promise<boolean> => true,
   save = (_known: RunnerHost, changed: RunnerHost): Promise<void> =>
     hosts.save(changed),
 ): Promise<RunnerHost> => {
@@ -16,7 +17,7 @@ export const reviseHost = async (
     const known = await hosts.find(id);
     const changed = change(known);
 
-    if (changed === known) {
+    if (changed === known || (!known && !(await canAdd(changed)))) {
       return changed;
     }
 
@@ -38,6 +39,7 @@ export const deregisterHost = async (
   hosts: RunnerHostRepository,
   id: HostId,
   deregisters: (known: RunnerHost) => boolean,
+  beforeRemoval = async (_known: RunnerHost): Promise<void> => {},
 ): Promise<boolean> => {
   for (let attempt = 1; ; attempt++) {
     const known = await hosts.find(id);
@@ -47,6 +49,7 @@ export const deregisterHost = async (
     }
 
     try {
+      await beforeRemoval(known);
       await hosts.remove(known);
       return true;
     } catch (error) {

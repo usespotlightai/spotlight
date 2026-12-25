@@ -22,7 +22,7 @@ const ATTEMPTS = 3;
 const questionIdOf = (raw: string): QuestionId => {
   const parsed = QuestionId.parsed(raw);
 
-  if (!parsed) {
+  if (parsed === null) {
     throw new UnknownQuestionError();
   }
 

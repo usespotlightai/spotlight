@@ -1,7 +1,7 @@
 import type { MessageEvent } from '@nestjs/common';
 import type { SequencedNotice } from '@platform/live/change-notices';
 import { InMemoryLiveFeed } from '@platform/live/in-memory-live-feed';
-import type { LiveChannel } from '@platform/live/live-feed.port';
+import type { LiveChannel, LiveFeedPort } from '@platform/live/live-feed.port';
 import type {
   ChannelLog,
   LiveNoticeLogPort,
@@ -16,6 +16,7 @@ import {
 } from '@platform/live/live-streams';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Subscriber } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CHANNELS: readonly LiveChannel[] = ['workspace:ws_1', 'person:user_1'];
@@ -56,7 +57,8 @@ const failing: LiveNoticeLogPort = {
   prune: async () => 0,
 };
 
-const logger = partial<LoggerPort>({ warn: vi.fn() });
+const warn = vi.fn();
+const logger = partial<LoggerPort>({ warn });
 
 const watching = ({
   random = 0,
@@ -237,6 +239,18 @@ describe('LiveStreams', () => {
     ]);
   });
 
+  it('warns of the error when it cannot read the log', async () => {
+    warn.mockClear();
+    watching({ log: failing });
+    await settled();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      { err: new Error('database gone') },
+      expect.any(String),
+    );
+  });
+
   it('says it is ready but not complete when it cannot read the log', async () => {
     const { heard } = watching({
       log: failing,
@@ -244,7 +258,7 @@ describe('LiveStreams', () => {
     });
     await settled();
 
-    expect(heard).toEqual([
+    expect(heard).toStrictEqual([
       {
         type: 'ready',
         data: { complete: false, heads: {} },
@@ -259,7 +273,7 @@ describe('LiveStreams', () => {
 
     vi.advanceTimersByTime(KEEPALIVE_MS);
 
-    expect(heard[heard.length - 1]?.type).toBe('keepalive');
+    expect(heard[heard.length - 1]).toEqual({ type: 'keepalive', data: {} });
   });
 
   it('asks for a new stream after its lifetime, spread so streams do not all end together, and keeps passing changes on until it ends', async () => {
@@ -302,5 +316,50 @@ describe('LiveStreams', () => {
     feed.publish('workspace:ws_1', { type: 'changed', data: {} });
 
     expect(heard).toHaveLength(1);
+  });
+
+  it('leaves the feed when the client goes away', async () => {
+    const detach = vi.fn();
+    const streams = new LiveStreams(
+      partial<LiveFeedPort>({
+        subscribe: () => detach,
+        watched: async () => undefined,
+      }),
+      logged([]),
+      () => 0,
+      logger,
+    );
+    const subscription = streams.open(CHANNELS).subscribe();
+    await settled();
+
+    expect(detach).not.toHaveBeenCalled();
+    subscription.unsubscribe();
+    expect(detach).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a stream once its client has gone', async () => {
+    const { streams, subscription } = watching();
+    await settled();
+    subscription.unsubscribe();
+    const complete = vi.spyOn(Subscriber.prototype, 'complete');
+
+    streams.beforeApplicationShutdown();
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('leaves no timer behind when the client goes away, also after it was asked for a new stream', async () => {
+    const early = watching();
+    await settled();
+    early.subscription.unsubscribe();
+
+    expect(vi.getTimerCount()).toBe(0);
+
+    const late = watching();
+    await settled();
+    vi.advanceTimersByTime(LIFETIME_MS);
+    expect(late.heard).toContainEqual({ type: 'reopen', data: {} });
+    late.subscription.unsubscribe();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

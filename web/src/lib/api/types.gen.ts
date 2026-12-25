@@ -2399,7 +2399,7 @@ export type HostHeartbeatRequestDto = {
    */
   images?: Array<Array<HostImageRequestDto>>;
   /**
-   * True when the host stopped claiming to update or restart. Spotlight then drains each of its sandboxes when no run holds it
+   * True when the host claims no more work because it stops or restarts. Spotlight then drains each of its sandboxes when no run holds it. An update does not count: the host keeps its sandboxes through it
    */
   stopping?: boolean;
 };
@@ -26116,7 +26116,7 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
      */
     'Idempotency-Key': string;
   };

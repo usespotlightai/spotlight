@@ -15,9 +15,13 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-drain-policy.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
+import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type {
@@ -62,6 +66,7 @@ const savedAs = (sandbox: Sandbox, version: number): Sandbox =>
     stage: sandbox.stage,
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
+    hostMissedSince: sandbox.hostMissedSince,
     startedAt: sandbox.startedAt,
     base: sandbox.base,
     version,
@@ -76,6 +81,7 @@ export const aSandbox = (input: {
   hostId: HostId;
   source?: CredentialSource;
   runId?: string;
+  attempt?: number;
   at: Date;
 }): Sandbox =>
   Sandbox.startForRun({
@@ -94,8 +100,28 @@ export const aSandbox = (input: {
     tokenHash: tokenHashOf(input.id ?? 'sandbox_1'),
     workingCopies: null,
     runId: RunId.of(input.runId ?? 'run_1'),
+    attempt: input.attempt,
     at: input.at,
   });
+
+export const aWarmSandboxOn = (host: RunnerHost, id: string): Sandbox =>
+  Sandbox.requestWarm({
+    id: SandboxId.of(id),
+    workspaceId: host.workspaceId,
+    warm: WarmPart.of({
+      lineId: LineId.of('line_1'),
+      placement: RunnerPlacement.anywhere(),
+      checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+      fingerprint: 'fingerprint_1',
+    }),
+    at: host.lastHeartbeatAt,
+  }).placeWarmOn(
+    host,
+    RunnerOffer.none(),
+    tokenHashOf(id),
+    null,
+    host.lastHeartbeatAt,
+  );
 
 interface StoredSandboxes {
   readonly stored: Map<string, Sandbox>;
@@ -129,7 +155,7 @@ export const storedSandboxes = (
       if (stored.has(added.id.value) || keyTaken) {
         throw new SandboxVersionConflictError(added.id.value);
       }
-      stored.set(added.id.value, storedAs(added));
+      stored.set(added.id.value, storedAs(savedAs(added, added.version)));
     }),
     save: vi.fn(async (saved: Sandbox) => {
       if (stored.get(saved.id.value)?.version !== saved.version) {
@@ -195,7 +221,10 @@ export const storedSandboxes = (
     lostWarmSince: vi.fn(async (cutoff: Date) =>
       all().filter(
         (each) =>
-          each.lostWhileWarm && each.goneAt !== null && each.goneAt >= cutoff,
+          each.warm !== null &&
+          each.current === 'gone' &&
+          each.goneAt !== null &&
+          each.goneAt >= cutoff,
       ),
     ),
     buildingBaseNamed: vi.fn(
@@ -288,14 +317,15 @@ export const storedSandboxes = (
         )
         .map((each) => each.id),
     ),
-    liveOnHostsSilentSince: vi.fn(async () => {
+    liveOnHostsMissedOrSilentSince: vi.fn(async () => {
       const silent = input.silentHosts?.() ?? [];
       return all()
         .filter(
           (each) =>
             each.isLive &&
             each.hostId !== null &&
-            silent.includes(each.hostId.value),
+            (each.hostMissedSince !== null ||
+              silent.includes(each.hostId.value)),
         )
         .map((each) => each.id);
     }),
@@ -319,4 +349,13 @@ export const storedSandboxes = (
   } satisfies SandboxPlacementsPort;
 
   return { stored, sandboxes, placements };
+};
+
+// What a run that has to get one was given.
+export const theSandbox = <T>(given: T | null): T => {
+  if (given === null) {
+    throw new Error('the run got no sandbox');
+  }
+
+  return given;
 };

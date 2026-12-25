@@ -1,6 +1,9 @@
+import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import {
   aHost,
+  aHostReport,
   aPullPool,
+  aSandboxReport,
   aTrust,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
@@ -80,6 +83,7 @@ const withLeases = (leases: SandboxLease[], idleSince: Date | null) => {
     stage: sandbox.stage,
     leases,
     idleSince,
+    hostMissedSince: sandbox.hostMissedSince,
     startedAt: sandbox.startedAt,
     base: sandbox.base,
     version: 0,
@@ -117,16 +121,166 @@ describe('Sandbox', () => {
     ).toBe(false);
   });
 
-  it('is lost when its host is gone or silent past the online window, and kept while the host is online', () => {
+  it('is lost when its host is silent past the online window, and kept while the host is online', () => {
     const sandbox = started();
 
     expect(sandbox.strandedOn(reporting, later(89_999))).toBe(sandbox);
     expect(sandbox.strandedOn(reporting, later(90_000)).current).toBe('gone');
-    expect(sandbox.strandedOn(null, NOW).current).toBe('gone');
     expect(
       sandbox.strandedOn(aHost({ at: STARTED_AT, id: OTHER_HOST }), NOW)
         .current,
     ).toBe('gone');
+  });
+
+  describe('on a host that Spotlight does not know', () => {
+    const RUN = RunId.of('run_1');
+    const archiving = () =>
+      started().holdArchiveOf(RUN, 1, NOW).releaseRun(RUN, NOW);
+    const missed = later(10_000);
+    const after = (ms: number) => new Date(missed.getTime() + ms);
+
+    it('has 90 seconds from the first time it was missed while a run works in it, whatever still reports', () => {
+      const waiting = started().withoutHost(true, missed);
+
+      expect(waiting.current).toBe('open');
+      expect(waiting.hostMissedSince).toEqual(missed);
+      expect(waiting.withoutHost(true, after(89_999))).toBe(waiting);
+      expect(waiting.withoutHost(true, after(90_000)).current).toBe('gone');
+    });
+
+    it('has the same 90 seconds while its archive is saved, however often that is renewed', () => {
+      let sandbox = archiving().withoutHost(true, missed);
+
+      for (const ms of [30_000, 60_000, 89_999]) {
+        sandbox = sandbox
+          .renewArchiveOf(RUN, 1, after(ms))
+          .withoutHost(true, after(ms));
+        expect(sandbox.current).toBe('open');
+      }
+      expect(sandbox.withoutHost(true, after(90_000)).current).toBe('gone');
+    });
+
+    it('ends at once when no run and no live archive holds it, or when its pool or trust is deleted', () => {
+      const editor = LeaseHolder.editor('editor_1');
+
+      for (const sandbox of [
+        started().releaseRun(RUN, NOW),
+        started().holdAttached(editor, NOW).releaseRun(RUN, NOW),
+        started().drain().releaseRun(RUN, NOW),
+        started().withoutHost(true, missed).releaseRun(RUN, missed),
+      ]) {
+        expect(sandbox.withoutHost(true, missed).current).toBe('gone');
+      }
+      expect(archiving().withoutHost(true, later(10 * 60_000)).current).toBe(
+        'gone',
+      );
+      for (const sandbox of [
+        started(),
+        archiving(),
+        started().withoutHost(true, missed),
+      ]) {
+        expect(sandbox.withoutHost(false, after(1)).current).toBe('gone');
+      }
+    });
+
+    it('starts a new 90 seconds when its host was back in between', () => {
+      const back = aHost({ at: after(80_000), id: HOST });
+      const waiting = started().withoutHost(true, missed);
+
+      for (const found of [
+        waiting.foundOn(back),
+        waiting.strandedOn(back, after(80_000)),
+      ]) {
+        expect(found.hostMissedSince).toBeNull();
+        const again = found.withoutHost(true, after(100_000));
+        expect(again.withoutHost(true, after(189_999)).current).toBe('open');
+        expect(again.withoutHost(true, after(190_000)).current).toBe('gone');
+      }
+      expect(
+        waiting.foundOn(aHost({ at: NOW, id: OTHER_HOST })).hostMissedSince,
+      ).toEqual(missed);
+      const known = started();
+      expect(known.foundOn(back)).toBe(known);
+    });
+
+    it('does not count the host of another workspace as its own, though that has the same id', () => {
+      const elsewhere = RunnerHost.fromHeartbeat({
+        id: HOST,
+        workspaceId: WorkspaceId.of('ws_2'),
+        source: reporting.source,
+        bootId: reporting.bootId,
+        report: aHostReport(),
+        sandboxes: aSandboxReport(['sandbox_1']),
+        at: after(1_000),
+      });
+      const waiting = started().withoutHost(true, missed);
+
+      expect(waiting.foundOn(elsewhere)).toBe(waiting);
+      expect(started().isLiveOn(elsewhere, after(1_000))).toBe(false);
+      expect(started().strandedOn(elsewhere, after(1_000)).current).toBe(
+        'gone',
+      );
+    });
+
+    it('cannot have missed its host before one started it or once it is gone', () => {
+      const requested = Sandbox.request({
+        id: SandboxId.of('sandbox_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        key: SandboxKey.of('task-task_1'),
+        at: STARTED_AT,
+      });
+
+      for (const sandbox of [requested, started().droppedBy(HOST, NOW)]) {
+        expect(() =>
+          Sandbox.rehydrate({
+            id: sandbox.id,
+            workspaceId: sandbox.workspaceId,
+            key: sandbox.key,
+            stage: sandbox.stage,
+            leases: sandbox.leases,
+            idleSince: sandbox.idleSince,
+            hostMissedSince: missed,
+            startedAt: sandbox.startedAt,
+            base: sandbox.base,
+            version: 0,
+          }),
+        ).toThrow(InconsistentStateError);
+      }
+    });
+
+    it('is left alone before a host starts it and once it is gone, and then has no such time', () => {
+      const requested = Sandbox.request({
+        id: SandboxId.of('sandbox_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        key: SandboxKey.of('task-task_1'),
+        at: STARTED_AT,
+      });
+      const gone = started()
+        .withoutHost(true, missed)
+        .withoutHost(true, after(90_000));
+
+      expect(requested.withoutHost(false, missed)).toBe(requested);
+      expect(gone.withoutHost(false, after(100_000))).toBe(gone);
+      expect(gone.hostMissedSince).toBeNull();
+    });
+  });
+
+  it('is lost in the same way when its host signs off as when Spotlight does not know the host any more', () => {
+    for (const sandbox of [
+      started(),
+      started().releaseRun(RunId.of('run_1'), NOW),
+      started().drain(),
+    ]) {
+      sandbox.pullEvents();
+      const signedOff = sandbox.droppedBy(HOST, NOW);
+      const unknown = sandbox.withoutHost(false, NOW);
+
+      expect(signedOff.stage).toEqual(unknown.stage);
+      expect(signedOff.lostWhileWarm).toBe(false);
+      const events = signedOff.pullEvents();
+      expect(events.map(({ kind }) => kind)).toEqual(['sandbox.lost']);
+      expect(events).toEqual(unknown.pullEvents());
+    }
   });
 
   it('drains for a run that starts a new sandbox of its key, and leaves a closed one alone', () => {
@@ -165,6 +319,51 @@ describe('Sandbox', () => {
 
     expect(onTrust.source?.trustId?.equals(trust.id)).toBe(true);
     expect(onTrust.source?.poolId).toBeNull();
+  });
+
+  it('stays held by the next attempt of a run when it hears late that the attempt before left', () => {
+    const run = RunId.of('run_1');
+    const held = started()
+      .releaseRun(run, later(1_000))
+      .holdRun(run, later(2_000), 2);
+
+    expect(held.releaseRun(run, later(5_000), 1)).toBe(held);
+    expect(held.releaseRun(run, later(5_000), 2).idleSince).toEqual(
+      later(5_000),
+    );
+    expect(held.releaseRun(run, later(5_000), 3).isIdle).toBe(true);
+  });
+
+  it('goes free at any word that an attempt of its run left when it does not know which attempt holds it', () => {
+    const run = RunId.of('run_1');
+
+    expect(started().releaseRun(run, later(5_000), 1).isIdle).toBe(true);
+  });
+
+  it('is held by the later attempt when its run holds it already', () => {
+    const run = RunId.of('run_1');
+    const held = started().holdRun(run, later(1_000), 2);
+
+    expect(held.leases).toEqual([
+      SandboxLease.of(LeaseHolder.run(run), later(1_000), 2),
+    ]);
+    expect(held.holdRun(run, later(2_000), 2)).toBe(held);
+  });
+
+  it('is kept from another run only while a run works in it on a host that is online', () => {
+    const run = RunId.of('run_1');
+    const other = RunId.of('run_2');
+    const edited = started()
+      .releaseRun(run, NOW)
+      .holdAttached(LeaseHolder.editor('conn_1'), NOW);
+    const archived = started().holdArchiveOf(run, 1, NOW).releaseRun(run, NOW);
+
+    expect(started().isKeptFrom(other, reporting, NOW)).toBe(true);
+    expect(started().isKeptFrom(run, reporting, NOW)).toBe(false);
+    expect(started().isKeptFrom(other, reporting, later(90_000))).toBe(false);
+    expect(started().isKeptFrom(other, null, NOW)).toBe(false);
+    expect(edited.isKeptFrom(other, reporting, NOW)).toBe(false);
+    expect(archived.isKeptFrom(other, reporting, NOW)).toBe(false);
   });
 
   it('becomes idle when its run lets go of it, and ignores a run that does not hold it', () => {
@@ -397,6 +596,7 @@ describe('Sandbox', () => {
           changes.idleSince === undefined
             ? sandbox.idleSince
             : changes.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: sandbox.version,
@@ -437,6 +637,37 @@ describe('Sandbox', () => {
     ).toThrow(InconsistentStateError);
     expect(() => withLeases([], null)).toThrow(InconsistentStateError);
   });
+
+  it('is refused when it is stored with an impossible version, or held by a run while no host started it', () => {
+    const sandbox = started();
+    const stored: Parameters<typeof Sandbox.rehydrate>[0] = {
+      id: sandbox.id,
+      workspaceId: sandbox.workspaceId,
+      key: sandbox.key,
+      stage: sandbox.stage,
+      leases: sandbox.leases,
+      idleSince: sandbox.idleSince,
+      hostMissedSince: sandbox.hostMissedSince,
+      startedAt: sandbox.startedAt,
+      base: sandbox.base,
+      version: 0,
+    };
+
+    expect(Sandbox.rehydrate(stored).version).toBe(0);
+    expect(() => Sandbox.rehydrate({ ...stored, version: -1 })).toThrow(
+      'has an impossible version (-1)',
+    );
+    expect(() => Sandbox.rehydrate({ ...stored, version: 0.5 })).toThrow(
+      'has an impossible version (0.5)',
+    );
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stored,
+        stage: { kind: 'open', warm: null, retiring: false, placement: null },
+      }),
+    ).toThrow('while no host started it');
+  });
+
   describe('kept for a follow-up', () => {
     const RUN = RunId.of('run_1');
 
@@ -602,6 +833,7 @@ describe('Sandbox', () => {
         },
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: 0,
@@ -709,6 +941,10 @@ describe('Sandbox', () => {
         sandbox.drainedWhenDue(DRAIN_POLICY, later(GRACE_MS)).current,
       ).toBe('gone');
       expect(() => sandbox.drain()).toThrow(InconsistentStateError);
+    });
+
+    it('is not warm, so it fits no offer for a warm sandbox', () => {
+      expect(requested().warmFits(RunnerOffer.none())).toBe(false);
     });
 
     it('takes no run before a host starts it', () => {
@@ -822,6 +1058,7 @@ describe('Sandbox', () => {
           stage: requested.stage,
           leases: requested.leases,
           idleSince: requested.idleSince,
+          hostMissedSince: requested.hostMissedSince,
           startedAt: requested.startedAt,
           base: requested.base,
           version: 0,
@@ -898,6 +1135,14 @@ describe('Sandbox', () => {
       expect(
         idle().renewAttached(forward('fwd_2'), later(1_000)).leases,
       ).toEqual([]);
+    });
+
+    it('renews no lease of a sandbox that is gone', () => {
+      const gone = idle()
+        .holdAttached(forward('fwd_1'), later(1_000))
+        .lost(later(2_000));
+
+      expect(gone.renewAttached(forward('fwd_1'), later(3_000))).toBe(gone);
     });
 
     it('keeps a forward lease like an editor lease, but does not count it as an editor', () => {
@@ -992,7 +1237,7 @@ describe('Sandbox', () => {
       expect(() => SandboxLease.of(LeaseHolder.archive(RUN), later(0))).toThrow(
         InconsistentStateError,
       );
-      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 1)).toThrow(
+      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 0)).toThrow(
         InconsistentStateError,
       );
     });
@@ -1182,6 +1427,13 @@ describe('Sandbox', () => {
       expect(placed().isIdle).toBe(true);
     });
 
+    it('starts on no host that stops', () => {
+      const stopping = aHost({ id: HOST, at: STARTED_AT, stopping: true });
+
+      expect(requested().warmFitsOn(reporting, fitting, STARTED_AT)).toBe(true);
+      expect(requested().warmFitsOn(stopping, fitting, STARTED_AT)).toBe(false);
+    });
+
     it('takes a first run once ready, and the run’s key adopts it', () => {
       const adopted = placed().adoptFor(firstRun, reporting, NOW);
 
@@ -1294,11 +1546,35 @@ describe('Sandbox', () => {
       expect(drained.lost(later(WARM_AGE_MS + 1)).lostWhileWarm).toBe(false);
     });
 
-    it('is lost, still warm, when it never reached a host before the warm age', () => {
+    it('is gone, and not lost while warm, when no host started it before the warm age', () => {
       const lost = requested().drainedWhenDue(DRAIN_POLICY, later(WARM_AGE_MS));
 
       expect(lost.current).toBe('gone');
-      expect(lost.lostWhileWarm).toBe(true);
+      expect(lost.lostWhileWarm).toBe(false);
+    });
+
+    it('drains when its host stops, so that it does not count as lost', () => {
+      const drained = placed().drainedByStopOf(HOST);
+
+      expect(drained.current).toBe('draining');
+      expect(drained.droppedBy(HOST, NOW).lostWhileWarm).toBe(false);
+    });
+
+    it('stays when another host stops, before a host starts it, and once a run adopted it', () => {
+      const other = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF');
+      const sandbox = placed();
+      const waiting = requested();
+      const adopted = placed().adoptFor(firstRun, reporting, NOW);
+
+      expect(sandbox.drainedByStopOf(other)).toBe(sandbox);
+      expect(waiting.drainedByStopOf(HOST)).toBe(waiting);
+      expect(adopted.drainedByStopOf(HOST)).toBe(adopted);
+    });
+
+    it('counts as lost while warm when its host goes silent before a run adopts it', () => {
+      expect(
+        placed().strandedOn(reporting, later(10 * 60_000)).lostWhileWarm,
+      ).toBe(true);
     });
 
     it('counts as lost while warm when its host drops it before a run adopts it', () => {
@@ -1319,6 +1595,7 @@ describe('Sandbox', () => {
         stage: sandbox.stage,
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
+        hostMissedSince: sandbox.hostMissedSince,
         startedAt: sandbox.startedAt,
         base: sandbox.base,
         version: 0,
@@ -1415,6 +1692,22 @@ describe('Sandbox events for waiting claims', () => {
     expect(warm.pullEvents()).toEqual([
       new SandboxRequested(SANDBOX, WORKSPACE),
     ]);
+  });
+
+  it('records nothing when an editor lets go of it while it is idle already', () => {
+    const idle = started()
+      .releaseRun(RunId.of('run_1'), later(1_000))
+      .holdAttached(editor('conn_1'), later(2_000));
+    idle.pullEvents();
+
+    const released = idle.releaseAttached(editor('conn_1'), later(3_000));
+
+    expect(released.leases).toEqual([]);
+    expect(released.pullEvents()).toEqual([]);
+  });
+
+  it('fetches no repositories for a base when it builds none', () => {
+    expect(started().fetchesForBaseAt(NOW)).toBe(false);
   });
 
   it('records that it became idle when its last run lets go of it, and nothing when a run takes it', () => {

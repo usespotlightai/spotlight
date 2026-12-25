@@ -23,6 +23,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -300,6 +301,55 @@ describe('ReplayCheck', () => {
         }),
       ).toThrow(InvalidReplayCheckError);
     }
+  });
+
+  it('is outgrown only by a higher written ceiling in its own currency, once its replay or its own baseline spent its ceiling', () => {
+    const line = (ceiling: number, currency = 'USD', ceilingSized = false) =>
+      ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling,
+        currency,
+        minGain: 0.05,
+        ceilingSized,
+      });
+    const spentReplay = { because: 'over-ceiling', baseline: null } as const;
+    const running = replayFor(SET, 'replay_live', 'candidate_live', null, true);
+    const spentBaseline = {
+      because: 'baseline-unfinished',
+      baseline: running.spentSoFarAt(
+        Money.of(1, 'USD'),
+        Money.of(1, 'USD'),
+        NOW,
+      ),
+    } as const;
+    const onSeed = started({
+      reused: ReusedReplays.of({
+        seed: ReplayId.of('replay_live'),
+        parts: [{ replayId: ReplayId.of('replay_searched'), runs: SET.runs }],
+      }),
+    });
+
+    expect(started().outgrownBy(line(11), spentReplay)).toBe(true);
+    expect(started().outgrownBy(line(11), spentBaseline)).toBe(true);
+
+    for (const same of [
+      line(10),
+      line(9),
+      line(11, 'EUR'),
+      line(11, 'USD', true),
+    ]) {
+      expect(started().outgrownBy(same, spentReplay)).toBe(false);
+    }
+    expect(onSeed.outgrownBy(line(11), spentBaseline)).toBe(false);
+    expect(
+      started().outgrownBy(line(11), {
+        because: 'baseline-unfinished',
+        baseline: running,
+      }),
+    ).toBe(false);
+    expect(
+      started().outgrownBy(line(11), { because: 'stopped', baseline: null }),
+    ).toBe(false);
   });
 
   it('charges a run without a price its share of the ceiling', () => {

@@ -29,10 +29,10 @@ const memoryStorage = (now: () => number) => {
       savedAt.delete(key);
       readAt.delete(key);
     },
-    savedBefore: async (time) =>
-      [...savedAt].filter(([, at]) => at < time).map(([key]) => key),
-    newest: async (count) =>
+    saved: async () => [...savedAt],
+    newest: async (count, prefix) =>
       [...readAt]
+        .filter(([key]) => key.startsWith(prefix))
         .toSorted(([, a], [, b]) => b - a)
         .slice(0, count)
         .flatMap(([key]) => items.get(key) ?? []),
@@ -53,7 +53,7 @@ const brokenStorage: JournalStorage = {
   setItem: () => Promise.reject(new Error('quota')),
   setUnread: () => Promise.reject(new Error('quota')),
   removeItem: () => Promise.reject(new Error('quota')),
-  savedBefore: () => Promise.reject(new Error('closed')),
+  saved: () => Promise.reject(new Error('closed')),
   newest: () => Promise.reject(new Error('closed')),
   clear: () => Promise.reject(new Error('closed')),
 };
@@ -148,6 +148,62 @@ describe('stored journals', () => {
     time = 25 * HOUR;
     await stored.prune();
     expect(items.size).toBe(0);
+  });
+
+  it('keeps the journals of another API until they are dropped', async () => {
+    const { storage, items } = memoryStorage(() => Date.now());
+    const settings = { maxAge: HOUR };
+    const before = createStoredJournals(storage, {
+      ...settings,
+      buster: 'api_1',
+    });
+    const after = createStoredJournals(storage, {
+      ...settings,
+      buster: 'api_2',
+    });
+
+    await before.keep(['journal', 'run_1'], ['before']);
+    await after.keep(['journal', 'run_1'], ['after']);
+
+    await expect(
+      readJournal(new QueryClient(), before.persister, async () => []),
+    ).resolves.toEqual(['before']);
+
+    await after.forgetOtherShapes();
+
+    expect([...items.values()].map(({ state }) => state.data)).toEqual([
+      ['after'],
+    ]);
+  });
+
+  it('removes the journals saved longest ago when there are too many, and none of another API', async () => {
+    let time = 0;
+    const now = () => time;
+    const { storage, items } = memoryStorage(now);
+    const stored = createStoredJournals(storage, {
+      buster: 'api_1',
+      maxAge: 24 * HOUR,
+      maxCount: 2,
+      now,
+    });
+
+    const before = createStoredJournals(storage, {
+      buster: 'api_0',
+      maxAge: 24 * HOUR,
+    });
+    await before.keep(['journal', 'run_0'], ['run_0']);
+
+    for (const runId of ['run_1', 'run_2', 'run_3']) {
+      time += 1;
+      await stored.keep(['journal', runId], [runId]);
+    }
+    await stored.prune();
+
+    expect([...items.values()].map(({ state }) => state.data)).toEqual([
+      ['run_0'],
+      ['run_2'],
+      ['run_3'],
+    ]);
   });
 
   it('forgets every stored journal', async () => {
