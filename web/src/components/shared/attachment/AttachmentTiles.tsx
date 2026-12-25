@@ -1,12 +1,12 @@
 import { FileIcon } from 'lucide-react';
 import { useParams } from 'react-router';
 
+import { DownloadLink } from '@/components/shared/attachment/DownloadLink';
 import { ImageGallery } from '@/components/shared/attachment/ImageGallery';
-import { ZoomableImage } from '@/components/shared/attachment/ZoomableImage';
+import { ImagePreview } from '@/components/shared/attachment/ImagePreview';
 import {
   type Attachment,
   attachmentPath,
-  downloadPath,
   drawn,
   sized,
 } from '@/lib/attachment';
@@ -43,17 +43,20 @@ export function AttachmentTiles({
             <li key={each.id} className="w-28">
               {shown ? (
                 <span className={TILE}>
-                  <ZoomableImage
-                    src={attachmentPath(slug, each.id)}
+                  <ImagePreview
+                    source={{
+                      url: attachmentPath(slug, each.id),
+                      id: each.id,
+                    }}
                     name={each.name}
-                    loading="lazy"
                     className="size-full object-cover"
                   />
                 </span>
               ) : (
-                <a
-                  href={downloadPath(slug, each.id)}
-                  aria-label={each.name}
+                <DownloadLink
+                  slug={slug}
+                  attachment={each}
+                  label={each.name}
                   className={cn(TILE, 'transition-colors hover:bg-accent')}
                 >
                   <span className="flex flex-col items-center gap-1 text-muted-foreground">
@@ -62,7 +65,7 @@ export function AttachmentTiles({
                       {kind(each.name, each.contentType)}
                     </span>
                   </span>
-                </a>
+                </DownloadLink>
               )}
 
               <span

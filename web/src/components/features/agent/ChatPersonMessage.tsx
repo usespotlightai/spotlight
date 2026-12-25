@@ -1,9 +1,10 @@
 import { MessageCard } from '@/components/features/inbox/conversation/MessageCard';
 import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles';
+import { DownloadLink } from '@/components/shared/attachment/DownloadLink';
 import { ReferenceToken } from '@/components/shared/chat-input/ReferenceToken';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { downloadPath, drawn } from '@/lib/attachment';
+import { drawn } from '@/lib/attachment';
 import type { ChatMessage, TargetStation } from '@/lib/chat';
 import { stationReference } from '@/lib/chat-input';
 import { t } from '@/lib/i18n';
@@ -52,16 +53,16 @@ export function ChatPersonMessage({
               </TrailLink>
             )}
             {files.map((file) => (
-              <a
+              <DownloadLink
                 key={file.id}
-                href={downloadPath(slug, file.id)}
-                download={file.name}
+                slug={slug}
+                attachment={file}
                 className={REFERENCE_LINK}
               >
                 <ReferenceToken
                   reference={{ kind: 'file', key: file.id, name: file.name }}
                 />
-              </a>
+              </DownloadLink>
             ))}
             {message.traces.map((trace) => (
               <TrailLink

@@ -27,7 +27,7 @@ vi.mock('@/hooks/api/useRepositories', () => ({
   useRepositories: () => ({ data: [{ fullName: 'acme/api' }] }),
 }));
 vi.mock('@/lib/upload-attachment', () => ({
-  uploadAttachment: () => Promise.resolve({ id: 'attachment_1' }),
+  uploadAttachment: async () => {},
 }));
 vi.mock('@/hooks/api/useStartChat', () => ({
   useStartChat: () => ({ mutate: started, isPending: false }),
@@ -311,7 +311,7 @@ describe('NewChatComposer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(started).toHaveBeenCalledWith(
-      expect.objectContaining({ body: '', attachments: ['attachment_1'] }),
+      expect.objectContaining({ body: '', attachments: [expect.any(String)] }),
       expect.anything(),
     );
   });
@@ -427,13 +427,16 @@ describe('NewChatComposer', () => {
         within(screen.getByRole('list', { name: 'Images' }))
           .getByRole('button', { name: 'View shot.png' })
           .querySelector('img'),
-      ).toHaveAttribute('src', '/api/workspaces/acme/attachments/attachment_1');
+      ).toHaveAttribute(
+        'src',
+        expect.stringMatching(/^\/api\/workspaces\/acme\/attachments\/.+/),
+      );
 
       await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
       expect(started).toHaveBeenCalledWith(
         expect.objectContaining({
-          attachments: ['attachment_1', 'attachment_1'],
+          attachments: [expect.any(String), expect.any(String)],
         }),
         expect.anything(),
       );

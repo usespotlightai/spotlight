@@ -3008,7 +3008,7 @@ export type PendingMessageResponseDto = {
   attachments: Array<RunAttachmentResponseDto>;
 };
 
-export type GrantAttachmentUploadRequestDto = {
+export type GrantRunAttachmentUploadRequestDto = {
   name: string;
   /**
    * Left out where the browser could not tell
@@ -4345,6 +4345,22 @@ export type RunJournalResponseDto = {
    * The background work the harness last listed. Empty for a harness that lists none
    */
   background: Array<BackgroundTaskResponseDto>;
+};
+
+export type GrantAttachmentUploadRequestDto = {
+  name: string;
+  /**
+   * Left out where the browser could not tell
+   */
+  contentType?: string;
+  /**
+   * In bytes, at most 25 MB
+   */
+  size: number;
+  /**
+   * The id of the file. With it, the same upload can be sent again. Left out, Spotlight makes one.
+   */
+  id?: string;
 };
 
 export type TaskReviewResponseDto = {
@@ -20346,7 +20362,7 @@ export type ReadRunAttachmentResponses = {
 };
 
 export type GrantRunAttachmentUploadData = {
-  body: GrantAttachmentUploadRequestDto;
+  body: GrantRunAttachmentUploadRequestDto;
   path: {
     runId: string;
   };
@@ -21178,7 +21194,7 @@ export type GrantAttachmentUploadErrors = {
    */
   404: unknown;
   /**
-   * Too large to attach, or nowhere to store it
+   * Too large to attach, nowhere to store it, or an id that someone else has used
    */
   422: unknown;
 };

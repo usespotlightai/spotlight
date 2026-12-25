@@ -2044,7 +2044,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantAttachmentUploadRequestDto"
+                "$ref": "#/components/schemas/GrantRunAttachmentUploadRequestDto"
               }
             }
           }
@@ -5635,7 +5635,7 @@
           "attachments"
         ]
       },
-      "GrantAttachmentUploadRequestDto": {
+      "GrantRunAttachmentUploadRequestDto": {
         "type": "object",
         "properties": {
           "name": {

@@ -6,10 +6,11 @@ import {
 
 import { unsubscribeFromPush } from '@/lib/api';
 import { authClient } from '@/lib/authClient';
+import { forgetDeviceFilesOf } from '@/lib/device-files';
 import { t } from '@/lib/i18n';
 import { isToldAbout } from '@/lib/inbox-writes';
 import { currentPushSubscription } from '@/lib/notifications';
-import { forgetQueryCache } from '@/lib/query-cache';
+import { forgetQueryCache, queryCacheOwner } from '@/lib/query-cache';
 import { savedInboxWrites } from '@/lib/saved-inbox-writes';
 import { savedTaskWrites } from '@/lib/saved-task-writes';
 
@@ -56,7 +57,11 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
       if (error) {
         throw new Error(error.message ?? t('common.useSignOut.error'));
       }
-      await Promise.all([tasks.forget(), inbox.forget()]);
+      await Promise.all([
+        tasks.forget(),
+        inbox.forget(),
+        forgetDeviceFilesOf(queryCacheOwner()),
+      ]);
     },
     onSuccess: () => {
       queryClient.clear();

@@ -13097,7 +13097,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantAttachmentUploadRequestDto"
+                "$ref": "#/components/schemas/GrantRunAttachmentUploadRequestDto"
               }
             }
           }
@@ -14392,7 +14392,7 @@
             "description": "No such workspace for this caller"
           },
           "422": {
-            "description": "Too large to attach, or nowhere to store it"
+            "description": "Too large to attach, nowhere to store it, or an id that someone else has used"
           }
         },
         "summary": "Somewhere to upload one file, before attaching it",
@@ -36331,7 +36331,7 @@
           "attachments"
         ]
       },
-      "GrantAttachmentUploadRequestDto": {
+      "GrantRunAttachmentUploadRequestDto": {
         "type": "object",
         "properties": {
           "name": {
@@ -39617,6 +39617,34 @@
           "spent",
           "activity",
           "background"
+        ]
+      },
+      "GrantAttachmentUploadRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "queue-stuck.png"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "image/png",
+            "description": "Left out where the browser could not tell"
+          },
+          "size": {
+            "type": "number",
+            "example": 48213,
+            "description": "In bytes, at most 25 MB"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the file. With it, the same upload can be sent again. Left out, Spotlight makes one."
+          }
+        },
+        "required": [
+          "name",
+          "size"
         ]
       },
       "TaskReviewResponseDto": {
