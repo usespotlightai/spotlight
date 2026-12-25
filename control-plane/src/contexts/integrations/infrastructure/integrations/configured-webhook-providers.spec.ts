@@ -6,6 +6,7 @@ import type {
   DefinedIntegrationsPort,
 } from '@integrations/application/ports/defined-integrations.port';
 import { noLookups } from '@integrations/application/ports/lookup-calls.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { ConfiguredWebhookProviders } from '@integrations/infrastructure/integrations/configured-webhook-providers';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -110,15 +111,17 @@ describe('ConfiguredWebhookProviders', () => {
     const provider = firstOf(await providers.all(TEAM));
 
     expect(
-      await provider?.verifies({
-        headers: {
-          'linear-signature': createHmac('sha256', 'lin_wh_1')
-            .update(raw)
-            .digest('hex'),
-        },
-        body: { type: 'Issue' },
-        raw,
-      }),
+      await provider?.verifies(
+        unverified({
+          headers: {
+            'linear-signature': createHmac('sha256', 'lin_wh_1')
+              .update(raw)
+              .digest('hex'),
+          },
+          body: { type: 'Issue' },
+          raw,
+        }),
+      ),
     ).toBe(true);
     expect(forVerifying).toHaveBeenCalledWith({
       workspaceId: 'ws_1',
@@ -135,15 +138,17 @@ describe('ConfiguredWebhookProviders', () => {
     const provider = firstOf(await providers.all(TEAM));
 
     expect(
-      await provider?.verifies({
-        headers: {
-          'linear-signature': createHmac('sha256', 'guessed')
-            .update(raw)
-            .digest('hex'),
-        },
-        body: {},
-        raw,
-      }),
+      await provider?.verifies(
+        unverified({
+          headers: {
+            'linear-signature': createHmac('sha256', 'guessed')
+              .update(raw)
+              .digest('hex'),
+          },
+          body: {},
+          raw,
+        }),
+      ),
     ).toBe(false);
   });
 
@@ -153,11 +158,13 @@ describe('ConfiguredWebhookProviders', () => {
     const provider = firstOf(await providers.all(TEAM));
 
     await expect(
-      provider?.verifies({
-        headers: { 'linear-signature': 'anything' },
-        body: {},
-        raw: Buffer.from('{}'),
-      }),
+      provider?.verifies(
+        unverified({
+          headers: { 'linear-signature': 'anything' },
+          body: {},
+          raw: Buffer.from('{}'),
+        }),
+      ),
     ).rejects.toThrow(
       'Secret LINEAR_WEBHOOK_SECRET not found. Please create it first.',
     );

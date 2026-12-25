@@ -13,6 +13,8 @@ import { Module } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { ConfigModule } from '@platform/config/config.module';
 import type { Env } from '@platform/config/env.schema';
+import { ORDINARY_BODY_BYTES } from '@platform/http/body-limits';
+import { isReadAtOnce } from '@platform/http/large-bodies';
 import type { Logging } from '@platform/logging/logger.config';
 import { LOGGING } from '@platform/logging/logging.constants';
 import { LoggingModule } from '@platform/logging/logging.module';
@@ -25,8 +27,6 @@ import {
 } from '@shared-kernel/application/ports/logger.port';
 import { AuthModule as BetterAuthModule } from '@thallesp/nestjs-better-auth';
 import type { Pool } from 'pg';
-
-const REQUEST_LIMIT = '4mb';
 
 // The library keeps the raw body only for JSON; webhooks verify signed forms too.
 const formKeepingRawBody = {
@@ -74,7 +74,7 @@ class AuthCoreModule {}
         auth,
         bodyParser: {
           rawBody: true,
-          json: { limit: REQUEST_LIMIT },
+          json: { limit: ORDINARY_BODY_BYTES, type: isReadAtOnce },
           urlencoded: formKeepingRawBody,
         },
         middleware: (

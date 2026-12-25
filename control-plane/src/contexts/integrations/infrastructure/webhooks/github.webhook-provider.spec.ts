@@ -1,5 +1,6 @@
 import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { UnplaceableHappeningError } from '@integrations/domain/exceptions/unplaceable-happening.error';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
@@ -787,10 +788,12 @@ describe('GitHubWebhookProvider', () => {
   it('leaves verifying, naming and routing the delivery to GitHub', async () => {
     const { provider, github } = providerOver([]);
 
-    expect(await provider.verifies(DELIVERED)).toBe(true);
+    const delivery = unverified(DELIVERED);
+
+    expect(await provider.verifies(delivery)).toBe(true);
     expect(provider.delivery(DELIVERED)).toBe('d_1');
     expect(await provider.routes(DELIVERED)).toEqual(WorkspaceId.of('ws_1'));
-    expect(github.verifies).toHaveBeenCalledWith(DELIVERED);
+    expect(github.verifies).toHaveBeenCalledWith(delivery);
     expect(github.idOf).toHaveBeenCalledWith(DELIVERED);
     expect(github.workspaceOf).toHaveBeenCalledWith(DELIVERED);
   });

@@ -9,6 +9,7 @@ import { AcceptDeliveryCommand } from '@integrations/application/commands/accept
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
@@ -510,7 +511,12 @@ export class SpotlightHearing {
 
   async arrive(id: string, webhook: Webhook): Promise<void> {
     await this.#accepting.execute(
-      new AcceptDeliveryCommand('github', null, deliveredAs(id, webhook), null),
+      new AcceptDeliveryCommand(
+        'github',
+        null,
+        unverified(deliveredAs(id, webhook)),
+        null,
+      ),
     );
   }
 
