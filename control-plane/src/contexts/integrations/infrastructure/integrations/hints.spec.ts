@@ -22,6 +22,8 @@ describe('a hinted type', () => {
       'list<string>',
       'map<string, Issue>',
       'map<string, list<User>>',
+      'list<\nint>',
+      'map<string,\n  Issue\n>',
     ]) {
       expect(typeProblem(type, known)).toBeNull();
     }
@@ -104,5 +106,17 @@ describe('a file’s types', () => {
         Epic: { first: 'Issue' },
       }).cycle,
     ).not.toBeNull();
+  });
+
+  it('is read quickly, however many blanks are in it', () => {
+    const blanks = ' '.repeat(2_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(typeProblem(`list<${blanks}a`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map<${blanks}a`, known)).toMatch(/not a type/);
+        expect(typeProblem(`map< string ,${blanks}Issue >`, known)).toBeNull();
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

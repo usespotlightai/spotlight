@@ -3,10 +3,17 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { UpdateSecretHandler } from '@secrets/application/commands/handlers/update-secret.handler';
+import { UpdateSecretCommand } from '@secrets/application/commands/update-secret.command';
 import {
   BOUND_SECRETS,
   type BoundSecretsPort,
 } from '@secrets/application/ports/bound-secrets.port';
+import {
+  RUN_SECRET_FETCHES,
+  type RunSecretFetchesPort,
+} from '@secrets/application/ports/run-secret-fetches.port';
 import {
   SECRET_INJECTION,
   type SecretInjectionPort,
@@ -15,7 +22,11 @@ import {
   SECRET_READINESS,
   type SecretReadinessPort,
 } from '@secrets/application/ports/secret-readiness.port';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
+import { Client } from '@shared-kernel/domain/value-objects/client.vo';
+import { PersonPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -28,7 +39,9 @@ import {
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
 import * as schema from './support/schema';
+import { opened, recipient } from './support/sealing';
 import { seatTeam } from './support/team';
 
 const WORKSPACE_TOKEN_HEADER = 'spotlight-workspace-token';
@@ -89,6 +102,9 @@ describe('secret values set outside Terraform (e2e)', () => {
           ...issued.map((each) => `token:${each.id}`),
         ]),
       );
+    await db
+      .delete(schema.runGrants)
+      .where(eq(schema.runGrants.workspaceId, workspaceId));
     await db
       .delete(schema.secret)
       .where(eq(schema.secret.workspaceId, workspaceId));
@@ -157,6 +173,77 @@ describe('secret values set outside Terraform (e2e)', () => {
     ).injected
       .filter((each) => each.location === 'header')
       .map((each) => each.value.revealed());
+
+  it('seals a value only for a host that the secret had together with that value', async () => {
+    const created = await defined(LINEAR);
+    const context = app.get(DrizzleContext);
+    const fetches = app.get<RunSecretFetchesPort>(RUN_SECRET_FETCHES);
+    const runId = randomUUID();
+    const to = recipient();
+    const fetchedOn = async (attempt: number) => {
+      const { secrets } = await fetches.fetchSecrets({
+        workspaceId,
+        runId,
+        attempt,
+        injectedSecrets: [LINEAR.name],
+        recipient: to.written,
+        sharedEgress: null,
+      });
+
+      return secrets.map((each) => [
+        each.host,
+        opened(each.sealed, to, runId, LINEAR.name),
+      ]);
+    };
+
+    expect(await fetchedOn(1)).toEqual([['api.linear.app', 'lin_api_e2e_1']]);
+
+    let hold = () => {};
+    const held = new Promise<void>((resolve) => {
+      hold = resolve;
+    });
+    // Starts outside the transaction below, on a connection of its own.
+    const fetching = held.then(() => fetchedOn(2));
+
+    // The fetch has read the secret and waits to store its grants. Then the host and the value change together.
+    await context.inTransaction(async () => {
+      await context.db
+        .select()
+        .from(schema.runGrants)
+        .where(eq(schema.runGrants.runId, runId))
+        .for('update');
+      hold();
+      await eventually(async () => {
+        const { rows } = await db.execute(
+          sql`select 1 from pg_locks where locktype = 'transactionid' and not granted`,
+        );
+
+        return rows.length > 0;
+      });
+
+      expect(
+        await app.get(UpdateSecretHandler).execute(
+          new UpdateSecretCommand(
+            created.id,
+            Actor.of(
+              PersonPrincipal.of(UserId.of(owner)),
+              Client.named(undefined),
+            ),
+            created.version,
+            {
+              ...LINEAR,
+              bindings: [{ host: 'mcp.linear.app', prefix: 'Bearer ' }],
+              valueWo: 'lin_api_e2e_2',
+              valueWoVersion: 2,
+            },
+          ),
+        ),
+      ).toMatchObject({ outcome: 'updated' });
+    });
+
+    expect(await fetching).toEqual([['api.linear.app', 'lin_api_e2e_1']]);
+    expect(await fetchedOn(3)).toEqual([['mcp.linear.app', 'lin_api_e2e_2']]);
+  });
 
   it('lists a secret Terraform defined without a value as awaiting one', async () => {
     await defined(STAGING);

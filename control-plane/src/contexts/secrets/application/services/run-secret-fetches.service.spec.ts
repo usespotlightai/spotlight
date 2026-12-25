@@ -7,19 +7,26 @@ import type {
 import { RunGrantEndings } from '@secrets/application/services/run-grant-endings.service';
 import { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
 import { RunSecretFetches } from '@secrets/application/services/run-secret-fetches.service';
+import type { RunGrants } from '@secrets/domain/aggregates/run-grants.aggregate';
 import { RecipientPinnedError } from '@secrets/domain/exceptions/recipient-pinned.error';
 import { RunGrantsEndedError } from '@secrets/domain/exceptions/run-grants-ended.error';
 import { RunLeaseOverError } from '@secrets/domain/exceptions/run-lease-over.error';
+import { SecretId } from '@secrets/domain/value-objects/secret-id.vo';
+import { SecretUses } from '@secrets/domain/value-objects/secret-uses.vo';
 import type { SecretValue } from '@secrets/domain/value-objects/secret-value.vo';
 import {
   bindStored,
+  BY,
   clockAt,
+  definition,
   InMemoryGrants,
   InMemorySecrets,
   InMemoryStore,
+  NOW,
   saveSecret,
   WORKSPACE,
 } from '@secrets/testing/secrets.fakes.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 class SealedInTheOpen implements SecretSealingPort {
@@ -44,10 +51,21 @@ const FETCHING = {
   sharedEgress: null,
 };
 
-const setUp = async () => {
+// Runs `change` once, just before the grants of a run are saved.
+class GrantsSavedAfter extends InMemoryGrants {
+  change: (() => Promise<void>) | null = null;
+
+  override async save(grants: RunGrants): Promise<void> {
+    const { change } = this;
+    this.change = null;
+    await change?.();
+    await super.save(grants);
+  }
+}
+
+const setUp = async (grants = new InMemoryGrants()) => {
   const store = new InMemoryStore();
   const secrets = new InMemorySecrets(store);
-  const grants = new InMemoryGrants();
 
   await saveSecret(secrets, 'secret_linear', {
     bindings: [{ host: 'mcp.linear.app', prefix: 'Bearer ' }],
@@ -77,12 +95,12 @@ const setUp = async () => {
 
   return {
     fetches: new RunSecretFetches(
-      secrets,
       new RunGrantsChanges(grants),
-      store,
+      secrets,
       new SealedInTheOpen(),
     ),
     grants,
+    secrets,
   };
 };
 
@@ -103,6 +121,39 @@ describe('RunSecretFetches', () => {
     ]);
     expect(grants.all.map((each) => each.secretId.value)).toEqual([
       'secret_linear',
+    ]);
+  });
+
+  it('seals for a host only a value that the secret had while it was bound to that host', async () => {
+    const saving = new GrantsSavedAfter();
+    const { fetches, secrets } = await setUp(saving);
+    saving.change = async () => {
+      const read = present(await secrets.withId(SecretId.of('secret_linear')));
+
+      await secrets.save(
+        read.update(
+          definition({
+            value: 'lin_api_2',
+            valueVersion: 2,
+            bindings: [{ host: 'mcp.example.com', prefix: 'Bearer ' }],
+          }),
+          BY,
+          NOW,
+          SecretUses.none(),
+        ),
+      );
+    };
+
+    const fetched = await fetches.fetchSecrets({
+      ...FETCHING,
+      injectedSecrets: ['LINEAR_API_KEY'],
+    });
+
+    expect(fetched.secrets.map((each) => [each.host, each.sealed])).toEqual([
+      [
+        'mcp.linear.app',
+        'sealed(lin_api_1|recipient-key|run_1|LINEAR_API_KEY)',
+      ],
     ]);
   });
 

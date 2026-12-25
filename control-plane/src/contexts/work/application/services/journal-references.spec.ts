@@ -1,4 +1,8 @@
 import type { JournalStep } from '@runs/application/contracts/run-journal.contract';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { referencesUnder } from '@work/application/services/journal-references';
 import { describe, expect, it } from 'vitest';
@@ -83,5 +87,21 @@ describe('what a run referred to under a folder', () => {
         MEMORY_FILES,
       ),
     ).toEqual([]);
+  });
+
+  it('reads a long line that names the folder many times quickly', () => {
+    const text = '.spotlight/memory/a '.repeat(20_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(referencesUnder(journal([{ text }]), MEMORY_FILES)).toEqual([]);
+        expect(
+          referencesUnder(
+            journal([{ text: `${text}; cat .spotlight/memory/M-1.md` }]),
+            MEMORY_FILES,
+          ),
+        ).toEqual(['.spotlight/memory/M-1.md']);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

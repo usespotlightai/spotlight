@@ -320,6 +320,7 @@ import { ThreadedSpecReader } from '@integrations/infrastructure/specs/threaded-
 import { TimerWait } from '@integrations/infrastructure/timing/timer-wait';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
 import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
@@ -982,9 +983,9 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: GitHubWebhookProvider,
-    inject: [GITHUB_WEBHOOKS],
-    useFactory: (github: GitHubWebhooksPort) =>
-      new GitHubWebhookProvider(github),
+    inject: [GITHUB_WEBHOOKS, LOGGER],
+    useFactory: (github: GitHubWebhooksPort, logger: LoggerPort) =>
+      new GitHubWebhookProvider(github, new ThreadedGitHubMarkdown(logger)),
   },
 
   { provide: GITHUB_HAPPENINGS, useExisting: GitHubWebhookProvider },
