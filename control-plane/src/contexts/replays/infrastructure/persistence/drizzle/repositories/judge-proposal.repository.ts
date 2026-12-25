@@ -462,6 +462,7 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
         .select()
         .from(judgeProposal)
         .where(eq(judgeProposal.teamId, teamId.value))
+        .orderBy(desc(judgeProposal.createdAt), desc(judgeProposal.id))
     ).map(toProposal);
   }
 }

@@ -139,6 +139,7 @@ const proposals = (
   judgeOf: SetHealths['judgeOf'] = async () => null,
   waits: JudgeBudgetWait[] = [],
   transaction: TransactionPort = TRANSACTION,
+  endAdvice: () => Promise<void> = async () => {},
 ) =>
   new JudgeProposals(
     memory.proposalRepository,
@@ -157,7 +158,7 @@ const proposals = (
       notify: async () => {},
       advise: async () => {},
       adviseUntilEnded: async () => {},
-      endAdvice: async () => {},
+      endAdvice,
     },
     { sha256: (text: string) => text },
     IDS,
@@ -664,16 +665,41 @@ describe('JudgeProposals holds one looser judge at a station', () => {
     Object.fromEntries(
       [...memory.proposals.values()].map((each) => [each.id.value, each.stage]),
     );
-  const looked = () =>
+  let adviceEnded: number;
+  const inTransactions = () =>
     proposals(
       undefined,
       undefined,
       undefined,
       memory.proposalTransactions(),
-    ).lookedAgain(SET);
+      async () => {
+        adviceEnded += 1;
+      },
+    );
+  const looked = () => inTransactions().lookedAgain(SET);
+  const threeHeld = async () => {
+    for (const [id, hours] of [
+      ['oldest', 3],
+      ['older', 2],
+      ['newest', 1],
+    ] as const) {
+      await memory.proposalRepository.add(
+        held(aLooserJudge(id, hoursAgo(hours), 'replay_before'), NOW),
+      );
+    }
+  };
+  const readsSentBackWork = async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ownWorkJudged(sentBack, []);
+  };
 
   // The judge fails every accepted run on the claim the proposals remove.
   beforeEach(async () => {
+    adviceEnded = 0;
     await memory.replayRepository.add(
       replayedAs(
         liveReplay(),
@@ -740,23 +766,109 @@ describe('JudgeProposals holds one looser judge at a station', () => {
     });
   });
 
-  it('releases every hold once a later reading reads work people sent back', async () => {
-    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
-
-    for (const each of sentBack) {
-      suppliers.corrections.corrected.add(each);
-    }
-    await ownWorkJudged(sentBack, []);
-    await memory.proposalRepository.add(
-      held(aLooserJudge('older', hoursAgo(2), 'replay_before'), NOW),
-    );
-    await memory.proposalRepository.add(
-      held(aLooserJudge('newer', hoursAgo(1), 'replay_before'), NOW),
-    );
+  it('releases every hold once a later reading reads work people sent back, and then tells the team none is held', async () => {
+    await readsSentBackWork();
+    await threeHeld();
 
     await looked();
 
-    expect(stages()).toMatchObject({ older: 'released', newer: 'released' });
+    expect(stages()).toMatchObject({
+      oldest: 'released',
+      older: 'released',
+      newest: 'released',
+    });
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('keeps telling the team while a hold is left that it could not release, and releases it on the next look', async () => {
+    await readsSentBackWork();
+    await threeHeld();
+
+    const { save } = memory.proposalRepository;
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        if (each.id.value === 'older') {
+          throw new Error('The process ended');
+        }
+        await save(each);
+      },
+    });
+    await looked();
+
+    expect(stages()).toMatchObject({ newest: 'released', older: 'held' });
+    expect(adviceEnded).toBe(0);
+
+    Object.assign(memory.proposalRepository, { save });
+    await looked();
+
+    expect(stages()).toMatchObject({ older: 'released', oldest: 'released' });
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('ends every other hold when a person sends the newest: that one first, then the rest from new to old, then the pull request', async () => {
+    await threeHeld();
+
+    const order: string[] = [];
+    const { save } = memory.proposalRepository;
+    const add = pullRequests.add.bind(pullRequests);
+
+    Object.assign(memory.proposalRepository, {
+      save: async (each: JudgeProposal) => {
+        order.push(each.id.value);
+        await save(each);
+      },
+    });
+    Object.assign(pullRequests, {
+      add: async (each: ConfigPullRequest) => {
+        order.push('pull request');
+        await add(each);
+      },
+    });
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toEqual({
+      oldest: 'released',
+      older: 'released',
+      newest: 'proposed',
+    });
+    expect(order).toEqual(['newest', 'older', 'oldest', 'pull request']);
+    expect(adviceEnded).toBe(1);
+  });
+
+  it('keeps every hold when the pull request of the one a person sends cannot be stored', async () => {
+    await threeHeld();
+    Object.assign(pullRequests, {
+      add: async () => {
+        throw new PullRequestOpenAtStationError(STATION.stationId);
+      },
+    });
+
+    await expect(
+      inTransactions().sentByAPerson(STATION.stationId, BY),
+    ).rejects.toThrow(PullRequestOpenAtStationError);
+
+    expect(stages()).toEqual({ oldest: 'held', older: 'held', newest: 'held' });
+    expect(adviceEnded).toBe(0);
+  });
+
+  it('keeps telling the team when a newer one is held while a person sends', async () => {
+    await threeHeld();
+
+    const add = pullRequests.add.bind(pullRequests);
+
+    Object.assign(pullRequests, {
+      add: async (each: ConfigPullRequest) => {
+        await add(each);
+        await memory.proposalRepository.add(
+          held(aLooserJudge('meanwhile', NOW), NOW),
+        );
+      },
+    });
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toMatchObject({ newest: 'proposed', meanwhile: 'held' });
+    expect(adviceEnded).toBe(0);
   });
 
   it('still holds the newer one when a person sends the earlier one meanwhile', async () => {

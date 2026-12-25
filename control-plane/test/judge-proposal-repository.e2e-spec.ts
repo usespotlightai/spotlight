@@ -354,5 +354,8 @@ describe('DrizzleJudgeProposalRepository with held proposals (e2e, R11-P3-20)', 
     });
 
     expect(await heldIds()).toEqual(['third', 'first']);
+    expect(
+      (await proposals.ofTeam(STATION_REF.teamId)).map((each) => each.id.value),
+    ).toEqual(['third', 'second', 'first']);
   });
 });
