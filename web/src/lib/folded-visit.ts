@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { FoldedVisit, Note } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { plainPreview } from '@/lib/plain-preview';
@@ -12,7 +13,9 @@ const firstLineOf = (body: string): string =>
   plainPreview(body.split('\n').find((line) => line.trim() !== '') ?? '');
 
 const withReason = (move: NonNullable<Note['move']>): string =>
-  nonEmpty(move.why) ? `${movedTo(move)}: ${move.why}` : movedTo(move);
+  nonEmpty(move.why)
+    ? t('board.taskMove.movedBecause', { move: movedTo(move), why: move.why })
+    : movedTo(move);
 
 const previewOfNote = (note: Note): string =>
   note.move && movedBy(note.move) !== null

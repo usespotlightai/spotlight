@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { useRevokeWorkspaceToken } from '@/hooks/api/useRevokeWorkspaceToken';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import type { WorkspaceToken } from '@/lib/token';
 
 const CLOSING_MS = 150;
@@ -37,16 +38,21 @@ export function RevokeTokenDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Revoke {shown?.name}?</DialogTitle>
+          <DialogTitle>
+            {t('tokens.revokeTokenDialog.revokeName', {
+              name: shown?.name ?? '',
+            })}
+          </DialogTitle>
           <DialogDescription>
-            Spotlight immediately stops accepting this token. You can’t undo
-            this.
+            {t(
+              'tokens.revokeTokenDialog.spotlightImmediatelyStopsAcceptingThis',
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            Keep it
+            {t('tokens.revokeTokenDialog.keepIt')}
           </DialogClose>
           <Button
             variant="destructive"
@@ -55,7 +61,9 @@ export function RevokeTokenDialog({
               token && revoke.mutate(token, { onSuccess: onClose })
             }
           >
-            {revoking ? 'Revoking…' : 'Revoke token'}
+            {revoking
+              ? t('tokens.revokeTokenDialog.revoking')
+              : t('tokens.revokeTokenDialog.revokeToken')}
           </Button>
         </DialogFooter>
       </DialogContent>

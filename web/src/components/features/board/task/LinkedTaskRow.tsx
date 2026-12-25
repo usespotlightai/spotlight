@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
 import { type LinkedTask, linkedTaskTitle, taskPath } from '@/lib/task';
@@ -54,7 +55,7 @@ export function LinkedTaskRow({ slug, linked, onRemove }: LinkedTaskRowProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Remove blocker ${title}`}
+          aria-label={t('board.linkedTaskRow.removeBlockerTitle', { title })}
           onClick={onRemove}
           className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/linked:opacity-100 pointer-coarse:opacity-100"
         >

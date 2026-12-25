@@ -1,21 +1,16 @@
 import type { DraftRunResponseDto, JudgeDraftResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 // Runs a draft names in full; the rest are counted.
 const SHOWN_RUNS = 3;
 
-export const DRAFT_PROPOSE = 'Propose';
+export const DRAFT_PROPOSE = t('stations.judgeDraft.propose');
 
-export const DRAFT_OPENING = 'Spotlight is opening the pull request.';
+export const DRAFT_OPENING = t('stations.judgeDraft.spotlightIsOpeningThePull');
 
-const DRAFT_OPEN = 'Its pull request is open.';
+const DRAFT_OPEN = t('stations.judgeDraft.itsPullRequestIsOpen');
 
-const DRAFT_CLOSED = 'Its pull request was closed.';
-
-export const SENT_BACK_PASSED = 'Sent back, judge passed:';
-
-export const ACCEPTED_FAILED = 'Accepted, judge failed:';
-
-export const DRAFT_PATTERN = 'Pattern:';
+const DRAFT_CLOSED = t('stations.judgeDraft.itsPullRequestWasClosed');
 
 export const shownRuns = (
   runs: readonly DraftRunResponseDto[],
@@ -28,13 +23,13 @@ export const shownRuns = (
 export const offersDraft = (draft: JudgeDraftResponseDto | null): boolean =>
   draft !== null && (draft.proposable || draft.proposed !== null);
 
-export const DRAFT_NOT_REPLAYED = 'Not replayed.';
+export const DRAFT_NOT_REPLAYED = t('stations.judgeDraft.notReplayed');
 
-const DRAFT_MERGED = 'Its pull request was merged.';
+const DRAFT_MERGED = t('stations.judgeDraft.itsPullRequestWasMerged');
 
-const DRAFT_BLOCKED = 'Spotlight cannot open the pull request yet.';
+const DRAFT_BLOCKED = t('stations.judgeDraft.spotlightCannotOpenThePull');
 
-const DRAFT_FAILED = 'Spotlight could not open the pull request.';
+const DRAFT_FAILED = t('stations.judgeDraft.spotlightCouldNotOpenThe');
 
 // What the row says of the pull request of the draft's last take: a link once the host has one, and an alert while it is blocked or failed.
 export type DraftPullRequestNote = {

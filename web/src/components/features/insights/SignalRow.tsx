@@ -11,6 +11,7 @@ import {
   TABLE_ROW,
 } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
+import { t } from '@/lib/i18n';
 import {
   formatSignal,
   type SignalReading,
@@ -20,10 +21,10 @@ import {
 import { cn } from '@/lib/utils';
 
 const COMPARED = [
-  { id: 'now', heading: 'This period' },
-  { id: 'before', heading: 'Period before' },
-  { id: 'team', heading: 'All stations' },
-  { id: 'flaggedAbove', heading: 'Flagged above' },
+  { id: 'now', heading: t('insights.signalRow.thisPeriod') },
+  { id: 'before', heading: t('insights.signalRow.periodBefore') },
+  { id: 'team', heading: t('insights.signalRow.allStations') },
+  { id: 'flaggedAbove', heading: t('insights.signalRow.flaggedAbove') },
 ] as const;
 
 type SignalRowProps = {

@@ -7,11 +7,12 @@ import { NoToolsUsed } from '@/components/features/insights/tools/NoToolsUsed';
 import { SkillUse } from '@/components/features/insights/tools/SkillUse';
 import { ToolsSkeleton } from '@/components/features/insights/tools/ToolsSkeleton';
 import { useInsightsTools } from '@/hooks/api/useInsightsTools';
+import { t } from '@/lib/i18n';
 import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import { SERVERS_NOTE, SKILLS_NOTE, usedNothing } from '@/lib/insights-tools';
 import { failed, loading } from '@/lib/query';
 
-const TOOLS_TITLE = 'Tools and skills';
+const TOOLS_TITLE = t('insights.toolsTab.toolsAndSkills');
 
 type ToolsTabProps = {
   slug: string;
@@ -30,7 +31,7 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
   if (failed(tools) || !tools.data) {
     return (
       <InsightsSection title={TOOLS_TITLE}>
-        <InsightsFailed what="The tools" query={tools} />
+        <InsightsFailed what={t('insights.toolsTab.theTools')} query={tools} />
       </InsightsSection>
     );
   }
@@ -41,7 +42,7 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
     return (
       <InsightsSection title={TOOLS_TITLE}>
         <NoRunsInPeriod slug={slug} teamId={teamId}>
-          Skills read and MCP servers called show here once stations run tasks.
+          {t('insights.toolsTab.skillsReadAndMCPServers')}
         </NoRunsInPeriod>
       </InsightsSection>
     );
@@ -58,7 +59,10 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
   return (
     <>
       {(insights.skills.length > 0 || insights.unused.length > 0) && (
-        <InsightsSection title="Skills" tooltip={SKILLS_NOTE}>
+        <InsightsSection
+          title={t('insights.toolsTab.skills')}
+          tooltip={SKILLS_NOTE}
+        >
           <SkillUse
             slug={slug}
             teamId={teamId}
@@ -71,7 +75,10 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
         </InsightsSection>
       )}
 
-      <InsightsSection title="MCP servers" tooltip={SERVERS_NOTE}>
+      <InsightsSection
+        title={t('insights.toolsTab.mcpServers')}
+        tooltip={SERVERS_NOTE}
+      >
         {insights.servers.length > 0 || insights.dismissals.length > 0 ? (
           <McpServersTable
             servers={insights.servers}

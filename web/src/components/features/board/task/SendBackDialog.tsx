@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { t } from '@/lib/i18n';
 
 type SendBackDialogProps = {
   station: string | null;
@@ -34,10 +35,15 @@ export function SendBackDialog({
     <Dialog open={station !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Send it back to {station}</DialogTitle>
+          <DialogTitle>
+            {t('board.sendBackDialog.sendItBackToStation', {
+              station: station ?? '',
+            })}
+          </DialogTitle>
           <DialogDescription>
-            The task leaves its station and {station} works on it again. The
-            next run reads your reason.
+            {t('board.sendBackDialog.theTaskLeavesItsStation', {
+              station: station ?? '',
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -50,8 +56,8 @@ export function SendBackDialog({
                 submit();
               }
             }}
-            placeholder="Say what to change…"
-            aria-label="Reason"
+            placeholder={t('board.sendBackDialog.sayWhatToChange')}
+            aria-label={t('board.sendBackDialog.reason')}
             className="max-h-60 min-h-16 rounded-md border border-border px-3 py-2 text-foreground text-sm leading-5"
           />
 
@@ -61,9 +67,9 @@ export function SendBackDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t('board.sendBackDialog.cancel')}
             </Button>
-            <Button type="submit">Send back</Button>
+            <Button type="submit">{t('board.sendBackDialog.sendBack')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -6,6 +6,7 @@ import type { BreadcrumbSegment } from '@/components/shell/layout/Breadcrumbs';
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { usePaneWidth } from '@/hooks/usePaneWidth';
 import { STACK_NAV_PANE } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 const COHORTS = [
   ['w-40', 'w-32', 'w-44'],
@@ -17,7 +18,7 @@ export function ChangeStackSkeleton({ known }: { known: BreadcrumbSegment[] }) {
 
   return (
     <LoadingStatus
-      label="Loading the change stack"
+      label={t('changes.changeStackSkeleton.loadingTheChangeStack')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader title={<TrailSkeleton known={known} />} />

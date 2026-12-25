@@ -6,12 +6,12 @@ import {
 
 import { unsubscribeFromPush } from '@/lib/api';
 import { authClient } from '@/lib/authClient';
+import { t } from '@/lib/i18n';
 import { isToldAbout } from '@/lib/inbox-writes';
 import { currentPushSubscription } from '@/lib/notifications';
 import { forgetQueryCache } from '@/lib/query-cache';
 import { savedInboxWrites } from '@/lib/saved-inbox-writes';
 import { savedTaskWrites } from '@/lib/saved-task-writes';
-import { unsentWords } from '@/lib/task-writes';
 
 const withoutPush = async () => {
   const subscription = await currentPushSubscription();
@@ -47,7 +47,7 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
         }
 
         throw new Error(
-          `${unsentWords(unsent.length)}. Log out again to discard ${unsent.length === 1 ? 'it' : 'them'}.`,
+          t('common.useSignOut.unsent', { count: unsent.length }),
         );
       }
 
@@ -55,7 +55,7 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
       const { error } = await authClient.signOut();
       if (error) {
         throw new Error(
-          error.message ?? 'Sorry, sign-out failed. Please try again.',
+          error.message ?? t('common.useSignOut.sorrySignOutFailedPlease'),
         );
       }
       await Promise.all([tasks.forget(), inbox.forget()]);

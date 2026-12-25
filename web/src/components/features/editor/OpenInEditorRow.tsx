@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useEditorLaunch } from '@/hooks/useEditorLaunch';
 import { EDITOR_NAMES, type SandboxTarget } from '@/lib/editor';
+import { t } from '@/lib/i18n';
 
 type OpenInEditorRowProps = {
   slug: string;
@@ -33,13 +34,15 @@ export function OpenInEditorRow({ slug, target }: OpenInEditorRowProps) {
         <EditorLogo app={app} />
 
         <span className="truncate text-foreground">
-          Open in {EDITOR_NAMES[app]}
+          {t('editor.openInEditorRow.openInEditorNames', {
+            editor: EDITOR_NAMES[app],
+          })}
         </span>
       </a>
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Choose the editor"
+          aria-label={t('editor.openInEditorRow.chooseTheEditor')}
           className="absolute right-0.5 flex size-6 items-center pointer-coarse:size-10 justify-center rounded text-muted-foreground opacity-0 outline-none transition-[color,opacity] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/editor:opacity-100 group-has-[a:focus-visible]/editor:opacity-100 data-[popup-open]:text-foreground data-[popup-open]:opacity-100 pointer-coarse:opacity-100"
         >
           <MoreHorizontal aria-hidden className="size-4" />

@@ -14,11 +14,12 @@ import {
   suspendMember,
 } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
   type AccessChange,
-  describeUnanswered,
   type LeftAccess,
   madeAccessOf,
+  wordingOf,
   withoutKnown,
 } from '@/lib/member-access';
 import { sentRequestOf } from '@/lib/request-failure';
@@ -42,8 +43,8 @@ type EndingAccess = {
 const inTime = (): AbortSignal => AbortSignal.timeout(ANSWER_WITHIN_MS);
 
 const REFUSED: Record<AccessChange, string> = {
-  suspend: 'Sorry, the member couldn’t be suspended.',
-  'make-member': 'Sorry, the role couldn’t be changed.',
+  suspend: t('common.useEndMemberAccess.couldNotSuspend'),
+  'make-member': t('common.useEndMemberAccess.couldNotChangeTheRole'),
 };
 
 const change = async (
@@ -69,7 +70,7 @@ const change = async (
 
   throw new Error(
     unanswered
-      ? describeUnanswered(asked, name)
+      ? wordingOf(asked).unanswered(name)
       : messageOf(error, REFUSED[asked]),
   );
 };

@@ -16,6 +16,7 @@ import { ButtonLink } from '@/components/ui/button-link';
 import { useTask } from '@/hooks/api/useTasks';
 import { useTaskTrace } from '@/hooks/api/useTaskTrace';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { taskPath } from '@/lib/task';
@@ -44,10 +45,10 @@ export function TaskTrace() {
               ]
             : []),
           {
-            label: task?.title ?? 'Task',
+            label: task?.title ?? t('pages.taskTrace.task'),
             to: nonEmpty(taskId) ? taskPath(slug, teamId, taskId) : undefined,
           },
-          { label: 'Trace' },
+          { label: t('pages.taskTrace.trace') },
         ]
       : [];
   const { trail, forward } = useTrail(base, 2);
@@ -66,7 +67,7 @@ export function TaskTrace() {
     return (
       <PageNotice title={title}>
         <CouldNotLoad
-          what="The trace"
+          what={t('pages.taskTrace.theTrace')}
           retrying={trace.isFetching}
           onRetry={() => void trace.refetch()}
         />
@@ -80,14 +81,14 @@ export function TaskTrace() {
         <PageNotice title={title}>
           <EmptyState
             icon={Activity}
-            title="No runs yet"
+            title={t('pages.taskTrace.noRunsYet')}
             action={
               <ButtonLink to={taskPath(slug, teamId, taskId)} variant="outline">
-                Open the task
+                {t('pages.taskTrace.openTheTask')}
               </ButtonLink>
             }
           >
-            The trace fills in after a station works this task.
+            {t('pages.taskTrace.theTraceFillsInAfter')}
           </EmptyState>
         </PageNotice>
       </TrailContext>

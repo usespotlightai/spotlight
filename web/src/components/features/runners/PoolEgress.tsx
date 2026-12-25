@@ -5,12 +5,13 @@ import {
 } from '@/components/ui/tooltip';
 import { useRunnerPools } from '@/hooks/api/useRunnerPools';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { PUSH_POOL, SPOTLIGHT_EGRESS_TIP } from '@/lib/runner';
 
 const PLATFORM = 'spotlight';
 
-const WITH_EGRESS = `${PUSH_POOL} with egress`;
+const WITH_EGRESS = t('runners.poolEgress.pushPoolWithEgress');
 
 export function PoolEgress({
   slug,
@@ -48,7 +49,7 @@ export function PoolEgress({
       <TooltipContent className="max-w-80">
         {egress === PLATFORM
           ? SPOTLIGHT_EGRESS_TIP
-          : 'The runs of this pool go out through an egress that your team operates. Runs whose secrets egress injects can run here.'}
+          : t('runners.poolEgress.theRunsOfThisPool')}
       </TooltipContent>
     </Tooltip>
   );

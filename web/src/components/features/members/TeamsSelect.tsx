@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { t } from '@/lib/i18n';
 import { describeTeams } from '@/lib/members';
 import type { Team } from '@/lib/team';
 import { cn } from '@/lib/utils';
@@ -42,7 +43,7 @@ export function TeamsSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Teams: ${shown}`}
+        aria-label={t('members.teamsSelect.teams', { teams: shown })}
         disabled={disabled}
         className={cn(SELECT_TRIGGER, FIELD_SELECT.trigger, className)}
       >

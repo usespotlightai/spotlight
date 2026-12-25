@@ -11,6 +11,7 @@ import {
   usePublicTaskChangeStacks,
 } from '@/hooks/api/usePublicChangeStacks';
 import { useSession } from '@/hooks/api/useSession';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 
@@ -28,12 +29,12 @@ export function PublicChangeStack() {
       <div className="flex h-12 shrink-0 items-center justify-between border-border border-b-[0.5px] pr-4 pl-[max(1rem,var(--window-buttons-inset))]">
         <span className="inline-flex items-center gap-2 font-medium text-foreground text-sm">
           <Logo className="size-5" aria-hidden />
-          Spotlight
+          {'Spotlight'}
         </span>
 
         {!signedIn && (
           <ButtonLink to="/login" state={{ from: location }} variant="outline">
-            Log in
+            {t('pages.publicChangeStack.logIn')}
           </ButtonLink>
         )}
       </div>
@@ -43,7 +44,7 @@ export function PublicChangeStack() {
       ) : failed(stacks) ? (
         <PageNotice>
           <CouldNotLoad
-            what="The change stack"
+            what={t('pages.publicChangeStack.theChangeStack')}
             retrying={stacks.isFetching}
             onRetry={() => void stacks.refetch()}
           />
@@ -56,7 +57,7 @@ export function PublicChangeStack() {
       ) : (
         <PageNotice>
           <p className="text-muted-foreground text-sm">
-            This change stack is not public, or it does not exist.
+            {t('pages.publicChangeStack.thisChangeStackIsNot')}
           </p>
         </PageNotice>
       )}

@@ -20,6 +20,7 @@ import { useMembers } from '@/hooks/api/useMembers';
 import { useCommands } from '@/hooks/useCommands';
 import { useMe } from '@/hooks/useMe';
 import { heldUntilResumed } from '@/lib/hold';
+import { t } from '@/lib/i18n';
 import type { Task } from '@/lib/task';
 import { cn } from '@/lib/utils';
 
@@ -103,7 +104,7 @@ function AssigneeRow({ assignee, label, heldFor, className }: TriggerProps) {
             assignee ? 'text-foreground' : 'text-muted-foreground',
           )}
         >
-          {assignee ? assignee.name : 'No assignee'}
+          {assignee ? assignee.name : t('board.assigneePicker.noAssignee')}
         </span>
         {heldFor === null && (
           <ChevronsUpDown
@@ -113,7 +114,11 @@ function AssigneeRow({ assignee, label, heldFor, className }: TriggerProps) {
         )}
       </TooltipTrigger>
       <TooltipContent>
-        {heldFor ?? <ShortcutHint id="task.assign">Assign</ShortcutHint>}
+        {heldFor ?? (
+          <ShortcutHint id="task.assign">
+            {t('board.assigneePicker.assign')}
+          </ShortcutHint>
+        )}
       </TooltipContent>
     </Tooltip>
   );
@@ -140,7 +145,9 @@ function AssigneeAvatar({ assignee, label, heldFor, className }: TriggerProps) {
       <TooltipContent>
         {heldFor ?? (
           <ShortcutHint id="task.assign">
-            {assignee ? assignee.name : 'Assign this task'}
+            {assignee
+              ? assignee.name
+              : t('board.assigneePicker.assignThisTask')}
           </ShortcutHint>
         )}
       </TooltipContent>
@@ -165,7 +172,9 @@ export function AssigneePicker({
 
   const assignee = task.assignee;
   const heldFor = held ? heldUntilResumed(held, me?.id) : null;
-  const label = assignee ? `Assigned to ${assignee.name}` : 'Assign this task';
+  const label = assignee
+    ? t('board.assigneePicker.assignedToName', { name: assignee.name })
+    : t('board.assigneePicker.assignThisTask');
 
   const assign = (person: Person | null) =>
     mutate({
@@ -200,7 +209,9 @@ export function AssigneePicker({
         <DropdownMenuGroup>
           <DropdownMenuItem closeOnClick onClick={() => assign(null)}>
             <Unclaimed size="sm" />
-            <span className="flex-1 truncate text-foreground">No assignee</span>
+            <span className="flex-1 truncate text-foreground">
+              {t('board.assigneePicker.noAssignee')}
+            </span>
             {!assignee && (
               <Check className="size-4 text-foreground" aria-hidden />
             )}

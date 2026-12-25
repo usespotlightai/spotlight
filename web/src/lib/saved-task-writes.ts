@@ -13,6 +13,7 @@ import {
   type TaskResponseDto,
 } from '@/lib/api';
 import { readBoard } from '@/lib/board-sync';
+import { t } from '@/lib/i18n';
 import { failureMessage } from '@/lib/request-failure';
 import {
   ANSWER_WITHIN_MS,
@@ -176,13 +177,14 @@ const sendingFor =
     }
   };
 
-const NOT_DONE: Readonly<Record<TaskWrite['kind'], string>> = {
-  add: 'was not added',
-  move: 'was not moved',
-  assign: 'keeps its assignee',
-  block: 'keeps its blocking tasks',
-  delete: 'was not deleted',
-};
+const NOT_DONE: Readonly<Record<TaskWrite['kind'], (task: string) => string>> =
+  {
+    add: (task) => t('board.savedTaskWrites.notAdded', { task }),
+    move: (task) => t('board.savedTaskWrites.notMoved', { task }),
+    assign: (task) => t('board.savedTaskWrites.keepsAssignee', { task }),
+    block: (task) => t('board.savedTaskWrites.keepsBlockingTasks', { task }),
+    delete: (task) => t('board.savedTaskWrites.notDeleted', { task }),
+  };
 
 const refusedLateIn =
   (queryClient: QueryClient) =>
@@ -198,10 +200,16 @@ const refusedLateIn =
       type: 'error',
       // The write is from an earlier moment, so the person can be looking elsewhere.
       timeout: 0,
-      title: `${task ? `“${task.title}”` : 'The task'} ${NOT_DONE[write.kind]}`,
+      title: NOT_DONE[write.kind](
+        task
+          ? t('board.savedTaskWrites.quoted', { title: task.title })
+          : t('board.savedTaskWrites.theTask'),
+      ),
       description:
         statusOf(error) === 409
-          ? `Someone else ${write.kind === 'move' ? 'moved' : 'changed'} it first.`
+          ? write.kind === 'move'
+            ? t('board.savedTaskWrites.someoneMovedIt')
+            : t('board.savedTaskWrites.someoneChangedIt')
           : failureMessage(error),
     });
   };

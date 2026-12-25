@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 
+import { Translated } from '@/components/shared/Translated';
 import { Checkbox } from '@/components/ui/checkbox';
+import { t } from '@/lib/i18n';
 import {
   type MadeAccess,
   tokensHeading,
@@ -33,7 +35,7 @@ export function MadeAccessList({
       {made.tokens.length > 0 && (
         <Made
           title={tokensHeading(name, made.tokens.length, certain)}
-          about="Anyone who has a copy can keep using it. If you revoke one that your CI uses, the CI stops until you give it a new token. You can’t undo revoking."
+          about={t('members.madeAccessList.anyoneWithACopy')}
         >
           {made.tokens.map((token) => (
             <li key={token.id}>
@@ -43,7 +45,9 @@ export function MadeAccessList({
               >
                 <Checkbox
                   id={`revoke-${token.id}`}
-                  aria-label={`Revoke ${token.name}`}
+                  aria-label={t('members.madeAccessList.revokeToken', {
+                    name: token.name,
+                  })}
                   aria-describedby={`use-${token.id} about-${token.id}`}
                   checked={!kept.has(token.id)}
                   disabled={disabled}
@@ -51,7 +55,11 @@ export function MadeAccessList({
                   className="mt-0.5"
                 />
                 <span className="min-w-0">
-                  Revoke <Name>{token.name}</Name>
+                  <Translated
+                    message="members.madeAccessList.revokeTheToken"
+                    values={{ name: token.name }}
+                    parts={{ token: <Name /> }}
+                  />
                   {nonEmpty(token.description) && (
                     <About id={`use-${token.id}`}>{token.description}</About>
                   )}
@@ -114,7 +122,7 @@ function Made({ title, about, focusable = false, children }: MadeProps) {
   );
 }
 
-function Name({ children }: { children: string }) {
+function Name({ children }: { children?: ReactNode }) {
   return <span className="break-all font-mono text-xs">{children}</span>;
 }
 

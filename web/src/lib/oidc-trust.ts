@@ -1,5 +1,6 @@
 import type { OidcTrustSummaryResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 import type { TooltipNote } from '@/lib/tooltip-note';
@@ -8,8 +9,10 @@ export type OidcTrust = OidcTrustSummaryResponseDto;
 
 export const describeIssued = (lastIssuedAt: string | null): string =>
   nonEmpty(lastIssuedAt)
-    ? `Issued ${since(lastIssuedAt)}`
-    : 'Never issued a token';
+    ? t('secrets.oidcTrust.issuedLastIssuedAt', {
+        lastIssuedAt: since(lastIssuedAt),
+      })
+    : t('secrets.oidcTrust.neverIssuedAToken');
 
 const exactly = (at: string): string =>
   formatDate(new Date(at), {
@@ -20,26 +23,32 @@ const exactly = (at: string): string =>
     minute: '2-digit',
   });
 
-const minutes = (count: number): string =>
-  count === 1 ? '1 minute' : `${count} minutes`;
-
 export const trustNote = (trust: OidcTrust): TooltipNote => ({
   title: nonEmpty(trust.createdBy.name)
-    ? `Created by ${trust.createdBy.name}`
-    : 'Created by a deleted account',
+    ? t('secrets.oidcTrust.createdByName', { name: trust.createdBy.name })
+    : t('secrets.oidcTrust.createdByADeletedAccount'),
   body: nonEmpty(trust.createdBy.name)
-    ? 'It keeps working if this person loses access.'
-    : 'Its tokens act for that account.',
+    ? t('secrets.oidcTrust.itKeepsWorking')
+    : t('secrets.oidcTrust.itsTokensActForThat'),
   rows: [
-    ['Created', exactly(trust.createdAt)],
+    [t('secrets.oidcTrust.created'), exactly(trust.createdAt)],
     ...(nonEmpty(trust.lastIssuedAt)
-      ? [['Last issued', exactly(trust.lastIssuedAt)] as const]
+      ? [
+          [
+            t('secrets.oidcTrust.lastIssued'),
+            exactly(trust.lastIssuedAt),
+          ] as const,
+        ]
       : []),
-    ['Issuer', trust.issuer],
-    ['Subject', trust.subject],
+    [t('secrets.oidcTrust.issuer'), trust.issuer],
+    [t('secrets.oidcTrust.subject'), trust.subject],
     ...Object.entries(trust.claims).map(
-      ([name, value]) => [`Claim ${name}`, value] as const,
+      ([name, value]) =>
+        [t('secrets.oidcTrust.claimName', { name }), value] as const,
     ),
-    ['Token lifetime', minutes(trust.lifetimeMinutes)],
+    [
+      t('secrets.oidcTrust.tokenLifetime'),
+      t('secrets.oidcTrust.minutes', { count: trust.lifetimeMinutes }),
+    ],
   ],
 });

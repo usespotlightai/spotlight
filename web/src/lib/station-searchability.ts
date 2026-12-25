@@ -2,11 +2,14 @@ import type {
   NotSearchableResponseDto,
   StationSearchabilityResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 type Reason = NotSearchableResponseDto;
 type Kind = Reason['kind'];
 
-export const SEARCHABILITY_LABEL = 'What keeps config search back';
+export const SEARCHABILITY_LABEL = t(
+  'stations.stationSearchability.whatKeepsConfigSearchBack',
+);
 
 export const shownReasons = (
   searchability: StationSearchabilityResponseDto | undefined,
@@ -26,20 +29,13 @@ export const keepsSearchBack = (
 const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'searches-off': null,
   'no-runs-to-replay': null,
-  'no-judge':
-    'Add a judge block to this station, with claims that a good run at this station makes true.',
-  'no-replay-check':
-    'Add a replay_check block to the line of this station, with a ceiling that lets a calibration replay the station.',
-  'replay-off-live':
-    'Replays of the live config of this station don’t track live runs. Find what makes replays fail where live runs passed, and propose a fix.',
-  'replay-uncalibrated':
-    'Too few tasks at this station were calibrated. Find out why, and propose a change to the replay_check block of the line if it helps.',
-  noisy:
-    'Two replays of the same task at this station often end differently. Find out why, and propose a fix.',
-  'judge-unstable':
-    'The judge of this station gives different verdicts for the same run. Propose more exact wording for the claims whose result changes most.',
-  'flaky-checks':
-    'The check of this station gives different results on the same change. Find what makes it flaky, and propose a fix.',
+  'no-judge': t('stations.stationSearchability.addAJudgeBlockTo'),
+  'no-replay-check': t('stations.stationSearchability.addAReplayCheckBlock'),
+  'replay-off-live': t('stations.stationSearchability.replaysOfTheLiveConfig'),
+  'replay-uncalibrated': t('stations.stationSearchability.tooFewTasksAtThis'),
+  noisy: t('stations.stationSearchability.twoReplaysOfTheSame'),
+  'judge-unstable': t('stations.stationSearchability.theJudgeOfThisStation'),
+  'flaky-checks': t('stations.stationSearchability.theCheckOfThisStation'),
   'no-headroom': null,
   'awaiting-live-runs': null,
 };

@@ -15,6 +15,7 @@ import { NestedGroupRow } from '@/components/shared/nested-table/NestedGroupRow'
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import type { Collapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import {
   formatCount,
   formatStation,
@@ -23,8 +24,8 @@ import {
   viewOf,
 } from '@/lib/insights';
 import {
-  givenOf,
   NOT_GIVEN_NOTE,
+  readButNotGiven,
   type SkillReport,
   skillEnabledFilter,
   skillUsedFilter,
@@ -34,7 +35,7 @@ import { skillPath } from '@/lib/skills';
 import { cn } from '@/lib/utils';
 
 const SHARE_CELL =
-  "flex min-w-0 flex-col items-start pl-(--cell-indent,0.5rem) before:text-muted-foreground before:text-xs before:content-['Share_read'] @4xl:col-span-1 @4xl:block @4xl:pl-0 @4xl:before:hidden";
+  'flex min-w-0 flex-col items-start pl-(--cell-indent,0.5rem) before:text-muted-foreground before:text-xs before:content-[attr(data-heading)] @4xl:col-span-1 @4xl:block @4xl:pl-0 @4xl:before:hidden';
 
 const SHARE_LINE = 'flex min-w-0 items-center gap-3';
 
@@ -47,9 +48,11 @@ function Given({
   counts: { enabled: number; used: number };
   children: ReactNode;
 }) {
-  return givenOf(counts) === 'Not given' ? (
+  return readButNotGiven(counts) ? (
     <WithTooltip tooltip={NOT_GIVEN_NOTE}>
-      <span className="text-muted-foreground">Not given</span>
+      <span className="text-muted-foreground">
+        {t('insights.skillRows.notGiven')}
+      </span>
     </WithTooltip>
   ) : (
     children
@@ -95,8 +98,10 @@ export function SkillRows({
         }
         cells={
           <div className="contents [--cell-indent:1.375rem]">
-            <NestedCell heading="Runs">{formatCount(teamRuns)}</NestedCell>
-            <NestedCell heading="Runs given">
+            <NestedCell heading={t('insights.skillRows.runs')}>
+              {formatCount(teamRuns)}
+            </NestedCell>
+            <NestedCell heading={t('insights.skillRows.runsGiven')}>
               <Given counts={skill}>
                 <InsightsLink
                   tab="traces"
@@ -106,12 +111,15 @@ export function SkillRows({
                 </InsightsLink>
               </Given>
             </NestedCell>
-            <NestedCell heading="Runs read" strong>
+            <NestedCell heading={t('insights.skillRows.runsRead')} strong>
               <InsightsLink tab="traces" filter={skillUsedFilter(skill.key)}>
                 {formatCount(skill.used)}
               </InsightsLink>
             </NestedCell>
-            <span className={cn('col-span-full', SHARE_CELL)}>
+            <span
+              data-heading={t('insights.skillRows.shareRead')}
+              className={cn('col-span-full', SHARE_CELL)}
+            >
               <span className={SHARE_LINE}>
                 <SkillWeeksChart
                   weeks={skill.weeks}
@@ -153,7 +161,12 @@ export function SkillRows({
       </NestedGroupRow>
 
       {skill.stations.length > 0 && (
-        <CollapsibleRows open={open} label={`Stations using ${skill.key}`}>
+        <CollapsibleRows
+          open={open}
+          label={t('insights.skillRows.stationsUsingSkill', {
+            skill: skill.key,
+          })}
+        >
           {skill.stations.map((station) => (
             <li
               key={station.stationId}
@@ -180,16 +193,19 @@ export function SkillRows({
                   {formatStation(names, station.stationId)}
                 </InsightsLink>
               </span>
-              <NestedCell heading="Runs">
+              <NestedCell heading={t('insights.skillRows.runs')}>
                 {formatCount(station.runs)}
               </NestedCell>
-              <NestedCell heading="Runs given">
+              <NestedCell heading={t('insights.skillRows.runsGiven')}>
                 <Given counts={station}>{formatCount(station.enabled)}</Given>
               </NestedCell>
-              <NestedCell heading="Runs read">
+              <NestedCell heading={t('insights.skillRows.runsRead')}>
                 {formatCount(station.used)}
               </NestedCell>
-              <span className={SHARE_CELL}>
+              <span
+                data-heading={t('insights.skillRows.shareRead')}
+                className={SHARE_CELL}
+              >
                 <span className={SHARE_LINE}>
                   <span
                     aria-hidden

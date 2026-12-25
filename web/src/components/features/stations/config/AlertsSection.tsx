@@ -1,5 +1,6 @@
 import { TabSection } from '@/components/features/stations/TabSection';
 import { TABLE_HEAD, TABLE_ROW } from '@/components/shared/table-rows';
+import { t } from '@/lib/i18n';
 import {
   type AlertRule,
   alertPhrase,
@@ -16,17 +17,21 @@ type AlertsSectionProps = {
 
 export function AlertsSection({ alerts, currency }: AlertsSectionProps) {
   return (
-    <TabSection title="Alert rules">
+    <TabSection title={t('stations.alertsSection.alertRules')}>
       <div className="-mx-2">
         <div
           aria-hidden
           className={cn(TABLE_HEAD, COLUMNS, 'hidden @md/pane:grid')}
         >
-          <span className="truncate">Measure</span>
-          <span className="truncate">Condition</span>
-          <span className="truncate">Window</span>
+          <span className="truncate">
+            {t('stations.alertsSection.measure')}
+          </span>
+          <span className="truncate">
+            {t('stations.alertsSection.condition')}
+          </span>
+          <span className="truncate">{t('stations.alertsSection.window')}</span>
         </div>
-        <ul aria-label="Alert rules">
+        <ul aria-label={t('stations.alertsSection.alertRules')}>
           {alerts.map((alert, place) => {
             const row = alertRow(alert, currency);
 

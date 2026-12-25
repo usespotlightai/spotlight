@@ -1,4 +1,5 @@
 import type { UserEmailResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { settingsPath } from '@/lib/settings';
 
 export type UserEmail = UserEmailResponseDto;
@@ -12,7 +13,7 @@ export const verifyEmailPath = (token: string): string =>
   `/verify-email/${token}`;
 
 export const statusOfEmail: Record<UserEmailStatus, string> = {
-  verified: 'Verified',
-  pending: 'Verification link sent',
-  expired: 'Verification link expired',
+  verified: t('common.emails.verified'),
+  pending: t('common.emails.verificationLinkSent'),
+  expired: t('common.emails.verificationLinkExpired'),
 };

@@ -1,3 +1,5 @@
+
+import { t } from '@/lib/i18n';
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
@@ -28,8 +30,8 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command palette",
-  description = "Search for a command to run",
+  title = t('shared.command.commandPalette'),
+  description = t('shared.command.searchForACommandTo'),
   children,
   className,
   ...props
@@ -87,6 +89,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       data-slot="command-list"
+      label={t('shared.command.suggestions')}
       className={cn(
         "max-h-[min(460px,60vh)] scroll-py-1 overflow-x-hidden overflow-y-auto p-1",
         className

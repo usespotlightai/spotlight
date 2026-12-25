@@ -5,6 +5,7 @@ import { LargeDiffNotice } from '@/components/features/changes/LargeDiffNotice';
 import { HunkReview } from '@/components/features/review/HunkReview';
 import { useAfterPaint } from '@/hooks/useAfterPaint';
 import { isLargeDiff, type LayerFile, linesOf } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 
 type LayerFileDiffProps = {
   file: LayerFile['file'];
@@ -45,8 +46,8 @@ export function LayerFileDiff({
           ) : (
             <p className="px-3 py-2 text-faint text-xs">
               {file.binary
-                ? 'This file is binary. It has no lines to show.'
-                : 'No lines changed.'}
+                ? t('changes.layerFileDiff.thisFileIsBinaryIt')
+                : t('changes.layerFileDiff.noLinesChanged')}
             </p>
           )}
         </li>

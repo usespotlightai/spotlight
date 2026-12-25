@@ -11,6 +11,7 @@ import {
   inProgress,
   stackOfPublic,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 const POLL_MS = 5_000;
@@ -29,7 +30,7 @@ const readPublic = async (
     return null;
   }
   if (!data) {
-    throw new Error('Sorry, the change stack couldn’t be loaded.');
+    throw new Error(t('common.usePublicChangeStacks.couldNotLoad'));
   }
 
   return { stacks: data.stacks.map(stackOfPublic) };

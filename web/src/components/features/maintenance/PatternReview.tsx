@@ -12,6 +12,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import {
   addressedOf,
   filingBlockOf,
@@ -47,7 +48,7 @@ export function PatternReview({
     return (
       <>
         <CouldNotLoad
-          what="The pattern"
+          what={t('maintenance.patternReview.thePattern')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -61,10 +62,10 @@ export function PatternReview({
       fallback ?? (
         <EmptyState
           icon={SearchX}
-          title="This pattern is gone"
+          title={t('maintenance.patternReview.thisPatternIsGone')}
           className="mx-auto mt-16"
         >
-          The team or the line it was seen on no longer exists.
+          {t('maintenance.patternReview.theTeamOrTheLine')}
         </EmptyState>
       )
     );

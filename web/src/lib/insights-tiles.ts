@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 const GRIDS: Record<number, string> = {
   1: 'grid-cols-1',
   2: 'grid-cols-2',
@@ -21,12 +23,21 @@ export type TileBones = {
 };
 
 export const TALLY_TILES: readonly TileBones[] = [
-  { label: 'Runs', delta: true, trend: true },
-  { label: 'Failed', delta: true, detail: true, trend: true },
-  { label: 'Station success', delta: true, detail: true },
-  { label: 'Accepted', delta: true },
-  { label: 'Sent back by a person', delta: true },
-  { label: 'Merged', delta: true },
-  { label: 'Cost', wide: true, delta: true },
-  { label: 'Median run', delta: true, detail: true },
+  { label: t('insights.insightsTiles.runs'), delta: true, trend: true },
+  {
+    label: t('insights.insightsTiles.failed'),
+    delta: true,
+    detail: true,
+    trend: true,
+  },
+  {
+    label: t('insights.insightsTiles.stationSuccess'),
+    delta: true,
+    detail: true,
+  },
+  { label: t('insights.insightsTiles.accepted'), delta: true },
+  { label: t('insights.insightsTiles.sentBackByAPerson'), delta: true },
+  { label: t('insights.insightsTiles.merged'), delta: true },
+  { label: t('insights.insightsTiles.cost'), wide: true, delta: true },
+  { label: t('insights.insightsTiles.medianRun'), delta: true, detail: true },
 ];

@@ -2,6 +2,7 @@ import type { AccessQuestion } from '@/components/features/members/EndAccessDial
 import { MemberRow } from '@/components/features/members/MemberRow';
 import { SettingsSection } from '@/components/features/settings/SettingsSection';
 import type { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
+import { t } from '@/lib/i18n';
 import { suspendedMembers } from '@/lib/members';
 
 type SuspendedMembersProps = {
@@ -23,9 +24,9 @@ export function SuspendedMembers({
 
   return (
     <SettingsSection
-      title="Suspended"
+      title={t('members.suspendedMembers.suspended')}
       count={suspended.length}
-      listLabel="Suspended"
+      listLabel={t('members.suspendedMembers.suspended')}
     >
       {suspended.map((member) => (
         <MemberRow

@@ -15,6 +15,7 @@ import { useEndMemberAccess } from '@/hooks/api/useEndMemberAccess';
 import { useOidcTrusts } from '@/hooks/api/useOidcTrusts';
 import { useWorkspaceTokens } from '@/hooks/api/useWorkspaceTokens';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import {
   type AccessChange,
   confirmLabel,
@@ -222,7 +223,7 @@ function EndAccess(props: EndAccessProps) {
 
       {!left && access.checking && (
         <p role="status" className="text-muted-foreground text-sm">
-          Checking for tokens…
+          {t('members.endAccessDialog.checkingForTokens')}
         </p>
       )}
 
@@ -239,8 +240,7 @@ function EndAccess(props: EndAccessProps) {
 
       {!left && (
         <p className="text-muted-foreground text-sm">
-          Invitations they sent stop working. Their runs, schedules and hooks go
-          on. Tokens made by others that they may have copied are not listed.
+          {t('members.endAccessDialog.whatGoesOn')}
         </p>
       )}
 
@@ -277,7 +277,7 @@ function UnreadAccess({
         disabled={busy || rechecking}
         onClick={checkAgain}
       >
-        Check again
+        {t('members.endAccessDialog.checkAgain')}
       </Button>
     </div>
   );
@@ -288,12 +288,16 @@ function EndAccessActions({
   change,
   busy,
 }: AccessPartProps & { change: AccessChange }) {
-  const working = left ? 'Working…' : wordingOf(change).busy;
+  const working = left
+    ? t('members.endAccessDialog.working')
+    : wordingOf(change).busy;
 
   return (
     <DialogFooter>
       <DialogClose disabled={busy} render={<Button variant="outline" />}>
-        {left ? 'Close' : 'Cancel'}
+        {left
+          ? t('members.endAccessDialog.close')
+          : t('members.endAccessDialog.cancel')}
       </DialogClose>
       {(!left || revoke.length > 0) && (
         <Button

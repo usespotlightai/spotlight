@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
+import { t } from '@/lib/i18n';
 import type { MemberChange } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { isAdmin, type Role } from '@/lib/role';
@@ -16,10 +17,10 @@ import { isAdmin, type Role } from '@/lib/role';
 const CLOSING_MS = 150;
 
 // Only an admin or an owner creates tokens and trusts, or invites.
-const keepsWorking = (role: Role): string =>
+const withWhatKeepsWorking = (role: Role, description: string): string =>
   isAdmin(role)
-    ? ' Tokens and OIDC trusts you created keep working, and invitations you sent stop.'
-    : '';
+    ? `${description} ${t('members.memberConfirmDialog.whatKeepsWorking')}`
+    : description;
 
 const WORDING: Record<
   MemberChange,
@@ -32,27 +33,36 @@ const WORDING: Record<
   }
 > = {
   unsuspend: {
-    title: (name) => `Unsuspend ${name}?`,
-    description: () =>
-      'They get back their role, their teams and their access. Revoked tokens stay revoked, and they must connect their own accounts again.',
-    confirm: 'Unsuspend',
-    busy: 'Unsuspending…',
+    title: (name) => t('members.memberConfirmDialog.unsuspendName', { name }),
+    description: () => t('members.memberConfirmDialog.theyGetBackTheirRole'),
+    confirm: t('members.memberConfirmDialog.unsuspend'),
+    busy: t('members.memberConfirmDialog.unsuspending'),
     destructive: false,
   },
   leave: {
-    title: () => 'Leave this workspace?',
+    title: () => t('members.memberConfirmDialog.leaveThisWorkspace'),
     description: (role) =>
-      `You lose access at once. You stay in the members list, and ${role === 'owner' ? 'another owner' : 'an admin or an owner'} can let you back in.${keepsWorking(role)}`,
-    confirm: 'Leave workspace',
-    busy: 'Leaving…',
+      withWhatKeepsWorking(
+        role,
+        role === 'owner'
+          ? t('members.memberConfirmDialog.youLoseAccessAsOwner')
+          : t('members.memberConfirmDialog.youLoseAccessAtOnce'),
+      ),
+    confirm: t('members.memberConfirmDialog.leaveWorkspace'),
+    busy: t('members.memberConfirmDialog.leaving'),
     destructive: true,
   },
   'lower-own-role': {
-    title: () => 'Make yourself a member?',
+    title: () => t('members.memberConfirmDialog.makeYourselfAMember'),
     description: (role) =>
-      `You can no longer change the workspace’s configuration, and only ${role === 'owner' ? 'another owner' : 'another admin or an owner'} can give you your role back.${keepsWorking(role)}`,
-    confirm: 'Change role',
-    busy: 'Changing the role…',
+      withWhatKeepsWorking(
+        role,
+        role === 'owner'
+          ? t('members.memberConfirmDialog.youStopBeingAnOwner')
+          : t('members.memberConfirmDialog.youStopBeingAnAdmin'),
+      ),
+    confirm: t('members.memberConfirmDialog.changeRole'),
+    busy: t('members.memberConfirmDialog.changingTheRole'),
     destructive: true,
   },
 };
@@ -95,7 +105,7 @@ export function MemberConfirmDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            Cancel
+            {t('members.memberConfirmDialog.cancel')}
           </DialogClose>
           <Button
             variant={wording?.destructive ? 'destructive' : 'default'}

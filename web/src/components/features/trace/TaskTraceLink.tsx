@@ -2,6 +2,7 @@ import { Binoculars } from 'lucide-react';
 
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
+import { t } from '@/lib/i18n';
 import { taskTracePath } from '@/lib/task';
 
 type TaskTraceLinkProps = {
@@ -27,7 +28,9 @@ export function TaskTraceLink({ slug, teamId, taskId }: TaskTraceLinkProps) {
         aria-hidden
       />
 
-      <span className="truncate text-foreground">View traces</span>
+      <span className="truncate text-foreground">
+        {t('trace.taskTraceLink.viewTraces')}
+      </span>
     </TrailLink>
   );
 }

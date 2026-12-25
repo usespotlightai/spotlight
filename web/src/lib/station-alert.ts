@@ -1,4 +1,5 @@
 import type { StationAlertFiringResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { amountIn } from '@/lib/inbox';
 import { formatShare, insightsPath, stationAnchor } from '@/lib/insights';
 import {
@@ -27,34 +28,32 @@ export const formatMeasureValue = (
     : formatShare(value);
 };
 
-const lastRuns = (over: number): string =>
-  over === 1 ? 'the last run' : `the last ${over} runs`;
+type ShareMeasure = Exclude<Measure, 'cost_per_run'>;
 
-const DID: Record<Exclude<Measure, 'cost_per_run'>, [string, string]> = {
-  sent_back_rate: ['were sent back', 'was sent back'],
-  accepted_rate: ['were accepted', 'was accepted'],
-  merged_rate: ['were merged', 'was merged'],
-  failed_rate: ['failed', 'failed'],
-  checks_failed_rate: ['failed their checks', 'failed its checks'],
-};
-
-const MOVED_FROM: Record<
-  NonNullable<StationAlertFiring['change']>['direction'],
-  string
+const SHARE_OF_RUNS: Record<
+  ShareMeasure,
+  (value: string, count: number) => string
 > = {
-  up: 'up from',
-  down: 'down from',
-  same: 'the same as',
+  sent_back_rate: (value, count) =>
+    t('stations.stationAlert.sentBackRuns', { value, count }),
+  accepted_rate: (value, count) =>
+    t('stations.stationAlert.acceptedRuns', { value, count }),
+  merged_rate: (value, count) =>
+    t('stations.stationAlert.mergedRuns', { value, count }),
+  failed_rate: (value, count) =>
+    t('stations.stationAlert.failedRuns', { value, count }),
+  checks_failed_rate: (value, count) =>
+    t('stations.stationAlert.checksFailedRuns', { value, count }),
 };
 
-const timedOutOf = (alert: StationAlertFiring): string => {
+const timedOutOf = (alert: StationAlertFiring): string | null => {
   if (alert.rule.measure !== 'failed_rate' || !(alert.timedOut > 0)) {
-    return '';
+    return null;
   }
 
   return alert.rule.over === 1
-    ? ' It timed out.'
-    : ` ${alert.timedOut} of them timed out.`;
+    ? t('stations.stationAlert.itTimedOut')
+    : t('stations.stationAlert.ofThemTimedOut', { count: alert.timedOut });
 };
 
 export const formatRule = (alert: StationAlertFiring): string =>
@@ -63,47 +62,59 @@ export const formatRule = (alert: StationAlertFiring): string =>
 export const thresholdLine = (alert: StationAlertFiring): number | null =>
   alert.rule.above ?? alert.rule.below ?? null;
 
-const comparedWith = (alert: StationAlertFiring): string => {
+const comparedWith = (alert: StationAlertFiring, said: string): string => {
   const shown = (value: number | null) =>
     formatMeasureValue(alert.rule.measure, value, alert.currency);
-  const level = thresholdLine(alert);
+  const threshold = thresholdLine(alert);
 
-  if (level !== null) {
-    return `, ${alert.rule.below === null ? 'above' : 'below'} the ${shown(level)} alert level`;
+  if (threshold !== null) {
+    const level = shown(threshold);
+
+    return alert.rule.below === null
+      ? t('stations.stationAlert.aboveTheLevel', { said, level })
+      : t('stations.stationAlert.belowTheLevel', { said, level });
   }
   if (alert.baseline === null) {
-    return '';
+    return t('stations.stationAlert.comparedWithNothing', { said });
   }
 
-  return `, ${MOVED_FROM[alert.change?.direction ?? 'same']} ${shown(alert.baseline)}`;
+  const before = shown(alert.baseline);
+
+  switch (alert.change?.direction ?? 'same') {
+    case 'up':
+      return t('stations.stationAlert.upFrom', { said, before });
+    case 'down':
+      return t('stations.stationAlert.downFrom', { said, before });
+    case 'same':
+      return t('stations.stationAlert.theSameAs', { said, before });
+  }
 };
 
 export const formatFiring = (alert: StationAlertFiring): string => {
   const { measure, over } = alert.rule;
   const value = formatMeasureValue(measure, alert.value, alert.currency);
+  const said =
+    measure === 'cost_per_run'
+      ? t('stations.stationAlert.costOfRuns', { value, count: over })
+      : SHARE_OF_RUNS[measure](value, over);
+  const timedOut = timedOutOf(alert);
+  const compared = comparedWith(alert, said);
 
-  if (measure === 'cost_per_run') {
-    const each = over === 1 ? '' : ' each on average';
-    const runs = lastRuns(over);
-
-    return `${runs.charAt(0).toUpperCase()}${runs.slice(1)} cost ${value}${each}${comparedWith(alert)}.`;
-  }
-
-  return `${value} of ${lastRuns(over)} ${DID[measure][over === 1 ? 1 : 0]}${comparedWith(alert)}.${timedOutOf(alert)}`;
+  return timedOut === null ? compared : `${compared} ${timedOut}`;
 };
 
-export const ALERT_LEVEL = 'Alert level';
+export const ALERT_LEVEL = t('stations.stationAlert.alertLevel');
 
-export const BEFORE_LEVEL = 'Before';
+export const BEFORE_LEVEL = t('stations.stationAlert.before');
 
 export type AlertFact = readonly [label: string, value: string];
 
 const runsCount = (count: number): string =>
-  count === 1 ? '1 run' : `${count} runs`;
+  t('stations.stationAlert.runCount', { count });
 
 const ruleOf = (alert: StationAlertFiring): string => {
   const { change, window } = alertRow(alert.rule, alert.currency);
-  const text = `${change} ${window}`;
+  const text = t('stations.stationAlert.changeOverWindow', { change, window });
 
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 };
@@ -112,13 +123,9 @@ const valueOf = (alert: StationAlertFiring): string => {
   const { measure, over } = alert.rule;
   const value = formatMeasureValue(measure, alert.value, alert.currency);
 
-  if (measure === 'cost_per_run') {
-    return over === 1
-      ? `${value} for the last run`
-      : `${value} each on average over ${lastRuns(over)}`;
-  }
-
-  return `${value} of ${lastRuns(over)}`;
+  return measure === 'cost_per_run'
+    ? t('stations.stationAlert.costPerRunOver', { value, count: over })
+    : t('stations.stationAlert.shareOfRuns', { value, count: over });
 };
 
 export const formatResolved = (
@@ -126,14 +133,24 @@ export const formatResolved = (
   day: string,
 ): string => {
   const { fallsBy, below } = alert.rule;
-  const side = fallsBy !== null || below !== null ? 'over' : 'under';
-  const level = thresholdLine(alert);
-  const what =
-    level === null
-      ? 'the alert'
-      : `the ${formatMeasureValue(alert.rule.measure, level, alert.currency)} alert level`;
+  const over = fallsBy !== null || below !== null;
+  const threshold = thresholdLine(alert);
 
-  return `Back ${side} ${what} since ${day}`;
+  if (threshold === null) {
+    return over
+      ? t('stations.stationAlert.backOverTheAlert', { day })
+      : t('stations.stationAlert.backUnderTheAlert', { day });
+  }
+
+  const level = formatMeasureValue(
+    alert.rule.measure,
+    threshold,
+    alert.currency,
+  );
+
+  return over
+    ? t('stations.stationAlert.backOverTheLevel', { level, day })
+    : t('stations.stationAlert.backUnderTheLevel', { level, day });
 };
 
 export const alertFacts = (
@@ -143,24 +160,30 @@ export const alertFacts = (
   const { measure, over } = alert.rule;
   const facts: AlertFact[] = [
     [
-      'State',
+      t('stations.stationAlert.state'),
       days.resolved === null
-        ? `Firing since ${days.fired}`
+        ? t('stations.stationAlert.firingSinceFired', { fired: days.fired })
         : formatResolved(alert, days.resolved),
     ],
     [alertMeasureLabel(measure), valueOf(alert)],
   ];
 
   if (measure === 'failed_rate' && alert.timedOut > 0) {
-    facts.push(['Timed out', runsCount(alert.timedOut)]);
+    facts.push([
+      t('stations.stationAlert.timedOut'),
+      runsCount(alert.timedOut),
+    ]);
   }
   if (alert.baseline !== null) {
     facts.push([
       BEFORE_LEVEL,
-      `${formatMeasureValue(measure, alert.baseline, alert.currency)} over the ${runsCount(over)} before`,
+      t('stations.stationAlert.valueOverRunsBefore', {
+        value: formatMeasureValue(measure, alert.baseline, alert.currency),
+        count: over,
+      }),
     ]);
   }
-  facts.push(['Alert', ruleOf(alert)]);
+  facts.push([t('stations.stationAlert.alert'), ruleOf(alert)]);
 
   return facts;
 };

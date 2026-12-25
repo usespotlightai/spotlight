@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { CrumbHeadingContext } from '@/components/shell/layout/crumb-heading';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type PageHeaderProps = {
@@ -19,7 +20,7 @@ export function PageHeader({
   actions,
   bordered = true,
   heading = true,
-  trailLabel = 'Breadcrumb',
+  trailLabel = t('shell.pageHeader.breadcrumb'),
 }: PageHeaderProps) {
   // A plain title is the H1. A trail is navigation, and its current crumb is
   // the H1 (see Breadcrumbs), so the H1 names the page and not the trail.

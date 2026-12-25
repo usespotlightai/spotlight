@@ -17,15 +17,16 @@ import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
 import { useWorkspaceMembers } from '@/hooks/api/useWorkspaceMembers';
+import { t } from '@/lib/i18n';
 import { showOf, showsInvites } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
 import { workspacePath } from '@/lib/workspace';
 
-const TITLE = 'Members';
+const TITLE = t('pages.workspaceMembers.members');
 
-const DESCRIPTION = 'Everyone in this workspace, their role and their teams.';
+const DESCRIPTION = t('pages.workspaceMembers.everyoneInThisWorkspaceTheir');
 
 export function WorkspaceMembers() {
   const { slug } = useParams();
@@ -52,7 +53,7 @@ export function WorkspaceMembers() {
       <SettingsPage title={TITLE} description={DESCRIPTION}>
         <SettingsSection>
           <CouldNotLoad
-            what="The workspace’s members"
+            what={t('pages.workspaceMembers.theWorkspacesMembers')}
             retrying={found.isFetching}
             onRetry={() => void found.refetch()}
             className="items-start px-4 py-3"
@@ -70,7 +71,7 @@ export function WorkspaceMembers() {
         onClick={() => setInviting(true)}
         disabled={!admin}
       >
-        Invite people
+        {t('pages.workspaceMembers.invitePeople')}
       </Button>
     </span>
   );

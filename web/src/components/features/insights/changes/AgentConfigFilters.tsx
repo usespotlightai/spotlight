@@ -1,4 +1,5 @@
 import { MenuPicker, type PickerOption } from '@/components/shared/MenuPicker';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   type AgentConfigsNarrowed,
@@ -39,7 +40,7 @@ export function AgentConfigFilters({
     label: each.label,
   }));
   const stations = [
-    { id: ALL, label: 'All stations' },
+    { id: ALL, label: t('insights.agentConfigFilters.allStations') },
     ...[...names.values()]
       .filter((station) => station.kind === 'work')
       .map((station) => ({
@@ -48,7 +49,7 @@ export function AgentConfigFilters({
       })),
   ];
   const sizeOptions = [
-    { id: ALL, label: 'All sizes' },
+    { id: ALL, label: t('insights.agentConfigFilters.allSizes') },
     ...RUN_SIZES.map((size) => {
       const bound = sizes.find((each) => each.size === size);
 
@@ -69,14 +70,14 @@ export function AgentConfigFilters({
       className="flex flex-wrap items-center gap-2"
     >
       <MenuPicker
-        label="Measure"
+        label={t('insights.agentConfigFilters.measure')}
         value={measure}
         options={measures}
         selected={picked(measures, measure)}
         onChange={(next) => onMeasure(asOutcome(next))}
       />
       <MenuPicker
-        label="Station"
+        label={t('insights.agentConfigFilters.station')}
         value={station}
         options={stations}
         selected={picked(stations, station)}
@@ -85,7 +86,7 @@ export function AgentConfigFilters({
         }
       />
       <MenuPicker
-        label="Task size"
+        label={t('insights.agentConfigFilters.taskSize')}
         value={size}
         options={sizeOptions}
         selected={picked(sizeOptions, size)}
@@ -99,7 +100,7 @@ export function AgentConfigFilters({
           onClick={() => onNarrow({ stationId: null, size: null })}
           className="rounded-sm px-1 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          Clear
+          {t('insights.agentConfigFilters.clear')}
         </button>
       )}
     </div>

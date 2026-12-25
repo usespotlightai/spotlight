@@ -2,6 +2,7 @@ import type {
   ConnectionOfferResponseDto,
   ConnectIntegrationRequestDto,
 } from '@/lib/api';
+import { LANGUAGE, t } from '@/lib/i18n';
 
 export type Agreed = NonNullable<ConnectIntegrationRequestDto['agreed']>;
 
@@ -40,9 +41,11 @@ export const formatServerCount = ({
   servers,
 }: Pick<ConnectionOfferResponseDto, 'servers'>): string => {
   const added = servers.filter((each) => each.added).length;
-  const all = `${servers.length} addresses`;
+  const count = servers.length;
 
-  return added > 0 ? `${all}, ${added} new` : all;
+  return added > 0
+    ? t('shared.connectionOffer.addressesWithNew', { count, added })
+    : t('shared.connectionOffer.addresses', { count });
 };
 
 // Plain http stays visible, as it is another server than the same host over https.
@@ -62,11 +65,14 @@ export const formatChangedBy = ({
     return null;
   }
 
-  const day = new Date(changedAt).toLocaleDateString('en-US', {
+  const day = new Date(changedAt).toLocaleDateString(LANGUAGE, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   });
 
-  return `${changedBy ?? 'Someone who left'}, ${day}`;
+  return t('shared.connectionOffer.whoAndDay', {
+    who: changedBy ?? t('shared.connectionOffer.someoneWhoLeft'),
+    day,
+  });
 };

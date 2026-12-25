@@ -1,12 +1,10 @@
 import type { CalibrationPlanResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 
 type Money = { amount: number; currency: string };
 
 const moneyOf = (money: Money): string => spentIn(money.amount, money.currency);
-
-const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
 
 // What a calibration would replay and cost, judging within the ceiling, or what it needs over it, as a search's plan says it (R10-21).
 export const calibrationPlanText = (
@@ -17,28 +15,48 @@ export const calibrationPlanText = (
 
   if (resumes !== null) {
     return resumes.needed === null
-      ? `Resumes the paused calibration: ${counted(resumes.runs, 'run', 'runs')} left.`
-      : `Resumes the paused calibration: ${counted(resumes.runs, 'run', 'runs')} left, about ${moneyOf(resumes.needed)}.`;
+      ? t('stations.calibrationPlan.resumes', {
+          count: resumes.runs,
+        })
+      : t('stations.calibrationPlan.resumesFor', {
+          count: resumes.runs,
+          needed: moneyOf(resumes.needed),
+        });
   }
 
-  const runs = `${counted(plan.tasks, 'task', 'tasks')}, ${counted(plan.repeats, 'repeat', 'repeats')}: ${plan.runs} runs`;
+  const replays = t('stations.calibrationPlan.replays', {
+    tasks: t('stations.calibrationPlan.taskCount', { count: plan.tasks }),
+    repeats: t('stations.calibrationPlan.repeatCount', { count: plan.repeats }),
+    count: plan.runs,
+  });
 
   if (plan.needed !== null) {
-    return `Plan: ${runs}, about ${moneyOf(plan.needed)} with judging, over the ${ceiling} ceiling.`;
+    return t('stations.calibrationPlan.planOverTheCeiling', {
+      replays,
+      needed: moneyOf(plan.needed),
+      ceiling,
+    });
   }
 
   if (plan.perRun !== null && plan.paidRuns !== null) {
-    return `Plan: ${runs} at about ${moneyOf(plan.perRun)} each; the ${ceiling} ceiling pays for ${plan.paidRuns} of them and judging.`;
+    return t('stations.calibrationPlan.planPaidInPart', {
+      replays,
+      perRun: moneyOf(plan.perRun),
+      ceiling,
+      paidRuns: plan.paidRuns,
+    });
   }
 
   if (plan.expected === null) {
-    return `Plan: ${runs}, up to the ${ceiling} ceiling.`;
+    return t('stations.calibrationPlan.planWithoutPrice', { replays, ceiling });
   }
 
-  const judging =
-    plan.judging === null
-      ? 'judging not priced yet'
-      : `${moneyOf(plan.judging)} to judge`;
+  const priced = { replays, expected: moneyOf(plan.expected), ceiling };
 
-  return `Plan: ${runs}, about ${moneyOf(plan.expected)} plus ${judging}, within the ${ceiling} ceiling.`;
+  return plan.judging === null
+    ? t('stations.calibrationPlan.planWithJudgingNotPriced', priced)
+    : t('stations.calibrationPlan.planWithJudging', {
+        ...priced,
+        judging: moneyOf(plan.judging),
+      });
 };
