@@ -4,8 +4,12 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
+import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
+import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
@@ -1225,6 +1229,109 @@ describe('a replay check', { timeout: 180_000 }, () => {
     });
   });
 
+  it('starts no baseline for a check whose stop is waiting for a save of its replay, and keeps no config for it', async () => {
+    startingNoRuns();
+    const starting = app.get(StartWantedBaseline);
+    const start = starting.requested.bind(starting);
+    const asked: ReplayBaselineRequested[] = [];
+    const deliveries = vi
+      .spyOn(starting, 'requested')
+      .mockImplementation(async (event) => {
+        asked.push(event);
+      });
+    const ensuring = vi
+      .spyOn(app.get(EnsureCheckBaselines), 'processDue')
+      .mockResolvedValue();
+
+    onTestFinished(() => {
+      deliveries.mockRestore();
+      ensuring.mockRestore();
+    });
+
+    await createSet([originals[2], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, stopped before its baseline.' }),
+      63,
+    );
+    const wanted = await eventually(async () =>
+      asked.find((each) => each.replayId.value === check.replayId),
+    );
+
+    const [answer] = await duringASave(
+      app,
+      check.replayId,
+      { stops: 1, starts: 1 },
+      async (stopsWait) => {
+        const stopping = bearing(planToken)
+          .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
+          .then((each) => each);
+
+        await stopsWait();
+
+        return Promise.all([stopping, start(wanted)]);
+      },
+    );
+
+    expect(answer.status).toBe(200);
+    expect(
+      await db
+        .select({ id: schema.replay.id })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, wanted.baselineId.value)),
+    ).toEqual([]);
+    expect(
+      await db
+        .select({ id: schema.replayCandidate.id })
+        .from(schema.replayCandidate)
+        .where(eq(schema.replayCandidate.id, wanted.candidateId.value)),
+    ).toEqual([]);
+  });
+
+  it('ends a check that a second push replaces before its replay exists, and starts no replay for it afterwards', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const starting = app.get(StartCheckReplays);
+    const start = starting.replayOf.bind(starting);
+    // The request and its delivery both start the replay; neither gets to it here.
+    const starts = vi.spyOn(starting, 'replayOf').mockResolvedValue();
+
+    onTestFinished(() => starts.mockRestore());
+
+    const pushed = async (prompt: string) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            checkBody(planned({ prompt }), 64),
+          )
+          .expect(201),
+      );
+    const first = await pushed('Build it, pushed once.');
+    const second = await pushed('Build it, pushed twice.');
+
+    await eventually(
+      async () => (await readCheck(first.id)).result === 'undecided',
+    );
+    await start(
+      ReplayCheckId.of(first.id),
+      ChangeActor.spotlight(team.workspaceId),
+    );
+
+    expect(await readCheck(first.id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      candidate: { state: null, stoppedBecause: 'superseded' },
+    });
+    expect((await readCheck(second.id)).result).toBe('running');
+    expect(
+      await db
+        .select({ id: schema.replay.id })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, first.replayId)),
+    ).toEqual([]);
+  });
+
   it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
@@ -1236,7 +1343,7 @@ describe('a replay check', { timeout: 180_000 }, () => {
 
     expect(await baselineOf(two)).toBe(shared);
 
-    const answers = await duringASave(app, shared, 2, () =>
+    const answers = await duringASave(app, shared, { stops: 2 }, () =>
       Promise.all(
         [one, two].map((each) =>
           bearing(planToken)

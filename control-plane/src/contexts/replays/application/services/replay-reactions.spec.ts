@@ -1005,7 +1005,7 @@ describe('DeleteReplays', () => {
   const deleting = () =>
     new DeleteReplays(
       memory.setRepository,
-      memory.replayRepository,
+      memory.whileRunsStart(),
       memory.candidateRepository,
       memory.calibrationRepository,
       TRANSACTION,
