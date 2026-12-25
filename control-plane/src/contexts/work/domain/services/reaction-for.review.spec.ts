@@ -176,6 +176,10 @@ describe('ReactionFor, with a review request', () => {
     });
   });
 
+  it('does not count a pull request whose branch it does not know as Spotlight’s own', () => {
+    expect(requested({ request: { branch: null } }).kind).toBe('opens');
+  });
+
   it('does not count a pull request as Spotlight’s own because an earlier review of it has its mark', () => {
     expect(
       requested({
@@ -250,6 +254,21 @@ describe('ReactionFor, with a review request', () => {
       kind: 'reviewsAgain',
       by: newer,
     });
+  });
+
+  it('keeps the same one of two reviews opened at the same time, whichever the lookup found first', () => {
+    const one = underwayOn(review, NOW);
+    const other = underwayOn(review, NOW);
+    const kept = one.id.value > other.id.value ? one : other;
+
+    for (const reviews of [
+      [one, other],
+      [other, one],
+    ]) {
+      const answer = requested({ reviews });
+
+      expect(answer.kind === 'reviewsAgain' && answer.by.id).toEqual(kept.id);
+    }
   });
 
   it('opens a fresh review where the last one reached the completed station', () => {

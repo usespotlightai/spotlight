@@ -271,6 +271,11 @@ describe('Task, the agent commands its description has the agent run', () => {
     ).toEqual([check]);
   });
 
+  it('keeps that maintenance filed it', () => {
+    expect(filed().openedFrom.kind).toBe('maintenance');
+    expect(added().openedFrom.kind).toBe('person');
+  });
+
   it('has none unless it is filed with some, whatever its origin', () => {
     expect(filed().agentCommands).toEqual([]);
     expect(added().agentCommands).toEqual([]);
@@ -465,6 +470,18 @@ describe('Task, sending a shared draft', () => {
 
     expect(sent.draftGeneration).toEqual(DraftGeneration.of(1));
     expect(sent.sendDraft(null)).toBe(sent);
+  });
+
+  it('tells that a draft was sent, and which', () => {
+    const task = added();
+    task.pullEvents();
+
+    expect(task.sendDraft(DraftGeneration.of(0)).pullEvents()).toEqual([
+      expect.objectContaining({
+        kind: 'task.draft-sent',
+        generation: DraftGeneration.of(0),
+      }),
+    ]);
   });
 
   it('refuses a second send of the same generation', () => {
@@ -821,6 +838,30 @@ describe('Task, what it is doing', () => {
       expect(recorded.claimedBy).toEqual(runner);
     });
 
+    it('is told once, and again only when the session or its runner changes', () => {
+      const keptBy = (by: RunnerId | null) => {
+        const task = workedBy().recordSession(WORKING, session, by);
+        task.pullEvents();
+        return task;
+      };
+      const leased = keptBy(runner);
+      const free = keptBy(null);
+      const other = HarnessSession.of('session_2');
+
+      expect(leased.recordSession(WORKING, session, runner)).toBe(leased);
+      expect(free.recordSession(WORKING, session, null)).toBe(free);
+      for (const changed of [
+        leased.recordSession(WORKING, session, null),
+        leased.recordSession(WORKING, session, RunnerId.of('runner_2')),
+        free.recordSession(WORKING, session, runner),
+        leased.recordSession(WORKING, other, runner),
+      ]) {
+        expect(changed.pullEvents().map((each) => each.kind)).toEqual([
+          'task.session-kept',
+        ]);
+      }
+    });
+
     it('survives being put to a person', () => {
       const asked = sessionRecorded().askedAbout(newNote, null);
 
@@ -971,6 +1012,25 @@ describe('Task, what it is doing', () => {
 
       expect(() =>
         passed.reopenAs(OWNER, NotePosition.of(0), ownersNote),
+      ).toThrow(InvalidTaskTransitionError);
+    });
+
+    it('tells that it was reopened, and when', () => {
+      const reopened = added()
+        .askedAbout(newNote, null)
+        .resolveAs(OWNER, NotePosition.of(0), ownersNote)
+        .reopenAs(OWNER, NotePosition.of(0), ownersNote);
+
+      expect(
+        reopened
+          .pullEvents()
+          .filter((each) => each.kind === 'task.conversation-reopened'),
+      ).toEqual([expect.objectContaining({ taskId: reopened.id, at: NOW })]);
+    });
+
+    it('rejects reopening where nobody was ever asked', () => {
+      expect(() =>
+        added().reopenAs(OWNER, NotePosition.of(0), ownersNote),
       ).toThrow(InvalidTaskTransitionError);
     });
 
@@ -1190,6 +1250,38 @@ describe('Task, what it is doing', () => {
           },
         )?.assignee,
       ).toBeNull();
+    });
+
+    it('stays with its assignee when another member answers it from outside', () => {
+      const answered = present(
+        unowned()
+          .assign(ANA, MEMBERS)
+          .reactTo(
+            {
+              kind: 'answers',
+              to: ASKED,
+              line: LINE,
+              body: newNote.body,
+              anchor: null,
+              aside: null,
+            },
+            {
+              at: NOW,
+              voice: Voice.world(BEN),
+              attachments: [],
+              ranksAtDestination: [],
+              members: MEMBERS,
+            },
+          ),
+      );
+
+      expect(answered.assignee).toEqual(ANA);
+      expect(answered.awaitingReview).toBe(false);
+      // No turn waited for it, so none has to start again.
+      expect(answered.answeredTurnAt).toBeNull();
+      expect(actsOf(answered).map((each) => each.action)).not.toContain(
+        'answered',
+      );
     });
 
     const SEES_ONLY = TeamStanding.of({
@@ -1463,11 +1555,13 @@ describe('Task, what it is doing', () => {
 
     it('is acknowledged once the agent has got it', () => {
       const received = receivedBy(driven());
+      received.pullEvents();
+      const got = received.acknowledgeUpTo(TURN, lastPositionIn(received), NOW);
 
-      expect(
-        received.acknowledgeUpTo(TURN, lastPositionIn(received), NOW)
-          .unacknowledged,
-      ).toHaveLength(0);
+      expect(got.unacknowledged).toHaveLength(0);
+      expect(got.pullEvents().map((each) => each.kind)).toEqual([
+        'task.notes-acknowledged',
+      ]);
     });
 
     it('is acknowledged only by the run that works the task', () => {
@@ -1569,6 +1663,30 @@ describe('Task, what it is doing', () => {
       expect(actsOf(received)).toEqual([
         { action: 'sent-back', by: 'user_1', after: 'run_1' },
       ]);
+    });
+
+    it('does not count a message to a task on hold as sending it back', () => {
+      const held = added()
+        .assignRun(RUN, LINE)
+        .heldOnMessage(
+          RUN,
+          {
+            id: HoldId.of('hold_1'),
+            members: TeamMembers.of([OWNER.person]),
+            line: LINE,
+            currentRunStarted: true,
+            at: NOW,
+          },
+          { ...ownersNote, line: LINE },
+          HERE,
+          OWNER,
+        );
+      held.pullEvents();
+
+      const received = held.receiveMessage(null, aloud, null, OWNER);
+
+      expect(received.notes).toHaveLength(held.notes.length + 1);
+      expect(actsOf(received)).toEqual([]);
     });
 
     it('names the message that sent a finished task back (DOP-31)', () => {
@@ -2981,6 +3099,15 @@ describe('Task, what it is doing', () => {
       ]);
     });
 
+    it('names the run that works on it when a person takes it away, also before that run wrote a note', () => {
+      const working = at(HERE).assignRun(RUN, LINE);
+      working.pullEvents();
+
+      expect(
+        actsOf(working.moveTo(LINE, BACKLOG, TaskRank.of('m'), newNote, hand)),
+      ).toEqual([{ action: 'parked', by: 'user_2', after: 'run_1' }]);
+    });
+
     it('names the run that last wrote a note on it when a person closes it', () => {
       const finished = at(HERE)
         .assignRun(RUN, LINE)
@@ -3391,6 +3518,39 @@ describe('Task, a failure reported on it', () => {
     expect(
       failed.pullEvents().filter((each) => each instanceof TaskFailed),
     ).toHaveLength(1);
+  });
+
+  it('takes a failure of a run only from the run that works on it', () => {
+    const asking = withRun().putToAPerson(RUN, {
+      ...newNote,
+      voice: Voice.station(RUN),
+    });
+
+    expect(() =>
+      asking.failed(
+        RUN_EXITED,
+        failure('It exited 1.'),
+        RunId.of('run_old'),
+        LINE,
+      ),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('makes a deferred move for a failure the line reports, given a place there, and not for one of its run', () => {
+    const SPEC = StationId.of('station_2');
+    const deferred = () =>
+      withRun().deferMove(LINE, SPEC, { ...newNote, voice: Voice.world() });
+    const failedBy = (by: RunId | null, rank: TaskRank | null) =>
+      deferred().failed(RUN_EXITED, failure('It exited 1.'), by, LINE, rank);
+
+    expect(failedBy(null, TaskRank.of('m')).stationId).toEqual(SPEC);
+    for (const stays of [
+      failedBy(RUN, TaskRank.of('m')),
+      failedBy(null, null),
+    ]) {
+      expect(stays.stationId).toEqual(HERE);
+      expect(stays.awaitingReview).toBe(true);
+    }
   });
 
   it('says which run raised a failure, and when', () => {
@@ -3881,6 +4041,24 @@ describe('Task and the happenings received while it has a current run', () => {
       return task;
     };
 
+    it('keeps a note its run has not read for when the run goes on, and says that the run asks', () => {
+      const task = happenedOn(assigned(), {
+        ...newNote,
+        voice: Voice.world(),
+      });
+      const unread = task.pendingFor(RUN).length;
+      const asked = task.putToAPerson(RUN, {
+        ...newNote,
+        voice: Voice.station(RUN),
+      });
+
+      expect(unread).toBeGreaterThan(0);
+      expect(asked.pendingFor(RUN).length).toBeGreaterThanOrEqual(unread);
+      expect(
+        asked.pullEvents().filter((each) => each instanceof TaskAsked),
+      ).toEqual([expect.objectContaining({ by: RUN, runAsked: true })]);
+    });
+
     it('defers a move, keeping the run and the question', () => {
       const noted = paused().deferMove(LINE, SPEC, world);
 
@@ -4100,6 +4278,17 @@ describe('Task started over on the line’s current configuration', () => {
         .filter((each) => each instanceof TaskStartedOver)
         .map((each) => each.taskId),
     ).toEqual([waiting.id]);
+  });
+
+  it('no longer says that no run started', () => {
+    const waiting = added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .leaveRun(RUN, NOW)
+      .notStartedOn(LINE);
+
+    expect(waiting.runNotStarted).not.toBeNull();
+    expect(waiting.startOver(LINE, startNote).runNotStarted).toBeNull();
   });
 
   it('has nothing to start over before any run worked it', () => {
@@ -4353,6 +4542,45 @@ describe('Task, given a run', () => {
   it('takes no second run beside the one it has', () => {
     expect(() => working().assignRun(OTHER, LINE)).toThrow(
       'already has a run in progress',
+    );
+  });
+
+  it('tells that none started, only at a station where an agent runs', () => {
+    const task = added();
+    task.pullEvents();
+    const waiting = task.notStartedOn(LINE);
+    const kinds = (of: Task) => of.pullEvents().map((each) => each.kind);
+
+    expect(kinds(waiting)).toEqual(['task.run-not-started']);
+
+    const elsewhere = StationId.of('station_0');
+    const parked = Task.rehydrate({ ...task, stationId: elsewhere });
+    const dropped = Task.rehydrate({
+      ...waiting,
+      stationId: elsewhere,
+    }).notStartedOn(LINE);
+
+    expect(parked.notStartedOn(LINE)).toBe(parked);
+    expect(dropped.runNotStarted).toBeNull();
+    expect(kinds(dropped)).toEqual(['task.run-start-dropped']);
+  });
+
+  it('wants no run, and says nothing of one that did not start, where its station is gone', () => {
+    const gone = { stationId: StationId.of('station_gone') };
+    const task = Task.rehydrate({ ...added(), ...gone });
+    const waiting = Task.rehydrate({ ...added().notStartedOn(LINE), ...gone });
+
+    expect(task.notStartedOn(LINE)).toBe(task);
+    expect(task.wantsRun(LINE)).toBe(false);
+    expect(waiting.withoutAgentOn(LINE).runNotStarted).toBeNull();
+  });
+
+  it('tells that its run left it', () => {
+    const task = working();
+    task.pullEvents();
+
+    expect(task.leaveRun(RUN, NOW).pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.run-ended', runId: RUN }),
     );
   });
 
