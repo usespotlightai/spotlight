@@ -136,6 +136,7 @@ describe('ResendInviteHandler', () => {
       invitedBy: { id: 'user_leon', name: 'Leon', image: null },
       invitedAt: NOW.toISOString(),
       expiresAt: '2026-10-15T09:00:00.000Z',
+      status: 'pending',
     });
     expect(save.mock.calls[0]?.[0].tokenHash.value).toBe('f'.repeat(64));
     expect(send).toHaveBeenCalledWith({
