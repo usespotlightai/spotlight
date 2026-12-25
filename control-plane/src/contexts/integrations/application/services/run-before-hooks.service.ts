@@ -27,6 +27,7 @@ import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo'
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const reasonOf = (outcome: HookStepOutcome): string =>
@@ -35,11 +36,8 @@ const reasonOf = (outcome: HookStepOutcome): string =>
 const codeOf = (outcome: HookStepOutcome): HookFailureCode =>
   outcome.status === 'failed' ? outcome.code : 'timeout';
 
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 const errored = (name: HookStepName, error: unknown): StepResult => {
-  const failure = HookFailure.errored(because(error));
+  const failure = HookFailure.errored(textOfError(error));
 
   return {
     outcome: {

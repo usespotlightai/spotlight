@@ -8,15 +8,13 @@ import type { InboundDeliveryRepository } from '@integrations/domain/repositorie
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 
 export const RECOVER_EVERY_MS = 60_000;
 
 const MAX_PER_RUN = 20;
 
 const MAX_TRIES = 3;
-
-const because = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export class RecoverMissedDeliveries {
   readonly #failures = new Map<string, number>();
@@ -81,7 +79,7 @@ export class RecoverMissedDeliveries {
         'A missed delivery read from the provider log was not accepted',
       );
     } catch (error) {
-      this.failed(missed, ids, because(error));
+      this.failed(missed, ids, textOfError(error));
     }
   }
 

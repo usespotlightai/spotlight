@@ -108,6 +108,7 @@ const completing = (
         isRetryProbe: async () => false,
         struck: async () => {},
         ranPast: async () => {},
+        unprobedBy: async () => {},
       }),
     partial<HeldHarnessKeys>({
       of: async () =>
@@ -367,7 +368,8 @@ describe('CompleteRunHandler', () => {
         holds: partial<HarnessHolds>({
           isRetryProbe: async () => false,
           struck: async (_at, cause) => void struck.push(cause),
-          unprobedBy: async (run) => void unprobed.push(run.id.value),
+          unprobedBy: async (run, by) =>
+            void unprobed.push(`${run.id.value} on ${by?.value}`),
           ranPast: async () => {},
         }),
       }).execute(
@@ -381,7 +383,7 @@ describe('CompleteRunHandler', () => {
       );
 
       expect(struck).toEqual(holds ? ['rejected-credential'] : []);
-      expect(unprobed).toEqual(holds ? [] : ['run_1']);
+      expect(unprobed).toEqual(holds ? [] : ['run_1 on runner_1']);
       expect(saved[0]?.state).toBe(holds ? 'queued' : 'failed');
       expect(saved[0]?.outcome?.failure?.code).toBe(
         holds ? undefined : 'credential-rejected',
@@ -399,7 +401,8 @@ describe('CompleteRunHandler', () => {
       holds: partial<HarnessHolds>({
         isRetryProbe: async () => true,
         struck: async (_at, cause) => void struck.push(cause),
-        unprobedBy: async (run) => void unprobed.push(run.id.value),
+        unprobedBy: async (run, by) =>
+          void unprobed.push(`${run.id.value} on ${by?.value}`),
         ranPast: async () => {},
       }),
     }).execute(
@@ -413,7 +416,7 @@ describe('CompleteRunHandler', () => {
     );
 
     expect(struck).toEqual([]);
-    expect(unprobed).toEqual(['run_1']);
+    expect(unprobed).toEqual(['run_1 on runner_1']);
     expect(saved[0]?.state).toBe('failed');
     expect(saved[0]?.retryProbeAttempts).toEqual([]);
   });
@@ -431,6 +434,50 @@ describe('CompleteRunHandler', () => {
 
     expect(ranPast).toEqual(['run_1']);
   });
+
+  it('lifts a hold when the run let through was stopped after its agent started (R11-P3-4)', async () => {
+    const ranPast: string[] = [];
+
+    await completing(async () => {}, {
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => false,
+        ranPast: async (run) => void ranPast.push(run.id.value),
+      }),
+    }).execute(new CompleteRunCommand('run_1', 'runner_1', 130, 'stopped'));
+
+    expect(ranPast).toEqual(['run_1']);
+  });
+
+  it.each([
+    [
+      'could not fetch',
+      'setup-failed',
+      'The requested URL returned error: 403',
+    ],
+    ['failed its setup', 'setup-failed', 'no checkout'],
+    ['was stopped before its agent started', 'stopped', undefined],
+    ['could not start its agent', 'failed', 'sh: not found'],
+  ])(
+    'lets the next run through a hold when the one let through %s (R11-P3-4)',
+    async (_, ending, message) => {
+      const ranPast: string[] = [];
+      const unprobed: string[] = [];
+
+      await completing(async () => {}, {
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          unprobedBy: async (run, by) =>
+            void unprobed.push(`${run.id.value} on ${by?.value}`),
+          ranPast: async (run) => void ranPast.push(run.id.value),
+        }),
+      }).execute(
+        new CompleteRunCommand('run_1', 'runner_1', -1, ending, message),
+      );
+
+      expect(ranPast).toEqual([]);
+      expect(unprobed).toEqual(['run_1 on runner_1']);
+    },
+  );
 
   it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {
     const setupFailedWith = async (message: string) => {

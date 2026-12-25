@@ -2,6 +2,7 @@ import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import {
   aReplay,
   aSearch,
@@ -52,15 +53,26 @@ const stopping = async (
         searched.set(saved.id.value, saved);
       },
     };
+  const locked = new Set<string>();
   const replays: Pick<
     ReplayRepository,
-    'inProgressOfTeam' | 'paused' | 'find' | 'save'
+    'inProgressOfTeam' | 'paused' | 'find' | 'lockedMany' | 'save'
   > = {
     inProgressOfTeam: async () =>
       [...kept.values()].filter((each) => each.isInProgress),
     paused: async () => [...kept.values()].filter((each) => each.isPaused),
     find: async (id) => kept.get(id.value) ?? null,
+    lockedMany: async (ids) => {
+      for (const id of ids) {
+        locked.add(id.value);
+      }
+      return [...kept.values()].filter((each) => locked.has(each.id.value));
+    },
+    // Its runs start and end, so another save comes between a read and its save.
     save: async (saved) => {
+      if (!locked.has(saved.id.value)) {
+        throw new ReplayVersionConflictError(saved.id.value);
+      }
       kept.set(saved.id.value, saved);
     },
   };

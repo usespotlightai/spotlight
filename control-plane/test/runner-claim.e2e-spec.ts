@@ -75,6 +75,7 @@ beforeAll(async () => {
     new HarnessHolds(
       new DrizzleHarnessHoldRepository(new DrizzleContext(db)),
       new BuiltInHarnesses(),
+      { now: () => new Date(), sleep: async () => {} },
     ),
     {
       info: () => {},

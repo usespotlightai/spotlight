@@ -263,6 +263,7 @@ const performed = (
           lineFingerprint: RUNS[each.run].fingerprint,
           hostId: place.host.id.value,
           runId: runIds[each.run],
+          attempt: 1,
         },
         AT,
       );
