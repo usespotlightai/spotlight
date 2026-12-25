@@ -9,6 +9,7 @@ import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { lessonPlaceOf } from '@maintenance/domain/services/lesson-rules';
 import {
   defaultScopeOf,
+  echoes,
   namesStationFile,
   wideningOf,
 } from '@maintenance/domain/services/lesson-scope';
@@ -256,6 +257,50 @@ describe('widening a lesson on evidence from elsewhere (DOP-45)', () => {
         NOW,
       ),
     ).toMatchObject({ to: 'team' });
+  });
+
+  it('hears one lesson in another only when both teach the same about one failure, in cues that share three words and half of the shorter one', () => {
+    const cued = (cue: string) => aLesson({ place: { cue } });
+    const lesson = cued('alpha bravo charlie delta echo foxtrot');
+
+    expect(echoes(lesson, cued('alpha bravo charlie golf hotel india'))).toBe(
+      true,
+    );
+    expect(
+      echoes(lesson, cued('alpha bravo golf hotel india juliet kilo')),
+    ).toBe(false);
+    expect(
+      echoes(lesson, cued('alpha bravo charlie golf hotel india juliet')),
+    ).toBe(true);
+    expect(
+      echoes(
+        cued('alpha bravo charlie delta echo foxtrot lima'),
+        cued('alpha bravo charlie golf hotel india juliet'),
+      ),
+    ).toBe(false);
+    // Words such as “when” and “the” do not count, nor do words of one or two letters.
+    expect(
+      echoes(cued('alpha when the only an'), cued('alpha when the only an')),
+    ).toBe(false);
+    expect(echoes(cued('alpha bravo to in'), cued('alpha bravo to in'))).toBe(
+      false,
+    );
+  });
+
+  it('hears no lesson in one of another kind, failure mode, component or verdict', () => {
+    const lesson = aLesson();
+
+    expect(echoes(lesson, aLesson())).toBe(true);
+
+    for (const other of [
+      aLesson({ place: { kind: 'domain' } }),
+      aLesson({ place: { failureMode: 'retry-loop' } }),
+      aLesson({ component: 'skill' }),
+      aLesson({ evidence: [evidenceOf({ finding: 'hurt' })] }),
+    ]) {
+      expect(echoes(lesson, other)).toBe(false);
+      expect(echoes(other, lesson)).toBe(false);
+    }
   });
 
   it('takes no confirmation from a lesson too stale to show in a brief', () => {

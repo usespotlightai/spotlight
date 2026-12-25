@@ -1,6 +1,7 @@
 import type { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { EgressTraffic } from '@runners/domain/value-objects/egress-traffic.vo';
 import type { EncryptedProvisionSecret } from '@runners/domain/value-objects/encrypted-provision-secret.vo';
+import type { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import type { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import type { RotationVersion } from '@runners/domain/value-objects/rotation-version.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
@@ -71,6 +72,8 @@ export interface PlatformPoolAllowances {
 // What the operator changes on the platform pool of one workspace, in one step.
 export interface PlatformPoolChange extends PlatformPoolAllowances {
   readonly enabled?: boolean;
+  // The most runs the pool runs at a time. Null: no limit.
+  readonly maxRuns?: MaxRuns | null;
 }
 
 export class PlatformAccess {

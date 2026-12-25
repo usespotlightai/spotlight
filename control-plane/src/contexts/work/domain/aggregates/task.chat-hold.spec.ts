@@ -104,6 +104,11 @@ const opened = (
     newId: () => 'task_1',
   });
 
+const resumptionsOf = (task: Task) =>
+  task.notes.flatMap(({ resumption }) =>
+    resumption ? [[resumption.next, resumption.station.value]] : [],
+  );
+
 const said = (body: string, voice: Voice) => ({
   line,
   body: TaskNoteBody.of(body),
@@ -218,6 +223,7 @@ describe('a task a chat opens a pull request for', () => {
     const checked = task.reactTo(
       {
         kind: 'stays',
+        closed: null,
         line,
         body: TaskNoteBody.of('Checks failed on web.'),
         anchor: null,
@@ -294,6 +300,8 @@ describe('a task a chat opens a pull request for', () => {
     expect(merged.finished).toBe(true);
     expect(merged.openHold).toBeNull();
     expect(resumed?.end).toBe('finish');
+    expect(merged.holds.map((each) => each.end)).toEqual(['finish']);
+    expect(resumptionsOf(merged)).toEqual([['finish', 'completed']]);
     expect(
       events
         .filter(
@@ -370,6 +378,7 @@ describe('a task a chat opens a pull request for', () => {
         false,
       ],
     ]);
+    expect(resumptionsOf(moved)).toEqual([['move-on', 'backlog']]);
   });
 
   it('tells the chat the task is done when the person moves it to completed', () => {
@@ -474,7 +483,12 @@ describe('a task a chat opens a pull request for', () => {
       task.chatPullRequestStep(CHAT, Repository.of('acme/billing'), line),
     ).toMatchObject({
       kind: 'refused',
-      refusal: { kind: 'branch-off-the-line' },
+      refusal: {
+        kind: 'branch-off-the-line',
+        branch: task.branch,
+        line: line.name,
+        repository: Repository.of('acme/billing'),
+      },
     });
     expect(
       task.chatPullRequestStep(

@@ -58,9 +58,9 @@ export type LineRow = typeof line.$inferSelect;
 type StationRow = typeof station.$inferSelect;
 
 type Ways = {
-  routes: Map<string, StationId[]>;
-  tools: Map<string, Tool[]>;
-  skills: Map<string, SkillKey[]>;
+  routes: Map<string, string[]>;
+  tools: Map<string, string[]>;
+  skills: Map<string, string[]>;
 };
 
 const toStation = (row: StationRow, ways: Ways): Station =>
@@ -96,11 +96,11 @@ const toStation = (row: StationRow, ways: Ways): Station =>
     search: stationSearchOf(row.search),
     kind: row.kind,
     routes: StationRoutes.of({
-      stations: ways.routes.get(row.id) ?? [],
+      stations: (ways.routes.get(row.id) ?? []).map(StationId.of),
       ends: row.finishes,
     }),
-    tools: ways.tools.get(row.id) ?? [],
-    skills: ways.skills.get(row.id) ?? [],
+    tools: (ways.tools.get(row.id) ?? []).map(Tool.of),
+    skills: (ways.skills.get(row.id) ?? []).map(SkillKey.of),
   });
 
 const toLine = (
@@ -210,17 +210,21 @@ const linePartsOf = async (
 
 type LineParts = Awaited<ReturnType<typeof linePartsOf>>;
 
-const assembledLines = (
-  rows: readonly LineRow[],
-  { stations, routes, tools, skills, reactions, repositories }: LineParts,
-): Line[] => {
+const lineAssembler = ({
+  stations,
+  routes,
+  tools,
+  skills,
+  reactions,
+  repositories,
+}: LineParts): ((row: LineRow) => Line) => {
   const ways: Ways = {
-    routes: grouped(routes, (row) => StationId.of(row.toStationId)),
-    tools: grouped(tools, (row) => Tool.of(row.tool)),
-    skills: grouped(skills, (row) => SkillKey.of(row.skill)),
+    routes: grouped(routes, (row) => row.toStationId),
+    tools: grouped(tools, (row) => row.tool),
+    skills: grouped(skills, (row) => row.skill),
   };
 
-  return rows.map((row) =>
+  return (row) =>
     toLine(
       row,
       stations.filter((each) => each.lineId === row.id),
@@ -244,20 +248,63 @@ const assembledLines = (
             setup: nonEmpty(each.setup) ? RepositorySetup.of(each.setup) : null,
           }),
         ),
+    );
+};
+
+export const lineAssemblerFor = async (
+  context: DrizzleContext,
+  rows: readonly LineRow[],
+): Promise<(row: LineRow) => Line> =>
+  lineAssembler(
+    await linePartsOf(
+      context,
+      rows.map((each) => each.id),
     ),
   );
-};
 
 export const hydratedLines = async (
   context: DrizzleContext,
   rows: readonly LineRow[],
 ): Promise<Line[]> =>
-  rows.length === 0
-    ? []
-    : assembledLines(
-        rows,
-        await linePartsOf(
-          context,
-          rows.map((each) => each.id),
+  rows.length === 0 ? [] : rows.map(await lineAssemblerFor(context, rows));
+
+// What a line keeps under a name that is no repository, as it is stored.
+export interface NamelessParts {
+  readonly repositories: readonly (typeof lineRepository.$inferSelect)[];
+  readonly source: LineRow['source'];
+}
+
+// The lines without the repositories whose stored name is none, and those apart, so that a change can put others in their place. A line read like this is not the whole line: never run it, and save it only once all its repositories are written anew.
+export const linesToReplace = async (
+  context: DrizzleContext,
+  rows: readonly LineRow[],
+): Promise<{ readonly line: Line; readonly nameless: NamelessParts }[]> => {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const parts = await linePartsOf(
+    context,
+    rows.map((each) => each.id),
+  );
+  const isNamed = ({ repository }: { readonly repository: string }) =>
+    Repository.parsed(repository) !== null;
+  const lineOf = lineAssembler({
+    ...parts,
+    repositories: parts.repositories.filter(isNamed),
+  });
+
+  return rows.map((row) => {
+    const isSourceNamed = !row.source || isNamed(row.source);
+
+    return {
+      line: lineOf(isSourceNamed ? row : { ...row, source: null }),
+      nameless: {
+        repositories: parts.repositories.filter(
+          (each) => each.lineId === row.id && !isNamed(each),
         ),
-      );
+        source: isSourceNamed ? null : row.source,
+      },
+    };
+  });
+};

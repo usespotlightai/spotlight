@@ -123,6 +123,20 @@ describe('GitHubWebhookProvider', () => {
     });
   });
 
+  it('says when a pull request closed, only of a close that says it', async () => {
+    const closedAt = new Date('2026-09-29T12:00:00.000Z');
+
+    expect(await readOne({ ...MERGED, closedAt })).toMatchObject({ closedAt });
+    expect(await readOne(MERGED)).not.toHaveProperty('closedAt');
+    expect(
+      providerOver([]).provider.reconciledClose({
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        merged: false,
+        closedAt,
+      })[0],
+    ).toMatchObject({ closedAt });
+  });
+
   it('says that a bot closed a pull request, only of a close that a bot sent', async () => {
     const closed = { ...MERGED, activity: 'closed-unmerged' } as const;
 

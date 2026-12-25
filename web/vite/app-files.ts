@@ -3,6 +3,7 @@ import type { Plugin, Rolldown } from 'vite';
 const APP_FILES = 'app-files.json';
 
 export interface AppFiles {
+  readonly shape: string;
   readonly pages: readonly string[];
   readonly others: readonly string[];
 }
@@ -15,6 +16,7 @@ const pathOf = (file: string) => `/${file}`;
 export const appFilesOf = (
   bundle: Rolldown.OutputBundle,
   source: string,
+  shape: string,
 ): AppFiles => {
   const chunks = new Map(
     Object.values(bundle)
@@ -43,12 +45,13 @@ export const appFilesOf = (
   const listed = new Set([...pages, ...assets.filter(isStyleOrFont)]);
 
   return {
+    shape,
     pages: [...listed].map(pathOf),
     others: assets.filter((file) => !listed.has(file)).map(pathOf),
   };
 };
 
-export const appFiles = (source: string): Plugin => ({
+export const appFiles = (source: string, shape: string): Plugin => ({
   name: 'spotlight:app-files',
   apply: 'build',
   generateBundle: {
@@ -57,7 +60,7 @@ export const appFiles = (source: string): Plugin => ({
       this.emitFile({
         type: 'asset',
         fileName: APP_FILES,
-        source: JSON.stringify(appFilesOf(bundle, source)),
+        source: JSON.stringify(appFilesOf(bundle, source, shape)),
       });
     },
   },

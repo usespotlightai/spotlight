@@ -157,6 +157,7 @@ interface Report {
   readonly ourOwn: boolean;
   readonly closedPullRequest: string | null;
   readonly closedByBot?: boolean;
+  readonly closedAt?: Date | null;
   readonly occurrence: string | null;
 }
 
@@ -240,6 +241,7 @@ const reported = (
     closedPullRequest: report.closedPullRequest,
     closedUnmerged: activity === 'closed-unmerged',
     ...(report.closedByBot === true ? { closedByBot: true } : {}),
+    ...(report.closedAt ? { closedAt: report.closedAt } : {}),
     ...(nonEmpty(report.occurrence) ? { occurrence: report.occurrence } : {}),
   };
 };
@@ -265,6 +267,7 @@ const happenedFrom = (
     ourOwn: event.ignoredAsBot,
     closedPullRequest: closes(activity) ? (event.pullRequest ?? null) : null,
     closedByBot: closes(activity) && event.sentByBot,
+    closedAt: closes(activity) ? event.closedAt : null,
     occurrence: happening.occurrence,
   });
 };
@@ -478,6 +481,7 @@ export class GitHubWebhookProvider
               message: null,
               ourOwn: false,
               closedPullRequest: close.pullRequest,
+              closedAt: close.closedAt,
               occurrence: happening.occurrence,
             }),
           ]

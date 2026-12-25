@@ -134,6 +134,7 @@ export class Sandbox extends EventRecorder {
     tokenHash: TokenHash;
     workingCopies: WorkingCopyStore | null;
     runId: RunId;
+    attempt?: number;
     at: Date;
   }): Sandbox {
     Sandbox.assertHostIn(input.host, input.workspaceId);
@@ -153,7 +154,9 @@ export class Sandbox extends EventRecorder {
           workingCopies: input.workingCopies,
         },
       },
-      leases: [SandboxLease.of(LeaseHolder.run(input.runId), input.at)],
+      leases: [
+        SandboxLease.of(LeaseHolder.run(input.runId), input.at, input.attempt),
+      ],
       idleSince: null,
       hostMissedSince: null,
       startedAt: input.at,
@@ -657,6 +660,16 @@ export class Sandbox extends EventRecorder {
     );
   }
 
+  // Another run works in it on its host, so that run keeps it. On a host that is offline or unknown it holds nobody back.
+  isKeptFrom(runId: RunId, host: RunnerHost | null, now: Date): boolean {
+    const holder = LeaseHolder.run(runId);
+
+    return (
+      this.isLiveOn(host, now) &&
+      this.state.leases.some((each) => each.isForRun && !each.isHeldBy(holder))
+    );
+  }
+
   // A run works in it on that host, or an archive of it is being saved there.
   worksOn(host: RunnerHost, now: Date): boolean {
     return this.isHostedBy(host) && this.worksAt(now);
@@ -752,6 +765,7 @@ export class Sandbox extends EventRecorder {
   holdRunFor(
     run: {
       runId: RunId;
+      attempt?: number;
       workspaceId: WorkspaceId;
       key: SandboxKey | null;
     },
@@ -764,13 +778,14 @@ export class Sandbox extends EventRecorder {
       this.state.workspaceId.equals(run.workspaceId);
 
     return ownsTheRun && this.takesRunOn(host, at)
-      ? this.holdRun(run.runId, at)
+      ? this.holdRun(run.runId, at, run.attempt)
       : this;
   }
 
   adoptFor(
     run: {
       runId: RunId;
+      attempt?: number;
       workspaceId: WorkspaceId;
       key: SandboxKey | null;
       line: LineId | null;
@@ -792,12 +807,19 @@ export class Sandbox extends EventRecorder {
       ? this.with({ key: run.key, stage: { ...stage, warm: null } }).holdRun(
           run.runId,
           at,
+          run.attempt,
         )
       : this;
   }
 
-  holdRun(runId: RunId, at: Date): Sandbox {
-    if (this.holdsRun(runId)) {
+  holdRun(runId: RunId, at: Date, attempt: number | null = null): Sandbox {
+    const holder = LeaseHolder.run(runId);
+
+    if (
+      this.state.leases.some(
+        (each) => each.isHeldBy(holder) && each.attempt === attempt,
+      )
+    ) {
       return this;
     }
 
@@ -812,20 +834,23 @@ export class Sandbox extends EventRecorder {
 
     return this.with({
       leases: [
-        ...this.state.leases,
-        SandboxLease.of(LeaseHolder.run(runId), at),
+        ...this.state.leases.filter((each) => !each.isHeldBy(holder)),
+        SandboxLease.of(holder, at, attempt),
       ],
       idleSince: null,
       stage: { ...stage, retiring: false },
     });
   }
 
-  releaseRun(runId: RunId, at: Date): Sandbox {
-    if (!this.holdsRun(runId)) {
+  // Word that an attempt of a run left can come late, once the next attempt holds this sandbox: it ends no hold of a later attempt.
+  releaseRun(runId: RunId, at: Date, attempt: number | null = null): Sandbox {
+    const holder = LeaseHolder.run(runId);
+    const hold = this.state.leases.find((each) => each.isHeldBy(holder));
+
+    if (!hold || (attempt !== null && hold.isOfLaterAttemptThan(attempt))) {
       return this;
     }
 
-    const holder = LeaseHolder.run(runId);
     const leases = this.state.leases.filter((each) => !each.isHeldBy(holder));
 
     return this.withLeases(leases, at);

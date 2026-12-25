@@ -603,6 +603,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: each.closeRouted,
           merged: each.merged,
           stateAt: each.stateAt,
+          routedMerged: each.routedMerged,
+          routedAt: each.routedAt,
         })),
       )
       .onConflictDoUpdate({
@@ -612,6 +614,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
           stateAt: sql`excluded.state_at`,
+          routedMerged: sql`excluded.routed_merged`,
+          routedAt: sql`excluded.routed_at`,
         },
       });
   }

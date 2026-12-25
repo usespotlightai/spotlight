@@ -205,17 +205,26 @@ describe('UpdateSkillHandler', () => {
 
 describe('DeleteSkillHandler', () => {
   const deleting = (uses = StationUses.none<SkillKey>()) => {
+    const steps: string[] = [];
     const repository = definitions({ stored: storedAt(3) });
     const handler = new DeleteSkillHandler(
       access(),
       repository,
       partial<StationReferences>({
-        skillsOn: vi.fn(async () => uses),
+        lock: vi.fn(async (teamId: TeamId) => {
+          steps.push(`locked ${teamId.value}`);
+        }),
+        skillsOn: vi.fn(async () => {
+          steps.push('read the uses');
+
+          return uses;
+        }),
       }),
       transaction,
     );
 
     return {
+      steps,
       remove: () =>
         handler.execute(
           new DeleteSkillCommand('skill_1', actorFor('user_1'), 3),
@@ -223,6 +232,14 @@ describe('DeleteSkillHandler', () => {
       repository,
     };
   };
+
+  it('locks what the stations of the team name before it reads it', async () => {
+    const { steps, remove } = deleting();
+
+    await remove();
+
+    expect(steps).toEqual(['locked team_1', 'read the uses']);
+  });
 
   it('deletes a skill that no station enables', async () => {
     const { remove, repository } = deleting();

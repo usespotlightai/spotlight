@@ -903,7 +903,7 @@ oracleProperty({
           case 'reopens, unsaid when':
             return owned.reopened(null);
           case 'its close is routed':
-            return owned.routedClose();
+            return owned.routedClose({ merged: false, at: null });
         }
       },
       OwnedPullRequest.of(PullRequestUrl.of(URL_7), daysAgo(9)),

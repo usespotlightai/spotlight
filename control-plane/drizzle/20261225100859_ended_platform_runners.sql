@@ -1,0 +1,1 @@
+CREATE INDEX "runner_platform_ended_idx" ON "runner" USING btree ("ended_at","id") WHERE "runner"."platform";

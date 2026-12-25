@@ -41,6 +41,7 @@ const NOW = new Date('2026-10-05T10:00:00.000Z');
 const LINEAR = IntegrationKey.of('linear');
 
 const labelled: CredentialEncryptionPort = {
+  ready: async () => {},
   encrypt: async (_workspaceId, label, credential) =>
     Buffer.from(`${label}\n${credential.revealed()}`).toString('base64'),
   decrypt: async (_workspaceId, label, ciphertext) => {

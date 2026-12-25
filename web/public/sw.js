@@ -8,6 +8,7 @@ const FILES_CACHE = 'spotlight-files-v1';
 const CACHES = [SHELL_CACHE, FILES_CACHE];
 const SHELL_URL = '/index.html';
 const LIST_URL = '/app-files.json';
+const LAST_SHELL_URL = '/last-index.html';
 const LAST_LIST_URL = '/last-app-files.json';
 const UNBUILT_FILES = new Set(['/theme.js', '/favicon.svg']);
 const FETCHED_TOGETHER = 6;
@@ -111,14 +112,39 @@ const isSameBuild = (one, other) =>
   one.all.size === other.all.size &&
   [...one.all].every((path) => other.all.has(path));
 
-// An open tab can still run the build before this one, so its files stay until the next build.
-const keepOnlyTwoBuilds = async (shells, list, listed) => {
-  const last = await shells.match(LIST_URL);
+const startOf = async (page) => [
+  ...new Set((await page.text()).match(/\/assets\/[^"'\s>]+/g) ?? []),
+];
 
-  if (last && !isSameBuild(await listIn(last.clone()), list)) {
-    await stored(shells, LAST_LIST_URL, last);
+// The page can be newer than the list when the last update stopped halfway. The build before is kept already then.
+const keepBuildBefore = async (shells, list) => {
+  const [page, listed] = await Promise.all([
+    shells.match(SHELL_URL),
+    shells.match(LIST_URL),
+  ]);
+
+  if (!page || !listed) {
+    return;
   }
 
+  const [before, start] = await Promise.all([
+    listIn(listed.clone()),
+    startOf(page.clone()),
+  ]);
+
+  if (
+    !isSameBuild(before, list) &&
+    start.every((path) => before.all.has(path))
+  ) {
+    await Promise.all([
+      stored(shells, LAST_LIST_URL, listed),
+      stored(shells, LAST_SHELL_URL, page),
+    ]);
+  }
+};
+
+// An open tab can still run the build before this one, so its files stay until the next build.
+const keepOnlyTwoBuilds = async (shells, list, listed) => {
   const [before] = await Promise.all([
     shells.match(LAST_LIST_URL),
     stored(shells, LIST_URL, listed),
@@ -133,11 +159,10 @@ const refreshApp = async ({ complete, replaced = () => undefined }) => {
     fetched(SHELL_URL),
     fetched(LIST_URL),
   ]);
-  const [page, list] = await Promise.all([
-    response.clone().text(),
+  const [start, list] = await Promise.all([
+    startOf(response.clone()),
     listIn(listed.clone()),
   ]);
-  const start = [...new Set(page.match(/\/assets\/[^"'\s>]+/g) ?? [])];
 
   if (!start.every((path) => list.all.has(path))) {
     throw new Error('The page and its files are of different builds');
@@ -147,6 +172,7 @@ const refreshApp = async ({ complete, replaced = () => undefined }) => {
   const shells = await caches.open(SHELL_CACHE);
 
   await storeFiles(complete ? [...needed, ...list.pages] : needed);
+  await keepBuildBefore(shells, list);
   await stored(shells, SHELL_URL, response);
   replaced();
   await storeFiles(list.pages);
@@ -210,7 +236,42 @@ const fileFor = async (event, path) => {
   return response;
 };
 
+const returnToShape = async (shape) => {
+  const shells = await caches.open(SHELL_CACHE);
+  const [page, listed] = await Promise.all([
+    shells.match(LAST_SHELL_URL),
+    shells.match(LAST_LIST_URL),
+  ]);
+
+  if (!page || !listed || (await listed.clone().json()).shape !== shape) {
+    return false;
+  }
+
+  await Promise.all([
+    stored(shells, LIST_URL, listed),
+    stored(shells, SHELL_URL, page),
+  ]);
+
+  return true;
+};
+
+const returnedToShape = (shape) => {
+  const mine = turn.then(() => returnToShape(shape)).catch(() => false);
+  turn = mine;
+
+  return mine;
+};
+
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'return-to-shape') {
+    event.waitUntil(
+      returnedToShape(event.data.shape).then((returned) =>
+        event.ports[0]?.postMessage(returned ? 'returned' : 'kept'),
+      ),
+    );
+    return;
+  }
+
   if (event.data !== 'refresh-shell') {
     return;
   }

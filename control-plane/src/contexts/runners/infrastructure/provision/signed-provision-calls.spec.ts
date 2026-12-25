@@ -386,6 +386,66 @@ describe('SignedProvisionCalls', () => {
     });
   });
 
+  it('takes a 429 with work.not-ready as an answer about this work, with its reason and its Retry-After', async () => {
+    const { provision } = calls(async () =>
+      Response.json(
+        { type: 'work.not-ready', reason: ' The image is being prepared. ' },
+        { status: 429, headers: { 'retry-after': '15' } },
+      ),
+    );
+
+    await expect(provision.call(calling())).resolves.toEqual({
+      outcome: 'not-ready',
+      detail: 'The image is being prepared.',
+      retryAfterMs: 15_000,
+    });
+  });
+
+  it('takes a work.not-ready without Retry-After too', async () => {
+    const { provision } = calls(async () =>
+      Response.json(
+        { type: 'work.not-ready', reason: 'Not yet.' },
+        { status: 429 },
+      ),
+    );
+
+    await expect(provision.call(calling())).resolves.toMatchObject({
+      outcome: 'not-ready',
+      retryAfterMs: null,
+    });
+  });
+
+  it.each([
+    { type: 'work.not-ready' },
+    { type: 'work.not-ready', reason: '  ' },
+    { type: 'work.not-ready', reason: 15 },
+    { type: 'work.declined', reason: 'No.' },
+    { reason: 'Not yet.' },
+    null,
+  ])('takes the pool as full when a 429 says %j', async (body) => {
+    const { provision } = calls(async () =>
+      Response.json(body, { status: 429, headers: { 'retry-after': '15' } }),
+    );
+
+    await expect(provision.call(calling())).resolves.toEqual({
+      outcome: 'full',
+      retryAfterMs: 15_000,
+    });
+  });
+
+  it('takes a 422 with work.not-ready as an HTTP error', async () => {
+    const { provision } = calls(async () =>
+      Response.json(
+        { type: 'work.not-ready', reason: 'Not yet.' },
+        { status: 422 },
+      ),
+    );
+
+    await expect(provision.call(calling())).resolves.toMatchObject({
+      outcome: 'http-error',
+    });
+  });
+
   it('says the endpoint could not be reached', async () => {
     const { provision } = calls(async () => {
       throw new TypeError('fetch failed');

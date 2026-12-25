@@ -137,6 +137,10 @@ export const envSchema = databaseSchema
             error: 'names a kind of work twice',
           }),
       ),
+    // Whether a platform pool that Spotlight adds, to a new workspace or to one that has none, takes work from the start, or only after the operator enables it through the admin API. It never changes an existing platform pool.
+    SPOTLIGHT_PLATFORM_POOL_INITIALLY: unsetWhenEmpty(
+      z.enum(['enabled', 'disabled'], { error: 'is enabled or disabled' }),
+    ),
     // The images that the platform pool runs, separated by commas. With no value, Spotlight gives it work that asks for any image.
     SPOTLIGHT_PLATFORM_POOL_IMAGES: z
       .string()
@@ -281,11 +285,12 @@ export const envSchema = databaseSchema
       (env.SPOTLIGHT_PLATFORM_POOL_LABELS.length === 0 &&
         env.SPOTLIGHT_PLATFORM_POOL_IMAGES.length === 0 &&
         env.SPOTLIGHT_PLATFORM_POOL_ALLOWS.length === 0 &&
+        env.SPOTLIGHT_PLATFORM_POOL_INITIALLY === undefined &&
         env.SPOTLIGHT_PLATFORM_POOL_EGRESS === undefined),
     {
       path: ['SPOTLIGHT_PLATFORM_POOL_URL'],
       error:
-        'is not set, so Spotlight adds no platform pool. Please set it, or leave SPOTLIGHT_PLATFORM_POOL_LABELS, SPOTLIGHT_PLATFORM_POOL_IMAGES, SPOTLIGHT_PLATFORM_POOL_ALLOWS and SPOTLIGHT_PLATFORM_POOL_EGRESS empty',
+        'is not set, so Spotlight adds no platform pool. Please set it, or leave SPOTLIGHT_PLATFORM_POOL_LABELS, SPOTLIGHT_PLATFORM_POOL_IMAGES, SPOTLIGHT_PLATFORM_POOL_ALLOWS, SPOTLIGHT_PLATFORM_POOL_INITIALLY and SPOTLIGHT_PLATFORM_POOL_EGRESS empty',
     },
   )
   .refine(

@@ -39,6 +39,16 @@ describe('ApprovalIntent', () => {
     expect(intent?.value).toHaveLength(200);
     expect(intent?.value.endsWith('…')).toBe(true);
   });
+
+  it('leaves no space where the closing full stop was', () => {
+    expect(ApprovalIntent.from('Deploy it .')?.value).toBe('Deploy it');
+    expect(ApprovalIntent.from('Deploy it . . ')?.value).toBe('Deploy it');
+  });
+
+  it('reads an intent that ends in a space without that space', () => {
+    expect(ApprovalIntent.rehydrate('Deploy it ').value).toBe('Deploy it');
+  });
+
   it('refuses a stored intent that is empty or too long', () => {
     expect(() => ApprovalIntent.rehydrate('')).toThrow(InconsistentStateError);
     expect(() => ApprovalIntent.rehydrate('x'.repeat(201))).toThrow(

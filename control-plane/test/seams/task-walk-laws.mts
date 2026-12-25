@@ -152,8 +152,16 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     arbitrary: fc.record({ kind: fc.constant('pr-opened' as const), repo }),
   },
   {
-    weight: 1,
-    arbitrary: fc.record({ kind: fc.constant('pr-closed' as const), repo }),
+    weight: 2,
+    arbitrary: fc.record(
+      {
+        kind: fc.constant('pr-closed' as const),
+        repo,
+        merged: fc.boolean(),
+        sameSecond: fc.constant(true as const),
+      },
+      { requiredKeys: ['kind', 'repo', 'merged'] },
+    ),
   },
   {
     weight: 1,

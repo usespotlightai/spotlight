@@ -1,5 +1,4 @@
 import type { JudgesPort } from '@replays/application/ports/judges.port';
-import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -16,7 +15,7 @@ export class StopReplaysOfChangedJudge {
   constructor(
     private readonly replays: Pick<
       ReplayRepository,
-      'inProgressOfTeam' | 'paused' | 'find' | 'save'
+      'inProgressOfTeam' | 'paused' | 'find' | 'lockedMany' | 'save'
     >,
     private readonly searches: Pick<
       SearchRepository,
@@ -56,28 +55,27 @@ export class StopReplaysOfChangedJudge {
       each.teamId.equals(teamId),
     );
 
-    for (const replay of [
+    const running = [
       ...(await this.replays.inProgressOfTeam(teamId)),
       ...paused,
-    ]) {
-      if (!replay.isStoppable || !replay.wasJudgedByAnother(judge)) {
-        continue;
-      }
+    ];
 
-      await reviseReplay(
-        this.replays,
-        this.transaction,
-        this.clock,
-        () => this.replays.find(replay.id),
-        (found) =>
-          found.isStoppable && found.wasJudgedByAnother(judge)
-            ? found.stop(
-                this.clock.now(),
-                ChangeActor.spotlight(found.workspaceId),
-                'judge-changed',
-              )
-            : found,
-      );
-    }
+    await this.transaction.inTransaction(async () => {
+      for (const replay of await this.replays.lockedMany(
+        running
+          .filter((each) => each.isStoppable && each.wasJudgedByAnother(judge))
+          .map((each) => each.id),
+      )) {
+        if (replay.isStoppable && replay.wasJudgedByAnother(judge)) {
+          await this.replays.save(
+            replay.stop(
+              this.clock.now(),
+              ChangeActor.spotlight(replay.workspaceId),
+              'judge-changed',
+            ),
+          );
+        }
+      }
+    });
   }
 }

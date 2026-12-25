@@ -21,6 +21,7 @@ import { ReviewCommentReplied } from '@change-review/domain/events/review-commen
 import { ReviewPosted } from '@change-review/domain/events/review-posted.event';
 import { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckRedrafted } from '@change-review/domain/events/stack-check-redrafted.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
@@ -87,6 +88,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ChangeStackHeld,
   ChangeStackBecameReady,
   StackCheckReservationDropped,
+  StackCheckLeaseReleased,
   StackCheckQueued,
   StackCheckRedrafted,
   StackCheckUnclaimed,

@@ -73,7 +73,6 @@ const deleting = (found: {
       partial<StackCheckRepository>(checks.repository),
       partial<QuestionAnswerRepository>(answers.repository),
       partial<ChangeStackRepository>(stacks.repository),
-      { now: () => NOW, sleep: async () => {} },
     ),
   };
 };

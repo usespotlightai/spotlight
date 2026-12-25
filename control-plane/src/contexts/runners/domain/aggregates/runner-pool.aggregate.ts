@@ -71,9 +71,9 @@ export interface PlatformPoolDefinition {
 
 const SECRET_FIELD = 'provision.secret';
 
-const sameEgress = (
-  one: EgressReference | null,
-  other: EgressReference | null,
+const same = <Value extends { equals(other: Value): boolean }>(
+  one: Value | null,
+  other: Value | null,
 ): boolean =>
   one === null || other === null ? one === other : one.equals(other);
 
@@ -144,6 +144,8 @@ export class RunnerPool extends EventRecorder {
     input: PlatformPoolDefinition & {
       id: PoolId;
       workspaceId: WorkspaceId;
+      // The new platform pool takes no work until the operator enables it. False when not given.
+      disabled?: boolean;
       // The work the new platform pool takes from the start. None when not given.
       allows?: PlatformPoolAllowances;
       by: ChangeActor;
@@ -155,7 +157,7 @@ export class RunnerPool extends EventRecorder {
       PoolKey.platform(),
       input.labels,
       null,
-      PlatformAccess.of(input.egress, false, input.allows),
+      PlatformAccess.of(input.egress, input.disabled, input.allows),
       0,
       false,
     );
@@ -169,6 +171,7 @@ export class RunnerPool extends EventRecorder {
           created.whatChanged,
           input.by,
           RunnerPoolChangeDetail.created(created.mode, {
+            disabled: created.isDisabled,
             allowsSecrets: created.allowsSecrets,
             allowsReviewWork: created.allowsReviewWork,
           }),
@@ -196,13 +199,10 @@ export class RunnerPool extends EventRecorder {
 
     const platform = input.access.kind === 'platform';
 
-    if (
-      platform &&
-      (!input.key.equals(PoolKey.platform()) || input.maxRuns !== null)
-    ) {
+    if (platform && !input.key.equals(PoolKey.platform())) {
       throw new InconsistentStateError(
         'runner pool',
-        `is a platform pool with key ${input.key.value} and run limit ${input.maxRuns?.value ?? 'none'}. A platform pool has key ${PoolKey.platform().value} and no run limit`,
+        `is a platform pool with key ${input.key.value}. A platform pool has key ${PoolKey.platform().value}`,
       );
     }
 
@@ -277,6 +277,11 @@ export class RunnerPool extends EventRecorder {
 
   get isDisabled(): boolean {
     return this.access.kind === 'platform' && this.access.disabled;
+  }
+
+  // The operator holds this platform pool back: it is disabled, or it has a run limit. Spotlight keeps such a pool while the deployment sets no platform provisioner, so that the workspace does not come back with more than the operator gave it.
+  get isHeldBack(): boolean {
+    return this.isPlatform && (this.isDisabled || this.maxRuns !== null);
   }
 
   get tokenHash(): TokenHash | null {
@@ -469,7 +474,7 @@ export class RunnerPool extends EventRecorder {
             secretRotated:
               accessInput.mode === 'push' && accessInput.secret !== null,
             egressChanged:
-              !sameEgress(this.egress, updated.egress) ||
+              !same(this.egress, updated.egress) ||
               !this.egressTraffic.equals(updated.egressTraffic),
             workingCopiesChanged: !sameWorkingCopyStore(
               this.workingCopies,
@@ -486,7 +491,7 @@ export class RunnerPool extends EventRecorder {
   // Gives the platform pool the labels and egress that the deployment sets now.
   reconcile(definition: PlatformPoolDefinition, by: ChangeActor): RunnerPool {
     const access = this.assertPlatform();
-    const egressChanged = !sameEgress(access.egress, definition.egress);
+    const egressChanged = !same(access.egress, definition.egress);
 
     if (definition.labels.equals(this.labels) && !egressChanged) {
       return this;
@@ -510,10 +515,12 @@ export class RunnerPool extends EventRecorder {
     return this.configure({ enabled: true }, by);
   }
 
-  // The operator of the deployment enables or disables the platform pool of one workspace, and allows it runs that inject secrets, or checks and diffs. One change records one configuration change.
+  // The operator of the deployment enables or disables the platform pool of one workspace, sets its run limit, and allows it runs that inject secrets, or checks and diffs. One change records one configuration change.
   configure(change: PlatformPoolChange, by: ChangeActor): RunnerPool {
     const access = this.assertPlatform();
     const next = access.changed(change);
+    const maxRuns =
+      change.maxRuns === undefined ? this.maxRuns : change.maxRuns;
     const moved = {
       ...(next.disabled === access.disabled ? {} : { disabled: next.disabled }),
       ...(next.allowsSecrets === access.allowsSecrets
@@ -522,13 +529,16 @@ export class RunnerPool extends EventRecorder {
       ...(next.allowsReviewWork === access.allowsReviewWork
         ? {}
         : { allowsReviewWork: next.allowsReviewWork }),
+      ...(same(maxRuns, this.maxRuns)
+        ? {}
+        : { maxRuns: maxRuns?.value ?? null }),
     };
 
     if (Object.keys(moved).length === 0) {
       return this;
     }
 
-    return this.updatePlatform({ access: next }, by, moved);
+    return this.updatePlatform({ access: next, maxRuns }, by, moved);
   }
 
   // Only Spotlight deletes the platform pool: when its workspace is deleted, or when the deployment sets no platform provisioner.
@@ -557,13 +567,18 @@ export class RunnerPool extends EventRecorder {
   }
 
   private updatePlatform(
-    part: { labels?: RunnerLabels; access: PlatformAccess },
+    part: {
+      labels?: RunnerLabels;
+      maxRuns?: MaxRuns | null;
+      access: PlatformAccess;
+    },
     by: ChangeActor,
     moved: {
       egressChanged?: boolean;
       disabled?: boolean;
       allowsSecrets?: boolean;
       allowsReviewWork?: boolean;
+      maxRuns?: number | null;
     },
   ): RunnerPool {
     const updated = this.with(part);

@@ -124,10 +124,6 @@ export const runnerPool = pgTable(
       sql`not ${table.platform} or ${table.key} = 'spotlight'`,
     ),
     check(
-      'runner_pool_platform_unbounded',
-      sql`not ${table.platform} or ${table.maxRuns} is null`,
-    ),
-    check(
       'runner_pool_working_copies_pull',
       sql`(${table.workingCopyBase} is null or ${table.workingCopyStore} is not null) and (${table.workingCopyStore} is null or ${table.tokenHash} is not null)`,
     ),
@@ -221,6 +217,9 @@ export const runner = pgTable(
     index('runner_workspace_active_idx')
       .on(table.workspaceId)
       .where(sql`${table.endedAt} is null`),
+    index('runner_platform_ended_idx')
+      .on(table.endedAt, table.id)
+      .where(sql`${table.platform}`),
     check(
       'runner_whole_work',
       sql`(${table.workKind} is null) = (${table.workId} is null)`,
@@ -295,7 +294,9 @@ export interface SandboxLeaseRecord {
   readonly person?: string;
   readonly port?: number;
   readonly renewedAt: string;
+  // Of an archive. Servers from before runAttempt refuse a lease of a run that has it.
   readonly attempt?: number;
+  readonly runAttempt?: number;
 }
 
 export interface SandboxWarmRecord {

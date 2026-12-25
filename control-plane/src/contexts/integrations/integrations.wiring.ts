@@ -343,6 +343,10 @@ import {
   ENABLED_AT_STATIONS,
   type EnabledAtStationsPort,
 } from '@lines/application/ports/enabled-at-stations.port';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -730,9 +734,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EnabledTools,
-    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS],
-    useFactory: (enabledAt: EnabledAtStationsPort, hooks: HookToolsPort) =>
-      new EnabledTools(enabledAt, hooks),
+    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS, STATION_REFERENCE_LOCKS],
+    useFactory: (
+      enabledAt: EnabledAtStationsPort,
+      hooks: HookToolsPort,
+      locks: StationReferenceLocksPort,
+    ) => new EnabledTools(enabledAt, hooks, locks),
   },
 
   { provide: TOOL_DECLARATIONS, useExisting: IntegrationReader },

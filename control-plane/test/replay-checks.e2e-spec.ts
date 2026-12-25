@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -35,7 +36,15 @@ import {
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import {
@@ -48,6 +57,7 @@ import {
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
+import { duringASave, whileSaved } from './support/held-saves';
 import { keptSet } from './support/kept-sets';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -425,6 +435,8 @@ beforeAll(async () => {
       .overrideProvider(ATTACHMENT_STORE)
       .useValue(attachmentStore),
   );
+  // No replay here gets runs: its workspace has no GitHub, so they would fail at once and finish the replay before a test stops or ends it.
+  app.get(DispatchReplayRuns).processDue = async () => {};
   db = app.get(DRIZZLE);
   team = await createTeam(
     db,
@@ -536,7 +548,17 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('a replay check', () => {
+// The workspace has no GitHub connection, so each run ends as failed the moment it is queued, and a replay whose runs all ended is finished before a stop comes. Held back, a replay stays queued until the test stops it.
+const startingNoRuns = () => {
+  const turn = vi
+    .spyOn(app.get(DispatchReplayRuns), 'processDue')
+    .mockResolvedValue();
+
+  onTestFinished(() => turn.mockRestore());
+};
+
+// A test that ran out of time would go on inside the next one, at the same station, and its check would keep the next one's baseline running.
+describe('a replay check', { timeout: 180_000 }, () => {
   it('answers no-runs-to-replay, saying why, when the station has no replay set yet', async () => {
     const rejected = (await bearing(planToken)
       .post(`${teamPath()}/replay-checks`, checkBody(planned()))
@@ -1032,6 +1054,7 @@ describe('a replay check', () => {
   });
 
   it('is stopped by those who may plan: its replay and the baseline it started stop, and it ends undecided, saying someone asked', async () => {
+    startingNoRuns();
     await createSet([originals[0], await anOriginal()]);
     const check = await startCheck(
       planned({ prompt: 'Build it, until told.' }),
@@ -1076,6 +1099,7 @@ describe('a replay check', () => {
   });
 
   it('stops a check that waits only for a baseline an earlier check, already stopped, would otherwise pick up (R9-5a)', async () => {
+    startingNoRuns();
     await createSet([originals[0], await anOriginal()]);
     const first = await startCheck(planned({ prompt: 'Build it, first.' }));
     const firstBaseline = await baselineOf(first);
@@ -1131,6 +1155,7 @@ describe('a replay check', () => {
   });
 
   it('stops only a check’s own runs while another running check measures against its baseline, and says so (R9-5a)', async () => {
+    startingNoRuns();
     await createSet([originals[2], await anOriginal()]);
     // Of two pull requests, so the later does not supersede the earlier.
     const [one, two] = await Promise.all([
@@ -1172,6 +1197,64 @@ describe('a replay check', () => {
       baseline: { state: 'stopped' },
       stopNote: null,
     });
+  });
+
+  it('is stopped while its runs start, although its replay and its baseline are saved again and again', async () => {
+    startingNoRuns();
+    await createSet([originals[0], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, starting still.' }),
+    );
+    const baseline = await baselineOf(check);
+    const stop = () =>
+      bearing(planToken)
+        .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
+        .then((answer) => answer);
+
+    const answer = await whileSaved(app, check.replayId, () =>
+      whileSaved(app, present(baseline), stop),
+    );
+
+    expect(answer.status).toBe(200);
+    expect(bodyOf(answer)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: { state: 'stopped', stoppedBecause: 'requested' },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+      stopNote: null,
+    });
+  });
+
+  it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const [one, two] = await Promise.all([
+      startCheck(planned({ prompt: 'Build it, both.' }), 61),
+      startCheck(planned({ prompt: 'Build it, both stopped.' }), 62),
+    ]);
+    const shared = present(await baselineOf(one));
+
+    expect(await baselineOf(two)).toBe(shared);
+
+    const answers = await duringASave(app, shared, 2, () =>
+      Promise.all(
+        [one, two].map((each) =>
+          bearing(planToken)
+            .post(`${teamPath()}/replay-checks/${each.id}/stop`, {}, null)
+            .then((answer) => answer),
+        ),
+      ),
+    );
+
+    expect(answers.map((each) => each.status)).toEqual([200, 200]);
+    expect(
+      firstOf(
+        await db
+          .select({ state: schema.replay.state })
+          .from(schema.replay)
+          .where(eq(schema.replay.id, shared)),
+      )?.state,
+    ).toBe('stopped');
   });
 
   it('replays a change to the memory sets of the station as planned, never as dependency-changed, and keeps checks of other memories apart', async () => {
