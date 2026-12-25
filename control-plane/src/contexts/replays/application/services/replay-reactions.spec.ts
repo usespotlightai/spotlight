@@ -424,7 +424,7 @@ describe('DispatchReplayRuns without the candidate', () => {
 const noteLineChanged = () =>
   new RecordLineChange(
     memory.setRepository,
-    memory.replayRepository,
+    memory.whileRunsStart(),
     memory.candidateRepository,
     suppliers.lines,
     suppliers.configs,

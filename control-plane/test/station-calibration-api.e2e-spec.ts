@@ -27,6 +27,7 @@ import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
+import { whileSaved } from './support/held-saves';
 import { keptSet } from './support/kept-sets';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -611,7 +612,7 @@ describe('a station’s replay calibration', () => {
     }
   });
 
-  it('is stopped while it runs only by those who may plan, and only once (R11-F5)', async () => {
+  it('is stopped while it runs only by those who may plan, also while its runs start, and only once (R11-F5)', async () => {
     const replayId = present(
       bodyOf<CalibrationRead>(
         await bearing(planToken).post(calibrationPath()).expect(201),
@@ -629,7 +630,14 @@ describe('a station’s replay calibration', () => {
         `/api/teams/${team.teamId.value}/stations/${randomUUID()}/calibrations/${replayId}/stop`,
       )
       .expect(404);
-    await bearing(planToken).post(stopPath(replayId)).expect(204);
+
+    const stopped = await whileSaved(app, replayId, () =>
+      bearing(planToken)
+        .post(stopPath(replayId))
+        .then((answer) => answer),
+    );
+
+    expect(stopped.status).toBe(204);
 
     const [replay] = await db
       .select({ state: schema.replay.state })
