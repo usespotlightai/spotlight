@@ -2,7 +2,9 @@ import { createHmac } from 'node:crypto';
 
 import { unscoped } from '@identity/application/ports/workspace-outbound-scope.fake-spec';
 import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
+import { DeliveryUnreadableError } from '@integrations/application/errors/delivery-unreadable.error';
 import { callingNothing } from '@integrations/application/ports/lookup-calls.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import { compileIntegration } from '@integrations/infrastructure/integrations/integration.compile';
 import { WebhookRuntime } from '@integrations/infrastructure/integrations/webhook.runtime';
 import type { HttpOutbound } from '@integrations/infrastructure/outbound/http-outbound';
@@ -348,7 +350,9 @@ ${raising('quick', 'body.id')}`);
       },
     };
 
-    await expect(verifying(SLOW_TIME).verifies(delivered)).resolves.toBe(false);
+    await expect(
+      verifying(SLOW_TIME).verifies(unverified(delivered)),
+    ).resolves.toBe(false);
     expect(read).toBe(false);
   });
 
@@ -364,7 +368,9 @@ ${raising('quick', 'body.id')}`);
       'raw == "" ? "" : ""',
     ]) {
       await expect(
-        verifying(`      signed: '\${{ ${signed} }}'\n`).verifies(forged),
+        verifying(`      signed: '\${{ ${signed} }}'\n`).verifies(
+          unverified(forged),
+        ),
       ).resolves.toBe(false);
     }
   });
@@ -373,11 +379,88 @@ ${raising('quick', 'body.id')}`);
     const { answer, ms } = await msOf(() =>
       verifying(
         `      signed: '\${{ raw.matches("${LINE_OF_WORDS}") ? raw : raw }}'\n`,
-      ).verifies(signedWith(LONG_LINE, 'another')),
+      ).verifies(unverified(signedWith(LONG_LINE, 'another'))),
     );
 
     expect(answer).toBe(false);
     expect(ms).toBeLessThan(SOON_MS);
+  });
+
+  it('verifies the bytes of a body that cannot be read', async () => {
+    const unreadable = (by: string) => ({
+      ...unverified(signedWith('{not json', by)),
+      read: () => {
+        throw new DeliveryUnreadableError('No JSON');
+      },
+    });
+
+    for (const [by, signed, verified] of [
+      ['right', 'raw', true],
+      ['another', 'raw', false],
+      ['right', 'body.id + raw', false],
+    ] as const) {
+      expect(
+        await verifying(`      signed: '\${{ ${signed} }}'\n`).verifies(
+          unreadable(by),
+        ),
+      ).toBe(verified);
+    }
+  });
+
+  it('takes no body for unreadable that could not be read for another reason', async () => {
+    await expect(
+      verifying(`      signed: '\${{ raw }}'\n`).verifies({
+        ...unverified(signedWith('{}', 'right')),
+        read: () => {
+          throw new Error('Out of order');
+        },
+      }),
+    ).rejects.toThrow('Out of order');
+  });
+
+  it('counts the values of a body before it reads the key of the signature from it', async () => {
+    const read = vi.fn(() => ({}));
+
+    await expect(
+      runtimeOf(`
+integration: x
+webhook:
+  verify:
+    asymmetric:
+      algorithm: ed25519
+      key: '\${{ body.key }}'
+      header: x-signature
+  events:
+    - when: '\${{ true }}'
+${raising('quick', 'body.id')}`).verifies({
+        ...unverified(signedWith('text', 'right')),
+        hasMoreValuesThan: () => true,
+        read,
+      }),
+    ).rejects.toThrow(DeliveryTooLargeError);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('does not read a body with more values than an expression reads, and says that it is too large', async () => {
+    const asked: number[] = [];
+    const read = vi.fn(() => ({}));
+    const delivery = {
+      ...unverified(signedWith('text', 'right')),
+      hasMoreValuesThan: (most: number) => {
+        asked.push(most);
+
+        return true;
+      },
+      read,
+    };
+
+    await expect(verifying(SLOW_TIME).verifies(delivery)).rejects.toThrow(
+      new DeliveryTooLargeError(
+        'body: has more than 20000 values, which is the most that can be read',
+      ),
+    );
+    expect(asked).toEqual([20_000]);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('says of one that is too large to read that it is, and not that its signature is wrong', async () => {
@@ -386,7 +469,9 @@ ${raising('quick', 'body.id')}`);
       body: { items: Array.from({ length: 600 }, () => 1) },
     };
 
-    await expect(verifying(SLOW_TIME).verifies(delivered)).rejects.toThrow(
+    await expect(
+      verifying(SLOW_TIME).verifies(unverified(delivered)),
+    ).rejects.toThrow(
       new DeliveryTooLargeError(
         'the list body.items: has 600 items, and the most that can be read is 512',
       ),
@@ -394,7 +479,7 @@ ${raising('quick', 'body.id')}`);
     await expect(
       verifying(
         `      signed: '\${{ raw.split(",").size() == 1 ? raw : raw }}'\n`,
-      ).verifies(signedWith('a'.repeat(5_000_000), 'right')),
+      ).verifies(unverified(signedWith('a'.repeat(5_000_000), 'right'))),
     ).rejects.toThrow(DeliveryTooLargeError);
   });
 });
