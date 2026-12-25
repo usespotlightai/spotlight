@@ -177,6 +177,7 @@ import {
   RUN_FACTS,
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import { CREDENTIAL_ENCRYPTION } from '@secrets/application/ports/credential-encryption.port';
 import {
   CLOCK,
   type ClockPort,
@@ -590,6 +591,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     HOOK_COMPILER,
     HookAllowancesService,
     EnabledTools,
+    CREDENTIAL_ENCRYPTION,
     HOOK_DEFINITIONS,
     IDEMPOTENT_CREATES,
     ID_GENERATOR,
@@ -601,6 +603,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     HOOK_COMPILER,
     HookAllowancesService,
     EnabledTools,
+    CREDENTIAL_ENCRYPTION,
     HOOK_DEFINITIONS,
     TRANSACTION,
   ]),

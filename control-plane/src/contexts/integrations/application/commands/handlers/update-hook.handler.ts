@@ -9,6 +9,7 @@ import { HookDefinitionVersionConflictError } from '@integrations/domain/excepti
 import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.error';
 import type { HookDefinitionRepository } from '@integrations/domain/repositories/hook-definition.repository';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
+import type { CredentialEncryptionPort } from '@secrets/application/ports/credential-encryption.port';
 import {
   forbiddenTo,
   type ResourceUpdated,
@@ -17,6 +18,7 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class UpdateHookHandler implements CommandHandlerPort<
@@ -28,6 +30,7 @@ export class UpdateHookHandler implements CommandHandlerPort<
     private readonly compiler: HookCompilerPort,
     private readonly allowances: HookAllowancesService,
     private readonly enabledTools: EnabledTools,
+    private readonly encryption: CredentialEncryptionPort,
     private readonly definitions: HookDefinitionRepository,
     private readonly transaction: TransactionPort,
   ) {}
@@ -60,6 +63,12 @@ export class UpdateHookHandler implements CommandHandlerPort<
         return { outcome: 'invalid', problems: compiled.problems };
       }
 
+      const hosts = await this.allowances.hostsOf(existing.workspaceId);
+
+      if (nonEmpty(compiled.secret?.secret)) {
+        await this.encryption.ready(existing.workspaceId.value);
+      }
+
       await this.transaction.inTransaction(async () => {
         await this.enabledTools.lock(existing.teamId);
 
@@ -67,7 +76,7 @@ export class UpdateHookHandler implements CommandHandlerPort<
           existing.update(
             compiled,
             signingSecretChange(compiled.secret),
-            await this.allowances.onTeam(existing.teamId, existing.workspaceId),
+            await this.allowances.onTeam(existing.teamId, hosts),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
         );

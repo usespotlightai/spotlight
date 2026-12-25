@@ -15,6 +15,10 @@ const aadFor = (workspaceId: string, label: string): string =>
 export class WorkspaceCredentialEncryption implements CredentialEncryptionPort {
   constructor(private readonly keys: WorkspaceKeys) {}
 
+  async ready(workspaceId: string): Promise<void> {
+    await this.keys.of(WorkspaceId.of(workspaceId));
+  }
+
   async encrypt(
     workspaceId: string,
     label: string,
