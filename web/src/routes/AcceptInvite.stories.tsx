@@ -96,6 +96,12 @@ export const FromSomeoneWhoHasLeft = shows(
   'You join as a member of the workspace on Spotlight.',
 );
 
+export const Stopped = shows(
+  'invite_left',
+  'Someone who has left invited you to Acme',
+  'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+);
+
 export const ForAnotherAccount: Story = {
   args: { invite: 'invite_platform' },
   play: async ({ canvas }) => {
@@ -169,10 +175,12 @@ export const AcceptedMeanwhile: Story = {
     await expect(
       await screen.findByText('This invite has already been accepted.'),
     ).toBeVisible();
-    await expect(canvas.queryByRole('alert')).toBeNull();
     await expect(
-      canvas.getByRole('button', { name: 'Accept invitation' }),
-    ).toBeEnabled();
+      await canvas.findByText('This invitation is already accepted.'),
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: 'Accept invitation' }),
+    ).toBeNull();
   },
 };
 
