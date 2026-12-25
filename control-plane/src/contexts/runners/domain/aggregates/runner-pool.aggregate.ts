@@ -296,7 +296,7 @@ export class RunnerPool extends EventRecorder {
     return this.access.kind === 'platform';
   }
 
-  // A pool of the workspace takes any work it fits. The platform pool takes runs that inject secrets only when the operator allows it.
+  // A pool of the workspace takes any work it fits. The platform pool takes runs that use secrets only when the operator allows it.
   get allowsSecrets(): boolean {
     return this.access.kind !== 'platform' || this.access.allowsSecrets;
   }
@@ -316,14 +316,14 @@ export class RunnerPool extends EventRecorder {
     );
   }
 
-  // The pool provisions a runner for work that needs egress: it names an egress the deployment can use, and it takes runs that inject secrets.
+  // The pool provisions a runner for work that needs egress: it names an egress the deployment can use, and it takes runs that use secrets.
   provisionsWithEgress(platform: {
     readonly poolSet: boolean;
     readonly egressSet: boolean;
   }): boolean {
     return (
       this.canProvision(platform.poolSet) &&
-      this.takes({ kind: 'run', needsEgress: true }) &&
+      this.takes({ kind: 'run', usesSecrets: true }) &&
       (this.egress?.usableWith(platform.egressSet) ?? false)
     );
   }
@@ -376,13 +376,13 @@ export class RunnerPool extends EventRecorder {
     );
   }
 
-  // The pool takes the work only if the operator allows it this kind of work now: runs that inject secrets, or checks and diffs.
+  // The pool takes the work only if the operator allows it this kind of work now: runs that use secrets, or checks and diffs.
   takes(work: {
     readonly kind: RunnerWorkKind;
-    readonly needsEgress: boolean;
+    readonly usesSecrets: boolean;
   }): boolean {
     return (
-      (this.allowsSecrets || !work.needsEgress) &&
+      (this.allowsSecrets || !work.usesSecrets) &&
       (this.allowsReviewWork || work.kind === 'run')
     );
   }
@@ -515,7 +515,7 @@ export class RunnerPool extends EventRecorder {
     return this.configure({ enabled: true }, by);
   }
 
-  // The operator of the deployment enables or disables the platform pool of one workspace, sets its run limit, and allows it runs that inject secrets, or checks and diffs. One change records one configuration change.
+  // The operator of the deployment enables or disables the platform pool of one workspace, sets its run limit, and allows it runs that use secrets, or checks and diffs. One change records one configuration change.
   configure(change: PlatformPoolChange, by: ChangeActor): RunnerPool {
     const access = this.assertPlatform();
     const next = access.changed(change);

@@ -98,7 +98,7 @@ export const runnerPool = pgTable(
     // Spotlight adds the platform pool to each workspace. The deployment gives its provision URL and secret, so the row keeps neither.
     platform: boolean('platform').notNull().default(false),
     disabled: boolean('disabled').notNull().default(false),
-    // The platform pool takes runs that inject secrets, and checks and diffs, only when the operator allows them for the workspace.
+    // The platform pool takes runs that use secrets, and checks and diffs, only when the operator allows them for the workspace.
     allowsSecrets: boolean('allows_secrets').notNull().default(false),
     allowsReviewWork: boolean('allows_review_work').notNull().default(false),
     version: integer('version').notNull().default(0),

@@ -116,7 +116,7 @@ export const describeInviter = (name: string | null | undefined): string =>
 export const sameAddress = (one: string, other: string): boolean =>
   one.trim().toLowerCase() === other.trim().toLowerCase();
 
-export type MemberChange = 'suspend' | 'unsuspend' | 'leave';
+export type MemberChange = 'unsuspend' | 'leave' | 'lower-own-role';
 
 export const MEMBER_SHOWS = [
   { value: 'owner', label: t('members.members.owners') },
@@ -170,6 +170,13 @@ export const expiryOfInvite = (expiresAt: string, now = Date.now()): string => {
     ? t('members.members.expiresWithinADay')
     : t('members.members.expiresInDays', { count: days });
 };
+
+export const describeInviteLink = (
+  invite: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
+): string =>
+  invite.status === 'stopped'
+    ? t('members.members.inviteStopped')
+    : expiryOfInvite(invite.expiresAt);
 
 export const joiningAs = (
   role: InviteRole,

@@ -1,4 +1,8 @@
-import type { OperationCall } from '@integrations/domain/value-objects/spec-operation.vo';
+import {
+  type OperationCall,
+  SpecOperation,
+} from '@integrations/domain/value-objects/spec-operation.vo';
+import { cut, startOf } from '@shared-kernel/domain/cut';
 import {
   INPUT_NAME,
   slugify,
@@ -32,21 +36,26 @@ export class SpecUnreadable extends Error {
 
 const MAX_DESCRIPTION = 1000;
 
+const MAX_SHOWN_NAME = 128;
+
 const NAMEABLE = new RegExp(`^${INPUT_NAME}$`);
 
 export const isNameable = (name: string): boolean => NAMEABLE.test(name);
+
+export const shownName = (upstream: string): string =>
+  cut(upstream, MAX_SHOWN_NAME);
 
 export const toolWordsOf = (upstream: string): string =>
   slugify(
     upstream
       .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2'),
+      .replace(/([A-Z])(?=[A-Z][a-z])/g, '$1-'),
   );
 
 export const describedAs = (text: unknown, otherwise: string): string => {
   const trimmed = typeof text === 'string' ? text.trim() : '';
 
-  return (trimmed === '' ? otherwise : trimmed).slice(0, MAX_DESCRIPTION);
+  return startOf(trimmed === '' ? otherwise : trimmed, MAX_DESCRIPTION);
 };
 
 export const firstByName = (
@@ -56,9 +65,13 @@ export const firstByName = (
   const skipped: string[] = [];
 
   for (const record of records) {
-    if (named.has(record.name)) {
+    const nameProblem = SpecOperation.problemWithName(record.upstream);
+
+    if (nameProblem !== null) {
+      skipped.push(`skips ${shownName(record.upstream)}. It ${nameProblem}`);
+    } else if (named.has(record.name)) {
       skipped.push(
-        `skips ${record.upstream}. Another operation is also called ${record.name}`,
+        `skips ${shownName(record.upstream)}. Another operation is also called ${record.name}`,
       );
     } else {
       named.set(record.name, record);

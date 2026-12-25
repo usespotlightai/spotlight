@@ -4,6 +4,7 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 
+import { inviteKeys } from '@/hooks/api/useWorkspaceInvites';
 import { acceptInvite, type JoinedWorkspaceResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
 import { t } from '@/lib/i18n';
@@ -31,5 +32,7 @@ export function useAcceptInvite(
       return data;
     },
     onSuccess: () => queryClient.invalidateQueries(),
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: inviteKeys.byToken(token) }),
   });
 }

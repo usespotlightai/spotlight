@@ -112,7 +112,9 @@
     "warmSandboxesForLine_one": "Warm sandbox for {{lineName}}",
     "warmSandboxesForLine_other": "{{count}} warm sandboxes for {{lineName}}",
     "sandboxHasTheRepositoriesOfTheLine": "Sandbox has {{lineName}}’s repositories set up. It takes the first run of a task on this line.",
-    "sandboxHasTheRepositoriesOfThisLine": "Sandbox has this line’s repositories set up. It takes the first run of a task on this line."
+    "sandboxHasTheRepositoriesOfThisLine": "Sandbox has this line’s repositories set up. It takes the first run of a task on this line.",
+    "throughSpotlightEgress": "The runs of this pool go out through the Spotlight egress.",
+    "takesNoSecrets": "It takes no runs that use secrets. The operator of this deployment can allow them."
   },
   "runnerChildren": {
     "runnersOnOf": "Runners on {{of}}"

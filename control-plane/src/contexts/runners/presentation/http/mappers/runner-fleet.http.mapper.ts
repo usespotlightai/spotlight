@@ -15,7 +15,7 @@ const sourceOf = (dto: CredentialSourceDto) =>
     dto.kind,
     dto.key,
     dto.kind === 'pool' && dto.platform
-      ? new PlatformPoolSourceResponseDto(dto.platform.egress)
+      ? new PlatformPoolSourceResponseDto(dto.platform)
       : null,
   );
 

@@ -341,6 +341,17 @@ describe('Task, a close that decides and was told before the last one', () => {
     ).toEqual(task.notes);
   });
 
+  it('takes an earlier close for told once the last one is told, so that it asks nobody again', () => {
+    const both = waiting()
+      .pullRequestClosed(DOCS, FIRST, on(LINE))
+      .pullRequestClosed(API, SECOND, on(LINE));
+    const earlier = { url: DOCS, merged: false, at: FIRST };
+    const last = { url: API, merged: false, at: SECOND };
+
+    expect(told(both, last).hasRouted(earlier)).toBe(true);
+    expect(told(both, earlier).hasRouted(last)).toBe(false);
+  });
+
   it('keeps a merge that was told where a close from before it is told late', () => {
     const merged = told(waiting(), { url: API, merged: true, at: SECOND });
     const late = told(merged, { url: API, merged: false, at: FIRST });

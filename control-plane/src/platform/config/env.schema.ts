@@ -116,7 +116,7 @@ export const envSchema = databaseSchema
           }),
       ),
     SPOTLIGHT_PLATFORM_POOL_EGRESS: unsetWhenEmpty(z.literal('spotlight')),
-    // The work that the platform pool of a new workspace takes from the start, separated by commas: secrets (runs that inject secrets or a Spotlight token) and review-work (checks and diffs). With no value, it takes neither until the operator allows it through the admin API. It never changes an existing platform pool.
+    // The work that the platform pool of a new workspace takes from the start, separated by commas: secrets (runs that use secrets) and review-work (checks and diffs). With no value, it takes neither until the operator allows it through the admin API. It never changes an existing platform pool.
     SPOTLIGHT_PLATFORM_POOL_ALLOWS: z
       .string()
       .default('')

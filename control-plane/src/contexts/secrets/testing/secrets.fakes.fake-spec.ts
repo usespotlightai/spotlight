@@ -4,8 +4,8 @@ import type {
 } from '@identity/application/ports/workspace-access.port';
 import { UnreadableSecretError } from '@secrets/application/errors/unreadable-secret.error';
 import type {
-  SecretReference,
   SecretStorePort,
+  StoredSecret,
 } from '@secrets/application/ports/secret-store.port';
 import { SecretReaches } from '@secrets/application/services/secret-reaches.service';
 import { RunGrants } from '@secrets/domain/aggregates/run-grants.aggregate';
@@ -184,14 +184,16 @@ export const definition = (
   sandbox: over.sandbox ?? 'stand-in',
 });
 
-interface StoredSecret {
+interface SecretRecord {
   readonly secret: Secret;
   readonly version: number;
 }
 
-export class InMemorySecrets implements SecretRepository {
+export class InMemorySecrets implements SecretRepository, SecretStorePort {
+  readonly opened: string[] = [];
+
   readonly events: DomainEvent[] = [];
-  readonly #records = new Map<string, StoredSecret>();
+  readonly #records = new Map<string, SecretRecord>();
 
   constructor(private readonly values = new InMemoryStore()) {}
 
@@ -212,6 +214,33 @@ export class InMemorySecrets implements SecretRepository {
     );
 
     return record ? this.rehydrated(record) : null;
+  }
+
+  async withValue(
+    workspaceId: WorkspaceId,
+    name: SecretName,
+  ): Promise<StoredSecret | null> {
+    const secret = await this.named(workspaceId, name);
+
+    if (!secret) {
+      return null;
+    }
+
+    const read = secret.holdsValue ? await this.values.read(secret) : null;
+
+    return {
+      secret,
+      value: async () => {
+        this.opened.push(secret.name.value);
+        secret.assertHoldsValue();
+
+        if (!read) {
+          throw new UnreadableSecretError(secret.name.value, 'it has no value');
+        }
+
+        return read;
+      },
+    };
   }
 
   async inWorkspace(workspaceId: WorkspaceId): Promise<readonly Secret[]> {
@@ -250,7 +279,7 @@ export class InMemorySecrets implements SecretRepository {
     });
   }
 
-  private rehydrated(record: StoredSecret): Secret {
+  private rehydrated(record: SecretRecord): Secret {
     return Secret.rehydrate({
       id: record.secret.id,
       workspaceId: record.secret.workspaceId,
@@ -365,14 +394,14 @@ export class InMemoryGrants implements RunGrantsRepository {
   }
 }
 
-export class InMemoryStore implements SecretStorePort {
+export class InMemoryStore {
   readonly #values = new Map<string, string>();
 
-  async store(secret: SecretReference, value: SecretValue): Promise<void> {
+  async store(secret: Secret, value: SecretValue): Promise<void> {
     this.#values.set(secret.id.value, value.revealed());
   }
 
-  async read(secret: SecretReference): Promise<SecretValue> {
+  async read(secret: Secret): Promise<SecretValue> {
     const stored = this.#values.get(secret.id.value);
 
     if (stored === undefined) {
@@ -382,7 +411,7 @@ export class InMemoryStore implements SecretStorePort {
     return SecretValue.of(stored);
   }
 
-  async delete(secret: SecretReference): Promise<void> {
+  async delete(secret: Secret): Promise<void> {
     this.#values.delete(secret.id.value);
   }
 

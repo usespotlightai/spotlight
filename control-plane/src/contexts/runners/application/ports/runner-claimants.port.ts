@@ -35,4 +35,7 @@ export interface RunnerClaimantsPort {
     runnerId: RunnerId,
     at: Date,
   ): Promise<RegisteredClaimant | null>;
+
+  // The pool or trust that the runner came in through may take runs that use secrets now. Only the platform pool may not, without the permission of the operator.
+  mayUseSecrets(runnerId: RunnerId): Promise<boolean>;
 }

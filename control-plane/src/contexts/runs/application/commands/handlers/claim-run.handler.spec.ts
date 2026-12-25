@@ -147,6 +147,7 @@ const claiming = (
     runs,
     partial<RunClaims>({ next: claimNext }),
     {
+      mayUseSecrets: async () => true,
       claimantOf: async () => null,
       registeredClaimantOf: vi.fn(async () =>
         over.seen === undefined ? seenAs() : over.seen,

@@ -1964,6 +1964,12 @@ export class Run extends EventRecorder {
     return this.isLeasedBy(by) && attempt.equals(this.attempt);
   }
 
+  // The platform pool takes it only with the permission of the operator.
+  get usesSecrets(): boolean {
+    return this.spec.usesSecrets;
+  }
+
+  // It needs a sandbox with egress. A real value in its sandbox needs none.
   get injectsSecrets(): boolean {
     return this.spec.injectedSecrets.length > 0;
   }

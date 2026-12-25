@@ -1,0 +1,744 @@
+// Which pool starts a run that uses secrets, and whether its runner gets the real values, also when the pool changes in between.
+//
+//   a run with a secret in its sandbox; the platform pool without permission      // → waits: the operator does not allow it
+//   the same run; an own push pool with no egress                                 // → starts: a real value needs no egress
+//   a run whose secret egress injects; the pool loses its egress before the start // → fails
+//   an earlier Spotlight starts a run on the platform pool without permission      // → the runner gets no value, and the run waits
+import type { ProvisionCallsPort } from '@runners/application/ports/provision-calls.port';
+import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
+import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
+import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
+import type { SandboxesPort } from '@runners/application/ports/sandboxes.port';
+import { FullPools } from '@runners/application/services/full-pools';
+import { RunnerClaimants } from '@runners/application/services/runner-claimants.service';
+import { RunnerPools } from '@runners/application/services/runner-pools.service';
+import { Runners } from '@runners/application/services/runners.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
+import { anEgress } from '@runners/domain/aggregates/egress.fake-spec';
+import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
+import {
+  aHost,
+  aPlatformPool,
+  aPullPool,
+  aPushPool,
+  aTrust,
+  hashOf,
+  secretOf,
+} from '@runners/domain/aggregates/runner-pool.fake-spec';
+import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
+import type { EgressRepository } from '@runners/domain/repositories/egress.repository';
+import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
+import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
+import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
+import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
+import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
+import { EgressUrl } from '@runners/domain/value-objects/egress-url.vo';
+import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
+import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
+import { RevealSandboxEnvHandler } from '@runs/application/commands/handlers/reveal-sandbox-env.handler';
+import { RevealSandboxEnvCommand } from '@runs/application/commands/runner.commands';
+import type { ReviewWorkProvisioningPort } from '@runs/application/ports/review-work-provisioning.port';
+import type { ReviewWorkPort } from '@runs/application/ports/review-work.port';
+import { ClaimsTaken } from '@runs/application/services/claims-taken.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
+import { ProvisionFailures } from '@runs/application/services/provision-failures.service';
+import { ProvisionWork } from '@runs/application/services/provision-work.service';
+import { Run } from '@runs/domain/aggregates/run.aggregate';
+import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import type { RunRepository } from '@runs/domain/repositories/run.repository';
+import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import { Credential } from '@secrets/application/contracts/credential.contract';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen } from './histories';
+
+// How a secret reaches the runner of a run. Egress injects a secret, and a harness key that the workspace holds; the runner only gets a stand-in. A secret in the sandbox reaches the runner as its real value, without egress. A key taken late is one that the workspace takes while the run waits.
+const WAYS = [
+  'injected',
+  'harness key',
+  'harness key taken late',
+  'in the sandbox',
+] as const;
+
+type Way = (typeof WAYS)[number];
+
+const USES: readonly (readonly Way[])[] = [
+  [],
+  ...WAYS.map((way) => [way]),
+  ['injected', 'in the sandbox'],
+  ['harness key', 'in the sandbox'],
+  ['harness key taken late', 'in the sandbox'],
+];
+
+type Pool =
+  | {
+      readonly kind: 'platform';
+      readonly egress: boolean;
+      readonly permission: boolean;
+    }
+  | { readonly kind: 'own'; readonly egress: boolean }
+  // Disabled, as the operator does to the platform pool, or deleted, as a workspace does to its own.
+  | { readonly kind: 'gone'; readonly of: 'platform' | 'own' };
+
+const PLATFORM: readonly Pool[] = [
+  ...[false, true].flatMap((egress) =>
+    [false, true].map((permission): Pool => ({
+      kind: 'platform',
+      egress,
+      permission,
+    })),
+  ),
+  { kind: 'gone', of: 'platform' },
+];
+
+const OWN: readonly Pool[] = [
+  { kind: 'own', egress: false },
+  { kind: 'own', egress: true },
+  { kind: 'gone', of: 'own' },
+];
+
+const HOSTS = [
+  'no host',
+  'a host of a pull pool',
+  'a host of a trust',
+] as const;
+
+interface History {
+  readonly uses: readonly Way[];
+  readonly hosts: (typeof HOSTS)[number];
+  // The push pool when Spotlight chooses it, and from the start of the runner on.
+  readonly chosen: Pool;
+  readonly started: Pool;
+  // The pool when the runner asks for the real values.
+  readonly asked: Pool;
+  // What an earlier Spotlight, still running during a deploy, did before this one looks: it wrote the row of the run, which does not say that the run uses secrets, or it also started a runner for it. It asks for permission only for the secrets that egress injects.
+  readonly earlier: 'nothing' | 'wrote the row' | 'started a runner';
+}
+
+// The pool a moment later: as it was, with its permission changed, or gone.
+const later = (pool: Pool): readonly Pool[] =>
+  pool.kind === 'gone'
+    ? [pool]
+    : [
+        pool,
+        ...(pool.kind === 'platform'
+          ? [{ ...pool, permission: !pool.permission }]
+          : []),
+        { kind: 'gone', of: pool.kind },
+      ];
+
+const HISTORIES: readonly History[] = USES.flatMap((uses) =>
+  HOSTS.flatMap((hosts) =>
+    [PLATFORM, OWN].flatMap((states) =>
+      states.flatMap((chosen) =>
+        states.flatMap((started) =>
+          later(started).flatMap((asked) =>
+            (['nothing', 'wrote the row', 'started a runner'] as const)
+              .filter(
+                (earlier) =>
+                  earlier !== 'started a runner' ||
+                  (chosen === started &&
+                    hosts === 'no host' &&
+                    uses.includes('in the sandbox') &&
+                    !uses.includes('harness key taken late')),
+              )
+              .map((earlier) => ({
+                uses,
+                hosts,
+                chosen,
+                started,
+                asked,
+                earlier,
+              })),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+interface Outcome {
+  // The look at the queue in which the pool started the run. Null: in none.
+  readonly look: number | null;
+  // The pool may not use secrets as the runner asks for the real values. The runner gets none and ends, and the run waits again on this attempt.
+  readonly backOn: number | null;
+  // What the runner of the pool gets otherwise: real values, and whether egress injects others.
+  readonly gets: {
+    readonly values: boolean;
+    readonly standIns: boolean;
+    readonly egress: boolean;
+  } | null;
+  // The pool lost the egress that the run needs just before the start. The run fails and is not tried again.
+  readonly fails: boolean;
+  // Why the run waits after the last look, when no pool started it.
+  readonly waits: string | null;
+}
+
+const throughEgress = (uses: readonly Way[]): boolean =>
+  uses.some((way) => way !== 'in the sandbox');
+
+const serves = (pool: Pool, uses: readonly Way[]): boolean =>
+  pool.kind !== 'gone' && (pool.egress || !throughEgress(uses));
+
+const isAllowed = (pool: Pool, uses: readonly Way[]): boolean =>
+  pool.kind !== 'platform' || pool.permission || uses.length === 0;
+
+const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
+  uses.includes('in the sandbox') &&
+  asked.kind === 'platform' &&
+  !asked.permission
+    ? {
+        look,
+        backOn: 1,
+        gets: null,
+        fails: false,
+        waits: 'platform-pool-not-allowed',
+      }
+    : {
+        look,
+        backOn: null,
+        gets: {
+          values: uses.includes('in the sandbox'),
+          standIns: throughEgress(uses),
+          egress: started.kind !== 'gone' && started.egress,
+        },
+        fails: false,
+        waits: null,
+      };
+
+const expectedOf = (history: History): Outcome => {
+  const { uses, hosts, chosen, started, earlier } = history;
+
+  // The earlier Spotlight does not see the real values.
+  if (
+    earlier === 'started a runner' &&
+    serves(started, uses) &&
+    isAllowed(
+      started,
+      uses.filter((way) => way !== 'in the sandbox'),
+    )
+  ) {
+    return startedOn(history, 0);
+  }
+
+  const takes = (pool: Pool, needed = uses): boolean =>
+    serves(pool, needed) && isAllowed(pool, needed);
+  const hasHost = hosts !== 'no host';
+
+  // A host takes the work before the platform pool does, so Spotlight looks at an own pool only.
+  if (!hasHost || chosen.kind === 'own' || started.kind === 'own') {
+    // Spotlight chose the pool for its egress, and the pool names none when the runner starts.
+    if (takes(chosen) && started.kind !== 'gone' && !serves(started, uses)) {
+      return {
+        look: null,
+        backOn: null,
+        gets: null,
+        fails: true,
+        waits: null,
+      };
+    }
+
+    if (takes(started)) {
+      return startedOn(history, takes(chosen) ? 1 : 2);
+    }
+  }
+
+  // Spotlight puts a key that the workspace took late on the run once a pool could take the run as its row says it is.
+  const before = uses.filter((way) => way !== 'harness key taken late');
+  const written =
+    earlier !== 'nothing'
+      ? before.filter((way) => way !== 'in the sandbox')
+      : before;
+  const isPicked = takes(chosen, written) || takes(started, written);
+  const known = isPicked ? uses : before;
+  const reason = serves(started, known)
+    ? 'platform-pool-not-allowed'
+    : 'no-pool-matches';
+
+  return {
+    look: null,
+    backOn: null,
+    gets: null,
+    fails: false,
+    waits: hasHost ? 'hosts-pull' : reason,
+  };
+};
+
+const START = Date.UTC(2026, 11, 20);
+const HOUR = 60 * 60_000;
+const LOOKS = 3;
+
+const WORKSPACE = WorkspaceId.of('ws_1');
+
+const KEY = SecretName.of('CLAUDE_CODE_OAUTH_TOKEN');
+
+const poolOf = (pool: Pool): RunnerPool => {
+  switch (pool.kind) {
+    case 'platform':
+      return aPlatformPool({
+        egress: pool.egress ? EgressReference.platform() : null,
+        allows: { allowsSecrets: pool.permission },
+      });
+    case 'own':
+      return aPushPool({
+        egress: pool.egress ? EgressReference.to(anEgress().id) : null,
+      });
+    case 'gone':
+      return pool.of === 'platform'
+        ? aPlatformPool({ disabled: true, allows: { allowsSecrets: true } })
+        : aPushPool().delete(changeActorIn());
+  }
+};
+
+const queued = (uses: readonly Way[]): Run => {
+  const run = Run.enqueue({
+    id: RunId.of('run_1'),
+    workspaceId: WORKSPACE,
+    harness: HarnessId.of('claude-code'),
+    ...orderedFor.holdingTurn('task_1', 0),
+    spec: RunSpec.of({
+      command: { executable: 'sh', args: [] },
+      briefing: 'Fix the queue.',
+      handover: { options: [], noteLimit: 0 },
+      resume: {},
+      ...(uses.includes('injected')
+        ? { injectedSecrets: ['LINEAR_API_KEY'] }
+        : {}),
+      ...(uses.includes('in the sandbox')
+        ? { sandboxEnv: [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }] }
+        : {}),
+    }),
+  });
+
+  return uses.includes('harness key') ? run.wearingHarnessKeys([KEY]) : run;
+};
+
+const awaitingRowOf = (run: Run) => ({
+  id: run.id,
+  workspaceId: run.workspaceId,
+  priority: run.priority,
+  createdAt: run.createdAt,
+  queuedAt: run.queuedAt,
+  state: run.state,
+  claimableFrom: run.requeueCount.claimableFrom,
+  reserved: run.reservation !== null,
+  provisioning: run.provisioning,
+  tags: run.tags,
+  placement: run.placement,
+  harness: run.harness,
+  usesSecrets: run.usesSecrets,
+  injectsSecrets: run.injectsSecrets,
+  exclusive: run.policy.exclusive,
+  requester: run.requester,
+});
+
+const walked = async (whole: History): Promise<Outcome> => {
+  let history = whole;
+  const { uses, hosts } = history;
+  let now = new Date(START);
+  let pool = poolOf(history.chosen);
+  let run = queued(uses);
+  let row = {
+    ...awaitingRowOf(run),
+    ...(history.earlier === 'nothing' ? {} : { usesSecrets: false }),
+  };
+  let ids = 0;
+  let saves = 0;
+  let waits: string | null = null;
+  // Whether each call to a provision URL names an egress for the runner.
+  const calls: boolean[] = [];
+  const stored = new Map<string, Runner>();
+  const clock = { now: () => now, sleep: async () => {} };
+  const pulled =
+    hosts === 'a host of a pull pool'
+      ? [aPullPool({ id: PoolId.of('pool_hosts'), labels: [] })]
+      : [];
+  const trusts = hosts === 'a host of a trust' ? [aTrust({ labels: [] })] : [];
+  const sources = [...pulled, ...trusts];
+  const keep = async (runner: Runner): Promise<void> => {
+    stored.set(runner.id.value, runner);
+  };
+  const fullPools = new FullPools();
+  const unreadyImages = new UnreadyImages();
+  const pools = partial<RunnerPoolRepository>({
+    inWorkspaces: async () => [pool, ...pulled],
+    find: async () => (pool.isDeleted ? null : pool),
+    // The pool changes after Spotlight chose it and before the runner starts.
+    findForStart: async () => {
+      pool = poolOf(history.started);
+      return pool.isDeleted ? null : pool;
+    },
+  });
+  const trusted = partial<RunnerTrustRepository>({
+    inWorkspaces: async () => trusts,
+  });
+  const reporting = partial<RunnerHostRepository>({
+    inWorkspaces: async () =>
+      sources.map((through) => aHost({ through, at: now })),
+  });
+  const runners = partial<RunnerRepository>({
+    aliveIn: async () => [],
+    add: keep,
+    save: keep,
+    find: async (id) => stored.get(id.value) ?? null,
+  });
+  const placements = partial<SandboxPlacementsPort>({
+    idleInPool: async () => [],
+  });
+  const runs = partial<RunRepository>({
+    findById: async () => run,
+    save: async (saved: Run) => {
+      saved.pullEvents();
+      run = saved;
+      row = awaitingRowOf(saved);
+      saves += 1;
+    },
+    withExpiredReservations: async () => [],
+  });
+  const provisioning = new Runners(
+    pools,
+    trusted,
+    reporting,
+    runners,
+    partial<SandboxRepository>({}),
+    placements,
+    partial<EgressRepository>({ find: async () => anEgress() }),
+    partial<ProvisionCallsPort>({
+      call: async ({ egress }) => {
+        calls.push(egress !== null);
+        return { outcome: 'accepted' };
+      },
+    }),
+    partial<ProvisionSecretsPort>({ decrypt: async () => secretOf('s') }),
+    {
+      insecureAllowed: false,
+      platformEgress: {
+        url: EgressUrl.of('https://egress.usespotlight.ai'),
+        tokenHash: hashOf('9'),
+      },
+      platformPool: {
+        url: ProvisionUrl.of('https://platform.example.com/runs'),
+        secret: secretOf('p'),
+        images: null,
+        startsDisabled: false,
+        allows: {},
+        labels: RunnerLabels.of([]),
+        egress: null,
+      },
+    },
+    {
+      issue: () => ({ token: 'one-run-token', hash: 'c'.repeat(64) }),
+      hash: () => 'c'.repeat(64),
+    },
+    { generate: () => 'unused' },
+    { inTransaction: async (work) => work() },
+    partial<LoggerPort>({}),
+    fullPools,
+    unreadyImages,
+    clock,
+  );
+  const provisioner = new ProvisionWork(
+    runs,
+    {
+      awaiting: async (_workspace, at) => ({
+        waiting: run.provisionableAt(at, true) ? [row] : [],
+        leasedRequesters: [],
+      }),
+      queuesAwaiting: async (at) =>
+        run.provisionableAt(at, true)
+          ? [
+              {
+                workspaceId: WORKSPACE,
+                fingerprint: { runs: `run_1:${saves}`, leasedRequesters: '' },
+              },
+            ]
+          : [],
+    },
+    partial<ReviewWorkProvisioningPort>({
+      awaiting: async () => ({ waiting: [], next: null }),
+      expired: async () => [],
+      workspacesAwaiting: async () => [],
+    }),
+    new RunnerPools(
+      pools,
+      trusted,
+      runners,
+      placements,
+      partial<RunnerAuthenticatorPort>({}),
+      { platformPoolSet: true, platformEgressSet: true, platformImages: null },
+      reporting,
+      clock,
+      fullPools,
+      unreadyImages,
+    ),
+    provisioning,
+    partial<SandboxesPort>({ liveKeysIn: async () => [] }),
+    new ProvisionFailures(runs),
+    { generate: () => `runner_${++ids}` },
+    clock,
+    partial<LoggerPort>({ info: () => {} }),
+    {
+      note: async (waiting) => {
+        waits = waiting[0]?.reason ?? null;
+      },
+      clear: async () => {},
+    },
+    partial<HeldHarnessKeys>({
+      of: async () =>
+        uses.some((way) => way.startsWith('harness key')) ? [KEY] : [],
+    }),
+  );
+
+  const reveal = new RevealSandboxEnvHandler(
+    runs,
+    new RunnerClaimants(runners, pools, trusted),
+    {
+      reveal: async ({ sandboxEnv }) => ({
+        variables: sandboxEnv.map(({ variable }) => ({
+          name: variable,
+          value: Credential.of('a real value'),
+        })),
+        denied: [],
+      }),
+    },
+    new ClaimsTaken(
+      runs,
+      partial<ReviewWorkPort>({}),
+      provisioning,
+      clock,
+      partial<LoggerPort>({ info: () => {} }),
+    ),
+    clock,
+  );
+
+  if (history.earlier === 'started a runner') {
+    const id = RunnerId.of('runner_earlier');
+    const needs = run.injectsSecrets;
+
+    if (
+      !pool.isDeleted &&
+      !pool.isDisabled &&
+      (pool.offersEgress(true) || !needs) &&
+      (pool.allowsSecrets || !needs)
+    ) {
+      run = run.reservedFor(id, pool.id, now, needs);
+      await provisioning.provision(
+        {
+          poolId: pool.id.value,
+          runnerId: id,
+          work: { kind: 'run', id: run.id.value },
+          tags: {},
+          labels: [],
+          image: null,
+          usesSecrets: needs,
+          needsEgress: needs,
+          claimBy: new Date(START + HOUR),
+        },
+        now,
+      );
+    }
+  }
+
+  for (let look = 0; look <= LOOKS; look += 1) {
+    now = new Date(START + look * HOUR);
+    if (look > 0) {
+      await provisioner.due();
+      pool = poolOf(history.started);
+    }
+
+    const runner = run.reservation?.runner;
+
+    if (runner && calls.length > 0) {
+      run = run.claim(
+        {
+          runner,
+          workspaceId: WORKSPACE,
+          source: null,
+        },
+        now,
+      );
+      await provisioning.claim(runner, { kind: 'run', id: run.id.value }, now);
+      pool = poolOf(history.asked);
+
+      const answer = await reveal
+        .execute(new RevealSandboxEnvCommand(run.id.value, runner.value, 1))
+        .catch((error: unknown) => {
+          if (error instanceof ApplicationError && error.kind === 'conflict') {
+            return null;
+          }
+          throw error;
+        });
+
+      if (!answer) {
+        const isPutBack =
+          run.state === 'queued' &&
+          run.reservation === null &&
+          stored.get(runner.value)?.hasEnded === true;
+
+        // The next look at the queue finds the pool as it was when the runner asked.
+        history = { ...history, started: history.asked };
+        now = new Date(now.getTime() + HOUR);
+        await provisioner.due();
+
+        return {
+          look,
+          backOn: isPutBack ? run.attempt.number : null,
+          gets: null,
+          fails: run.state === 'failed',
+          waits,
+        };
+      }
+
+      return {
+        look,
+        backOn: null,
+        gets: {
+          values: answer.variables.length > 0,
+          standIns: run.injectedSecretsFor(runner).length > 0,
+          egress: calls.length === 1 && calls[0],
+        },
+        fails: false,
+        waits: null,
+      };
+    }
+  }
+
+  return {
+    look: null,
+    backOn: null,
+    gets: null,
+    fails: run.state === 'failed',
+    waits,
+  };
+};
+
+const nameOf = (pool: Pool): string => {
+  switch (pool.kind) {
+    case 'platform':
+      return `the platform pool with${pool.egress ? '' : 'out'} egress and with${pool.permission ? '' : 'out'} permission`;
+    case 'own':
+      return `an own pool with${pool.egress ? '' : 'out'} egress`;
+    case 'gone':
+      return pool.of === 'platform'
+        ? 'the platform pool disabled'
+        : 'an own pool deleted';
+  }
+};
+
+const SECRET_IN_SANDBOX: readonly Way[] = ['in the sandbox'];
+
+// The history of a run with these secrets, no host, and a platform pool without egress that stays as it is.
+const at = (
+  uses: readonly Way[],
+  earlier: History['earlier'],
+  permission = false,
+): number =>
+  HISTORIES.findIndex(
+    ({ started, ...history }) =>
+      history.uses.join() === uses.join() &&
+      history.hosts === 'no host' &&
+      history.chosen === started &&
+      history.asked === started &&
+      history.earlier === earlier &&
+      started.kind === 'platform' &&
+      !started.egress &&
+      started.permission === permission,
+  );
+
+oracleProperty({
+  id: 'pools-that-take-secrets',
+  law: {
+    statement:
+      'A run uses secrets when egress injects them, when its workspace holds a harness key, or when its sandbox gets their real values. The platform pool starts such a run only with the permission of the operator, as the pool is when Spotlight chooses it and again when the runner starts. A pool starts a run whose secrets egress injects only while it names an egress; real values in the sandbox need none. An own push pool needs no permission. A run that no pool may start waits: for the hosts of a pull pool or a trust, for the permission when only that is missing, or for a pool that matches. When the chosen pool names no egress any more as the runner starts, and the run needs one, the run fails. A runner of the platform pool gets the real values only while the pool has the permission as the runner asks for them, whoever started that runner. Without it the runner gets none and ends, and the run waits for the permission, on the same attempt. A runner gets them when its pool was disabled or deleted in the meantime.',
+    authority:
+      "CONTRIBUTING.md, Platform pool: 'It takes runs that use secrets, and checks and diffs, only when the operator allows them for the workspace'. pool-fit.spec.ts: 'fits work that injects secrets only with egress, and only when the operator allows it' and 'fits work with real values in its sandbox without egress, but only when the operator allows secrets'. pool-choice.spec.ts: 'says the operator does not allow the platform pool the work when only that keeps it off' and 'says no pool matches when no pool or host could take the work at all'. provision-work.service.spec.ts: 'reserves nothing for a run whose row does not say that it uses secrets, and stores it so that the row says it' and 'puts on a queued run the harness keys its workspace took since, and so hands it only to a pool that names an egress (R11-P2-129)'. runners.service.spec.ts: 'answers gone, calling nobody, for work the operator no longer allows the platform pool' and 'fails as unusable, starting no runner and calling nobody, when a run that needs egress meets a pool that names none'. reveal-sandbox-env.handler.spec.ts: 'gives no value to a runner of a pool that may not take runs with secrets, and puts the run back in the queue on the same attempt'. runner-claimants.service.spec.ts: 'lets a runner of the platform pool use secrets only while the operator allows it' and 'lets a runner of a pool or trust of the workspace use secrets, also once that is gone, and an unknown runner none'.",
+    limits:
+      'One run and one push pool, with one online host or none, looked at three times an hour apart. The pool changes at most twice: after Spotlight chooses it and before the runner starts, and after the runner claims the run and before it asks for the real values. The runner asks once, on the first attempt. Real values that a runner got stay in its sandbox until the run ends, also when the permission goes after that; a later attempt asks again. Only the real values have this second check: what the shared egress checks when it fetches a secret is not here. An earlier Spotlight starts a runner here only for a run with a secret in the sandbox, and does so once. An earlier Spotlight that still answers the runner itself does not check the permission. The history does not follow a host that pulls the run, warm sandboxes, checks, diffs, labels, images or run limits. A run has no fact of its own for a Spotlight token, and the runner never gets the credential of a repository. The provision URL always accepts, and an egress that a pool names is always there. Repositories are in memory; the row of an earlier Spotlight is one that says the run uses no secrets.',
+  },
+  owns: [
+    'src/contexts/runs/domain/services/pool-fit.ts#poolFits',
+    'src/contexts/runs/domain/services/pool-fit.ts#offerCouldServe',
+    'src/contexts/runs/domain/services/pool-fit.ts#allowsSecretsOf',
+    'src/contexts/runs/application/services/provision-work.service.ts#ProvisionWork.due',
+    'src/contexts/runners/application/services/runners.service.ts#Runners.provision',
+    'src/contexts/runners/application/services/runner-pools.service.ts#RunnerPools.offersIn',
+    'src/contexts/runners/application/services/runner-claimants.service.ts#RunnerClaimants.mayUseSecrets',
+    'src/contexts/runs/application/commands/handlers/reveal-sandbox-env.handler.ts#RevealSandboxEnvHandler.execute',
+    'src/contexts/runs/application/services/claims-taken.service.ts#ClaimsTaken.putBack',
+    'src/contexts/runs/domain/value-objects/run-spec.vo.ts#RunSpec.usesSecrets',
+    'src/contexts/runners/domain/aggregates/runner-pool.aggregate.ts#RunnerPool.takes',
+    'src/contexts/runners/domain/aggregates/runner-pool.aggregate.ts#RunnerPool.servesEgressNeed',
+    'src/contexts/runners/domain/aggregates/runner-pool.aggregate.ts#RunnerPool.canProvision',
+  ],
+  histories: HISTORIES,
+  label: ({ uses, hosts, chosen, started, asked, earlier }: History) =>
+    `a run with ${uses.length === 0 ? 'no secret' : `a secret ${uses.join(' and ')}`}; an earlier Spotlight did: ${earlier}; ${hosts}; ${nameOf(chosen)}, then ${nameOf(started)}, then ${nameOf(asked)}`,
+  model: expectedOf,
+  driver: noting(async (history, observe) => {
+    observe('outcome', await walked(history));
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'outcome',
+      'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      seen(observations, 'outcome'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'a runner that an earlier Spotlight started gets a real value without permission',
+      law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      history: { enumerated: at(SECRET_IN_SANDBOX, 'started a runner') },
+      corrupt: saying('outcome', {
+        look: 0,
+        backOn: null,
+        gets: { values: true, standIns: false, egress: false },
+        fails: false,
+        waits: null,
+      }),
+    },
+    {
+      name: 'a run that waits only for the permission waits for a pool that matches',
+      law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      history: { enumerated: at(SECRET_IN_SANDBOX, 'nothing') },
+      corrupt: saying('outcome', {
+        look: null,
+        backOn: null,
+        gets: null,
+        fails: false,
+        waits: 'no-pool-matches',
+      }),
+    },
+    {
+      name: 'a pool with no egress starts a run whose secret egress injects',
+      law: 'whether the pool starts the run, what its runner gets, and why the run waits otherwise',
+      history: { enumerated: at(['injected'], 'nothing', true) },
+      corrupt: saying('outcome', {
+        look: 1,
+        backOn: null,
+        gets: { values: false, standIns: true, egress: false },
+        fails: false,
+        waits: null,
+      }),
+    },
+  ],
+});

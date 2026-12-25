@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router';
 
+import {
+  type AccessQuestion,
+  EndAccessDialog,
+} from '@/components/features/members/EndAccessDialog';
 import { InviteDialog } from '@/components/features/members/InviteDialog';
 import { MembersFilterMenu } from '@/components/features/members/MembersFilterMenu';
 import { MembersList } from '@/components/features/members/MembersList';
@@ -33,6 +37,7 @@ export function WorkspaceMembers() {
   const members = useWorkspaceMembers(admin ? slug : undefined);
   const invites = useWorkspaceInvites(admin ? slug : undefined);
   const [inviting, setInviting] = useState(false);
+  const [question, setQuestion] = useState<AccessQuestion | null>(null);
   const show = showOf(params);
 
   if (!nonEmpty(slug)) {
@@ -80,10 +85,17 @@ export function WorkspaceMembers() {
             members={members}
             show={show}
             action={actions}
+            onEndAccess={setQuestion}
           />
         )}
 
-        {show === null && <SuspendedMembers slug={slug} members={members} />}
+        {show === null && (
+          <SuspendedMembers
+            slug={slug}
+            members={members}
+            onEndAccess={setQuestion}
+          />
+        )}
 
         {showsInvites(show) && (
           <PendingInvites
@@ -94,6 +106,13 @@ export function WorkspaceMembers() {
           />
         )}
       </SettingsPage>
+
+      <EndAccessDialog
+        slug={slug}
+        workspaceId={workspace?.id}
+        question={question}
+        onClose={() => setQuestion(null)}
+      />
 
       <InviteDialog
         open={inviting}

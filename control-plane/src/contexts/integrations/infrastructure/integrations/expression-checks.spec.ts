@@ -8,9 +8,9 @@ import {
   isExpression,
   written,
 } from '@integrations/infrastructure/integrations/integration.schema';
-import { PIECE } from '@integrations/infrastructure/integrations/templating';
+import { piecesIn } from '@integrations/infrastructure/integrations/templating';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
@@ -344,9 +344,7 @@ describe('the check and the compiler', () => {
   const piecesOf = (value: string): string[] =>
     isExpression(value)
       ? [written(value)]
-      : [...value.matchAll(PIECE)].map((found) =>
-          (itemAt(found, 1) ?? '').trim(),
-        );
+      : piecesIn(value).map((found) => written(found.written));
 
   it.each([
     ['a plain definition', LINEAR],

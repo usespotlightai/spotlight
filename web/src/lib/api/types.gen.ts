@@ -1053,6 +1053,10 @@ export type WorkspaceInviteResponseDto = {
   invitedBy: InviterResponseDto | null;
   invitedAt: string;
   expiresAt: string;
+  /**
+   * Whether its link works. A stopped one no longer does, until it is resent.
+   */
+  status: 'pending' | 'stopped';
 };
 
 export type InviteToWorkspaceRequestDto = {
@@ -1106,7 +1110,7 @@ export type InvitePreviewResponseDto = {
   /**
    * Whether it is still worth following.
    */
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired' | 'stopped';
 };
 
 export type JoinedWorkspaceResponseDto = {
@@ -2420,6 +2424,10 @@ export type PlatformPoolSourceResponseDto = {
    * The runs of the pool go out through the platform egress of this deployment
    */
   egress: boolean;
+  /**
+   * The operator of this deployment lets the pool take runs that use secrets
+   */
+  allowsSecrets: boolean;
 };
 
 export type CredentialSourceResponseDto = {
@@ -2809,7 +2817,7 @@ export type SetWorkspacePlatformPoolRequestDto = {
    */
   enabled?: boolean;
   /**
-   * True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default
+   * True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default
    */
   allowsSecrets?: boolean;
   /**
@@ -2828,7 +2836,7 @@ export type WorkspacePlatformPoolResponseDto = {
    */
   enabled: boolean;
   /**
-   * The platform pool takes runs that inject secrets or a Spotlight token
+   * The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress
    */
   allowsSecrets: boolean;
   /**
@@ -11013,7 +11021,7 @@ export type ReplayedLiveResponseDto = {
    */
   interval: RateIntervalResponseDto | null;
   /**
-   * What it spent per scored run; unknown while any of it went unpriced or was in another currency
+   * What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one
    */
   costPerRun: number | null;
   /**
@@ -11034,7 +11042,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'cost-unmeasured' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | 'repick-failed' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -11376,7 +11384,7 @@ export type ReplayedCandidateResponseDto = {
    */
   intervalOnCompared: RateIntervalResponseDto | null;
   /**
-   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline
+   * What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline
    */
   costPerRunOnCompared: number | null;
   /**
@@ -16396,7 +16404,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out
+   * Already accepted, revoked or run out, or no longer working
    */
   409: unknown;
 };
@@ -16918,7 +16926,7 @@ export type RevealSandboxEnvErrors = {
    */
   404: unknown;
   /**
-   * The run is not leased by this runner on that attempt
+   * The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt.
    */
   409: unknown;
   /**

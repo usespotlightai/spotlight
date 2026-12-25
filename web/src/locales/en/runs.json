@@ -40,7 +40,7 @@
   "run": {
     "theHostsOfAPull": "The hosts of a pull pool or a trust can take this {{what}}. It starts when one of them does.",
     "thePoolsThatCanTake": "The pools that can take this {{what}} are full or not ready for its image. It starts when one of them can take it.",
-    "onlyThePlatformPoolCan": "Only the platform pool can take this {{what}}, and the operator of this deployment does not let it take this kind of run.",
+    "onlyThePlatformPoolCan": "Only the platform pool can take this {{what}}, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.",
     "noPoolOrTrustKeeps": "No pool or trust keeps its working copies where this {{what}} needs them. Give a pool or trust the store that the run’s working copy is in.",
     "noPoolCanTakeThis": "No pool can take this {{what}}. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.",
     "thisWhatUsesTheDefault": "This {{what}} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.",

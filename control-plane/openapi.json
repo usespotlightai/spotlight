@@ -5603,7 +5603,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out"
+            "description": "Already accepted, revoked or run out, or no longer working"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -6394,7 +6394,7 @@
             "description": "No such run"
           },
           "409": {
-            "description": "The run is not leased by this runner on that attempt"
+            "description": "The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt."
           },
           "422": {
             "description": "An attempt that is not a whole number from 1"
@@ -12721,7 +12721,7 @@
     },
     "/admin/workspaces/{workspaceId}/platform-pool": {
       "put": {
-        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
+        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that use secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
         "operationId": "setWorkspacePlatformPool",
         "parameters": [
           {
@@ -32221,6 +32221,15 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
+          },
+          "status": {
+            "type": "string",
+            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
+            "enum": [
+              "pending",
+              "stopped"
+            ],
+            "example": "pending"
           }
         },
         "required": [
@@ -32230,7 +32239,8 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt"
+          "expiresAt",
+          "status"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -32358,7 +32368,8 @@
               "pending",
               "accepted",
               "revoked",
-              "expired"
+              "expired",
+              "stopped"
             ],
             "example": "pending"
           }
@@ -35061,10 +35072,16 @@
             "type": "boolean",
             "example": true,
             "description": "The runs of the pool go out through the platform egress of this deployment"
+          },
+          "allowsSecrets": {
+            "type": "boolean",
+            "example": false,
+            "description": "The operator of this deployment lets the pool take runs that use secrets"
           }
         },
         "required": [
-          "egress"
+          "egress",
+          "allowsSecrets"
         ]
       },
       "CredentialSourceResponseDto": {
@@ -35884,7 +35901,7 @@
           "allowsSecrets": {
             "type": "boolean",
             "example": true,
-            "description": "True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default"
+            "description": "True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default"
           },
           "allowsReviewWork": {
             "type": "boolean",
@@ -35912,7 +35929,7 @@
           "allowsSecrets": {
             "type": "boolean",
             "example": false,
-            "description": "The platform pool takes runs that inject secrets or a Spotlight token"
+            "description": "The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress"
           },
           "allowsReviewWork": {
             "type": "boolean",
@@ -55206,7 +55223,7 @@
           "costPerRun": {
             "type": "number",
             "nullable": true,
-            "description": "What it spent per scored run; unknown while any of it went unpriced or was in another currency"
+            "description": "What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one"
           },
           "currency": {
             "type": "string",
@@ -55251,6 +55268,7 @@
               "no-candidate",
               "no-held-out-gain",
               "not-cheaper",
+              "cost-unmeasured",
               "over-regression-limit",
               "likely-overfit",
               "station-gone",
@@ -56027,7 +56045,7 @@
           "costPerRunOnCompared": {
             "type": "number",
             "nullable": true,
-            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline"
+            "description": "What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline"
           },
           "usageOnCompared": {
             "nullable": true,

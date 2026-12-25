@@ -6,7 +6,8 @@
     "thisInvitationIsRevoked": "This invitation is revoked.",
     "thisInvitationHasExpiredPlease": "This invitation has expired. Please request a new one.",
     "theInvitation": "The invitation",
-    "invitationLinkDoesntWork": "Invitation link doesn’t work"
+    "invitationLinkDoesntWork": "Invitation link doesn’t work",
+    "thisInvitationNoLongerWorks": "This invitation no longer works. Ask an admin of the workspace to send a new one."
   },
   "accountEmails": {
     "addEmail": "Add email",

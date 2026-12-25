@@ -228,9 +228,6 @@
   "useStopRunAction": {
     "stopRun": "Stop run"
   },
-  "useSuspendMember": {
-    "sorryTheMemberCouldntBe": "Sorry, the member couldn’t be suspended."
-  },
   "useUnsuspendMember": {
     "sorryTheMemberCouldntBe": "Sorry, the member couldn’t be unsuspended."
   },
@@ -303,5 +300,9 @@
   },
   "stackRepository": {
     "theRepository": "the repository"
+  },
+  "useEndMemberAccess": {
+    "couldNotSuspend": "Sorry, the member couldn’t be suspended.",
+    "couldNotChangeTheRole": "Sorry, the role couldn’t be changed."
   }
 }

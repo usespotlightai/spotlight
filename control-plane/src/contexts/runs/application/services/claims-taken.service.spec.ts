@@ -66,6 +66,7 @@ const taking = (
         throw new Error('pooled_1 is spent');
       }
     }),
+    release: vi.fn(async () => {}),
   };
 
   const info = vi.fn();
@@ -138,6 +139,26 @@ describe('ClaimsTaken', () => {
       'pooled_1 is spent',
     );
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('puts a run back in the queue on the same attempt, lets its runner go and says why', async () => {
+    const { taken, saved, runners, info } = taking();
+
+    await taken.putBack(claimed(), RUNNER, 'the pool may not use secrets');
+
+    expect(saved.map((each) => [each.state, each.attempt.number])).toEqual([
+      ['queued', 1],
+    ]);
+    expect(runners.release).toHaveBeenCalledExactlyOnceWith(RUNNER, NOW);
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      {
+        workspaceId: 'ws_1',
+        runId: 'run_1',
+        runnerId: RUNNER.value,
+        because: 'the pool may not use secrets',
+      },
+      'Put a run back in the queue',
+    );
   });
 
   it('unclaims the check its runner could not take', async () => {

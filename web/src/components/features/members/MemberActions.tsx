@@ -24,6 +24,7 @@ type MemberActionsProps = {
   disabled: boolean;
   onChangeRole: (role: Role) => void;
   onAsk: (change: MemberChange) => void;
+  onSuspend: () => void;
 };
 
 export function MemberActions({
@@ -36,6 +37,7 @@ export function MemberActions({
   disabled,
   onChangeRole,
   onAsk,
+  onSuspend,
 }: MemberActionsProps) {
   const offered = rolesOffered(role, assignableRoles);
   const changesRole = offered.length >= 2;
@@ -78,7 +80,7 @@ export function MemberActions({
         )}
 
         {mayBeSuspended && (
-          <DropdownMenuItem onClick={() => onAsk('suspend')}>
+          <DropdownMenuItem onClick={onSuspend}>
             {t('members.memberActions.suspend')}
           </DropdownMenuItem>
         )}

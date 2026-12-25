@@ -155,4 +155,34 @@ describe('RunnerClaimants', () => {
     expect(pools.find).not.toHaveBeenCalled();
     expect(trusts.find).not.toHaveBeenCalled();
   });
+
+  it('lets a runner of the platform pool use secrets only while the operator allows it', async () => {
+    const refusing = aPlatformPool({ allows: { allowsSecrets: false } });
+    const allowing = aPlatformPool({ allows: { allowsSecrets: true } });
+    const runner = aRunner({ through: allowing, host: null });
+
+    await expect(
+      claimants(runner, { pool: refusing }).mayUseSecrets(ID),
+    ).resolves.toBe(false);
+    await expect(
+      claimants(runner, { pool: allowing }).mayUseSecrets(ID),
+    ).resolves.toBe(true);
+    await expect(claimants(runner).mayUseSecrets(ID)).resolves.toBe(false);
+  });
+
+  it('lets a runner of a pool or trust of the workspace use secrets, also once that is gone, and an unknown runner none', async () => {
+    const pool = aPullPool();
+    const trust = aTrust();
+
+    await expect(
+      claimants(aRunner({ through: pool }), { pool }).mayUseSecrets(ID),
+    ).resolves.toBe(true);
+    await expect(
+      claimants(aRunner({ through: pool })).mayUseSecrets(ID),
+    ).resolves.toBe(true);
+    await expect(
+      claimants(aRunner({ through: trust }), { trust }).mayUseSecrets(ID),
+    ).resolves.toBe(true);
+    await expect(claimants(null).mayUseSecrets(ID)).resolves.toBe(false);
+  });
 });

@@ -5,6 +5,7 @@ import type {
   IdleSandboxResponseDto,
   LeasedRunResponseDto,
   LiveRunnerResponseDto,
+  PlatformPoolSourceResponseDto,
   RunnerActivityResponseDto,
   RunnerFleetResponseDto,
 } from '@/lib/api';
@@ -263,8 +264,24 @@ const PLATFORM_POOL_TIP = t('runners.runner.spotlightAddsThisPoolTo');
 
 export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.theRunsOfThisPool');
 
-export const platformPoolTip = (egress: boolean): string =>
-  egress ? `${PLATFORM_POOL_TIP} ${SPOTLIGHT_EGRESS_TIP}` : PLATFORM_POOL_TIP;
+const THROUGH_SPOTLIGHT_EGRESS = t('runners.runner.throughSpotlightEgress');
+
+const NO_SECRETS_TIP = t('runners.runner.takesNoSecrets');
+
+export const platformPoolTip = (
+  platform: PlatformPoolSourceResponseDto,
+): string =>
+  [
+    PLATFORM_POOL_TIP,
+    ...(platform.allowsSecrets
+      ? platform.egress
+        ? [SPOTLIGHT_EGRESS_TIP]
+        : []
+      : [
+          ...(platform.egress ? [THROUGH_SPOTLIGHT_EGRESS] : []),
+          NO_SECRETS_TIP,
+        ]),
+  ].join(' ');
 
 export const poolStatus = (pool: PushPool): string => {
   const running = pool.runners.filter(

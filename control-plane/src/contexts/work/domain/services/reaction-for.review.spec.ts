@@ -12,9 +12,11 @@ import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { Branch } from '@work/domain/value-objects/branch.vo';
 import {
   deliveryLineOf,
+  lineMapOf,
   repositoryOf,
   reviewLineOf,
   reviewsOf,
+  stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
@@ -160,6 +162,36 @@ describe('ReactionFor, with a review request', () => {
     expect(keyOf([naming, second, first])).toBe('zeta');
     expect(keyOf([second, first])).toBe('alpha');
     expect(keyOf([first, second])).toBe('alpha');
+  });
+
+  it('passes over a review line where no agent works', () => {
+    const line = lineOf(LineRole.REVIEW, [], 'alpha');
+    const { backlog, completed } = line;
+    const empty = lineMapOf({
+      id: line.id,
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      key: line.key,
+      name: line.name,
+      role: line.role,
+      reviews: line.reviews,
+      stations: [
+        stationOf({
+          id: backlog.id,
+          key: backlog.key,
+          name: backlog.name,
+          position: 0,
+          kind: 'backlog',
+        }),
+        completed,
+      ],
+    });
+
+    const answer = requested({ lines: [empty, review] });
+
+    expect(empty.entry).toBeNull();
+    expect(answer.kind === 'opens' && answer.on.line.id).toEqual(review.id);
+    expect(requested({ lines: [empty] }).kind).not.toBe('opens');
   });
 
   it('takes a review only of a repository that a line of the workspace names', () => {

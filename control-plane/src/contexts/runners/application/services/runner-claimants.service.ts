@@ -57,6 +57,21 @@ export class RunnerClaimants implements RunnerClaimantsPort {
     };
   }
 
+  async mayUseSecrets(runnerId: RunnerId): Promise<boolean> {
+    const runner = await this.runners.find(runnerId);
+
+    if (!runner) {
+      return false;
+    }
+
+    const { poolId } = runner.source;
+    const pool = poolId ? await this.pools.find(poolId) : null;
+
+    return (
+      pool?.takes({ kind: 'run', usesSecrets: true }) ?? !runner.isPlatform
+    );
+  }
+
   // A run keeps this key once the runner claims it, so the key is read now and not later.
   private async cameThrough(runner: Runner): Promise<{
     readonly source: RunnerSource;

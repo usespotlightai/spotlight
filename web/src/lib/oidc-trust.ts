@@ -28,7 +28,7 @@ export const trustNote = (trust: OidcTrust): TooltipNote => ({
     ? t('secrets.oidcTrust.createdByName', { name: trust.createdBy.name })
     : t('secrets.oidcTrust.createdByADeletedAccount'),
   body: nonEmpty(trust.createdBy.name)
-    ? t('secrets.oidcTrust.itsTokensActForThis')
+    ? t('secrets.oidcTrust.itKeepsWorking')
     : t('secrets.oidcTrust.itsTokensActForThat'),
   rows: [
     [t('secrets.oidcTrust.created'), exactly(trust.createdAt)],

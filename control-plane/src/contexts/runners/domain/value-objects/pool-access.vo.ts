@@ -82,7 +82,7 @@ export class PlatformAccess {
   readonly egressTraffic = EgressTraffic.all();
 
   // The operator of the deployment can disable the platform pool of one workspace. No other pool can be disabled.
-  // The platform pool takes runs that inject secrets, and checks and diffs, only after the operator allows them for the workspace. The secrets of such runs go through the egress of the deployment, and pushes start checks and diffs with no person asking, so each is a choice for the workspace.
+  // The platform pool takes runs that use secrets, and checks and diffs, only after the operator allows them for the workspace. Egress of the deployment injects some of these secrets, the sandbox gets the real values of others, and pushes start checks and diffs with no person asking, so each is a choice for the workspace.
   private constructor(
     readonly egress: EgressReference | null,
     readonly disabled: boolean,

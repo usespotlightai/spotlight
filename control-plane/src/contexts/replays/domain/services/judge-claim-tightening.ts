@@ -86,7 +86,7 @@ const ruledOf = (text: string): string => {
  * be longer than a claim may be.
  */
 export const tightenedClaimOf = (claim: string): string | null => {
-  const text = claim.trim().replace(/[.\s]+$/, '');
+  const text = claim.trim().replace(/(?<![.\s])[.\s]+$/, '');
 
   if (
     text.length === 0 ||

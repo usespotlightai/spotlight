@@ -12,8 +12,16 @@ export class PlatformPoolSourceResponseDto {
   })
   readonly egress: boolean;
 
-  constructor(egress: boolean) {
-    this.egress = egress;
+  @ApiProperty({
+    example: false,
+    description:
+      'The operator of this deployment lets the pool take runs that use secrets',
+  })
+  readonly allowsSecrets: boolean;
+
+  constructor(fields: PlatformPoolSourceResponseDto) {
+    this.egress = fields.egress;
+    this.allowsSecrets = fields.allowsSecrets;
   }
 }
 

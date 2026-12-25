@@ -55,7 +55,7 @@ const fenced = (shown: string): string => {
 };
 
 const codeSpanOf = (text: string): string => {
-  const flat = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  const flat = text.replace(/(?<!\s)\s*[\r\n]\s*/g, ' ');
   const ticks = '`'.repeat(longestTicks(flat) + 1);
   const padded = /^`|`$/.test(flat) ? ` ${flat} ` : flat;
 

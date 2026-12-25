@@ -1,3 +1,4 @@
+import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
@@ -78,7 +79,7 @@ const fileParts = (one: Attachment) => ({
   size: one.size,
 });
 
-/** The values of a task, a run and a chat that hold more than one text, each made of the given text wherever it takes one. */
+/** The values of a task, a run, a chat and an integration that hold more than one text, each made of the given text wherever it takes one. */
 export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
   {
     Approval: (raw) =>
@@ -350,5 +351,25 @@ export const OF_SEVERAL_PARTS: Readonly<Record<string, (raw: string) => Kept>> =
         ToolCall.of(Tool.of(TOOL), ToolInputs.of({ body: raw, [raw]: 1 })),
         (one) => one.parts,
         (one) => ToolCall.rehydrate(one.parts),
+      ),
+    SpecOperation: (raw) =>
+      kept(
+        SpecOperation.of({
+          name: 'get-pet',
+          upstream: raw,
+          description: raw,
+          inputs: [],
+          writes: false,
+          call: { kind: 'mcp', tool: raw },
+        }),
+        ({ name, upstream, description, inputs, writes, call }) => ({
+          name,
+          upstream,
+          description,
+          inputs,
+          writes,
+          call,
+        }),
+        SpecOperation.rehydrate,
       ),
   };
