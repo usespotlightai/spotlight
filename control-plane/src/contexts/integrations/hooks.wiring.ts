@@ -204,6 +204,10 @@ import {
   type TokenIssuer,
 } from '@shared-kernel/application/ports/token-issuer.port';
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import type { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import { LIFECYCLE_HOOKS } from '@work/application/ports/lifecycle-hooks.port';
 import {
@@ -519,6 +523,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       CAUSATION,
       LOGGER,
       TELEMETRY,
+      ENTRIES_APART,
     ],
     useFactory: (
       runtime: HookRuntimePort,
@@ -532,6 +537,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       causation: CausationPort,
       logger: LoggerPort,
       telemetry: TelemetryPort,
+      apart: EntriesApartOf,
     ) =>
       new WorkHookFirings(
         runtime,
@@ -545,6 +551,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
         causation,
         logger,
         telemetry,
+        apart,
       ),
   },
 
