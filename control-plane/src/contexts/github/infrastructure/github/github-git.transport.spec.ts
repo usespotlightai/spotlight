@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { GitHubGitTransport } from '@github/infrastructure/github/github-git.transport';
@@ -6,7 +8,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 
@@ -79,5 +81,111 @@ describe('GitHubGitTransport', () => {
       body: null,
     });
     expect(new Headers(init?.headers).get('authorization')).toMatch(/^Basic /);
+  });
+
+  describe('a pack', () => {
+    const MINUTE = 60_000;
+
+    const signalOf = (init: RequestInit): AbortSignal => {
+      if (!init.signal) {
+        throw new Error('expected a signal');
+      }
+
+      return init.signal;
+    };
+
+    // As fetch does, the body fails once the signal aborts.
+    const packOf = async (parts: number) => {
+      let left = parts;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init: RequestInit) => {
+          const signal = signalOf(init);
+
+          return new Response(
+            new ReadableStream<Uint8Array>(
+              {
+                start: (controller) => {
+                  signal.addEventListener('abort', () =>
+                    controller.error(signal.reason),
+                  );
+                },
+                pull: (controller) => {
+                  if (left === 0) {
+                    controller.close();
+                    return;
+                  }
+                  left -= 1;
+                  controller.enqueue(new Uint8Array([left]));
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        }),
+      );
+      const { body } = await new GitHubGitTransport(access, logger).call(
+        WORKSPACE,
+        REPOSITORY,
+        CALL,
+      );
+
+      if (!(body instanceof Readable)) {
+        throw new Error('expected a stream');
+      }
+
+      return body;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('comes whole to a reader who takes hours, as long as it goes on', async () => {
+      const got: number[] = [];
+      const body: AsyncIterable<Uint8Array> = await packOf(30);
+
+      for await (const part of body) {
+        got.push(...part);
+        await vi.advanceTimersByTimeAsync(9 * MINUTE);
+      }
+
+      expect(got).toEqual(Array.from({ length: 30 }, (_, at) => 29 - at));
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('breaks off after ten minutes in which its reader took nothing', async () => {
+      const body = await packOf(1_000);
+      const failed = vi.fn();
+      body.on('error', failed);
+      await new Promise((resolve) => {
+        body.once('readable', resolve);
+      });
+      body.read();
+
+      await vi.advanceTimersByTimeAsync(9 * MINUTE);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+
+      expect(failed).toHaveBeenCalledOnce();
+      expect(body.destroyed).toBe(true);
+    });
+
+    it('keeps no timer once its reader leaves', async () => {
+      const body = await packOf(1_000);
+      await new Promise((resolve) => {
+        body.once('readable', resolve);
+      });
+
+      body.destroy();
+
+      await vi.waitFor(() => {
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    });
   });
 });
