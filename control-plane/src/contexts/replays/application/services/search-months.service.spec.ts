@@ -82,6 +82,9 @@ describe('SearchMonths', () => {
       await memory.budgetRepository.of(STATION.lineId, monthStartOf(NOW)),
     );
 
+    expect(month.workspaceId).toEqual(STATION.workspaceId);
+    expect(month.teamId).toEqual(STATION.teamId);
+
     await memory.budgetRepository.save(
       month.admit(
         {

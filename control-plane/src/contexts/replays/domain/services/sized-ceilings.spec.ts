@@ -31,10 +31,14 @@ const SPLIT = HeldOutSplit.drawn({
 
 const usd = (amount: number) => Money.of(amount, 'USD');
 
-const priced = (perRun: number, judging: number | null): ConfigPrice => ({
+const priced = (
+  perRun: number,
+  judging: number | null,
+  p90 = perRun * 1.5,
+): ConfigPrice => ({
   kind: 'priced',
   perRun: usd(perRun),
-  p90: usd(perRun * 1.5),
+  p90: usd(p90),
   from: 'replay',
   judging: judging === null ? null : usd(judging),
 });
@@ -107,6 +111,39 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
       (once?.amount ?? 0) + 0.05 * 2 * runs,
       2,
     );
+  });
+
+  it('pays for the runs alone while the judge has no price', () => {
+    const runs = plannedSearchRuns(ASKED, SPLIT);
+
+    expect(need(priced(0.1, 0.05))?.amount).toBeCloseTo(
+      (need(priced(0.1, null))?.amount ?? 0) + 0.05 * runs,
+      1,
+    );
+  });
+
+  it('covers what the search needs before it can pick, where that is more than its plan', () => {
+    const small = {
+      budget: aBudget({ ceiling: 10, iterations: 1, perIteration: 1 }),
+      split: SPLIT,
+      calibrates: false,
+      price: priced(0.3, 0.1),
+      patternTasks: 0,
+      claimMarks: 0,
+    };
+    const shortAt = (ceiling: Money | null) =>
+      ceiling &&
+      searchShortfall({
+        ...small,
+        calibrationTasks: 30,
+        budget: small.budget.withCeiling(wholeCeilingOf(ceiling)),
+      });
+    const planned = searchNeedOf({ ...small, calibrationTasks: null });
+    const needed = searchNeedOf({ ...small, calibrationTasks: 30 });
+
+    expect(shortAt(planned)?.needed).toEqual(needed);
+    expect(shortAt(needed)).toBeNull();
+    expect(planned && needed?.isWithin(planned)).toBe(false);
   });
 
   it('is unknown until a run of the live config is priced', () => {
@@ -408,6 +445,13 @@ describe('the ceiling of a calibration or check whose line leaves the replay_che
     );
   });
 
+  it('sizes it at the dearest run but the top tenth where that is dearer than the mean with room', () => {
+    // 2 tasks × 4 runs × $1.00, and 8 sessions × $0.10
+    expect(checkCeiling(thresholdOf(true), priced(0.25, 0.1, 1), 2)).toEqual(
+      usd(9),
+    );
+  });
+
   it('keeps the ceiling a line writes, and the one it checks before sizing until a run is priced', () => {
     expect(checkCeiling(thresholdOf(false), priced(0.25, 0.1), 30)).toEqual(
       usd(10),
@@ -415,6 +459,7 @@ describe('the ceiling of a calibration or check whose line leaves the replay_che
     expect(checkCeiling(thresholdOf(true), { kind: 'unpriced' }, 30)).toEqual(
       usd(10),
     );
+    expect(checkCeiling(thresholdOf(true), null, 30)).toEqual(usd(10));
     expect(checkCeiling(thresholdOf(true), priced(0.25, 0.1), 0)).toEqual(
       usd(10),
     );
@@ -459,6 +504,12 @@ describe('what of a sized calibration the line’s month pays for now (R11)', ()
     ).toEqual({ kind: 'whole' });
     expect(
       calibrationMonthShareOf(thresholdOf(true), null, 20, month(100, 1)),
+    ).toEqual({ kind: 'whole' });
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), judging, 20, {
+        ceiling: Money.of(100, 'EUR'),
+        left: Money.of(1, 'EUR'),
+      }),
     ).toEqual({ kind: 'whole' });
   });
 

@@ -342,3 +342,37 @@ describe('Replay.dispatchPool', () => {
     expect(team.dispatchPool).toEqual(DispatchPool.ofTeam(team.teamId));
   });
 });
+
+describe('freeSlotsAmong', () => {
+  it('names the slots no run is in, as many as there is room for', () => {
+    const one = aReplay({ id: 'replay_a', count: 1 }).reserving(
+      slots(1),
+      runIds(),
+      NOW,
+    );
+    const inTheSameSlot = aReplay({ id: 'replay_b', count: 1 }).reserving(
+      slots(1),
+      runIds(),
+      NOW,
+    );
+
+    expect(freeSlotsAmong([one], 4)).toEqual([1, 2, 3]);
+    expect(freeSlotsAmong([one, inTheSameSlot], 4)).toEqual([1, 2]);
+  });
+});
+
+describe('the turn of a replay', () => {
+  it('comes by when it started, and by its id when two started together', () => {
+    const first = (...replays: readonly Replay[]) =>
+      dispatchedInTurn(replays, runIds(), NO_SEARCHES, UNKNOWN, NOW)[0]?.id
+        .value;
+    const a = aReplay({ id: 'replay_a', count: 5 });
+    const b = aReplay({ id: 'replay_b', count: 5 });
+    const aLater = aReplay({ id: 'replay_a', count: 5, at: later(1) });
+
+    expect(first(a, b)).toBe('replay_a');
+    expect(first(b, a)).toBe('replay_a');
+    expect(first(aLater, b)).toBe('replay_b');
+    expect(first(b, aLater)).toBe('replay_b');
+  });
+});
