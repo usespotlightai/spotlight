@@ -4,6 +4,8 @@
 //   no station it hands to can                                       // → refused
 //   the person chose a station of another line                       // → refused
 //   the person left the title blank                                  // → refused
+import { InvalidTaskEditError } from '@maintenance/domain/exceptions/invalid-task-edit.error';
+import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import {
   ensureFilesTask,
   ensureTaskChangeFits,
@@ -107,13 +109,21 @@ const expectedOf = (history: History): Expected => {
 
 // ---- The driver ----
 
+// Only a refusal with a reason for the person is one; anything else thrown is a failure.
 const outcomeOf = (work: () => void): 'allowed' | 'refused' => {
   try {
     work();
 
     return 'allowed';
-  } catch {
-    return 'refused';
+  } catch (error) {
+    if (
+      error instanceof PatternNotRoutableError ||
+      error instanceof InvalidTaskEditError
+    ) {
+      return 'refused';
+    }
+
+    throw error;
   }
 };
 
