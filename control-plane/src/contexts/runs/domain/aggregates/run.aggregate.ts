@@ -115,17 +115,11 @@ export interface RunStart {
 const LOST = RunFailure.of('runner-lost').retry;
 
 // What a run says when it leaves its runner to wait on the queue.
-const LEFT_TO_WAIT: Partial<
-  Record<
-    RunFailure['code'],
-    | typeof RunUsageLimited
-    | typeof RunCredentialRejected
-    | typeof RunSecretsNotAllowed
-  >
-> = {
+const LEFT_TO_WAIT = {
+  'usage-limited': RunUsageLimited,
   'credential-rejected': RunCredentialRejected,
   'secrets-not-allowed': RunSecretsNotAllowed,
-};
+} as const;
 
 const endingIn = (outcome: RunOutcome): RunState =>
   RUN_LIFECYCLE.transitions[endEventOf(outcome)].to;
@@ -1207,13 +1201,14 @@ export class Run extends EventRecorder {
       return this.endedTurn(by, outcome, report, now);
     }
 
+    const code = outcome.failure?.code;
+
     if (
-      outcome.failure?.code === 'usage-limited' ||
-      outcome.failure?.code === 'secrets-not-allowed' ||
-      (outcome.failure?.code === 'credential-rejected' &&
-        !this.usedItsOwnKey(workspaceHoldsKey))
+      code === 'usage-limited' ||
+      code === 'secrets-not-allowed' ||
+      (code === 'credential-rejected' && !this.usedItsOwnKey(workspaceHoldsKey))
     ) {
-      return this.afterTheHold(by, outcome, report, now, retryProbe);
+      return this.afterTheHold(code, by, outcome, report, now, retryProbe);
     }
 
     if (outcome.failure?.code !== 'unfetched') {
@@ -1230,6 +1225,7 @@ export class Run extends EventRecorder {
 
   // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. One whose operator took away the permission to use secrets waits there for a runner that may use them, with no hold. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
   private afterTheHold(
+    code: keyof typeof LEFT_TO_WAIT,
     by: RunnerId,
     outcome: RunOutcome,
     report: HandoverReport,
@@ -1252,7 +1248,7 @@ export class Run extends EventRecorder {
         : { heldAttempts: [...this.heldAttempts, this.attempt] },
     );
 
-    const Left = LEFT_TO_WAIT[outcome.failure.code] ?? RunUsageLimited;
+    const Left = LEFT_TO_WAIT[code];
 
     again.record(new Left(this.id, this.workspaceId, by, now, this.attempt));
 

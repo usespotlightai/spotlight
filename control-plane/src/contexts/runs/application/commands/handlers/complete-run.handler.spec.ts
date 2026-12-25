@@ -476,6 +476,33 @@ describe('CompleteRunHandler', () => {
     },
   );
 
+  it('puts the run a person’s retry let through back on the queue at no cost when egress refused its harness the key', async () => {
+    const saved: Run[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      run: () => leased(['CLAUDE_CODE_OAUTH_TOKEN']),
+      mayInject: false,
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => true,
+        unprobedBy: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        REFUSED_BY_EGRESS,
+      ),
+    );
+
+    expect(saved[0]?.state).toBe('queued');
+    expect(saved[0]?.heldAttempts).toEqual([]);
+    expect(saved[0]?.retryProbeAttempts.map((each) => each.number)).toEqual([
+      1,
+    ]);
+  });
+
   it('ends a run that waits for nothing as not allowed its secrets once egress refused its harness the key', async () => {
     const saved: Run[] = [];
 

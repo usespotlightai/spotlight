@@ -98,7 +98,8 @@ export class CompleteRunHandler implements CommandHandlerPort<
 
       const retryProbe =
         outcome.failure?.code === 'usage-limited' ||
-        outcome.failure?.code === 'credential-rejected'
+        outcome.failure?.code === 'credential-rejected' ||
+        outcome.failure?.code === 'secrets-not-allowed'
           ? await this.holds.isRetryProbe(run)
           : false;
       const workspaceHoldsKey =
