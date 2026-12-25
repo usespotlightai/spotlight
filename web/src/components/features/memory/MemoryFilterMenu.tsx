@@ -44,7 +44,7 @@ export function MemoryFilterMenu({ teamId }: MemoryFilterMenuProps) {
 
   return (
     <FilterMenu
-      label={t('memory.memoryFilterMenu.filterMemories')}
+      label={t('memory.memoryFilterMenu.label')}
       compact
       triggerSize="regular"
       applied={narrowedBy(filter)}

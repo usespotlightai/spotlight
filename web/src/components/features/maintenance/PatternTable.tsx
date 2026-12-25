@@ -36,14 +36,14 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
     <InsightsCard
       flat
       tableOnly={patterns.length > 0}
-      title={t('maintenance.patternTable.patterns')}
+      title={t('maintenance.patternTable.title')}
       description={PATTERNS_NOTE}
     >
       {patterns.length === 0 ? (
         <p className="text-muted-foreground text-sm">{NO_PATTERNS}</p>
       ) : (
         <NestedTable
-          label={t('maintenance.patternTable.patterns')}
+          label={t('maintenance.patternTable.title')}
           headings={PATTERN_HEADINGS}
         >
           {patternRowsOf(patterns).map(({ pattern, linked }) => {

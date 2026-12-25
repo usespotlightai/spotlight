@@ -115,13 +115,13 @@ export function useAttachments(
         dispatch({
           type: 'failed',
           key,
-          problem: t('common.useAttachments.uploadFailed'),
+          problem: t('common.useAttachments.uploadError'),
         });
       } else if (state === 'missing' && (waits || isExpired(each))) {
         dispatch({
           type: 'failed',
           key,
-          problem: t('common.useAttachments.noLongerHere'),
+          problem: t('common.useAttachments.missingError'),
         });
       }
     };
@@ -174,7 +174,7 @@ export function useAttachments(
           : {
               type: 'failed',
               key: pending.key,
-              problem: t('common.useAttachments.uploadFailed'),
+              problem: t('common.useAttachments.uploadError'),
             },
       );
     };

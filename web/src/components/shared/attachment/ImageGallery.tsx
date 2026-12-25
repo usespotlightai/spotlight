@@ -354,7 +354,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                       aria-live="polite"
                       className="text-sm text-white/80 tabular-nums"
                     >
-                      {t('shared.imageGallery.placeOfTotal', {
+                      {t('shared.imageGallery.position', {
                         place: index + 1,
                         total: sorted.length,
                       })}
@@ -419,7 +419,7 @@ export function ImageGallery({ children }: { children: ReactNode }) {
                       event.stopPropagation();
                       void close();
                     }}
-                    aria-label={t('shared.imageGallery.close')}
+                    aria-label={t('common.action.close')}
                     className={`absolute top-0 left-full ml-2 ${OVERLAY_BUTTON}`}
                   >
                     <XIcon aria-hidden />

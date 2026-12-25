@@ -29,7 +29,7 @@ export function VersionProperties({
   const live = configFingerprint(outcomes.data?.groups ?? []);
 
   return (
-    <TabSection level={3} title={t('stations.versionProperties.liveConfig')}>
+    <TabSection level={3} title={t('stations.versionProperties.title')}>
       <div data-slot="live-config">
         {loading(outcomes) ? (
           <PropertyList>
@@ -39,7 +39,7 @@ export function VersionProperties({
           </PropertyList>
         ) : failed(outcomes) ? (
           <p className="text-muted-foreground text-sm">
-            {t('stations.versionProperties.sorryTheStationsRunsCouldnt')}
+            {t('stations.versionProperties.loadError')}
           </p>
         ) : live ? (
           <PropertyList>
@@ -52,7 +52,7 @@ export function VersionProperties({
                 <span>
                   {nonEmpty(live.since)
                     ? formatDay(live.since)
-                    : t('stations.versionProperties.noRunEndedYet')}
+                    : t('stations.versionProperties.noEndedRun')}
                 </span>
               </WithTooltip>
             </Property>
@@ -75,7 +75,7 @@ export function VersionProperties({
           </PropertyList>
         ) : (
           <p className="text-muted-foreground text-sm">
-            {t('stations.versionProperties.noRunHasUsedA')}
+            {t('stations.versionProperties.empty')}
           </p>
         )}
       </div>

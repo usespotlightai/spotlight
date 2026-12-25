@@ -13,16 +13,16 @@ export function StackPushOrigin({ stack }: StackPushOriginProps) {
 
   return (
     <span
-      title={t('changes.stackPushOrigin.commitHead', {
+      title={t('changes.stackPushOrigin.commit', {
         head: shortCommit(stack.push.head),
       })}
       className="hidden shrink-0 text-muted-foreground text-xs @md/pane:inline"
     >
       {nonEmpty(stack.push.pushedBy)
-        ? t('changes.stackPushOrigin.pushedByPushedBy', {
+        ? t('changes.stackPushOrigin.pushedBy', {
             pushedBy: stack.push.pushedBy,
           })
-        : t('changes.stackPushOrigin.pushedToThePullRequest')}
+        : t('changes.stackPushOrigin.pushedByUnknown')}
     </span>
   );
 }

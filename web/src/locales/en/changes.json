@@ -1,124 +1,138 @@
 {
   "changeStack": {
-    "right": "Right",
-    "partlyRight": "Partly right",
-    "missed": "Missed",
-    "changed": "Changed",
-    "thisLayerChangedSinceThe": "This layer changed since the previous stack. Read it again.",
-    "new": "New",
-    "thisLayerIsNewSince": "This layer is new since the previous stack.",
-    "resizeTheChangeStack": "Resize the change stack"
+    "verdict": {
+      "right": "Right",
+      "partlyRight": "Partly right",
+      "missed": "Missed"
+    },
+    "modifiedLabel": "Changed",
+    "modifiedDescription": "This layer changed since the previous stack. Read it again.",
+    "addedLabel": "New",
+    "addedDescription": "This layer is new since the previous stack.",
+    "resize": "Resize the change stack"
   },
   "changeStackNotice": {
-    "aStackAppearsHereWhen": "A stack appears here when a run finishes at a station that generates change stacks.",
-    "changeStackOnHold": "Change stack on hold",
-    "generatingTheChangeStack": "Generating the change stack",
-    "sorryTheChangeStackCouldnt": "Sorry, the change stack couldn’t be generated",
-    "generationStoppedBeforeItFinished": "Generation stopped before it finished.",
-    "noChangeStackYet": "No change stack yet",
-    "grouping": "Grouping {{hunks}} across {{files}} into review order."
+    "emptyDescription": "A stack appears here when a run finishes at a station that generates change stacks.",
+    "onHold": "Change stack on hold",
+    "generatingTitle": "Generating the change stack",
+    "errorTitle": "Sorry, the change stack couldn’t be generated",
+    "errorDescription": "Generation stopped before it finished.",
+    "emptyTitle": "No change stack yet",
+    "generatingDescription": "Grouping {{hunks}} across {{files}} into review order."
   },
   "changeStackPage": {
-    "changeStack": "Change stack"
+    "title": "Change stack"
   },
   "changeStackSkeleton": {
-    "loadingTheChangeStack": "Loading the change stack"
+    "loading": "Loading the change stack"
   },
   "changeStackView": {
-    "changeStack": "Change stack"
+    "navLabel": "Change stack"
   },
   "changesRow": {
     "changes": "Changes"
   },
   "fileDiffSkeleton": {
-    "loadingTheChanges": "Loading the changes"
+    "loading": "Loading the changes"
   },
   "fileThread": {
-    "commentsOnPath": "Comments on {{path}}",
-    "commentOnPath": "Comment on {{path}}",
-    "replyToTheSummary": "Reply to the summary"
+    "commentsLabel": "Comments on {{path}}",
+    "commentLabel": "Comment on {{path}}",
+    "replyToSummary": "Reply to the summary"
   },
   "largeDiffNotice": {
-    "thisLargeDiffIsntShown": "This large diff isn’t shown. Lines changed: {{lines}}",
+    "description": "This large diff isn’t shown. Lines changed: {{lines}}",
     "loadDiff": "Load diff"
   },
   "layerDetail": {
-    "filesInThisLayer": "Files in this layer",
+    "files": "Files in this layer",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "layers": "Layers"
   },
   "layerFileDiff": {
-    "thisFileIsBinaryIt": "This file is binary. It has no lines to show.",
+    "binary": "This file is binary. It has no lines to show.",
     "noLinesChanged": "No lines changed."
   },
   "layerFileHeader": {
-    "commentOnThisFile": "Comment on this file",
-    "added": "Added",
-    "deleted": "Deleted",
-    "renamed": "Renamed"
+    "comment": "Comment on this file",
+    "status": {
+      "added": "Added",
+      "deleted": "Deleted",
+      "renamed": "Renamed"
+    }
   },
   "layerQuestionThread": {
     "grading": "Grading",
     "notGraded": "Not graded",
     "question": "Question",
-    "iDontKnow": "I don’t know.",
+    "dontKnow": "I don’t know.",
     "changed": "Changed",
-    "theCodeChangedAfterYou": "The code changed after you answered. Please answer again.",
-    "gradingYourAnswer": "Grading your answer…",
-    "spotlightCouldntGradeYourAnswer": "Spotlight couldn’t grade your answer. Compare it with the expected answer.",
-    "expectedAnswerExpected": "Expected answer: {{expected}}",
-    "questionText": "Question: {{question}}"
+    "changedDescription": "The code changed after you answered. Please answer again.",
+    "gradingAnswer": "Grading your answer…",
+    "gradingError": "Spotlight couldn’t grade your answer. Compare it with the expected answer.",
+    "expectedAnswer": "Expected answer: {{expected}}",
+    "questionLabel": "Question: {{question}}"
   },
   "layerQuestions": {
-    "checkYourUnderstanding": "Check your understanding"
+    "title": "Check your understanding"
   },
   "pullRequestState": {
-    "draft": "Draft",
-    "open": "Open",
-    "merged": "Merged",
-    "closed": "Closed",
-    "checksPassing": "Checks passing",
-    "checksPending": "Checks pending",
-    "checksFailing": "Checks failing",
-    "checksCancelled": "Checks cancelled",
-    "inDraft": "draft",
-    "isOpen": "open",
-    "isMerged": "merged",
-    "isClosed": "closed"
+    "state": {
+      "draft": "Draft",
+      "open": "Open",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "checks": {
+      "passing": "Checks passing",
+      "pending": "Checks pending",
+      "failing": "Checks failing",
+      "cancelled": "Checks cancelled"
+    },
+    "stateInSentence": {
+      "draft": "draft",
+      "open": "open",
+      "merged": "merged",
+      "closed": "closed"
+    }
   },
   "questionAnswerForm": {
-    "iDontKnow": "I don’t know",
-    "sorryTheAnswerCouldntBe": "Sorry, the answer couldn’t be saved. Please try again.",
-    "answerQuestion": "Answer “{{question}}”",
-    "yourAnswer": "Your answer…",
+    "dontKnow": "I don’t know",
+    "saveError": "Sorry, the answer couldn’t be saved. Please try again.",
+    "label": "Answer “{{question}}”",
+    "placeholder": "Your answer…",
     "check": "Check"
   },
   "review": {
-    "lineLine": "line {{line}}",
-    "linesStartLineLine": "lines {{startLine}}–{{line}}",
-    "comment": "Comment",
-    "feedbackWithoutAVerdict": "Feedback without a verdict",
-    "approve": "Approve",
-    "goodToMerge": "Good to merge",
-    "requestChanges": "Request changes",
-    "needsAnotherPassBeforeMerging": "Needs another pass before merging",
+    "line": "line {{line}}",
+    "lines": "lines {{startLine}}–{{line}}",
+    "verdict": {
+      "comment": "Comment",
+      "approve": "Approve",
+      "requestChanges": "Request changes"
+    },
+    "verdictDescription": {
+      "comment": "Feedback without a verdict",
+      "approve": "Good to merge",
+      "requestChanges": "Needs another pass before merging"
+    },
     "you": "You"
   },
   "stackNavLayer": {
-    "anAnswerAboutThisLayer": "An answer about this layer is not right. Read the layer again.",
+    "readAgainTooltip": "An answer about this layer is not right. Read the layer again.",
     "readAgain": "Read again"
   },
   "stackNavRemoved": {
-    "removedSinceThePreviousStack": "Removed since the previous stack"
+    "title": "Removed since the previous stack"
   },
   "stackNavToggle": {
-    "atOfTotal": "{{at}} of {{total}}"
+    "position": "{{at}} of {{total}}"
   },
   "stackPushOrigin": {
-    "commitHead": "Commit {{head}}",
-    "pushedByPushedBy": "Pushed by {{pushedBy}}",
-    "pushedToThePullRequest": "Pushed to the pull request"
+    "commit": "Commit {{head}}",
+    "pushedBy": "Pushed by {{pushedBy}}",
+    "pushedByUnknown": "Pushed to the pull request"
   },
   "files": {
     "count_one": "{{count}} file",
@@ -132,7 +146,7 @@
     "incidental": "Incidental · {{intent}}"
   },
   "signInToAnswer": {
-    "onlyTeamMembersCanAnswer": "Only team members can answer this question.",
-    "logInToAnswer": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
+    "membersOnly": "Only team members can answer this question.",
+    "login": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
   }
 }

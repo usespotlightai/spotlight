@@ -12,7 +12,7 @@ const PATTERN_PANE: PaneConfig = {
   min: 320,
   max: 720,
   initial: 480,
-  label: t('maintenance.patternPanel.resizeThePattern'),
+  label: t('maintenance.patternPanel.resize'),
 };
 
 type PatternPanelProps = {
@@ -34,14 +34,14 @@ export function PatternPanel({
     <SidePane pane={PATTERN_PANE} open={open}>
       <div
         role="region"
-        aria-label={t('maintenance.patternPanel.pattern')}
+        aria-label={t('maintenance.patternPanel.title')}
         data-slot={PATTERN_PANEL_SLOT}
         className="flex min-h-0 flex-1 flex-col"
       >
         <SidePaneHeader
           icon={Repeat}
-          title={t('maintenance.patternPanel.pattern')}
-          closeLabel={t('maintenance.patternPanel.closeThePattern')}
+          title={t('maintenance.patternPanel.title')}
+          closeLabel={t('maintenance.patternPanel.close')}
           onClose={onClose}
         />
 

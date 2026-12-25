@@ -56,7 +56,7 @@ export function UsageFindingDetails({
           id="pattern-finding"
           className="font-medium text-foreground text-sm"
         >
-          {t('maintenance.usageFindingDetails.whatTheRunsShow')}
+          {t('maintenance.usageFindingDetails.evidence')}
         </h2>
         <dl data-slot="usage-finding">
           {finding.facts.map((fact) => (

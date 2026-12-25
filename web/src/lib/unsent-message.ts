@@ -12,7 +12,7 @@ export type UnsentMessage = {
 
 export const refusalOf = (error: unknown): string =>
   statusOf(error) === 409
-    ? t('inbox.unsentMessage.theConversationChangedBeforeIt')
+    ? t('inbox.unsentMessage.conversationChanged')
     : failureMessage(error);
 
 const copied = async (text: string) => {
@@ -20,12 +20,12 @@ const copied = async (text: string) => {
     await navigator.clipboard.writeText(text);
     toast.add({
       type: 'success',
-      title: t('inbox.unsentMessage.messageCopied'),
+      title: t('inbox.unsentMessage.copySuccess'),
     });
   } catch {
     toast.add({
       type: 'error',
-      title: t('inbox.unsentMessage.spotlightCouldNotCopyThe'),
+      title: t('inbox.unsentMessage.copyError'),
     });
   }
 };
@@ -53,11 +53,11 @@ export const tellUnsent = (
   const shown = toast.add({
     type: 'error',
     timeout: 0,
-    title: t('inbox.unsentMessage.yourMessageWasNotSent'),
+    title: t('inbox.unsentMessage.title'),
     description: described,
     ...(body.trim() !== '' && {
       actionProps: {
-        children: t('inbox.unsentMessage.copyMessage'),
+        children: t('inbox.unsentMessage.copy'),
         onClick: () => void copied(body),
       },
     }),

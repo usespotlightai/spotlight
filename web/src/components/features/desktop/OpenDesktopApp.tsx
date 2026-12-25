@@ -14,24 +14,24 @@ export function OpenDesktopApp({ challenge, email }: OpenDesktopAppProps) {
 
   if (failed) {
     return (
-      <AuthTitle title={t('desktop.openDesktopApp.loginDidntFinish')}>
-        {t('desktop.openDesktopApp.pleaseLogInFromThe')}
+      <AuthTitle title={t('desktop.openDesktopApp.errorTitle')}>
+        {t('desktop.openDesktopApp.errorDescription')}
       </AuthTitle>
     );
   }
 
   if (link === null) {
     return (
-      <AuthTitle title={t('desktop.openDesktopApp.openingTheSpotlightApp')}>
-        {t('desktop.openDesktopApp.loggedInAsEmail', { email })}
+      <AuthTitle title={t('desktop.openDesktopApp.openingTitle')}>
+        {t('desktop.openDesktopApp.openingDescription', { email })}
       </AuthTitle>
     );
   }
 
   return (
     <>
-      <AuthTitle title={t('desktop.openDesktopApp.openedTheSpotlightApp')}>
-        {t('desktop.openDesktopApp.loggedInAsEmailYou', { email })}
+      <AuthTitle title={t('desktop.openDesktopApp.openedTitle')}>
+        {t('desktop.openDesktopApp.openedDescription', { email })}
       </AuthTitle>
       <Button
         variant="outline"
@@ -39,7 +39,7 @@ export function OpenDesktopApp({ challenge, email }: OpenDesktopAppProps) {
         className="self-center"
         onClick={() => openInDesktop(link)}
       >
-        {t('desktop.openDesktopApp.openTheAppAgain')}
+        {t('desktop.openDesktopApp.openAgain')}
       </Button>
     </>
   );

@@ -74,6 +74,9 @@ const leaseHolderOf = (attachment: Attachment): LeaseHolder =>
         port: attachment.port,
       });
 
+// Whoever leaves lets go once, and nobody tries again later. The connections of one person can all close at the same moment, while others renew theirs, and each writes the same sandbox.
+const LET_GO_ATTEMPTS = 20;
+
 export class Sandboxes
   implements
     SandboxesPort,
@@ -736,8 +739,11 @@ export class Sandboxes
     if (found) {
       const holder = leaseHolderOf(attachment);
 
-      await reviseSandbox(this.sandboxes, found, (sandbox) =>
-        sandbox.releaseAttached(holder, at),
+      await reviseSandbox(
+        this.sandboxes,
+        found,
+        (sandbox) => sandbox.releaseAttached(holder, at),
+        LET_GO_ATTEMPTS,
       );
     }
   }

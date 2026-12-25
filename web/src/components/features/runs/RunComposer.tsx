@@ -40,26 +40,26 @@ const MODES: Partial<Record<YourMessage, Mode>> = {
 
 const labelFor = (mode: Mode, station: string): string => {
   if (mode === 'answering') {
-    return t('runs.runComposer.answerStation', { station });
+    return t('runs.runComposer.label.answering', { station });
   }
   if (mode === 'restarts') {
-    return t('runs.runComposer.sendItBackToStation', { station });
+    return t('runs.runComposer.label.restarts', { station });
   }
-  return t('runs.runComposer.messageStation', { station });
+  return t('runs.runComposer.label.message', { station });
 };
 
 const PLACEHOLDERS: Record<Mode, string> = {
-  answering: t('runs.runComposer.replyToContinueTheRun'),
-  driving: t('runs.runComposer.tellTheAgentWhatTo'),
-  holds: t('runs.runComposer.yourMessagePutsTheTask'),
-  restarts: t('runs.runComposer.sayWhatToChange'),
-  kept: t('runs.runComposer.yourMessageGoesToThe'),
+  answering: t('runs.runComposer.placeholder.answering'),
+  driving: t('runs.runComposer.placeholder.driving'),
+  holds: t('runs.runComposer.placeholder.holds'),
+  restarts: t('runs.runComposer.placeholder.restarts'),
+  kept: t('runs.runComposer.placeholder.kept'),
   message: WRITE_A_MESSAGE,
 };
 
 const placeholderFor = (mode: Mode, stoppable: boolean): string =>
   mode === 'holds' && stoppable
-    ? t('runs.runComposer.yourMessageStopsTheRun')
+    ? t('runs.runComposer.placeholder.holdsAndStops')
     : PLACEHOLDERS[mode];
 
 export function RunComposer({

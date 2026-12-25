@@ -17,19 +17,17 @@ export function DesktopHandoff({ children }: { children: ReactNode }) {
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
       <div className="flex flex-col gap-1">
         <h1 className="font-medium text-foreground text-sm">
-          {t('shell.desktopHandoff.openedInTheSpotlightDesktop')}
+          {t('shell.desktopHandoff.title')}
         </h1>
         <p className="text-muted-foreground text-sm">
-          {t('shell.desktopHandoff.ifTheAppDidNot')}
+          {t('shell.desktopHandoff.description')}
         </p>
       </div>
       <div className="flex gap-2">
         <Button variant="outline" onClick={() => openInDesktop(link)}>
-          {t('shell.desktopHandoff.openTheAppAgain')}
+          {t('shell.desktopHandoff.openAppAgain')}
         </Button>
-        <Button onClick={stayHere}>
-          {t('shell.desktopHandoff.openHereInstead')}
-        </Button>
+        <Button onClick={stayHere}>{t('shell.desktopHandoff.openHere')}</Button>
       </div>
     </main>
   );

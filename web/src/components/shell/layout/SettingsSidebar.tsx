@@ -82,7 +82,7 @@ export function SettingsSidebar({
 
       <ScrollArea className="min-h-0 flex-1">
         <nav
-          aria-label={t('shell.settingsSidebar.settings')}
+          aria-label={t('shell.settingsSidebar.label')}
           className="min-h-full flex flex-col gap-4 pt-2"
         >
           <SettingsNavGroup heading={t('shell.settingsSidebar.account')}>

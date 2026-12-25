@@ -33,7 +33,7 @@ export function ConversationSkeleton() {
 
       <ComposerFooter>
         <ChatInputSkeleton
-          placeholder={t('inbox.conversationSkeleton.reply')}
+          placeholder={t('inbox.conversationSkeleton.replyPlaceholder')}
         />
       </ComposerFooter>
     </>

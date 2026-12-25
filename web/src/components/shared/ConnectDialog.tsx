@@ -19,13 +19,13 @@ import { t } from '@/lib/i18n';
 const titleOf = (name: string, yours: boolean, again: boolean): string => {
   if (yours) {
     return again
-      ? t('shared.connectDialog.connectYoursAgain', { name })
-      : t('shared.connectDialog.connectYours', { name });
+      ? t('shared.connectDialog.title.yoursAgain', { name })
+      : t('shared.connectDialog.title.yours', { name });
   }
 
   return again
-    ? t('shared.connectDialog.connectTheTeamsAgain', { name })
-    : t('shared.connectDialog.connectTheTeams', { name });
+    ? t('shared.connectDialog.title.teamAgain', { name })
+    : t('shared.connectDialog.title.team', { name });
 };
 
 type ConnectDialogProps = {
@@ -93,8 +93,8 @@ export function ConnectDialog({
           </DialogTitle>
           <DialogDescription>
             {actsAs === 'requester'
-              ? t('shared.connectDialog.toolsActAsYou')
-              : t('shared.connectDialog.theWholeTeamUsesIt')}
+              ? t('shared.connectDialog.descriptionForRequester')
+              : t('shared.connectDialog.descriptionForTeam')}
           </DialogDescription>
         </DialogHeader>
 
@@ -110,7 +110,7 @@ export function ConnectDialog({
         )}
         {offer.isFetching && (
           <p className="text-muted-foreground text-sm">
-            {t('shared.connectDialog.readingWhereTheAccessGoes')}
+            {t('shared.connectDialog.loading')}
           </p>
         )}
         {offer.isError && !offer.isFetching && (
@@ -121,7 +121,7 @@ export function ConnectDialog({
 
         <DialogFooter className="sm:justify-end">
           <DialogClose render={<Button variant="outline" />}>
-            {t('shared.connectDialog.cancel')}
+            {t('common.action.cancel')}
           </DialogClose>
           <Button
             variant="default"
@@ -129,8 +129,8 @@ export function ConnectDialog({
             onClick={goOn}
           >
             {connect.isPending
-              ? t('shared.connectDialog.opening')
-              : t('shared.connectDialog.continueToName', { name })}
+              ? t('shared.connectDialog.pending')
+              : t('shared.connectDialog.continue', { name })}
           </Button>
         </DialogFooter>
       </DialogContent>

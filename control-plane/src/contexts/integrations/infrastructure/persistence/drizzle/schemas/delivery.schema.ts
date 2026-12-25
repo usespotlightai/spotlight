@@ -1,6 +1,10 @@
 import type { DeliveryHeaders } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { INBOUND_DELIVERY_STATES } from '@integrations/domain/lifecycles/inbound-delivery.lifecycle';
-import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
+import {
+  json,
+  jsonb,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -27,7 +31,7 @@ export const inboundDelivery = pgTable(
     teamKey: text('team_key'),
     id: text('id').notNull(),
     headers: jsonb('headers').$type<DeliveryHeaders>().notNull(),
-    body: jsonb('body').notNull(),
+    body: json('body').notNull(),
     causeFiringId: text('cause_firing_id'),
     state: deliveryState('state').notNull(),
     attempts: integer('attempts').notNull(),

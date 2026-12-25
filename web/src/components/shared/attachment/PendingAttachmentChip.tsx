@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 
 const detailOf = (attachment: PendingAttachment): string =>
   attachment.state === 'ready' && attachment.onDevice === 'waiting'
-    ? t('shared.pendingAttachmentChip.notUploadedYet')
+    ? t('shared.pendingAttachmentChip.waiting')
     : sized(attachment.size);
 
 type PendingAttachmentChipProps = {
@@ -52,7 +52,7 @@ export function PendingAttachmentChip({
       }
       trailing={
         <ChipRemoveButton
-          label={t('shared.pendingAttachmentChip.removeName', {
+          label={t('shared.pendingAttachmentChip.remove', {
             name: attachment.name,
           })}
           onRemove={onRemove}

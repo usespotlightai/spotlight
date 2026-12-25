@@ -91,7 +91,7 @@ export function WorkspaceMenu({
             closeOnClick
             render={
               <Link to={membersPath(slug)}>
-                {t('shell.workspaceMenu.inviteAndManageMembers')}
+                {t('shell.workspaceMenu.manageMembers')}
               </Link>
             }
           />
@@ -147,7 +147,7 @@ export function WorkspaceMenu({
                 closeOnClick
                 render={
                   <a href="/workspaces/new" target="_blank" rel="noopener">
-                    {t('shell.workspaceMenu.createOrJoinAWorkspace')}
+                    {t('shell.workspaceMenu.addWorkspace')}
                   </a>
                 }
               />

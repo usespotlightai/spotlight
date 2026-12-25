@@ -17,14 +17,14 @@ const TILES: readonly TileBones[] = [
   { label: t('insights.costSkeleton.spend'), wide: true, delta: true },
   {
     label: t('insights.costSkeleton.cacheShare'),
-    detail: t('insights.costSkeleton.ofTokensRead'),
+    detail: t('insights.costSkeleton.cacheShareDetail'),
   },
 ];
 
 export function CostSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.costSkeleton.loadingTheCost')}
+      label={t('insights.costSkeleton.loading')}
       className={OVERVIEW_LAYOUT}
     >
       <InsightsTilesSkeleton
@@ -35,7 +35,7 @@ export function CostSkeleton() {
       <InsightsCardSkeleton
         switchable
         flat
-        title={t('insights.costSkeleton.whereTheSpendGoes')}
+        title={t('insights.costSkeleton.flowTitle')}
         description={COST_SANKEY_NOTE}
       >
         <ChartSkeleton height={COST_SANKEY_HEIGHT} />
@@ -46,11 +46,11 @@ export function CostSkeleton() {
         <InsightsCardSkeleton
           tableOnly
           flat
-          title={t('insights.costSkeleton.cacheShareByStation')}
+          title={t('insights.costSkeleton.cacheTitle')}
           description={CACHE_NOTE}
         >
           <NestedTableSkeleton
-            label={t('insights.costSkeleton.loadingTheCacheShare')}
+            label={t('insights.costSkeleton.cacheLoading')}
             headings={CACHE_HEADINGS}
             compact
             rowClassName="py-2"

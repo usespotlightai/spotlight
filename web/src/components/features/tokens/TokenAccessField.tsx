@@ -28,7 +28,7 @@ export function TokenAccessField({
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-1.5">
       <legend className="mb-1.5 font-medium text-foreground text-xs">
-        {t('tokens.tokenAccessField.whatItMayDo')}
+        {t('tokens.tokenAccessField.label')}
       </legend>
 
       <div className="flex flex-col gap-0.5">

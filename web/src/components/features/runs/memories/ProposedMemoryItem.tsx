@@ -30,7 +30,7 @@ export function ProposedMemoryItem({
       body={proposal.body}
       about={[
         proposal.forgets
-          ? t('runs.proposedMemoryItem.forgetKey', {
+          ? t('runs.proposedMemoryItem.forget', {
               key: proposal.forgets.key,
             })
           : proposal.draft.key,

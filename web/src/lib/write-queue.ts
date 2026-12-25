@@ -507,7 +507,7 @@ export const createWriteQueue = <Write extends Identified, Answer>(
         }
 
         if (before.heldBack.some((each) => options.waitsFor(write, each))) {
-          throw new Error(t('common.writeQueue.earlierWaits'));
+          throw new Error(t('common.writeQueue.waitingForFilesError'));
         }
 
         const now = rebasedNow(write);

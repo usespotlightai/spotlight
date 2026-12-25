@@ -130,27 +130,30 @@ export const whileSaved = <T>(
     return acting;
   });
 
-// Acts while one save of the replay is in progress, which ends once so many wait to lock a replay for a stop.
+const STOP = '%from "replay"%for no key update%';
+const START = '%from "replay_check"%for update%';
+
+// Acts while one save of the replay is in progress, which ends once so many stops wait to lock a replay and so many starts wait to lock a check. Whoever acts can wait for its stops to wait first.
 export const duringASave = <T>(
   app: INestApplication,
   replayId: string,
-  waiting: number,
-  act: () => Promise<T>,
+  waiting: { readonly stops: number; readonly starts?: number },
+  act: (stopsWait: () => Promise<unknown>) => Promise<T>,
 ): Promise<T> =>
   onOwnConnections(app, async (db) => {
     const save = heldSave(db, replayId);
+    const waits = (statement: string, count: number) =>
+      eventually(async () => (await waitingForALock(db, statement)) >= count);
+    const stopsWait = () => waits(STOP, waiting.stops);
 
     await save.saved();
 
-    const acting = act();
+    const acting = act(stopsWait);
     acting.catch(() => undefined);
 
     try {
-      await eventually(
-        async () =>
-          (await waitingForALock(db, '%from "replay"%for no key update%')) >=
-          waiting,
-      );
+      await stopsWait();
+      await waits(START, waiting.starts ?? 0);
     } finally {
       await save.end();
     }

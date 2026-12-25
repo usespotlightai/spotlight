@@ -11,14 +11,12 @@ export function CantReachServer({ onRetry }: CantReachServerProps) {
   return (
     <AuthScreen className="w-full max-w-sm">
       <div role="alert" className="flex flex-col items-center gap-4">
-        <AuthTitle
-          title={t('shell.cantReachServer.spotlightCantReachItsServer')}
-        >
-          {t('shell.cantReachServer.retryingAutomaticallyYouWontNeed')}
+        <AuthTitle title={t('shell.cantReachServer.title')}>
+          {t('shell.cantReachServer.description')}
         </AuthTitle>
 
         <Button type="button" variant="outline" onClick={onRetry}>
-          {t('shell.cantReachServer.tryNow')}
+          {t('shell.cantReachServer.retry')}
         </Button>
       </div>
     </AuthScreen>

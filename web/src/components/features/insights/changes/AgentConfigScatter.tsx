@@ -114,7 +114,7 @@ export function AgentConfigScatter({
         <div {...cursor.area}>
           <ResponsiveChart height={AGENT_CONFIG_SCATTER_HEIGHT}>
             <ScatterChart
-              title={t('insights.agentConfigScatter.measureAgainstCostPerRun', {
+              title={t('insights.agentConfigScatter.title', {
                 measure: outcomeLabel(measure),
               })}
               margin={{ top: 20, right: 4, bottom: 4, left: 0 }}

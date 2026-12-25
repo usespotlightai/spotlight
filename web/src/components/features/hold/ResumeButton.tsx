@@ -18,7 +18,7 @@ export function ResumeButton({ onClick }: { onClick: () => void }) {
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <ShortcutHint id="task.resume">
-          {t('hold.resumeButton.resumeTheLine')}
+          {t('hold.resumeButton.resumeTooltip')}
         </ShortcutHint>
       </TooltipContent>
     </Tooltip>

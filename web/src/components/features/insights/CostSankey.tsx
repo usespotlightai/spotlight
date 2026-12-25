@@ -192,7 +192,7 @@ function SankeyChart({
     >
       {width > 0 && (
         <Sankey
-          title={t('insights.costSankey.whereTheSpendGoes')}
+          title={t('insights.costSankey.title')}
           width={width}
           height={COST_SANKEY_HEIGHT}
           data={{ nodes: shown.nodes, links: shown.links }}
@@ -239,7 +239,7 @@ export function CostSankey({ shown, currency }: CostSankeyProps) {
         <InsightsCard
           flat
           tableOnly
-          title={t('insights.costSankey.whereTheSpendGoes')}
+          title={t('insights.costSankey.title')}
           description={COST_SANKEY_NOTE}
         >
           <CostFlowList rows={rows} currency={currency} />
@@ -247,7 +247,7 @@ export function CostSankey({ shown, currency }: CostSankeyProps) {
       ) : (
         <InsightsCard
           flat
-          title={t('insights.costSankey.whereTheSpendGoes')}
+          title={t('insights.costSankey.title')}
           description={COST_SANKEY_NOTE}
           table={<CostFlowTable rows={rows} currency={currency} />}
           tableHeight="max-h-[296px]"

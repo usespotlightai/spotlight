@@ -46,7 +46,7 @@ export function InboxAsked({
                 readOnly
                 initialValue={description}
                 placeholder={''}
-                ariaLabel={t('inbox.inboxAsked.description')}
+                ariaLabel={t('inbox.inboxAsked.descriptionLabel')}
                 className="border-none bg-transparent p-0"
               />
             </ExpandableText>

@@ -16,17 +16,17 @@ export function NoToolsUsed({ slug, teamId }: NoToolsUsedProps) {
     <EmptyFrame>
       <EmptyState
         icon={Wrench}
-        title={t('insights.noToolsUsed.noSkillsOrMCPServers')}
+        title={t('insights.noToolsUsed.title')}
         action={
           <ButtonLink
             to={teamSettingsPath(slug, teamId, 'skills')}
             variant="outline"
           >
-            {t('insights.noToolsUsed.seeTheTeamsSkills')}
+            {t('insights.noToolsUsed.openTeamSkills')}
           </ButtonLink>
         }
       >
-        {t('insights.noToolsUsed.skillReadsAndMCPServer')}
+        {t('insights.noToolsUsed.description')}
       </EmptyState>
     </EmptyFrame>
   );

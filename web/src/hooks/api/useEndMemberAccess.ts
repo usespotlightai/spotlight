@@ -43,8 +43,8 @@ type EndingAccess = {
 const inTime = (): AbortSignal => AbortSignal.timeout(ANSWER_WITHIN_MS);
 
 const REFUSED: Record<AccessChange, string> = {
-  suspend: t('common.useEndMemberAccess.couldNotSuspend'),
-  'make-member': t('common.useEndMemberAccess.couldNotChangeTheRole'),
+  suspend: t('common.useEndMemberAccess.suspendError'),
+  'make-member': t('common.useEndMemberAccess.changeRoleError'),
 };
 
 const change = async (

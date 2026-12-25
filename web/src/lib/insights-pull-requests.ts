@@ -110,43 +110,43 @@ export const pullRequestsNarrowedBy = (
   PULL_REQUEST_FILTER_KEYS.filter((key) => Boolean(filter[key]));
 
 const AUTHORS: Record<PullRequestAuthor, string> = {
-  spotlight: t('insights.insightsPullRequests.spotlight'),
-  reviewed: t('insights.insightsPullRequests.othersWithASpotlightReview'),
-  people: t('insights.insightsPullRequests.peopleAlone'),
-  bots: t('insights.insightsPullRequests.botsAlone'),
+  spotlight: t('insights.insightsPullRequests.author.spotlight'),
+  reviewed: t('insights.insightsPullRequests.author.reviewed'),
+  people: t('insights.insightsPullRequests.author.people'),
+  bots: t('insights.insightsPullRequests.author.bots'),
 };
 
 const TYPES: Record<PullRequestType, string> = {
-  feature: t('insights.insightsPullRequests.feature'),
-  fix: t('insights.insightsPullRequests.fix'),
-  refactor: t('insights.insightsPullRequests.refactor'),
-  tests: t('insights.insightsPullRequests.tests'),
-  chore: t('insights.insightsPullRequests.chore'),
-  other: t('insights.insightsPullRequests.other'),
+  feature: t('insights.insightsPullRequests.type.feature'),
+  fix: t('insights.insightsPullRequests.type.fix'),
+  refactor: t('insights.insightsPullRequests.type.refactor'),
+  tests: t('insights.insightsPullRequests.type.tests'),
+  chore: t('insights.insightsPullRequests.type.chore'),
+  other: t('insights.insightsPullRequests.type.other'),
 };
 
 const STATES: Record<PullRequestState, string> = {
-  merged: t('insights.insightsPullRequests.merged'),
-  closed: t('insights.insightsPullRequests.closedUnmerged'),
-  open: t('insights.insightsPullRequests.open'),
+  merged: t('insights.insightsPullRequests.state.merged'),
+  closed: t('insights.insightsPullRequests.state.closed'),
+  open: t('insights.insightsPullRequests.state.open'),
 };
 
 const ROUNDS: Record<RoundBucket, string> = {
-  '0': t('insights.insightsPullRequests.noRounds'),
-  '1': t('insights.insightsPullRequests.oneRound'),
-  '2': t('insights.insightsPullRequests.twoRounds'),
-  '3+': t('insights.insightsPullRequests.threeOrMoreRounds'),
+  '0': t('insights.insightsPullRequests.rounds.none'),
+  '1': t('insights.insightsPullRequests.rounds.one'),
+  '2': t('insights.insightsPullRequests.rounds.two'),
+  '3+': t('insights.insightsPullRequests.rounds.threeOrMore'),
 };
 
 const FILTER_LABELS: Record<PullRequestFilterKey, string> = {
-  repository: t('insights.insightsPullRequests.repository'),
-  author: t('insights.insightsPullRequests.writtenBy'),
-  type: t('insights.insightsPullRequests.type'),
-  state: t('insights.insightsPullRequests.state'),
-  week: t('insights.insightsPullRequests.weekOf'),
-  reverted: t('insights.insightsPullRequests.reverted'),
-  rounds: t('insights.insightsPullRequests.reviewRounds'),
-  compared: t('insights.insightsPullRequests.repositories'),
+  repository: t('insights.insightsPullRequests.filter.repository'),
+  author: t('insights.insightsPullRequests.filter.author'),
+  type: t('insights.insightsPullRequests.filter.type'),
+  state: t('insights.insightsPullRequests.filter.state'),
+  week: t('insights.insightsPullRequests.filter.week'),
+  reverted: t('insights.insightsPullRequests.filter.reverted'),
+  rounds: t('insights.insightsPullRequests.filter.rounds'),
+  compared: t('insights.insightsPullRequests.filter.compared'),
 };
 
 export const formatAuthor = (author: PullRequestAuthor): string =>
@@ -210,7 +210,7 @@ export const formatPullRequestFilterValue = (
       const named = value.split(',').filter(Boolean);
       return named.length === 1
         ? (named[0] ?? value)
-        : t('insights.insightsPullRequests.repositoriesCounted', {
+        : t('insights.insightsPullRequests.repositoryCount', {
             count: named.length,
           });
     }
@@ -274,20 +274,18 @@ export const formatSize = (pullRequest: InsightsPullRequest): string =>
 export const PULL_REQUESTS_LIST_ID = 'pull-request-list';
 
 const SPOTLIGHT_COMPARED_WITH_PEOPLE = t(
-  'insights.insightsPullRequests.comparesSpotlightsPullRequestsWith',
+  'insights.insightsPullRequests.comparisonBasis',
 );
 
-const PULL_REQUEST_TYPE_SOURCE = t(
-  'insights.insightsPullRequests.theTypeComesFromThe',
-);
+const PULL_REQUEST_TYPE_SOURCE = t('insights.insightsPullRequests.typeSource');
 
 export const TIME_TO_MERGE_NOTE = t(
-  'insights.insightsPullRequests.timeFromWhenAPull',
+  'insights.insightsPullRequests.timeToMergeDescription',
   { spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE },
 );
 
 export const MERGE_BY_TYPE_NOTE = t(
-  'insights.insightsPullRequests.timeToMergeForEach',
+  'insights.insightsPullRequests.mergeByTypeDescription',
   {
     spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE,
     pullRequestTypeSource: PULL_REQUEST_TYPE_SOURCE,
@@ -295,30 +293,27 @@ export const MERGE_BY_TYPE_NOTE = t(
 );
 
 export const WEEK_BY_WEEK_NOTE = t(
-  'insights.insightsPullRequests.mergedPullRequestsEachWeek',
+  'insights.insightsPullRequests.weekByWeekDescription',
 );
 
 export const BY_REPOSITORY_NOTE = t(
-  'insights.insightsPullRequests.shareOfEachRepositorysWeekly',
+  'insights.insightsPullRequests.byRepositoryDescription',
 );
 
-export const TYPES_NOTE = t(
-  'insights.insightsPullRequests.mergedPullRequestsByType',
-  {
-    spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE,
-    pullRequestTypeSource: PULL_REQUEST_TYPE_SOURCE,
-  },
-);
+export const TYPES_NOTE = t('insights.insightsPullRequests.typesDescription', {
+  spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE,
+  pullRequestTypeSource: PULL_REQUEST_TYPE_SOURCE,
+});
 
 export const REVIEW_DEPTH_NOTE = t(
-  'insights.insightsPullRequests.reviewRoundsPerMergedPull',
+  'insights.insightsPullRequests.reviewDepthDescription',
   { spotlightComparedWithPeople: SPOTLIGHT_COMPARED_WITH_PEOPLE },
 );
 
 export const PULL_REQUEST_LIST_NOTE = t(
-  'insights.insightsPullRequests.pullRequestsInTheTeams',
+  'insights.insightsPullRequests.listDescription',
 );
 
 export const AGAINST_PEOPLE_NOTE = t(
-  'insights.insightsPullRequests.peoplesExcludeBotsAndAny',
+  'insights.insightsPullRequests.againstPeopleDescription',
 );

@@ -49,7 +49,7 @@ export function useCreateWorkspaceToken(
       throw refusalOf(
         error,
         ['name'],
-        t('common.useCreateWorkspaceToken.sorryTheTokenCouldntBe'),
+        t('common.useCreateWorkspaceToken.error'),
       );
     },
     onSettled: () =>

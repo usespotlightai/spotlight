@@ -79,7 +79,7 @@ export const runTargets = (
 ): CommandTarget[] =>
   runs.map((run) => ({
     id: `run:${run.id}`,
-    label: run.taskTitle ?? t('shell.searchedTargets.run'),
+    label: run.taskTitle ?? t('shell.searchedTargets.unnamedRun'),
     context: ranOn(run),
     keywords: [run.id, team.name],
     icon: Play,

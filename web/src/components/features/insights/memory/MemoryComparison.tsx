@@ -18,7 +18,7 @@ type MemoryComparisonProps = {
 export function MemoryComparison({ runs, verdicts }: MemoryComparisonProps) {
   return (
     <NestedTable
-      label={t('insights.memoryComparison.runsWithoutMemoriesComparedWith')}
+      label={t('insights.memoryComparison.label')}
       headings={MEMORY_COMPARISON_HEADINGS}
     >
       {comparedRows({ one: runs.without, other: runs.with }, verdicts).map(

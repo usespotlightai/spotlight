@@ -68,7 +68,7 @@ export function PullRequestFilters({
             : formatPullRequestFilterValue(key, filter[key] ?? '')}
           <button
             type="button"
-            aria-label={t('insights.pullRequestFilters.stopNarrowingBy', {
+            aria-label={t('insights.pullRequestFilters.removeFilter', {
               filter: pullRequestFilterName(key),
             })}
             onClick={() => change(key, null)}
@@ -80,7 +80,7 @@ export function PullRequestFilters({
       ))}
 
       <FilterMenu
-        label={t('insights.pullRequestFilters.filterThePullRequests')}
+        label={t('insights.pullRequestFilters.label')}
         compact
         applied={picked.length}
         onClear={() =>
@@ -110,16 +110,16 @@ export function PullRequestFilters({
             />
           </FilterRow>
         )}
-        <FilterRow compact label={t('insights.pullRequestFilters.writtenBy')}>
+        <FilterRow compact label={t('insights.pullRequestFilters.author')}>
           <ChoiceSelect
             compact
-            label={t('insights.pullRequestFilters.writtenBy')}
+            label={t('insights.pullRequestFilters.author')}
             choices={PULL_REQUEST_AUTHORS.map((author) => ({
               value: author,
               label: formatAuthor(author),
             }))}
             value={filter.author ?? null}
-            placeholder={t('insights.pullRequestFilters.anyone')}
+            placeholder={t('insights.pullRequestFilters.anyAuthor')}
             className={CONTROL}
             onChange={(author) => change('author', author)}
           />

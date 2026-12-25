@@ -44,7 +44,7 @@ export function AgentPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('stations.agentPicker.agentNamed', { agent: named })}
+        aria-label={t('stations.agentPicker.label', { agent: named })}
         disabled={readOnly}
         className="flex h-7 min-w-0 pointer-coarse:h-9 items-center gap-1.5 rounded-md px-2 text-left text-foreground text-sm outline-none transition-colors hover:bg-accent disabled:pointer-events-none data-[popup-open]:bg-accent"
       >

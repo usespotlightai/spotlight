@@ -7,7 +7,7 @@ import { t } from '@/lib/i18n';
 export function StationAlertSkeleton({ standalone }: { standalone: boolean }) {
   return (
     <LoadingStatus
-      label={t('inbox.stationAlertSkeleton.loadingTheAlert')}
+      label={t('inbox.stationAlertSkeleton.loading')}
       className="flex flex-col gap-5"
     >
       <div className="flex flex-col gap-3">

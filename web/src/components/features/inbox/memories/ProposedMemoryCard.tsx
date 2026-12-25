@@ -96,7 +96,7 @@ export function ProposedMemoryCard({
             {!docked && (
               <CopyIconAction
                 text={memory.body}
-                label={t('inbox.proposedMemoryCard.copyMemoryPosition', {
+                label={t('inbox.proposedMemoryCard.copy', {
                   position,
                 })}
               />
@@ -104,7 +104,7 @@ export function ProposedMemoryCard({
             {closed && (
               <FoldToggle
                 folded={folded}
-                what={t('inbox.proposedMemoryCard.memoryPosition', {
+                what={t('inbox.proposedMemoryCard.memory', {
                   position,
                 })}
                 onToggle={() => setUnfolded((was) => !was)}

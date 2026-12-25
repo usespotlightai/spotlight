@@ -66,7 +66,7 @@ export const uploadAttachment = async ({
 
   if (!ok) {
     throw sentWith(
-      new Error(t('common.uploadAttachment.failed', { status })),
+      new Error(t('common.uploadAttachment.error', { status })),
       // A storage that fails with any 5xx can work a moment later.
       { method: 'PUT', url, status: status >= 500 ? 503 : status },
     );

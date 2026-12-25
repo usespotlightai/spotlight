@@ -24,13 +24,13 @@ export function ApprovalEditControls({
   return (
     <DecisionControls>
       <DecisionButton disabled={pending} onClick={onCancel}>
-        {t('inbox.approvalEditControls.cancel')}
+        {t('common.action.cancel')}
       </DecisionButton>
       <ApprovalApproveButton
         approval={approval}
         disabled={pending || blank}
         disabledBecause={
-          blank ? t('inbox.approvalEditControls.fillInEveryInputTo') : null
+          blank ? t('inbox.approvalEditControls.inputsRequired') : null
         }
         keyed={keyed}
         onApprove={onApprove}

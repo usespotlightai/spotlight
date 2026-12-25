@@ -28,16 +28,14 @@ export function PendingInvites({
 
   return (
     <SettingsSection
-      title={t('members.pendingInvites.pendingInvites')}
+      title={t('members.pendingInvites.title')}
       count={invites.data?.length}
       action={action}
-      listLabel={t('members.pendingInvites.pendingInvites')}
+      listLabel={t('members.pendingInvites.title')}
     >
       {loading(invites) && (
         <li>
-          <LoadingStatus
-            label={t('members.pendingInvites.loadingThePendingInvites')}
-          >
+          <LoadingStatus label={t('members.pendingInvites.loading')}>
             <IconRowSkeleton nameWidth="w-40" aboutWidth="w-64" />
           </LoadingStatus>
         </li>
@@ -46,7 +44,7 @@ export function PendingInvites({
       {failed(invites) && (
         <li>
           <CouldNotLoad
-            what={t('members.pendingInvites.pendingInvites')}
+            what={t('members.pendingInvites.loadErrorSubject')}
             retrying={invites.isFetching}
             onRetry={() => void invites.refetch()}
             className="px-4 py-6 text-center"
@@ -56,7 +54,7 @@ export function PendingInvites({
 
       {invites.data?.length === 0 && (
         <li className="px-4 py-4 text-muted-foreground text-sm">
-          {t('members.pendingInvites.noPendingInvites')}
+          {t('members.pendingInvites.empty')}
         </li>
       )}
 

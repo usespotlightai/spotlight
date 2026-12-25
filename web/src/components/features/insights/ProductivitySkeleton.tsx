@@ -22,15 +22,15 @@ export function ProductivitySkeleton({
 }: ProductivitySkeletonProps) {
   return (
     <div className="flex flex-col gap-3">
-      <InsightsSection
-        title={t('insights.productivitySkeleton.whereWorkWaits')}
-      >
+      <InsightsSection title={t('insights.productivitySkeleton.waitsTitle')}>
         <FlowSkeleton stations={workStationCount(names)} />
       </InsightsSection>
 
       <ShippingSkeleton />
 
-      <InsightsSection title={t('insights.productivitySkeleton.pullRequests')}>
+      <InsightsSection
+        title={t('insights.productivitySkeleton.pullRequestsTitle')}
+      >
         <PullRequestsSkeleton view={view} onView={onView} />
       </InsightsSection>
     </div>

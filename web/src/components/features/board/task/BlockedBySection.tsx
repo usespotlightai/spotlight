@@ -36,7 +36,7 @@ export function BlockedBySection({
   return (
     <section className="flex flex-col gap-1.5">
       <h2 className={TASK_PROPERTIES_HEADING}>
-        {t('board.blockedBySection.blockedBy')}
+        {t('board.blockedBySection.title')}
       </h2>
 
       {task.blockedBy.map((blocker) => (

@@ -39,7 +39,7 @@ export const editorSetupSteps = (
   app: EditorApp,
 ): readonly SetupStep[] => [
   {
-    title: t('common.editor.installTheSpotlightCLI'),
+    title: t('common.editor.installCli'),
     command: `curl -fsSL ${origin}/api/install.sh | sh`,
   },
   {
@@ -47,15 +47,15 @@ export const editorSetupSteps = (
     command: atAddress(LOGIN_COMMAND, origin),
   },
   {
-    title: t('common.editor.configureSSH'),
+    title: t('common.editor.configureSsh'),
     command: atAddress(SSH_SETUP_COMMAND, origin),
   },
   {
-    title: t('common.editor.addToTheEditorNamesSettings', {
+    title: t('common.editor.addSettings', {
       editor: EDITOR_NAMES[app],
     }),
     command: EDITOR_TIMEOUT_SETTING,
-    note: t('common.editor.aStoppedSandboxCanTake', {
+    note: t('common.editor.slowStartHint', {
       command: SSH_SETUP_COMMAND,
     }),
   },

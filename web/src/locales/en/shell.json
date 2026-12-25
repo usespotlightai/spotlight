@@ -1,33 +1,35 @@
 {
   "appTabItem": {
-    "closeTitle": "Close {{title}}"
+    "close": "Close {{title}}"
   },
   "appTabStrip": {
-    "goBack": "Go back",
-    "goForward": "Go forward",
-    "openANewTab": "Open a new tab",
-    "tabs": "Tabs",
+    "backTooltip": "Go back",
+    "forwardTooltip": "Go forward",
+    "newTabTooltip": "Open a new tab",
+    "label": "Tabs",
     "back": "Back",
     "forward": "Forward",
     "newTab": "New tab"
   },
   "cantReachServer": {
-    "retryingAutomaticallyYouWontNeed": "Retrying automatically. You won’t need to sign in again once it’s back.",
-    "tryNow": "Try now",
-    "spotlightCantReachItsServer": "Spotlight can’t reach its server"
+    "description": "Retrying automatically. You won’t need to sign in again once it’s back.",
+    "retry": "Try now",
+    "title": "Spotlight can’t reach its server"
   },
   "collapsibleSidebar": {
-    "sidebar": "Sidebar"
+    "label": "Sidebar"
   },
   "commandPalette": {
-    "noResults": "No results.",
-    "openALine": "Open a line…",
-    "openAStation": "Open a station…",
-    "openATask": "Open a task…",
-    "search": "Search",
-    "runACommandOrGo": "Run a command, or go to a page, line, station, task, chat, memory, pattern or run",
-    "createATaskOnA": "Create a task on a line…",
-    "searchCommandsPagesTasksChats": "Search commands, pages, tasks, chats, memories, patterns and runs…",
+    "empty": "No results.",
+    "placeholder": {
+      "lines": "Open a line…",
+      "stations": "Open a station…",
+      "tasks": "Open a task…",
+      "createTask": "Create a task on a line…",
+      "all": "Search commands, pages, tasks, chats, memories, patterns and runs…"
+    },
+    "title": "Search",
+    "description": "Run a command, or go to a page, line, station, task, chat, memory, pattern or run",
     "actions": "Actions"
   },
   "connectionNotice": {
@@ -42,16 +44,16 @@
     "browserTab": "Browser tab"
   },
   "continueWithGitHub": {
-    "continueWithGitHub": "Continue with GitHub"
+    "label": "Continue with GitHub"
   },
   "dashboardLayout": {
     "resizeSplitView": "Resize split view"
   },
   "desktopHandoff": {
-    "openedInTheSpotlightDesktop": "Opened in the Spotlight desktop app.",
-    "ifTheAppDidNot": "If the app did not open, it is not installed on this computer.",
-    "openTheAppAgain": "Open the app again",
-    "openHereInstead": "Open here instead"
+    "title": "Opened in the Spotlight desktop app.",
+    "description": "If the app did not open, it is not installed on this computer.",
+    "openAppAgain": "Open the app again",
+    "openHere": "Open here instead"
   },
   "keys": {
     "ctrl": "Ctrl",
@@ -77,19 +79,19 @@
     "leftBracket": "Left bracket",
     "rightBracket": "Right bracket",
     "comma": "Comma",
-    "chordThen": "{{first}}, then {{next}}"
+    "chordSequence": "{{first}}, then {{next}}"
   },
   "logOutMenuItem": {
     "logOut": "Log out"
   },
   "pageErrorBoundary": {
-    "thisPage": "This page"
+    "page": "This page"
   },
   "pageHeader": {
     "breadcrumb": "Breadcrumb"
   },
   "searchedTargets": {
-    "run": "Run"
+    "unnamedRun": "Run"
   },
   "settingsSidebar": {
     "backToApp": "Back to app",
@@ -100,7 +102,7 @@
     "runners": "Runners",
     "secrets": "Secrets",
     "apiAccess": "API access",
-    "settings": "Settings",
+    "label": "Settings",
     "account": "Account",
     "workspace": "Workspace"
   },
@@ -108,54 +110,56 @@
     "desktopApp": "Desktop app"
   },
   "shortcutSheet": {
-    "keyboardShortcuts": "Keyboard shortcuts",
-    "everyKeyboardShortcutInSpotlight": "Every keyboard shortcut in Spotlight",
-    "noShortcutsMatch": "No shortcuts match.",
+    "title": "Keyboard shortcuts",
+    "description": "Every keyboard shortcut in Spotlight",
+    "empty": "No shortcuts match.",
     "searchLabel": "Search shortcuts",
     "searchPlaceholder": "Search shortcuts…"
   },
   "shortcuts": {
-    "general": "General",
-    "navigation": "Navigation",
-    "lists": "Lists",
-    "tasks": "Tasks",
-    "inbox": "Inbox",
-    "openTheCommandPalette": "Open the command palette",
+    "group": {
+      "general": "General",
+      "navigation": "Navigation",
+      "lists": "Lists",
+      "tasks": "Tasks",
+      "inbox": "Inbox"
+    },
+    "openCommandPalette": "Open the command palette",
     "search": "Search",
-    "showKeyboardShortcuts": "Show keyboard shortcuts",
-    "showOrHideTheSidebar": "Show or hide the sidebar",
+    "showShortcuts": "Show keyboard shortcuts",
+    "toggleSidebar": "Show or hide the sidebar",
     "goToInbox": "Go to Inbox",
     "goToAgent": "Go to Agent",
     "goToRuns": "Go to Runs",
     "goToInsights": "Go to Insights",
     "goToMemory": "Go to Memory",
-    "goToALine": "Go to a line",
+    "goToLine": "Go to a line",
     "goToSettings": "Go to settings",
-    "openALine": "Open a line",
-    "openAStation": "Open a station",
-    "openATask": "Open a task",
+    "openLine": "Open a line",
+    "openStation": "Open a station",
+    "openTask": "Open a task",
     "moveDown": "Move down",
     "moveUp": "Move up",
-    "openTheFocusedItem": "Open the focused item",
-    "selectTheFocusedItem": "Select the focused item",
-    "clearTheSelection": "Clear the selection",
-    "createATask": "Create a task",
-    "moveToAStation": "Move to a station",
+    "openItem": "Open the focused item",
+    "selectItem": "Select the focused item",
+    "clearSelection": "Clear the selection",
+    "createTask": "Create a task",
+    "moveToStation": "Move to a station",
     "moveToBacklog": "Move to Backlog",
     "moveToCompleted": "Move to Completed",
     "assign": "Assign",
-    "resumeTheLine": "Resume the line",
-    "deleteTheTask": "Delete the task",
+    "resumeLine": "Resume the line",
+    "deleteTask": "Delete the task",
     "resolve": "Resolve",
     "reply": "Reply",
-    "approveTheFocusedCard": "Approve the focused card",
+    "approve": "Approve the focused card",
     "newTab": "New tab",
     "newWindow": "New window",
-    "closeTheTab": "Close the tab",
-    "showTheNextTab": "Show the next tab",
-    "showThePreviousTab": "Show the previous tab",
-    "showTab1To8": "Show tab 1 to 8",
-    "showTheLastTab": "Show the last tab",
+    "closeTab": "Close the tab",
+    "nextTab": "Show the next tab",
+    "previousTab": "Show the previous tab",
+    "tabByNumber": "Show tab 1 to 8",
+    "lastTab": "Show the last tab",
     "goBack": "Go back",
     "goForward": "Go forward",
     "openSettings": "Open settings"
@@ -163,36 +167,36 @@
   "sidebarAccount": {
     "accountSettings": "Account settings",
     "docs": "Docs",
-    "updating": "Updating…",
+    "pending": "Updating…",
     "update": "Update"
   },
   "sidebarSearch": {
-    "search": "Search"
+    "label": "Search"
   },
   "sidebarToggle": {
-    "expandSidebar": "Expand sidebar",
-    "collapseSidebar": "Collapse sidebar"
+    "expand": "Expand sidebar",
+    "collapse": "Collapse sidebar"
   },
   "signInToContinue": {
-    "finishLoggingInInYour": "Finish logging in in your browser. The app then opens again."
+    "finishInBrowser": "Finish logging in in your browser. The app then opens again."
   },
   "signupSurveyFields": {
-    "whatIsYourRole": "What is your role?",
-    "whereDidYouHearAbout": "Where did you hear about us?",
+    "roleQuestion": "What is your role?",
+    "referralLabel": "Where did you hear about us?",
     "optional": "(optional)",
-    "role": "Role",
-    "selectYourRole": "Select your role",
-    "forExampleAColleagueOr": "For example, a colleague or a web search"
+    "roleLabel": "Role",
+    "rolePlaceholder": "Select your role",
+    "referralPlaceholder": "For example, a colleague or a web search"
   },
   "targets": {
-    "goToLabel": "Go to {{label}}",
+    "goToTeamPage": "Go to {{label}}",
     "goToInbox": "Go to Inbox",
-    "goToYourEmails": "Go to your emails",
+    "goToEmails": "Go to your emails",
     "goToWorkspaceSettings": "Go to workspace settings",
     "goToMembers": "Go to members",
     "goToRunners": "Go to runners",
     "goToSecrets": "Go to secrets",
-    "goToAPIAccess": "Go to API access",
+    "goToApiAccess": "Go to API access",
     "goToGeneralSettings": "Go to general settings",
     "goToIntegrationsSettings": "Go to integrations settings",
     "goToSkillsSettings": "Go to skills settings"
@@ -201,24 +205,24 @@
     "lines": "Lines"
   },
   "teamNav": {
-    "yourTeams": "Your teams"
+    "title": "Your teams"
   },
   "themeToggle": {
-    "theme": "Theme",
+    "label": "Theme",
     "light": "Light",
     "dark": "Dark",
     "system": "System"
   },
   "workspaceMenu": {
     "settings": "Settings",
-    "inviteAndManageMembers": "Invite and manage members",
+    "manageMembers": "Invite and manage members",
     "switchWorkspace": "Switch workspace",
     "account": "Account",
-    "createOrJoinAWorkspace": "Create or join a workspace…"
+    "addWorkspace": "Create or join a workspace…"
   },
   "workspaceSidebar": {
     "inbox": "Inbox",
-    "new_one": "{{count}} new",
-    "new_other": "{{count}} new"
+    "newCount_one": "{{count}} new",
+    "newCount_other": "{{count}} new"
   }
 }

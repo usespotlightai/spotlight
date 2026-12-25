@@ -17,7 +17,7 @@ export function ShowAllToggle({ all, count, onToggle }: ShowAllToggleProps) {
     >
       {all
         ? t('shared.showAllToggle.showFewer')
-        : t('shared.showAllToggle.showAllTotal', { total: count })}
+        : t('shared.showAllToggle.showAll', { total: count })}
     </Button>
   );
 }

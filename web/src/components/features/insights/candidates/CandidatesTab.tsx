@@ -31,7 +31,7 @@ export function CandidatesTab({
   if (failed(candidates) || !candidates.data) {
     return (
       <InsightsFailed
-        what={t('insights.candidatesTab.theCandidates')}
+        what={t('insights.candidatesTab.loadErrorSubject')}
         query={candidates}
       />
     );

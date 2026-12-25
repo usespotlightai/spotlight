@@ -1,7 +1,7 @@
 {
   "detailCopy": {
-    "copiedOf": "Copied {{what}}",
-    "copyOf": "Copy {{what}}"
+    "copied": "Copied {{what}}",
+    "copy": "Copy {{what}}"
   },
   "detailSpend": {
     "unknown": "Unknown",
@@ -9,8 +9,8 @@
     "toolModels": "Tool models"
   },
   "spanDetail": {
-    "resizeTheDetails": "Resize the details",
-    "closeTheDetails": "Close the details",
+    "resize": "Resize the details",
+    "close": "Close the details",
     "diff": "Diff",
     "contents": "Contents",
     "attributes": "Attributes"
@@ -19,13 +19,15 @@
     "viewTraces": "View traces"
   },
   "trace": {
-    "prompt": "Prompt",
-    "modelCall": "Model call",
-    "toolCall": "Tool call",
-    "permissionCheck": "Permission check",
-    "toolExecution": "Tool execution",
+    "spanName": {
+      "interaction": "Prompt",
+      "llmRequest": "Model call",
+      "tool": "Tool call",
+      "blockedOnUser": "Permission check",
+      "execution": "Tool execution"
+    },
     "costUnknown": "Cost unknown",
-    "resizeTheNames": "Resize the names"
+    "resizeNames": "Resize the names"
   },
   "traceHead": {
     "started": "Started",
@@ -42,37 +44,37 @@
     "errors": "Errors"
   },
   "traceList": {
-    "noTracesMatch": "No traces match.",
+    "noMatches": "No traces match.",
     "showEveryTrace": "Show every trace",
-    "traces": "Traces",
-    "noTraces": "No traces",
-    "noTracesInTheRange": "No traces in the {{range}}. Create a task to leave one."
+    "loadErrorSubject": "Traces",
+    "emptyTitle": "No traces",
+    "emptyDescription": "No traces in the {{range}}. Create a task to leave one."
   },
   "traceListSkeleton": {
-    "loadingTheTraces": "Loading the traces"
+    "loading": "Loading the traces"
   },
   "traceRow": {
-    "selectTitle": "Select {{title}}",
-    "collapseLabel": "Collapse {{label}}",
-    "expandLabel": "Expand {{label}}",
-    "errors_one": "{{count}} error",
-    "errors_other": "{{count}} errors",
-    "shownRunsOfTotal_one": "{{runs}} of {{count}} run",
-    "shownRunsOfTotal_other": "{{runs}} of {{count}} runs"
+    "select": "Select {{title}}",
+    "collapse": "Collapse {{label}}",
+    "expand": "Expand {{label}}",
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errors",
+    "shownRuns_one": "{{runs}} of {{count}} run",
+    "shownRuns_other": "{{runs}} of {{count}} runs"
   },
   "traceSelectionBar": {
-    "discussWithTheAgent": "Discuss with the agent"
+    "discussWithAgent": "Discuss with the agent"
   },
   "traceView": {
     "noMatches": "No matches."
   },
   "traceViewSkeleton": {
-    "loadingTheTrace": "Loading the trace"
+    "loading": "Loading the trace"
   },
   "traceVolume": {
     "traces": "Traces",
     "errors": "Errors",
-    "tracesAndErrorsOverTime": "Traces and errors over time"
+    "title": "Traces and errors over time"
   },
   "detailHeader": {
     "reportedAs": "Reported as",
@@ -89,8 +91,8 @@
     "errors": "Errors"
   },
   "traceErrorCount": {
-    "errors_one": "{{count}} error",
-    "errors_other": "{{count}} errors"
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errors"
   },
   "traceEgressMark": {
     "egressNotEnforced": "Egress not enforced"

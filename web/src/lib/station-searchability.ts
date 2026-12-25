@@ -7,9 +7,7 @@ import { t } from '@/lib/i18n';
 type Reason = NotSearchableResponseDto;
 type Kind = Reason['kind'];
 
-export const SEARCHABILITY_LABEL = t(
-  'stations.stationSearchability.whatKeepsConfigSearchBack',
-);
+export const SEARCHABILITY_LABEL = t('stations.stationSearchability.label');
 
 export const shownReasons = (
   searchability: StationSearchabilityResponseDto | undefined,
@@ -29,13 +27,15 @@ export const keepsSearchBack = (
 const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'searches-off': null,
   'no-runs-to-replay': null,
-  'no-judge': t('stations.stationSearchability.addAJudgeBlockTo'),
-  'no-replay-check': t('stations.stationSearchability.addAReplayCheckBlock'),
-  'replay-off-live': t('stations.stationSearchability.replaysOfTheLiveConfig'),
-  'replay-uncalibrated': t('stations.stationSearchability.tooFewTasksAtThis'),
-  noisy: t('stations.stationSearchability.twoReplaysOfTheSame'),
-  'judge-unstable': t('stations.stationSearchability.theJudgeOfThisStation'),
-  'flaky-checks': t('stations.stationSearchability.theCheckOfThisStation'),
+  'no-judge': t('stations.stationSearchability.prompt.noJudge'),
+  'no-replay-check': t('stations.stationSearchability.prompt.noReplayCheck'),
+  'replay-off-live': t('stations.stationSearchability.prompt.replayOffLive'),
+  'replay-uncalibrated': t(
+    'stations.stationSearchability.prompt.replayUncalibrated',
+  ),
+  noisy: t('stations.stationSearchability.prompt.noisy'),
+  'judge-unstable': t('stations.stationSearchability.prompt.judgeUnstable'),
+  'flaky-checks': t('stations.stationSearchability.prompt.flakyChecks'),
   'no-headroom': null,
   'awaiting-live-runs': null,
 };

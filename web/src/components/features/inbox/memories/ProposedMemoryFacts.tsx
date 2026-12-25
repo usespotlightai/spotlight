@@ -62,12 +62,12 @@ const nextStepOf = (
   failure: MemoryDraftFailure | null,
 ): string => {
   if (copyable(memory)) {
-    return t('inbox.proposedMemoryFacts.spotlightCannotWriteToIts');
+    return t('inbox.proposedMemoryFacts.copyRequired');
   }
 
   return failure
     ? draftFailureText(failure)
-    : t('inbox.proposedMemoryFacts.spotlightIsWritingItInto');
+    : t('inbox.proposedMemoryFacts.writingPullRequest');
 };
 
 const choiceOf = (memory: ProposedMemory): string => {
@@ -75,13 +75,13 @@ const choiceOf = (memory: ProposedMemory): string => {
 
   if (memory.forgets) {
     return nonEmpty(name)
-      ? t('inbox.proposedMemoryFacts.nameChoseToForget', { name })
-      : t('inbox.proposedMemoryFacts.chosenToForget');
+      ? t('inbox.proposedMemoryFacts.forgottenBy', { name })
+      : t('inbox.proposedMemoryFacts.forgottenByUnknown');
   }
 
   return nonEmpty(name)
-    ? t('inbox.proposedMemoryFacts.nameChoseToRemember', { name })
-    : t('inbox.proposedMemoryFacts.chosenToRemember');
+    ? t('inbox.proposedMemoryFacts.rememberedBy', { name })
+    : t('inbox.proposedMemoryFacts.rememberedByUnknown');
 };
 
 function Acceptance({

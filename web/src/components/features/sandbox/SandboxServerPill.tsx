@@ -25,29 +25,29 @@ const pillName = (
   { opening, starting, stopped, forwardable }: PillState,
 ): string => {
   if (opening) {
-    return t('sandbox.sandboxServerPill.openingTheSandboxToStart', {
+    return t('sandbox.sandboxServerPill.opening', {
       label,
       port,
     });
   }
   if (starting) {
-    return t('sandbox.sandboxServerPill.startingLabelOnPortPort', {
+    return t('sandbox.sandboxServerPill.starting', {
       label,
       port,
     });
   }
   if (stopped) {
     return forwardable
-      ? t('sandbox.sandboxServerPill.startLabelOnPortPort', { label, port })
-      : t('sandbox.sandboxServerPill.startLabelOnPortPortAgain', {
+      ? t('sandbox.sandboxServerPill.startAndOpen', { label, port })
+      : t('sandbox.sandboxServerPill.start', {
           label,
           port,
         });
   }
 
   return forwardable
-    ? t('sandbox.sandboxServerPill.openLabelOnPortPort', { label, port })
-    : t('sandbox.sandboxServerPill.labelOnPortPort', { label, port });
+    ? t('sandbox.sandboxServerPill.open', { label, port })
+    : t('sandbox.sandboxServerPill.label', { label, port });
 };
 
 export function SandboxServerPill({

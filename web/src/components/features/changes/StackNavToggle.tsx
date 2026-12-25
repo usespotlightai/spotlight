@@ -33,7 +33,7 @@ export function StackNavToggle({
         {layer.title}
       </span>
       <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-        {t('changes.stackNavToggle.atOfTotal', { at, total: count })}
+        {t('changes.stackNavToggle.position', { at, total: count })}
       </span>
       <ChevronDown
         aria-hidden

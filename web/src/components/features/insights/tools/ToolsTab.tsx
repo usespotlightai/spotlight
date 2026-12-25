@@ -12,7 +12,7 @@ import type { InsightsPeriod, StationNames } from '@/lib/insights';
 import { SERVERS_NOTE, SKILLS_NOTE, usedNothing } from '@/lib/insights-tools';
 import { failed, loading } from '@/lib/query';
 
-const TOOLS_TITLE = t('insights.toolsTab.toolsAndSkills');
+const TOOLS_TITLE = t('insights.toolsTab.title');
 
 type ToolsTabProps = {
   slug: string;
@@ -31,7 +31,10 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
   if (failed(tools) || !tools.data) {
     return (
       <InsightsSection title={TOOLS_TITLE}>
-        <InsightsFailed what={t('insights.toolsTab.theTools')} query={tools} />
+        <InsightsFailed
+          what={t('insights.toolsTab.loadErrorSubject')}
+          query={tools}
+        />
       </InsightsSection>
     );
   }
@@ -42,7 +45,7 @@ export function ToolsTab({ slug, teamId, period, names }: ToolsTabProps) {
     return (
       <InsightsSection title={TOOLS_TITLE}>
         <NoRunsInPeriod slug={slug} teamId={teamId}>
-          {t('insights.toolsTab.skillsReadAndMCPServers')}
+          {t('insights.toolsTab.emptyDescription')}
         </NoRunsInPeriod>
       </InsightsSection>
     );

@@ -145,9 +145,7 @@ function AssigneeAvatar({ assignee, label, heldFor, className }: TriggerProps) {
       <TooltipContent>
         {heldFor ?? (
           <ShortcutHint id="task.assign">
-            {assignee
-              ? assignee.name
-              : t('board.assigneePicker.assignThisTask')}
+            {assignee ? assignee.name : t('board.assigneePicker.assignTask')}
           </ShortcutHint>
         )}
       </TooltipContent>
@@ -173,8 +171,8 @@ export function AssigneePicker({
   const assignee = task.assignee;
   const heldFor = held ? heldUntilResumed(held, me?.id) : null;
   const label = assignee
-    ? t('board.assigneePicker.assignedToName', { name: assignee.name })
-    : t('board.assigneePicker.assignThisTask');
+    ? t('board.assigneePicker.assignedTo', { name: assignee.name })
+    : t('board.assigneePicker.assignTask');
 
   const assign = (person: Person | null) =>
     mutate({

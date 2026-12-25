@@ -19,12 +19,12 @@ type DeliveryStagesProps = {
 export function DeliveryStages({ delivery }: DeliveryStagesProps) {
   return (
     <TileGroup
-      title={t('insights.deliveryStages.pastTheLastStation')}
+      title={t('insights.deliveryStages.title')}
       aside={DELIVERY_SCOPE}
       tooltip={DELIVERY_NOTE}
     >
       <InsightsTile
-        label={t('insights.deliveryStages.pRsOpened')}
+        label={t('insights.deliveryStages.prsOpened')}
         value={formatCount(delivery.opened)}
         detail={t('insights.deliveryStages.taskToPullRequest', {
           duration: formatMedian(delivery.toPullRequest),
@@ -44,7 +44,7 @@ export function DeliveryStages({ delivery }: DeliveryStagesProps) {
         drill={tasksDrill(delivery.reviewedTaskIds)}
       />
       <InsightsTile
-        label={t('insights.deliveryStages.pRsMerged')}
+        label={t('insights.deliveryStages.prsMerged')}
         value={formatCount(delivery.merged)}
         detail={t('insights.deliveryStages.reviewToMerge', {
           duration: formatMedian(delivery.toMerge),

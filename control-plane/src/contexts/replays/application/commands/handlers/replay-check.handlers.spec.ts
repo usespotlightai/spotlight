@@ -105,7 +105,7 @@ import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteri
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PLANNED = StationFingerprint.of('c'.repeat(64));
 
@@ -287,6 +287,20 @@ const evaluations = () =>
     QUIET,
   );
 
+const startingReplays = () =>
+  new StartCheckReplays(
+    checks,
+    memory.replayRepository,
+    memory.candidateRepository,
+    memory.setRepository,
+    snapshotsFor(memory, suppliers),
+    calibrationsFor(memory, suppliers),
+    IDS,
+    CLOCK,
+    TRANSACTION,
+    judgesReading(),
+  );
+
 const start = async (
   station: unknown = PLAN,
   mayPlan: boolean | null = true,
@@ -354,18 +368,7 @@ const start = async (
 
   for (const event of memory.events.slice()) {
     if (event instanceof ReplayCheckStarted) {
-      await new StartCheckReplays(
-        checks,
-        memory.replayRepository,
-        memory.candidateRepository,
-        memory.setRepository,
-        snapshotsFor(memory, suppliers),
-        calibrationsFor(memory, suppliers),
-        IDS,
-        CLOCK,
-        TRANSACTION,
-        judgesReading(),
-      ).started(event);
+      await startingReplays().started(event);
     }
   }
 
@@ -400,6 +403,7 @@ const wantedBaselines = () =>
 
 const startingBaselines = async () => {
   const starting = new StartWantedBaseline(
+    checks,
     memory.setRepository,
     memory.replayRepository,
     memory.candidateRepository,
@@ -412,6 +416,16 @@ const startingBaselines = async () => {
     await starting.requested(each);
   }
 };
+
+const stop = (id: string, mayPlan: boolean | null = true) =>
+  new StopReplayCheckHandler(
+    accessFor(memory, suppliers, mayPlan),
+    checks,
+    memory.whileRunsStart(),
+    evaluations(),
+    CLOCK,
+    TRANSACTION,
+  ).execute(new StopReplayCheckCommand('team_1', id, ACTOR));
 
 const finished = async (replayId: ReplayId, succeeds = true) => {
   const replay = present(memory.replays.get(replayId.value));
@@ -1212,16 +1226,6 @@ describe('StartReplayCheckHandler', () => {
 });
 
 describe('StopReplayCheckHandler', () => {
-  const stop = (id: string, mayPlan: boolean | null = true) =>
-    new StopReplayCheckHandler(
-      accessFor(memory, suppliers, mayPlan),
-      checks,
-      memory.whileRunsStart(),
-      evaluations(),
-      CLOCK,
-      TRANSACTION,
-    ).execute(new StopReplayCheckCommand('team_1', id, ACTOR));
-
   const replayOf = (id: string | null) =>
     present(memory.replays.get(present(id)));
 
@@ -1288,6 +1292,83 @@ describe('StopReplayCheckHandler', () => {
 
     expect(checkOf(id).baseline).toBe('unavailable');
     expect((await read(id)).result).toBe('undecided');
+  });
+
+  // As between the check's start and the delivery that starts its replay.
+  const beforeItsReplay = async (): Promise<string> => {
+    keptAtStation();
+    const id = idOf(await start());
+
+    memory.replays.clear();
+
+    return id;
+  };
+
+  const startedChecks = () =>
+    memory.events.filter(
+      (each): each is ReplayCheckStarted => each instanceof ReplayCheckStarted,
+    );
+
+  it('starts nothing for a check stopped before its replay exists', async () => {
+    const id = await beforeItsReplay();
+
+    await stop(id);
+    for (const event of startedChecks()) {
+      await startingReplays().started(event);
+    }
+
+    expect(memory.replays.size).toBe(0);
+    expect((await read(id)).undecidedBecause).toBe('stopped');
+  });
+
+  it('starts nothing for a check stopped while its replay is about to start', async () => {
+    const id = await beforeItsReplay();
+    const { find } = memory.candidateRepository;
+    let stopped = false;
+    vi.spyOn(memory.candidateRepository, 'find').mockImplementation(
+      async (candidate) => {
+        if (!stopped) {
+          stopped = true;
+          await stop(id);
+        }
+
+        return find(candidate);
+      },
+    );
+
+    for (const event of startedChecks()) {
+      await startingReplays().started(event);
+    }
+
+    expect(stopped).toBe(true);
+    expect(memory.replays.size).toBe(0);
+  });
+
+  it('starts no baseline for a check stopped before the baseline it asked for exists, and keeps no config for it', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    const wanted = present(wantedBaselines()[0]);
+
+    expect(memory.candidates.has(wanted.candidateId.value)).toBe(true);
+
+    await stop(id);
+    await startingBaselines();
+
+    expect([...memory.replays.values()].some((each) => each.baseline)).toBe(
+      false,
+    );
+    expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
+  });
+
+  it('starts the baseline of a replay that no check started', async () => {
+    keptAtStation();
+    await start();
+    const wanted = present(wantedBaselines()[0]);
+    checks.stored.clear();
+
+    await startingBaselines();
+
+    expect(memory.replays.get(wanted.baselineId.value)?.baseline).toBe(true);
   });
 
   it('lets only those who may plan stop a check, and refuses one that has ended', async () => {
@@ -1383,6 +1464,24 @@ describe('EnsureCheckBaselines', () => {
     });
   });
 
+  it('starts no baseline for a check stopped while its live config is read', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    const live = await liveFrom(suppliers.configs)();
+    suppliers.configs.live = async () => {
+      if (!checkOf(id).wasStopped) {
+        await stop(id);
+      }
+
+      return live;
+    };
+
+    await ensuring();
+
+    expect(checkOf(id).wasStopped).toBe(true);
+    expect(baselines()).toHaveLength(0);
+  });
+
   it('is undecided once the baseline it found is gone', async () => {
     keptAtStation();
     const id = idOf(await start());
@@ -1449,12 +1548,15 @@ describe('StopSupersededChecks', () => {
     sleep: async () => {},
   };
 
-  const plannedAs = (hashes: StationHashes) => {
+  const plannedAs = (
+    hashes: StationHashes,
+    liveHashes: StationHashes = LIVE_HASHES,
+  ) => {
     suppliers.configs.validate = async (_line, _station, block) => ({
       ok: true,
       fingerprint: PLANNED,
       hashes,
-      liveHashes: LIVE_HASHES,
+      liveHashes,
       scoring: CHECKED,
       changedFrom: StationChanges.none(LIVE_FINGERPRINT),
       ...dependingOn(block),
@@ -1506,6 +1608,121 @@ describe('StopSupersededChecks', () => {
       candidate: { stoppedBecause: 'superseded' },
     });
     expect((await read(later)).candidate.stoppedBecause).toBeNull();
+  });
+
+  const changedOnce = StationHashes.of({
+    behaviour: '5'.repeat(64),
+    scoring: '4'.repeat(64),
+  });
+  const again = { ...PLAN, prompt: 'Build it well.' };
+
+  it('lets the baseline of a superseded check go on once it started, for a later check to measure against', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    await startingBaselines();
+    const baseline = present((await read(earlier)).baselineReplayId);
+
+    // Of a live config scored differently, so it measures against a baseline of its own and nobody measures against this one now.
+    plannedAs(
+      changedOnce,
+      StationHashes.of({ behaviour: '9'.repeat(64), scoring: '4'.repeat(64) }),
+    );
+    await start(again, true, undefined, LATER);
+    await stoppingSuperseded();
+
+    expect(replayOf(earlier).stoppedBecause).toBe('superseded');
+    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
+  });
+
+  it('starts no baseline for a check superseded before it exists, but the one the later check asks for', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    const unwanted = present(wantedBaselines()[0]);
+
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    const wanted = present(wantedBaselines()[1]);
+
+    await stoppingSuperseded();
+    await startingBaselines();
+
+    expect(replayOf(earlier).stoppedBecause).toBe('superseded');
+    expect(memory.replays.has(unwanted.baselineId.value)).toBe(false);
+    expect(memory.candidates.has(unwanted.candidateId.value)).toBe(false);
+    expect((await read(later)).baselineReplayId).toBe(wanted.baselineId.value);
+  });
+
+  it('locks a superseded check before its replay, as the start of its baseline does, so that baseline cannot start in between', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    plannedAs(changedOnce);
+    await start(again, true, undefined, LATER);
+
+    const locked: string[] = [];
+    const { locked: check } = checks;
+    vi.spyOn(checks, 'locked').mockImplementation((id) => {
+      locked.push(id.value);
+      return check(id);
+    });
+    const replays = memory.whileRunsStart();
+    const { lockedMany } = replays;
+    vi.spyOn(replays, 'lockedMany').mockImplementation((ids) => {
+      locked.push(...ids.map((each) => each.value));
+      return lockedMany(ids);
+    });
+    vi.spyOn(memory, 'whileRunsStart').mockReturnValue(replays);
+
+    await stoppingSuperseded();
+
+    expect(locked).toEqual([earlier, ownReplayOf(earlier).value]);
+  });
+
+  it('leaves a baseline alone that a check without a replay of its own is only about to use, whether that check supersedes or is stopped', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    await startingBaselines();
+    const baseline = present((await read(earlier)).baselineReplayId);
+
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+
+    memory.replays.delete(ownReplayOf(later).value);
+    await stoppingSuperseded();
+
+    expect(replayOf(earlier).stoppedBecause).toBe('superseded');
+    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
+
+    await stop(later);
+    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
+  });
+
+  it('ends a check superseded before its replay exists, and starts neither a replay nor a baseline for it, also once the judge is set', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+
+    memory.replays.clear();
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    memory.replays.delete(ownReplayOf(earlier).value);
+
+    await stoppingSuperseded();
+    for (const event of memory.events.slice()) {
+      if (event instanceof ReplayCheckStarted) {
+        await startingReplays().started(event);
+      }
+    }
+    await startingReplays().judgeChanged(checkOf(earlier).teamId);
+
+    expect(memory.replays.has(ownReplayOf(earlier).value)).toBe(false);
+    expect(memory.replays.has(ownReplayOf(later).value)).toBe(true);
+    expect(checkOf(earlier).wasStopped).toBe(false);
+    expect(await read(earlier)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      stoppedAt: null,
+      candidate: { state: null, stoppedBecause: 'superseded' },
+    });
+    expect((await read(later)).result).toBe('running');
   });
 
   it('keeps an earlier check of the same pull request whose change is the same', async () => {
@@ -1711,6 +1928,29 @@ describe('StopFailedChecks', () => {
     });
   });
 
+  it('scores no run of a check’s pattern to stop it, while it holds the check and its replays', async () => {
+    const set = keptAtStation();
+    aimed = {
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls cat on a path that is not there',
+      gate: 'yes',
+      tasks: [present(set.entries[1]).taskId.value],
+      runs: [],
+    };
+    const id = idOf(await start());
+
+    await startingBaselines();
+    await finished(ownReplayOf(id));
+    expect((await read(id)).result).toBe('running');
+    expect(scoredRuns).not.toHaveLength(0);
+    scoredRuns = [];
+
+    await stop(id);
+
+    expect(scoredRuns).toHaveLength(0);
+    expect(checkOf(id).wasStopped).toBe(true);
+  });
+
   it('holds the change’s runs to the live config’s runs of the same task, and the live config’s to none (R11-P2-71)', async () => {
     const set = keptAtStation();
     const [, first, second] = set.entries;
@@ -1756,11 +1996,7 @@ describe('StopFailedChecks', () => {
     expect(live.every((each) => each.against === undefined)).toBe(true);
   });
 
-  it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {
-    suppliers.lines.threshold = threshold(0);
-    const set = keptAtStation();
-    const id = idOf(await start());
-
+  const failing = async (id: string, set: ReplaySet) => {
     await startingBaselines();
     const baseline = present(
       [...memory.replays.values()].find((each) => each.baseline),
@@ -1783,11 +2019,57 @@ describe('StopFailedChecks', () => {
       CLOCK,
       TRANSACTION,
     ).concluded(new ReplayEntryConcluded(own.id, set.workspaceId, set.id, run));
+  };
 
-    const stopped = present(memory.replays.get(own.id.value));
+  it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {
+    suppliers.lines.threshold = threshold(0);
+    const set = keptAtStation();
+    const id = idOf(await start());
+
+    await failing(id, set);
+
+    const stopped = present(memory.replays.get(ownReplayOf(id).value));
 
     expect(stopped.wasStopped).toBe(true);
     expect(stopped.stoppedBecause).toBe('check-failed');
     expect((await read(id)).result).toBe('failed');
+  });
+
+  // As while a deploy goes on: a server that does not know yet that a later check replaced it starts its replay all the same.
+  const startedThoughSuperseded = async () => {
+    const set = keptAtStation();
+    const id = idOf(await start());
+
+    await startingBaselines();
+    checks.stored.set(id, checkOf(id).superseded(NOW));
+
+    return { id, set };
+  };
+
+  it('stops the replay of a superseded check on a failure too, should it run all the same', async () => {
+    suppliers.lines.threshold = threshold(0);
+    const { id, set } = await startedThoughSuperseded();
+
+    await failing(id, set);
+
+    expect(memory.replays.get(ownReplayOf(id).value)?.stoppedBecause).toBe(
+      'check-failed',
+    );
+    expect((await read(id)).result).toBe('failed');
+  });
+
+  it('reads a superseded check whose replay runs all the same as running, and lets a person stop it', async () => {
+    const { id } = await startedThoughSuperseded();
+
+    expect(await read(id)).toMatchObject({
+      result: 'running',
+      candidate: { stoppedBecause: null },
+    });
+
+    await stop(id);
+
+    expect(memory.replays.get(ownReplayOf(id).value)?.stoppedBecause).toBe(
+      'requested',
+    );
   });
 });

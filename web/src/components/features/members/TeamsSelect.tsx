@@ -43,7 +43,7 @@ export function TeamsSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('members.teamsSelect.teams', { teams: shown })}
+        aria-label={t('members.teamsSelect.label', { teams: shown })}
         disabled={disabled}
         className={cn(SELECT_TRIGGER, FIELD_SELECT.trigger, className)}
       >

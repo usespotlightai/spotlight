@@ -42,11 +42,7 @@ export function useCreateRunnerPool(
         throw new Error(t('common.useCreateRunnerPool.poolExists', { key }));
       }
 
-      throw refusalOf(
-        error,
-        ['key'],
-        t('common.useCreateRunnerPool.sorryThePoolCouldntBe'),
-      );
+      throw refusalOf(error, ['key'], t('common.useCreateRunnerPool.error'));
     },
     onSuccess: () =>
       queryClient.invalidateQueries({

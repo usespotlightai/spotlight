@@ -30,7 +30,7 @@ export function SkillTrendMark({
   return (
     <WithTooltip
       tooltip={{
-        title: t('insights.skillTrendMark.readInRateOfRuns', {
+        title: t('insights.skillTrendMark.title', {
           rate: formatShare(rate),
         }),
         rows: [
@@ -42,7 +42,7 @@ export function SkillTrendMark({
             t('insights.skillTrendMark.trend'),
             trend
               ? formatTrend(trend)
-              : t('insights.skillTrendMark.tooFewRunsToTell'),
+              : t('insights.skillTrendMark.tooFewRuns'),
           ],
         ],
       }}

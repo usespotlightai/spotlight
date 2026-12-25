@@ -49,7 +49,7 @@ export function ChatPullRequest({
             onError: (error) =>
               toast.add({
                 type: 'error',
-                title: t('agent.chatPullRequest.sorryTheTaskWasNot'),
+                title: t('agent.chatPullRequest.handToLineError'),
                 description: messageOf(error),
               }),
           },

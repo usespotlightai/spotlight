@@ -44,7 +44,9 @@ export function MovedOnFooter({
         teamId={teamId}
         taskId={taskId}
         station={current.name}
-        label={t('runs.movedOnFooter.messageName', { name: current.name })}
+        label={t('runs.movedOnFooter.currentStationLabel', {
+          name: current.name,
+        })}
         placeholder={WRITE_A_MESSAGE}
         because={refused}
         stopRunId={stoppable(there) ? there.id : null}
@@ -74,9 +76,9 @@ export function MovedOnFooter({
       teamId={teamId}
       taskId={taskId}
       station={station}
-      label={t('runs.movedOnFooter.messageStation', { station })}
+      label={t('runs.movedOnFooter.label', { station })}
       placeholder={WRITE_A_MESSAGE}
-      because={t('runs.movedOnFooter.theTaskHasMovedTo', {
+      because={t('runs.movedOnFooter.movedTo', {
         name: current.name,
       })}
     />

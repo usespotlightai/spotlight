@@ -29,7 +29,7 @@ export function BriefedMemory({ slug, teamId, memory }: BriefedMemoryProps) {
       action={
         deletion !== null && (
           <GitHubFileLink size="sm" href={deletion}>
-            {t('runs.briefedMemory.thisWasWrong')}
+            {t('runs.briefedMemory.deleteMemory')}
           </GitHubFileLink>
         )
       }

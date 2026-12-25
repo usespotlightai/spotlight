@@ -47,7 +47,7 @@ export function ConnectionRow({ group }: { group: ConnectionGroup }) {
           <span className="font-medium">{group.destination}</span>
           <span>
             {shown} ·{' '}
-            {t('runs.connectionRow.connections', { count: group.count })}
+            {t('runs.connectionRow.connectionCount', { count: group.count })}
           </span>
           <span>{OUTCOME_DESCRIPTION[group.outcome]}</span>
           <span>{formatTraffic(group)}</span>

@@ -21,12 +21,12 @@ export function FixRevertedNote({ revert }: FixRevertedNoteProps) {
       <p>
         {revert.fix === null ? (
           <Translated
-            message="maintenance.fixRevertedNote.theFixWasReverted"
+            message="maintenance.fixRevertedNote.reverted"
             parts={{ revert: <PullRequestLink href={revert.pullRequest} /> }}
           />
         ) : (
           <Translated
-            message="maintenance.fixRevertedNote.theFixInWasReverted"
+            message="maintenance.fixRevertedNote.revertedWithFix"
             parts={{
               fix: <PullRequestLink href={revert.fix} />,
               revert: <PullRequestLink href={revert.pullRequest} />,

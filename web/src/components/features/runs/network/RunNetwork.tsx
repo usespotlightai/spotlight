@@ -34,7 +34,7 @@ export function RunNetwork({
   if (loading(query)) {
     return (
       <DetailSection title={t('runs.runNetwork.egress')}>
-        <LoadingStatus label={t('runs.runNetwork.loadingTheEgress')}>
+        <LoadingStatus label={t('runs.runNetwork.loading')}>
           <dl>
             <DetailProperty name={ENFORCEMENT}>
               <SkeletonLine className="w-20" />
@@ -52,7 +52,7 @@ export function RunNetwork({
   if (failed(query)) {
     return (
       <CouldNotLoad
-        what={t('runs.runNetwork.theEgressOfTheRun')}
+        what={t('runs.runNetwork.loadErrorSubject')}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
         className="items-start"

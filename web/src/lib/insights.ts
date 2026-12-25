@@ -72,22 +72,22 @@ type LeftOutCause = LeftOutRuns['cause'];
 
 const ONLY_LEFT_OUT: Record<LeftOutCause, (runs: number) => string> = {
   refused: (runs) =>
-    t('insights.insights.notCountedRefused', {
+    t('insights.insights.notCounted.refused', {
       count: runs,
       runs: formatCount(runs),
     }),
   setup: (runs) =>
-    t('insights.insights.notCountedSetup', {
+    t('insights.insights.notCounted.setup', {
       count: runs,
       runs: formatCount(runs),
     }),
   infrastructure: (runs) =>
-    t('insights.insights.notCountedInfrastructure', {
+    t('insights.insights.notCounted.infrastructure', {
       count: runs,
       runs: formatCount(runs),
     }),
   cancelled: (runs) =>
-    t('insights.insights.notCountedCancelled', {
+    t('insights.insights.notCounted.cancelled', {
       count: runs,
       runs: formatCount(runs),
     }),
@@ -95,29 +95,29 @@ const ONLY_LEFT_OUT: Record<LeftOutCause, (runs: number) => string> = {
 
 const LEFT_OUT_BY_CAUSE: Record<LeftOutCause, (runs: number) => string> = {
   refused: (runs) =>
-    t('insights.insights.leftOutRefused', {
+    t('insights.insights.leftOut.refused', {
       count: runs,
       runs: formatCount(runs),
     }),
   setup: (runs) =>
-    t('insights.insights.leftOutSetup', {
+    t('insights.insights.leftOut.setup', {
       count: runs,
       runs: formatCount(runs),
     }),
   infrastructure: (runs) =>
-    t('insights.insights.leftOutInfrastructure', {
+    t('insights.insights.leftOut.infrastructure', {
       count: runs,
       runs: formatCount(runs),
     }),
   cancelled: (runs) =>
-    t('insights.insights.leftOutCancelled', {
+    t('insights.insights.leftOut.cancelled', {
       count: runs,
       runs: formatCount(runs),
     }),
 };
 
 export const runsCounted = (runs: number): string =>
-  t('insights.insights.runsCounted', {
+  t('insights.insights.runCount', {
     count: runs,
     runs: formatCount(runs),
   });
@@ -134,7 +134,7 @@ export const leftOutNote = (leftOut: readonly LeftOutRuns[]): string | null => {
     return ONLY_LEFT_OUT[only.cause](runs);
   }
 
-  return t('insights.insights.notCountedForSeveralReasons', {
+  return t('insights.insights.notCounted.severalCauses', {
     count: runs,
     runs: formatCount(runs),
     why: leftOut
@@ -172,14 +172,14 @@ export const stationAnchor = (stationId: string): string =>
   `station-${stationId}`;
 
 export const INSIGHTS_TABS = [
-  { id: 'overview', label: t('insights.insights.overview') },
-  { id: 'cost', label: t('insights.insights.cost') },
-  { id: 'people', label: t('insights.insights.people') },
-  { id: 'productivity', label: t('insights.insights.productivity') },
-  { id: 'stations', label: t('insights.insights.stations') },
-  { id: 'tools', label: t('insights.insights.toolsAndSkills') },
-  { id: 'patterns', label: t('insights.insights.patterns') },
-  { id: 'traces', label: t('insights.insights.traces') },
+  { id: 'overview', label: t('insights.insights.tab.overview') },
+  { id: 'cost', label: t('insights.insights.tab.cost') },
+  { id: 'people', label: t('insights.insights.tab.people') },
+  { id: 'productivity', label: t('insights.insights.tab.productivity') },
+  { id: 'stations', label: t('insights.insights.tab.stations') },
+  { id: 'tools', label: t('insights.insights.tab.tools') },
+  { id: 'patterns', label: t('insights.insights.tab.patterns') },
+  { id: 'traces', label: t('insights.insights.tab.traces') },
 ] as const;
 
 export type InsightsTab = (typeof INSIGHTS_TABS)[number]['id'];
@@ -384,7 +384,7 @@ export const narrowedBy = (filter: RunFilter): RunFilterKey[] =>
 
 const NOTHING_PRICED = t('insights.insights.noPricedRuns');
 
-const MIXED_CURRENCIES = t('insights.insights.pricesInMoreThanOne');
+const MIXED_CURRENCIES = t('insights.insights.mixedCurrencies');
 
 export const whyNoSpend = (mixedCurrencies: boolean): string =>
   mixedCurrencies ? MIXED_CURRENCIES : NOTHING_PRICED;
@@ -482,7 +482,7 @@ const pointsChanged = (by: number): string => {
 
 const changedBy = (change: Delta): string => {
   if (change.fromZero || change.by === null) {
-    return t('insights.insights.upFrom0');
+    return t('insights.insights.upFromZero');
   }
 
   return change.unit === 'points'
@@ -533,19 +533,19 @@ export type TileDrill =
 export type PurposeSlice = PurposeSliceResponseDto;
 
 export const SPEND_PURPOSE_LABELS: Record<PurposeSlice['purpose'], string> = {
-  'task-runs': t('insights.insights.taskRuns'),
-  'agent-chats': t('insights.insights.agentChats'),
-  'change-review': t('insights.insights.changeStacksAndReview'),
-  judging: t('insights.insights.judging'),
-  replays: t('insights.insights.replays'),
-  searches: t('insights.insights.replaySearches'),
-  maintenance: t('insights.insights.maintenance'),
-  other: t('insights.insights.otherRuns'),
+  'task-runs': t('insights.insights.purpose.taskRuns'),
+  'agent-chats': t('insights.insights.purpose.agentChats'),
+  'change-review': t('insights.insights.purpose.changeReview'),
+  judging: t('insights.insights.purpose.judging'),
+  replays: t('insights.insights.purpose.replays'),
+  searches: t('insights.insights.purpose.searches'),
+  maintenance: t('insights.insights.purpose.maintenance'),
+  other: t('insights.insights.purpose.other'),
 };
 
-export const PURPOSE_TITLE = t('insights.insights.whatTheSpendPaidFor');
+export const PURPOSE_TITLE = t('insights.insights.purposeTitle');
 
-export const PURPOSE_NOTE = t('insights.insights.everythingSpotlightRanForThe');
+export const PURPOSE_NOTE = t('insights.insights.purposeDescription');
 
 export const PURPOSE_HEADINGS: readonly NestedHeading[] = [
   {
@@ -562,7 +562,7 @@ export const PURPOSE_HEADINGS: readonly NestedHeading[] = [
   { label: t('insights.insights.spend'), numeric: true, size: SPREAD },
 ];
 
-export const RUN_SLICES_NOTE = t('insights.insights.taskRunsAndAgentChats');
+export const RUN_SLICES_NOTE = t('insights.insights.spendByDescription');
 
 const runsPaidFor = (purposes: readonly PurposeSlice[]): number =>
   purposes.reduce((total, each) => total + each.runs, 0);
@@ -577,10 +577,10 @@ export type HeadlineTile = {
   readonly drill: TileDrill;
 };
 
-const SPEND_NOTE = t('insights.insights.everythingSpotlightRanForTheTeam');
+const SPEND_NOTE = t('insights.insights.spendTooltip');
 
 const spendDetailOf = (runs: number): string =>
-  t('insights.insights.overRunsRuns', { count: runs, runs: formatCount(runs) });
+  t('insights.insights.overRuns', { count: runs, runs: formatCount(runs) });
 
 export const headlineTiles = (
   now: Headline,
@@ -600,7 +600,7 @@ export const headlineTiles = (
   },
   {
     id: 'merged',
-    label: t('insights.insights.pRsMerged'),
+    label: t('insights.insights.prsMerged'),
     value: formatCount(now.mergedPullRequests),
     detail: t('insights.insights.closedUnmerged', {
       closed: formatCount(now.closedPullRequests),
@@ -617,9 +617,9 @@ export const headlineTiles = (
   },
   {
     id: 'cost-per-merge',
-    label: t('insights.insights.costPerMergedPR'),
+    label: t('insights.insights.costPerMergedPr'),
     value: formatSpend(now.costPerMerge),
-    tooltip: t('insights.insights.allSpendChangeStacksAnd'),
+    tooltip: t('insights.insights.mergedPrCostTooltip'),
     delta: shownDeltaOf(changes.costPerMerge),
     drill: { tab: 'cost' },
   },
@@ -640,11 +640,11 @@ export const headlineTiles = (
     id: 'actions-per-task',
     label: t('insights.insights.actionsPerTask'),
     value: formatPer(now.actionsPerTask),
-    tooltip: t('insights.insights.actionsActionsInAllWhat', {
+    tooltip: t('insights.insights.actionsPerTaskTooltip', {
       count: now.actions,
       actions: formatCount(now.actions),
     }),
-    detail: t('insights.insights.overTasksTasks', {
+    detail: t('insights.insights.overTasks', {
       count: now.tasks,
       tasks: formatCount(now.tasks),
     }),
@@ -699,7 +699,7 @@ export const stationNamesOf = (
     ),
   );
 
-const REMOVED_STATION = t('insights.insights.aRemovedStation');
+const REMOVED_STATION = t('insights.insights.removedStation');
 
 const AGENT_CHATS = t('insights.insights.agentChats');
 
@@ -727,7 +727,7 @@ export const formatPerson = (
 
   return (
     people.find((each) => each.personId === personId)?.name ??
-    t('insights.insights.aFormerMember')
+    t('insights.insights.formerMember')
   );
 };
 
@@ -744,11 +744,11 @@ const formatRepository = (repository: string | null): string =>
 export const dayOf = (at: string): string => at.slice(0, 10);
 
 const SIGNALS: Record<SignalReading['signal'], string> = {
-  'sent-back': t('insights.insights.sentBackByAPerson'),
-  'checks-failed': t('insights.insights.checksFailed'),
-  'run-failures': t('insights.insights.runFailures'),
-  'task-failures': t('insights.insights.taskFailuresPerRun'),
-  cost: t('insights.insights.costPerRun'),
+  'sent-back': t('insights.insights.signalName.sentBack'),
+  'checks-failed': t('insights.insights.signalName.checksFailed'),
+  'run-failures': t('insights.insights.signalName.runFailures'),
+  'task-failures': t('insights.insights.signalName.taskFailures'),
+  cost: t('insights.insights.signalName.cost'),
 };
 
 export const signalLabel = (signal: SignalReading['signal']): string =>
@@ -834,7 +834,7 @@ export const formatSignal = (reading: SignalReading): string => {
   const team = signalValue(reading, reading.team);
 
   if (reading.before !== null && reading.team !== null) {
-    return t('insights.insights.signalNowBeforeAndTeam', {
+    return t('insights.insights.signalReadingWithBoth', {
       signal,
       now,
       before,
@@ -842,12 +842,16 @@ export const formatSignal = (reading: SignalReading): string => {
     });
   }
   if (reading.before !== null) {
-    return t('insights.insights.signalNowAndBefore', { signal, now, before });
+    return t('insights.insights.signalReadingWithBefore', {
+      signal,
+      now,
+      before,
+    });
   }
 
   return reading.team === null
-    ? t('insights.insights.signalNow', { signal, now })
-    : t('insights.insights.signalNowAndTeam', { signal, now, team });
+    ? t('insights.insights.signalReading', { signal, now })
+    : t('insights.insights.signalReadingWithTeam', { signal, now, team });
 };
 
 export const formatTaskFailure = (failure: TaskFailureSummary): string =>
@@ -856,7 +860,7 @@ export const formatTaskFailure = (failure: TaskFailureSummary): string =>
 export const timedOutNote = (timedOut: number): string | null =>
   timedOut === 0
     ? null
-    : t('insights.insights.timedOutRunsTimedOutA', {
+    : t('insights.insights.timedOutRuns', {
         count: timedOut,
         timedOut: formatCount(timedOut),
       });
@@ -1095,11 +1099,11 @@ export type FlowLinkRow = {
 };
 
 const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
-  model: t('insights.insights.modelToStation'),
-  'tool-models': t('insights.insights.modelToStation'),
-  station: t('insights.insights.stationToRepository'),
-  'agent-chats': t('insights.insights.agentChatsToRepository'),
-  repository: t('insights.insights.repository'),
+  model: t('insights.insights.flowStage.model'),
+  'tool-models': t('insights.insights.flowStage.model'),
+  station: t('insights.insights.flowStage.station'),
+  'agent-chats': t('insights.insights.flowStage.agentChats'),
+  repository: t('insights.insights.flowStage.repository'),
 };
 
 const nodeAt = (
@@ -1134,7 +1138,7 @@ export const pageShownOf = (paged: Paged, none: string): string => {
   const first = (paged.page - 1) * paged.size + 1;
   const last = Math.min(paged.page * paged.size, paged.total);
 
-  return t('insights.insights.firstLastOfTotal', {
+  return t('insights.insights.pageRange', {
     first: formatCount(first),
     last: formatCount(last),
     total: formatCount(paged.total),
@@ -1145,29 +1149,29 @@ export const lastPageOf = (paged: Paged): number =>
   Math.max(Math.ceil(paged.total / Math.max(paged.size, 1)), 1);
 
 const FILTER_LABELS: Record<RunFilterKey, string> = {
-  lineId: t('insights.insights.line'),
-  stationId: t('insights.insights.station'),
-  outcome: t('insights.insights.outcome'),
-  pullRequestState: t('insights.insights.pullRequest'),
-  humanAction: t('insights.insights.then'),
-  resolution: t('insights.insights.resolution'),
-  asked: t('insights.insights.askedAPerson'),
-  harness: t('insights.insights.harness'),
-  model: t('insights.insights.model'),
-  repository: t('insights.insights.repository'),
-  fingerprint: t('insights.insights.config'),
-  taskId: t('insights.insights.task'),
-  taskIds: t('insights.insights.tasks'),
-  personId: t('insights.insights.person'),
-  day: t('insights.insights.day'),
-  week: t('insights.insights.weekOf'),
-  skillEnabled: t('insights.insights.enabledSkill'),
-  skillUsed: t('insights.insights.readSkill'),
-  server: t('insights.insights.called'),
-  serverFailed: t('insights.insights.aCallFailedOn'),
-  failedAfter: t('insights.insights.lastCallFailedOn'),
-  dismissedTool: t('insights.insights.dismissed'),
-  dismissedServer: t('insights.insights.dismissedOn'),
+  lineId: t('insights.insights.filter.lineId'),
+  stationId: t('insights.insights.filter.stationId'),
+  outcome: t('insights.insights.filter.outcome'),
+  pullRequestState: t('insights.insights.filter.pullRequestState'),
+  humanAction: t('insights.insights.filter.humanAction'),
+  resolution: t('insights.insights.filter.resolution'),
+  asked: t('insights.insights.filter.asked'),
+  harness: t('insights.insights.filter.harness'),
+  model: t('insights.insights.filter.model'),
+  repository: t('insights.insights.filter.repository'),
+  fingerprint: t('insights.insights.filter.fingerprint'),
+  taskId: t('insights.insights.filter.taskId'),
+  taskIds: t('insights.insights.filter.taskIds'),
+  personId: t('insights.insights.filter.personId'),
+  day: t('insights.insights.filter.day'),
+  week: t('insights.insights.filter.week'),
+  skillEnabled: t('insights.insights.filter.skillEnabled'),
+  skillUsed: t('insights.insights.filter.skillUsed'),
+  server: t('insights.insights.filter.server'),
+  serverFailed: t('insights.insights.filter.serverFailed'),
+  failedAfter: t('insights.insights.filter.failedAfter'),
+  dismissedTool: t('insights.insights.filter.dismissedTool'),
+  dismissedServer: t('insights.insights.filter.dismissedServer'),
 };
 
 export const filterLabel = (key: RunFilterKey): string => FILTER_LABELS[key];
@@ -1202,18 +1206,18 @@ const FILTER_NAMES: Record<RunFilterKey, string> = {
 export const filterName = (key: RunFilterKey): string => FILTER_NAMES[key];
 
 const PULL_REQUEST_STATES: Record<RunPullRequestState, string> = {
-  merged: t('insights.insights.allMerged'),
-  closed: t('insights.insights.notAllMerged'),
-  open: t('insights.insights.open'),
+  merged: t('insights.insights.pullRequestState.merged'),
+  closed: t('insights.insights.pullRequestState.closed'),
+  open: t('insights.insights.pullRequestState.open'),
 };
 
 const HUMAN_ACTIONS: Record<RunHumanAction, string> = {
-  started: t('insights.insights.started'),
-  parked: t('insights.insights.parked'),
-  accepted: t('insights.insights.accepted'),
-  answered: t('insights.insights.answered'),
-  'sent-back': t('insights.insights.sentBack'),
-  'held-as-wrong': t('insights.insights.heldAsWrong'),
+  started: t('insights.insights.humanAction.started'),
+  parked: t('insights.insights.humanAction.parked'),
+  accepted: t('insights.insights.humanAction.accepted'),
+  answered: t('insights.insights.humanAction.answered'),
+  'sent-back': t('insights.insights.humanAction.sentBack'),
+  'held-as-wrong': t('insights.insights.humanAction.heldAsWrong'),
 };
 
 export const RUN_PULL_REQUEST_STATES: readonly RunPullRequestState[] =
@@ -1226,11 +1230,11 @@ export const humanActionLabelOf = (action: RunHumanAction): string =>
   HUMAN_ACTIONS[action];
 
 const RESOLUTIONS: Record<RunResolution, string> = {
-  accepted: t('insights.insights.accepted'),
-  'sent-back': t('insights.insights.sentBackByAPerson'),
-  'moved-on': t('insights.insights.movedOn'),
-  failed: t('insights.insights.failed'),
-  other: t('insights.insights.other'),
+  accepted: t('insights.insights.resolution.accepted'),
+  'sent-back': t('insights.insights.resolution.sentBack'),
+  'moved-on': t('insights.insights.resolution.movedOn'),
+  failed: t('insights.insights.resolution.failed'),
+  other: t('insights.insights.resolution.other'),
 };
 
 export const RUN_RESOLUTIONS: readonly RunResolution[] = keysOf(RESOLUTIONS);
@@ -1248,7 +1252,7 @@ export const formatFilterValue = (key: RunFilterKey, value: string): string => {
     case 'dismissedServer':
       return value === NO_SERVER_FILTER ? NO_SERVER : value;
     case 'taskIds':
-      return t('insights.insights.tasksCounted', {
+      return t('insights.insights.taskCount', {
         count: value.split(',').filter(Boolean).length,
       });
     case 'pullRequestState':
@@ -1295,7 +1299,7 @@ const counted = (
 
 export const SUCCESS_LABEL = t('insights.insights.stationSuccess');
 
-const SUCCESS_NOTE = t('insights.insights.aRunSucceedsWhenIt');
+const SUCCESS_NOTE = t('insights.insights.stationSuccessTooltip');
 
 type SuccessTally = Pick<
   RunTallyResponseDto,
@@ -1345,7 +1349,7 @@ export const tallyTiles = (
       detail:
         now.failedRate === null
           ? undefined
-          : t('insights.insights.failedRateOfRuns', {
+          : t('insights.insights.failedRate', {
               failedRate: formatShare(now.failedRate),
             }),
       delta: comparedDeltaOf(changes, changes.failed),
@@ -1421,7 +1425,7 @@ const signalHeadings = (indent: 'edge' | 'outer'): readonly NestedHeading[] => [
   { label: t('insights.insights.signal'), indent, size: 'minmax(10rem,1fr)' },
   {
     label: t('insights.insights.compared'),
-    tooltip: t('insights.insights.theDotShowsThisPeriod'),
+    tooltip: t('insights.insights.comparedTooltip'),
     size: 'minmax(10rem,2fr)',
   },
   { label: t('insights.insights.thisPeriod'), numeric: true, size: SPREAD },
@@ -1438,7 +1442,7 @@ export const signalPrompt = (reading: SignalReading): string =>
 export const WORTH_IMPROVING_SPAN = rangeOf(DEFAULT_PERIOD).span;
 
 export const worthImprovingNote = (period: InsightsPeriod): string =>
-  t('insights.insights.signalsThatHaveDeclinedOver', {
+  t('insights.insights.stationAttentionDescription', {
     period: rangeOf(period).span,
   });
 
@@ -1447,10 +1451,10 @@ export const WORTH_IMPROVING_HEADINGS = signalHeadings('edge');
 export const STATIONS_WORTH_IMPROVING_HEADINGS = signalHeadings('outer');
 
 export const STATIONS_WORTH_IMPROVING_NOTE = t(
-  'insights.insights.stationsThatDoWorseThan',
+  'insights.insights.worthImprovingDescription',
 );
 
-export const OUTPUT_NOTE = t('insights.insights.spendAndMergedPullRequests');
+export const OUTPUT_NOTE = t('insights.insights.outputDescription');
 
 export const CACHE_HEADINGS: readonly NestedHeading[] = [
   {
@@ -1464,11 +1468,9 @@ export const CACHE_HEADINGS: readonly NestedHeading[] = [
   { label: t('insights.insights.input'), numeric: true, size: SPREAD },
 ];
 
-export const CACHE_NOTE = t('insights.insights.cacheReadsAsAShare');
+export const CACHE_NOTE = t('insights.insights.cacheDescription');
 
-export const COST_SANKEY_NOTE = t(
-  'insights.insights.taskRunsAndAgentChatsOnly',
-);
+export const COST_SANKEY_NOTE = t('insights.insights.costFlowDescription');
 
 export const PEOPLE_HEADINGS: readonly NestedHeading[] = [
   {
@@ -1480,24 +1482,22 @@ export const PEOPLE_HEADINGS: readonly NestedHeading[] = [
     label: t('insights.insights.actions'),
     numeric: true,
     size: SPREAD,
-    tooltip: t('insights.insights.movesAnswersApprovalsDismissalsSends'),
+    tooltip: t('insights.insights.actionsTooltip'),
   },
   { label: t('insights.insights.tasksOpened'), numeric: true, size: SPREAD },
   { label: t('insights.insights.chats'), numeric: true, size: SPREAD },
   { label: t('insights.insights.lastActive'), numeric: true, size: SPREAD },
 ];
 
-export const ADOPTION_NOTE = t('insights.insights.peopleWhoActedInThis');
+export const ADOPTION_NOTE = t('insights.insights.adoptionTooltip');
 
-export const TRUNCATED_TRACES = t('insights.insights.onlyTheNewestRunsShow');
+export const TRUNCATED_TRACES = t('insights.insights.tracesTruncated');
 
-export const WAITS_NOTE = t('insights.insights.medianTimeThatTasksSpend');
+export const WAITS_NOTE = t('insights.insights.waitsDescription');
 
-export const DELIVERY_SCOPE = t('insights.insights.spotlightsPRs');
+export const DELIVERY_SCOPE = t('insights.insights.deliveryScope');
 
-export const DELIVERY_NOTE = t(
-  'insights.insights.spotlightsPullRequestsTimeFrom',
-);
+export const DELIVERY_NOTE = t('insights.insights.deliveryTooltip');
 
 const SOME_STATIONS = 4;
 
@@ -1505,7 +1505,7 @@ export const workStationCount = (names: StationNames): number =>
   [...names.values()].filter((each) => each.kind === 'work').length ||
   SOME_STATIONS;
 
-export const BY_STATION_NOTE = t('insights.insights.theCountsAreTheSame');
+export const BY_STATION_NOTE = t('insights.insights.byStationDescription');
 
 export const SLICE_TITLE = t('insights.insights.spendBy');
 

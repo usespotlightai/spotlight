@@ -34,7 +34,7 @@ export function OpenInEditorRow({ slug, target }: OpenInEditorRowProps) {
         <EditorLogo app={app} />
 
         <span className="truncate text-foreground">
-          {t('editor.openInEditorRow.openInEditorNames', {
+          {t('editor.openInEditorRow.open', {
             editor: EDITOR_NAMES[app],
           })}
         </span>
@@ -42,7 +42,7 @@ export function OpenInEditorRow({ slug, target }: OpenInEditorRowProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={t('editor.openInEditorRow.chooseTheEditor')}
+          aria-label={t('editor.openInEditorRow.chooseEditor')}
           className="absolute right-0.5 flex size-6 items-center pointer-coarse:size-10 justify-center rounded text-muted-foreground opacity-0 outline-none transition-[color,opacity] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/editor:opacity-100 group-has-[a:focus-visible]/editor:opacity-100 data-[popup-open]:text-foreground data-[popup-open]:opacity-100 pointer-coarse:opacity-100"
         >
           <MoreHorizontal aria-hidden className="size-4" />

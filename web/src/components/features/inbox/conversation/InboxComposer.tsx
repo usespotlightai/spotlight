@@ -39,7 +39,7 @@ export function InboxComposer({
   return (
     <ChatInput
       slug={slug}
-      label={t('inbox.inboxComposer.answerStation', { station })}
+      label={t('inbox.inboxComposer.label', { station })}
       placeholder={answerPlaceholder(station, line?.stations)}
       pending={answer.isPending}
       running={stoppable}

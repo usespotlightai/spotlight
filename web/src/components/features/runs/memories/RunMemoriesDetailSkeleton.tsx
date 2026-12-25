@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n';
 export function RunMemoriesDetailSkeleton() {
   return (
     <LoadingStatus
-      label={t('runs.runMemoriesDetailSkeleton.loadingTheRunsMemories')}
+      label={t('runs.runMemoriesDetailSkeleton.loading')}
       className="flex flex-col gap-2 text-xs leading-5"
     >
       <SkeletonLine className="w-1/4" />

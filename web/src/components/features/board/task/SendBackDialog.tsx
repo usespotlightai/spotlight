@@ -36,12 +36,12 @@ export function SendBackDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {t('board.sendBackDialog.sendItBackToStation', {
+            {t('board.sendBackDialog.title', {
               station: station ?? '',
             })}
           </DialogTitle>
           <DialogDescription>
-            {t('board.sendBackDialog.theTaskLeavesItsStation', {
+            {t('board.sendBackDialog.description', {
               station: station ?? '',
             })}
           </DialogDescription>
@@ -56,8 +56,8 @@ export function SendBackDialog({
                 submit();
               }
             }}
-            placeholder={t('board.sendBackDialog.sayWhatToChange')}
-            aria-label={t('board.sendBackDialog.reason')}
+            placeholder={t('board.sendBackDialog.reasonPlaceholder')}
+            aria-label={t('board.sendBackDialog.reasonLabel')}
             className="max-h-60 min-h-16 rounded-md border border-border px-3 py-2 text-foreground text-sm leading-5"
           />
 
@@ -67,7 +67,7 @@ export function SendBackDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              {t('board.sendBackDialog.cancel')}
+              {t('common.action.cancel')}
             </Button>
             <Button type="submit">{t('board.sendBackDialog.sendBack')}</Button>
           </DialogFooter>

@@ -55,7 +55,7 @@ export function HostImageCell({
 
       {unavailable.length > 0 && (
         <UnavailableImagesPill unavailable={unavailable} className="shrink-0">
-          {t('runners.hostImageCell.unavailable', {
+          {t('runners.hostImageCell.unavailableCount', {
             count: unavailable.length,
           })}
         </UnavailableImagesPill>

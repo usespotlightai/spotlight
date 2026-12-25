@@ -65,7 +65,7 @@ export function ConfirmPopover({
           </div>
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              {t('shared.confirmPopover.cancel')}
+              {t('common.action.cancel')}
             </Button>
             <Button variant="destructive" size="sm" onClick={confirm}>
               {confirmLabel}

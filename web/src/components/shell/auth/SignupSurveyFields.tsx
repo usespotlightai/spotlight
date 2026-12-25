@@ -28,13 +28,13 @@ export function SignupSurveyFields({
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-2">
         <p className="font-medium text-foreground">
-          {t('shell.signupSurveyFields.whatIsYourRole')}
+          {t('shell.signupSurveyFields.roleQuestion')}
         </p>
         <ChoiceSelect
-          label={t('shell.signupSurveyFields.role')}
+          label={t('shell.signupSurveyFields.roleLabel')}
           choices={JOB_FUNCTIONS}
           value={jobFunction}
-          placeholder={t('shell.signupSurveyFields.selectYourRole')}
+          placeholder={t('shell.signupSurveyFields.rolePlaceholder')}
           clearable={false}
           onChange={(value) => onJobFunctionChange(jobFunctionOf(value))}
           input
@@ -44,7 +44,7 @@ export function SignupSurveyFields({
       <div className="flex flex-col gap-2">
         <label htmlFor={referralId} className="text-foreground">
           <span className="font-medium">
-            {t('shell.signupSurveyFields.whereDidYouHearAbout')}
+            {t('shell.signupSurveyFields.referralLabel')}
           </span>{' '}
           <span className="text-muted-foreground">
             {t('shell.signupSurveyFields.optional')}
@@ -56,7 +56,7 @@ export function SignupSurveyFields({
           type="text"
           autoComplete="off"
           maxLength={200}
-          placeholder={t('shell.signupSurveyFields.forExampleAColleagueOr')}
+          placeholder={t('shell.signupSurveyFields.referralPlaceholder')}
           value={referralSource}
           onChange={(event) => onReferralSourceChange(event.target.value)}
           className="h-9 bg-card"

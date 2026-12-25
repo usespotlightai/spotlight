@@ -19,7 +19,7 @@ export function IntegrationReadProblem({ spec }: IntegrationReadProblemProps) {
     <WarningTooltip
       data-slot="integration-read-problem"
       tooltip={problem}
-      label={t('integrations.integrationReadProblem.couldNotBeRead')}
+      label={t('integrations.integrationReadProblem.label')}
       tone="destructive"
     />
   );

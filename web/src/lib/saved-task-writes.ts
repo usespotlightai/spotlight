@@ -188,11 +188,11 @@ const sendingFor =
 
 const NOT_DONE: Readonly<Record<TaskWrite['kind'], (task: string) => string>> =
   {
-    add: (task) => t('board.savedTaskWrites.notAdded', { task }),
-    move: (task) => t('board.savedTaskWrites.notMoved', { task }),
-    assign: (task) => t('board.savedTaskWrites.keepsAssignee', { task }),
-    block: (task) => t('board.savedTaskWrites.keepsBlockingTasks', { task }),
-    delete: (task) => t('board.savedTaskWrites.notDeleted', { task }),
+    add: (task) => t('board.savedTaskWrites.notDone.add', { task }),
+    move: (task) => t('board.savedTaskWrites.notDone.move', { task }),
+    assign: (task) => t('board.savedTaskWrites.notDone.assign', { task }),
+    block: (task) => t('board.savedTaskWrites.notDone.block', { task }),
+    delete: (task) => t('board.savedTaskWrites.notDone.delete', { task }),
   };
 
 const refusedLateIn =
@@ -211,14 +211,14 @@ const refusedLateIn =
       timeout: 0,
       title: NOT_DONE[write.kind](
         task
-          ? t('board.savedTaskWrites.quoted', { title: task.title })
-          : t('board.savedTaskWrites.theTask'),
+          ? t('board.savedTaskWrites.namedTask', { title: task.title })
+          : t('board.savedTaskWrites.unnamedTask'),
       ),
       description:
         statusOf(error) === 409
           ? write.kind === 'move'
-            ? t('board.savedTaskWrites.someoneMovedIt')
-            : t('board.savedTaskWrites.someoneChangedIt')
+            ? t('board.savedTaskWrites.moveConflict')
+            : t('board.savedTaskWrites.changeConflict')
           : failureMessage(error),
     });
   };

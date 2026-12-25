@@ -17,7 +17,7 @@ type AlertsSectionProps = {
 
 export function AlertsSection({ alerts, currency }: AlertsSectionProps) {
   return (
-    <TabSection title={t('stations.alertsSection.alertRules')}>
+    <TabSection title={t('stations.alertsSection.title')}>
       <div className="-mx-2">
         <div
           aria-hidden
@@ -31,7 +31,7 @@ export function AlertsSection({ alerts, currency }: AlertsSectionProps) {
           </span>
           <span className="truncate">{t('stations.alertsSection.window')}</span>
         </div>
-        <ul aria-label={t('stations.alertsSection.alertRules')}>
+        <ul aria-label={t('stations.alertsSection.title')}>
           {alerts.map((alert, place) => {
             const row = alertRow(alert, currency);
 

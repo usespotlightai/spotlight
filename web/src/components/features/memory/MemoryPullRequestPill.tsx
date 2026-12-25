@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 import { pullRequestOf } from '@/lib/pull-request-link';
 import { pullRequestStateWord } from '@/lib/pull-request-state';
 
-const HELD = t('memory.memoryPullRequestPill.aPersonPushedToThis');
+const HELD = t('memory.memoryPullRequestPill.heldTooltip');
 
 type MemoryPullRequestPillProps = {
   pullRequest: Pick<MemoryPullRequestResponseDto, 'url' | 'state'>;
@@ -33,8 +33,8 @@ export function MemoryPullRequestPill({
       data-held={held || undefined}
       aria-label={
         held
-          ? t('memory.memoryPullRequestPill.nameHeld', values)
-          : t('memory.memoryPullRequestPill.name', values)
+          ? t('memory.memoryPullRequestPill.labelHeld', values)
+          : t('memory.memoryPullRequestPill.label', values)
       }
       className="max-w-48"
     >

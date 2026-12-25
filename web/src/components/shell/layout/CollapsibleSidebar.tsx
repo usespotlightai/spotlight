@@ -168,7 +168,7 @@ export function CollapsibleSidebar({ children }: CollapsibleSidebarProps) {
 
       <aside
         ref={paneRef}
-        aria-label={t('shell.collapsibleSidebar.sidebar')}
+        aria-label={t('shell.collapsibleSidebar.label')}
         aria-hidden={hidden || undefined}
         data-slot="sidebar-gutter"
         className={gutterClassOf({

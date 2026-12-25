@@ -66,7 +66,7 @@ export function useWorkspaceCommands({
       ? [
           {
             id: 'go.lines' as const,
-            title: t('common.useWorkspaceCommands.goToName', {
+            title: t('common.useWorkspaceCommands.goTo', {
               name: firstLine.name,
             }),
             ...go(linePath(slug, team.id, firstLine.id)),

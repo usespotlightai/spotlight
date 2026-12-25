@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export function StationSkeleton({ tab }: { tab: StationTab }) {
   return (
     <LoadingStatus
-      label={t('stations.stationSkeleton.loadingTheStation')}
+      label={t('stations.stationSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader

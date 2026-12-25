@@ -102,7 +102,7 @@ export const sized = (bytes: number): string => {
 
 export const sizeProblem = (file: { readonly size: number }): string | null =>
   file.size > MAX_ATTACHMENT_BYTES
-    ? t('common.attachment.theFileIsTooLarge', {
+    ? t('common.attachment.tooLarge', {
         maxAttachmentBytes: sized(MAX_ATTACHMENT_BYTES),
       })
     : null;

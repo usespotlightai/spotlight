@@ -16,13 +16,11 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
   return (
     <SettingsSection
-      title={t('oidcTrusts.oidcTrustsSection.oidcTrusts')}
+      title={t('oidcTrusts.oidcTrustsSection.title')}
       count={trusts.data?.length}
     >
       {loading(trusts) && (
-        <LoadingStatus
-          label={t('oidcTrusts.oidcTrustsSection.loadingTheOIDCTrusts')}
-        >
+        <LoadingStatus label={t('oidcTrusts.oidcTrustsSection.loading')}>
           <IconRowSkeleton
             nameWidth="w-24"
             aboutWidth="w-72"
@@ -33,7 +31,7 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
       {failed(trusts) && (
         <CouldNotLoad
-          what={t('oidcTrusts.oidcTrustsSection.oidcTrusts')}
+          what={t('oidcTrusts.oidcTrustsSection.loadErrorSubject')}
           retrying={trusts.isFetching}
           onRetry={() => void trusts.refetch()}
           className="px-4 py-6 text-center"
@@ -42,7 +40,7 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
       {trusts.data?.length === 0 && (
         <p className="px-4 py-4 text-muted-foreground text-sm">
-          {t('oidcTrusts.oidcTrustsSection.noOIDCTrustsDefineThem')}
+          {t('oidcTrusts.oidcTrustsSection.empty')}
         </p>
       )}
 

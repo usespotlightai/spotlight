@@ -33,10 +33,7 @@ export function useConnectIntegration(
 
       if (error !== undefined || !data) {
         throw new Error(
-          messageOf(
-            error,
-            t('common.useConnectIntegration.sorryTheAccountCouldntBe'),
-          ),
+          messageOf(error, t('common.useConnectIntegration.error')),
         );
       }
 

@@ -6,10 +6,10 @@ export type TaskPullRequest = TaskPullRequestResponseDto;
 export type PullRequestState = NonNullable<TaskPullRequest['state']>;
 
 const NAMES: Record<PullRequestState, string> = {
-  draft: t('changes.pullRequestState.draft'),
-  open: t('changes.pullRequestState.open'),
-  merged: t('changes.pullRequestState.merged'),
-  closed: t('changes.pullRequestState.closed'),
+  draft: t('changes.pullRequestState.state.draft'),
+  open: t('changes.pullRequestState.state.open'),
+  merged: t('changes.pullRequestState.state.merged'),
+  closed: t('changes.pullRequestState.state.closed'),
 };
 
 export const pullRequestStateName = (
@@ -18,10 +18,10 @@ export const pullRequestStateName = (
 
 // The state inside a sentence.
 const WORDS: Record<PullRequestState, string> = {
-  draft: t('changes.pullRequestState.inDraft'),
-  open: t('changes.pullRequestState.isOpen'),
-  merged: t('changes.pullRequestState.isMerged'),
-  closed: t('changes.pullRequestState.isClosed'),
+  draft: t('changes.pullRequestState.stateInSentence.draft'),
+  open: t('changes.pullRequestState.stateInSentence.open'),
+  merged: t('changes.pullRequestState.stateInSentence.merged'),
+  closed: t('changes.pullRequestState.stateInSentence.closed'),
 };
 
 export const pullRequestStateWord = (state: PullRequestState): string =>
@@ -30,10 +30,10 @@ export const pullRequestStateWord = (state: PullRequestState): string =>
 export type PullRequestChecks = NonNullable<TaskPullRequest['checks']>;
 
 const CHECKS: Record<PullRequestChecks['state'], string | null> = {
-  passing: t('changes.pullRequestState.checksPassing'),
-  pending: t('changes.pullRequestState.checksPending'),
-  failing: t('changes.pullRequestState.checksFailing'),
-  cancelled: t('changes.pullRequestState.checksCancelled'),
+  passing: t('changes.pullRequestState.checks.passing'),
+  pending: t('changes.pullRequestState.checks.pending'),
+  failing: t('changes.pullRequestState.checks.failing'),
+  cancelled: t('changes.pullRequestState.checks.cancelled'),
   none: null,
 };
 

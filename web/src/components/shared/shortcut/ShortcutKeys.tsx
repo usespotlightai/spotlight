@@ -36,7 +36,7 @@ export function ShortcutKeys({
         <Fragment key={chord}>
           {chord !== keys[0] && (
             <span aria-hidden className="text-[11px]">
-              {t('shared.shortcutKeys.then')}
+              {t('shared.shortcutKeys.separator')}
             </span>
           )}
           <span aria-hidden className="contents">

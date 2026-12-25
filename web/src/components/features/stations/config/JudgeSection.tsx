@@ -28,7 +28,7 @@ export function JudgeSection({
 
   return (
     <TabSection
-      title={t('stations.judgeSection.judge')}
+      title={t('stations.judgeSection.title')}
       description={JUDGE_NOTE}
     >
       <PropertyList>
@@ -42,7 +42,7 @@ export function JudgeSection({
         )}
         {judge && (
           <Property
-            label={t('stations.judgeSection.passesWhen')}
+            label={t('stations.judgeSection.passCondition')}
             slot="pass-share"
           >
             {formatPassThreshold(judge.passThreshold)}

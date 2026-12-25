@@ -77,7 +77,7 @@ export function TraceList({
         <NarrowFilters>{filters}</NarrowFilters>
         <Notice>
           <CouldNotLoad
-            what={t('trace.traceList.traces')}
+            what={t('trace.traceList.loadErrorSubject')}
             retrying={traces.isFetching}
             onRetry={() => void traces.refetch()}
           />
@@ -94,10 +94,10 @@ export function TraceList({
       <Notice>
         <EmptyState
           icon={Binoculars}
-          title={t('trace.traceList.noTraces')}
+          title={t('trace.traceList.emptyTitle')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          {t('trace.traceList.noTracesInTheRange', {
+          {t('trace.traceList.emptyDescription', {
             range: rangeOf(range).span,
           })}
         </EmptyState>
@@ -147,7 +147,7 @@ export function TraceList({
         {worked.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10">
             <p className="text-muted-foreground text-sm">
-              {t('trace.traceList.noTracesMatch')}
+              {t('trace.traceList.noMatches')}
             </p>
             <Button type="button" variant="outline" onClick={onEveryTrace}>
               {t('trace.traceList.showEveryTrace')}

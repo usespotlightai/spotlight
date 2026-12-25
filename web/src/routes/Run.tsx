@@ -84,7 +84,7 @@ export function Run() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what={t('pages.run.theRun')}
+          what={t('pages.run.loadErrorSubject')}
           retrying={lost.isFetching}
           onRetry={() => void lost.refetch()}
         />
@@ -95,11 +95,11 @@ export function Run() {
   if (!run) {
     return (
       <NotFound
-        title={t('pages.run.runNotFound')}
+        title={t('pages.run.notFoundTitle')}
         to={teamSectionPath(slug, teamId, 'runs')}
-        action={t('pages.run.openTheRuns')}
+        action={t('pages.run.openRuns')}
       >
-        {t('pages.run.thisTeamHasNoRun')}
+        {t('pages.run.notFoundDescription')}
       </NotFound>
     );
   }

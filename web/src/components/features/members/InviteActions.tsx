@@ -29,7 +29,7 @@ export function InviteActions({ slug, invite }: InviteActionsProps) {
         </span>
       )}
       <RowActions
-        label={t('members.inviteActions.actionsForEmail', {
+        label={t('members.inviteActions.label', {
           email: invite.email,
         })}
         disabled={resend.isPending || revoke.isPending}

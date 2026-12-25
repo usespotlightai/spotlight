@@ -25,6 +25,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -208,14 +209,14 @@ describe('hook firings, stored in the database (e2e)', () => {
 
     await firings.save(finished.worked(NOW));
 
-    const old = (await firings.finishedBefore(at(1), 1_000)).filter(
-      (each) => each.hookId.value === hookId,
+    const old = (await firings.finishedBefore(at(1), 1_000)).filter((each) =>
+      each.id.equals(finished.id),
     );
 
     expect(old.map((each) => each.id)).toEqual([finished.id]);
 
     for (const each of old) {
-      await firings.save(each.purge(at(31 * 86_400)));
+      await firings.remove(each);
     }
 
     const left = await db
@@ -296,6 +297,40 @@ describe('hook firings, stored in the database (e2e)', () => {
       ['superseded', 'superseded'],
     ]);
   });
+
+  it('loads a firing whose event holds numbers that jsonb would write out in 309 digits each', async () => {
+    const large = firing('occurrence_14');
+    await firings.add(large);
+
+    try {
+      // Written out they take 547 MB, more than Node can hold in one text.
+      await db
+        .update(schema.hookFiring)
+        .set({
+          event: {
+            to: 'review',
+            from: 'build',
+            numbers: Array.from({ length: 1_760_000 }, () => 1e308),
+          },
+        })
+        .where(eq(schema.hookFiring.id, large.id.value));
+
+      const stored = present(await firings.withId(large.id));
+      await expect(
+        firings.remove({ id: large.id, version: stored.version + 1 }),
+      ).rejects.toThrow(HookFiringVersionConflictError);
+      await firings.remove(stored);
+
+      await expect(firings.withId(large.id)).resolves.toBeNull();
+      await expect(firings.remove(stored)).rejects.toThrow(
+        HookFiringVersionConflictError,
+      );
+    } finally {
+      await db
+        .delete(schema.hookFiring)
+        .where(eq(schema.hookFiring.id, large.id.value));
+    }
+  }, 60_000);
 
   it('keeps a firing waiting until it is due again', async () => {
     await firings.add(firing('occurrence_11'));

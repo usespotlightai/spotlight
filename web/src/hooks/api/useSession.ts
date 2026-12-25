@@ -46,9 +46,7 @@ const readSession = async (): Promise<Session | null> => {
     if (isUnreachableStatus(error.status)) {
       throw new ServerUnreachable();
     }
-    throw new Error(
-      error.message ?? t('common.useSession.sorryYourSessionCouldNot'),
-    );
+    throw new Error(error.message ?? t('common.useSession.loadError'));
   }
 
   if (data === null) {

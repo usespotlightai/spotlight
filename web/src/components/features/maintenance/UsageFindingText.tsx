@@ -107,7 +107,7 @@ const namesOf = (examples: readonly UsageExample[]): string[] => {
   const titles = examples.map((each) => each.taskTitle);
 
   return examples.map((each) => {
-    const at = t('maintenance.usageFindingText.runOnBeganAt', {
+    const at = t('maintenance.usageFindingText.runOn', {
       beganAt: exampleRunAt(each.beganAt),
     });
 

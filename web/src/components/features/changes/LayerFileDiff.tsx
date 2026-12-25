@@ -46,7 +46,7 @@ export function LayerFileDiff({
           ) : (
             <p className="px-3 py-2 text-faint text-xs">
               {file.binary
-                ? t('changes.layerFileDiff.thisFileIsBinaryIt')
+                ? t('changes.layerFileDiff.binary')
                 : t('changes.layerFileDiff.noLinesChanged')}
             </p>
           )}
