@@ -113,7 +113,7 @@ describe('a run completion', () => {
     expect(turnOf('setup-failed', -1)).toBe('unprepared');
   });
 
-  it('ends a turn whose credential the provider rejected as such, and one whose secrets Spotlight refused as failed with the same message', () => {
+  it('ends a turn whose credential the provider rejected as such, and one whose secrets the operator allows no more as that, with the words of the harness', () => {
     const completion = RunCompletion.of({
       outcome: 'failed',
       exitCode: 1,
@@ -124,7 +124,7 @@ describe('a run completion', () => {
     expect(completion.saysCredentialRejected).toBe(true);
     expect(completion.turnOutcome().failure?.code).toBe('credential-rejected');
     expect(completion.turnOutcome(true)).toMatchObject({
-      failure: { code: 'exited' },
+      failure: { code: 'secrets-not-allowed' },
       detail: 'Failed to authenticate',
     });
     expect(

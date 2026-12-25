@@ -444,7 +444,7 @@ describe('CompleteRunHandler', () => {
     ['of the workspace', ['CLAUDE_CODE_OAUTH_TOKEN']],
     ['of a workspace that holds none now', []],
   ])(
-    'takes a harness that egress refused the key %s for a run that failed, not for a rejected credential, and lets the next run through a hold',
+    'puts a run whose harness egress refused the key %s back on the queue, with no hold for a rejected credential, and lets the next run through one',
     async (_, heldKeys) => {
       const saved: Run[] = [];
       const holds: string[] = [];
@@ -471,11 +471,31 @@ describe('CompleteRunHandler', () => {
       );
 
       expect(holds).toEqual(['unprobed run_1 on runner_1']);
-      expect(saved[0]?.state).toBe('failed');
-      expect(saved[0]?.outcome?.failure?.code).toBe('exited');
-      expect(saved[0]?.outcome?.detail).toBe(REFUSED_BY_EGRESS);
+      expect(saved[0]?.state).toBe('queued');
+      expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
     },
   );
+
+  it('ends a run that waits for nothing as not allowed its secrets once egress refused its harness the key', async () => {
+    const saved: Run[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      run: chatRun,
+      mayInject: false,
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        REFUSED_BY_EGRESS,
+      ),
+    );
+
+    expect(saved[0]?.state).toBe('failed');
+    expect(saved[0]?.outcome?.failure?.code).toBe('secrets-not-allowed');
+    expect(saved[0]?.outcome?.detail).toBe(REFUSED_BY_EGRESS);
+  });
 
   it('still holds the harness for the same message while the runner may use the secrets, and lifts the hold for a run that failed in its own work after the permission went', async () => {
     const holdsAfter = async (mayInject: boolean, message: string) => {

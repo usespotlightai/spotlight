@@ -74,10 +74,10 @@ export class CompleteRunHandler implements CommandHandlerPort<
       }
 
       const run = await this.found(runId);
-      const secretsRefused =
+      const outcome = completion.turnOutcome(
         completion.saysCredentialRejected &&
-        (await this.refusedItsSecrets(run, runnerId));
-      const outcome = completion.turnOutcome(secretsRefused);
+          (await this.refusedItsSecrets(run, runnerId)),
+      );
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])
         : [];
@@ -121,7 +121,6 @@ export class CompleteRunHandler implements CommandHandlerPort<
         outcome,
         command.message ?? null,
         workspaceHoldsKey,
-        secretsRefused,
       );
 
       if (reported.takesFilesAtCompletion && files.length > 0) {
@@ -139,7 +138,6 @@ export class CompleteRunHandler implements CommandHandlerPort<
     outcome: RunOutcome,
     message: string | null,
     workspaceHoldsKey: boolean,
-    secretsRefused: boolean,
   ): Promise<void> {
     const now = this.clock.now();
 
@@ -163,7 +161,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     }
 
     // Egress refused the run its key, so the run shows nothing about the hold.
-    if (outcome.agentNeverExited || secretsRefused) {
+    if (outcome.agentNeverExited || code === 'secrets-not-allowed') {
       await this.holds.unprobedBy(run, by, now);
       return;
     }

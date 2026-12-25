@@ -124,11 +124,13 @@ describe('platform runner pool (e2e)', () => {
     placement: string[][] = [],
     sandboxEnv: { variable: string; secret: string }[] = [],
     injectedSecrets: string[] = [],
+    waitsOutHolds = false,
   ) => {
     const id = randomUUID();
 
     await db.insert(schema.run).values({
       ...requestedBySpec(id),
+      waitsOutHolds,
       id,
       workspaceId,
       harness: 'dev',
@@ -464,7 +466,7 @@ describe('platform runner pool (e2e)', () => {
           valueWoVersion: 1,
         })
         .expect(201);
-      const runId = await queue([], [], ['LINEAR_API_KEY']);
+      const runId = await queue([], [], ['LINEAR_API_KEY'], true);
       const call = await eventually(async () => {
         await withEgress.get(ProvisionWork).due();
         return platformEndpoint.calls.find((each) => runIdOf(each) === runId);
@@ -544,16 +546,47 @@ describe('platform runner pool (e2e)', () => {
 
       expect(
         await db
-          .select({ state: schema.run.state, failure: schema.run.failure })
-          .from(schema.run)
-          .where(eq(schema.run.id, runId)),
-      ).toEqual([{ state: 'failed', failure: 'exited' }]);
-      expect(
-        await db
           .select({ cause: schema.harnessHold.cause })
           .from(schema.harnessHold)
           .where(eq(schema.harnessHold.workspaceId, workspaceId)),
       ).toEqual([]);
+
+      const callsForRun = () =>
+        platformEndpoint.calls.filter((each) => runIdOf(each) === runId);
+      const provisionedAgain = async () => {
+        await withEgress.get(ProvisionWork).due();
+
+        return callsForRun().length > 1;
+      };
+
+      await eventually(async () => {
+        const wait = firstOf(
+          await db
+            .select({ reason: schema.runWait.reason })
+            .from(schema.runWait)
+            .where(eq(schema.runWait.runId, runId)),
+        );
+
+        return (
+          wait?.reason === 'platform-pool-not-allowed' || provisionedAgain()
+        );
+      });
+      for (let round = 0; round < 3; round++) {
+        expect(await provisionedAgain()).toBe(false);
+      }
+      expect(
+        await db
+          .select({
+            state: schema.run.state,
+            attempt: schema.run.attempt,
+            heldAttempts: schema.run.heldAttempts,
+          })
+          .from(schema.run)
+          .where(eq(schema.run.id, runId)),
+      ).toEqual([{ state: 'queued', attempt: 2, heldAttempts: [1] }]);
+
+      await allowSecrets(true);
+      await eventually(provisionedAgain);
     } finally {
       await withEgress.close();
       await db

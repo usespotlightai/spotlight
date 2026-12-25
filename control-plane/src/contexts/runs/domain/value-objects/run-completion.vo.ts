@@ -120,8 +120,8 @@ export class RunCompletion {
     return this.outcome === 'failed' && this.credentialRejected;
   }
 
-  // When Spotlight refused the run its secrets, the model provider never saw the credential, so nobody rejected it.
-  turnOutcome(secretsRefused = false): RunOutcome {
+  // The runner may not use the secrets of the run any more, so egress refused the credential and its provider did not.
+  turnOutcome(secretsNotAllowed = false): RunOutcome {
     switch (this.outcome) {
       case 'ended':
         return RunOutcome.of({ exitCode: this.exitCode, failed: false });
@@ -130,7 +130,8 @@ export class RunCompletion {
           exitCode: this.exitCode,
           failed: true,
           usageLimited: this.usageLimited,
-          credentialRejected: this.credentialRejected && !secretsRefused,
+          credentialRejected: this.credentialRejected,
+          secretsNotAllowed: this.credentialRejected && secretsNotAllowed,
           detail: this.message,
         });
       case 'setup-failed':
