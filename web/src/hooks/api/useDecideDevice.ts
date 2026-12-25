@@ -6,6 +6,7 @@ import {
 
 import { deviceKeys } from '@/hooks/api/useDeviceCode';
 import { authClient } from '@/lib/authClient';
+import { LOGIN_COMMAND } from '@/lib/cli-command';
 import {
   type DeviceDecision,
   type DeviceStatus,
@@ -21,7 +22,9 @@ const DECIDED: Record<DeviceDecision, DeviceStatus> = {
 const NO_LONGER_OPEN = 400;
 
 const REASONS: Record<number, string> = {
-  403: t('common.useDecideDevice.sorryAnotherAccountOpenedThis'),
+  403: t('common.useDecideDevice.sorryAnotherAccountOpenedThis', {
+    command: LOGIN_COMMAND,
+  }),
   429: TOO_MANY_ATTEMPTS,
 };
 

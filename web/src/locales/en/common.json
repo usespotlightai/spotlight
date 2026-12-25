@@ -49,11 +49,11 @@
     "sorryThereWereTooMany": "Sorry, there were too many attempts. Please wait a few minutes and try again."
   },
   "editor": {
-    "addToTheEditorNamesSettings": "Add to the {{editorNames}} settings",
+    "addToTheEditorNamesSettings": "Add to the {{editor}} settings",
     "installTheSpotlightCLI": "Install the Spotlight CLI",
     "logIn": "Log in",
     "configureSSH": "Configure SSH",
-    "aStoppedSandboxCanTake": "A stopped sandbox can take minutes to start. spotlight ssh setup can set this."
+    "aStoppedSandboxCanTake": "A stopped sandbox can take minutes to start. {{command}} can set this."
   },
   "emails": {
     "verified": "Verified",
@@ -150,7 +150,7 @@
     "tokenExists": "Token {{name}} already exists. Please choose another name."
   },
   "useDecideDevice": {
-    "sorryAnotherAccountOpenedThis": "Sorry, another account opened this code. Please run spotlight login again.",
+    "sorryAnotherAccountOpenedThis": "Sorry, another account opened this code. Please run {{command}} again.",
     "sorryTheDecisionCouldntBe": "Sorry, the decision couldn’t be saved. Please try again."
   },
   "useForwardingServer": {
@@ -216,7 +216,7 @@
     "sorryPortPortCouldNot": "Sorry, port {{port}} could not start",
     "theSandboxForPortPort": "The sandbox for port {{port}} did not open",
     "portPortDidNotOpen": "Port {{port}} did not open",
-    "theServerStartedButStopped": "The server started but stopped, or listens on another port. Ask the agent to read /tmp/spotlight-server-{{port}}.log.",
+    "theServerStartedButStopped": "The server started but stopped, or listens on another port. Ask the agent to read {{log}}.",
     "theTasksSandboxDidNot": "The task’s sandbox did not get ready to start it in time. Please try again."
   },
   "useStationAgent": {
@@ -244,7 +244,9 @@
     "minutes": "{{minutes}}m",
     "minutesSeconds": "{{minutes}}m {{seconds}}s",
     "hours": "{{hours}}h",
-    "hoursMinutes": "{{hours}}h {{minutes}}m"
+    "hoursMinutes": "{{hours}}h {{minutes}}m",
+    "days": "{{days}}d",
+    "daysHours": "{{days}}d {{hours}}h"
   },
   "since": {
     "justNow": "just now",

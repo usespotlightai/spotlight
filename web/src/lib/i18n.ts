@@ -30,6 +30,11 @@ export type ValuesOf<Key extends MessageKey> = Key extends PluralKey
 
 export const LANGUAGE: string = 'en';
 
+// Without this, a message that lacks a value shows a gap and nobody notices.
+const refuseMissingValue = (message: string): never => {
+  throw new Error(`The message "${message}" lacks one of its values.`);
+};
+
 export const i18n = createInstance();
 
 // The messages are in the bundle, so this is ready at once and a module can call t while it loads.
@@ -40,6 +45,9 @@ void i18n.init({
   resources: { en: { translation: en } },
   // React escapes what it renders.
   interpolation: { escapeValue: false },
+  missingInterpolationHandler: import.meta.env.DEV
+    ? refuseMissingValue
+    : undefined,
 });
 
 export const t = <Key extends MessageKey>(

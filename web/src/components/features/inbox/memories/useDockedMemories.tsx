@@ -30,8 +30,9 @@ export function useDockedMemories({
                 id: memoryDecisionId(memory),
                 kind: t('inbox.useDockedMemories.memoryProposal'),
                 label: t('inbox.useDockedMemories.memoryValue', {
-                  value: at + 1,
+                  number: at + 1,
                 }),
+                groupId: 'memories',
                 group: t('inbox.useDockedMemories.memoriesProposed'),
                 content: (
                   <MemoryDecision

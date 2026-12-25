@@ -1,6 +1,6 @@
 {
   "editorMenuItems": {
-    "openInEditorNames": "Open in {{editorNames}}"
+    "openInEditorNames": "Open in {{editor}}"
   },
   "editorSetup": {
     "nameDidNotConnectTo": "{{name}} did not connect to Spotlight",
@@ -11,11 +11,11 @@
     "copyStep": "Copy: {{step}}"
   },
   "openInEditor": {
-    "openInEditorNames": "Open in {{editorNames}}",
+    "openInEditorNames": "Open in {{editor}}",
     "chooseTheEditor": "Choose the editor"
   },
   "openInEditorRow": {
-    "openInEditorNames": "Open in {{editorNames}}",
+    "openInEditorNames": "Open in {{editor}}",
     "chooseTheEditor": "Choose the editor"
   }
 }

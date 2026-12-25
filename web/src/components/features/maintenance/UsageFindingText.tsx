@@ -7,6 +7,7 @@ import { Translated } from '@/components/shared/Translated';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { t } from '@/lib/i18n';
+import { joinersOf } from '@/lib/list-format';
 import {
   exampleRunAt,
   type FindingPart,
@@ -102,13 +103,6 @@ function ShareBar({ share }: { share: FindingShare }) {
   );
 }
 
-const separatorOf = (index: number, count: number): string =>
-  index === 0
-    ? ''
-    : index === count - 1
-      ? t('maintenance.usageFindingText.beforeTheLastRun')
-      : t('maintenance.usageFindingText.betweenRuns');
-
 const namesOf = (examples: readonly UsageExample[]): string[] => {
   const titles = examples.map((each) => each.taskTitle);
 
@@ -138,19 +132,26 @@ function ExampleLinks({
 }) {
   const names = namesOf(examples);
 
-  return examples.map((example, index) => (
-    <Fragment key={example.runId}>
-      {separatorOf(index, examples.length)}
-      <WithTooltip tooltip={example.note}>
-        <TrailLink
-          to={runPath(slug, teamId, example.runId)}
-          className={RUN_LINK}
-        >
-          {names[index]}
-        </TrailLink>
-      </WithTooltip>
-    </Fragment>
-  ));
+  const joiners = joinersOf(examples.length);
+
+  return (
+    <>
+      {examples.map((example, index) => (
+        <Fragment key={example.runId}>
+          {joiners.before[index]}
+          <WithTooltip tooltip={example.note}>
+            <TrailLink
+              to={runPath(slug, teamId, example.runId)}
+              className={RUN_LINK}
+            >
+              {names[index]}
+            </TrailLink>
+          </WithTooltip>
+        </Fragment>
+      ))}
+      {joiners.after}
+    </>
+  );
 }
 
 function ExampleList({

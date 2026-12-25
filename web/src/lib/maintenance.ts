@@ -128,7 +128,7 @@ const DETECTORS: Record<UsageDetector, string> = {
 export const foundByOf = (pattern: Pattern): string =>
   pattern.source === 'usage'
     ? t('maintenance.maintenance.detectorsInTheRuns', {
-        detectors: DETECTORS[pattern.detector],
+        detector: DETECTORS[pattern.detector],
       })
     : t('maintenance.maintenance.corrections');
 

@@ -1,11 +1,11 @@
 import { Fragment, type ReactNode } from 'react';
 
-import { joinersOf } from '@/lib/list-format';
+import { joinersWithCommaOf } from '@/lib/list-format';
 
 type Listed = { readonly key: string; readonly node: ReactNode };
 
 export function Listing({ items }: { items: readonly Listed[] }) {
-  const joiners = joinersOf(items.length);
+  const joiners = joinersWithCommaOf(items.length);
 
   return (
     <>

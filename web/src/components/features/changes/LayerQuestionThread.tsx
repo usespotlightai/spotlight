@@ -3,10 +3,10 @@ import { CircleDashed } from 'lucide-react';
 import { CitedPlaces } from '@/components/features/changes/CitedPlaces';
 import { QuestionAnswerForm } from '@/components/features/changes/QuestionAnswerForm';
 import { QuestionVerdict } from '@/components/features/changes/QuestionVerdict';
+import { SignInToAnswer } from '@/components/features/changes/SignInToAnswer';
 import { ReviewerAvatar } from '@/components/features/review/ReviewerAvatar';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
-import { SignInPrompt } from '@/components/shared/SignInPrompt';
 import { Tag } from '@/components/shared/Tag';
 import { useMe } from '@/hooks/useMe';
 import {
@@ -152,7 +152,7 @@ export function LayerQuestionThread({
       </ol>
 
       {visitor ? (
-        <SignInPrompt signedIn={visitor.signedIn} />
+        <SignInToAnswer signedIn={visitor.signedIn} />
       ) : (
         !current && <QuestionAnswerForm stack={stack} question={question} />
       )}

@@ -24,7 +24,6 @@
     "measureAndReplaySuccess": "{{measure}} and replay success",
     "costPerRun": "Cost per run",
     "runs": "Runs",
-    "bestForTheCost": "Best for the cost",
     "yes": "Yes",
     "replayed": "Replayed"
   },
@@ -1006,7 +1005,6 @@
     "replayedConfigs": "Replayed configs"
   },
   "replayedLegend": {
-    "bestForTheCost": "Best for the cost",
     "searched": "Searched"
   },
   "replayedOverlayNote": {
@@ -1020,7 +1018,6 @@
     "replaySuccess": "Replay success",
     "costPerRun": "Cost per run",
     "heldOut": "Held out",
-    "bestForTheCost": "Best for the cost",
     "yes": "Yes",
     "shareOfScoredRuns_one": "{{share}} of {{scored}} scored run",
     "shareOfScoredRuns_other": "{{share}} of {{scored}} scored runs"
@@ -1327,14 +1324,6 @@
     "failedAfter": "last call failed on",
     "dismissedTool": "dismissed",
     "dismissedServer": "dismissed on"
-  },
-  "duration": {
-    "seconds": "{{seconds}}s",
-    "minutes": "{{minutes}}m",
-    "hours": "{{hours}}h",
-    "hoursAndMinutes": "{{hours}}h {{minutes}}m",
-    "days": "{{days}}d",
-    "daysAndHours": "{{days}}d {{hours}}h"
   },
   "pullRequestFilterNames": {
     "repository": "repository",

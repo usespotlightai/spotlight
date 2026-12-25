@@ -60,7 +60,7 @@ export function StationAlert({
   const RunsHeading = standalone ? 'h2' : 'h4';
   const charted = firing.series.some((point) => point.value !== null);
   const title = t('inbox.stationAlert.alertFiredAtNames', {
-    names: formatStation(names, firing.stationId),
+    station: formatStation(names, firing.stationId),
   });
   const facts = alertFacts(firing, {
     fired: formatDay(firing.firedAt.slice(0, 10)),

@@ -47,7 +47,7 @@ export function DecisionTray({ tray, alongside, children }: DecisionTrayProps) {
               >
                 {decisionGroups(tray.decisions).map((group) => (
                   <DecisionPill
-                    key={group[0].group}
+                    key={group[0].groupId}
                     label={pillLabel(group)}
                     current={group.includes(shown)}
                     onShow={() =>

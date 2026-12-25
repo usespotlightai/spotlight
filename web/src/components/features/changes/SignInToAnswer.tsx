@@ -3,19 +3,19 @@ import { Link, useLocation } from 'react-router';
 import { Translated } from '@/components/shared/Translated';
 import { t } from '@/lib/i18n';
 
-type SignInPromptProps = {
+type SignInToAnswerProps = {
   signedIn: boolean;
 };
 
 const LINK = 'font-medium text-foreground underline underline-offset-2';
 
-export function SignInPrompt({ signedIn }: SignInPromptProps) {
+export function SignInToAnswer({ signedIn }: SignInToAnswerProps) {
   const location = useLocation();
 
   if (signedIn) {
     return (
       <p className="text-muted-foreground text-sm">
-        {t('shared.signInPrompt.onlyTeamMembersCanAnswer')}
+        {t('changes.signInToAnswer.onlyTeamMembersCanAnswer')}
       </p>
     );
   }
@@ -27,7 +27,7 @@ export function SignInPrompt({ signedIn }: SignInPromptProps) {
   return (
     <p className="text-muted-foreground text-sm">
       <Translated
-        message="shared.signInPrompt.logInToAnswer"
+        message="changes.signInToAnswer.logInToAnswer"
         parts={{ login, signup: login }}
       />
     </p>

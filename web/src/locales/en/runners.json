@@ -42,7 +42,6 @@
     "selectName": "Select {{name}}"
   },
   "hostSelectionBar": {
-    "totalSelected": "{{total}} selected",
     "clearTheSelection": "Clear the selection",
     "deleting": "Deleting…",
     "delete": "Delete",
@@ -117,7 +116,7 @@
     "takesNoSecrets": "It takes no runs that use secrets. The operator of this deployment can allow them."
   },
   "runnerChildren": {
-    "runnersOnOf": "Runners on {{of}}"
+    "runnersOnOf": "Runners on {{place}}"
   },
   "runnerList": {
     "hostsAndPushPools": "Hosts and push pools"

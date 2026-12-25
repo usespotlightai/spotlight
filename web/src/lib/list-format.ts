@@ -18,11 +18,11 @@ type Joiners = {
 };
 
 // The words before each item of a list, and after the last one, for items that are elements.
-export const joinersOf = (count: number): Joiners => {
+const joinersIn = (lists: Intl.ListFormat, count: number): Joiners => {
   const before: string[] = [];
   let words = '';
 
-  for (const part of LISTS_WITH_COMMA.formatToParts(
+  for (const part of lists.formatToParts(
     Array.from({ length: count }, String),
   )) {
     if (part.type === 'element') {
@@ -35,3 +35,8 @@ export const joinersOf = (count: number): Joiners => {
 
   return { before, after: words };
 };
+
+export const joinersOf = (count: number): Joiners => joinersIn(LISTS, count);
+
+export const joinersWithCommaOf = (count: number): Joiners =>
+  joinersIn(LISTS_WITH_COMMA, count);

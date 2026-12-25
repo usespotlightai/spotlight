@@ -49,18 +49,18 @@
     "planWithJudgingNotPriced": "Plan: {{replays}}, about {{expected}} plus judging not priced yet, within the {{ceiling}} ceiling."
   },
   "canary": {
-    "percentOfOf": "{{percent}} of {{of}}",
+    "percentOfOf": "{{percent}} of {{total}}",
     "minusPoints": "−{{points}} pts",
     "plusPoints": "+{{points}} pts",
     "noPoints": "{{points}} pts",
     "theNewConfigsRateMinus": "The new config’s rate minus live’s, in percentage points. Lower is better. A guard is worse once it is surely more than {{margin}} pts above live.",
-    "canaryItShouldDecideBy": "{{canary}} It should decide by {{decidableBy}}.",
+    "canaryItShouldDecideBy": "{{progress}} It should decide by {{decidableBy}}.",
     "stateOnShareOfTasks": "{{state}} on {{share}} of tasks",
     "endedAfterDays_one": "{{state}} on {{endedAt}}, after {{count}} day on {{share}} of tasks",
     "endedAfterDays_other": "{{state}} on {{endedAt}}, after {{count}} days on {{share}} of tasks",
     "extraSpendOnTheNew": "Extra spend on the new config: about {{extraCost}}. The limit is {{ceiling}}.",
     "extraSpendAtLeast": "Extra spend on the new config: about {{extraCost}}, at least {{atLeast}}. The limit is {{ceiling}}.",
-    "approvedByValueOnGitHub": "Approved by {{value}} on GitHub.",
+    "approvedByValueOnGitHub": "Approved by {{reviewer}} on GitHub.",
     "sentBackHeldOrFailed": "Sent back, held or failed",
     "failedChecks": "Failed checks",
     "showedThePattern": "Showed the pattern",
@@ -103,8 +103,8 @@
     "approvedByAPersonIn": "Approved by a person in Spotlight."
   },
   "ceilingRaise": {
-    "proposeRaise": "Propose {{raise}}",
-    "searchesNeedASearchCeiling": "Searches need a search ceiling of {{raise}}.",
+    "proposeRaise": "Propose {{amount}}",
+    "searchesNeedASearchCeiling": "Searches need a search ceiling of {{amount}}.",
     "spotlightIsOpeningThePull": "Spotlight is opening the pull request.",
     "itsPullRequestIsOpen": "Its pull request is open.",
     "mergingItsPullRequestRaises": "Merging its pull request raises it."
@@ -626,7 +626,7 @@
   },
   "stationReplaySet": {
     "theReplaySetHasNo": "The replay set has no runs yet.",
-    "dropValueFromTheReplay": "Drop {{value}} from the replay set",
+    "dropValueFromTheReplay": "Drop {{run}} from the replay set",
     "couldNotDropTheRun": "Could not drop the run. {{error}}",
     "replaySet": "Replay set",
     "theAcceptedRunsThatSearches": "The accepted runs that searches and calibrations of this station replay.",

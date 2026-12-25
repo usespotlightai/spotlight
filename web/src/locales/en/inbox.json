@@ -295,7 +295,7 @@
   "stationAlert": {
     "recentRuns": "Recent runs",
     "openInInsights": "Open in Insights",
-    "alertFiredAtNames": "Alert fired at {{names}}",
+    "alertFiredAtNames": "Alert fired at {{station}}",
     "onlyTeamMembersCanSee": "Only team members can see this alert",
     "theAlert": "The alert"
   },
@@ -318,7 +318,7 @@
     "attachAgain": "Attach again: {{files}}."
   },
   "useDockedMemories": {
-    "memoryValue": "Memory {{value}}",
+    "memoryValue": "Memory {{number}}",
     "memoryProposal": "Memory proposal",
     "memoriesProposed": "Memories proposed"
   },

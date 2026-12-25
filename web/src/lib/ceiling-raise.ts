@@ -6,11 +6,11 @@ const amountOf = (raise: CeilingRaiseResponseDto): string =>
   costTick(raise.to.amount, raise.to.currency);
 
 export const proposeLabel = (raise: CeilingRaiseResponseDto): string =>
-  t('stations.ceilingRaise.proposeRaise', { raise: amountOf(raise) });
+  t('stations.ceilingRaise.proposeRaise', { amount: amountOf(raise) });
 
 export const searchRaiseNote = (raise: CeilingRaiseResponseDto): string =>
   t('stations.ceilingRaise.searchesNeedASearchCeiling', {
-    raise: amountOf(raise),
+    amount: amountOf(raise),
   });
 
 export const RAISE_PROPOSED = t(

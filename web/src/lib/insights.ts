@@ -416,7 +416,7 @@ export const formatDuration = (ms: number): string => {
 
   const minutes = Math.round(ms / MINUTE_MS);
   if (minutes < 60) {
-    return t('insights.duration.minutes', { minutes });
+    return t('common.duration.minutes', { minutes });
   }
 
   const hours = Math.round(ms / HOUR_MS);
@@ -424,15 +424,15 @@ export const formatDuration = (ms: number): string => {
     const whole = Math.floor(minutes / 60);
     const left = minutes % 60;
     return left
-      ? t('insights.duration.hoursAndMinutes', { hours: whole, minutes: left })
-      : t('insights.duration.hours', { hours: whole });
+      ? t('common.duration.hoursMinutes', { hours: whole, minutes: left })
+      : t('common.duration.hours', { hours: whole });
   }
 
   const days = Math.floor(hours / 24);
   const left = hours % 24;
   return left
-    ? t('insights.duration.daysAndHours', { days, hours: left })
-    : t('insights.duration.days', { days });
+    ? t('common.duration.daysHours', { days, hours: left })
+    : t('common.duration.days', { days });
 };
 
 export const formatDurationOrNone = (ms: number | null): string =>

@@ -41,7 +41,7 @@ export const formatLatency = (ms: number | null): string => {
   }
 
   return ms >= 1_000 && ms < 10_000
-    ? t('insights.duration.seconds', { seconds: (ms / 1_000).toFixed(1) })
+    ? t('common.duration.seconds', { seconds: (ms / 1_000).toFixed(1) })
     : formatShortDuration(ms);
 };
 

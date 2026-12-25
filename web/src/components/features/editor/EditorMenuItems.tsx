@@ -16,7 +16,7 @@ export function EditorMenuItems({
     <DropdownMenuItem key={app} closeOnClick onClick={() => onChoose(app)}>
       <EditorLogo app={app} />
       {t('editor.editorMenuItems.openInEditorNames', {
-        editorNames: EDITOR_NAMES[app],
+        editor: EDITOR_NAMES[app],
       })}
     </DropdownMenuItem>
   ));

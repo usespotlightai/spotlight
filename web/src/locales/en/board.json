@@ -55,9 +55,7 @@
     "someoneChangedIt": "Someone else changed it first."
   },
   "selectionBar": {
-    "actions": "Actions",
-    "selected_one": "{{count}} selected",
-    "selected_other": "{{count}} selected"
+    "actions": "Actions"
   },
   "sendBackDialog": {
     "sendItBackToStation": "Send it back to {{station}}",
@@ -70,9 +68,7 @@
   "stationSection": {
     "createATask": "Create a task",
     "addTaskToName": "Add task to {{name}}",
-    "createATaskInName": "Create a task in {{name}}",
-    "selected_one": "{{count}} selected",
-    "selected_other": "{{count}} selected"
+    "createATaskInName": "Create a task in {{name}}"
   },
   "stationSelect": {
     "blocked": "Blocked",

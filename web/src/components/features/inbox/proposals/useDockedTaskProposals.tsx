@@ -37,6 +37,7 @@ export function useDockedTaskProposals({
             id: taskProposalDecisionId(entry),
             kind: t('inbox.useDockedTaskProposals.taskProposal'),
             label: entry.proposal.title,
+            groupId: 'tasks',
             group: t('inbox.useDockedTaskProposals.tasksProposed'),
             content: (
               <TaskRunProposal

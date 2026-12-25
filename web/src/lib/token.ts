@@ -103,7 +103,7 @@ const dayOf = (at: Date, now: number): string =>
   });
 
 export const describeCreated = (issuedAt: string, now = Date.now()): string =>
-  t('tokens.token.createdDayOf', { dayOf: dayOf(new Date(issuedAt), now) });
+  t('tokens.token.createdDayOf', { date: dayOf(new Date(issuedAt), now) });
 
 export const describeExpiry = (
   expiresAt: string | null,

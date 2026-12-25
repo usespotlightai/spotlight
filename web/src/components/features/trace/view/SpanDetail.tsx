@@ -54,7 +54,7 @@ export function SpanDetail({
   const contents = contentsOf(node);
   const rest = restOf(node);
 
-  const contentFields: Field[] = [...contents.kinds].map(([path, count]) => ({
+  const contentFields: Field[] = contents.kinds.map(([path, count]) => ({
     path,
     value: String(count),
     kind: 'number',

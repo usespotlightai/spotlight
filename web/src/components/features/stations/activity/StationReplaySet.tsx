@@ -163,7 +163,7 @@ function DropEntry({
       pending={dropping.isPending}
       triggerVariant="ghost"
       triggerAriaLabel={t('stations.stationReplaySet.dropValueFromTheReplay', {
-        value: entry.title ?? entry.runId,
+        run: entry.title ?? entry.runId,
       })}
       title={t('stations.stationReplaySet.dropThisRunFromThe')}
       body={t('stations.stationReplaySet.theSetNeverTakesIt')}

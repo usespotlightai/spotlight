@@ -71,12 +71,10 @@ const TipContent = ({
           ],
           [t('insights.agentConfigScatter.runs'), formatCount(point.runs)],
           ...(point.frontier
-            ? ([
-                [
-                  t('insights.agentConfigScatter.bestForTheCost'),
-                  t('insights.agentConfigScatter.yes'),
-                ],
-              ] as [string, string][])
+            ? ([[BEST_VALUE, t('insights.agentConfigScatter.yes')]] as [
+                string,
+                string,
+              ][])
             : []),
         ],
       }}

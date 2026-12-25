@@ -114,7 +114,7 @@ export function useStartingServer(
           port: server.port,
         }),
         description: t('common.useStartingServer.theServerStartedButStopped', {
-          port: server.port,
+          log: `/tmp/spotlight-server-${server.port}.log`,
         }),
       });
     }, left());

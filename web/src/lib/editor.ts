@@ -1,4 +1,4 @@
-import { atAddress } from '@/lib/cli-command';
+import { atAddress, LOGIN_COMMAND, SSH_SETUP_COMMAND } from '@/lib/cli-command';
 import { t } from '@/lib/i18n';
 
 export type SandboxTarget = {
@@ -44,17 +44,19 @@ export const editorSetupSteps = (
   },
   {
     title: t('common.editor.logIn'),
-    command: atAddress('spotlight login', origin),
+    command: atAddress(LOGIN_COMMAND, origin),
   },
   {
     title: t('common.editor.configureSSH'),
-    command: atAddress('spotlight ssh setup', origin),
+    command: atAddress(SSH_SETUP_COMMAND, origin),
   },
   {
     title: t('common.editor.addToTheEditorNamesSettings', {
-      editorNames: EDITOR_NAMES[app],
+      editor: EDITOR_NAMES[app],
     }),
     command: EDITOR_TIMEOUT_SETTING,
-    note: t('common.editor.aStoppedSandboxCanTake'),
+    note: t('common.editor.aStoppedSandboxCanTake', {
+      command: SSH_SETUP_COMMAND,
+    }),
   },
 ];

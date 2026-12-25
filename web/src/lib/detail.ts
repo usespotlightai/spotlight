@@ -114,22 +114,36 @@ export const shaped = (body: string): Field[] | null => {
     : null;
 };
 
-const LABELS: Record<string, string> = {
+const LABELS = {
   message: t('common.detail.messages'),
   thought: t('common.detail.thoughts'),
   tool: t('common.detail.tools'),
   planned: t('common.detail.plans'),
   hook: t('common.detail.hooks'),
+  reported: t('common.detail.reported'),
+};
+
+type ContentKind = keyof typeof LABELS;
+
+const isContentKind = (kind: string): kind is ContentKind =>
+  Object.hasOwn(LABELS, kind);
+
+const contentKindOf = ({ step, span }: TraceNode): ContentKind | null => {
+  if (step) {
+    return isContentKind(step.kind) ? step.kind : 'tool';
+  }
+
+  return span ? 'reported' : null;
 };
 
 export interface Contents {
   readonly rows: number;
   readonly errors: number;
-  readonly kinds: ReadonlyMap<string, number>;
+  readonly kinds: readonly (readonly [label: string, count: number])[];
 }
 
 export const contentsOf = (node: TraceNode): Contents => {
-  const kinds = new Map<string, number>();
+  const counts = new Map<ContentKind, number>();
   let rows = 0;
   let errors = 0;
 
@@ -141,14 +155,10 @@ export const contentsOf = (node: TraceNode): Contents => {
         errors += 1;
       }
 
-      const label = child.step
-        ? (LABELS[child.step.kind] ?? t('common.detail.tools'))
-        : child.span
-          ? t('common.detail.reported')
-          : null;
+      const kind = contentKindOf(child);
 
-      if (nonEmpty(label)) {
-        kinds.set(label, (kinds.get(label) ?? 0) + 1);
+      if (kind !== null) {
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
       }
 
       walk(child);
@@ -157,7 +167,11 @@ export const contentsOf = (node: TraceNode): Contents => {
 
   walk(node);
 
-  return { rows, errors, kinds };
+  return {
+    rows,
+    errors,
+    kinds: [...counts].map(([kind, count]) => [LABELS[kind], count] as const),
+  };
 };
 
 const PROMOTED = new Set([

@@ -37,6 +37,7 @@ export const noteDecisions = (
           id: approvalDecisionId(note),
           kind: t('inbox.noteDecisions.approval'),
           label: nonEmpty(approval.intent) ? titleOf(approval) : approval.name,
+          groupId: 'approvals',
           group: t('inbox.noteDecisions.approvals'),
           content: (
             <ApprovalCard
@@ -60,6 +61,7 @@ export const noteDecisions = (
           label: t('inbox.noteDecisions.connectIntegrationName', {
             integrationName: connection.integrationName,
           }),
+          groupId: 'connections',
           group: t('inbox.noteDecisions.connections'),
           content: (
             <ConnectionCard

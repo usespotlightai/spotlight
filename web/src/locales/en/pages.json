@@ -61,9 +61,9 @@
     "tokens": "Tokens"
   },
   "authorizeDevice": {
-    "enterTheCodeThatSpotlight": "Enter the code that spotlight login shows in your terminal.",
+    "enterTheCodeThatSpotlight": "Enter the code that {{command}} shows in your terminal.",
     "logInToApproveThe": "Log in to approve the code from your terminal or editor.",
-    "theCodeMayHaveExpired": "The code may have expired, or it may be incomplete. Please run spotlight login again.",
+    "theCodeMayHaveExpired": "The code may have expired, or it may be incomplete. Please run {{command}} again.",
     "enterAnotherCode": "Enter another code",
     "youCanCloseThisTab": "You can close this tab and go back to your terminal or editor.",
     "theSpotlightCLIIsNot": "The Spotlight CLI is not logged in. You can close this tab.",

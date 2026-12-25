@@ -49,7 +49,7 @@ export function ReviewThreadCard({
     <Collapsible open={!gone} appear={appear} className="px-3 py-2">
       <section
         aria-label={t('review.reviewThreadCard.commentsOnRoot', {
-          root: linesOf(thread.root),
+          lines: linesOf(thread.root),
         })}
         onPointerEnter={() => onPointedAt?.(true)}
         onPointerLeave={() => onPointedAt?.(false)}
@@ -58,7 +58,7 @@ export function ReviewThreadCard({
         {thread.root.startLine !== null && (
           <p className="-mb-1 text-faint text-xs">
             {t('review.reviewThreadCard.onRoot', {
-              root: linesOf(thread.root),
+              lines: linesOf(thread.root),
             })}
           </p>
         )}

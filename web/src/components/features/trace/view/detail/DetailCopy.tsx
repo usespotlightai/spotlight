@@ -11,8 +11,8 @@ export function DetailCopy({ text, of }: { text: string; of: string }) {
       onClick={() => void copy(text)}
       aria-label={
         copied
-          ? t('trace.detailCopy.copiedOf', { of })
-          : t('trace.detailCopy.copyOf', { of })
+          ? t('trace.detailCopy.copiedOf', { what: of })
+          : t('trace.detailCopy.copyOf', { what: of })
       }
       className="relative rounded p-0.5 pointer-coarse:before:absolute pointer-coarse:before:-inset-3 text-faint outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >

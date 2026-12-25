@@ -1,7 +1,7 @@
 {
   "detailCopy": {
-    "copiedOf": "Copied {{of}}",
-    "copyOf": "Copy {{of}}"
+    "copiedOf": "Copied {{what}}",
+    "copyOf": "Copy {{what}}"
   },
   "detailSpend": {
     "unknown": "Unknown",
@@ -61,7 +61,6 @@
     "shownRunsOfTotal_other": "{{runs}} of {{count}} runs"
   },
   "traceSelectionBar": {
-    "totalSelected": "{{total}} selected",
     "discussWithTheAgent": "Discuss with the agent"
   },
   "traceView": {

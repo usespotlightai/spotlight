@@ -4,6 +4,7 @@ import {
 } from '@/components/features/insights/candidates/replayed-ink';
 import { t } from '@/lib/i18n';
 import {
+  BEST_VALUE,
   LIVE_REPLAYED,
   type ReplayedMark,
   type ReplayedPoint,
@@ -42,7 +43,7 @@ export function ReplayedLegend({
             aria-hidden
             className={cn('size-2 rounded-full', FRONTIER_INK.swatch)}
           />
-          {t('insights.replayedLegend.bestForTheCost')}
+          {BEST_VALUE}
         </span>
       )}
       {shows.searched && (

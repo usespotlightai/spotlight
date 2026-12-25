@@ -14,7 +14,9 @@ const ORIGIN_LABELS: Record<SecretValueOrigin, string> = {
 const ORIGIN_NOTES: Record<SecretValueOrigin, string> = {
   awaiting: t('secrets.secret.runsThatNeedThisSecret'),
   spotlight: t('secrets.secret.terraformDoesNotSetThis'),
-  terraform: t('secrets.secret.terraformSetsThisValueWith'),
+  terraform: t('secrets.secret.terraformSetsThisValueWith', {
+    attribute: 'value_wo_version',
+  }),
 };
 
 export const describeValue = (secret: WorkspaceSecret): string =>

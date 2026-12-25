@@ -3,6 +3,7 @@ import type { TipPlacement } from '@/hooks/useCursorTooltip';
 import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatCount, formatShare } from '@/lib/insights';
+import { BEST_VALUE } from '@/lib/insights-candidates';
 import type { ReplayedPoint } from '@/lib/insights-candidates';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -46,12 +47,10 @@ export function ReplayedPointTip({
               ][])
             : []),
           ...(point.frontier
-            ? ([
-                [
-                  t('insights.replayedPointTip.bestForTheCost'),
-                  t('insights.replayedPointTip.yes'),
-                ],
-              ] as [string, string][])
+            ? ([[BEST_VALUE, t('insights.replayedPointTip.yes')]] as [
+                string,
+                string,
+              ][])
             : []),
         ],
       }}

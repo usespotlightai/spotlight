@@ -91,6 +91,7 @@ export function InboxItemConversation({
           id: CLOSE_TASK,
           kind: t('inbox.inboxItemConversation.suggestion'),
           label: t('inbox.inboxItemConversation.closeTheTask'),
+          groupId: 'suggestions',
           group: t('inbox.inboxItemConversation.suggestions'),
           content: (
             <CloseTaskSuggestion

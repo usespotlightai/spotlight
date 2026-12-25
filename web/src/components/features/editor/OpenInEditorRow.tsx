@@ -35,7 +35,7 @@ export function OpenInEditorRow({ slug, target }: OpenInEditorRowProps) {
 
         <span className="truncate text-foreground">
           {t('editor.openInEditorRow.openInEditorNames', {
-            editorNames: EDITOR_NAMES[app],
+            editor: EDITOR_NAMES[app],
           })}
         </span>
       </a>

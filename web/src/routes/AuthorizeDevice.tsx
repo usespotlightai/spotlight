@@ -8,6 +8,7 @@ import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
 import { useDeviceCode } from '@/hooks/api/useDeviceCode';
 import { useSession } from '@/hooks/api/useSession';
+import { LOGIN_COMMAND } from '@/lib/cli-command';
 import { DEVICE_PATH, devicePath, TOO_MANY_ATTEMPTS } from '@/lib/device';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -32,7 +33,9 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={TITLE}>
-          {t('pages.authorizeDevice.enterTheCodeThatSpotlight')}
+          {t('pages.authorizeDevice.enterTheCodeThatSpotlight', {
+            command: LOGIN_COMMAND,
+          })}
         </AuthTitle>
         <EnterUserCode />
       </AuthScreen>
@@ -76,7 +79,9 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={t('pages.authorizeDevice.codeDoesntWork')}>
-          {t('pages.authorizeDevice.theCodeMayHaveExpired')}
+          {t('pages.authorizeDevice.theCodeMayHaveExpired', {
+            command: LOGIN_COMMAND,
+          })}
         </AuthTitle>
         <Link
           to={DEVICE_PATH}

@@ -34,11 +34,13 @@ t('runs.runChanges.countFilesChanged', { count }); // …_one and …_other
 ```
 
 - Give `t` a literal key. The types then refuse a key that does not exist, and
-  a test refuses a message that nothing uses.
+  a test refuses a message that nothing uses. In development and in tests, a
+  message without one of its values throws.
 - Write one message for one sentence. Do not join parts of a sentence, because
   the order of the words is different in other languages.
 - Compare ids, never translated text.
-- Keep commands, URLs, ids and developer errors in the code.
+- Keep commands, paths, URLs, ids and developer errors in the code, and pass
+  those that a sentence names as values.
 
 Constants read `t` when their module loads, so a change of language must reload
 the page. English is the only language now. To add one, copy `src/locales/en`,

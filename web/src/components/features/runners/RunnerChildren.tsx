@@ -21,7 +21,7 @@ export function RunnerChildren({
 
   return (
     <ul
-      aria-label={t('runners.runnerChildren.runnersOnOf', { of })}
+      aria-label={t('runners.runnerChildren.runnersOnOf', { place: of })}
       className="flex flex-col"
     >
       {runners.map((runner) => (

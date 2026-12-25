@@ -1,6 +1,6 @@
 {
   "newReviewComment": {
-    "commentOnSpot": "Comment on {{spot}}",
+    "commentOnSpot": "Comment on {{lines}}",
     "addToReview": "Add to review",
     "leaveAComment": "Leave a comment"
   },
@@ -26,8 +26,8 @@
     "theTaskHasMoreThan": "The task has more than one pull request. The comment names no repository."
   },
   "reviewThreadCard": {
-    "onRoot": "On {{root}}",
-    "commentsOnRoot": "Comments on {{root}}",
+    "onRoot": "On {{lines}}",
+    "commentsOnRoot": "Comments on {{lines}}",
     "reply": "Reply"
   },
   "submitReviewButton": {

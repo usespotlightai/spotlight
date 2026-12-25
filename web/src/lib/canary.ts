@@ -104,7 +104,7 @@ export const rateOf = (count: { count: number; of: number }): string =>
     ? '–'
     : t('stations.canary.percentOfOf', {
         percent: percent(count.count / count.of),
-        of: count.of,
+        total: count.of,
       });
 
 export const guardStanding = (
@@ -189,7 +189,7 @@ export const canaryVerdict = (canary: CanaryResponseDto): CanaryVerdict => {
     return {
       headline: t('stations.canary.stateOnShareOfTasks', { state, share }),
       detail: t('stations.canary.canaryItShouldDecideBy', {
-        canary: soFarOf(canary),
+        progress: soFarOf(canary),
         decidableBy: dayOf(canary.decidableBy),
       }),
     };
@@ -239,7 +239,7 @@ const approverOf = (approvedBy: string): string => {
 
   return approvedBy.startsWith('review:')
     ? t('stations.canary.approvedByValueOnGitHub', {
-        value: approvedBy.slice('review:'.length),
+        reviewer: approvedBy.slice('review:'.length),
       })
     : t('stations.canary.approvedByAPersonIn');
 };

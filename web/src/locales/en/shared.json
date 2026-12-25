@@ -148,8 +148,8 @@
   "zoomableImage": {
     "viewName": "View {{name}}"
   },
-  "signInPrompt": {
-    "onlyTeamMembersCanAnswer": "Only team members can answer this question.",
-    "logInToAnswer": "<login>Log in</login> or <signup>create an account</signup> to answer this question."
+  "selection": {
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected"
   }
 }

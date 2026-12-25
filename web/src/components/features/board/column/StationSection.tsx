@@ -99,7 +99,7 @@ export function StationSection({
         {!open && selectedCount > 0 && (
           <span className="flex shrink-0 items-center gap-2 text-muted-foreground text-xs tabular-nums">
             <span aria-hidden>{'•'}</span>
-            {t('board.stationSection.selected', {
+            {t('shared.selection.selected', {
               count: selectedCount,
             })}
           </span>

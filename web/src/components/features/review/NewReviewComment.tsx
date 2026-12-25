@@ -27,7 +27,7 @@ export function NewReviewComment({ spot, open }: NewReviewCommentProps) {
     >
       <Composer
         label={t('review.newReviewComment.commentOnSpot', {
-          spot: linesOf(spot),
+          lines: linesOf(spot),
         })}
         submitLabel={t('review.newReviewComment.addToReview')}
         placeholder={t('review.newReviewComment.leaveAComment')}

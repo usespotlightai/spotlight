@@ -31,7 +31,7 @@ export function OpenInEditor({ slug, target }: OpenInEditorProps) {
   const group = useRef<HTMLDivElement>(null);
   const app = editor.preferred;
   const label = t('editor.openInEditor.openInEditorNames', {
-    editorNames: EDITOR_NAMES[app],
+    editor: EDITOR_NAMES[app],
   });
   const named = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState(false);

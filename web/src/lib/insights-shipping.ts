@@ -170,15 +170,15 @@ export const formatDurationTick = (ms: number): string => {
     return '0';
   }
   if (ms < HOUR_MS) {
-    return t('insights.duration.minutes', {
+    return t('common.duration.minutes', {
       minutes: Math.round(ms / MINUTE_MS),
     });
   }
   if (ms < DAY_MS) {
-    return t('insights.duration.hours', { hours: inUnit(ms, HOUR_MS) });
+    return t('common.duration.hours', { hours: inUnit(ms, HOUR_MS) });
   }
 
-  return t('insights.duration.days', { days: inUnit(ms, DAY_MS) });
+  return t('common.duration.days', { days: inUnit(ms, DAY_MS) });
 };
 
 export const STATION_STAGES = ['queued', 'running', 'inbox'] as const;
