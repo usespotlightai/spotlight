@@ -2,7 +2,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /**
- * The value of a jsonb that is not null, or null where its text takes more bytes than `most`. Postgres measures the text
+ * The value of a jsonb that holds neither null nor the JSON null, or null where its text takes more bytes than `most`. Postgres measures the text
  * before it sends it: a text that Node cannot hold throws where nothing can catch it, and ends the process.
  */
 export const jsonbWithin = (column: AnyPgColumn, most: number): SQL =>

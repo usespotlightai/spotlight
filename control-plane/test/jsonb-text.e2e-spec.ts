@@ -1,9 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { jsonbWithin } from '@platform/persistence/drizzle/jsonb-within';
 import { jsonbTextBytes } from '@platform/persistence/jsonb-text';
 import { storableJson } from '@platform/persistence/storable';
 import { sql } from 'drizzle-orm';
+import { jsonb, pgTable } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp } from './support/app';
@@ -62,5 +64,20 @@ describe('the size of a jsonb text (e2e)', () => {
     );
 
     expect(jsons.map(jsonbTextBytes)).toEqual(rows.map((row) => row.bytes));
+  });
+
+  it('is sent up to the limit, and not one byte above it', async () => {
+    const small = pgTable('small', { value: jsonb('value') });
+    const written = '{"a": 1}';
+    const within = async (most: number) => {
+      const { rows } = await db.execute<{ text: string | null }>(
+        sql`with small as (select ${written}::jsonb as value) select ${jsonbWithin(small.value, most)} as text from small`,
+      );
+
+      return rows[0]?.text;
+    };
+
+    await expect(within(written.length)).resolves.toBe(written);
+    await expect(within(written.length - 1)).resolves.toBeNull();
   });
 });

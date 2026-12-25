@@ -300,7 +300,10 @@ describe('AcceptDeliveryHandler', () => {
       mostBytes: 1024,
     });
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ integration: 'github', reason: 'too-large' }),
+      expect.objectContaining({
+        integration: 'github',
+        reason: 'too-large-to-store',
+      }),
       'Refused a webhook delivery',
     );
   });

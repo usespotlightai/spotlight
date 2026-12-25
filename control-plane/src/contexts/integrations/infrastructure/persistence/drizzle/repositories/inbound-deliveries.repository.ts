@@ -33,8 +33,8 @@ import {
   sql,
 } from 'drizzle-orm';
 
-// Every body of up to 64 MB fits, which is what Spotlight accepts, unless it holds numbers such as 1e300. Loading one of
-// this size takes a server several times as much memory for a moment.
+// No body of up to 64 MB, which is what Spotlight accepts, is too large for this, unless it holds numbers such as 1e300.
+// Loading one of this size takes a server several times as much memory for a moment.
 const MOST_BODY_BYTES = 128 * 1024 * 1024;
 
 const progressColumns = (progress: InboundDeliveryProgress) => {

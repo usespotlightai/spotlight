@@ -25,7 +25,8 @@ type Refusal =
   | 'unknown-team'
   | 'unknown-integration'
   | 'bad-signature'
-  | 'too-large';
+  | 'too-large'
+  | 'too-large-to-store';
 
 const REFUSED: DeliveryReceipt = { kind: 'refused' };
 
@@ -100,7 +101,7 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
       await this.deliveries.add(delivery);
     } catch (error) {
       if (error instanceof InboundDeliveryTooLargeError) {
-        this.refused(command, delivery.to, 'too-large');
+        this.refused(command, delivery.to, 'too-large-to-store');
 
         return { kind: 'too-large', mostBytes: error.mostBytes };
       }
