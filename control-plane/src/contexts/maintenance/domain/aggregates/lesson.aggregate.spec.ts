@@ -141,6 +141,9 @@ describe('a lesson', () => {
     });
 
     expect(lesson.withEvidence(gate)).toBe(lesson);
+    expect(lesson.withEvidence({ ...gate, finding: 'hurt' }).verdict).toBe(
+      'hurt',
+    );
     expect(regressed.evidence).toHaveLength(1);
     expect(regressed).toMatchObject({ verdict: 'hurt', confidence: 'medium' });
   });
