@@ -28,7 +28,7 @@ export type RunningCalibration = RunningCalibrationResponseDto;
 
 export type EndedCalibration = EndedCalibrationResponseDto;
 
-export const OPEN_WORK_LABEL = t('stations.stationOpenWork.openAtThisStation');
+export const OPEN_WORK_LABEL = t('stations.stationOpenWork.label');
 
 const OPEN_STATES: readonly Pattern['state'][] = [
   'surfaced',
@@ -104,12 +104,12 @@ const startedOf = (at: string): string =>
   });
 
 const SEARCH_STEPS: Record<RunningSearch['state'], string> = {
-  seeding: t('stations.stationOpenWork.replayingTheLiveConfig'),
-  searching: t('stations.stationOpenWork.replayingCandidates'),
-  'holding-out': t('stations.stationOpenWork.checkingTheBestCandidate'),
-  waiting: t('stations.stationOpenWork.waitingForNewFailingRuns'),
-  finished: t('stations.stationOpenWork.finished'),
-  stopped: t('stations.stationOpenWork.stopped'),
+  seeding: t('stations.stationOpenWork.step.seeding'),
+  searching: t('stations.stationOpenWork.step.searching'),
+  'holding-out': t('stations.stationOpenWork.step.holdingOut'),
+  waiting: t('stations.stationOpenWork.step.waiting'),
+  finished: t('stations.stationOpenWork.step.finished'),
+  stopped: t('stations.stationOpenWork.step.stopped'),
 };
 
 export const searchTitleOf = (search: RunningSearch): string => {
@@ -120,15 +120,15 @@ export const searchTitleOf = (search: RunningSearch): string => {
 
   if (search.askedFor.length === 0) {
     return testing === null
-      ? t('stations.stationOpenWork.searchingForABetterConfig')
-      : t('stations.stationOpenWork.testingTesting', { testing });
+      ? t('stations.stationOpenWork.betterConfigSearch')
+      : t('stations.stationOpenWork.testing', { testing });
   }
 
   const wanted = search.askedFor.join('; ');
 
   return testing === null
-    ? t('stations.stationOpenWork.searchingForAFix', { wanted })
-    : t('stations.stationOpenWork.searchingForAFixAndTesting', {
+    ? t('stations.stationOpenWork.fixSearch', { wanted })
+    : t('stations.stationOpenWork.fixSearchAndTesting', {
         wanted,
         testing,
       });
@@ -141,14 +141,14 @@ const spentOf = (running: {
   spent: { amount: number; currency: string };
   ceiling: { amount: number; currency: string };
 }): string =>
-  t('stations.stationOpenWork.spentOfCeilingSpent', {
+  t('stations.stationOpenWork.spentOfCeiling', {
     spent: moneyOf(running.spent),
     ceiling: moneyOf(running.ceiling),
   });
 
 const stepOf = (search: RunningSearch): string =>
   search.calibrating
-    ? t('stations.stationOpenWork.calibratingTheStationStep')
+    ? t('stations.stationOpenWork.step.calibrating')
     : SEARCH_STEPS[search.state];
 
 // Where a running search is and what it spent so far, judging included.
@@ -172,15 +172,15 @@ export const searchProgressOf = (search: RunningSearch): string => {
 const rungOf = ({ model, state }: RunningSearch['ladder'][number]): string => {
   switch (state) {
     case 'passed':
-      return t('stations.stationOpenWork.modelPassed', { model });
+      return t('stations.stationOpenWork.model.passed', { model });
     case 'failed':
-      return t('stations.stationOpenWork.modelDidntPass', { model });
+      return t('stations.stationOpenWork.model.failed', { model });
     case 'skipped':
-      return t('stations.stationOpenWork.modelNotNeeded', { model });
+      return t('stations.stationOpenWork.model.skipped', { model });
     case 'replaying':
-      return t('stations.stationOpenWork.modelReplaying', { model });
+      return t('stations.stationOpenWork.model.replaying', { model });
     case 'unproposed':
-      return t('stations.stationOpenWork.modelNotTriedYet', { model });
+      return t('stations.stationOpenWork.model.unproposed', { model });
   }
 };
 
@@ -188,17 +188,17 @@ const rungOf = ({ model, state }: RunningSearch['ladder'][number]): string => {
 export const searchLadderOf = (search: RunningSearch): string | null =>
   search.ladder.length === 0
     ? null
-    : t('stations.stationOpenWork.tryingCheaperModels', {
+    : t('stations.stationOpenWork.cheaperModels', {
         models: search.ladder.map(rungOf).join(', '),
       });
 
-const CALIBRATION_TITLE = t('stations.stationOpenWork.calibratingTheStation');
+const CALIBRATION_TITLE = t('stations.stationOpenWork.calibrating');
 
 // A calibration paused at its ceiling keeps its runs until its budget allows the rest.
 export const calibrationTitleOf = (calibration: RunningCalibration): string =>
   calibration.pausedAt === null
     ? CALIBRATION_TITLE
-    : t('stations.stationOpenWork.calibrationPausedAtItsCeiling');
+    : t('stations.stationOpenWork.calibrationPaused');
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   t('stations.stationOpenWork.startedAndSpent', {
@@ -234,22 +234,22 @@ export const calibrationWaitOf = (
 
   if (paused !== null) {
     return waiting.work === 'judging'
-      ? t('stations.stationOpenWork.pausedNoJudgingRunStarts', { paused })
-      : t('stations.stationOpenWork.pausedNoReplayRunStarts', { paused });
+      ? t('stations.stationOpenWork.judgingPaused', { paused })
+      : t('stations.stationOpenWork.replayPaused', { paused });
   }
 
   const words = waitWordsOf(waiting, what, harnesses);
 
   return words === null
     ? null
-    : t('stations.stationOpenWork.waitingSinceSinceWords', {
+    : t('stations.stationOpenWork.waitingSince', {
         since: startedOf(waiting.since),
         words,
       });
 };
 
 const LAST_CALIBRATION_TITLE = t(
-  'stations.stationOpenWork.calibratedTheStation',
+  'stations.stationOpenWork.calibrationEnding.read',
 );
 
 // How the station's last calibration ended, in one sentence: with a reading, or short of one and why (R11-P3-16).
@@ -262,20 +262,20 @@ export const endedCalibrationTitleOf = (
     case 'read':
       return LAST_CALIBRATION_TITLE;
     case 'ceiling':
-      return t('stations.stationOpenWork.calibrationStoppedAtItsCeiling', {
+      return t('stations.stationOpenWork.calibrationEnding.ceiling', {
         ceiling: moneyOf(calibration.ceiling),
       });
     case 'mispriced':
       return rates === null
-        ? t('stations.stationOpenWork.calibrationStoppedWithNoReadingRuns')
-        : t('stations.stationOpenWork.calibrationStoppedWithNoReading', {
+        ? t('stations.stationOpenWork.calibrationEnding.mispriced')
+        : t('stations.stationOpenWork.calibrationEnding.mispricedWithRates', {
             measured: moneyOf(rates.measured),
             planned: moneyOf(rates.planned),
           });
     case 'judge-changed':
-      return t('stations.stationOpenWork.calibrationStoppedTheTeamsJudge');
+      return t('stations.stationOpenWork.calibrationEnding.judgeChanged');
     case 'unread':
-      return t('stations.stationOpenWork.calibrationEndedWithNoReading');
+      return t('stations.stationOpenWork.calibrationEnding.unread');
   }
 };
 
@@ -290,20 +290,20 @@ export const endedCalibrationDetailOf = (
 
 export const checkTitleOf = (check: RunningCheck): string => {
   if (check.pullRequest !== null) {
-    return t('stations.stationOpenWork.replayCheckOfPullRequest', {
+    return t('stations.stationOpenWork.checkOfPullRequest', {
       pullRequest: check.pullRequest,
     });
   }
 
   return check.commit === null
-    ? t('stations.stationOpenWork.replayCheckOfAPlanned')
-    : t('stations.stationOpenWork.replayCheckOfCommitCommit', {
+    ? t('stations.stationOpenWork.checkOfPlannedChange')
+    : t('stations.stationOpenWork.checkOfCommit', {
         commit: check.commit.slice(0, 7),
       });
 };
 
 export const checkDetailOf = (check: RunningCheck): string =>
-  t('stations.stationOpenWork.startedStartedAtReplaying', {
+  t('stations.stationOpenWork.checkDetail', {
     startedAt: startedOf(check.startedAt),
   });
 
@@ -332,7 +332,7 @@ export const searchPlanOf = (search: RunningSearch): string => {
   };
 
   return plan.judging === null
-    ? t('stations.stationOpenWork.searchPlanJudgingNotPriced', planned)
+    ? t('stations.stationOpenWork.searchPlanWithoutJudging', planned)
     : t('stations.stationOpenWork.searchPlan', {
         ...planned,
         judging: moneyOf(plan.judging),
@@ -351,19 +351,19 @@ export const searchPatternOf = (search: RunningSearch): string | null => {
 
   if (found === null) {
     return pattern.proof === 'canary'
-      ? t('stations.stationOpenWork.aReplayCantShowThis')
-      : t('stations.stationOpenWork.checkingThatTheLiveConfig');
+      ? t('stations.stationOpenWork.patternNeedsCanary')
+      : t('stations.stationOpenWork.patternBeingChecked');
   }
 
   const shown = { shown: found.shown, count: found.scored };
 
   return found.otherScored > 0
-    ? t('stations.stationOpenWork.theLiveConfigShowedTheAndOthers', {
+    ? t('stations.stationOpenWork.patternShownWithOthers', {
         ...shown,
         otherShown: found.otherShown,
         otherScored: found.otherScored,
       })
-    : t('stations.stationOpenWork.theLiveConfigShowedThe', shown);
+    : t('stations.stationOpenWork.patternShown', shown);
 };
 
 // What a replay check replays and the most it may spend, its own baseline included.

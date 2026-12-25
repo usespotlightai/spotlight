@@ -39,12 +39,12 @@ export function useDeviceCode(
         throw new Error(TOO_MANY_ATTEMPTS);
       }
       if (!data) {
-        throw new Error(t('common.useDeviceCode.couldNotCheck'));
+        throw new Error(t('common.useDeviceCode.error'));
       }
       const status = DEVICE_STATUSES.find((each) => each === data.status);
 
       if (status === undefined) {
-        throw new Error(t('common.useDeviceCode.couldNotCheck'));
+        throw new Error(t('common.useDeviceCode.error'));
       }
       return status;
     },

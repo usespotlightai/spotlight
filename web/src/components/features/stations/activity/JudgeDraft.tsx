@@ -155,9 +155,7 @@ export function ProposeJudgeDraft({
         disabled={proposing.isPending || proposing.isSuccess}
         onClick={() => proposing.mutate({ teamId, stationId })}
       >
-        {proposing.isPending
-          ? t('stations.judgeDraft.proposing')
-          : DRAFT_PROPOSE}
+        {proposing.isPending ? t('stations.judgeDraft.pending') : DRAFT_PROPOSE}
       </Button>
       <span className="text-muted-foreground text-xs">
         {DRAFT_NOT_REPLAYED}
@@ -173,10 +171,7 @@ export function ProposeJudgeDraft({
           role="alert"
           className="max-w-xs text-right text-destructive text-xs"
         >
-          {messageOf(
-            proposing.error,
-            t('stations.judgeDraft.couldNotProposeTheClaims'),
-          )}
+          {messageOf(proposing.error, t('stations.judgeDraft.proposeError'))}
         </span>
       )}
     </span>

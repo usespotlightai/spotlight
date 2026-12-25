@@ -54,7 +54,7 @@ import {
 
 const STORAGE_KEY = 'spotlight:inbox-writes';
 
-const MOVED_ON = t('common.savedInboxWrites.somethingNewCameInBefore');
+const CONVERSATION_CHANGED = t('common.savedInboxWrites.conversationChanged');
 
 const optionsFor = (owner: string | null) =>
   ({
@@ -203,7 +203,7 @@ const sendingFor =
       entry === undefined ? write.requestIds : stillToResolve(entry, write);
 
     if (requestIds === null) {
-      throw new Error(MOVED_ON);
+      throw new Error(CONVERSATION_CHANGED);
     }
 
     await requestResolve(write, requestIds, owner);
@@ -222,7 +222,7 @@ const refusedLateFor =
       toast.add({
         type: 'error',
         timeout: 0,
-        title: t('common.savedInboxWrites.anInboxEntryWasNot'),
+        title: t('common.savedInboxWrites.notResolved'),
         description: refusalOf(error),
       });
     }

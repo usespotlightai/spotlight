@@ -149,7 +149,7 @@ export function useBrowserNotifications(): BrowserNotificationsResult {
       });
 
       if (error !== undefined && response?.status !== 404) {
-        throw new Error(t('common.useBrowserNotifications.couldNotTurnOff'));
+        throw new Error(t('common.useBrowserNotifications.turnOffError'));
       }
 
       await subscription.unsubscribe();

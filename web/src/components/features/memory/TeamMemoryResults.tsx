@@ -42,7 +42,7 @@ export function TeamMemoryResults({
     return (
       <Notice>
         <CouldNotLoad
-          what={t('memory.teamMemoryResults.theTeamsMemory')}
+          what={t('memory.teamMemoryResults.loadErrorSubject')}
           retrying={memories.isFetching || lines.isFetching}
           onRetry={() => {
             for (const query of [memories, lines]) {
@@ -65,10 +65,10 @@ export function TeamMemoryResults({
       <Notice>
         <EmptyState
           icon={Spool}
-          title={t('memory.teamMemoryResults.noMemoriesYet')}
+          title={t('memory.teamMemoryResults.emptyTitle')}
         >
           <Translated
-            message="memory.teamMemoryResults.defineInTerraform"
+            message="memory.teamMemoryResults.emptyDescription"
             parts={{ resource: <TerraformResourceLink resource="memories" /> }}
           />
         </EmptyState>
@@ -80,7 +80,7 @@ export function TeamMemoryResults({
     return (
       <Notice>
         <p className="text-muted-foreground text-sm">
-          {t('memory.teamMemoryResults.noMemoriesMatch')}
+          {t('memory.teamMemoryResults.noMatches')}
         </p>
       </Notice>
     );

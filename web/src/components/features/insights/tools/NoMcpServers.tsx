@@ -6,11 +6,8 @@ import { t } from '@/lib/i18n';
 export function NoMcpServers() {
   return (
     <EmptyFrame className="py-6">
-      <EmptyState
-        icon={McpLogo}
-        title={t('insights.noMcpServers.noMCPServersCalled')}
-      >
-        {t('insights.noMcpServers.mcpServerCallsShowHere')}
+      <EmptyState icon={McpLogo} title={t('insights.noMcpServers.title')}>
+        {t('insights.noMcpServers.description')}
       </EmptyState>
     </EmptyFrame>
   );

@@ -26,11 +26,11 @@ export function NewReviewComment({ spot, open }: NewReviewCommentProps) {
       className="px-3 py-2 font-sans"
     >
       <Composer
-        label={t('review.newReviewComment.commentOnSpot', {
+        label={t('review.newReviewComment.label', {
           lines: linesOf(spot),
         })}
-        submitLabel={t('review.newReviewComment.addToReview')}
-        placeholder={t('review.newReviewComment.leaveAComment')}
+        submitLabel={t('review.newReviewComment.submit')}
+        placeholder={t('review.newReviewComment.placeholder')}
         avatar={<ReviewerAvatar />}
         pending={draft.isPending}
         onCancel={() => reviewing.compose(null)}

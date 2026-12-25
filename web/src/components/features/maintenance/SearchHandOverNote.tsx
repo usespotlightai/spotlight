@@ -30,7 +30,7 @@ export function SearchHandOverNote({
       )}
       {open.isSuccess ? (
         <p className="text-muted-foreground text-sm">
-          {t('maintenance.searchHandOverNote.spotlightIsOpeningItsConfig')}
+          {t('maintenance.searchHandOverNote.success')}
         </p>
       ) : (
         <div>

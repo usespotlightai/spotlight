@@ -27,12 +27,10 @@ export function useVerifyMyEmail(
       }
 
       if (response?.status === 404) {
-        throw new Error(t('common.useVerifyMyEmail.linkDoesNotWork'));
+        throw new Error(t('common.useVerifyMyEmail.invalidLink'));
       }
 
-      throw new Error(
-        messageOf(error, t('common.useVerifyMyEmail.sorryTheEmailCouldntBe')),
-      );
+      throw new Error(messageOf(error, t('common.useVerifyMyEmail.error')));
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: myEmailKeys.all }),

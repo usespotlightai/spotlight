@@ -22,7 +22,7 @@ const DECIDED: Record<DeviceDecision, DeviceStatus> = {
 const NO_LONGER_OPEN = 400;
 
 const REASONS: Record<number, string> = {
-  403: t('common.useDecideDevice.sorryAnotherAccountOpenedThis', {
+  403: t('common.useDecideDevice.openedByOtherAccount', {
     command: LOGIN_COMMAND,
   }),
   429: TOO_MANY_ATTEMPTS,
@@ -49,8 +49,7 @@ export function useDecideDevice(
 
       if (error) {
         throw new Error(
-          REASONS[error.status] ??
-            t('common.useDecideDevice.sorryTheDecisionCouldntBe'),
+          REASONS[error.status] ?? t('common.useDecideDevice.saveError'),
         );
       }
 

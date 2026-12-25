@@ -38,7 +38,7 @@ const titleOf = (
   const name = connection.integrationName;
 
   if (connection.met) {
-    return t('inbox.connectionCard.connectedName', { name });
+    return t('inbox.connectionCard.connectedTitle', { name });
   }
 
   if (outdated) {
@@ -46,8 +46,8 @@ const titleOf = (
   }
 
   return nonEmpty(connection.newHost)
-    ? t('inbox.connectionCard.connectNameAgain', { name })
-    : t('inbox.connectionCard.connectName', { name });
+    ? t('inbox.connectionCard.reconnectTitle', { name })
+    : t('inbox.connectionCard.connectTitle', { name });
 };
 
 export function ConnectionCard({
@@ -64,7 +64,7 @@ export function ConnectionCard({
 
   return (
     <DecisionCard
-      aria-label={t('inbox.connectionCard.connectIntegrationName', {
+      aria-label={t('inbox.connectionCard.label', {
         integrationName: connection.integrationName,
       })}
       className={status === 'dismissed' ? 'opacity-70' : undefined}
@@ -87,7 +87,7 @@ export function ConnectionCard({
         <DecisionControls>
           <DecisionButton variant="default" onClick={() => setOpen(true)}>
             {again
-              ? t('inbox.connectionCard.connectAgain')
+              ? t('inbox.connectionCard.reconnect')
               : t('inbox.connectionCard.connect')}
           </DecisionButton>
           <ConnectDialog

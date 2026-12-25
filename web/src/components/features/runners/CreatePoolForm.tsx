@@ -36,7 +36,7 @@ export function CreatePoolForm({
   return (
     <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-1.5">
       <label htmlFor={nameId} className="font-medium text-foreground text-xs">
-        {t('runners.createPoolForm.poolName')}
+        {t('runners.createPoolForm.nameLabel')}
       </label>
 
       <div className="flex gap-2">
@@ -58,7 +58,7 @@ export function CreatePoolForm({
         />
 
         <Button type="submit" disabled={creating}>
-          {t('runners.createPoolForm.createPool')}
+          {t('runners.createPoolForm.create')}
         </Button>
       </div>
 
@@ -69,7 +69,7 @@ export function CreatePoolForm({
       )}
 
       <p id={hintId} className="text-muted-foreground text-xs">
-        {t('runners.createPoolForm.leaveItEmptyToUse', { suggestedName })}
+        {t('runners.createPoolForm.nameHint', { suggestedName })}
       </p>
     </form>
   );

@@ -40,7 +40,7 @@ export function ProductivityTab({
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsSection title={t('insights.productivityTab.whereWorkWaits')}>
+      <InsightsSection title={t('insights.productivityTab.waitsTitle')}>
         <FlowTab
           slug={slug}
           teamId={teamId}
@@ -56,7 +56,7 @@ export function ProductivityTab({
         names={names}
       />
 
-      <InsightsSection title={t('insights.productivityTab.pullRequests')}>
+      <InsightsSection title={t('insights.productivityTab.pullRequestsTitle')}>
         <PullRequestsTab
           slug={slug}
           teamId={teamId}

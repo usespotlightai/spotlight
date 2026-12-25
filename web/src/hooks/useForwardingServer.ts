@@ -21,8 +21,8 @@ export function useForwardingServer(
   const failed = () =>
     toast.add({
       type: 'error',
-      title: t('common.useForwardingServer.sorryPortPortCouldNot', { port }),
-      description: t('common.useForwardingServer.theServerStoppedOrIts'),
+      title: t('common.useForwardingServer.error', { port }),
+      description: t('common.useForwardingServer.errorDescription'),
     });
 
   const forwardFor = (starting: boolean) => {

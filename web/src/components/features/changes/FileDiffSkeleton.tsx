@@ -11,7 +11,7 @@ export function FileDiffSkeleton({ lines }: { lines: number }) {
 
   return (
     <LoadingStatus
-      label={t('changes.fileDiffSkeleton.loadingTheChanges')}
+      label={t('changes.fileDiffSkeleton.loading')}
       slot="file-diff-skeleton"
       className="flex flex-col px-3 py-2 text-xs leading-5"
     >

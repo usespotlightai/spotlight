@@ -25,14 +25,14 @@ export function RunActions({
   return (
     <div
       role="toolbar"
-      aria-label={t('runs.runActions.runActions')}
+      aria-label={t('runs.runActions.label')}
       className="-ml-1 flex items-center gap-0.5"
     >
       <IconAction
         label={
           copied
-            ? t('runs.runActions.copied')
-            : t('runs.runActions.copyTheConversation')
+            ? t('common.action.copied')
+            : t('runs.runActions.copyConversation')
         }
         onClick={() => void copy(thread)}
       >

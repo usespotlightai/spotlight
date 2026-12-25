@@ -39,7 +39,7 @@ export function TraceViewSkeleton() {
 
   return (
     <LoadingStatus
-      label={t('trace.traceViewSkeleton.loadingTheTrace')}
+      label={t('trace.traceViewSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className="@container/trace relative min-h-0 min-w-0 flex-1">

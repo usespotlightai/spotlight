@@ -63,7 +63,7 @@ export class JudgedCeilings {
       this.replays,
       this.transaction,
       this.clock,
-      () => this.replays.find(ran.id),
+      () => this.replays.locked(ran.id),
       async (replay) => {
         const soFar = replay.isDispatching
           ? await this.spentSoFarOf(replay)

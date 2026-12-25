@@ -16,7 +16,7 @@ export function RelatedSection({ slug, task }: RelatedSectionProps) {
   return (
     <section className="flex flex-col gap-1.5">
       <h2 className={TASK_PROPERTIES_HEADING}>
-        {t('board.relatedSection.related')}
+        {t('board.relatedSection.title')}
       </h2>
 
       {task.related.map((linked) => (

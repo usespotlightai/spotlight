@@ -14,7 +14,7 @@ export function TeamRunsSkeleton() {
       contentClassName="min-h-full flex flex-col gap-0.5 pb-1.5"
     >
       <LoadingStatus
-        label={t('runs.teamRunsSkeleton.loadingTheRuns')}
+        label={t('runs.teamRunsSkeleton.loading')}
         className="contents"
       >
         <section className="flex flex-col pt-1.5">

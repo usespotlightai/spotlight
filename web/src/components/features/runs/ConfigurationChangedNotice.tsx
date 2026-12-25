@@ -28,9 +28,7 @@ export function ConfigurationChangedNotice({
   return (
     <div
       role="status"
-      aria-label={t(
-        'runs.configurationChangedNotice.theLinesConfigurationChanged',
-      )}
+      aria-label={t('runs.configurationChangedNotice.label')}
       data-slot="configuration-changed"
       className="flex items-center justify-between gap-3 px-3 pb-2"
     >

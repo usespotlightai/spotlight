@@ -10,7 +10,7 @@ type StepsWorkProps = {
 
 const stepsLabel = (verb: string, count: number) => (
   <span className="flex flex-wrap items-center gap-x-3">
-    <span>{verb}</span> <span>{t('inbox.stepsWork.steps', { count })}</span>
+    <span>{verb}</span> <span>{t('inbox.stepsWork.stepCount', { count })}</span>
   </span>
 );
 

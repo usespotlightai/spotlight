@@ -1,121 +1,126 @@
 {
   "addBlockerMenu": {
     "addBlocker": "Add blocker",
-    "noOtherOpenTasks": "No other open tasks.",
-    "theTaskStartsWhenEach": "The task starts when each blocker is completed."
+    "empty": "No other open tasks.",
+    "tooltip": "The task starts when each blocker is completed."
   },
   "assigneePicker": {
     "assign": "Assign",
     "noAssignee": "No assignee",
-    "assignedToName": "Assigned to {{name}}",
-    "assignThisTask": "Assign this task"
+    "assignedTo": "Assigned to {{name}}",
+    "assignTask": "Assign this task"
   },
   "blockedBySection": {
-    "blockedBy": "Blocked by"
+    "title": "Blocked by"
   },
   "blocksSection": {
-    "blocks": "Blocks"
+    "title": "Blocks"
   },
   "board": {
-    "moveToName": "Move to {{name}}",
+    "moveTo": "Move to {{name}}",
     "backlog": "Backlog",
     "active": "Active",
     "completed": "Completed"
   },
   "boardSkeleton": {
-    "loadingTheLine": "Loading the line"
+    "loading": "Loading the line"
   },
   "completedTasksMore": {
-    "theCompletedTasks": "The completed tasks",
-    "loadingTheCompletedTasks": "Loading the completed tasks"
+    "completedTasks": "The completed tasks",
+    "loading": "Loading the completed tasks"
   },
   "linkedTaskRow": {
-    "removeBlockerTitle": "Remove blocker {{title}}"
+    "removeBlocker": "Remove blocker {{title}}"
   },
   "newTaskDialog": {
     "createMore": "Create more",
     "createTask": "Create task",
     "newTask": "New task",
-    "taskTitle": "Task title",
-    "addDescription": "Add description…",
-    "taskDescription": "Task description"
+    "titleLabel": "Task title",
+    "descriptionPlaceholder": "Add description…",
+    "descriptionLabel": "Task description"
   },
   "relatedSection": {
-    "related": "Related"
+    "title": "Related"
   },
   "savedTaskWrites": {
-    "theTask": "The task",
-    "quoted": "“{{title}}”",
-    "notAdded": "{{task}} was not added",
-    "notMoved": "{{task}} was not moved",
-    "keepsAssignee": "{{task}} keeps its assignee",
-    "keepsBlockingTasks": "{{task}} keeps its blocking tasks",
-    "notDeleted": "{{task}} was not deleted",
-    "someoneMovedIt": "Someone else moved it first.",
-    "someoneChangedIt": "Someone else changed it first."
+    "unnamedTask": "The task",
+    "namedTask": "“{{title}}”",
+    "notDone": {
+      "add": "{{task}} was not added",
+      "move": "{{task}} was not moved",
+      "assign": "{{task}} keeps its assignee",
+      "block": "{{task}} keeps its blocking tasks",
+      "delete": "{{task}} was not deleted"
+    },
+    "moveConflict": "Someone else moved it first.",
+    "changeConflict": "Someone else changed it first."
   },
   "selectionBar": {
     "actions": "Actions"
   },
   "sendBackDialog": {
-    "sendItBackToStation": "Send it back to {{station}}",
-    "theTaskLeavesItsStation": "The task leaves its station and {{station}} works on it again. The next run reads your reason.",
-    "cancel": "Cancel",
+    "title": "Send it back to {{station}}",
+    "description": "The task leaves its station and {{station}} works on it again. The next run reads your reason.",
     "sendBack": "Send back",
-    "sayWhatToChange": "Say what to change…",
-    "reason": "Reason"
+    "reasonPlaceholder": "Say what to change…",
+    "reasonLabel": "Reason"
   },
   "stationSection": {
-    "createATask": "Create a task",
-    "addTaskToName": "Add task to {{name}}",
-    "createATaskInName": "Create a task in {{name}}"
+    "createTask": "Create a task",
+    "addTaskTo": "Add task to {{name}}",
+    "createTaskInStation": "Create a task in {{name}}"
   },
   "stationSelect": {
     "blocked": "Blocked",
     "station": "Station",
-    "moveToAStationAnd": "Move to a station and resume the line",
-    "moveToAStation": "Move to a station"
+    "moveAndResume": "Move to a station and resume the line",
+    "move": "Move to a station"
   },
   "stopRunDialog": {
-    "moveTitleToStation": "Move \"{{title}}\" to {{station}}?",
-    "anAgentIsWorkingOn": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. You can’t undo this.",
-    "keepItRunning": "Keep it running",
+    "title": "Move \"{{title}}\" to {{station}}?",
+    "description": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. You can’t undo this.",
+    "keepRunning": "Keep it running",
     "stopRunAndMove": "Stop run and move"
   },
   "task": {
-    "skipsSkipped": "Skips {{skipped}}",
-    "onlyRunsMoveItHere": "Only runs move it here",
-    "aCompletedTaskStaysCompleted": "A completed task stays completed",
-    "onHoldForSomeoneElse": "On hold for someone else",
-    "waitsForTheTasksIt": "Waits for the tasks it is blocked by",
-    "sendsItBackWithA": "Sends it back with a reason",
-    "reroutesThisMaintenanceTask": "Reroutes this maintenance task",
-    "aTaskOnAnotherTeam": "A task on another team",
-    "blocked": "Blocked",
-    "theTaskStartsWhenEach": "The task starts when each blocker is completed.",
+    "skips": "Skips {{skipped}}",
+    "denial": {
+      "betweenWorkStations": "Only runs move it here",
+      "outOfCompleted": "A completed task stays completed",
+      "onHold": "On hold for someone else",
+      "blocked": "Waits for the tasks it is blocked by"
+    },
+    "sendsBack": "Sends it back with a reason",
+    "reroutes": "Reroutes this maintenance task",
+    "otherTeamTask": "A task on another team",
+    "blockedTitle": "Blocked",
+    "blockedDescription": "The task starts when each blocker is completed.",
     "blockedBy": "Blocked by",
-    "blocking": "Blocking",
-    "eachTaskStartsWhenIts": "Each task starts when its blockers are completed.",
+    "blockingTitle": "Blocking",
+    "blockingDescription": "Each task starts when its blockers are completed.",
     "blocks": "Blocks",
     "changedDuringRun": "{{changed}} changed after this run started. Answering keeps the old run.",
-    "theRunnerImage": "the runner image",
-    "aRepositorysSetup": "a repository’s setup",
-    "theStationsPrompt": "the station’s prompt"
+    "configurationChanged": {
+      "image": "the runner image",
+      "setup": "a repository’s setup",
+      "prompt": "the station’s prompt"
+    }
   },
   "taskActions": {
     "copyLink": "Copy link",
     "startOver": "Start over",
     "deleteTask": "Delete task",
     "deleteTitle": "Delete \"{{title}}\"?",
-    "deleteNote": "Spotlight also deletes the station notes on this task. You can’t undo this.",
-    "keepIt": "Keep it",
+    "deleteDescription": "Spotlight also deletes the station notes on this task. You can’t undo this.",
+    "keep": "Keep it",
     "taskOptions": "Task options",
     "stopRunAndDelete": "Stop run and delete",
-    "deleteRunningNote": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. Spotlight also deletes the station notes on this task. You can’t undo this."
+    "deleteDescriptionRunning": "An agent is working on this task. Spotlight stops the run, and the changes that the agent did not push are lost. Spotlight also deletes the station notes on this task. You can’t undo this."
   },
   "taskCouldNotLoad": {
     "task": "Task",
-    "theTask": "The task"
+    "loadErrorSubject": "The task"
   },
   "taskLinkChips": {
     "blocked": "Blocked",
@@ -126,13 +131,13 @@
     "description": "Description"
   },
   "taskProperties": {
-    "properties": "Properties"
+    "title": "Properties"
   },
   "taskProposal": {
-    "thisRunProposedCountTasks_one": "This run proposed {{count}} task",
-    "thisRunProposedCountTasks_other": "This run proposed {{count}} tasks",
-    "proposedOpenToDecide": "{{proposed}}, {{open}} to decide",
-    "proposedAllDecided": "{{proposed}}, all decided"
+    "proposedCount_one": "This run proposed {{count}} task",
+    "proposedCount_other": "This run proposed {{count}} tasks",
+    "openToDecide": "{{proposed}}, {{open}} to decide",
+    "allDecided": "{{proposed}}, all decided"
   },
   "taskPullRequestLink": {
     "pullRequestInRepository": "Pull request in {{repository}}",
@@ -140,18 +145,18 @@
     "inState": ", {{state}}"
   },
   "taskRow": {
-    "selectTitle": "Select {{title}}",
+    "selectLabel": "Select {{title}}",
     "deselect": "Deselect",
     "select": "Select"
   },
   "taskSkeleton": {
     "properties": "Properties",
     "activity": "Activity",
-    "loadingTheTask": "Loading the task"
+    "loading": "Loading the task"
   },
   "taskWrites": {
-    "countChangesNotSentYet_one": "{{count}} change not sent yet",
-    "countChangesNotSentYet_other": "{{count}} changes not sent yet"
+    "unsentChanges_one": "{{count}} change not sent yet",
+    "unsentChanges_other": "{{count}} changes not sent yet"
   },
   "stationMention": {
     "stationInLine": "<station/> in <line/>"
@@ -160,7 +165,7 @@
     "name": "Pull request {{number}} in {{repository}}",
     "nameInState": "Pull request {{number}} in {{repository}}, {{state}}",
     "nameChecksFailing": "Pull request {{number}} in {{repository}}, checks failing",
-    "nameInStateChecksFailing": "Pull request {{number}} in {{repository}}, {{state}}, checks failing"
+    "nameInStateFailing": "Pull request {{number}} in {{repository}}, {{state}}, checks failing"
   },
   "taskPullRequestChecks": {
     "failingChecks": "Checks failing: {{checks}}"
@@ -170,6 +175,6 @@
     "movedToBy": "Moved to {{station}} by {{person}}",
     "movedToAnother": "Moved to another station",
     "movedToAnotherBy": "Moved to another station by {{person}}",
-    "movedBecause": "{{move}}: {{why}}"
+    "moveWithReason": "{{move}}: {{why}}"
   }
 }

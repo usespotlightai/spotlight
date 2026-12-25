@@ -4,7 +4,7 @@ import { toast } from '@/lib/toast';
 
 const SENT_KEY = 'spotlight.star-prompt.sent';
 const DONE_KEY = 'spotlight.star-prompt.done';
-const ACTION = t('integrations.githubStarPrompt.starOnGitHub');
+const ACTION = t('integrations.githubStarPrompt.star');
 const REPOSITORY_URL = 'https://github.com/usespotlightai/spotlight';
 const SENT_BEFORE_ASKING = 5;
 const IDLE_MS = 30_000;
@@ -119,7 +119,7 @@ export const askForStar = (): void => {
     if ((await starStatusOf(starSpotlight)) === 'starred') {
       finish();
       toast.update(id, {
-        title: t('integrations.githubStarPrompt.thanksForTheStar'),
+        title: t('integrations.githubStarPrompt.success'),
         actionProps: { children: ACTION, disabled: true },
         timeout: THANKS_MS,
       });
@@ -138,8 +138,8 @@ export const askForStar = (): void => {
   };
   const id = toast.add({
     type: 'star',
-    title: t('integrations.githubStarPrompt.enjoyingSpotlight'),
-    description: t('integrations.githubStarPrompt.aStarOnGitHubHelps'),
+    title: t('integrations.githubStarPrompt.title'),
+    description: t('integrations.githubStarPrompt.description'),
     timeout: 0,
     onClose: finish,
     actionProps: {

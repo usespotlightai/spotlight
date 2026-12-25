@@ -124,10 +124,10 @@ function ToastClose({
   return (
     <ToastPrimitive.Close
       data-slot="toast-close"
-      aria-label={t('shared.toast.closeToast')}
+      aria-label={t('shared.toast.close')}
       render={
         render ?? (
-          <Button variant="ghost" size="icon-sm" aria-label={t('shared.toast.closeToast')} />
+          <Button variant="ghost" size="icon-sm" aria-label={t('shared.toast.close')} />
         )
       }
       className={cn(

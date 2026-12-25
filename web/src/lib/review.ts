@@ -42,18 +42,18 @@ export const VERDICTS: readonly {
 }[] = [
   {
     id: 'comment',
-    label: t('changes.review.comment'),
-    description: t('changes.review.feedbackWithoutAVerdict'),
+    label: t('changes.review.verdict.comment'),
+    description: t('changes.review.verdictDescription.comment'),
   },
   {
     id: 'approve',
-    label: t('changes.review.approve'),
-    description: t('changes.review.goodToMerge'),
+    label: t('changes.review.verdict.approve'),
+    description: t('changes.review.verdictDescription.approve'),
   },
   {
     id: 'request-changes',
-    label: t('changes.review.requestChanges'),
-    description: t('changes.review.needsAnotherPassBeforeMerging'),
+    label: t('changes.review.verdict.requestChanges'),
+    description: t('changes.review.verdictDescription.requestChanges'),
   },
 ];
 
@@ -167,8 +167,8 @@ export const spotOf = (path: string, range: SelectedLineRange): ReviewSpot => {
 
 export const linesOf = (spot: ReviewSpot): string =>
   spot.startLine === null
-    ? t('changes.review.lineLine', { line: spot.line })
-    : t('changes.review.linesStartLineLine', {
+    ? t('changes.review.line', { line: spot.line })
+    : t('changes.review.lines', {
         startLine: spot.startLine,
         line: spot.line,
       });

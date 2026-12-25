@@ -36,16 +36,16 @@ export function CacheUse({ slug, teamId, stations, names }: CacheUseProps) {
     <InsightsCard
       flat
       tableOnly={stations.length > 0}
-      title={t('insights.cacheUse.cacheShareByStation')}
+      title={t('insights.cacheUse.title')}
       description={CACHE_NOTE}
     >
       {stations.length === 0 ? (
         <p className="py-2 text-muted-foreground text-sm">
-          {t('insights.cacheUse.noStationReportedTokensIn')}
+          {t('insights.cacheUse.empty')}
         </p>
       ) : (
         <NestedTable
-          label={t('insights.cacheUse.cacheShareByStation')}
+          label={t('insights.cacheUse.title')}
           headings={CACHE_HEADINGS}
           compact
         >

@@ -10,11 +10,11 @@ import { stationTableHeadings, TYPICAL_COUNTED } from '@/lib/station-insights';
 export function StationsSkeleton({ stations }: { stations: number }) {
   return (
     <LoadingStatus
-      label={t('insights.stationsSkeleton.loadingTheStations')}
+      label={t('insights.stationsSkeleton.loading')}
       className="flex flex-col gap-10"
     >
       <InsightsTilesSkeleton
-        label={t('insights.stationsSkeleton.theWholeTeam')}
+        label={t('insights.stationsSkeleton.wholeTeam')}
         tiles={TALLY_TILES}
       />
 
@@ -24,7 +24,7 @@ export function StationsSkeleton({ stations }: { stations: number }) {
         description={BY_STATION_NOTE}
       >
         <NestedTableSkeleton
-          label={t('insights.stationsSkeleton.loadingEachStationsRuns')}
+          label={t('insights.stationsSkeleton.byStationLoading')}
           headings={stationTableHeadings(TYPICAL_COUNTED)}
           rows={stations}
           rowClassName="py-2"

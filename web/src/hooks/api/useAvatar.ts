@@ -20,8 +20,8 @@ export type AvatarChange = File | null;
 
 const failure = (change: AvatarChange) =>
   change
-    ? t('common.useAvatar.sorryTheAvatarCouldntBe')
-    : t('common.useAvatar.sorryTheAvatarCouldntBeRemoved');
+    ? t('common.useAvatar.uploadError')
+    : t('common.useAvatar.removeError');
 
 function useAvatarChange(
   slug: string | undefined,

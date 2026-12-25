@@ -18,7 +18,7 @@ export const calibrationPlanText = (
       ? t('stations.calibrationPlan.resumes', {
           count: resumes.runs,
         })
-      : t('stations.calibrationPlan.resumesFor', {
+      : t('stations.calibrationPlan.resumesWithCost', {
           count: resumes.runs,
           needed: moneyOf(resumes.needed),
         });
@@ -31,7 +31,7 @@ export const calibrationPlanText = (
   });
 
   if (plan.needed !== null) {
-    return t('stations.calibrationPlan.planOverTheCeiling', {
+    return t('stations.calibrationPlan.planOverCeiling', {
       replays,
       needed: moneyOf(plan.needed),
       ceiling,
@@ -54,7 +54,7 @@ export const calibrationPlanText = (
   const priced = { replays, expected: moneyOf(plan.expected), ceiling };
 
   return plan.judging === null
-    ? t('stations.calibrationPlan.planWithJudgingNotPriced', priced)
+    ? t('stations.calibrationPlan.planJudgingNotPriced', priced)
     : t('stations.calibrationPlan.planWithJudging', {
         ...priced,
         judging: moneyOf(plan.judging),

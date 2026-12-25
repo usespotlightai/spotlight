@@ -57,7 +57,7 @@ export function StationSearchability({
   if (failed(searchability)) {
     return notFound(searchability.error) ? null : (
       <CouldNotLoad
-        what={t('stations.stationSearchability.theStationsConfigSearchStatus')}
+        what={t('stations.stationSearchability.loadErrorSubject')}
         retrying={searchability.isFetching}
         onRetry={() => void searchability.refetch()}
         className="py-2"
@@ -95,9 +95,7 @@ export function StationSearchability({
             />
           }
           title={held}
-          detail={t(
-            'stations.stationSearchability.searchesCalibrationsAndChecksWait',
-          )}
+          detail={t('stations.stationSearchability.heldDescription')}
         />
       )}
       {reasons.map((reason) => (
@@ -144,7 +142,7 @@ export function StationSearchability({
             />
           }
           title={judgeWait.note}
-          detail={t('stations.stationSearchability.spotlightLooksAgainOnceThe')}
+          detail={t('stations.stationSearchability.judgeWaitDescription')}
         />
       )}
       {paused !== null && (
@@ -250,8 +248,8 @@ function Reason({
         <>
           <span className="sr-only">
             {reason.blocking
-              ? t('stations.stationSearchability.configSearchCantRun')
-              : t('stations.stationSearchability.configSearchNote')}{' '}
+              ? t('stations.stationSearchability.blockingLabel')
+              : t('stations.stationSearchability.noteLabel')}{' '}
           </span>
           {reason.reason}
         </>

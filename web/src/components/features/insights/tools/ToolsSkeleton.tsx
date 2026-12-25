@@ -13,7 +13,7 @@ import {
 export function ToolsSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.toolsSkeleton.loadingTheTools')}
+      label={t('insights.toolsSkeleton.loading')}
       className="contents"
     >
       <InsightsSection
@@ -21,7 +21,7 @@ export function ToolsSkeleton() {
         tooltip={SKILLS_NOTE}
       >
         <NestedTableSkeleton
-          label={t('insights.toolsSkeleton.loadingTheSkills')}
+          label={t('insights.toolsSkeleton.skillsLoading')}
           headings={skillHeadings(null, MIN_READ_SHARE)}
           rows={6}
           rowClassName="py-2"
@@ -33,7 +33,7 @@ export function ToolsSkeleton() {
         tooltip={SERVERS_NOTE}
       >
         <NestedTableSkeleton
-          label={t('insights.toolsSkeleton.loadingTheMCPServers')}
+          label={t('insights.toolsSkeleton.mcpServersLoading')}
           headings={SERVER_HEADINGS}
           rows={3}
           rowClassName="py-2"

@@ -47,11 +47,8 @@ export function useCreateWorkspace(): UseMutationResult<
 
       throw new Error(
         response?.status === 409
-          ? t('common.useCreateWorkspace.thisWorkspaceURLIsAlready')
-          : messageOf(
-              error,
-              t('common.useCreateWorkspace.sorryTheWorkspaceCouldntBe'),
-            ),
+          ? t('common.useCreateWorkspace.urlTaken')
+          : messageOf(error, t('common.useCreateWorkspace.error')),
       );
     },
     onSuccess: (workspace) =>

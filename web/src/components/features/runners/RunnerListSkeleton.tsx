@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 export function RunnerListSkeleton() {
   return (
     <HostTable>
-      <LoadingStatus label={t('runners.runnerListSkeleton.loadingTheHosts')}>
+      <LoadingStatus label={t('runners.runnerListSkeleton.loading')}>
         <ul>
           <HostRowSkeleton />
         </ul>

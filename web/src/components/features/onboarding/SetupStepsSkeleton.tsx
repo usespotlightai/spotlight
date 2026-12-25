@@ -16,7 +16,7 @@ type SetupStepsSkeletonProps = {
 export function SetupStepsSkeleton({ about }: SetupStepsSkeletonProps) {
   return (
     <LoadingStatus
-      label={t('onboarding.setupStepsSkeleton.loadingTheSetupSteps')}
+      label={t('onboarding.setupStepsSkeleton.loading')}
       className="flex flex-col gap-6"
     >
       {about && (

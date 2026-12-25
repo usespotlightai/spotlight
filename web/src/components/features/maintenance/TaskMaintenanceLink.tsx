@@ -29,7 +29,7 @@ export function TaskMaintenanceLink({
   if (loading(found)) {
     return (
       <LoadingStatus
-        label={t('maintenance.taskMaintenanceLink.loadingThePattern')}
+        label={t('maintenance.taskMaintenanceLink.loading')}
         className={ROW}
       >
         <Repeat className="size-4 text-muted-foreground" aria-hidden />

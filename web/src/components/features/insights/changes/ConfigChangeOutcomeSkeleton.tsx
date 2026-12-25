@@ -7,7 +7,7 @@ const ROWS = 3;
 export function ConfigChangeOutcomeSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.configChangeOutcomeSkeleton.loadingTheOutcome')}
+      label={t('insights.configChangeOutcomeSkeleton.loading')}
       className="flex flex-col gap-2"
     >
       {Array.from({ length: ROWS }, (_, at) => (

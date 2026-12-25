@@ -42,8 +42,8 @@ export function ApiAccess() {
   return (
     <>
       <SettingsPage
-        title={t('pages.apiAccess.apiAccess')}
-        description={t('pages.apiAccess.workspaceTokensLetTerraformOr')}
+        title={t('pages.apiAccess.title')}
+        description={t('pages.apiAccess.description')}
       >
         {created && (
           <TokenCreated
@@ -68,14 +68,14 @@ export function ApiAccess() {
           }
         >
           {loading(tokens) && (
-            <LoadingStatus label={t('pages.apiAccess.loadingTheTokens')}>
+            <LoadingStatus label={t('pages.apiAccess.loading')}>
               <IconRowSkeleton nameWidth="w-20" aboutWidth="w-64" />
             </LoadingStatus>
           )}
 
           {failed(tokens) && (
             <CouldNotLoad
-              what={t('pages.apiAccess.tokens')}
+              what={t('pages.apiAccess.loadErrorSubject')}
               retrying={tokens.isFetching}
               onRetry={() => void tokens.refetch()}
               className="px-4 py-6 text-center"
@@ -84,7 +84,7 @@ export function ApiAccess() {
 
           {tokens.data?.length === 0 && (
             <p className="px-4 py-4 text-muted-foreground text-sm">
-              {t('pages.apiAccess.noWorkspaceTokensCreateOne')}
+              {t('pages.apiAccess.empty')}
             </p>
           )}
 

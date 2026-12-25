@@ -28,9 +28,9 @@ const HEADED_BY_SUMMARY: ReadonlySet<InboxRequestPart['form']> = new Set([
 ]);
 
 const PART_TITLES: Record<InboxRequestPart['form'], string> = {
-  memories: t('inbox.inboxTaskParts.proposedMemories'),
-  alert: t('inbox.inboxTaskParts.stationAlert'),
-  'task-proposals': t('inbox.inboxTaskParts.proposedTasks'),
+  memories: t('inbox.inboxTaskParts.title.memories'),
+  alert: t('inbox.inboxTaskParts.title.alert'),
+  'task-proposals': t('inbox.inboxTaskParts.title.taskProposals'),
 };
 
 function PartBody({
@@ -86,7 +86,7 @@ export function InboxTaskParts({
 
   return (
     <ol
-      aria-label={t('inbox.inboxTaskParts.alsoWaitingOnThisTask')}
+      aria-label={t('inbox.inboxTaskParts.label')}
       className="flex flex-col gap-6"
     >
       {parts.map((part) => {
@@ -107,7 +107,7 @@ export function InboxTaskParts({
                 )}
                 {part.unread && (
                   <span className="font-medium text-primary">
-                    {t('inbox.inboxTaskParts.new')}
+                    {t('inbox.inboxTaskParts.unread')}
                   </span>
                 )}
                 {!part.open && (

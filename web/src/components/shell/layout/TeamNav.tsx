@@ -16,7 +16,7 @@ export function TeamNav({ slug, teams }: TeamNavProps) {
 
   return (
     <section>
-      <SidebarHeading>{t('shell.teamNav.yourTeams')}</SidebarHeading>
+      <SidebarHeading>{t('shell.teamNav.title')}</SidebarHeading>
 
       <ul className="flex flex-col gap-0.5">
         {teams.map((team) => (

@@ -38,7 +38,7 @@ export function TeamMemoryRow({
       footer={
         edit === null ? undefined : (
           <GitHubFileLink href={edit}>
-            {t('memory.teamMemoryRow.editOnGitHub')}
+            {t('memory.teamMemoryRow.editOnGithub')}
           </GitHubFileLink>
         )
       }

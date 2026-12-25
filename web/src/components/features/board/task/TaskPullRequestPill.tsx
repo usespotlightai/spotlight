@@ -36,7 +36,7 @@ const nameOf = (pullRequest: TaskPullRequest): string => {
   const values = { number, repository, state: pullRequestStateWord(state) };
 
   return red
-    ? t('board.taskPullRequestPill.nameInStateChecksFailing', values)
+    ? t('board.taskPullRequestPill.nameInStateFailing', values)
     : t('board.taskPullRequestPill.nameInState', values);
 };
 

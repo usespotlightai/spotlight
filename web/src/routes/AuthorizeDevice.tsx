@@ -16,7 +16,7 @@ import { failed, loading } from '@/lib/query';
 
 const WIDTH = 'w-80';
 
-const TITLE = t('pages.authorizeDevice.logInToTheSpotlight');
+const TITLE = t('pages.authorizeDevice.title');
 
 export function AuthorizeDevice() {
   const [params] = useSearchParams();
@@ -33,7 +33,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={TITLE}>
-          {t('pages.authorizeDevice.enterTheCodeThatSpotlight', {
+          {t('pages.authorizeDevice.enterCodeDescription', {
             command: LOGIN_COMMAND,
           })}
         </AuthTitle>
@@ -46,7 +46,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <AuthTitle title={TITLE}>
-          {t('pages.authorizeDevice.logInToApproveThe')}
+          {t('pages.authorizeDevice.logInDescription')}
         </AuthTitle>
         <SignInToContinue callbackURL={devicePath(userCode)} />
       </AuthScreen>
@@ -67,7 +67,7 @@ export function AuthorizeDevice() {
     return (
       <AuthScreen className={WIDTH}>
         <CouldNotLoad
-          what={t('pages.authorizeDevice.theCode')}
+          what={t('pages.authorizeDevice.loadErrorSubject')}
           retrying={device.isFetching}
           onRetry={() => void device.refetch()}
         />
@@ -78,8 +78,8 @@ export function AuthorizeDevice() {
   if (device.data === null) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.authorizeDevice.codeDoesntWork')}>
-          {t('pages.authorizeDevice.theCodeMayHaveExpired', {
+        <AuthTitle title={t('pages.authorizeDevice.invalidTitle')}>
+          {t('pages.authorizeDevice.invalidDescription', {
             command: LOGIN_COMMAND,
           })}
         </AuthTitle>
@@ -96,8 +96,8 @@ export function AuthorizeDevice() {
   if (device.data === 'approved') {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.authorizeDevice.spotlightCLIIsLoggedIn')}>
-          {t('pages.authorizeDevice.youCanCloseThisTab')}
+        <AuthTitle title={t('pages.authorizeDevice.approvedTitle')}>
+          {t('pages.authorizeDevice.approvedDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -106,8 +106,8 @@ export function AuthorizeDevice() {
   if (device.data === 'denied') {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.authorizeDevice.loginDenied')}>
-          {t('pages.authorizeDevice.theSpotlightCLIIsNot')}
+        <AuthTitle title={t('pages.authorizeDevice.deniedTitle')}>
+          {t('pages.authorizeDevice.deniedDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -115,8 +115,8 @@ export function AuthorizeDevice() {
 
   return (
     <AuthScreen className={WIDTH}>
-      <AuthTitle title={t('pages.authorizeDevice.approveTheSpotlightCLI')}>
-        {t('pages.authorizeDevice.theCLIActsAsEmail', {
+      <AuthTitle title={t('pages.authorizeDevice.approveTitle')}>
+        {t('pages.authorizeDevice.approveDescription', {
           email: session?.user.email ?? '',
         })}
       </AuthTitle>

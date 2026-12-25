@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 export function RunSkeleton() {
   return (
     <LoadingStatus
-      label={t('runs.runSkeleton.loadingTheRun')}
+      label={t('runs.runSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -54,7 +54,7 @@ export function RunSkeleton() {
 
         <ComposerFooter>
           <ChatInputSkeleton
-            placeholder={t('runs.runSkeleton.writeAMessage')}
+            placeholder={t('runs.runSkeleton.messagePlaceholder')}
           />
         </ComposerFooter>
       </RunSidePanel>

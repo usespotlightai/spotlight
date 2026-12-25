@@ -7,10 +7,10 @@ export function InsightsNotSaved() {
   return (
     <EmptyState
       icon={CloudOff}
-      title={t('insights.insightsNotSaved.notSavedInThisBrowser')}
+      title={t('insights.insightsNotSaved.title')}
       className="mx-auto mt-16"
     >
-      {t('insights.insightsNotSaved.theseNumbersLoadWhenThe')}
+      {t('insights.insightsNotSaved.description')}
     </EmptyState>
   );
 }

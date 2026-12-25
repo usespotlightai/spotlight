@@ -24,7 +24,7 @@ type PersonUse = InsightsPeople['adoption']['people'][number];
 export function PeopleTable({ people }: { people: readonly PersonUse[] }) {
   return (
     <NestedTable
-      label={t('insights.peopleTable.whatEachPersonDid')}
+      label={t('insights.peopleTable.label')}
       headings={PEOPLE_HEADINGS}
       compact
     >
@@ -45,7 +45,7 @@ export function PeopleTable({ people }: { people: readonly PersonUse[] }) {
                 filter={{ personId: person.personId }}
                 className="truncate text-foreground"
               >
-                {person.name ?? t('insights.peopleTable.aFormerMember')}
+                {person.name ?? t('insights.peopleTable.formerMember')}
               </InsightsLink>
             </WithTooltip>
             {person.isNew && (

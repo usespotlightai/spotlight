@@ -41,7 +41,7 @@ export function WorthImproving({
     return (
       <div className="-mx-2">
         <NestedTableSkeleton
-          label={t('stations.worthImproving.loadingTheStationsSignals')}
+          label={t('stations.worthImproving.loading')}
           headings={WORTH_IMPROVING_HEADINGS}
           trailing
         />
@@ -52,7 +52,7 @@ export function WorthImproving({
   if (failed(overview)) {
     return (
       <CouldNotLoad
-        what={t('stations.worthImproving.theStationsSignals')}
+        what={t('stations.worthImproving.loadErrorSubject')}
         retrying={overview.isFetching}
         onRetry={() => void overview.refetch()}
         className="py-6"
@@ -63,16 +63,16 @@ export function WorthImproving({
   if (!flagged || flagged.signals.length === 0) {
     return othersOpen ? (
       <HealthyLine
-        title={t('stations.worthImproving.noSignalGotWorse')}
+        title={t('stations.worthImproving.healthyTitle')}
         action={action}
       >
-        {t('stations.worthImproving.inTheWorthImprovingSpan', {
+        {t('stations.worthImproving.healthyDescription', {
           worthImprovingSpan: WORTH_IMPROVING_SPAN,
         })}
       </HealthyLine>
     ) : (
       <HealthyLine action={action}>
-        {t('stations.worthImproving.noIssuesInTheWorthImprovingSpan', {
+        {t('stations.worthImproving.noIssues', {
           worthImprovingSpan: WORTH_IMPROVING_SPAN,
         })}
       </HealthyLine>
@@ -82,7 +82,7 @@ export function WorthImproving({
   return (
     <div className="-mx-2">
       <NestedTable
-        label={t('stations.worthImproving.signalsWorthImproving')}
+        label={t('stations.worthImproving.label')}
         headings={WORTH_IMPROVING_HEADINGS}
         trailing
       >

@@ -117,11 +117,9 @@ export function CreateTokenDialog({
     >
       <DialogContent className="flex flex-col sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {t('tokens.createTokenDialog.createAToken')}
-          </DialogTitle>
+          <DialogTitle>{t('tokens.createTokenDialog.title')}</DialogTitle>
           <DialogDescription>
-            {t('tokens.createTokenDialog.aTokenLetsTerraformOr')}
+            {t('tokens.createTokenDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -129,7 +127,7 @@ export function CreateTokenDialog({
           <div className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-1">
             <div className="flex flex-col gap-1.5">
               <label htmlFor={nameId} className={LABEL}>
-                {t('tokens.createTokenDialog.name')}
+                {t('tokens.createTokenDialog.nameLabel')}
               </label>
               <FieldInput
                 id={nameId}
@@ -165,7 +163,7 @@ export function CreateTokenDialog({
             <div className="flex flex-col gap-1.5">
               <label htmlFor={descriptionId} className={LABEL}>
                 <Translated
-                  message="tokens.createTokenDialog.whatItIsFor"
+                  message="tokens.createTokenDialog.descriptionLabel"
                   parts={{
                     optional: (
                       <span className="font-normal text-muted-foreground" />
@@ -178,7 +176,7 @@ export function CreateTokenDialog({
                 name="description"
                 autoComplete="off"
                 placeholder={t(
-                  'tokens.createTokenDialog.appliesThePlatformRepositoryFrom',
+                  'tokens.createTokenDialog.descriptionPlaceholder',
                 )}
                 maxLength={LONGEST_DESCRIPTION}
                 disabled={busy}
@@ -197,13 +195,13 @@ export function CreateTokenDialog({
 
             <div className="flex items-center justify-between gap-3">
               <span className={LABEL}>
-                {t('tokens.createTokenDialog.expiresAfter')}
+                {t('tokens.createTokenDialog.lifetimeLabel')}
               </span>
               <ChoiceSelect
-                label={t('tokens.createTokenDialog.expiresAfter')}
+                label={t('tokens.createTokenDialog.lifetimeLabel')}
                 choices={LIFETIMES}
                 value={lifetime}
-                placeholder={t('tokens.createTokenDialog.never')}
+                placeholder={t('tokens.createTokenDialog.lifetimePlaceholder')}
                 onChange={setLifetime}
                 disabled={busy}
                 className="w-32"
@@ -219,12 +217,12 @@ export function CreateTokenDialog({
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              {t('tokens.createTokenDialog.cancel')}
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!named || busy}>
               {busy
-                ? t('tokens.createTokenDialog.creating')
-                : t('tokens.createTokenDialog.createToken')}
+                ? t('tokens.createTokenDialog.pending')
+                : t('tokens.createTokenDialog.confirm')}
             </Button>
           </DialogFooter>
         </form>

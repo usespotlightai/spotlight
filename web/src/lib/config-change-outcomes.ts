@@ -20,22 +20,28 @@ type ChangeMeasureName = ChangeMeasureOutcome['measure'];
 type ChangeVerdict = NonNullable<ChangeMeasureOutcome['verdict']>;
 
 const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
-  'follow-ups-per-run': t('stations.configChangeOutcomes.followUpsPerRun'),
-  'sent-back-or-held-rate': t('stations.configChangeOutcomes.sentBackOrHeld'),
-  'cost-per-successful-run': t(
-    'stations.configChangeOutcomes.costPerSuccessfulRun',
+  'follow-ups-per-run': t(
+    'stations.configChangeOutcomes.measure.followUpsPerRun',
   ),
-  'asked-a-person-rate': t('stations.configChangeOutcomes.askedAPerson'),
-  'run-time': t('stations.configChangeOutcomes.runTime'),
+  'sent-back-or-held-rate': t(
+    'stations.configChangeOutcomes.measure.sentBackOrHeld',
+  ),
+  'cost-per-successful-run': t(
+    'stations.configChangeOutcomes.measure.costPerSuccessfulRun',
+  ),
+  'asked-a-person-rate': t('stations.configChangeOutcomes.measure.askedPerson'),
+  'run-time': t('stations.configChangeOutcomes.measure.runTime'),
 };
 
 export type ShownVerdict = ChangeVerdict | 'not-compared';
 
 const VERDICT_LABELS: Readonly<Record<ShownVerdict, string>> = {
-  better: t('stations.configChangeOutcomes.better'),
-  worse: t('stations.configChangeOutcomes.worse'),
-  'no-clear-difference': t('stations.configChangeOutcomes.noClearDifference'),
-  'not-compared': t('stations.configChangeOutcomes.notCompared'),
+  better: t('stations.configChangeOutcomes.verdict.better'),
+  worse: t('stations.configChangeOutcomes.verdict.worse'),
+  'no-clear-difference': t(
+    'stations.configChangeOutcomes.verdict.noClearDifference',
+  ),
+  'not-compared': t('stations.configChangeOutcomes.verdict.notCompared'),
 };
 
 export const shownVerdictOf = (
@@ -92,15 +98,15 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
   return value < 0 ? `-${shown}` : shown;
 };
 
-const COUNTED_RUNS = t('stations.configChangeOutcomes.aRunCountsOnlyWhen');
+const COUNTED_RUNS = t('stations.configChangeOutcomes.countedRunsHint');
 
-const SAME_SIZE = t('stations.configChangeOutcomes.runsBeforeTheChangeCount');
+const SAME_SIZE = t('stations.configChangeOutcomes.sameSizeHint');
 
 const countedNote = (measure: ChangeMeasureOutcome): string =>
   [
     COUNTED_RUNS,
     ...(measure.measure === 'cost-per-successful-run'
-      ? [t('stations.configChangeOutcomes.forCostItMustAlso')]
+      ? [t('stations.configChangeOutcomes.knownCostHint')]
       : []),
     ...(measure.likeWithLike ? [SAME_SIZE] : []),
   ].join(' ');
@@ -111,23 +117,23 @@ const uncomparedReason = (
 ): string | null => {
   switch (measure.uncompared) {
     case 'few-runs-before':
-      return t('stations.configChangeOutcomes.onlyRunsBefore', {
+      return t('stations.configChangeOutcomes.uncompared.fewRunsBefore', {
         count: measure.runsBefore,
         windowRuns,
         note: countedNote(measure),
       });
     case 'few-runs-after':
-      return t('stations.configChangeOutcomes.onlyRunsAfter', {
+      return t('stations.configChangeOutcomes.uncompared.fewRunsAfter', {
         count: measure.runsAfter,
         windowRuns,
         note: countedNote(measure),
       });
     case 'mixed-currencies':
-      return t('stations.configChangeOutcomes.theCostsAreInDifferent');
+      return t('stations.configChangeOutcomes.uncompared.mixedCurrencies');
     case 'no-successful-run':
-      return t('stations.configChangeOutcomes.noRunOnOneSide');
+      return t('stations.configChangeOutcomes.uncompared.noSuccessfulRun');
     case 'superseded':
-      return t('stations.configChangeOutcomes.aNewerChangeTookEffect');
+      return t('stations.configChangeOutcomes.uncompared.superseded');
     case null:
       return null;
   }
@@ -142,8 +148,8 @@ export const measureNote = (
     runsAfter: measure.runsAfter,
   });
   const compared = measure.likeWithLike
-    ? t('stations.configChangeOutcomes.runsAreComparedBySize')
-    : t('stations.configChangeOutcomes.runsOfAllSizesAre');
+    ? t('stations.configChangeOutcomes.comparedBySize')
+    : t('stations.configChangeOutcomes.comparedAcrossSizes');
 
   return measure.difference
     ? t('stations.configChangeOutcomes.differenceInterval', {
@@ -152,7 +158,7 @@ export const measureNote = (
         runs,
         compared,
       })
-    : t('stations.configChangeOutcomes.notComparedBecause', {
+    : t('stations.configChangeOutcomes.notComparedReason', {
         reason: uncomparedReason(measure, windowRuns) ?? runs,
       });
 };
@@ -166,7 +172,7 @@ export const comparedWithNote = (outcome: ConfigChangeOutcome): string => {
   const note = first === undefined ? COUNTED_RUNS : countedNote(first);
 
   return outcome.baseline === 'restored-config'
-    ? t('stations.configChangeOutcomes.thisChangeBroughtBackAn', {
+    ? t('stations.configChangeOutcomes.comparedWithRestored', {
         count,
         note,
       })
@@ -186,7 +192,7 @@ export const notComparedNote = (
 
   return reason !== null &&
     outcome.measures.every((each) => each.uncompared !== null)
-    ? t('stations.configChangeOutcomes.spotlightCouldNotCompareThis', {
+    ? t('stations.configChangeOutcomes.changeNotCompared', {
         reason,
       })
     : null;
@@ -198,10 +204,8 @@ export const windowLabel = (outcome: ConfigChangeOutcome): string =>
     count: outcome.windowRuns,
   });
 
-export const OUTCOME_NOTE = t(
-  'stations.configChangeOutcomes.spotlightComparesTheFirstRuns',
-);
+export const OUTCOME_NOTE = t('stations.configChangeOutcomes.hint');
 
 export const SUPERSEDED_NOTE = t(
-  'stations.configChangeOutcomes.aNewerConfigChangeTook',
+  'stations.configChangeOutcomes.supersededHint',
 );

@@ -54,7 +54,7 @@ export function AppTabStrip({
 
   return (
     <nav
-      aria-label={t('shell.appTabStrip.tabs')}
+      aria-label={t('shell.appTabStrip.label')}
       data-slot="app-tabs"
       style={STRIP_SPACING}
       className="flex min-w-0 shrink-0 items-center gap-(--tab-gap) pb-2"
@@ -83,7 +83,9 @@ export function AppTabStrip({
             >
               <ChevronLeft className="size-3.5" aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>{t('shell.appTabStrip.goBack')}</TooltipContent>
+            <TooltipContent>
+              {t('shell.appTabStrip.backTooltip')}
+            </TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger
@@ -101,7 +103,9 @@ export function AppTabStrip({
             >
               <ChevronRight className="size-3.5" aria-hidden />
             </TooltipTrigger>
-            <TooltipContent>{t('shell.appTabStrip.goForward')}</TooltipContent>
+            <TooltipContent>
+              {t('shell.appTabStrip.forwardTooltip')}
+            </TooltipContent>
           </Tooltip>
         </div>
       )}
@@ -139,7 +143,7 @@ export function AppTabStrip({
         >
           <Plus className="size-3.5" aria-hidden />
         </TooltipTrigger>
-        <TooltipContent>{t('shell.appTabStrip.openANewTab')}</TooltipContent>
+        <TooltipContent>{t('shell.appTabStrip.newTabTooltip')}</TooltipContent>
       </Tooltip>
     </nav>
   );

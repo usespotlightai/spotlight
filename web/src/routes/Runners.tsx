@@ -27,7 +27,7 @@ export function Runners() {
   const { data: harnesses } = useHarnesses();
   const { data: workspace } = useWorkspace(slug);
   const [stored, store] = useStoredState(FILTER_KEY, FALLBACK_RUNNER_FILTER);
-  const { trail, forward } = useTrail([{ label: t('pages.runners.runners') }]);
+  const { trail, forward } = useTrail([{ label: t('pages.runners.title') }]);
 
   if (!nonEmpty(slug)) {
     return null;
@@ -47,7 +47,7 @@ export function Runners() {
       {failed(fleet) ? (
         <Notice>
           <CouldNotLoad
-            what={t('pages.runners.runners')}
+            what={t('pages.runners.loadErrorSubject')}
             retrying={fleet.isFetching}
             onRetry={() => void fleet.refetch()}
           />

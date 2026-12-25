@@ -20,8 +20,8 @@ export function StationTabSkeleton({
     <LoadingStatus
       label={
         tab === 'config'
-          ? t('stations.stationTabSkeleton.loadingTheConfigTab')
-          : t('stations.stationTabSkeleton.loadingTheActivityTab')
+          ? t('stations.stationTabSkeleton.loadingConfig')
+          : t('stations.stationTabSkeleton.loadingActivity')
       }
     >
       {tab === 'config' ? (

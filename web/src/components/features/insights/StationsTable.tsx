@@ -46,7 +46,7 @@ export function StationsTable({
 
   return (
     <NestedTable
-      label={t('insights.stationsTable.howEachStationsRunsWent')}
+      label={t('insights.stationsTable.label')}
       headings={stationTableHeadings(counted)}
       compact
     >

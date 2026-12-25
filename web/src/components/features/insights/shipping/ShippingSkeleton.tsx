@@ -46,7 +46,7 @@ const percentile = (
 
 const smoothing = (
   <Segmented
-    label={t('insights.shippingSkeleton.smoothing')}
+    label={t('insights.shippingSkeleton.smoothingLabel')}
     segments={SMOOTHINGS}
     value="rolling"
     onChange={ignore}
@@ -61,21 +61,21 @@ const DEPTH_LEGEND = ROUNDS.map((rounds) => ({
 export function ShippingSkeleton() {
   return (
     <>
-      <InsightsSection title={t('insights.shippingSkeleton.whatTheAgentsShip')}>
+      <InsightsSection title={t('insights.shippingSkeleton.shippedTitle')}>
         <LoadingStatus
-          label={t('insights.shippingSkeleton.loadingWhatTheAgentsShip')}
+          label={t('insights.shippingSkeleton.shippedLoading')}
           className="flex flex-col gap-2"
         >
           <InsightsCardSkeleton
             flat
             switchable
-            title={t('insights.shippingSkeleton.flowThroughThePipeline')}
+            title={t('insights.shippingSkeleton.pipelineFlowTitle')}
             description={PIPELINE_NOTE}
             actions={
               <div inert className="flex items-center gap-1.5">
                 <SkeletonLine className="w-32 text-xs" />
                 <Segmented
-                  label={t('insights.shippingSkeleton.showCodingAs')}
+                  label={t('insights.shippingSkeleton.codingViewLabel')}
                   segments={FLOW_LAYOUTS}
                   value="stations"
                   onChange={ignore}
@@ -130,7 +130,7 @@ export function ShippingSkeleton() {
 
             <InsightsCardSkeleton
               flat
-              title={t('insights.shippingSkeleton.timeToMergeByPR')}
+              title={t('insights.shippingSkeleton.mergeTimeByType')}
               description={MERGE_BY_TYPE_NOTE}
               actions={<div inert>{percentile}</div>}
             >
@@ -154,7 +154,7 @@ export function ShippingSkeleton() {
 
           <InsightsCardSkeleton
             flat
-            title={t('insights.shippingSkeleton.reviewDepthByWeek')}
+            title={t('insights.shippingSkeleton.reviewDepthTitle')}
             description={DEPTH_OVER_TIME_NOTE}
             actions={
               <span className="text-muted-foreground text-xs">
@@ -170,9 +170,9 @@ export function ShippingSkeleton() {
         </LoadingStatus>
       </InsightsSection>
 
-      <InsightsSection title={t('insights.shippingSkeleton.reviewAndApproval')}>
+      <InsightsSection title={t('insights.shippingSkeleton.reviewTitle')}>
         <LoadingStatus
-          label={t('insights.shippingSkeleton.loadingTheReviews')}
+          label={t('insights.shippingSkeleton.reviewLoading')}
           className="flex flex-col gap-2"
         >
           <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
@@ -191,7 +191,7 @@ export function ShippingSkeleton() {
             </InsightsCardSkeleton>
             <InsightsCardSkeleton
               flat
-              title={t('insights.shippingSkeleton.pRsAwaitingFirstReview')}
+              title={t('insights.shippingSkeleton.awaitingReviewTitle')}
               description={AWAITING_REVIEW_NOTE}
             >
               <DayChartSkeleton />
@@ -201,11 +201,11 @@ export function ShippingSkeleton() {
             <InsightsCardSkeleton
               flat
               tableOnly
-              title={t('insights.shippingSkeleton.aiReviewAgents')}
+              title={t('insights.shippingSkeleton.reviewBotsTitle')}
               description={REVIEW_BOTS_NOTE}
             >
               <InsightsTableSkeleton
-                label={t('insights.shippingSkeleton.loadingTheAIReviewAgents')}
+                label={t('insights.shippingSkeleton.reviewBotsLoading')}
                 headers={[
                   t('insights.shippingSkeleton.agent'),
                   t('insights.shippingSkeleton.comments'),
@@ -216,7 +216,7 @@ export function ShippingSkeleton() {
             </InsightsCardSkeleton>
             <InsightsCardSkeleton
               flat
-              title={t('insights.shippingSkeleton.humanReviews')}
+              title={t('insights.shippingSkeleton.humanReviewsTitle')}
               description={HUMAN_REVIEWS_NOTE}
             >
               <DayChartSkeleton />

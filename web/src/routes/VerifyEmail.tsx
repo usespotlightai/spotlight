@@ -34,8 +34,8 @@ export function VerifyEmail() {
   if (!signedIn) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.verifyEmail.verifyYourEmail')}>
-          {t('pages.verifyEmail.pleaseSignInToSpotlight')}
+        <AuthTitle title={t('pages.verifyEmail.signInTitle')}>
+          {t('pages.verifyEmail.signInDescription')}
         </AuthTitle>
         <SignInToContinue callbackURL={verifyEmailPath(token)} />
       </AuthScreen>
@@ -45,12 +45,9 @@ export function VerifyEmail() {
   if (verify.isError) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.verifyEmail.emailNotVerified')}>
+        <AuthTitle title={t('pages.verifyEmail.errorTitle')}>
           <span role="alert">
-            {messageOf(
-              verify.error,
-              t('pages.verifyEmail.sorryTheEmailCouldntBe'),
-            )}
+            {messageOf(verify.error, t('pages.verifyEmail.errorDescription'))}
           </span>
         </AuthTitle>
         <OpenSpotlight />
@@ -61,8 +58,8 @@ export function VerifyEmail() {
   if (!verify.data) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.verifyEmail.verifyingYourEmail')}>
-          <span role="status">{t('pages.verifyEmail.thisTakesAMoment')}</span>
+        <AuthTitle title={t('pages.verifyEmail.pendingTitle')}>
+          <span role="status">{t('pages.verifyEmail.pendingDescription')}</span>
         </AuthTitle>
       </AuthScreen>
     );
@@ -70,8 +67,8 @@ export function VerifyEmail() {
 
   return (
     <AuthScreen className={WIDTH}>
-      <AuthTitle title={t('pages.verifyEmail.emailVerified')}>
-        {t('pages.verifyEmail.spotlightCanNowRecognizeYou', {
+      <AuthTitle title={t('pages.verifyEmail.successTitle')}>
+        {t('pages.verifyEmail.successDescription', {
           email: verify.data.email,
         })}
       </AuthTitle>

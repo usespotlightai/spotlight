@@ -17,9 +17,7 @@ export function useRemoveMyEmail(): UseMutationResult<void, Error, string> {
       const { error } = await removeMyEmail({ path: { userEmailId } });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(error, t('common.useRemoveMyEmail.sorryTheEmailCouldntBe')),
-        );
+        throw new Error(messageOf(error, t('common.useRemoveMyEmail.error')));
       }
     },
     onSettled: () =>

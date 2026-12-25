@@ -24,7 +24,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
     return (
       <p
         role="status"
-        aria-label={t('runs.runRunnerNotice.whyTheRunWaits')}
+        aria-label={t('runs.runRunnerNotice.label')}
         data-slot="run-runner"
         className="px-3 pb-2 text-muted-foreground text-xs"
       >
@@ -43,7 +43,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
     return (
       <p
         role="status"
-        aria-label={t('runs.runRunnerNotice.whyTheRunWaits')}
+        aria-label={t('runs.runRunnerNotice.label')}
         data-slot="run-runner"
         className="px-3 pb-2 text-muted-foreground text-xs"
       >

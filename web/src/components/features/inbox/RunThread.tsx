@@ -77,7 +77,7 @@ export function RunThread({
       {failed(conversationQuery) || !conversation ? (
         <div className={THREAD_COLUMN}>
           <CouldNotLoad
-            what={t('inbox.runThread.theRunsConversation')}
+            what={t('inbox.runThread.loadErrorSubject')}
             retrying={conversationQuery.isFetching}
             onRetry={() => void conversationQuery.refetch()}
             className="items-start"

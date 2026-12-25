@@ -56,11 +56,11 @@ export function ReviewDepth({ depth, repositories }: ReviewDepthProps) {
       flat
       tableOnly
       scrolls
-      title={t('insights.reviewDepth.reviewDepth')}
+      title={t('insights.reviewDepth.title')}
       description={REVIEW_DEPTH_NOTE}
     >
       <InsightsTable
-        label={t('insights.reviewDepth.mergedPullRequestsByReview')}
+        label={t('insights.reviewDepth.tableLabel')}
         columns={columns}
         rows={depth}
         rowKey={(share) => share.rounds}

@@ -13,33 +13,29 @@ export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
   const { measures } = line;
 
   return (
-    <InsightsTiles
-      label={t('maintenance.maintenanceTiles.maintenanceMeasures')}
-    >
+    <InsightsTiles label={t('maintenance.maintenanceTiles.label')}>
       <InsightsTile
         label={t('maintenance.maintenanceTiles.correctionsPerRun')}
         value={rate.value}
         detail={withoutRunOf(line) ?? rate.detail}
-        tooltip={t(
-          'maintenance.maintenanceTiles.correctionsOnTheLinesStations',
-        )}
+        tooltip={t('maintenance.maintenanceTiles.correctionsPerRunTooltip')}
       />
       <InsightsTile
-        label={t('maintenance.maintenanceTiles.maintenancePullRequests')}
-        value={t('maintenance.maintenanceTiles.mergedMerged', {
+        label={t('maintenance.maintenanceTiles.pullRequests')}
+        value={t('maintenance.maintenanceTiles.merged', {
           merged: measures.merged,
         })}
         detail={closedOf(line)}
       />
       <InsightsTile
         label={t('maintenance.maintenanceTiles.historyChecks')}
-        value={t('maintenance.maintenanceTiles.caughtCaught', {
+        value={t('maintenance.maintenanceTiles.caught', {
           caught: measures.caught,
         })}
-        detail={t('maintenance.maintenanceTiles.ofCorrectionsChecked', {
+        detail={t('maintenance.maintenanceTiles.correctionsChecked', {
           count: measures.checked,
         })}
-        tooltip={t('maintenance.maintenanceTiles.aNewCheckRunsAgainst')}
+        tooltip={t('maintenance.maintenanceTiles.historyChecksTooltip')}
       />
     </InsightsTiles>
   );

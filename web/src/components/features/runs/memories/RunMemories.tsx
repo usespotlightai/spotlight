@@ -27,10 +27,10 @@ export function RunMemories({ slug, teamId, runId }: RunMemoriesProps) {
 
   return (
     <IconAction
-      label={t('runs.runMemories.memories')}
+      label={t('runs.runMemories.label')}
       tip={
         <span className="flex flex-col gap-1">
-          <span className="font-medium">{t('runs.runMemories.memories')}</span>
+          <span className="font-medium">{t('runs.runMemories.label')}</span>
           {memories && !failed(query) && (
             <dl className="grid grid-cols-[auto_auto] gap-x-4">
               {memoryCounts(memories).map(({ what, count }) => (

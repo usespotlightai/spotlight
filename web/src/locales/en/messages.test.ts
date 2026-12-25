@@ -9,6 +9,11 @@ const SOURCES = import.meta.glob<string>(
 
 const PLURAL = /_(?:zero|one|two|few|many|other)$/;
 
+// A name that stops in the middle of its sentence, such as theHostsOfThe.
+const CUT_OFF = /(?:The|An?|Of|And|Or|That|This|Is|Are|Its?)$/;
+
+const wordsOf = (name: string): number => name.split(/(?=[A-Z])/).length;
+
 const pathsOf = (tree: object, parents: readonly string[] = []): string[] =>
   Object.entries(tree).flatMap(([key, value]: [string, unknown]) =>
     typeof value === 'object' && value !== null
@@ -42,6 +47,19 @@ describe('the English messages', () => {
             paths.has(path.replace(PLURAL, form)),
           ),
       ),
+    ).toEqual([]);
+  });
+
+  it('has short keys that do not stop in the middle of a sentence', () => {
+    const names = pathsOf(messages).map((path) => ({
+      path,
+      name: path.replace(PLURAL, '').split('.').at(-1) ?? '',
+    }));
+
+    expect(
+      names
+        .filter(({ name }) => wordsOf(name) > 4 || CUT_OFF.test(name))
+        .map(({ path }) => path),
     ).toEqual([]);
   });
 });

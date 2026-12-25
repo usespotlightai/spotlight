@@ -10,10 +10,10 @@ export function PullRequestLink({ href }: { href: string }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      aria-label={t(
-        'maintenance.pullRequestLink.pullRequestNumberInRepository',
-        { number, repository },
-      )}
+      aria-label={t('maintenance.pullRequestLink.label', {
+        number,
+        repository,
+      })}
       className="text-foreground underline underline-offset-2 hover:text-foreground/80"
     >
       #{number}

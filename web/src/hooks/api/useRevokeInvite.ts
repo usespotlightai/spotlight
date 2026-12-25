@@ -22,9 +22,7 @@ export function useRevokeInvite(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(error, t('common.useRevokeInvite.sorryTheInviteCouldntBe')),
-        );
+        throw new Error(messageOf(error, t('common.useRevokeInvite.error')));
       }
     },
     onSettled: () =>

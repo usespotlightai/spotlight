@@ -31,7 +31,7 @@ export function AgentConfigTable({
 
   return (
     <NestedTable
-      label={t('insights.agentConfigTable.harnessModelEffortAndProfile')}
+      label={t('insights.agentConfigTable.label')}
       headings={AGENT_CONFIG_HEADINGS}
     >
       {harnessGroupsOf(agentConfigs).map((group) => {

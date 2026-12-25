@@ -254,7 +254,7 @@ export const runThreadText = (
             .join('\n\n'),
     notes: conversation?.notes ?? [],
     ran,
-    agent: run.station?.name ?? t('runs.runNotes.theAgent'),
+    agent: run.station?.name ?? t('runs.runNotes.unnamedAgent'),
   });
 
 export const stayedQuiet = (

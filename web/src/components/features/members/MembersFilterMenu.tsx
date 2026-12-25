@@ -18,7 +18,7 @@ export function MembersFilterMenu() {
 
   return (
     <FilterMenu
-      label={t('members.membersFilterMenu.filterMembers')}
+      label={t('members.membersFilterMenu.label')}
       compact
       triggerSize="regular"
       applied={show ? 1 : 0}

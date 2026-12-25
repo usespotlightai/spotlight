@@ -49,7 +49,7 @@ export function MemberActions({
   return (
     <DropdownMenu>
       <RowActionsTrigger
-        label={t('members.memberActions.actionsForName', { name })}
+        label={t('members.memberActions.label', { name })}
         disabled={disabled}
       />
 

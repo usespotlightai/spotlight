@@ -30,7 +30,7 @@ export function DecisionThread({
 
   return (
     <section
-      aria-label={t('decisions.decisionThread.decisionTitle', {
+      aria-label={t('decisions.decisionThread.label', {
         title: decision.title,
       })}
       className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
@@ -57,13 +57,14 @@ export function DecisionThread({
               rel="noreferrer"
               className="relative self-start text-muted-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5 text-sm leading-5 underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:underline"
             >
-              {t('decisions.decisionThread.detailedReasoningSteps')}
+              {t('decisions.decisionThread.reasoningSteps')}
             </Link>
           )}
         </ThreadEntry>
 
         {disputes.map((each) => {
-          const author = each.byName ?? t('decisions.decisionThread.aReviewer');
+          const author =
+            each.byName ?? t('decisions.decisionThread.unnamedReviewer');
 
           return (
             <ThreadEntry
@@ -85,7 +86,7 @@ export function DecisionThread({
       </ol>
 
       <ReplyBox
-        label={t('decisions.decisionThread.replyToTitle', {
+        label={t('decisions.decisionThread.replyTo', {
           title: decision.title,
         })}
         open={replying}

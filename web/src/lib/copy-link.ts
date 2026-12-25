@@ -7,10 +7,10 @@ export const copyLink = async (href: string): Promise<void> => {
   } catch {
     toast.add({
       type: 'error',
-      title: t('common.copyLink.spotlightCouldNotCopyThe'),
+      title: t('common.copyLink.error'),
     });
     return;
   }
 
-  toast.add({ type: 'success', title: t('common.copyLink.linkCopied') });
+  toast.add({ type: 'success', title: t('common.copyLink.success') });
 };

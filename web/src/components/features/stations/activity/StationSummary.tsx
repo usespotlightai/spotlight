@@ -77,7 +77,7 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
     return (
       <TabSection title={SUMMARY_TITLE}>
         <p className="text-muted-foreground text-sm">
-          {t('stations.stationSummary.noRunOnAConfig')}
+          {t('stations.stationSummary.empty')}
         </p>
       </TabSection>
     );
@@ -95,7 +95,7 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
     if (visual === 'cost') {
       return trendable(costs) ? (
         <TileSparkline
-          label={t('stations.stationSummary.costRunByRun')}
+          label={t('stations.stationSummary.costTrendLabel')}
           values={costs}
         />
       ) : null;
@@ -103,7 +103,7 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
     if (visual === 'duration') {
       return trendable(durations) ? (
         <TileSparkline
-          label={t('stations.stationSummary.durationRunByRun')}
+          label={t('stations.stationSummary.durationTrendLabel')}
           values={durations}
         />
       ) : null;
@@ -180,7 +180,7 @@ function PeriodSummary({
       {failed(stations) ? (
         <EmptyFrame>
           <CouldNotLoad
-            what={t('stations.stationSummary.theStationsRuns')}
+            what={t('stations.stationSummary.loadErrorSubject')}
             retrying={stations.isFetching}
             onRetry={() => void stations.refetch()}
           />
@@ -223,7 +223,7 @@ function PeriodSummary({
         </div>
       ) : (
         <NoRunsInPeriod slug={slug} teamId={teamId}>
-          {t('stations.stationSummary.theStationsRunsShowHere')}
+          {t('stations.stationSummary.emptyForPeriod')}
         </NoRunsInPeriod>
       )}
     </TabSection>

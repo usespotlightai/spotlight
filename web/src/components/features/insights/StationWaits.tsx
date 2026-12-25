@@ -37,7 +37,7 @@ const TipContent = ({
     <ChartTip
       placement={placement}
       note={{
-        title: t('insights.stationWaits.labelMedian', { label: row.label }),
+        title: t('insights.stationWaits.medianWait', { label: row.label }),
         rows: WAIT_SERIES.map((wait): [string, string] => [
           wait.label,
           formatDuration(row[wait.key]),
@@ -66,7 +66,7 @@ export function StationWaits({
   return (
     <InsightsCard
       flat
-      title={t('insights.stationWaits.whereTasksWait')}
+      title={t('insights.stationWaits.title')}
       description={WAITS_NOTE}
       table={
         <StationWaitsTable
@@ -95,7 +95,7 @@ export function StationWaits({
           <div {...cursor.area}>
             <ResponsiveChart height={rows.length * WAIT_ROW_HEIGHT + 16}>
               <BarChart
-                title={t('insights.stationWaits.whereTasksWait')}
+                title={t('insights.stationWaits.title')}
                 data={rows}
                 layout="vertical"
                 barSize={12}

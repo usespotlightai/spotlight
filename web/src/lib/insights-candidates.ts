@@ -29,14 +29,12 @@ export const formatCostPerRun = (
     ? t('insights.insightsCandidates.unpriced')
     : spentIn(cost, currency);
 
-export const LIVE_REPLAYED = t(
-  'insights.insightsCandidates.liveConfigReplayed',
-);
+export const LIVE_REPLAYED = t('insights.insightsCandidates.liveReplayed');
 
 const liveOverSearch = (startedAt: string, searches: number): string =>
   searches === 1
-    ? t('insights.insightsCandidates.liveConfigOnTheSearchsTasks')
-    : t('insights.insightsCandidates.liveConfigOnTheTasksOfTheSearch', {
+    ? t('insights.insightsCandidates.liveInSearch')
+    : t('insights.insightsCandidates.liveInSearchOn', {
         startedAt: formatDay(startedAt.slice(0, 10)),
       });
 
@@ -184,7 +182,7 @@ export const changeLinkOf = (candidate: SetCandidate): string | null =>
 
 export const replayedTasksOf = (tasks: number, runs: number): string => {
   if (tasks === 0) {
-    return t('insights.insightsCandidates.noTasksReplayedYet');
+    return t('insights.insightsCandidates.noTasksReplayed');
   }
 
   return runs === tasks
@@ -202,14 +200,14 @@ export const replayedTasksOf = (tasks: number, runs: number): string => {
 export const replayedNote = (points: readonly ReplayedPoint[]): string => {
   const scored = Math.max(0, ...points.map((each) => each.scored));
 
-  return t('insights.insightsCandidates.replayedPointsShowReplaySuccess', {
+  return t('insights.insightsCandidates.replayedPointsHint', {
     count: scored,
     runs: formatCount(scored),
   });
 };
 
 export const CANDIDATES_TRUNCATED = t(
-  'insights.insightsCandidates.onlyTheLatestReplaysIn',
+  'insights.insightsCandidates.replaysTruncated',
 );
 
 export const heldOutBrief = (candidate: SetCandidate): string => {
@@ -230,27 +228,27 @@ export const heldOutBrief = (candidate: SetCandidate): string => {
 export const costBasisNote = ({ shown }: SetCandidate): string | null =>
   shown.costBasis === shown.basis
     ? null
-    : t('insights.insightsCandidates.costIsOverAllIts');
+    : t('insights.insightsCandidates.costBasis');
 
 const SOURCES_NOTE: TooltipNote = {
   title: t('insights.insightsCandidates.source'),
   rows: [
     [
       t('insights.insightsCandidates.search'),
-      t('insights.insightsCandidates.aSearchAgentProposedIt'),
+      t('insights.insightsCandidates.searchDescription'),
     ],
     [
       t('insights.insightsCandidates.live'),
-      t('insights.insightsCandidates.theStationsCurrentConfigReplayed'),
+      t('insights.insightsCandidates.liveDescription'),
     ],
   ],
 };
 
-export const BEST_VALUE = t('insights.insightsCandidates.bestForTheCost');
+export const BEST_VALUE = t('insights.insightsCandidates.bestValue');
 
 const CONFIG_NOTE: TooltipNote = {
   title: BEST_VALUE,
-  body: t('insights.insightsCandidates.theIndigoDotMarksA'),
+  body: t('insights.insightsCandidates.bestValueDescription'),
 };
 
 const GAIN_STEP = 0.1;
@@ -279,7 +277,7 @@ export const gainExtentOf = (
 const gainNote = (extent: number): string => {
   const points = Math.round(extent * 100);
 
-  return t('insights.insightsCandidates.successPointsOverTheLive', { points });
+  return t('insights.insightsCandidates.gainOverLiveTooltip', { points });
 };
 
 export const candidateHeadings = (
@@ -344,8 +342,6 @@ export const REPLAYED_HEADINGS: readonly NestedHeading[] = [
   },
 ];
 
-export const CANDIDATES_NOTE = t(
-  'insights.insightsCandidates.eachCandidateConfigReplayedOn',
-);
+export const CANDIDATES_NOTE = t('insights.insightsCandidates.description');
 
 export const GainScale = createContext(0.5);

@@ -36,19 +36,19 @@ export function StopRunDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t('board.stopRunDialog.moveTitleToStation', {
+            {t('board.stopRunDialog.title', {
               title: shown?.title ?? '',
               station: shown?.station ?? '',
             })}
           </DialogTitle>
           <DialogDescription>
-            {t('board.stopRunDialog.anAgentIsWorkingOn')}
+            {t('board.stopRunDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter className="sm:justify-end">
           <DialogClose render={<Button variant="outline" />}>
-            {t('board.stopRunDialog.keepItRunning')}
+            {t('board.stopRunDialog.keepRunning')}
           </DialogClose>
           <Button variant="destructive" disabled={!move} onClick={onConfirm}>
             {t('board.stopRunDialog.stopRunAndMove')}

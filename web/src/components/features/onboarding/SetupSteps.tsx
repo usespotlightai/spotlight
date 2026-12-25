@@ -138,7 +138,7 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
         )}
 
         <CouldNotLoad
-          what={t('onboarding.setupSteps.theSetupSteps')}
+          what={t('onboarding.setupSteps.loadErrorSubject')}
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
           className="items-start"

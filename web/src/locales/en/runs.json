@@ -1,66 +1,74 @@
 {
   "briefedMemory": {
-    "thisWasWrong": "This was wrong"
+    "deleteMemory": "This was wrong"
   },
   "changeDetail": {
-    "resizeTheDiff": "Resize the diff",
-    "closeDiff": "Close diff"
+    "resize": "Resize the diff",
+    "close": "Close diff"
   },
   "configurationChangedNotice": {
     "startOver": "Start over",
-    "theLinesConfigurationChanged": "The line’s configuration changed"
+    "label": "The line’s configuration changed"
   },
   "credentialFix": {
-    "fixItInSecrets": "Fix it in Secrets"
+    "openSecrets": "Fix it in Secrets"
   },
   "holdFix": {
     "switchedAccounts": "Switched accounts?"
   },
   "holdRetry": {
-    "retrying": "Retrying",
+    "pending": "Retrying",
     "retryLater": "Retry later",
     "retry": "Retry"
   },
   "movedOnFooter": {
-    "messageName": "Message {{name}}",
-    "messageStation": "Message {{station}}",
-    "theTaskHasMovedTo": "The task has moved to {{name}}. Messages here reach no one."
+    "currentStationLabel": "Message {{name}}",
+    "label": "Message {{station}}",
+    "movedTo": "The task has moved to {{name}}. Messages here reach no one."
   },
   "proposedMemoryItem": {
-    "forgetKey": "Forget {{key}}"
+    "forget": "Forget {{key}}"
   },
   "reviewMarker": {
-    "waitingForYou": "Waiting for you",
-    "answered": "Answered",
-    "movedOnWithoutAnAnswer": "Moved on without an answer"
+    "status": {
+      "pending": "Waiting for you",
+      "answered": "Answered",
+      "movedOn": "Moved on without an answer"
+    }
   },
   "reviewNote": {
-    "whatStationSaid": "What {{station}} said"
+    "bodyLabel": "What {{station}} said"
   },
   "run": {
-    "theHostsOfAPull": "The hosts of a pull pool or a trust can take this {{what}}. It starts when one of them does.",
-    "thePoolsThatCanTake": "The pools that can take this {{what}} are full or not ready for its image. It starts when one of them can take it.",
-    "onlyThePlatformPoolCan": "Only the platform pool can take this {{what}}, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.",
-    "platformPoolIsOff": "Only the platform pool can take this {{what}}, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the {{what}} uses secrets, ask the operator to allow those too.",
-    "noPoolOrTrustKeeps": "No pool or trust keeps its working copies where this {{what}} needs them. Give a pool or trust the store that the run’s working copy is in.",
-    "noPoolCanTakeThis": "No pool can take this {{what}}. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.",
-    "thisWhatUsesTheDefault": "This {{what}} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.",
-    "noOnlineHostCanStart": "No online host can start this {{what}}'s image {{image}}. Runners shows why.",
-    "itWaitsForAnotherPerson": "It waits for another person to answer.",
-    "itsRunWaitsForA": "Its run waits for a decision on an approval, which a message cannot give. Decide it from the inbox.",
-    "youDoNotActOn": "You do not act on the tasks of this team, so you cannot message it.",
-    "theTaskHasMovedOn": "The task has moved on from this station. Messages here reach no one.",
-    "yourMessageWouldPutThe": "Your message would put the task on hold, and a hold assigns the task to you. Only members of the team can do that.",
-    "theLineSetsTheRepositories": "The line sets the repositories. Change them in the line’s configuration.",
-    "theRunFailedBeforeThe": "The run failed before the agent started.",
-    "theRunEndedBeforeThe": "The run ended before the agent started.",
+    "waitReason": {
+      "hostsPull": "The hosts of a pull pool or a trust can take this {{what}}. It starts when one of them does.",
+      "noPoolHasRoom": "The pools that can take this {{what}} are full or not ready for its image. It starts when one of them can take it.",
+      "platformPoolNotAllowed": "Only the platform pool can take this {{what}}, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.",
+      "platformPoolDisabled": "Only the platform pool can take this {{what}}, and it is off for this workspace. Ask the operator of this deployment to turn it on, or add a runner pool or a host. If the {{what}} uses secrets, ask the operator to allow those too.",
+      "noPoolKeepsCopies": "No pool or trust keeps its working copies where this {{what}} needs them. Give a pool or trust the store that the run’s working copy is in.",
+      "noPoolMatches": "No pool can take this {{what}}. Add a pool that has the labels and the image that the run needs, and an egress if the run uses secrets.",
+      "noDefaultImage": "This {{what}} uses the default image of a host, and no online host has one ready. It starts when one does. If this takes more than a few minutes, restart the host.",
+      "imageUnavailable": "No online host can start this {{what}}'s image {{image}}. Runners shows why.",
+      "noPoolForJudging": "No pool or host can take this judging run. Connect one.",
+      "harnessUnavailableForRun": "No online host has {{agent}} in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.",
+      "harnessUnavailable": "No online host has {{agent}} in the image that this {{what}} uses. Add it to that image, or start a host that has it."
+    },
+    "messageRefusal": {
+      "awaitsAnother": "It waits for another person to answer.",
+      "awaitsDecision": "Its run waits for a decision on an approval, which a message cannot give. Decide it from the inbox.",
+      "notActing": "You do not act on the tasks of this team, so you cannot message it.",
+      "movedOn": "The task has moved on from this station. Messages here reach no one.",
+      "notOnTeam": "Your message would put the task on hold, and a hold assigns the task to you. Only members of the team can do that."
+    },
+    "repositoriesSetByLine": "The line sets the repositories. Change them in the line’s configuration.",
+    "failedBeforeStart": "The run failed before the agent started.",
+    "endedBeforeStart": "The run ended before the agent started.",
     "waitingForYou": "Waiting for you",
     "cancelled": "Cancelled",
     "superseded": "Superseded",
-    "noPoolOrHostCan": "No pool or host can take this judging run. Connect one.",
     "today": "Today",
     "yesterday": "Yesterday",
-    "aMonthAgo": "A month ago",
+    "oneMonthAgo": "A month ago",
     "all": "All",
     "daysAgo_one": "{{count}} day ago",
     "daysAgo_other": "{{count}} days ago",
@@ -69,103 +77,111 @@
     "monthsAgo_one": "{{count}} month ago",
     "monthsAgo_other": "{{count}} months ago",
     "notReported": "not reported",
-    "theAgent": "the agent",
-    "noOnlineHostHasTheAgentOfTheRun": "No online host has {{agent}} in the image that this run uses. Add it to that image, start a host that has it, or change the station’s agent and start the run over.",
-    "noOnlineHostHasTheAgent": "No online host has {{agent}} in the image that this {{what}} uses. Add it to that image, or start a host that has it.",
-    "writeAMessage": "Write a message…"
+    "unnamedAgent": "the agent",
+    "messagePlaceholder": "Write a message…"
   },
   "runActions": {
-    "runActions": "Run actions",
-    "copied": "Copied",
-    "copyTheConversation": "Copy the conversation"
+    "label": "Run actions",
+    "copyConversation": "Copy the conversation"
   },
   "runChanges": {
-    "countFilesChanged_one": "{{count}} file changed",
-    "countFilesChanged_other": "{{count}} files changed",
-    "showRestMore": "Show {{rest}} more"
+    "filesChanged_one": "{{count}} file changed",
+    "filesChanged_other": "{{count}} files changed",
+    "showMore": "Show {{rest}} more"
   },
   "runComposer": {
-    "answerStation": "Answer {{station}}",
-    "sendItBackToStation": "Send it back to {{station}}",
-    "messageStation": "Message {{station}}",
-    "replyToContinueTheRun": "Reply to continue the run…",
-    "tellTheAgentWhatTo": "Tell the agent what to do next…",
-    "yourMessagePutsTheTask": "Your message puts the task on hold…",
-    "sayWhatToChange": "Say what to change…",
-    "yourMessageGoesToThe": "Your message goes to the agent chat that holds the task…",
-    "yourMessageStopsTheRun": "Your message stops the run and puts the task on hold…"
+    "label": {
+      "answering": "Answer {{station}}",
+      "restarts": "Send it back to {{station}}",
+      "message": "Message {{station}}"
+    },
+    "placeholder": {
+      "answering": "Reply to continue the run…",
+      "driving": "Tell the agent what to do next…",
+      "holds": "Your message puts the task on hold…",
+      "restarts": "Say what to change…",
+      "kept": "Your message goes to the agent chat that holds the task…",
+      "holdsAndStops": "Your message stops the run and puts the task on hold…"
+    }
   },
   "runEmpty": {
-    "openTheTask": "Open the task"
+    "openTask": "Open the task"
   },
   "runFooter": {
-    "messageStation": "Message {{station}}",
-    "theAgent": "the agent"
+    "label": "Message {{station}}",
+    "unnamedStation": "the agent"
   },
   "runMemories": {
-    "memories": "Memories"
+    "label": "Memories"
   },
   "runMemoriesDetail": {
-    "resizeTheRunsMemories": "Resize the run’s memories",
-    "memories": "Memories",
-    "closeTheRunsMemories": "Close the run’s memories",
-    "theRunsMemories": "The run’s memories",
-    "suppliedToTheAgent": "Supplied to the agent",
-    "proposedByThisRun": "Proposed by this run"
+    "resize": "Resize the run’s memories",
+    "title": "Memories",
+    "close": "Close the run’s memories",
+    "loadErrorSubject": "The run’s memories",
+    "supplied": "Supplied to the agent",
+    "proposed": "Proposed by this run"
   },
   "runMemoriesDetailSkeleton": {
-    "loadingTheRunsMemories": "Loading the run’s memories"
+    "loading": "Loading the run’s memories"
   },
   "runNetwork": {
     "notChecked": "Not checked",
     "enforcement": "Enforcement",
     "egress": "Egress",
-    "loadingTheEgress": "Loading the egress",
-    "theEgressOfTheRun": "The egress of the run",
+    "loading": "Loading the egress",
+    "loadErrorSubject": "The egress of the run",
     "destinations": "Destinations",
-    "theHostDidNotAccept": "The host did not accept the request. Status: {{status}}. Egress injected a secret into the request. The secret can be wrong, expired or without the necessary permission.",
-    "theHostAnsweredTheRequest": "The host answered the request with server error {{status}}.",
-    "bytesOutOutBytesInIn": "{{bytesOut}} out · {{bytesIn}} in",
-    "passthrough": "Passthrough",
-    "injected": "Injected",
-    "blocked": "Blocked",
-    "failed": "Failed",
-    "egressSentThisTrafficOn": "Egress sent this traffic on and did not decrypt it.",
-    "egressDecryptedThisTrafficBecause": "Egress decrypted this traffic, because a secret of the run is bound to this host, and injected the secret.",
-    "egressStoppedThisTrafficThe": "Egress stopped this traffic. The host is not on the allow-list, the address is private or local, or no secret of the run is bound to the host.",
-    "egressCouldNotConnectTo": "Egress could not connect to the host. For example, the host name is unknown, the host did not answer, or TLS failed.",
-    "authFailed": "Auth failed",
-    "serverError": "Server error",
-    "egressBlockedTheConnectionThe": "Egress blocked the connection. The host is not on the allow-list of egress.",
-    "egressBlockedTheConnectionTheHost": "Egress blocked the connection. The host has a private or local address, and the allow-list of egress does not name the host.",
-    "egressBlockedTheRequestEgress": "Egress blocked the request. Egress injects a secret only for a host that a secret of the run is bound to. No secret is bound to this host, or the run may not use the secret.",
-    "egressCouldNotConnectThe": "Egress could not connect. The host name has no DNS record.",
-    "egressCouldNotConnectTheHost": "Egress could not connect. The host did not answer in time.",
-    "egressCouldNotConnectTLS": "Egress could not connect. TLS to the host failed, for example because the certificate of the host is not valid.",
-    "egressCouldNotConnectToThe": "Egress could not connect to the host.",
+    "outcomeDescription": {
+      "authFailed": "The host did not accept the request. Status: {{status}}. Egress injected a secret into the request. The secret can be wrong, expired or without the necessary permission.",
+      "serverError": "The host answered the request with server error {{status}}.",
+      "passthrough": "Egress sent this traffic on and did not decrypt it.",
+      "injected": "Egress decrypted this traffic, because a secret of the run is bound to this host, and injected the secret.",
+      "blocked": "Egress stopped this traffic. The host is not on the allow-list, the address is private or local, or no secret of the run is bound to the host.",
+      "failed": "Egress could not connect to the host. For example, the host name is unknown, the host did not answer, or TLS failed."
+    },
+    "traffic": "{{bytesOut}} out · {{bytesIn}} in",
+    "outcome": {
+      "passthrough": "Passthrough",
+      "injected": "Injected",
+      "blocked": "Blocked",
+      "failed": "Failed",
+      "authFailed": "Auth failed",
+      "serverError": "Server error"
+    },
+    "reasonDescription": {
+      "notAllowed": "Egress blocked the connection. The host is not on the allow-list of egress.",
+      "privateAddress": "Egress blocked the connection. The host has a private or local address, and the allow-list of egress does not name the host.",
+      "notBound": "Egress blocked the request. Egress injects a secret only for a host that a secret of the run is bound to. No secret is bound to this host, or the run may not use the secret.",
+      "noSuchHost": "Egress could not connect. The host name has no DNS record.",
+      "timedOut": "Egress could not connect. The host did not answer in time.",
+      "tlsFailed": "Egress could not connect. TLS to the host failed, for example because the certificate of the host is not valid.",
+      "unreachable": "Egress could not connect to the host."
+    },
     "cause": "Cause",
-    "notOnTheAllowList": "Not on the allow-list",
-    "privateAddress": "Private address",
-    "noBoundSecret": "No bound secret",
-    "unknownHost": "Unknown host",
-    "timedOut": "Timed out",
-    "noConnection": "No connection",
+    "reason": {
+      "notAllowed": "Not on the allow-list",
+      "privateAddress": "Private address",
+      "notBound": "No bound secret",
+      "noSuchHost": "Unknown host",
+      "timedOut": "Timed out",
+      "unreachable": "No connection",
+      "tlsFailed": "TLS failed"
+    },
     "enforced": "Enforced",
     "notEnforced": "Not enforced",
-    "theRunnerReportedThatThe": "The runner reported that the sandbox could not connect around egress. All its traffic went through egress.",
-    "theRunnerReportedThatTheSandbox": "The runner reported that the sandbox could connect directly. Only tools that use the proxy went through egress. To enforce egress, set the firewall of the sandbox provider to let the sandbox connect only to egress.",
-    "tlsFailed": "TLS failed",
+    "enforcedDescription": "The runner reported that the sandbox could not connect around egress. All its traffic went through egress.",
+    "notEnforcedDescription": "The runner reported that the sandbox could connect directly. Only tools that use the proxy went through egress. To enforce egress, set the firewall of the sandbox provider to let the sandbox connect only to egress.",
     "connections": "Connections"
   },
   "runNotStartedNotice": {
-    "tryAgain": "Try again",
-    "theRunDidNotStart": "The run did not start",
-    "sorrySpotlightCouldNotTry": "Sorry, Spotlight could not try again. Please try again later.",
-    "spotlightCannotStart": "Spotlight cannot start {{agent}} at {{station}}. Change the station’s agent, then try again.",
-    "spotlightStillCannotStart": "Spotlight still cannot start {{agent}} at {{station}}. Change the station’s agent, then try again."
+    "label": "The run did not start",
+    "retryError": "Sorry, Spotlight could not try again. Please try again later.",
+    "cannotStart": "Spotlight cannot start {{agent}} at {{station}}. Change the station’s agent, then try again.",
+    "stillCannotStart": "Spotlight still cannot start {{agent}} at {{station}}. Change the station’s agent, then try again."
   },
   "runNotes": {
-    "theAgent": "The agent"
+    "unnamedAgent": "The agent"
   },
   "runRow": {
     "turn": "Turn",
@@ -173,15 +189,15 @@
   },
   "runRunnerNotice": {
     "waiting": "Waiting:",
-    "whyTheRunWaits": "Why the run waits"
+    "label": "Why the run waits"
   },
   "runSkeleton": {
-    "loadingTheRun": "Loading the run",
-    "writeAMessage": "Write a message…"
+    "loading": "Loading the run",
+    "messagePlaceholder": "Write a message…"
   },
   "runUsage": {
-    "meanOfRunsComparedRuns_one": "Mean of {{runs}} compared run",
-    "meanOfRunsComparedRuns_other": "Mean of {{runs}} compared runs",
+    "comparedRunsMean_one": "Mean of {{runs}} compared run",
+    "comparedRunsMean_other": "Mean of {{runs}} compared runs",
     "same": "Same",
     "cost": "Cost",
     "toolModels": "Tool models",
@@ -191,51 +207,54 @@
     "pricedCandidateRuns_other": "{{priced}} of {{runs}} candidate runs",
     "pricedLiveRuns_one": "{{priced}} of {{runs}} live run",
     "pricedLiveRuns_other": "{{priced}} of {{runs}} live runs",
-    "knownPriceOfCandidate": "Known price: {{candidate}}.",
-    "knownPriceOfCandidateAndLive": "Known price: {{candidate}}, {{live}}. Cost change needs a known price for every run."
+    "knownPrice": "Known price: {{candidate}}.",
+    "knownPriceWithLive": "Known price: {{candidate}}, {{live}}. Cost change needs a known price for every run."
   },
   "runWaiting": {
-    "answerInTheInbox": "Answer in the inbox",
-    "openInTheInbox": "Open in the inbox",
-    "pausedUsageLimitUntilUntil": "Paused: usage limit until {{until}}.",
-    "queuedNoHostThatCan": "Queued: no host that can take this {{what}} is online.",
-    "pausedTheModelProviderRejected": "Paused: the model provider rejected the runner’s credential.",
-    "chat": "chat",
-    "run": "run",
-    "judgingRun": "judging run",
-    "replayRun": "replay run",
-    "queuedOnlyHostOffline": "Queued: {{host}}, the only host that can take this {{what}}, has been offline.",
-    "queuedOnlyHostOfflineSince": "Queued: {{host}}, the only host that can take this {{what}}, has been offline since {{since}}.",
-    "queuedHostsOffline_one": "Queued: the {{count}} host that can take this {{what}} has been offline.",
-    "queuedHostsOffline_other": "Queued: the {{count}} hosts that can take this {{what}} have been offline.",
-    "queuedHostsOfflineSince_one": "Queued: the {{count}} host that can take this {{what}} has been offline since {{since}}.",
-    "queuedHostsOfflineSince_other": "Queued: the {{count}} hosts that can take this {{what}} have been offline since {{since}}."
+    "answerInInbox": "Answer in the inbox",
+    "openInInbox": "Open in the inbox",
+    "pausedUsageLimit": "Paused: usage limit until {{until}}.",
+    "noHostOnline": "Queued: no host that can take this {{what}} is online.",
+    "pausedCredentialRejected": "Paused: the model provider rejected the runner’s credential.",
+    "work": {
+      "chat": "chat",
+      "run": "run",
+      "judgingRun": "judging run",
+      "replayRun": "replay run"
+    },
+    "onlyHostOffline": "Queued: {{host}}, the only host that can take this {{what}}, has been offline.",
+    "onlyHostOfflineSince": "Queued: {{host}}, the only host that can take this {{what}}, has been offline since {{since}}.",
+    "hostsOffline_one": "Queued: the {{count}} host that can take this {{what}} has been offline.",
+    "hostsOffline_other": "Queued: the {{count}} hosts that can take this {{what}} have been offline.",
+    "hostsOfflineSince_one": "Queued: the {{count}} host that can take this {{what}} has been offline since {{since}}.",
+    "hostsOfflineSince_other": "Queued: the {{count}} hosts that can take this {{what}} have been offline since {{since}}."
   },
   "startOverDialog": {
-    "startOverAtStation": "Start over at {{station}}?",
-    "aNewRunStartsAt": "A new run starts at {{station}} with the line’s current configuration. It keeps the files, but not the conversation, installed tools or running processes.",
-    "keepTheRun": "Keep the run",
-    "sorrySpotlightCouldNotStart": "Sorry, Spotlight could not start over.",
-    "startingOver": "Starting over…",
-    "startOver": "Start over"
+    "title": "Start over at {{station}}?",
+    "description": "A new run starts at {{station}} with the line’s current configuration. It keeps the files, but not the conversation, installed tools or running processes.",
+    "cancel": "Keep the run",
+    "error": "Sorry, Spotlight could not start over.",
+    "pending": "Starting over…",
+    "confirm": "Start over"
   },
   "taskActivity": {
-    "activity": "Activity"
+    "title": "Activity"
   },
   "teamRuns": {
-    "aRunStartsWhenA": "A run starts when a station picks up a task. Create a task to start one.",
-    "runsWithAReviewFor": "Runs with a review for you show here.",
-    "showAllRuns": "Show all runs",
-    "runs": "Runs",
-    "noRunsYet": "No runs yet",
+    "emptyDescription": "A run starts when a station picks up a task. Create a task to start one.",
+    "waitingEmptyDescription": "Runs with a review for you show here.",
+    "showAll": "Show all runs",
+    "loadErrorSubject": "Runs",
+    "emptyTitle": "No runs yet",
     "olderRuns": "Older runs",
-    "nothingIsWaitingForYou": "Nothing is waiting for you"
+    "olderLoadErrorSubject": "Older runs",
+    "waitingEmptyTitle": "Nothing is waiting for you"
   },
   "teamRunsSkeleton": {
-    "loadingTheRuns": "Loading the runs"
+    "loading": "Loading the runs"
   },
   "connectionRow": {
-    "connections_one": "{{count}} connection",
-    "connections_other": "{{count}} connections"
+    "connectionCount_one": "{{count}} connection",
+    "connectionCount_other": "{{count}} connections"
   }
 }

@@ -14,11 +14,11 @@ import {
 } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
-const TITLE = t('maintenance.groupingSpendTiles.groupingSpend');
+const TITLE = t('maintenance.groupingSpendTiles.title');
 
-const ASIDE = t('maintenance.groupingSpendTiles.forTheTeamAllLines');
+const ASIDE = t('maintenance.groupingSpendTiles.scope');
 
-const LABEL = t('maintenance.groupingSpendTiles.groupingSpendOfTheTeam');
+const LABEL = t('maintenance.groupingSpendTiles.tilesLabel');
 
 export function GroupingSpendTiles({ teamId }: { teamId: string }) {
   const found = useGroupingSpend(teamId);
@@ -36,7 +36,7 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
     return (
       <InsightsSection title={TITLE} aside={ASIDE}>
         <CouldNotLoad
-          what={t('maintenance.groupingSpendTiles.theGroupingSpend')}
+          what={t('maintenance.groupingSpendTiles.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -50,11 +50,11 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
         <InsightsTile
           label={t('maintenance.groupingSpendTiles.spentThisMonth')}
           value={spendOf(spend)}
-          detail={t('maintenance.groupingSpendTiles.onEveryLineOfThe', {
+          detail={t('maintenance.groupingSpendTiles.spentThisMonthDetail', {
             month: formatMonth(spend.month),
           })}
           tooltip={[
-            t('maintenance.groupingSpendTiles.spotlightGroupsCorrectionsWithA'),
+            t('maintenance.groupingSpendTiles.spentThisMonthTooltip'),
             unpricedOf(spend),
           ]
             .filter((each) => each !== undefined)
@@ -63,8 +63,8 @@ export function GroupingSpendTiles({ teamId }: { teamId: string }) {
         <InsightsTile
           label={t('maintenance.groupingSpendTiles.monthlyCap')}
           value={capOf(spend)}
-          detail={t('maintenance.groupingSpendTiles.oneCapForTheTeam')}
-          tooltip={t('maintenance.groupingSpendTiles.whenTheSpendReachesThe')}
+          detail={t('maintenance.groupingSpendTiles.monthlyCapDetail')}
+          tooltip={t('maintenance.groupingSpendTiles.monthlyCapTooltip')}
         />
       </InsightsTiles>
     </InsightsSection>

@@ -37,10 +37,10 @@ export function QuestionAnswerForm({
     <>
       <Composer
         key={answered ? 'again' : 'first'}
-        label={t('changes.questionAnswerForm.answerQuestion', {
+        label={t('changes.questionAnswerForm.label', {
           question: question.question,
         })}
-        placeholder={t('changes.questionAnswerForm.yourAnswer')}
+        placeholder={t('changes.questionAnswerForm.placeholder')}
         initial={answered?.reply ?? ''}
         submitLabel={t('changes.questionAnswerForm.check')}
         max={MAX_REPLY}
@@ -55,14 +55,14 @@ export function QuestionAnswerForm({
             disabled={answering.isPending}
             onClick={() => answer(null)}
           >
-            {t('changes.questionAnswerForm.iDontKnow')}
+            {t('changes.questionAnswerForm.dontKnow')}
           </Button>
         }
       />
 
       {answering.isError && (
         <p role="alert" className="text-destructive text-xs leading-5">
-          {t('changes.questionAnswerForm.sorryTheAnswerCouldntBe')}
+          {t('changes.questionAnswerForm.saveError')}
         </p>
       )}
     </>

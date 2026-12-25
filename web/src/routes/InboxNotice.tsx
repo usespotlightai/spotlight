@@ -59,7 +59,7 @@ export function InboxNotice() {
         }
       >
         <CouldNotLoad
-          what={t('pages.inboxNotice.theNotice')}
+          what={t('pages.inboxNotice.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />

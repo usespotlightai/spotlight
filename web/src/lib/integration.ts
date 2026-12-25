@@ -32,7 +32,7 @@ export const formatUsedFor = (integration: Integration): string => {
     ? t('integrations.integration.receivesEvents')
     : actsAsEachPerson(integration)
       ? t('integrations.integration.actsAsEachPerson')
-      : t('integrations.integration.actsAsTheTeam');
+      : t('integrations.integration.actsAsTeam');
   const tools = formatTools(integration);
 
   return nonEmpty(tools) ? `${acting} · ${tools}` : acting;
@@ -42,9 +42,11 @@ const CONNECTION_PROBLEMS: Record<
   NonNullable<Integration['connectionProblem']>,
   string
 > = {
-  'other-client': t('integrations.integration.madeThroughAnotherOAuthApp'),
-  'refresh-failed': t('integrations.integration.tokenRefreshFailed'),
-  'new-host': t('integrations.integration.notAllowedForEveryHost'),
+  'other-client': t('integrations.integration.connectionProblem.otherClient'),
+  'refresh-failed': t(
+    'integrations.integration.connectionProblem.refreshFailed',
+  ),
+  'new-host': t('integrations.integration.connectionProblem.newHost'),
 };
 
 export const formatTeamNewHosts = (
@@ -58,8 +60,8 @@ export const formatTeamNewHosts = (
   const hosts = listWithCommaOf(newHosts);
 
   return admin
-    ? t('integrations.integration.teamNewHostsForAdmin', { hosts })
-    : t('integrations.integration.teamNewHostsForMember', { hosts });
+    ? t('integrations.integration.newHostsForAdmin', { hosts })
+    : t('integrations.integration.newHostsForMember', { hosts });
 };
 
 export const formatYourNewHosts = (
@@ -83,8 +85,8 @@ export const formatConnectionProblem = ({
 
 export const teamAccountPurpose = (integration: Integration): string =>
   actsAsEachPerson(integration)
-    ? t('integrations.integration.watchesAndPostsForThe')
-    : t('integrations.integration.agentsToolsActAsThis');
+    ? t('integrations.integration.teamAccountPurposeEvents')
+    : t('integrations.integration.teamAccountPurpose');
 
 type Connected = {
   readonly id: string;

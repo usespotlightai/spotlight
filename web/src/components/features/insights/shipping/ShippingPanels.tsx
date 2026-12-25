@@ -22,7 +22,7 @@ type ShippingPanelsProps = {
 export function ShippingPanels({ shipping }: ShippingPanelsProps) {
   return (
     <>
-      <InsightsSection title={t('insights.shippingPanels.whatTheAgentsShip')}>
+      <InsightsSection title={t('insights.shippingPanels.shippedTitle')}>
         <PipelineFlow flow={shipping.pipeline} />
         <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
           <TimeToMerge
@@ -38,16 +38,16 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
         />
       </InsightsSection>
 
-      <InsightsSection title={t('insights.shippingPanels.reviewAndApproval')}>
+      <InsightsSection title={t('insights.shippingPanels.reviewTitle')}>
         <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
           <TimeToFirstReview days={shipping.reviewDays} />
           <InsightsCard
             flat
-            title={t('insights.shippingPanels.pRsAwaitingFirstReview')}
+            title={t('insights.shippingPanels.awaitingReviewTitle')}
             description={AWAITING_REVIEW_NOTE}
           >
             <DayChart
-              label={t('insights.shippingPanels.pullRequestsAwaitingAFirst')}
+              label={t('insights.shippingPanels.awaitingReviewChartLabel')}
               points={shipping.reviewDays.map((each) => ({
                 day: each.day,
                 awaiting: each.awaiting,
@@ -69,11 +69,11 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
           <ReviewBots bots={shipping.bots} />
           <InsightsCard
             flat
-            title={t('insights.shippingPanels.humanReviews')}
+            title={t('insights.shippingPanels.humanReviewsTitle')}
             description={HUMAN_REVIEWS_NOTE}
           >
             <DayChart
-              label={t('insights.shippingPanels.reviewsByPeopleDayBy')}
+              label={t('insights.shippingPanels.humanReviewsChartLabel')}
               points={shipping.reviewDays.map((each) => ({
                 day: each.day,
                 reviews: each.humanReviews,

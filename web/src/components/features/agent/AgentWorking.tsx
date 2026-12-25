@@ -29,12 +29,12 @@ const ticking = (ms: number): string => {
 
 const doing = (phase: AgentPhase): string => {
   if (phase.kind === 'step') {
-    return t('agent.agentWorking.doing', { doing: doingOf(phase.step) });
+    return t('agent.agentWorking.step', { doing: doingOf(phase.step) });
   }
 
   return phase.kind === 'preparing'
-    ? t('agent.agentWorking.preparingTheWorkspace')
-    : t('agent.agentWorking.theAgentIsWorking');
+    ? t('agent.agentWorking.preparing')
+    : t('agent.agentWorking.working');
 };
 
 function AgentDoing({ phase }: { phase: AgentPhase }) {

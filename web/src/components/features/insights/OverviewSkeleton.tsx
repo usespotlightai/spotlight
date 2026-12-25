@@ -23,14 +23,14 @@ const TILES: readonly TileBones[] = [
     trend: true,
   },
   {
-    label: t('insights.overviewSkeleton.pRsMerged'),
+    label: t('insights.overviewSkeleton.prsMerged'),
     delta: true,
     detail: true,
     trend: true,
   },
   { label: t('insights.overviewSkeleton.mergeRate'), delta: true },
   {
-    label: t('insights.overviewSkeleton.costPerMergedPR'),
+    label: t('insights.overviewSkeleton.costPerMergedPr'),
     wide: true,
     delta: true,
   },
@@ -50,7 +50,7 @@ const TILES: readonly TileBones[] = [
 export function OverviewSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.overviewSkeleton.loadingTheOverview')}
+      label={t('insights.overviewSkeleton.loading')}
       className={OVERVIEW_LAYOUT}
     >
       <InsightsTilesSkeleton
@@ -77,9 +77,7 @@ export function OverviewSkeleton() {
         description={STATIONS_WORTH_IMPROVING_NOTE}
       >
         <NestedTableSkeleton
-          label={t(
-            'insights.overviewSkeleton.loadingTheStationsWorthImproving',
-          )}
+          label={t('insights.overviewSkeleton.stationsLoading')}
           headings={STATIONS_WORTH_IMPROVING_HEADINGS}
           rows={3}
           trailing

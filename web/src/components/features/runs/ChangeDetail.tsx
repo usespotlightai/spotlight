@@ -16,7 +16,7 @@ const CHANGE_PANE: PaneConfig = {
   min: 288,
   max: 960,
   initial: 560,
-  label: t('runs.changeDetail.resizeTheDiff'),
+  label: t('runs.changeDetail.resize'),
 };
 
 export function ChangeDetail({
@@ -51,7 +51,7 @@ export function ChangeDetail({
         <button
           type="button"
           onClick={onClose}
-          aria-label={t('runs.changeDetail.closeDiff')}
+          aria-label={t('runs.changeDetail.close')}
           className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3.5" aria-hidden />

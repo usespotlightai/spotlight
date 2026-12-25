@@ -40,8 +40,8 @@ export function SidebarToggle({
   onToggle,
 }: SidebarToggleProps) {
   const label = collapsed
-    ? t('shell.sidebarToggle.expandSidebar')
-    : t('shell.sidebarToggle.collapseSidebar');
+    ? t('shell.sidebarToggle.expand')
+    : t('shell.sidebarToggle.collapse');
   const command = useActiveCommand({ id: 'sidebar.toggle' });
   const button = (
     <Button

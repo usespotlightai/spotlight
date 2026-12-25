@@ -27,7 +27,12 @@ export function FlowTab({ slug, teamId, period, names }: FlowTabProps) {
   }
 
   if (failed(flow) || !flow.data) {
-    return <InsightsFailed what={t('insights.flowTab.theFlow')} query={flow} />;
+    return (
+      <InsightsFailed
+        what={t('insights.flowTab.loadErrorSubject')}
+        query={flow}
+      />
+    );
   }
 
   const { flow: now } = flow.data;
@@ -39,7 +44,7 @@ export function FlowTab({ slug, teamId, period, names }: FlowTabProps) {
   ) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        {t('insights.flowTab.whereTasksWaitShowsHere')}
+        {t('insights.flowTab.empty')}
       </NoRunsInPeriod>
     );
   }

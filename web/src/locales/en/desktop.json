@@ -1,11 +1,11 @@
 {
   "openDesktopApp": {
-    "pleaseLogInFromThe": "Please log in from the Spotlight app again.",
-    "loggedInAsEmail": "Logged in as {{email}}.",
-    "loggedInAsEmailYou": "Logged in as {{email}}. You can close this tab.",
-    "openTheAppAgain": "Open the app again",
-    "loginDidntFinish": "Login didn’t finish",
-    "openingTheSpotlightApp": "Opening the Spotlight app…",
-    "openedTheSpotlightApp": "Opened the Spotlight app"
+    "errorDescription": "Please log in from the Spotlight app again.",
+    "openingDescription": "Logged in as {{email}}.",
+    "openedDescription": "Logged in as {{email}}. You can close this tab.",
+    "openAgain": "Open the app again",
+    "errorTitle": "Login didn’t finish",
+    "openingTitle": "Opening the Spotlight app…",
+    "openedTitle": "Opened the Spotlight app"
   }
 }

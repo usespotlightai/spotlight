@@ -11,17 +11,17 @@ export function NoMemories({ slug, teamId }: { slug: string; teamId: string }) {
     <EmptyFrame>
       <EmptyState
         icon={Spool}
-        title={t('insights.noMemories.noMemoriesYet')}
+        title={t('insights.noMemories.title')}
         action={
           <ButtonLink
             to={teamSectionPath(slug, teamId, 'memory')}
             variant="outline"
           >
-            {t('insights.noMemories.openTheTeamsMemory')}
+            {t('insights.noMemories.openTeamMemory')}
           </ButtonLink>
         }
       >
-        {t('insights.noMemories.memoryUseAndRunOutcomes')}
+        {t('insights.noMemories.description')}
       </EmptyState>
     </EmptyFrame>
   );

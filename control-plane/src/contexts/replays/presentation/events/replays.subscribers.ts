@@ -658,6 +658,8 @@ export const replaysSubscribers = (
     [TEAM_JUDGE_CHANGED],
     (event) =>
       reactions.startingCheckReplays.judgeChanged(TeamId.of(event.teamId)),
+    // Each start is its own transaction, so it never holds one check, or its set, while it waits for another.
+    { callsOut: true },
   ),
   subscribing<TeamJudgeChangedIntegrationEvent>(
     'replays.stop-replays-of-a-changed-judge',

@@ -12,7 +12,7 @@ export function CostSlicesSkeleton() {
       actions={<Skeleton className="h-7 w-64 rounded-lg" />}
     >
       <NestedTableSkeleton
-        label={t('insights.costSlicesSkeleton.loadingTheSpend')}
+        label={t('insights.costSlicesSkeleton.loading')}
         headings={sliceHeadings(t('insights.costSlicesSkeleton.harness'))}
         rows={4}
         compact

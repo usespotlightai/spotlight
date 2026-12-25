@@ -32,7 +32,7 @@ type CostFlowTableProps = {
 export function CostFlowTable({ rows, currency }: CostFlowTableProps) {
   return (
     <NestedTable
-      label={t('insights.costFlowTable.spendFromModelToStation')}
+      label={t('insights.costFlowTable.label')}
       headings={HEADINGS}
       compact
     >

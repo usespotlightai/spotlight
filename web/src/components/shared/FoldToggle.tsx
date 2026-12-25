@@ -14,8 +14,8 @@ export function FoldToggle({ folded, what, onToggle }: FoldToggleProps) {
       aria-expanded={!folded}
       aria-label={
         folded
-          ? t('shared.foldToggle.showWhat', { what })
-          : t('shared.foldToggle.hideWhat', { what })
+          ? t('shared.foldToggle.show', { what })
+          : t('shared.foldToggle.hide', { what })
       }
       onClick={onToggle}
       className="flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"

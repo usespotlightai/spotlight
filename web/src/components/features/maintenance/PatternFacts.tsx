@@ -102,7 +102,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
       {nonEmpty(fix) && (
         <FactRow wide>
           <dt className={FACT_LABEL}>
-            {t('maintenance.patternFacts.sinceTheFix')}
+            {t('maintenance.patternFacts.sinceFix')}
           </dt>
           <dd className={FACT_VALUE}>{fix}</dd>
         </FactRow>
@@ -110,7 +110,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
       {nonEmpty(changeVerdict) && (
         <FactRow wide>
           <dt className={FACT_LABEL}>
-            {t('maintenance.patternFacts.afterTheMerge')}
+            {t('maintenance.patternFacts.afterMerge')}
           </dt>
           <dd className={FACT_VALUE}>{changeVerdict}</dd>
         </FactRow>
@@ -126,7 +126,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
       {proofs.length > 0 && (
         <FactRow wide>
           <dt className={FACT_LABEL}>
-            {t('maintenance.patternFacts.removesTheCause')}
+            {t('maintenance.patternFacts.removesCause')}
           </dt>
           <dd className={FACT_VALUE}>
             <FixProofList proofs={proofs} detailed />

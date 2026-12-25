@@ -25,7 +25,7 @@ export function AddMemoryLink({ teamId }: AddMemoryLinkProps) {
 
   return (
     <GitHubFileLink href={newMemoryUrl(source)}>
-      {t('memory.addMemoryLink.addOnGitHub')}
+      {t('memory.addMemoryLink.addOnGithub')}
     </GitHubFileLink>
   );
 }

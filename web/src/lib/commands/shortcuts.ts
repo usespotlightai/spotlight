@@ -3,11 +3,11 @@ import { t } from '@/lib/i18n';
 import { keysOf } from '@/lib/one-of';
 
 export const SHORTCUT_GROUPS = [
-  { id: 'general', heading: t('shell.shortcuts.general') },
-  { id: 'navigation', heading: t('shell.shortcuts.navigation') },
-  { id: 'lists', heading: t('shell.shortcuts.lists') },
-  { id: 'tasks', heading: t('shell.shortcuts.tasks') },
-  { id: 'inbox', heading: t('shell.shortcuts.inbox') },
+  { id: 'general', heading: t('shell.shortcuts.group.general') },
+  { id: 'navigation', heading: t('shell.shortcuts.group.navigation') },
+  { id: 'lists', heading: t('shell.shortcuts.group.lists') },
+  { id: 'tasks', heading: t('shell.shortcuts.group.tasks') },
+  { id: 'inbox', heading: t('shell.shortcuts.group.inbox') },
 ] as const;
 
 type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number]['id'];
@@ -24,7 +24,7 @@ export type Shortcut = {
 
 const SHORTCUTS = {
   'palette.open': {
-    title: t('shell.shortcuts.openTheCommandPalette'),
+    title: t('shell.shortcuts.openCommandPalette'),
     group: 'general',
     keys: ['mod+k'],
     typing: true,
@@ -37,12 +37,12 @@ const SHORTCUTS = {
     inPalette: false,
   },
   'shortcuts.show': {
-    title: t('shell.shortcuts.showKeyboardShortcuts'),
+    title: t('shell.shortcuts.showShortcuts'),
     group: 'general',
     keys: ['?'],
   },
   'sidebar.toggle': {
-    title: t('shell.shortcuts.showOrHideTheSidebar'),
+    title: t('shell.shortcuts.toggleSidebar'),
     group: 'general',
     keys: ['['],
   },
@@ -72,7 +72,7 @@ const SHORTCUTS = {
     keys: ['g', 'm'],
   },
   'go.lines': {
-    title: t('shell.shortcuts.goToALine'),
+    title: t('shell.shortcuts.goToLine'),
     group: 'navigation',
     keys: ['g', 'l'],
   },
@@ -82,17 +82,17 @@ const SHORTCUTS = {
     keys: ['g', 's'],
   },
   'open.line': {
-    title: t('shell.shortcuts.openALine'),
+    title: t('shell.shortcuts.openLine'),
     group: 'navigation',
     keys: ['o', 'l'],
   },
   'open.station': {
-    title: t('shell.shortcuts.openAStation'),
+    title: t('shell.shortcuts.openStation'),
     group: 'navigation',
     keys: ['o', 's'],
   },
   'open.task': {
-    title: t('shell.shortcuts.openATask'),
+    title: t('shell.shortcuts.openTask'),
     group: 'navigation',
     keys: ['o', 't'],
   },
@@ -109,29 +109,29 @@ const SHORTCUTS = {
     inPalette: false,
   },
   'list.open': {
-    title: t('shell.shortcuts.openTheFocusedItem'),
+    title: t('shell.shortcuts.openItem'),
     group: 'lists',
     keys: ['enter'],
     focused: true,
   },
   'list.select': {
-    title: t('shell.shortcuts.selectTheFocusedItem'),
+    title: t('shell.shortcuts.selectItem'),
     group: 'lists',
     keys: ['x'],
     inPalette: false,
   },
   'list.clear': {
-    title: t('shell.shortcuts.clearTheSelection'),
+    title: t('shell.shortcuts.clearSelection'),
     group: 'lists',
     keys: ['escape'],
   },
   'task.create': {
-    title: t('shell.shortcuts.createATask'),
+    title: t('shell.shortcuts.createTask'),
     group: 'tasks',
     keys: ['c'],
   },
   'task.station': {
-    title: t('shell.shortcuts.moveToAStation'),
+    title: t('shell.shortcuts.moveToStation'),
     group: 'tasks',
     keys: ['s'],
     onSelection: true,
@@ -155,13 +155,13 @@ const SHORTCUTS = {
     onSelection: true,
   },
   'task.resume': {
-    title: t('shell.shortcuts.resumeTheLine'),
+    title: t('shell.shortcuts.resumeLine'),
     group: 'tasks',
     keys: ['shift+r'],
     onSelection: true,
   },
   'task.delete': {
-    title: t('shell.shortcuts.deleteTheTask'),
+    title: t('shell.shortcuts.deleteTask'),
     group: 'tasks',
     keys: ['mod+backspace'],
     onSelection: true,
@@ -179,7 +179,7 @@ const SHORTCUTS = {
     onSelection: true,
   },
   'approval.approve': {
-    title: t('shell.shortcuts.approveTheFocusedCard'),
+    title: t('shell.shortcuts.approve'),
     group: 'inbox',
     keys: ['mod+enter'],
     typing: true,
@@ -201,11 +201,11 @@ export type DesktopShortcut = {
 export const DESKTOP_SHORTCUTS: readonly DesktopShortcut[] = [
   { title: t('shell.shortcuts.newTab'), keys: ['mod+t'] },
   { title: t('shell.shortcuts.newWindow'), keys: ['mod+n'] },
-  { title: t('shell.shortcuts.closeTheTab'), keys: ['mod+w'] },
-  { title: t('shell.shortcuts.showTheNextTab'), keys: ['ctrl+tab'] },
-  { title: t('shell.shortcuts.showThePreviousTab'), keys: ['ctrl+shift+tab'] },
-  { title: t('shell.shortcuts.showTab1To8'), keys: ['mod+1–8'] },
-  { title: t('shell.shortcuts.showTheLastTab'), keys: ['mod+9'] },
+  { title: t('shell.shortcuts.closeTab'), keys: ['mod+w'] },
+  { title: t('shell.shortcuts.nextTab'), keys: ['ctrl+tab'] },
+  { title: t('shell.shortcuts.previousTab'), keys: ['ctrl+shift+tab'] },
+  { title: t('shell.shortcuts.tabByNumber'), keys: ['mod+1–8'] },
+  { title: t('shell.shortcuts.lastTab'), keys: ['mod+9'] },
   { title: t('shell.shortcuts.goBack'), keys: ['mod+['] },
   { title: t('shell.shortcuts.goForward'), keys: ['mod+]'] },
   { title: t('shell.shortcuts.openSettings'), keys: ['mod+,'] },

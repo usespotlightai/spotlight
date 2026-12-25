@@ -115,7 +115,7 @@ export function InboxNote({
             keepLineBreaks
             initialValue={note.body}
             placeholder={''}
-            ariaLabel={t('inbox.inboxNote.whatStationSaid', {
+            ariaLabel={t('inbox.inboxNote.bodyLabel', {
               station: note.station,
             })}
             className="border-none bg-transparent p-0"

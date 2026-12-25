@@ -58,7 +58,7 @@ export const noteDecisions = (
         {
           id: connectionDecisionId(note),
           kind: t('inbox.noteDecisions.connection'),
-          label: t('inbox.noteDecisions.connectIntegrationName', {
+          label: t('inbox.noteDecisions.connectionLabel', {
             integrationName: connection.integrationName,
           }),
           groupId: 'connections',

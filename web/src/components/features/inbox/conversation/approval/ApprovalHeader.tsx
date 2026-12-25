@@ -37,11 +37,11 @@ export function ApprovalHeader({
           <DecisionActions
             copy={{
               text: copyText(approval),
-              label: t('inbox.approvalHeader.copyName', {
+              label: t('inbox.approvalHeader.copy', {
                 name: approval.name,
               }),
             }}
-            editLabel={t('inbox.approvalHeader.editName', {
+            editLabel={t('inbox.approvalHeader.edit', {
               name: approval.name,
             })}
             pending={pending}

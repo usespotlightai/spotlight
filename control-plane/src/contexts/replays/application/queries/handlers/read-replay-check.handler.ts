@@ -23,6 +23,7 @@ import { progressOf } from '@replays/domain/services/replay-progress';
 import type { ReplayTotals } from '@replays/domain/services/replay-results';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
+import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -30,6 +31,7 @@ const sideOf = (
   state: ReplayState | null,
   replay: Replay | null,
   totals: ReplayTotals | null,
+  unstartedBecause: ReplayStopCause | null = null,
 ): CheckSideDto => ({
   state,
   entries: totals?.entries ?? 0,
@@ -39,7 +41,7 @@ const sideOf = (
   interval: intervalView(totals?.interval ?? null),
   tasksScored: totals?.tasksScored ?? 0,
   spent: totals ? moneyView(totals.spent) : null,
-  stoppedBecause: replay?.stoppedBecause ?? null,
+  stoppedBecause: replay?.stoppedBecause ?? unstartedBecause,
   usage: totals && usageView(totals.usage),
   progress: replay && progressOf([replay]),
   skippedHooks:
@@ -124,6 +126,7 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
           outcome?.current ?? null,
           replay,
           evaluation.candidate,
+          check.wasSuperseded && !replay ? 'superseded' : null,
         ),
         baseline: sideOf(
           baseline?.current ?? null,

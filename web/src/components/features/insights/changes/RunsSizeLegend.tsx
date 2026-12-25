@@ -7,7 +7,7 @@ export function RunsSizeLegend({ scale }: { scale: RunsScale }) {
     <span
       data-slot="runs-size-legend"
       role="img"
-      aria-label={t('insights.runsSizeLegend.dotSizeShowsRunsFrom', {
+      aria-label={t('insights.runsSizeLegend.label', {
         min: formatCount(scale.domain[0]),
         max: formatCount(scale.domain[1]),
       })}

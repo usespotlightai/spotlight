@@ -10,7 +10,7 @@ export function LargeDiffNotice({ lines, onLoad }: LargeDiffNoticeProps) {
   return (
     <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
       <p className="text-muted-foreground text-xs">
-        {t('changes.largeDiffNotice.thisLargeDiffIsntShown', {
+        {t('changes.largeDiffNotice.description', {
           lines: lines.toLocaleString(LANGUAGE),
         })}
       </p>

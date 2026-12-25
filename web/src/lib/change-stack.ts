@@ -210,9 +210,9 @@ export const tallyOf = (
 };
 
 export const VERDICT_LABELS: Record<AnswerVerdict, string> = {
-  right: t('changes.changeStack.right'),
-  'partly-right': t('changes.changeStack.partlyRight'),
-  missed: t('changes.changeStack.missed'),
+  right: t('changes.changeStack.verdict.right'),
+  'partly-right': t('changes.changeStack.verdict.partlyRight'),
+  missed: t('changes.changeStack.verdict.missed'),
 };
 
 export const citedBy = (
@@ -254,12 +254,12 @@ export const toReadAgain = (layer: StackLayer): boolean =>
 
 const REVISION_MARKS = {
   modified: {
-    label: t('changes.changeStack.changed'),
-    detail: t('changes.changeStack.thisLayerChangedSinceThe'),
+    label: t('changes.changeStack.modifiedLabel'),
+    detail: t('changes.changeStack.modifiedDescription'),
   },
   added: {
-    label: t('changes.changeStack.new'),
-    detail: t('changes.changeStack.thisLayerIsNewSince'),
+    label: t('changes.changeStack.addedLabel'),
+    detail: t('changes.changeStack.addedDescription'),
   },
 } as const;
 
@@ -302,5 +302,5 @@ export const STACK_NAV_PANE = {
   min: 224,
   max: 560,
   initial: 288,
-  label: t('changes.changeStack.resizeTheChangeStack'),
+  label: t('changes.changeStack.resize'),
 };

@@ -36,7 +36,7 @@ export function CopyBlock({ text, label, focused, onCopy }: CopyBlockProps) {
                 ref={focused ? focusOnMount : undefined}
                 variant="ghost"
                 size="icon-sm"
-                aria-label={copied ? t('shared.copyBlock.copied') : label}
+                aria-label={copied ? t('common.action.copied') : label}
                 className="m-1.5 text-muted-foreground"
                 onClick={() => {
                   void copy(text);
@@ -48,7 +48,7 @@ export function CopyBlock({ text, label, focused, onCopy }: CopyBlockProps) {
             <CopyIcon copied={copied} />
           </TooltipTrigger>
           <TooltipContent>
-            {copied ? t('shared.copyBlock.copied') : label}
+            {copied ? t('common.action.copied') : label}
           </TooltipContent>
         </Tooltip>
       }
