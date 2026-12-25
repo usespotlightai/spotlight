@@ -40,10 +40,10 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import fc from 'fast-check';
 import type { Subscription } from 'rxjs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 
@@ -658,6 +658,52 @@ describe('a process that stops after the commit and before the numbering', () =>
     });
   });
 
+  it('numbers the notices behind a full sweep of ones that cannot be numbered', async () => {
+    const [full, open] = [`ws_${randomUUID()}`, `ws_${randomUUID()}`];
+    const sweep = 3;
+    const notices = new LiveNotices(new RecordingFeed(), log, logger);
+    const soon = new Date(Date.now() + 60_000);
+    await db.execute(
+      sql`insert into live_channel (channel, last_sequence) values (${workspaceChannel(full)}, 9223372036854775807)`,
+    );
+    await context.inTransaction(() =>
+      log.hold([
+        ...Array.from({ length: sweep }, (_, at) =>
+          changedIn(full, 'race', { marker: `stuck ${at}` }),
+        ),
+        changedIn(open, 'race', { marker: 'behind' }),
+      ]),
+    );
+
+    await notices.publishLeft(soon, sweep);
+    await notices.publishLeft(soon, sweep);
+
+    expect(
+      await db
+        .select({ ids: liveNotice.ids })
+        .from(liveNotice)
+        .where(eq(liveNotice.channel, workspaceChannel(open))),
+    ).toEqual([{ ids: { marker: 'behind' } }]);
+
+    await db
+      .delete(liveChannel)
+      .where(eq(liveChannel.channel, workspaceChannel(full)));
+    await notices.publishLeft(soon, sweep);
+    await notices.publishLeft(soon, sweep);
+
+    expect(
+      await db
+        .select({ ids: liveNotice.ids })
+        .from(liveNotice)
+        .where(eq(liveNotice.channel, workspaceChannel(full)))
+        .orderBy(liveNotice.sequence),
+    ).toEqual([
+      { ids: { marker: 'stuck 0' } },
+      { ids: { marker: 'stuck 1' } },
+      { ids: { marker: 'stuck 2' } },
+    ]);
+  });
+
   it('holds no notice of a transaction that rolls back', async () => {
     const workspaceId = `ws_${randomUUID()}`;
 
@@ -675,5 +721,124 @@ describe('a process that stops after the commit and before the numbering', () =>
       100,
     );
     expect(changes).toEqual({ head: 0, complete: true, notices: [] });
+  });
+});
+
+describe('a process that stops after the numbering and before anyone is told', () => {
+  // Long ago, where no other test numbers anything.
+  const from = new Date('2020-01-01T09:00:00.000Z');
+  const at = (seconds: number) => new Date(from.getTime() + seconds * 1_000);
+  const EVER = { leastMs: 5_000, mostMs: 100 * 365 * 86_400_000 };
+
+  const telling = () => {
+    const feed = new RecordingFeed();
+
+    return {
+      notices: new LiveNotices(feed, log, logger),
+      told: (...workspaceIds: readonly string[]) =>
+        feed.published
+          .filter((each) =>
+            workspaceIds.map(workspaceChannel).includes(each.channel),
+          )
+          .map((each) => each.message.data),
+    };
+  };
+
+  const numbered = async (
+    workspaceId: string,
+    marker: string,
+    recordedAt: Date | null,
+  ) => {
+    const [notice] = await log.append(
+      await log.hold([changedIn(workspaceId, 'race', { marker })]),
+    );
+
+    if (recordedAt) {
+      await db
+        .update(liveNotice)
+        .set({ recordedAt })
+        .where(
+          and(
+            eq(liveNotice.channel, workspaceChannel(workspaceId)),
+            eq(liveNotice.sequence, notice.sequence ?? 0),
+          ),
+        );
+    }
+  };
+
+  const lastOf = (workspaceId: string, marker: string) => ({
+    channel: workspaceChannel(workspaceId),
+    topic: 'race',
+    ids: { marker },
+    sequence: 2,
+  });
+
+  it('leaves the last notice of each channel to be told again, once nothing followed it', async () => {
+    const [quiet, busy, long] = [
+      `ws_${randomUUID()}`,
+      `ws_${randomUUID()}`,
+      `ws_${randomUUID()}`,
+    ];
+    const { notices, told } = telling();
+
+    await numbered(long, 'long ago', at(-1));
+    await numbered(quiet, 'first', at(0));
+    await numbered(quiet, 'last', at(2));
+    await numbered(busy, 'followed', at(1));
+    await numbered(busy, 'just now', null);
+
+    await notices.tellAgain(from, EVER, 10_000);
+    expect(told(long, quiet, busy)).toEqual([lastOf(quiet, 'last')]);
+
+    // Not further back than it is asked for, whatever time it goes on from.
+    await notices.tellAgain(from, { leastMs: 0, mostMs: 60_000 }, 10_000);
+    expect(told(long, quiet, busy)).toEqual([
+      lastOf(quiet, 'last'),
+      lastOf(busy, 'just now'),
+    ]);
+  });
+
+  it('reads the time from the database, which stamps the notices', async () => {
+    const [{ now }] = (
+      await db.execute<{ now: string }>(
+        sql`select extract(epoch from now()) * 1000 as now`,
+      )
+    ).rows;
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Number(now) + 3_600_000,
+    });
+
+    try {
+      const upTo = await telling().notices.tellAgain(null, EVER, 10_000);
+
+      expect(upTo.getTime() - Number(now)).toBeLessThan(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads on behind a full batch, also where it leaves out a notice of a channel it does not know', async () => {
+    const behind = `ws_${randomUUID()}`;
+    const unknown = `unknown:${randomUUID()}`;
+    const { notices, told } = telling();
+
+    await db.insert(liveChannel).values({ channel: unknown, lastSequence: 1 });
+    await db.insert(liveNotice).values({
+      channel: unknown,
+      sequence: 1,
+      topic: 'race',
+      ids: {},
+      recordedAt: at(100),
+    });
+    await numbered(behind, 'first', at(100));
+    await numbered(behind, 'last', at(101));
+
+    const upTo = await notices.tellAgain(at(100), EVER, 1);
+    expect(upTo).toEqual(at(100));
+    expect(told(behind)).toEqual([]);
+
+    await notices.tellAgain(upTo, EVER, 2);
+    expect(told(behind)).toEqual([lastOf(behind, 'last')]);
   });
 });

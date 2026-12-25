@@ -2816,6 +2816,10 @@ export type SetWorkspacePlatformPoolRequestDto = {
    * True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default
    */
   allowsReviewWork?: boolean;
+  /**
+   * The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default
+   */
+  maxRuns?: number | null;
 };
 
 export type WorkspacePlatformPoolResponseDto = {
@@ -2831,6 +2835,38 @@ export type WorkspacePlatformPoolResponseDto = {
    * The platform pool takes checks and diffs
    */
   allowsReviewWork: boolean;
+  /**
+   * The most runs that the platform pool runs at a time for the workspace, or null with no limit
+   */
+  maxRuns: number | null;
+};
+
+export type EndedPlatformRunnerResponseDto = {
+  /**
+   * The runnerId of its runners.runner-ended.v1 event
+   */
+  runnerId: string;
+  workspaceId: string;
+  startedAt: string;
+  /**
+   * When it claimed work, or null when it claimed none
+   */
+  claimedAt: string | null;
+  /**
+   * The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it
+   */
+  endedAt: string;
+};
+
+export type EndedPlatformRunnerPageResponseDto = {
+  /**
+   * In the order they ended
+   */
+  items: Array<EndedPlatformRunnerResponseDto>;
+  /**
+   * Pass as `after` to read the next page; null on the last
+   */
+  next: string | null;
 };
 
 export type ListeningPortRequestDto = {
@@ -3405,7 +3441,7 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
+   * Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
    */
   reason: 'hosts-pull' | 'hosts-offline' | 'image-unavailable' | 'no-default-image' | 'harness-unavailable' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
@@ -20011,7 +20047,7 @@ export type SetWorkspacePlatformPoolData = {
 
 export type SetWorkspacePlatformPoolErrors = {
   /**
-   * A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false
+   * A body that sets none of the fields, or sets one to a value it does not take
    */
   400: unknown;
   /**
@@ -20026,6 +20062,10 @@ export type SetWorkspacePlatformPoolErrors = {
    * This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time
    */
   409: unknown;
+  /**
+   * A maxRuns that is no whole number from 1 to 10000
+   */
+  422: unknown;
 };
 
 export type SetWorkspacePlatformPoolResponses = {
@@ -20033,6 +20073,55 @@ export type SetWorkspacePlatformPoolResponses = {
 };
 
 export type SetWorkspacePlatformPoolResponse = SetWorkspacePlatformPoolResponses[keyof SetWorkspacePlatformPoolResponses];
+
+export type ListEndedPlatformRunnersData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * At most this many, 50 by default, up to 200
+     */
+    limit?: number;
+    /**
+     * The `next` cursor of the page before
+     */
+    after?: string;
+    /**
+     * Only the runners that ended before this time, as an ISO 8601 time
+     */
+    until: string;
+    /**
+     * Only the runners that ended at or after this time, as an ISO 8601 time
+     */
+    since: string;
+  };
+  url: '/admin/ended-platform-runners';
+};
+
+export type ListEndedPlatformRunnersErrors = {
+  /**
+   * No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0
+   */
+  400: unknown;
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No admin token is set
+   */
+  404: unknown;
+  /**
+   * A page cursor that this list did not give
+   */
+  422: unknown;
+};
+
+export type ListEndedPlatformRunnersResponses = {
+  200: EndedPlatformRunnerPageResponseDto;
+};
+
+export type ListEndedPlatformRunnersResponse = ListEndedPlatformRunnersResponses[keyof ListEndedPlatformRunnersResponses];
 
 export type ReportSandboxPortsData = {
   body: SandboxPortsRequestDto;
@@ -26104,7 +26193,7 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
      */
     'Idempotency-Key': string;
   };

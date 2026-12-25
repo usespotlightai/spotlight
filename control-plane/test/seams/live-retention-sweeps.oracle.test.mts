@@ -77,6 +77,10 @@ class AgedLog implements LiveNoticeLogPort {
     throw new Error('A sweep reads nothing');
   }
 
+  lastNumbered(): never {
+    throw new Error('A sweep reads nothing');
+  }
+
   logs(): never {
     throw new Error('A sweep reads nothing');
   }

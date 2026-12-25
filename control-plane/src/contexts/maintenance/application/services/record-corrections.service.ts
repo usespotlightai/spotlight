@@ -541,7 +541,11 @@ export class RecordCorrections {
 
     await this.recorded(
       task,
-      this.fromNote(note, source),
+      // Spotlight may hear of the act before the message itself: a bare retry is no correction either way.
+      {
+        ...this.fromNote(note, source),
+        outside: outsideCauseOfMessage(note.text, null),
+      },
       source === 'sent-back' ? await this.sentBackRun(task, note) : null,
     );
   }

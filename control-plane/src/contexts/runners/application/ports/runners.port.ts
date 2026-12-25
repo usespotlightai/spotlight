@@ -51,6 +51,7 @@ export interface ProvisionRequest {
 export type ProvisionedRunner =
   | { readonly outcome: 'provisioned' }
   | { readonly outcome: 'full' }
+  | { readonly outcome: 'not-ready' }
   | { readonly outcome: 'gone' }
   | {
       readonly outcome: 'failed';
@@ -82,5 +83,6 @@ export interface RunnersPort {
 
   egressRefused(runnerId: RunnerId): Promise<boolean>;
 
-  workEnded(work: LeasedWork, at: Date): Promise<void>;
+  // Ends the runner of the work whose lease ended. Null ends every runner of the work.
+  workEnded(work: LeasedWork, at: Date, by: RunnerId | null): Promise<void>;
 }

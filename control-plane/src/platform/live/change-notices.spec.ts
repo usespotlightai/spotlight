@@ -4,6 +4,7 @@ import {
   changedIn,
   messageOfNotice,
   noticing,
+  positionOf,
 } from '@platform/live/change-notices';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -95,5 +96,16 @@ describe('ChangeNotices', () => {
       type: 'changed',
       data: { topic: 'task', ids: {}, channel: 'workspace:ws_1' },
     });
+  });
+
+  it('reads the channel and the sequence of a numbered change, and of no other message', () => {
+    const data = { channel: 'workspace:ws_1', sequence: 7 };
+
+    expect(positionOf({ type: 'changed', data })).toEqual(data);
+    expect(
+      positionOf({ type: 'changed', data: { channel: 'workspace:ws_1' } }),
+    ).toBeNull();
+    expect(positionOf({ type: 'changed', data: { sequence: 7 } })).toBeNull();
+    expect(positionOf({ type: 'resync', data })).toBeNull();
   });
 });

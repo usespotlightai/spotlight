@@ -4,6 +4,7 @@ import type { CanaryGuardResponseDto, CanaryResponseDto } from '@/lib/api';
 import {
   guardLabel,
   guardStanding,
+  canaryTerms,
   canaryVerdict,
   changeNote,
   latestCanaryOf,
@@ -145,5 +146,21 @@ describe('canaryVerdict', () => {
       headline: 'Stopped on Dec 2, after 1 day on 30% of tasks',
       detail: 'A person stopped it.',
     });
+  });
+});
+
+describe('canaryTerms', () => {
+  it('says a pass merges the pull request only while the live config is the one compared with', () => {
+    expect(
+      canaryTerms(
+        canary({
+          aim: 'no-worse',
+          onPass: 'merge',
+          approvedBy: 'person:user_1',
+        }),
+      ),
+    ).toContain(
+      'On a pass, Spotlight merges the pull request, unless the live config changed since.',
+    );
   });
 });

@@ -89,7 +89,10 @@ export class Sandboxes
     private readonly sources: Pick<HostSources, 'of' | 'exists'>,
   ) {}
 
-  async holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox> {
+  async holdForRun(
+    run: SandboxForRun,
+    at: Date,
+  ): Promise<StartedSandbox | null> {
     const workspaceId = WorkspaceId.of(run.workspaceId);
     const key = run.key === null ? null : SandboxKey.of(run.key);
     const host = await this.hosts.find(HostId.of(run.hostId));
@@ -113,7 +116,7 @@ export class Sandboxes
         if (open?.isRequested) {
           const placed = open
             .placeOn(host, tokenHash, workingCopies, at)
-            .holdRun(RunId.of(run.runId), at);
+            .holdRun(RunId.of(run.runId), at, run.attempt);
 
           await this.sandboxes.save(placed);
           return {
@@ -121,6 +124,13 @@ export class Sandboxes
             token: issued.token,
             workingCopies: kept,
           };
+        }
+
+        // Two runs of one key can be claimed at once, each before the other had a sandbox.
+        if (
+          open?.isKeptFrom(RunId.of(run.runId), await this.hostOf(open), at)
+        ) {
+          return null;
         }
 
         if (open) {
@@ -139,6 +149,7 @@ export class Sandboxes
           tokenHash,
           workingCopies,
           runId: RunId.of(run.runId),
+          attempt: run.attempt,
           at,
         });
 
@@ -238,6 +249,7 @@ export class Sandboxes
       sandbox: Sandbox,
       forRun: {
         runId: RunId;
+        attempt: number;
         workspaceId: WorkspaceId;
         key: SandboxKey | null;
         line: LineId | null;
@@ -255,6 +267,7 @@ export class Sandboxes
 
     const forRun = {
       runId: RunId.of(run.runId),
+      attempt: run.attempt,
       workspaceId: WorkspaceId.of(run.workspaceId),
       key: run.key === null ? null : SandboxKey.of(run.key),
       line: run.line === null ? null : LineId.of(run.line),
@@ -284,12 +297,16 @@ export class Sandboxes
     return keys.map((key) => key.value);
   }
 
-  async releaseRun(runId: string, at: Date): Promise<void> {
+  async releaseRun(
+    runId: string,
+    at: Date,
+    attempt: number | null = null,
+  ): Promise<void> {
     const run = RunId.of(runId);
 
     for (const holding of await this.sandboxes.holdingRun(run)) {
       await reviseSandbox(this.sandboxes, holding, (sandbox) =>
-        sandbox.releaseRun(run, at),
+        sandbox.releaseRun(run, at, attempt),
       );
     }
   }

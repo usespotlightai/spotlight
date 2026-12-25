@@ -434,17 +434,25 @@ describe('a notice about the whole workspace', () => {
     expect(resolved.cameBack(backAt(5, T(20)))).toBe(resolved);
   });
 
-  it('only keeps when its cause came back while it is open: no new wording, raised time or event, and the same again changes nothing', () => {
+  it('says what it is about now when its cause comes back while it is open, with its raised time as it was and no event, and the same or an earlier return changes nothing', () => {
     const open = comesBack();
     open.pullEvents();
 
-    const kept = open.cameBack(backAt(5));
+    const back = {
+      ...backAt(5),
+      externalLink: NoticeExternalLink.of({
+        url: 'https://github.com/acme/platform/pull/7',
+        label: 'Review the pull request',
+      }),
+    };
+    const kept = open.cameBack(back);
 
     expect(kept.resolvedAt).toBeNull();
     expect(kept.causeSince).toEqual(T(5));
     expect(kept.createdAt).toEqual(open.createdAt);
-    expect(kept.wording).toBe(open.wording);
-    expect(kept.link).toBe(open.link);
+    expect(kept.wording).toBe(back.wording);
+    expect(kept.link).toBe(back.link);
+    expect(kept.externalLink).toBe(back.externalLink);
     expect(kindsOf(kept)).toEqual([]);
     expect(kept.cameBack(backAt(5))).toBe(kept);
     expect(kept.cameBack(backAt(3))).toBe(kept);

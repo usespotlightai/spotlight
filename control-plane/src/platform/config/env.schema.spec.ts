@@ -153,6 +153,33 @@ describe('envSchema platform pool', () => {
     ).toBe(false);
   });
 
+  it('says whether the platform pool of a new workspace starts enabled or disabled, and nothing else', () => {
+    const withUrl = {
+      ...required,
+      SPOTLIGHT_PLATFORM_POOL_URL: 'https://provision.example.com/runs',
+      SPOTLIGHT_PLATFORM_POOL_SECRET: SECRET,
+    };
+    const initially = (value: string) =>
+      envSchema.safeParse({
+        ...withUrl,
+        SPOTLIGHT_PLATFORM_POOL_INITIALLY: value,
+      });
+
+    expect(initially('disabled').data?.SPOTLIGHT_PLATFORM_POOL_INITIALLY).toBe(
+      'disabled',
+    );
+    expect(
+      initially('').data?.SPOTLIGHT_PLATFORM_POOL_INITIALLY,
+    ).toBeUndefined();
+    expect(initially('off').success).toBe(false);
+    expect(
+      envSchema.safeParse({
+        ...required,
+        SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled',
+      }).success,
+    ).toBe(false);
+  });
+
   it('refuses labels or an egress for the platform pool with no URL', () => {
     expect(
       envSchema.safeParse({

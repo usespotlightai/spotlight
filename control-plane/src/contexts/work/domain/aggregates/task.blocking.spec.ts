@@ -163,6 +163,9 @@ const graphOf = (...tasks: Task[]) =>
 const lastNote = (task: Task) =>
   itemAt(task.notes, task.notes.length - 1)?.body.value;
 
+const lastStation = (task: Task) =>
+  itemAt(task.notes, task.notes.length - 1)?.station;
+
 const ids = (task: Task) => task.blockedBy.map((each) => each.value);
 
 describe('Task blocked by other tasks', () => {
@@ -175,6 +178,19 @@ describe('Task blocked by other tasks', () => {
     expect(ids(second)).toEqual(['task_1']);
     expect(Task.opensAt(LINE, TRIAGE, [first.id])).toEqual(BACKLOG);
     expect(Task.opensAt(LINE, TRIAGE, [])).toEqual(TRIAGE);
+  });
+
+  it('is not moved to a work station by a happening while it waits', () => {
+    const waiting = opened('task_2', { blockedBy: [opened('task_1')] });
+
+    expect(() =>
+      waiting.react(LINE, TRIAGE, TaskRank.of('m'), {
+        line: LINE,
+        body: TaskNoteBody.of('Someone asked for it.'),
+        at: NOW,
+        voice: Voice.world(),
+      }),
+    ).toThrow(TaskBlockedError);
   });
 
   it('is not blocked by a completed task', () => {
@@ -206,9 +222,14 @@ describe('Task blocked by other tasks', () => {
 
     const done = completed(finished);
 
+    const completing = done.pullEvents();
+
     expect(done.completedOn(LINE)).toBe(true);
-    expect(done.pullEvents()).toContainEqual(
+    expect(completing).toContainEqual(
       new TaskCompleted(done.id, done.workspaceId, DONE, NOW),
+    );
+    expect(completing).toContainEqual(
+      new TaskFinished(done.id, done.workspaceId, DONE, NOW),
     );
   });
 
@@ -243,6 +264,13 @@ describe('Task blocked by other tasks', () => {
     expect(cleared.blocked).toBe(false);
     expect(lastNote(cleared)).toBe('No longer blocked by other tasks.');
     expect(blockedBy(cleared, [])).toBe(cleared);
+  });
+
+  it('says nothing when it is set to wait for the tasks it waits for already', () => {
+    const first = opened('task_1');
+    const waiting = blockedBy(opened('task_2'), [first]);
+
+    expect(blockedBy(waiting, [first])).toBe(waiting);
   });
 
   it('refuses to wait for itself', () => {
@@ -344,6 +372,7 @@ describe('Task blocked by other tasks', () => {
     expect(lastNote(started)).toBe(
       'Moved to Triage. Every task it waited for is completed.',
     );
+    expect(lastStation(started)).toEqual(LINE.backlog.name);
     expect(started.pullEvents().some((each) => each instanceof TaskMoved)).toBe(
       true,
     );
@@ -365,6 +394,19 @@ describe('Task blocked by other tasks', () => {
 
     expect(released.blocked).toBe(false);
     expect(released.stationId).toEqual(BACKLOG);
+  });
+
+  it('stays where it is when it already left Backlog', () => {
+    const first = opened('task_1');
+    const past = Task.rehydrate({
+      ...opened('task_2', { blockedBy: [first] }),
+      stationId: SPEC,
+    });
+
+    const released = past.blockerCompleted(first.id, LINE, [], NOW);
+
+    expect(released.blocked).toBe(false);
+    expect(released.stationId).toEqual(SPEC);
   });
 
   it('ignores a completed task it does not wait for', () => {
@@ -389,6 +431,7 @@ describe('Task blocked by other tasks', () => {
     expect(lastNote(released)).toBe(
       'Its blocker “Web task_1” was deleted. Start it, or complete it.',
     );
+    expect(lastStation(released)).toEqual(LINE.backlog.name);
     expect(
       released.pullEvents().find((each) => each instanceof TaskAsked),
     ).toEqual(
@@ -428,6 +471,31 @@ describe('Task blocked by other tasks', () => {
     );
   });
 
+  it('says so and asks no second question when it already waits on a person', () => {
+    const first = opened('task_1');
+    const asking = opened('task_2', { blockedBy: [first] }).askedAbout(
+      {
+        line: LINE,
+        body: TaskNoteBody.of('Which page is it?'),
+        at: NOW,
+        voice: Voice.station(),
+      },
+      null,
+    );
+
+    asking.pullEvents();
+    const released = asking.blockerDeleted(first.id, LINE, NOW, first.title);
+
+    expect(released.blocked).toBe(false);
+    expect(released.awaitingReview).toBe(true);
+    expect(
+      released.pullEvents().some((each) => each instanceof TaskAsked),
+    ).toBe(false);
+    expect(lastNote(released)).toBe(
+      'Its blocker “Web task_1” was deleted. Start it, or complete it.',
+    );
+  });
+
   it('asks nobody while it still waits for other tasks', () => {
     const first = opened('task_1');
     const other = opened('task_3');
@@ -444,6 +512,7 @@ describe('Task blocked by other tasks', () => {
     expect(lastNote(released)).toBe(
       'A task it waited for was deleted. It still waits for the others.',
     );
+    expect(lastStation(released)).toEqual(LINE.backlog.name);
   });
 
   it('is never stored waiting for itself, twice for one task, or while it runs or is finished', () => {

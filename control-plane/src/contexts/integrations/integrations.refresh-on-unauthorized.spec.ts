@@ -166,6 +166,8 @@ class FakeLinear {
   registrations = 0;
   readonly redirectUris: unknown[] = [];
   answersUnauthorized = false;
+  // The statuses its token endpoint answers next, as while it is down.
+  readonly outages: number[] = [];
   readonly challenges = new Map<string, string>();
   readonly verifiers: string[] = [];
   whileRefreshing: () => void = () => {};
@@ -209,6 +211,12 @@ class FakeLinear {
 
   private async token(form: URLSearchParams): Promise<Response> {
     this.tokenCalls++;
+
+    const outage = this.outages.shift();
+
+    if (outage !== undefined) {
+      return new Response('Busy', { status: outage });
+    }
 
     if (
       form.get('client_id') !== 'dcr-client' ||
@@ -659,6 +667,48 @@ describe('OAuth that recovers from a token the service does not accept', () => {
       personId: ALICE.value,
       because: 'refresh-failed',
     });
+  });
+
+  it('keeps the connection while the service is down, and refreshes it once the service is back', async () => {
+    const { linear, connectedAs, storedConnection, comment, tools } =
+      settingUp();
+    connectedAs('at-1');
+    linear.revoke();
+    linear.outages.push(503, 429);
+
+    await expect(comment()).rejects.toThrow(/answered 503/);
+    await expect(comment()).rejects.toThrow(/answered 429/);
+
+    expect(await storedConnection()).toMatchObject({
+      refreshFailedAt: null,
+      refreshClaim: null,
+    });
+    expect(
+      (
+        await tools.resolve(
+          'linear.comment',
+          TASK,
+          { runId: 'run_1', attempt: 1 },
+          ALICE.value,
+        )
+      )?.missing,
+    ).toBeNull();
+    await expect(comment()).resolves.toBe(
+      'https://linear.app/acme/issue/ENG-12#at-2',
+    );
+  });
+
+  it('asks to connect again once the service refuses the token, also after it was down', async () => {
+    const { linear, connectedAs, storedConnection, comment } = settingUp();
+    connectedAs('at-1', 'rt-stale');
+    linear.revoke();
+    linear.outages.push(503);
+
+    await expect(comment()).rejects.toThrow(/answered 503/);
+    expect((await storedConnection())?.refreshFailedAt).toBeNull();
+
+    await expect(comment()).rejects.toThrow(/answered 401/);
+    expect((await storedConnection())?.refreshFailedAt).toEqual(NOW);
   });
 
   it('keeps the connection when the deployment blocks its OAuth2 server, so it refreshes once the server is allowed', async () => {
