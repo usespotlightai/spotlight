@@ -28,7 +28,7 @@ const facts = (
 ): WorkspaceRunnerFacts => ({
   pools: [],
   hosts: [],
-  platform: { poolSet: true, egressSet: true },
+  platform: { poolSet: true, poolStartsDisabled: false, egressSet: true },
   now: STARTED_AT,
   ...over,
 });
@@ -61,6 +61,16 @@ describe('WorkspaceReadiness', () => {
     );
   });
 
+  it('is not ready with a limited platform pool that stays while no provisioner is set', () => {
+    const limited = facts({
+      pools: [aPlatformPool({ maxRuns: 5 })],
+      platform: { poolSet: false, poolStartsDisabled: false, egressSet: true },
+    });
+
+    expect(WorkspaceReadiness.readyToRun(limited)).toBe(false);
+    expect(WorkspaceReadiness.hasPlatformRunners(limited)).toBe(false);
+  });
+
   it('is ready with a pool that provisions, as RunnerPool.canProvision decides', () => {
     expect(WorkspaceReadiness.readyToRun(facts({ pools: [aPushPool()] }))).toBe(
       true,
@@ -72,7 +82,11 @@ describe('WorkspaceReadiness', () => {
       WorkspaceReadiness.readyToRun(
         facts({
           pools: [aPlatformPool()],
-          platform: { poolSet: false, egressSet: true },
+          platform: {
+            poolSet: false,
+            poolStartsDisabled: false,
+            egressSet: true,
+          },
         }),
       ),
     ).toBe(false);
@@ -145,9 +159,32 @@ describe('WorkspaceReadiness', () => {
     ).toBe(false);
     expect(
       WorkspaceReadiness.hasPlatformRunners(
-        facts({ platform: { poolSet: false, egressSet: true } }),
+        facts({
+          platform: {
+            poolSet: false,
+            poolStartsDisabled: false,
+            egressSet: true,
+          },
+        }),
       ),
     ).toBe(false);
+  });
+
+  it('gives no platform runners before the pool is there where it starts disabled, and gives them once the operator enables it', () => {
+    const platform = {
+      poolSet: true,
+      poolStartsDisabled: true,
+      egressSet: true,
+    };
+
+    expect(WorkspaceReadiness.hasPlatformRunners(facts({ platform }))).toBe(
+      false,
+    );
+    expect(
+      WorkspaceReadiness.hasPlatformRunners(
+        facts({ platform, pools: [aPlatformPool()] }),
+      ),
+    ).toBe(true);
   });
 
   it('counts the slots of the hosts that take work now, and none without such a host', () => {

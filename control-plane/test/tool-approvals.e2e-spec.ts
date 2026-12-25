@@ -21,10 +21,12 @@ import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskReader } from '@work/infrastructure/persistence/drizzle/readers/task.reader';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { aRunOf } from './support/run-ended';
+import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
 const MEMBER = TeamStanding.of({
@@ -407,6 +409,76 @@ describe('an approval a run asked for', () => {
     expect(
       (await readBack(closed)).approvalFor(CALL)?.approval.intent?.value,
     ).toBe('post the fix on ENG-12');
+  });
+
+  it('keeps an intent that ends in a space and a full stop, and saves the task again', async () => {
+    const { list } = await createTeam(db, tasks, `approvals-${randomUUID()}`);
+    const runId = RunId.of(randomUUID());
+    await aRunOf(db, {
+      id: runId.value,
+      workspaceId: list.workspaceId.value,
+      taskId: list.id.value,
+    });
+    await tasks.save(
+      list.closeConversation({
+        line: null,
+        body: TaskNoteBody.of('Set up.'),
+        at: NOW,
+        voice: Voice.station(),
+      }),
+    );
+    const closed = await readBack(list);
+    await tasks.save(
+      withCurrentRun(closed, runId).clearFor(
+        CALL,
+        NEEDED,
+        {
+          line: null,
+          body: TaskNoteBody.of('Approve linear.comment?'),
+          at: NOW,
+          voice: Voice.station(runId),
+        },
+        runId,
+        ApprovalIntent.from('Deploy it .'),
+      ).task,
+    );
+
+    expect(
+      (await readBack(closed)).approvalFor(CALL)?.approval.intent?.value,
+    ).toBe('Deploy it');
+
+    // A stored intent that ends in a space.
+    await db
+      .update(schema.taskNote)
+      .set({
+        approval: sql`jsonb_set(${schema.taskNote.approval}, '{intent}', '"Deploy it "')`,
+      })
+      .where(
+        and(
+          eq(schema.taskNote.taskId, list.id.value),
+          isNotNull(schema.taskNote.approval),
+        ),
+      );
+    const again = await tasks.find(closed.id);
+
+    expect(again?.approvalFor(CALL)?.approval.intent?.value).toBe('Deploy it');
+
+    if (!again) {
+      throw new Error('the task could not be read back');
+    }
+    await tasks.save(again);
+    await tasks.save(await readBack(closed));
+
+    const [note] = await db
+      .select({ approval: schema.taskNote.approval })
+      .from(schema.taskNote)
+      .where(
+        and(
+          eq(schema.taskNote.taskId, list.id.value),
+          isNotNull(schema.taskNote.approval),
+        ),
+      );
+    expect(note.approval?.intent).toBe('Deploy it');
   });
 
   it('is read back dismissed, and stays dismissed', async () => {

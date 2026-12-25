@@ -37,12 +37,17 @@ const fresh = () => {
   return `id_${next}`;
 };
 
-const lineOf = (role: LineRole, repositories: readonly string[] = []) =>
+const lineOf = (
+  role: LineRole,
+  repositories: readonly string[] = [],
+  key?: string,
+) =>
   (role.equals(LineRole.REVIEW) ? reviewLineOf : deliveryLineOf)({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     newId: fresh,
     harness: HarnessId.of('dev'),
+    ...(key === undefined ? {} : { key }),
     repositories: repositories.map((each) => repositoryOf(Repository.of(each))),
     ...(role.equals(LineRole.REVIEW)
       ? { reviews: reviewsOf({ start: 'opened' }) }
@@ -99,12 +104,13 @@ const requested = (
     branchTask?: Task;
     pullRequestTask?: Task;
     reviews?: readonly Task[];
+    lines?: readonly LineMap[];
     workspaceLines?: readonly LineMap[];
     anchor?: Anchor | null;
   } = {},
 ) =>
   ReactionFor.reviewRequested({
-    lines: [delivery, review],
+    lines: over.lines ?? [delivery, review],
     workspaceLines: over.workspaceLines ?? [delivery, review],
     opens: {
       lineRole: LineRole.REVIEW,
@@ -138,6 +144,22 @@ describe('ReactionFor, with a review request', () => {
 
     expect(answer.kind).toBe('opens');
     expect(answer.kind === 'opens' && answer.on.line.key.value).toBe('review');
+  });
+
+  it('opens a review on the line that names the repository before one that takes any, and else on the first by key', () => {
+    const naming = lineOf(LineRole.REVIEW, ['acme/api'], 'zeta');
+    const first = lineOf(LineRole.REVIEW, [], 'alpha');
+    const second = lineOf(LineRole.REVIEW, [], 'beta');
+    const keyOf = (lines: readonly LineMap[]) => {
+      const answer = requested({ lines });
+
+      return answer.kind === 'opens' && answer.on.line.key.value;
+    };
+
+    expect(keyOf([first, naming, second])).toBe('zeta');
+    expect(keyOf([naming, second, first])).toBe('zeta');
+    expect(keyOf([second, first])).toBe('alpha');
+    expect(keyOf([first, second])).toBe('alpha');
   });
 
   it('takes a review only of a repository that a line of the workspace names', () => {

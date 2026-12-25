@@ -200,7 +200,7 @@ describe('RunnerPools', () => {
       ]);
     });
 
-    it('marks the platform pool, which has no run limit', async () => {
+    it('marks the platform pool, and says what work the operator allows it', async () => {
       const { pools } = pooling(null, {
         provisioning: [
           aPushPool(),

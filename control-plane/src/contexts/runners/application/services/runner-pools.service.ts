@@ -31,7 +31,10 @@ export class RunnerPools implements RunnerPoolsPort {
     private readonly runners: RunnerRepository,
     private readonly placements: SandboxPlacementsPort,
     private readonly authenticator: RunnerAuthenticatorPort,
-    private readonly setup: PlatformSetup,
+    private readonly setup: Pick<
+      PlatformSetup,
+      'platformEgressSet' | 'platformPoolSet' | 'platformImages'
+    >,
     private readonly hosts: RunnerHostRepository,
     private readonly clock: ClockPort,
     private readonly fullPools: FullPools,

@@ -129,7 +129,11 @@ const lines = (existing: Line | null, thenAt: Line | null = existing) => {
     find.mockResolvedValue(thenAt);
   });
 
-  return { ...partial<LineRepository>({ find, save }), find, save };
+  return {
+    ...partial<LineRepository>({ findToReplace: find, save }),
+    find,
+    save,
+  };
 };
 
 describe('CreateLineHandler', () => {

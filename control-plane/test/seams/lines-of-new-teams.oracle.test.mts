@@ -188,6 +188,7 @@ const driver = async (
         },
         save: (line) => lines.save(line),
         find: (id) => lines.find(id),
+        findToReplace: (id) => lines.findToReplace(id),
         ofTeam: (id) => lines.ofTeam(id),
         withDefaultAssignee: () => lines.withDefaultAssignee(),
       },

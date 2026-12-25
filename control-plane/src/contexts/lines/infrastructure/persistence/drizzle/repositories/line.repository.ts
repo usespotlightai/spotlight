@@ -3,7 +3,10 @@ import { LineAlreadyExistsError } from '@lines/domain/exceptions/line-already-ex
 import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.error';
 import { LineVersionConflictError } from '@lines/domain/exceptions/line-version-conflict.error';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
-import { hydratedLines } from '@lines/infrastructure/persistence/drizzle/line-hydration';
+import {
+  hydratedLines,
+  linesToReplace,
+} from '@lines/infrastructure/persistence/drizzle/line-hydration';
 import {
   reactionRowsOf,
   maintenanceRow,
@@ -261,8 +264,23 @@ export class DrizzleLineRepository implements LineRepository {
     return found ?? null;
   }
 
+  async findToReplace(id: LineId): Promise<Line | null> {
+    const found = firstOf(
+      await linesToReplace(
+        this.context,
+        await this.context.db
+          .select()
+          .from(line)
+          .where(eq(line.id, id.value))
+          .limit(1),
+      ),
+    );
+
+    return found?.line ?? null;
+  }
+
   async ofTeam(teamId: TeamId): Promise<readonly Line[]> {
-    return hydratedLines(
+    const found = await linesToReplace(
       this.context,
       await this.context.db
         .select()
@@ -270,6 +288,8 @@ export class DrizzleLineRepository implements LineRepository {
         .where(eq(line.teamId, teamId.value))
         .orderBy(line.id),
     );
+
+    return found.map((each) => each.line);
   }
 
   async withDefaultAssignee(
