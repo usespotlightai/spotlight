@@ -33,6 +33,10 @@ import {
 import { LIVE_CONFIGS } from '@insights/application/ports/live-configs.port';
 import { MEMORY_USE } from '@insights/application/ports/memory-use.port';
 import {
+  OPEN_ALERT_STATIONS,
+  type OpenAlertStationsPort,
+} from '@insights/application/ports/open-alert-stations.port';
+import {
   PEOPLE,
   type PeoplePort,
 } from '@insights/application/ports/people.port';
@@ -149,6 +153,7 @@ import { DrizzleFirstSeen } from '@insights/infrastructure/persistence/drizzle/r
 import { DrizzleInsightsReader } from '@insights/infrastructure/persistence/drizzle/readers/insights.reader';
 import { DrizzleLineHandOffs } from '@insights/infrastructure/persistence/drizzle/readers/line-hand-offs.reader';
 import { DrizzleLineRunSpend } from '@insights/infrastructure/persistence/drizzle/readers/line-run-spend.reader';
+import { DrizzleOpenAlertStations } from '@insights/infrastructure/persistence/drizzle/readers/open-alert-stations.reader';
 import { DrizzleStationConfigRuns } from '@insights/infrastructure/persistence/drizzle/readers/station-config-runs.reader';
 import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
 import { DrizzleStationRunCounts } from '@insights/infrastructure/persistence/drizzle/readers/station-run-counts.reader';
@@ -444,6 +449,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   { provide: LINE_RUN_SPEND, useClass: DrizzleLineRunSpend },
   { provide: STATION_RUN_USAGE, useClass: DrizzleStationRunUsage },
   { provide: STATION_WINDOW_RUNS, useClass: DrizzleStationWindowRuns },
+  { provide: OPEN_ALERT_STATIONS, useClass: DrizzleOpenAlertStations },
   { provide: LINE_HAND_OFFS, useClass: DrizzleLineHandOffs },
   {
     provide: RUN_ACCEPTANCE,
@@ -468,13 +474,13 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: RecheckOpenAlerts,
-    inject: [DrizzleStationAlertStateRepository, WatchStations, CLOCK, LOGGER],
+    inject: [OPEN_ALERT_STATIONS, WatchStations, CLOCK, LOGGER],
     useFactory: (
-      alertStates: DrizzleStationAlertStateRepository,
+      stations: OpenAlertStationsPort,
       watching: WatchStations,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new RecheckOpenAlerts(alertStates, watching, clock, logger),
+    ) => new RecheckOpenAlerts(stations, watching, clock, logger),
   },
   {
     provide: ProjectRunFacts,

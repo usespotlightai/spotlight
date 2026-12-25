@@ -1,5 +1,6 @@
+import type { OpenAlertStationsPort } from '@insights/application/ports/open-alert-stations.port';
 import type { WatchStations } from '@insights/application/services/watch-stations.service';
-import type { StationAlertStateRepository } from '@insights/domain/repositories/station-alert-state.repository';
+import type { WatchedStation } from '@insights/domain/aggregates/station-alert-state.aggregate';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -9,48 +10,65 @@ const AT_ONCE = 100;
 
 const EVERY_MS = 60 * 60_000;
 
-// An alert can be open on a rule or a station that is gone, where no run and no change of the line will ever end it.
+const AGAIN_AFTER_MS = 60_000;
+
+// A check of a removed station or rule can be lost, and nothing checks a removed station again. So each station with an open alert is judged again now and then, as after any run: an alert on a rule that is still there can open or end too.
 export class RecheckOpenAlerts implements PendingJobsPort {
   readonly name = 'Rechecking open station alerts';
 
-  #checkedAt: number | null = null;
+  // The last station this pass is done with, or null before the first.
+  #after: StationId | null = null;
+  #notBefore = 0;
 
   constructor(
-    private readonly alertStates: StationAlertStateRepository,
+    private readonly stations: OpenAlertStationsPort,
     private readonly watching: WatchStations,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
 
+  // One page, so that a long pass holds up neither the other jobs nor a shutdown.
   async processDue(): Promise<void> {
-    const now = this.clock.now().getTime();
-
-    if (this.#checkedAt !== null && now - this.#checkedAt < EVERY_MS) {
+    if (this.clock.now().getTime() < this.#notBefore) {
       return;
     }
 
-    this.#checkedAt = now;
-    let after: StationId | null = null;
+    try {
+      const page = await this.stations.page(this.#after, AT_ONCE);
 
-    for (;;) {
-      const stations = await this.alertStates.withOpenAlerts(after, AT_ONCE);
-
-      for (const { station } of stations) {
-        try {
-          await this.watching.recheck(station);
-        } catch (error) {
-          this.logger.warn(
-            { stationId: station.stationId.value, err: error },
-            'Could not recheck the open alerts of a station',
-          );
-        }
+      for (const station of page) {
+        await this.recheck(station);
+        this.#after = station.stationId;
       }
 
-      after = stations[stations.length - 1]?.station.stationId ?? null;
-
-      if (stations.length < AT_ONCE) {
-        return;
+      if (page.length < AT_ONCE) {
+        this.#after = null;
+        this.wait(EVERY_MS);
       }
+    } catch (error) {
+      // Goes on from the station it came to.
+      this.wait(AGAIN_AFTER_MS);
+      this.logger.warn(
+        { err: error },
+        'Could not read the stations with open alerts',
+      );
     }
+  }
+
+  private async recheck(station: WatchedStation): Promise<void> {
+    try {
+      await this.watching.recheck(station);
+    } catch (error) {
+      // When the database is gone, this fails too, and says nothing about the station.
+      await this.stations.page(null, 1);
+      this.logger.error(
+        { stationId: station.stationId.value, err: error },
+        'Could not recheck the open alerts of a station',
+      );
+    }
+  }
+
+  private wait(ms: number): void {
+    this.#notBefore = this.clock.now().getTime() + ms;
   }
 }

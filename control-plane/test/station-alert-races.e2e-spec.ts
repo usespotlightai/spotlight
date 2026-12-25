@@ -5,9 +5,12 @@ import {
   LINE_SETTINGS,
   type LineSettingsPort,
 } from '@insights/application/ports/line-settings.port';
+import {
+  OPEN_ALERT_STATIONS,
+  type OpenAlertStationsPort,
+} from '@insights/application/ports/open-alert-stations.port';
 import { RecheckOpenAlerts } from '@insights/application/services/recheck-open-alerts.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
-import { DrizzleStationAlertStateRepository } from '@insights/infrastructure/persistence/drizzle/repositories/station-alert-state.repository';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import { EventOutbox } from '@platform/events/event-outbox';
@@ -61,6 +64,8 @@ const RULE = {
   below: 0.5,
   over: 1,
 };
+
+const OPEN = { threshold: RULE.below, resolvedAt: null };
 
 describe('station alerts while the line changes (e2e)', () => {
   let app: INestApplication;
@@ -166,9 +171,21 @@ describe('station alerts while the line changes (e2e)', () => {
       stationIds: [watched],
     });
 
+  // A job of its own each time, because it looks only once an hour.
+  const recheckOpenAlerts = () =>
+    new RecheckOpenAlerts(
+      app.get<OpenAlertStationsPort>(OPEN_ALERT_STATIONS),
+      app.get(WatchStations),
+      app.get<ClockPort>(CLOCK),
+      app.get<LoggerPort>(LOGGER),
+    ).processDue();
+
   const alerts = () =>
     db
-      .select({ resolvedAt: schema.stationAlert.resolvedAt })
+      .select({
+        threshold: schema.stationAlert.threshold,
+        resolvedAt: schema.stationAlert.resolvedAt,
+      })
       .from(schema.stationAlert)
       .where(eq(schema.stationAlert.stationId, watched));
 
@@ -239,26 +256,34 @@ describe('station alerts while the line changes (e2e)', () => {
     await app.close();
   });
 
+  const resolved = {
+    threshold: RULE.below,
+    resolvedAt: expect.any(Date) as unknown,
+  };
+
   it.each([
-    ['rule', () => setAlerts([])],
-    ['station', removeStation],
+    ['ends', 'a rule that is removed', () => setAlerts([]), resolved],
+    ['ends', 'a station that is removed', removeStation, resolved],
+    [
+      'judges by the new limit',
+      'a rule that is changed',
+      () => setAlerts([{ ...RULE, below: 0.4 }]),
+      { threshold: 0.4, resolvedAt: null },
+    ],
   ])(
-    'leaves no alert open on a %s that is removed while a run is checked against it',
-    async (_what, remove) => {
+    '%s an alert on %s while a run is checked against it',
+    async (_does, _what, change, left) => {
       const { hasRead, letGo } = holdingNextWatch();
       const checking = watch();
       await hasRead;
-      await remove();
+      await change();
       const changed = watch();
       // Long enough to finish, unless it waits for the other.
       await Promise.race([changed, waited(1_000)]);
       letGo();
       await Promise.all([checking, changed]);
 
-      const left = await alerts();
-
-      expect(left).toHaveLength(1);
-      expect(left[0]?.resolvedAt).not.toBeNull();
+      expect(await alerts()).toEqual([left]);
     },
     30_000,
   );
@@ -270,19 +295,66 @@ describe('station alerts while the line changes (e2e)', () => {
     'ends an alert that is still open on a removed %s when it rechecks the open ones',
     async (_what, remove) => {
       await watch();
-      expect(await alerts()).toEqual([{ resolvedAt: null }]);
+      expect(await alerts()).toEqual([OPEN]);
       await remove();
 
-      // One of its own, because it looks only once an hour.
-      await new RecheckOpenAlerts(
-        app.get(DrizzleStationAlertStateRepository),
-        app.get(WatchStations),
-        app.get<ClockPort>(CLOCK),
-        app.get<LoggerPort>(LOGGER),
-      ).processDue();
+      await recheckOpenAlerts();
 
       expect((await alerts())[0]?.resolvedAt).not.toBeNull();
     },
     30_000,
   );
+
+  it('leaves an alert alone on a rule that is still there and still crossed', async () => {
+    await watch();
+    const before = await db
+      .select()
+      .from(schema.stationAlert)
+      .where(eq(schema.stationAlert.stationId, watched));
+
+    await recheckOpenAlerts();
+
+    expect(before).toHaveLength(1);
+    expect(
+      await db
+        .select()
+        .from(schema.stationAlert)
+        .where(eq(schema.stationAlert.stationId, watched)),
+    ).toEqual(before);
+  }, 30_000);
+
+  it('rechecks the other stations when an alert of one cannot be read', async () => {
+    await watch();
+    await setAlerts([]);
+    // Its alert is over a number of runs that no rule can have.
+    const unreadable = randomUUID();
+    await db.insert(schema.stationAlertState).values({
+      stationId: unreadable,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      lineId: team.line.id.value,
+    });
+    await db.insert(schema.stationAlert).values({
+      id: randomUUID(),
+      stationId: unreadable,
+      measure: 'failed_rate',
+      condition: 'below',
+      threshold: 0.5,
+      over: 0,
+      value: 0,
+      runId: randomUUID(),
+      taskId: team.list.id.value,
+      firedAt: ago(1),
+    });
+
+    try {
+      await recheckOpenAlerts();
+
+      expect(await alerts()).toEqual([resolved]);
+    } finally {
+      await db
+        .delete(schema.stationAlertState)
+        .where(eq(schema.stationAlertState.stationId, unreadable));
+    }
+  }, 30_000);
 });

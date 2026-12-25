@@ -45,20 +45,6 @@ export class StationAlertStatesInMemory implements StationAlertStateRepository {
     );
   }
 
-  async withOpenAlerts(
-    after: StationId | null,
-    max: number,
-  ): Promise<readonly StationAlertState[]> {
-    return [...this.stored.entries()]
-      .filter(
-        ([stationId, each]) =>
-          each.open.length > 0 && (after === null || stationId > after.value),
-      )
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .slice(0, max)
-      .map(([, each]) => each);
-  }
-
   async ofScope(
     scope: DeletionScope,
     max: number,
