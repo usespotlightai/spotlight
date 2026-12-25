@@ -82,27 +82,7 @@ const unlinkedIn = ({ twist }: History, a: number, b: number): boolean =>
 
 const PLACES = [0, 1, 2] as const;
 
-// A waiting pattern of the code that could go into an open task and as well to a running search of its station. Which of the two it goes to is not decided yet, so it is not judged.
-const couldGoToTaskOrSearch = (history: History): boolean =>
-  PLACES.some((at) => {
-    const couldGoTo = (stage: Stage) =>
-      PLACES.some(
-        (lead) =>
-          history.stages[lead] === stage &&
-          showSame(history, lead, at) &&
-          !unlinkedIn(history, lead, at) &&
-          (stage !== 'leads a search' ||
-            stationOf(history, lead) === stationOf(history, at)),
-      );
-
-    return (
-      history.stages[at].startsWith('code') &&
-      couldGoTo('filed to a task') &&
-      couldGoTo('leads a search')
-    );
-  });
-
-const ALL: readonly History[] = STAGES.flatMap((first) =>
+const HISTORIES: readonly History[] = STAGES.flatMap((first) =>
   STAGES.flatMap((second) =>
     STAGES.flatMap((third) =>
       OVERLAPS.flatMap((overlaps) =>
@@ -115,8 +95,6 @@ const ALL: readonly History[] = STAGES.flatMap((first) =>
     ),
   ),
 );
-
-const HISTORIES = ALL.filter((history) => !couldGoToTaskOrSearch(history));
 
 // ---- The model ----
 
@@ -150,10 +128,15 @@ const expectedOf = (
       : [0, 1, 2];
   const goes = new Map<number, number | null>();
 
-  // Of two filed to a task, or of two that lead a search, the higher rank comes first.
-  if (twist === 'the last ranks above the others') {
-    groups.sort((a, b) => Number(b.lead === 2) - Number(a.lead === 2));
-  }
+  // A running search comes before an open task, wherever either is ranked; of two of one kind the higher rank comes first.
+  groups.sort(
+    (a, b) =>
+      Number(stages[b.lead] === 'leads a search') -
+        Number(stages[a.lead] === 'leads a search') ||
+      (twist === 'the last ranks above the others'
+        ? Number(b.lead === 2) - Number(a.lead === 2)
+        : 0),
+  );
 
   for (const stage of WAITING) {
     for (const at of orderOf(stage).filter((each) => stages[each] === stage)) {
@@ -282,11 +265,11 @@ oracleProperty({
   id: 'maintenance-links-of-a-line',
   law: {
     statement:
-      'Each waiting pattern of a line goes under the first one that shows the same cause and can take it, else it is on its own. Those already filed come first, then those that wait for the team, then those watched; among the last two the ones about the station config first; then the higher rank, then the one that waits longest. A task already filed takes only patterns of the code. A running search, and a waiting pattern of the config, take any pattern of their station and none of another; a waiting pattern of the code takes only others of the code. A pattern never goes with one that a person unlinked it from, not through a third one either. What is filed keeps its link, and what is for the team to change is never linked.',
+      'Each waiting pattern of a line goes under the first one that shows the same cause and can take it, else it is on its own. Those already filed come first, then those that wait for the team, then those watched; among the filed the ones whose search runs first, among the others the ones about the station config; then the higher rank, then the one that waits longest. A task already filed takes only patterns of the code. A running search, and a waiting pattern of the config, take any pattern of their station and none of another; a waiting pattern of the code takes only others of the code. A pattern never goes with one that a person unlinked it from, not through a third one either. What is filed keeps its link, and what is for the team to change is never linked.',
     authority:
       "pattern-links.spec.ts: 'links each pattern only to a lead whose own evidence it overlaps, with why', 'never links a pattern a person unlinked, nor through a third one', 'puts a waiting pattern into the task of a filed one, and never merges two filed tasks', 'never puts a station pattern into a task already filed: it leads its own search' and 'links two station patterns of one station into one search, and not those of two stations'.",
     limits:
-      'Three patterns, which show the same cause by the runs they share. A waiting pattern of the code that shows the same cause as an open task and as a running search of its station is not judged: whether it goes to the task or to the search is not decided yet. What else shows it is in the oracle maintenance-same-cause. Of two that are equal in all of this, the order of their ids decides; that is only so that the answer stays the same.',
+      'Three patterns, which show the same cause by the runs they share. What else shows it is in the oracle maintenance-same-cause. Of two that are equal in all of this, the order of their ids decides; that is only so that the answer stays the same.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/pattern-links.ts#patternLinksOf',
