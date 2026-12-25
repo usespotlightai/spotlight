@@ -66,6 +66,7 @@ const invite = (
   invitedBy: by ? inviter(by) : null,
   invitedAt: daysAgo(invitedDaysAgo),
   expiresAt: daysAgo(invitedDaysAgo - INVITE_DAYS),
+  status: by ? 'pending' : 'stopped',
 });
 
 const INVITES: WorkspaceInviteResponseDto[] = [
@@ -144,7 +145,7 @@ const PREVIEWS: InvitePreview[] = [
   preview(
     'invite_left',
     'dana.wright@contractors.io',
-    'pending',
+    'stopped',
     'member',
     [],
     null,
