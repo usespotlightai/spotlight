@@ -321,6 +321,51 @@ describe('Sandbox', () => {
     expect(onTrust.source?.poolId).toBeNull();
   });
 
+  it('stays held by the next attempt of a run when it hears late that the attempt before left', () => {
+    const run = RunId.of('run_1');
+    const held = started()
+      .releaseRun(run, later(1_000))
+      .holdRun(run, later(2_000), 2);
+
+    expect(held.releaseRun(run, later(5_000), 1)).toBe(held);
+    expect(held.releaseRun(run, later(5_000), 2).idleSince).toEqual(
+      later(5_000),
+    );
+    expect(held.releaseRun(run, later(5_000), 3).isIdle).toBe(true);
+  });
+
+  it('goes free at any word that an attempt of its run left when it does not know which attempt holds it', () => {
+    const run = RunId.of('run_1');
+
+    expect(started().releaseRun(run, later(5_000), 1).isIdle).toBe(true);
+  });
+
+  it('is held by the later attempt when its run holds it already', () => {
+    const run = RunId.of('run_1');
+    const held = started().holdRun(run, later(1_000), 2);
+
+    expect(held.leases).toEqual([
+      SandboxLease.of(LeaseHolder.run(run), later(1_000), 2),
+    ]);
+    expect(held.holdRun(run, later(2_000), 2)).toBe(held);
+  });
+
+  it('is kept from another run only while a run works in it on a host that is online', () => {
+    const run = RunId.of('run_1');
+    const other = RunId.of('run_2');
+    const edited = started()
+      .releaseRun(run, NOW)
+      .holdAttached(LeaseHolder.editor('conn_1'), NOW);
+    const archived = started().holdArchiveOf(run, 1, NOW).releaseRun(run, NOW);
+
+    expect(started().isKeptFrom(other, reporting, NOW)).toBe(true);
+    expect(started().isKeptFrom(run, reporting, NOW)).toBe(false);
+    expect(started().isKeptFrom(other, reporting, later(90_000))).toBe(false);
+    expect(started().isKeptFrom(other, null, NOW)).toBe(false);
+    expect(edited.isKeptFrom(other, reporting, NOW)).toBe(false);
+    expect(archived.isKeptFrom(other, reporting, NOW)).toBe(false);
+  });
+
   it('becomes idle when its run lets go of it, and ignores a run that does not hold it', () => {
     const sandbox = started();
 
@@ -592,6 +637,37 @@ describe('Sandbox', () => {
     ).toThrow(InconsistentStateError);
     expect(() => withLeases([], null)).toThrow(InconsistentStateError);
   });
+
+  it('is refused when it is stored with an impossible version, or held by a run while no host started it', () => {
+    const sandbox = started();
+    const stored: Parameters<typeof Sandbox.rehydrate>[0] = {
+      id: sandbox.id,
+      workspaceId: sandbox.workspaceId,
+      key: sandbox.key,
+      stage: sandbox.stage,
+      leases: sandbox.leases,
+      idleSince: sandbox.idleSince,
+      hostMissedSince: sandbox.hostMissedSince,
+      startedAt: sandbox.startedAt,
+      base: sandbox.base,
+      version: 0,
+    };
+
+    expect(Sandbox.rehydrate(stored).version).toBe(0);
+    expect(() => Sandbox.rehydrate({ ...stored, version: -1 })).toThrow(
+      'has an impossible version (-1)',
+    );
+    expect(() => Sandbox.rehydrate({ ...stored, version: 0.5 })).toThrow(
+      'has an impossible version (0.5)',
+    );
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stored,
+        stage: { kind: 'open', warm: null, retiring: false, placement: null },
+      }),
+    ).toThrow('while no host started it');
+  });
+
   describe('kept for a follow-up', () => {
     const RUN = RunId.of('run_1');
 
@@ -867,6 +943,10 @@ describe('Sandbox', () => {
       expect(() => sandbox.drain()).toThrow(InconsistentStateError);
     });
 
+    it('is not warm, so it fits no offer for a warm sandbox', () => {
+      expect(requested().warmFits(RunnerOffer.none())).toBe(false);
+    });
+
     it('takes no run before a host starts it', () => {
       expect(() => requested().holdRun(RunId.of('run_1'), later(1))).toThrow(
         InconsistentStateError,
@@ -1057,6 +1137,14 @@ describe('Sandbox', () => {
       ).toEqual([]);
     });
 
+    it('renews no lease of a sandbox that is gone', () => {
+      const gone = idle()
+        .holdAttached(forward('fwd_1'), later(1_000))
+        .lost(later(2_000));
+
+      expect(gone.renewAttached(forward('fwd_1'), later(3_000))).toBe(gone);
+    });
+
     it('keeps a forward lease like an editor lease, but does not count it as an editor', () => {
       const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
 
@@ -1149,7 +1237,7 @@ describe('Sandbox', () => {
       expect(() => SandboxLease.of(LeaseHolder.archive(RUN), later(0))).toThrow(
         InconsistentStateError,
       );
-      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 1)).toThrow(
+      expect(() => SandboxLease.of(LeaseHolder.run(RUN), later(0), 0)).toThrow(
         InconsistentStateError,
       );
     });
@@ -1604,6 +1692,22 @@ describe('Sandbox events for waiting claims', () => {
     expect(warm.pullEvents()).toEqual([
       new SandboxRequested(SANDBOX, WORKSPACE),
     ]);
+  });
+
+  it('records nothing when an editor lets go of it while it is idle already', () => {
+    const idle = started()
+      .releaseRun(RunId.of('run_1'), later(1_000))
+      .holdAttached(editor('conn_1'), later(2_000));
+    idle.pullEvents();
+
+    const released = idle.releaseAttached(editor('conn_1'), later(3_000));
+
+    expect(released.leases).toEqual([]);
+    expect(released.pullEvents()).toEqual([]);
+  });
+
+  it('fetches no repositories for a base when it builds none', () => {
+    expect(started().fetchesForBaseAt(NOW)).toBe(false);
   });
 
   it('records that it became idle when its last run lets go of it, and nothing when a run takes it', () => {

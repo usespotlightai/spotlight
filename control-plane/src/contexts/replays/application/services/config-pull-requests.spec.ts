@@ -675,6 +675,18 @@ describe('picking a search candidate', () => {
     });
   });
 
+  it('counts the try also when it fails with an error that has no text', async () => {
+    configs.failing = Object.defineProperty(new Error('x'), 'message', {
+      get: () => {
+        throw new Error('no message');
+      },
+    });
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opening', retries: 1 });
+  });
+
   it('fails at once when the line names no source', async () => {
     suppliers.lines.station = async () => ({ ...STATION_VIEW, source: null });
     await pick();
@@ -1057,8 +1069,10 @@ describe('following a config pull request after it opened', () => {
     await pick();
     liveMovedOn();
     await opening().processDue();
-    await following().check(only().id);
 
+    // It says that Spotlight closes it, also when it already does.
+    expect(await following().check(only().id)).toBe(true);
+    expect(await following().check(only().id)).toBe(true);
     expect(only()).toMatchObject({
       current: 'closing',
       closedBecause: 'stale',
@@ -1072,7 +1086,9 @@ describe('following a config pull request after it opened', () => {
       judge: { claims: ['The change keeps the build green.'] },
     });
     await opening().processDue();
-    await following().check(only().id);
+
+    expect(await following().check(only().id)).toBe(false);
+
     await following().lineChanged(STATION_VIEW.lineId);
     await closing().processDue();
 

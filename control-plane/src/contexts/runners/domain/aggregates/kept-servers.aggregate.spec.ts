@@ -95,6 +95,10 @@ describe('KeptServers', () => {
     expect(kept.pullEvents()).toEqual([expect.any(KeptServersChanged)]);
   });
 
+  it('says nothing changed when it starts with no servers', () => {
+    expect(first().pullEvents()).toEqual([]);
+  });
+
   it('keeps at most sixteen servers and drops the oldest', () => {
     const kept = first();
 

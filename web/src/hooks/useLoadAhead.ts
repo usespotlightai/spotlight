@@ -20,6 +20,7 @@ import { harnessesQuery } from '@/hooks/api/useHarnesses';
 import { inboxQuery } from '@/hooks/api/useInbox';
 import { linesQuery } from '@/hooks/api/useLines';
 import { teamRunsQuery } from '@/hooks/api/useTeamRuns';
+import { askForLastingStorage } from '@/lib/lasting-storage';
 import { liveStaleTime } from '@/lib/live';
 import {
   createLoadAhead,
@@ -28,7 +29,7 @@ import {
   readKept,
 } from '@/lib/load-ahead';
 import { nonEmpty } from '@/lib/non-empty';
-import { queryCacheOwner } from '@/lib/query-cache';
+import { queryCacheOwner, savedDataIsComplete } from '@/lib/query-cache';
 
 export const LOAD_AHEAD_AFTER_MS = 5_000;
 export const LOAD_AHEAD_EVERY_MS = 60_000;
@@ -90,25 +91,29 @@ const loadRound = async (
   loading: Loading,
   load: Loads,
   teamIds: readonly string[],
-): Promise<void> => {
+): Promise<boolean> => {
   const { client, slug, stopped } = loading;
 
   await orNone(read(client, harnessesQuery(slug)));
-  await load.inbox(
-    inboxPages(loading, await orNone(read(client, inboxQuery(slug)))),
-    stopped,
-  );
+  const loaded = [
+    await load.inbox(
+      inboxPages(loading, await orNone(read(client, inboxQuery(slug)))),
+      stopped,
+    ),
+  ];
 
   if (stopped()) {
-    return;
+    return false;
   }
 
   const tasks = (
     await Promise.all(teamIds.map((teamId) => tasksOf(client, teamId)))
   ).flat();
 
-  await load.tasks(taskPages(loading, tasks), stopped);
-  await load.insights(insightsPages(client, teamIds), stopped);
+  loaded.push(await load.tasks(taskPages(loading, tasks), stopped));
+  loaded.push(await load.insights(insightsPages(client, teamIds), stopped));
+
+  return loaded.every(Boolean);
 };
 
 export function useLoadAhead(
@@ -141,9 +146,16 @@ export function useLoadAhead(
 
     const round = async () => {
       if (!stopped()) {
-        await loadRound({ client, slug, stopped }, load, teamIds).catch(
-          () => undefined,
-        );
+        const whole = await loadRound(
+          { client, slug, stopped },
+          load,
+          teamIds,
+        ).catch(() => false);
+
+        if (whole) {
+          await savedDataIsComplete();
+          void askForLastingStorage();
+        }
       }
 
       if (!closed) {
