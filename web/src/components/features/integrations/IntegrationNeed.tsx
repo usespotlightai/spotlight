@@ -30,8 +30,20 @@ export function IntegrationNeed({
     );
   }
 
+  if (admin && integration.newHosts.length > 0) {
+    return (
+      <TeamAccountButton integration={integration} teamId={teamId} again />
+    );
+  }
+
   if (actsAsEachPerson(integration) && !mine) {
     return <YourAccountButton integration={integration} teamId={teamId} />;
+  }
+
+  if (mine && mine.newHosts.length > 0) {
+    return (
+      <YourAccountButton integration={integration} teamId={teamId} again />
+    );
   }
 
   return null;

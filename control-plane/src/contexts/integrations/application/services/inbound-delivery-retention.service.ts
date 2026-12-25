@@ -1,4 +1,7 @@
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import {
+  type DeliveryVersion,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -21,7 +24,10 @@ export class InboundDeliveryRetention {
     let purged = 0;
 
     for (const delivery of finished) {
-      if (delivery.isPastRetention(now) && (await this.removed(delivery))) {
+      if (
+        InboundDelivery.isPastRetention(delivery, now) &&
+        (await this.removed(delivery))
+      ) {
         purged += 1;
       }
     }
@@ -43,7 +49,7 @@ export class InboundDeliveryRetention {
     }
   }
 
-  private async removed(delivery: InboundDelivery): Promise<boolean> {
+  private async removed(delivery: DeliveryVersion): Promise<boolean> {
     try {
       await this.deliveries.remove(delivery);
       return true;

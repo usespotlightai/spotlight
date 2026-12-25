@@ -1,6 +1,7 @@
 import type { HookCallsPort } from '@integrations/application/ports/hook-calls.port';
 import type {
   HookEventInstance,
+  HookCondition,
   HookRuntimePort,
   ListeningHook,
   StepRequest,
@@ -222,7 +223,7 @@ export const firingsInMemory = (
 
 export const runtimeOf = (
   hooks: ListeningHook[],
-  whenHolds: () => boolean = () => true,
+  condition: () => HookCondition = () => 'holds',
   briefed: HookRuntimePort['briefed'] = () => null,
 ): Mocked<HookRuntimePort> =>
   ({
@@ -231,7 +232,7 @@ export const runtimeOf = (
       async (id: HookDefinitionId) =>
         hooks.find((each) => each.id.equals(id)) ?? null,
     ),
-    whenHolds: vi.fn<HookRuntimePort['whenHolds']>(whenHolds),
+    condition: vi.fn<HookRuntimePort['condition']>(condition),
     written: vi.fn<HookRuntimePort['written']>((): WrittenStep => {
       throw new Error('This test writes out no step.');
     }),

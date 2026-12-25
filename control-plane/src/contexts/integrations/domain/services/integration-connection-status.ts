@@ -7,7 +7,11 @@ export const INTEGRATION_CONNECTION_STATUSES = [
 export type IntegrationConnectionStatus =
   (typeof INTEGRATION_CONNECTION_STATUSES)[number];
 
-export const CONNECTION_PROBLEMS = ['other-client', 'refresh-failed'] as const;
+export const CONNECTION_PROBLEMS = [
+  'other-client',
+  'refresh-failed',
+  'new-host',
+] as const;
 
 export type ConnectionProblem = (typeof CONNECTION_PROBLEMS)[number];
 
@@ -26,6 +30,7 @@ export const connectionProblemOf = (
   requiresConnection: boolean,
   connection: TeamConnectionFacts | null,
   ownClient: string | null,
+  newHosts: readonly string[] = [],
 ): ConnectionProblem | null => {
   if (!requiresConnection || connection === null) {
     return null;
@@ -35,7 +40,11 @@ export const connectionProblemOf = (
     return 'other-client';
   }
 
-  return isUsableConnection(connection) ? null : 'refresh-failed';
+  if (!isUsableConnection(connection)) {
+    return 'refresh-failed';
+  }
+
+  return newHosts.length > 0 ? 'new-host' : null;
 };
 
 export const connectionStatusOf = (

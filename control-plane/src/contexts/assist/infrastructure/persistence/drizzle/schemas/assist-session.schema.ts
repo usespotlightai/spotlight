@@ -3,6 +3,7 @@ import { ASSIST_FAILURE_REASONS } from '@assist/domain/value-objects/assist-fail
 import {
   amount,
   isCurrencyCode,
+  jsonb,
   literals,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
@@ -13,7 +14,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,

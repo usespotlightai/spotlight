@@ -1,5 +1,6 @@
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
 import type {
+  HookCondition,
   ListeningHook,
   StepRequest,
   StepResult,
@@ -61,14 +62,14 @@ const setUp = (
   hooks: ListeningHook[],
   step: (request: StepRequest) => StepResult,
   {
-    whenHolds = () => true,
+    condition = () => 'holds',
     stored = null,
     task = TASK,
     repeats = 0,
     notice = 'reported',
     movedOn = false,
   }: {
-    whenHolds?: () => boolean;
+    condition?: () => HookCondition;
     stored?: HookFiring | null;
     task?: LinkedTaskView | null;
     repeats?: number;
@@ -77,7 +78,7 @@ const setUp = (
   } = {},
 ) => {
   const telemetry = telemetryInMemory();
-  const runtime = runtimeOf(hooks, whenHolds);
+  const runtime = runtimeOf(hooks, condition);
   const steps = stepsOf(step);
   const inMemory = firingsInMemory(stored);
   const history = {
@@ -599,13 +600,45 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
     const { hooked, notes, last } = setUp(
       [hookNamed('dba', ['tell'])],
       () => done('tell'),
-      { whenHolds: () => false, repeats: 5, stored: stored(MERGED) },
+      { condition: () => 'does-not-hold', repeats: 5, stored: stored(MERGED) },
     );
 
     await hooked.workOne();
 
     expect(notes.failed).not.toHaveBeenCalled();
     expect(last()?.progress).toMatchObject({ because: 'no-longer-matches' });
+  });
+
+  it('fails a merged pull request whose condition took too long, with the reason', async () => {
+    const { hooked, last } = setUp(
+      [hookNamed('dba', ['tell'])],
+      () => done('tell'),
+      {
+        condition: () => ({ unanswered: 'took too long', code: 'timeout' }),
+        stored: stored(MERGED),
+      },
+    );
+
+    await hooked.workOne();
+
+    expect(last()?.failure?.reason).toBe(
+      'The condition of hook dba took too long, so the hook did not run.',
+    );
+  });
+
+  it('says of a condition that what it read was too large, and does not try it again', async () => {
+    const { hooked, last } = setUp(
+      [hookNamed('dba', ['tell'])],
+      () => done('tell'),
+      {
+        condition: () => ({ unanswered: 'read too much', code: 'too-large' }),
+        stored: stored(MERGED),
+      },
+    );
+
+    await hooked.workOne();
+
+    expect(last()?.failure?.code).toBe('too-large');
   });
 
   it('stores a stop it could not yet report, to report it again later', async () => {
@@ -785,7 +818,7 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
     const { hooked, last, take } = setUp(
       [hookNamed('dba', ['tell'])],
       () => done('tell'),
-      { whenHolds: () => false, stored: stored(MERGED) },
+      { condition: () => 'does-not-hold', stored: stored(MERGED) },
     );
 
     await hooked.workOne();

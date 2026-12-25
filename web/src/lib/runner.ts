@@ -268,10 +268,16 @@ const THROUGH_SPOTLIGHT_EGRESS = t('runners.runner.throughSpotlightEgress');
 
 const NO_SECRETS_TIP = t('runners.runner.takesNoSecrets');
 
+const NO_PROVISIONER_TIP = t('runners.runner.noPlatformProvisioner');
+
 export const platformPoolTip = (
   platform: PlatformPoolSourceResponseDto,
-): string =>
-  [
+): string => {
+  if (!platform.hasProvisioner) {
+    return NO_PROVISIONER_TIP;
+  }
+
+  return [
     PLATFORM_POOL_TIP,
     ...(platform.allowsSecrets
       ? platform.egress
@@ -282,6 +288,7 @@ export const platformPoolTip = (
           NO_SECRETS_TIP,
         ]),
   ].join(' ');
+};
 
 export const poolStatus = (pool: PushPool): string => {
   const running = pool.runners.filter(

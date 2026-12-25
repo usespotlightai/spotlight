@@ -368,6 +368,19 @@ describe('RunnerPool for the platform', () => {
     expect(aPullPool().canProvision(true)).toBe(false);
   });
 
+  it('would provision once enabled only while it is disabled and not deleted, and the deployment sets its provisioner', () => {
+    const disabled = aPlatformPool({ disabled: true });
+
+    expect(disabled.provisionsOnceEnabled(true)).toBe(true);
+    expect(disabled.provisionsOnceEnabled(false)).toBe(false);
+    expect(aPlatformPool().provisionsOnceEnabled(true)).toBe(false);
+    expect(
+      disabled
+        .delete(ChangeActor.spotlight(WorkspaceId.of('ws_1')))
+        .provisionsOnceEnabled(true),
+    ).toBe(false);
+  });
+
   it('provisions for work that needs egress only with an egress the deployment can use, and the platform pool only once the operator allows it secrets', () => {
     const both = { poolSet: true, egressSet: true };
 
@@ -615,11 +628,11 @@ describe('RunnerPool for the platform', () => {
     expect(pool.configure({ maxRuns: null }, BY)).toBe(pool);
   });
 
-  it('is held back while it is disabled or has a run limit, and a pool of the workspace never is', () => {
-    expect(aPlatformPool().isHeldBack).toBe(false);
-    expect(aPlatformPool({ disabled: true }).isHeldBack).toBe(true);
-    expect(aPlatformPool({ maxRuns: 5 }).isHeldBack).toBe(true);
-    expect(aPullPool({ maxRuns: 5 }).isHeldBack).toBe(false);
+  it('lacks its provisioner while the deployment sets no platform provisioner, and a pool of the workspace never does', () => {
+    expect(aPlatformPool().lacksProvisioner(true)).toBe(false);
+    expect(aPlatformPool().lacksProvisioner(false)).toBe(true);
+    expect(aPushPool().lacksProvisioner(false)).toBe(false);
+    expect(aPullPool().lacksProvisioner(false)).toBe(false);
   });
 
   it('records one change when the operator disables the pool and allows it work in one step', () => {

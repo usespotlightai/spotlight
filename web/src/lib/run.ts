@@ -114,6 +114,8 @@ const WAIT_REASONS: Readonly<
     t('runs.run.thePoolsThatCanTake', { what: workName(work) }),
   'platform-pool-not-allowed': (work) =>
     t('runs.run.onlyThePlatformPoolCan', { what: workName(work) }),
+  'platform-pool-disabled': (work) =>
+    t('runs.run.platformPoolIsOff', { what: workName(work) }),
   'no-pool-keeps-its-working-copies': (work) =>
     t('runs.run.noPoolOrTrustKeeps', { what: workName(work) }),
   // A judging run names no label and no image, so this reason means that no pool or host is connected.

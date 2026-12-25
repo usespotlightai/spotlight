@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import type { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
@@ -5,7 +6,7 @@ import type { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 const LONG = 400;
 
 export const shortened = (value: string): string =>
-  value.length > LONG ? `${value.slice(0, LONG)}…` : value;
+  value.length > LONG ? `${startOf(value, LONG)}…` : value;
 
 export const written = (name: string, value: string): string =>
   value.includes('\n')

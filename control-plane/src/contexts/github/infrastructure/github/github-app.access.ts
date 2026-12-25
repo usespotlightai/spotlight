@@ -1,3 +1,5 @@
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
+import { InstallationRefusedError } from '@github/application/errors/installation-refused.error';
 import type {
   InstallationPermissionsDto,
   InstallationPermissionsPort,
@@ -20,11 +22,16 @@ import { z } from 'zod';
 
 const API = 'https://api.github.com';
 
+// While its owner has the app suspended, and once the app is uninstalled.
+const NO_TOKEN_FOR_IT: ReadonlySet<number> = new Set([403, 404]);
+
 const RENEW_BEFORE_MS = 60_000;
 
 const PERMISSIONS_FRESH_MS = 30_000;
 
 const PERMISSIONS_TIMEOUT_MS = 5_000;
+
+const TOKEN_TIMEOUT_MS = 30_000;
 
 const TOKEN_WITHOUT_WORKFLOWS_RENEWS_AFTER_MS = 5 * 60_000;
 
@@ -187,13 +194,19 @@ export class GitHubAppAccess
   }
 
   private async mint(installation: GitHubInstallation): Promise<Minted> {
-    const response = await fetch(
-      `${API}/app/installations/${installation.value}/access_tokens`,
-      {
-        method: 'POST',
-        headers: this.asTheApp(),
-      },
-    );
+    const path = `/app/installations/${installation.value}/access_tokens`;
+    const unanswered = (error: unknown): never => {
+      throw new GitHubTokenUnansweredError(`POST ${path}`, error);
+    };
+    const response = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: this.asTheApp(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    }).catch(unanswered);
+
+    if (NO_TOKEN_FOR_IT.has(response.status)) {
+      throw new InstallationRefusedError(response.status);
+    }
 
     if (!response.ok) {
       throw new UpstreamError(
@@ -203,7 +216,9 @@ export class GitHubAppAccess
       );
     }
 
-    const answer = MINTED_TOKEN.safeParse(await response.json());
+    const answer = MINTED_TOKEN.safeParse(
+      await response.json().catch(unanswered),
+    );
     const token = answer.data?.token;
     const expiresAt = answer.data?.expires_at;
 

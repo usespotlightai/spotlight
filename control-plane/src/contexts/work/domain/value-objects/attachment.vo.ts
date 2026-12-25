@@ -1,3 +1,4 @@
+import { endOf } from '@shared-kernel/domain/end-of';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { AttachmentId } from '@work/domain/value-objects/attachment-id.vo';
@@ -16,10 +17,11 @@ const LEADING = /^[\s.\udc00-\udfff]+/;
 const NAMELESS = 'file';
 
 const named = (raw: string): string =>
-  (raw.split(/[\\/]/).pop() ?? '')
+  endOf(
     // oxlint-disable-next-line no-control-regex -- a file name must not contain these characters
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .slice(-MAX_NAME)
+    (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f]/g, ''),
+    MAX_NAME,
+  )
     .replace(LEADING, '')
     .trimEnd();
 

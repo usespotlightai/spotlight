@@ -1,5 +1,6 @@
 import type {
   HostOfferAtWork,
+  OfferAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -51,6 +52,10 @@ import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { OncePer } from '@shared-kernel/application/services/once-per';
 import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -68,6 +73,9 @@ const PAGE = 200;
 const MAX_PAGES = 10;
 
 const NOTED_FOR_MS = 10 * 60_000;
+
+// The runs of an expired reservation wait for a runner, so it is never left for as long as other entries.
+const LONGEST_REST_MS = 5 * 60_000;
 
 type Provisioned = 'done' | 'try-another';
 
@@ -161,6 +169,8 @@ export class ProvisionWork {
 
   readonly #settled = new SettledQueues();
 
+  readonly #ending: EntriesApart;
+
   constructor(
     private readonly runs: RunRepository,
     private readonly awaitingRuns: AwaitingProvisionPort,
@@ -174,7 +184,12 @@ export class ProvisionWork {
     private readonly logger: LoggerPort,
     private readonly waits: RunWaitsPort,
     private readonly harnessKeys: HeldHarnessKeys,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#ending = apart.job('Ending expired reservations', {
+      longestMs: LONGEST_REST_MS,
+    });
+  }
 
   async due(): Promise<void> {
     await this.expired();
@@ -196,6 +211,7 @@ export class ProvisionWork {
       })),
     );
     const hostsBy = byWorkspace(offers.hostOffers);
+    const disabledBy = byWorkspace(offers.disabledPlatformPools);
 
     // A workspace with no pool to ask still notes why its runs wait, as when only the hosts of a pull pool take them.
     await awaitAll(
@@ -204,6 +220,7 @@ export class ProvisionWork {
           queue,
           [...(poolsBy.get(queue.workspaceId.value) ?? [])].sort(offerOrder),
           hostsBy.get(queue.workspaceId.value) ?? [],
+          disabledBy.get(queue.workspaceId.value) ?? [],
         ),
       ),
     );
@@ -223,6 +240,7 @@ export class ProvisionWork {
     queue: AwaitingQueue,
     pools: readonly OfferedPool[],
     hostOffers: readonly HostOfferAtWork[],
+    disabledPlatformPools: readonly OfferAtWork[],
   ): Promise<void> {
     const { workspaceId } = queue;
     const rooms = await Promise.all(
@@ -265,8 +283,7 @@ export class ProvisionWork {
       if (!chosen) {
         const cause = waitReasonFor(
           provisionable.placement,
-          pools,
-          hostOffers,
+          { pools, hostOffers, disabledPlatformPools },
           provisionable.needs,
         );
 
@@ -301,6 +318,7 @@ export class ProvisionWork {
       queue: queue.fingerprint,
       pools,
       hostOffers: hostOffers.map(canonicalJson).sort(),
+      disabledPlatformPools,
       rooms,
       imageRooms,
       held: [...held].sort(),
@@ -425,28 +443,48 @@ export class ProvisionWork {
     return 'part';
   }
 
+  // A reservation that cannot be ended must not keep the work of every workspace from its runners.
   private async expired(): Promise<void> {
     const now = this.clock.now();
 
-    for (const run of await this.runs.withExpiredReservations(now)) {
-      const { reservation } = run;
+    for (const { id, workspaceId } of await this.runs.withExpiredReservations(
+      now,
+    )) {
+      await this.#ending.work(
+        {
+          key: id.value,
+          about: { runId: id.value, workspaceId: workspaceId.value },
+        },
+        async () => {
+          const run = await this.runs.findById(id);
 
-      if (reservation && run.reservationExpiredAt(now)) {
-        await this.failures.failed(
-          run.id,
-          reservation.runner,
-          await this.expiry(reservation.runner, reservation.until),
-          now,
-        );
-      }
+          if (run?.reservation && run.reservationExpiredAt(now)) {
+            const { runner, until } = run.reservation;
+
+            await this.failures.failed(
+              id,
+              runner,
+              await this.expiry(runner, until),
+              now,
+            );
+          }
+        },
+      );
     }
 
     for (const expired of await this.reviewWork.expired(now)) {
-      await this.reviewWork.failed(
-        expired.work,
-        expired.runner,
-        await this.expiry(expired.runner, expired.until),
-        now,
+      await this.#ending.work(
+        {
+          key: expired.work.id.value,
+          about: { reviewWorkId: expired.work.id.value },
+        },
+        async () =>
+          this.reviewWork.failed(
+            expired.work,
+            expired.runner,
+            await this.expiry(expired.runner, expired.until),
+            now,
+          ),
       );
     }
   }

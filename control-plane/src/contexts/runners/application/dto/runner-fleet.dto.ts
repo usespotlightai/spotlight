@@ -7,6 +7,7 @@ export type CredentialSourceDto =
       readonly platform: {
         readonly egress: boolean;
         readonly allowsSecrets: boolean;
+        readonly hasProvisioner: boolean;
       } | null;
     }
   | { readonly kind: 'trust'; readonly key: string | null };

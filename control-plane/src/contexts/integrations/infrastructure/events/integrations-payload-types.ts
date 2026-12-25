@@ -65,6 +65,7 @@ import { SkippedHook } from '@integrations/domain/value-objects/skipped-hook.vo'
 import { SpecFetchResult } from '@integrations/domain/value-objects/spec-fetch-result.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
 import { SpecRefreshDetail } from '@integrations/domain/value-objects/spec-refresh-detail.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolInputs } from '@integrations/domain/value-objects/tool-inputs.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
@@ -140,6 +141,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   HookUpdated,
   HookDeleted,
   IntegrationConnected,
+  TokenDestinations,
   IntegrationCreated,
   IntegrationUpdated,
   IntegrationSpecRefreshed,

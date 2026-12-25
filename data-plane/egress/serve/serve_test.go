@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -41,6 +43,8 @@ type granted struct {
 	noRun     bool
 	secrets   map[string]string
 	bound     []string
+	denied    string
+	other     string
 }
 
 type controlPlane struct {
@@ -56,6 +60,7 @@ type controlPlane struct {
 	authorizes        int
 	port              int
 	failSend          int
+	failFetch         bool
 	extraAllowedHosts []string
 }
 
@@ -79,12 +84,29 @@ func (c *controlPlane) FetchRunSecretsFor(_ context.Context, credential, recipie
 	defer c.mu.Unlock()
 
 	c.fetches++
+	if c.failFetch {
+		return protocol.EgressSecrets{}, &control.ResponseError{Status: http.StatusServiceUnavailable, Err: fmt.Errorf("busy")}
+	}
 	run, ok := c.runs[credential]
 	if !ok || run.noRun {
 		return protocol.EgressSecrets{}, &control.ResponseError{Status: http.StatusConflict, Err: fmt.Errorf("no run")}
 	}
 
 	fetched := protocol.EgressSecrets{RunID: run.runID, Bound: run.bound}
+	if run.denied != "" {
+		fetched.Denied = []protocol.DeniedSecret{{Secret: "LINEAR_API_KEY", Reason: run.denied}}
+		if run.other == "" {
+			return fetched, nil
+		}
+		sealed, err := sealtest.Seal(recipient, run.other, run.runID, "OTHER_KEY")
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		fetched.Secrets = []protocol.FetchedSecret{{
+			Secret: "OTHER_KEY", Host: "mcp.example.com", Location: protocol.LocationHeader, Name: "X-Api-Key", Sealed: sealed,
+		}}
+		return fetched, nil
+	}
 	for host, value := range run.secrets {
 		sealed, err := sealtest.Seal(recipient, value, run.runID, "LINEAR_API_KEY")
 		if err != nil {
@@ -155,6 +177,11 @@ func rigged(t *testing.T, settings Settings) *rig {
 
 func riggedAllowing(t *testing.T, settings Settings, allow []string) *rig {
 	t.Helper()
+	return riggedLogging(t, settings, allow, io.Discard)
+}
+
+func riggedLogging(t *testing.T, settings Settings, allow []string, logged io.Writer) *rig {
+	t.Helper()
 
 	upstream := &seen{}
 	arrived, answer := make(chan struct{}, 1), make(chan struct{})
@@ -209,7 +236,7 @@ func riggedAllowing(t *testing.T, settings Settings, allow []string) *rig {
 		t.Fatal(err)
 	}
 
-	egress, err := New(settings, plane, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	egress, err := New(settings, plane, slog.New(slog.NewTextHandler(logged, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,6 +508,206 @@ func TestEvictsARunThatIsNoLongerActive(t *testing.T) {
 	}
 	if evicted.injector.InjectsFor("mcp.example.com") {
 		t.Error("still injects the run's secret")
+	}
+}
+
+// The server reads the clock and logs also after it has answered.
+type clock struct{ passed atomic.Int64 }
+
+func clocked(r *rig) *clock {
+	started, moving := time.Now(), &clock{}
+	r.egress.now = func() time.Time { return started.Add(time.Duration(moving.passed.Load())) }
+	return moving
+}
+
+func (c *clock) pass(by time.Duration) { c.passed.Add(int64(by)) }
+
+type logs struct {
+	mu      sync.Mutex
+	written bytes.Buffer
+}
+
+func (l *logs) Write(line []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.written.Write(line)
+}
+
+func (l *logs) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.written.String()
+}
+
+func (c *controlPlane) withdraw(credential, reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.runs[credential].denied = reason
+	c.active[credential] = false
+}
+
+func TestInjectsAFetchedSecretWithoutFetchingAgainUntilTheControlPlaneLeavesTheRunOut(t *testing.T) {
+	r := rigged(t, Settings{})
+	clock := clocked(r)
+
+	for range 5 {
+		r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+		if sent := r.upstream.last().Get("Authorization"); sent != "Bearer "+linearKey {
+			t.Fatalf("the host got %q", sent)
+		}
+		clock.pass(time.Hour)
+		r.egress.checkActiveRuns(context.Background())
+	}
+
+	if r.control.fetches != 1 {
+		t.Errorf("fetched the secrets %d times", r.control.fetches)
+	}
+}
+
+func TestInjectsNothingOnceTheRunMayNotUseItsSecretsAnyMoreAndSaysWhy(t *testing.T) {
+	r := rigged(t, Settings{})
+	r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	r.control.withdraw("one", "The operator does not allow it.")
+	r.egress.checkActiveRuns(context.Background())
+	before := len(r.upstream.headers)
+
+	response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if response.StatusCode != http.StatusForbidden || !strings.Contains(body, "LINEAR_API_KEY") || !strings.Contains(body, "The operator does not allow it.") {
+		t.Errorf("answered %d %s", response.StatusCode, body)
+	}
+	if len(r.upstream.headers) != before {
+		t.Errorf("the host got a request with %q", r.upstream.last().Get("Authorization"))
+	}
+
+	response, body = r.forward(t, "one", "mcp.example.com:443", "/", nil)
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("a request without a secret got %d %s", response.StatusCode, body)
+	}
+	if response, _, err := r.tunnel(t, "one", "https://api.example.com/", nil); err != nil || response.StatusCode != http.StatusOK {
+		t.Errorf("another host is out of reach: %v", err)
+	}
+}
+
+func (c *controlPlane) set(credential, denied string, fails bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.runs[credential].denied = denied
+	c.failFetch = fails
+}
+
+func (c *controlPlane) counted() (fetches, authorizes int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.fetches, c.authorizes
+}
+
+func TestInjectsAgainAfterTheNextCheckOnceTheRunMayUseItsSecretsAgain(t *testing.T) {
+	r := rigged(t, Settings{})
+	clock := clocked(r)
+	r.control.set("one", "The operator does not allow it.", false)
+
+	if response, _ := r.forward(t, "one", "mcp.example.com:443", "/", standIn()); response.StatusCode != http.StatusForbidden {
+		t.Fatalf("answered %d while the secret is denied", response.StatusCode)
+	}
+
+	// The permission is back before a check saw that it was gone, so the control plane names the run as active all the time.
+	r.control.set("one", "", false)
+	clock.pass(checkEvery)
+	r.egress.checkActiveRuns(context.Background())
+
+	response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if response.StatusCode != http.StatusOK || r.upstream.last().Get("Authorization") != "Bearer "+linearKey {
+		t.Fatalf("answered %d %s", response.StatusCode, body)
+	}
+
+	clock.pass(checkEvery)
+	r.egress.checkActiveRuns(context.Background())
+	r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if fetches, _ := r.control.counted(); fetches != 2 {
+		t.Errorf("fetched %d times", fetches)
+	}
+}
+
+func TestFetchesOnceForEachCheckAndWarnsOnceWhileASecretStaysDenied(t *testing.T) {
+	logged := &logs{}
+	r := riggedLogging(t, Settings{}, nil, logged)
+	clock := clocked(r)
+	r.control.set("one", "No such secret.", false)
+
+	first := ""
+	for range 4 {
+		for range 3 {
+			if response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn()); response.StatusCode != http.StatusForbidden || !strings.Contains(body, "No such secret.") {
+				t.Fatalf("answered %d %s", response.StatusCode, body)
+			}
+		}
+		if first == "" {
+			first = logged.String()
+		}
+		clock.pass(checkEvery)
+		r.egress.checkActiveRuns(context.Background())
+	}
+
+	if fetches, authorizes := r.control.counted(); fetches != 4 || authorizes != 1 {
+		t.Errorf("fetched %d times and authorized %d times", fetches, authorizes)
+	}
+	if !strings.Contains(first, "denied egress a secret") || logged.String() != first {
+		t.Errorf("logged %s", logged.String())
+	}
+}
+
+func TestKeepsTheNetworkOfARunWithADeniedSecretWhileTheControlPlaneDoesNotAnswer(t *testing.T) {
+	r := rigged(t, Settings{})
+	clock := clocked(r)
+	r.control.set("one", "The operator does not allow it.", false)
+	r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+
+	r.control.set("one", "The operator does not allow it.", true)
+	clock.pass(checkEvery)
+	r.egress.checkActiveRuns(context.Background())
+
+	for range 3 {
+		if response, _, err := r.tunnel(t, "one", "https://api.example.com/", nil); err != nil || response.StatusCode != http.StatusOK {
+			t.Fatalf("another host is out of reach: %v", err)
+		}
+		if response, _ := r.forward(t, "one", "mcp.example.com:443", "/", standIn()); response.StatusCode != http.StatusForbidden {
+			t.Fatalf("answered %d", response.StatusCode)
+		}
+	}
+	if fetches, _ := r.control.counted(); fetches != 2 {
+		t.Errorf("fetched %d times", fetches)
+	}
+
+	r.control.set("one", "", false)
+	clock.pass(fetchAgain)
+	if response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn()); response.StatusCode != http.StatusOK {
+		t.Errorf("answered %d %s", response.StatusCode, body)
+	}
+}
+
+func TestSendsARequestWithoutTheStandInOfADeniedSecretToAHostThatItInjectsAnotherSecretFor(t *testing.T) {
+	r := rigged(t, Settings{})
+	r.control.runs["one"].denied = "No such secret."
+	r.control.runs["one"].other = "other-key-value"
+
+	response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("answered %d %s", response.StatusCode, body)
+	}
+	if sent := r.upstream.last().Get("Authorization"); sent != "" {
+		t.Errorf("the host got %q", sent)
+	}
+
+	header := standIn()
+	header.Set("X-Api-Key", protocol.StandInPrefix+"OTHER_KEY")
+	if response, body := r.forward(t, "one", "mcp.example.com:443", "/", header); response.StatusCode != http.StatusOK {
+		t.Fatalf("answered %d %s", response.StatusCode, body)
+	}
+	if sent := r.upstream.last(); sent.Get("X-Api-Key") != "other-key-value" || sent.Get("Authorization") != "" {
+		t.Errorf("the host got %q and %q", sent.Get("X-Api-Key"), sent.Get("Authorization"))
 	}
 }
 

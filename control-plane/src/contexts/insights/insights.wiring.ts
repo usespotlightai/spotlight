@@ -207,6 +207,10 @@ import {
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
 import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
+import {
   CHAT_RUNS,
   type ChatRunsPort,
 } from '@work/application/ports/chat-runs.port';
@@ -530,12 +534,13 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CheckRunFacts,
-    inject: [ProjectRunFacts, CLOCK, LOGGER],
+    inject: [ProjectRunFacts, CLOCK, LOGGER, ENTRIES_APART],
     useFactory: (
       facts: ProjectRunFacts,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new CheckRunFacts(facts, clock, logger),
+      apart: EntriesApartOf,
+    ) => new CheckRunFacts(facts, clock, logger, apart),
   },
   {
     provide: PendingJobWorker,

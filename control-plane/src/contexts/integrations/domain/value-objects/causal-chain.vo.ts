@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 const CAUSE_KINDS = ['event', 'hook', 'delivery', 'callback'] as const;
@@ -85,7 +86,7 @@ export class CausalChain {
 
     return {
       kind: link.kind,
-      key: link.key.slice(0, MAX_KEY),
+      key: startOf(link.key, MAX_KEY),
       description: link.description,
     };
   }
@@ -102,7 +103,7 @@ export class CausalChain {
   }
 
   contains(key: string): boolean {
-    return this.links.some((each) => each.key === key.slice(0, MAX_KEY));
+    return this.links.some((each) => each.key === startOf(key, MAX_KEY));
   }
 
   get description(): string {

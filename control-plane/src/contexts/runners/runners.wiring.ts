@@ -145,12 +145,17 @@ import {
   SANDBOX_UPKEEP,
   type SandboxUpkeepPort,
 } from '@runners/application/ports/sandbox-upkeep.port';
+import { SANDBOX_VISITORS } from '@runners/application/ports/sandbox-visitors.port';
 import {
   SANDBOXES,
   type SandboxesPort,
 } from '@runners/application/ports/sandboxes.port';
 import { WARM_SANDBOXES } from '@runners/application/ports/warm-sandboxes.port';
 import { WARM_SLOTS } from '@runners/application/ports/warm-slots.port';
+import {
+  WORKING_COPY_ACCESS,
+  type WorkingCopyAccessPort,
+} from '@runners/application/ports/working-copy-access.port';
 import { WORKING_COPY_IMAGES } from '@runners/application/ports/working-copy-images.port';
 import { WORKING_COPY_STORES } from '@runners/application/ports/working-copy-stores.port';
 import { ImportEgressHandler } from '@runners/application/queries/handlers/import-egress.handler';
@@ -208,6 +213,7 @@ import { SandboxEditors } from '@runners/application/services/sandbox-editors.se
 import { SandboxForwards } from '@runners/application/services/sandbox-forwards.service';
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
+import { SandboxVisitors } from '@runners/application/services/sandbox-visitors.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { UnreadyImages } from '@runners/application/services/unready-images';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
@@ -265,6 +271,7 @@ import { WorkspaceRunnersResourceController } from '@runners/presentation/http/c
 import { RunnerGuard } from '@runners/presentation/http/guards/runner.guard';
 import { RUNNERS_CHANGE_NOTICES } from '@runners/presentation/live/runners.change-notices';
 import { RUNNERS_WORK_SIGNALS } from '@runners/presentation/signals/runners.work-signals';
+import { SandboxDoors } from '@runners/presentation/websocket/sandbox-doors';
 import { SandboxEditorGateway } from '@runners/presentation/websocket/sandbox-editor.gateway';
 import { SandboxForwardGateway } from '@runners/presentation/websocket/sandbox-forward.gateway';
 import { HostOutagesWorker } from '@runners/presentation/workers/host-outages.worker';
@@ -299,6 +306,10 @@ import {
   WORKLOAD_TOKENS,
   type WorkloadTokensPort,
 } from '@shared-kernel/application/ports/workload-tokens.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
@@ -612,6 +623,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       HostSources,
+      ENTRIES_APART,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -623,6 +635,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       sources: HostSources,
+      apart: EntriesApartOf,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -638,6 +651,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         sources,
+        apart,
       ),
   },
   {
@@ -797,6 +811,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   },
   { provide: SANDBOX_FORWARDS, useExisting: SandboxForwards },
   { provide: FORWARD_SESSIONS, useExisting: SandboxForwards },
+  {
+    provide: SandboxVisitors,
+    inject: [DrizzleSandboxRepository, WORKING_COPY_ACCESS],
+    useFactory: (
+      sandboxes: SandboxRepository,
+      workingCopies: WorkingCopyAccessPort,
+    ) => new SandboxVisitors(sandboxes, workingCopies),
+  },
+  { provide: SANDBOX_VISITORS, useExisting: SandboxVisitors },
+  SandboxDoors,
   SandboxEditorGateway,
   SandboxForwardGateway,
   {
@@ -817,6 +841,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerPoolRepository,
       WORKSPACE_READER,
       PLATFORM_EGRESS,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
@@ -825,8 +850,11 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       pools: DrizzleRunnerPoolRepository,
       workspaces: WorkspaceReaderPort,
       platform: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
-      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform),
+      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RUNNER_HEARTBEATS,
@@ -855,12 +883,17 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerRepository,
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
-    ) => new RunnerClaimants(runners, pools, trusts),
+      platformPool: PlatformPoolSettings | null,
+    ) =>
+      new RunnerClaimants(runners, pools, trusts, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RunnerAuthenticator,
@@ -1040,14 +1073,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RUNNER_READER,
-    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS],
+    inject: [DRIZZLE, CLOCK, PLATFORM_EGRESS, PLATFORM_POOL],
     useFactory: (
       db: DrizzleDatabase,
       clock: ClockPort,
       platformEgress: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
       new DrizzleRunnerReader(db, clock, {
         platformEgressSet: platformEgress !== null,
+        platformPoolSet: platformPool !== null,
       }),
   },
   {

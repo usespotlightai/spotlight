@@ -1,11 +1,17 @@
-import { BeginOAuth2ConnectionCommand } from '@integrations/application/commands/begin-oauth2-connection.command';
+import {
+  type AgreedOffer,
+  BeginOAuth2ConnectionCommand,
+} from '@integrations/application/commands/begin-oauth2-connection.command';
 import { FinishOAuth2ConnectionCommand } from '@integrations/application/commands/finish-oauth2-connection.command';
+import type { ConnectionOfferDto } from '@integrations/application/dto/connection-offer.dto';
 import type { OAuth2Start } from '@integrations/application/ports/oauth2-linking.port';
+import { ReadConnectionOfferQuery } from '@integrations/application/queries/read-connection-offer.query';
 import {
   ACTS_AS,
   type ActsAsKind,
 } from '@integrations/domain/value-objects/acts-as.vo';
 import { ConnectIntegrationRequestDto } from '@integrations/presentation/http/dto/connect-integration.request.dto';
+import { ConnectionOfferResponseDto } from '@integrations/presentation/http/dto/connection-offer.response.dto';
 import { OAuth2StartResponseDto } from '@integrations/presentation/http/dto/oauth2-start.response.dto';
 import { OAUTH2_CALLBACK_ROUTE } from '@integrations/presentation/http/oauth2-callback-route';
 import {
@@ -24,17 +30,19 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiBadGatewayResponse,
   ApiBadRequestResponse,
   ApiBody,
   ApiExcludeEndpoint,
+  ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -61,6 +69,42 @@ export const FAILED_REDIRECT = '/?integration=failed';
 
 const OAUTH2_ERROR_CODE = /^[a-z_]{1,64}$/;
 
+const actsAsOf = (requested: string | null): ActsAsKind | null => {
+  if (requested !== null && !isActsAs(requested)) {
+    throw new BadRequestException(
+      `A connection must act as ${ACTS_AS.join(' or ')}. Received: ${requested}`,
+    );
+  }
+
+  return requested;
+};
+
+const agreedOf = (body: ConnectIntegrationRequestDto): AgreedOffer | null => {
+  const servers: unknown = body.agreed?.servers;
+  const tokenUrl: unknown = body.agreed?.tokenUrl;
+
+  if (body.agreed === undefined) {
+    return null;
+  }
+
+  if (
+    !Array.isArray(servers) ||
+    !servers.every((each): each is string => isWebAddress(each)) ||
+    !isWebAddress(tokenUrl)
+  ) {
+    throw new BadRequestException(
+      'What a person agrees to must name web addresses.',
+    );
+  }
+
+  return { servers, tokenUrl };
+};
+
+const isWebAddress = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^https?:\/\//.test(value) &&
+  URL.canParse(value);
+
 const isActsAs = (value: string | null): value is ActsAsKind =>
   ACTS_AS.some((kind) => kind === value);
 
@@ -75,9 +119,54 @@ type CallbackRefusal =
 export class OAuth2ConnectionController {
   constructor(
     private readonly commandBus: CommandBus,
+    private readonly queryBus: QueryBus,
     @Inject(OAuth2NonceCookie) private readonly nonceCookie: OAuth2NonceCookie,
     @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
+
+  @Get('teams/:teamId/integrations/:integration/connect')
+  @ApiOperation({
+    operationId: 'readConnectionOffer',
+    summary:
+      'Read where the access goes when the team, or the caller, connects to an integration now',
+  })
+  @ApiParam({ name: 'teamId', example: 'team_1' })
+  @ApiParam({ name: 'integration', example: 'slack' })
+  @ApiQuery({ name: 'actsAs', enum: ACTS_AS, required: false })
+  @ApiOkResponse({ type: ConnectionOfferResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'It requests a connection that acts as someone other than the team or the requester',
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid session' })
+  @ApiForbiddenResponse({
+    description:
+      'The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server',
+  })
+  @ApiNotFoundResponse({
+    description:
+      'The team or the integration is not found, or the integration does not take this connection',
+  })
+  @ApiBadGatewayResponse({
+    description: 'The OAuth2 endpoints of the integration are not found',
+  })
+  async offer(
+    @Param('teamId') teamId: string,
+    @Param('integration') integration: string,
+    @Query('actsAs') actsAs: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ConnectionOfferResponseDto> {
+    return new ConnectionOfferResponseDto(
+      await this.queryBus.execute<ReadConnectionOfferQuery, ConnectionOfferDto>(
+        new ReadConnectionOfferQuery(
+          teamId,
+          integration,
+          user.id,
+          actsAsOf(actsAs ?? null),
+        ),
+      ),
+    );
+  }
 
   @Post('teams/:teamId/integrations/:integration/connect')
   @ApiOperation({
@@ -102,6 +191,10 @@ export class OAuth2ConnectionController {
     description:
       'The team or the integration is not found, or the integration does not take this connection',
   })
+  @ApiConflictResponse({
+    description:
+      'The integration does not use the servers now that the person agreed to, or the request names none',
+  })
   @ApiUnprocessableEntityResponse({
     description:
       'The integration has no OAuth2 client, or none for its authorization server',
@@ -110,7 +203,6 @@ export class OAuth2ConnectionController {
     description:
       'The OAuth2 endpoints of the integration are not found, or its client registration failed',
   })
-  @ApiBody({ type: ConnectIntegrationRequestDto, required: false })
   async connect(
     @Param('teamId') teamId: string,
     @Param('integration') integration: string,
@@ -118,15 +210,7 @@ export class OAuth2ConnectionController {
     @Res({ passthrough: true }) response: CookieJar,
     @Body() body: ConnectIntegrationRequestDto | null = {},
   ): Promise<OAuth2StartResponseDto> {
-    const requested = body?.actsAs ?? null;
-
-    if (requested !== null && !isActsAs(requested)) {
-      throw new BadRequestException(
-        `A connection must act as ${ACTS_AS.join(' or ')}. Received: ${requested}`,
-      );
-    }
-
-    const actsAs = isActsAs(requested) ? requested : null;
+    const actsAs = actsAsOf(body?.actsAs ?? null);
 
     const started = await this.commandBus.execute<
       BeginOAuth2ConnectionCommand,
@@ -138,6 +222,7 @@ export class OAuth2ConnectionController {
         user.id,
         actsAs,
         typeof body?.returnTo === 'string' ? body.returnTo : null,
+        body ? agreedOf(body) : null,
       ),
     );
 

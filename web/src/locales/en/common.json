@@ -137,6 +137,9 @@
   "useConnectIntegration": {
     "sorryTheAccountCouldntBe": "Sorry, the account couldn’t be connected. Please try again."
   },
+  "useConnectionOffer": {
+    "sorryAccessCouldntBeRead": "Sorry, Spotlight couldn’t read where your access goes. Please try again."
+  },
   "useCreateRunnerPool": {
     "sorryThePoolCouldntBe": "Sorry, the pool couldn’t be created.",
     "poolExists": "Pool {{key}} already exists. Please choose another name."

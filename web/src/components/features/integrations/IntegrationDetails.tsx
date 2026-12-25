@@ -1,10 +1,8 @@
 import { IntegrationAccount } from '@/components/features/integrations/IntegrationAccount';
 import { IntegrationFacts } from '@/components/features/integrations/IntegrationFacts';
 import { IntegrationPeople } from '@/components/features/integrations/IntegrationPeople';
-import { TeamAccountActions } from '@/components/features/integrations/TeamAccountActions';
-import { TeamAccountButton } from '@/components/features/integrations/TeamAccountButton';
-import { YourAccountActions } from '@/components/features/integrations/YourAccountActions';
-import { YourAccountButton } from '@/components/features/integrations/YourAccountButton';
+import { TeamAccountControls } from '@/components/features/integrations/TeamAccountControls';
+import { YourAccountControls } from '@/components/features/integrations/YourAccountControls';
 import { YourToolRules } from '@/components/features/integrations/YourToolRules';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import { formatReadProblem, formatToolsRead } from '@/lib/api-spec';
@@ -15,6 +13,8 @@ import {
   type Joined,
   type MyConnection,
   formatConnectionProblem,
+  formatTeamNewHosts,
+  formatYourNewHosts,
   teamAccountPurpose,
   usesTeamAccount,
 } from '@/lib/integration';
@@ -51,20 +51,15 @@ export function IntegrationDetails({
               linkedAccount={integration.linkedAccount}
               connected={integration.connectionStatus === 'connected'}
               problem={formatConnectionProblem(integration)}
+              waits={formatTeamNewHosts(integration, admin)}
               purpose={teamAccountPurpose(integration)}
               action={
-                admin &&
-                (integration.connectionStatus === 'connected' ? (
-                  <TeamAccountActions
+                admin && (
+                  <TeamAccountControls
                     integration={integration}
                     teamId={teamId}
                   />
-                ) : (
-                  <TeamAccountButton
-                    integration={integration}
-                    teamId={teamId}
-                  />
-                ))
+                )
               }
             />
           </dd>
@@ -80,19 +75,14 @@ export function IntegrationDetails({
             <IntegrationAccount
               linkedAccount={mine?.linkedAccount ?? null}
               connected={Boolean(mine)}
+              waits={formatYourNewHosts(integration, mine)}
               purpose={t('integrations.integrationDetails.itsToolsActAsYou')}
               action={
-                mine ? (
-                  <YourAccountActions
-                    integration={integration}
-                    teamId={teamId}
-                  />
-                ) : (
-                  <YourAccountButton
-                    integration={integration}
-                    teamId={teamId}
-                  />
-                )
+                <YourAccountControls
+                  integration={integration}
+                  teamId={teamId}
+                  mine={mine}
+                />
               }
             />
           </dd>

@@ -44,7 +44,11 @@
     "tokenRefreshFailed": "Token refresh failed",
     "watchesAndPostsForThe": "Watches and posts for the team.",
     "agentsToolsActAsThis": "Agents’ tools act as this account.",
-    "someoneWhoLeft": "Someone who left"
+    "someoneWhoLeft": "Someone who left",
+    "notAllowedForEveryHost": "Not allowed for every host",
+    "teamNewHostsForAdmin": "The team account is not allowed for {{hosts}} yet. Connect it again.",
+    "teamNewHostsForMember": "The team account is not allowed for {{hosts}} yet. An admin must connect it again.",
+    "yourNewHosts": "{{name}} was changed and now also uses {{hosts}}. Connect again to allow it. Until then, tools that need this host wait."
   },
   "integrationAccount": {
     "connected": "Connected",
@@ -75,8 +79,9 @@
   },
   "teamAccountButton": {
     "connectTeamAccountForName": "Connect team account for {{name}}",
-    "opening": "Opening…",
-    "connectTeamAccount": "Connect team account"
+    "connectTeamAccount": "Connect team account",
+    "connectTeamAccountAgain": "Connect team account again",
+    "connectTeamAccountAgainForName": "Connect team account again for {{name}}"
   },
   "toolRuleSelect": {
     "ruleForTool": "Rule for {{tool}}",
@@ -90,8 +95,9 @@
   },
   "yourAccountButton": {
     "connectYourAccountForName": "Connect your account for {{name}}",
-    "opening": "Opening…",
-    "connectYourAccount": "Connect your account"
+    "connectYourAccount": "Connect your account",
+    "connectYourAccountAgain": "Connect your account again",
+    "connectYourAccountAgainForName": "Connect your account again for {{name}}"
   },
   "yourToolRules": {
     "whatMayActAsYou": "What may act as you in {{integration}}"

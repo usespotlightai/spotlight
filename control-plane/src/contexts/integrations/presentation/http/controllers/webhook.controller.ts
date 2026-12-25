@@ -9,6 +9,7 @@ import {
   Headers,
   HttpStatus,
   Param,
+  PayloadTooLargeException,
   Post,
   Req,
   Res,
@@ -103,6 +104,12 @@ export class WebhookController {
 
     if (receipt.kind === 'refused') {
       throw new UnauthorizedException();
+    }
+
+    if (receipt.kind === 'too-large') {
+      throw new PayloadTooLargeException(
+        `The body takes more than ${receipt.mostBytes / 1024 / 1024} MB with each number written out in full, as in 1000000 for 1e6.`,
+      );
     }
 
     if (receipt.kind === 'answered') {

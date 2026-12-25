@@ -158,7 +158,7 @@ export class PullRequestsInMemory implements PullRequestRepository {
     return Promise.resolve([]);
   }
 
-  withInfrastructureRerunsDueBy(): Promise<readonly PullRequest[]> {
+  withInfrastructureRerunsDueBy(): Promise<readonly []> {
     return Promise.resolve([]);
   }
 

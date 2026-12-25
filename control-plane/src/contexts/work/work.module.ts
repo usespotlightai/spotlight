@@ -6,6 +6,7 @@ import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletio
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
+import { WORKING_COPY_ACCESS } from '@runners/application/ports/working-copy-access.port';
 import { RunnersModule } from '@runners/runners.module';
 import { RunsModule } from '@runs/runs.module';
 import { SecretsModule } from '@secrets/secrets.module';
@@ -46,6 +47,7 @@ import { WORK_CONTROLLERS, WORK_PROVIDERS } from '@work/work.wiring';
 const BINDINGS = contextBindings([
   STATION_DELETION_GUARD,
   KEPT_WORKING_COPY_STORES,
+  WORKING_COPY_ACCESS,
 ]);
 
 @Module({

@@ -357,6 +357,7 @@ export class GitHubWebhookProvider
     return {
       happenings: activity.flatMap((each, at) => happenedIn(each, sent[at])),
       unread: 0,
+      unanswered: [],
     };
   }
 

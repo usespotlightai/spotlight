@@ -3,6 +3,7 @@ import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregat
 import {
   aPlatformPool,
   aPullPool,
+  aPushPool,
   aRunner,
   aTrust,
   STARTED_AT,
@@ -26,7 +27,11 @@ const SOON = new Date(STARTED_AT.getTime() + 1_000);
 
 const claimants = (
   runner: Runner | null,
-  known: { pool?: RunnerPool | null; trust?: RunnerTrust | null } = {},
+  known: {
+    pool?: RunnerPool | null;
+    trust?: RunnerTrust | null;
+    platformPoolSet?: boolean;
+  } = {},
 ) =>
   new RunnerClaimants(
     partial<RunnerRepository>({
@@ -38,6 +43,7 @@ const claimants = (
     partial<RunnerTrustRepository>({
       find: vi.fn(async () => known.trust ?? null),
     }),
+    { platformPoolSet: known.platformPoolSet ?? true },
   );
 
 describe('RunnerClaimants', () => {
@@ -149,6 +155,7 @@ describe('RunnerClaimants', () => {
       }),
       partial<RunnerPoolRepository>(pools),
       partial<RunnerTrustRepository>(trusts),
+      { platformPoolSet: true },
     ).claimantOf(ID, SOON);
 
     expect(found).not.toHaveProperty('source');
@@ -168,6 +175,39 @@ describe('RunnerClaimants', () => {
       claimants(runner, { pool: allowing }).mayUseSecrets(ID),
     ).resolves.toBe(true);
     await expect(claimants(runner).mayUseSecrets(ID)).resolves.toBe(false);
+  });
+
+  it('lets no runner of the platform pool use secrets while the deployment sets no platform provisioner, also one of a pool with a run limit, and leaves the runners of the workspace as they are', async () => {
+    const unset = { platformPoolSet: false };
+
+    for (const input of [{}, { maxRuns: 5 }, { disabled: true }]) {
+      const pool = aPlatformPool({ ...input, allows: { allowsSecrets: true } });
+
+      await expect(
+        claimants(aRunner({ through: pool, host: null }), {
+          pool,
+          ...unset,
+        }).mayUseSecrets(ID),
+      ).resolves.toBe(false);
+    }
+
+    for (const pool of [aPullPool(), aPushPool()]) {
+      await expect(
+        claimants(aRunner({ through: pool }), {
+          pool,
+          ...unset,
+        }).mayUseSecrets(ID),
+      ).resolves.toBe(true);
+    }
+
+    const trust = aTrust();
+
+    await expect(
+      claimants(aRunner({ through: trust }), {
+        trust,
+        ...unset,
+      }).mayUseSecrets(ID),
+    ).resolves.toBe(true);
   });
 
   it('lets a runner of a pool or trust of the workspace use secrets, also once that is gone, and an unknown runner none', async () => {

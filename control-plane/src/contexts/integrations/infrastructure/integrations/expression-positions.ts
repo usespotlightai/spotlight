@@ -93,19 +93,17 @@ const requestAt = (
   at(`${prefix}.capture.${ANY_SEGMENT}`, answered(scope), { addedVariables }),
 ];
 
+const withResult = (scope: Scope): Scope =>
+  scope.without(['connection']).and({
+    response: OUTSIDE,
+    status: OUTSIDE,
+    capture: 'map<string, dyn>',
+  });
+
 const USAGE = ['inputTokens', 'outputTokens', 'cost', 'currency', 'model'];
 
 const usageAt = (prefix: string, scope: Scope) =>
-  each(
-    prefix,
-    USAGE,
-    scope.and({
-      response: OUTSIDE,
-      status: OUTSIDE,
-      capture: 'map<string, dyn>',
-    }),
-    ['inputs'],
-  );
+  each(prefix, USAGE, withResult(scope), ['inputs']);
 
 const raiseAt = (prefix: string, scope: Scope) => {
   const addedVariables: readonly ExpressionAddedVariable[] = [
@@ -203,15 +201,9 @@ export const EXPRESSION_POSITIONS: readonly ExpressionPosition[] = [
   ...callableBy(
     ['tool', 'lookup'],
     [
-      at(
-        `tools.${ANY_SEGMENT}.output`,
-        ACTING.and({
-          response: OUTSIDE,
-          status: OUTSIDE,
-          capture: 'map<string, dyn>',
-        }),
-        { addedVariables: ['inputs'] },
-      ),
+      at(`tools.${ANY_SEGMENT}.output`, withResult(ACTING), {
+        addedVariables: ['inputs'],
+      }),
     ],
   ),
   at('connection.oauth2.identity', LINKED),

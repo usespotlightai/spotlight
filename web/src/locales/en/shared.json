@@ -20,6 +20,33 @@
   "confirmPopover": {
     "cancel": "Cancel"
   },
+  "connectDialog": {
+    "connectYours": "Connect your {{name}} account?",
+    "connectYoursAgain": "Connect your {{name}} account again?",
+    "connectTheTeams": "Connect the team’s {{name}} account?",
+    "connectTheTeamsAgain": "Connect the team’s {{name}} account again?",
+    "toolsActAsYou": "Tools act as you on tasks you start. If a new address is added, we ask you again.",
+    "theWholeTeamUsesIt": "The whole team uses this account. If a new address is added, we ask an admin again.",
+    "readingWhereTheAccessGoes": "Reading where the access goes…",
+    "cancel": "Cancel",
+    "opening": "Opening…",
+    "continueToName": "Continue to {{name}}"
+  },
+  "connectionOffer": {
+    "new": "New",
+    "tokenAddress": "Token address",
+    "yourAccessGoesTo": "Your access goes to",
+    "theTeamsAccessGoesTo": "The team’s access goes to",
+    "signInPage": "Sign-in page",
+    "rights": "Rights",
+    "lastChanged": "Last changed",
+    "addresses_one": "{{count}} address",
+    "addresses_other": "{{count}} addresses",
+    "addressesWithNew_one": "{{count}} address, {{added}} new",
+    "addressesWithNew_other": "{{count}} addresses, {{added}} new",
+    "whoAndDay": "{{who}}, {{day}}",
+    "someoneWhoLeft": "Someone who left"
+  },
   "copyBlock": {
     "copied": "Copied"
   },

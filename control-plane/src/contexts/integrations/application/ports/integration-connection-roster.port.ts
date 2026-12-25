@@ -1,4 +1,5 @@
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -11,6 +12,7 @@ export interface PersonConnection {
   readonly personId: UserId;
   readonly linkedAccount: string | null;
   readonly connectedAt: Date;
+  readonly agreed: TokenDestinations | null;
 }
 
 export interface IntegrationConnectionRosterPort {

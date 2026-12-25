@@ -1,6 +1,9 @@
 import { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
-import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
+import type {
+  PullRequestPlace,
+  PullRequestRepository,
+} from '@github/domain/repositories/pull-request.repository';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
@@ -19,6 +22,7 @@ import {
 } from '@github/infrastructure/persistence/drizzle/schemas/pull-request.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -266,20 +270,31 @@ export class DrizzlePullRequests implements PullRequestRepository {
   async withInfrastructureRerunsDueBy(
     now: Date,
     max: number,
-  ): Promise<readonly PullRequest[]> {
+    except: readonly PullRequestPlace[],
+  ): Promise<readonly PullRequestPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        workspaceId: githubPullRequest.workspaceId,
+        url: githubPullRequest.url,
+      })
       .from(githubPullRequest)
       .where(
         and(
           eq(githubPullRequest.state, 'open'),
           sql`jsonb_path_exists(${githubPullRequest.headChecks}, '$.reruns[*] ? (@.dueAt <= $now && !exists(@.requestedAt))', jsonb_build_object('now', ${now.toISOString()}::text))`,
+          notInList(
+            sql`${githubPullRequest.workspaceId} || ' ' || ${githubPullRequest.url}`,
+            except.map((each) => `${each.workspaceId.value} ${each.url.value}`),
+          ),
         ),
       )
       .orderBy(asc(githubPullRequest.workspaceId), asc(githubPullRequest.url))
       .limit(max);
 
-    return rows.map(toPullRequest);
+    return rows.map((each) => ({
+      workspaceId: WorkspaceId.of(each.workspaceId),
+      url: PullRequestUrl.of(each.url),
+    }));
   }
 
   async lastUpdatedBefore(

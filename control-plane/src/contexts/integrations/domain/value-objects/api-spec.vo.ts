@@ -23,6 +23,8 @@ const isWebAddress = (raw: string): boolean => {
   }
 };
 
+const hostOf = (url: string): string => new URL(url).host;
+
 export class ApiSpec {
   private constructor(
     readonly kind: ApiSpecKind,
@@ -109,6 +111,17 @@ export class ApiSpec {
 
   get listsToolsOnRequest(): boolean {
     return this.kind === 'mcp';
+  }
+
+  // The address that its operations call now, where this server is one from before it moved. Only for calls with the token of a connection, as those go to one host.
+  addressInsteadOf(server: string): string | null {
+    const address = this.baseUrl ?? this.url;
+
+    return this.connected &&
+      address !== null &&
+      hostOf(address) !== hostOf(server)
+      ? address
+      : null;
   }
 
   get readsUrl(): boolean {

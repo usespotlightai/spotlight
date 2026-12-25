@@ -1618,6 +1618,20 @@
       "when": 1798196764527,
       "tag": "20261225110604_backfill_run_uses_secrets",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1798200368652,
+      "tag": "20261225120608_wait_reason_platform_pool_disabled",
+      "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1798204054415,
+      "tag": "20261225130734_connection_agreement",
+      "breakpoints": true
     }
   ]
 }

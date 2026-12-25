@@ -60,8 +60,9 @@
     "connectedName": "Connected {{name}}",
     "connectName": "Connect {{name}}?",
     "connectIntegrationName": "Connect {{integrationName}}",
-    "opening": "Opening…",
-    "connect": "Connect"
+    "connect": "Connect",
+    "connectNameAgain": "Connect {{name}} again?",
+    "connectAgain": "Connect again"
   },
   "conversationSkeleton": {
     "reply": "Reply…"
@@ -341,7 +342,9 @@
     "askedPerson": "The run asked <person/> to connect <integration/>.",
     "ifYouConnect": "If you connect your <integration/> account, the run carries on.",
     "waitsForPerson": "The run is waiting for <person/> to connect <integration/>.",
-    "whoStartedTheTask": "the person who started this task"
+    "whoStartedTheTask": "the person who started this task",
+    "newHostIfYouConnect": "A change to <integration/> added <host/>. If you connect again, the run carries on.",
+    "newHostWaitsForPerson": "A change to <integration/> added <host/>. The run is waiting for <person/> to connect again."
   },
   "failureCount": {
     "failedTimes_one": "Failed {{count}} time",

@@ -19,6 +19,8 @@ export interface JournalPosition {
 export interface RunWatch {
   readonly attempt: number;
 
+  mayStillWatch(): Promise<boolean>;
+
   follow(
     from: JournalPosition,
     listener: (entry: RunJournalEntryView) => void,
@@ -57,11 +59,14 @@ export class WatchRunStream {
   async open(runId: string, viewerId: string): Promise<RunWatch | null> {
     try {
       const run = RunId.of(runId);
-      const watched = await this.runs.watchedBy(run, UserId.of(viewerId));
+      const viewer = UserId.of(viewerId);
+      const watched = await this.runs.watchedBy(run, viewer);
 
       return watched
         ? {
             attempt: watched.attempt,
+            mayStillWatch: async () =>
+              (await this.runs.watchedBy(run, viewer)) !== null,
             follow: (from, listener, failed) =>
               this.follow(run, from, listener, failed),
           }

@@ -1,4 +1,6 @@
 import type { TrailOutput } from '@runs/application/contracts/run-journal.contract';
+import { startOf } from '@shared-kernel/domain/cut';
+import { endOf } from '@shared-kernel/domain/end-of';
 
 export interface OutputCut {
   readonly limit: number;
@@ -62,9 +64,9 @@ const cutOf = (text: string, cut: OutputCut): CutText => {
   );
 
   return {
-    head: text.slice(0, headBreak >= 0 ? headBreak : cut.head),
+    head: startOf(text, headBreak >= 0 ? headBreak : cut.head),
     omittedLines: text.slice(restStart, tailStart).split('\n').length - 1 || 1,
-    tail: text.slice(tailStart),
+    tail: endOf(text, text.length - tailStart),
   };
 };
 
@@ -121,7 +123,7 @@ export const failureLinesOf = (text: string): string[] => {
     (a, b) => a - b,
   );
 
-  return kept.map((at) => (lines[at] ?? '').slice(0, FAILURE_LINES.length));
+  return kept.map((at) => startOf(lines[at] ?? '', FAILURE_LINES.length));
 };
 
 export const trailOutputOf = (text: string): TrailOutput => ({

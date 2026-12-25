@@ -1,9 +1,10 @@
 import { ContentHash } from '@integrations/domain/value-objects/content-hash.vo';
 import { SpecOperation } from '@integrations/domain/value-objects/spec-operation.vo';
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import {
   compileIntegration,
-  writtenHostOf,
+  writtenOriginOf,
   IntegrationCompiler,
 } from '@integrations/infrastructure/integrations/integration.compile';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
@@ -1222,6 +1223,22 @@ ${more}`;
         ]);
       });
 
+      it('still reads an integration whose output names the token, and warns that it is not there', () => {
+        expect(
+          warnedAt(
+            ACTED(
+              'inputs.text',
+              TOOL.replace(
+                '    inputs:',
+                `    output: '\${{ connection.token }}'\n    inputs:`,
+              ),
+            ),
+          ),
+        ).toEqual([
+          ['tools.post.output', 'does not check: Unknown variable: connection'],
+        ]);
+      });
+
       it('warns about what a schedule does not give, in its action', () => {
         expect(
           warnedAt(
@@ -1990,7 +2007,10 @@ graphql:
       readable: {
         apiSpec: {
           spec: { kind: 'graphql', depth: 3, connected: true },
-          auth: { kind: 'oauth2', hosts: ['api.linear.app'] },
+          auth: { kind: 'oauth2' },
+        },
+        integration: {
+          tokenGoesTo: { origins: ['https://api.linear.app'] },
         },
       },
     });
@@ -2519,26 +2539,34 @@ on:
 
 describe('the hosts that get the connection token', () => {
   it('reads a host only where the definition writes it out', () => {
-    expect(writtenHostOf('https://slack.com/api/chat.postMessage')).toBe(
-      'slack.com',
+    expect(writtenOriginOf('https://slack.com/api/chat.postMessage')).toBe(
+      'https://slack.com',
     );
-    expect(writtenHostOf('https://API.Linear.app')).toBe('api.linear.app');
-    expect(writtenHostOf(`https://slack.com/api/\${{ inputs.method }}`)).toBe(
-      'slack.com',
+    expect(writtenOriginOf('https://API.Linear.app')).toBe(
+      'https://api.linear.app',
     );
-    expect(writtenHostOf(`https://\${{ body.host }}/files`)).toBeNull();
+    expect(writtenOriginOf(`https://slack.com/api/\${{ inputs.method }}`)).toBe(
+      'https://slack.com',
+    );
+    expect(writtenOriginOf(`https://\${{ body.host }}/files`)).toBeNull();
     expect(
-      writtenHostOf(`https://api.\${{ body.region }}.example/x`),
+      writtenOriginOf(`https://api.\${{ body.region }}.example/x`),
     ).toBeNull();
-    expect(writtenHostOf(`\${{ file.url_private_download }}`)).toBeNull();
+    expect(writtenOriginOf(`\${{ file.url_private_download }}`)).toBeNull();
   });
 
   it('reads the port of a host as the request sends it', () => {
-    expect(writtenHostOf('https://api.example:443/x')).toBe('api.example');
-    expect(writtenHostOf('http://api.example:80/x')).toBe('api.example');
-    expect(writtenHostOf('http://api.example:443/x')).toBe('api.example:443');
-    expect(writtenHostOf('https://api.example:8443/x')).toBe(
-      'api.example:8443',
+    expect(writtenOriginOf('https://api.example:443/x')).toBe(
+      'https://api.example',
+    );
+    expect(writtenOriginOf('http://api.example:80/x')).toBe(
+      'http://api.example',
+    );
+    expect(writtenOriginOf('http://api.example:443/x')).toBe(
+      'http://api.example:443',
+    );
+    expect(writtenOriginOf('https://api.example:8443/x')).toBe(
+      'https://api.example:8443',
     );
   });
 
@@ -2577,10 +2605,47 @@ actions:
       throw new Error(read.problems.map((each) => each.reason).join(', '));
     }
 
-    expect(read.readable.actions.get('post')?.auth).toEqual({
-      kind: 'oauth2',
-      hosts: ['api.chat.example', 'files.chat.example'],
-    });
+    expect(read.readable.integration.tokenGoesTo).toEqual(
+      TokenDestinations.of({
+        origins: ['https://api.chat.example', 'https://files.chat.example'],
+        tokenUrl: 'https://auth.chat.example/oauth/token',
+      }),
+    );
+  });
+
+  it.each([
+    ['on one line', `\${{ connection }}`],
+    ['after a line break', `\${{\nconnection }}`],
+    ['after a tab', `\${{\tconnection }}`],
+    ['after a text and a line break', `\${{ "Token " +\nconnection }}`],
+  ])('names the server of a request that uses the token %s', (_case, text) => {
+    for (const request of [
+      { headers: { 'x-key': text } },
+      { query: { key: text } },
+      { method: 'POST', body: { deep: [{ key: text }] } },
+    ]) {
+      const read = compileIntegration(
+        {
+          integration: 'chat',
+          connection: {
+            oauth2: {
+              authorize: 'https://auth.chat.example/authorize',
+              token: 'https://auth.chat.example/token',
+            },
+          },
+          actions: {
+            read: {
+              request: { url: 'https://api.chat.example/read', ...request },
+            },
+          },
+        },
+        expressions,
+      );
+
+      expect(read.ok && read.readable.integration.tokenGoesTo.origins).toEqual([
+        'https://api.chat.example',
+      ]);
+    }
   });
 
   it('refuses a host that is not a host name', () => {
@@ -2718,5 +2783,42 @@ tools:
     expect(
       compiled.ok && compiled.warnings.map((each) => dottedOf(each.field)),
     ).toEqual(['actions.extract.usage.inputTokens']);
+  });
+
+  it('reads more than 100 events of a webhook, and refuses them only where they are saved', () => {
+    const having = (events: number) =>
+      compileIntegration(
+        {
+          integration: 'x',
+          webhook: {
+            verify: { token: { secret: 'secret.X_TOKEN' } },
+            events: Array.from({ length: events }, (_, at) => ({
+              when: `\${{ true }}`,
+              raise: {
+                happening: `x.event-${at}`,
+                label: 'A',
+                summary: 'A.',
+                branch: `\${{ body.branch }}`,
+              },
+            })),
+          },
+        },
+        expressions,
+      );
+    const [few, many] = [having(100), having(101)];
+
+    expect(few.ok && few.refusedOnSaving).toEqual([]);
+    expect(many.ok && many.readable.webhook?.events).toHaveLength(101);
+    expect(
+      many.ok &&
+        many.refusedOnSaving.map((each) => [
+          dottedOf(each.field),
+          each.reason,
+          each.isWarning,
+        ]),
+    ).toEqual([['webhook.events', 'is at most 100 events', false]]);
+    expect(many.ok && many.warnings.map((each) => each.reason)).toEqual([
+      'has 101 events. It keeps working, but it can be saved again only with 100 events at most',
+    ]);
   });
 });

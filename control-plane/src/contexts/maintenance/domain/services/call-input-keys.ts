@@ -1,5 +1,6 @@
 import { DIGEST_LIMITS } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { ISO_TIME } from '@maintenance/domain/services/volatile-tokens';
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const TIME_OF_DAY = /(?<![\d:])\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?![\d:])/g;
@@ -74,7 +75,7 @@ const within = (key: string): string => {
 
   const hash = `${HASHED}${hashOf(key)}`;
 
-  return `${key.slice(0, DIGEST_LIMITS.inputKey - hash.length)}${hash}`;
+  return `${startOf(key, DIGEST_LIMITS.inputKey - hash.length)}${hash}`;
 };
 
 export interface KeyedInput {
@@ -115,6 +116,6 @@ export const shownInputOf = (input: string | null): string | null => {
   }
 
   return shown.length > DIGEST_LIMITS.input
-    ? `${shown.slice(0, DIGEST_LIMITS.input - CUT.length)}${CUT}`
+    ? `${startOf(shown, DIGEST_LIMITS.input - CUT.length)}${CUT}`
     : shown;
 };

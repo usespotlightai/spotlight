@@ -3,6 +3,11 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+export interface PullRequestPlace {
+  readonly workspaceId: WorkspaceId;
+  readonly url: PullRequestUrl;
+}
+
 export interface PullRequestRepository {
   numbered(
     workspaceId: WorkspaceId,
@@ -35,10 +40,12 @@ export interface PullRequestRepository {
     max: number,
   ): Promise<readonly PullRequest[]>;
 
+  /** Where they are, not themselves, so that one that cannot be read holds up no other. */
   withInfrastructureRerunsDueBy(
     now: Date,
     max: number,
-  ): Promise<readonly PullRequest[]>;
+    except: readonly PullRequestPlace[],
+  ): Promise<readonly PullRequestPlace[]>;
 
   ofWorkspace(
     workspaceId: WorkspaceId,

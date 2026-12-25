@@ -126,14 +126,14 @@ describe('AdminPlatformPoolController', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('says that the deployment adds no platform pool, or that the workspace has its own pool with its key', async () => {
+  it('says that the workspace has no platform pool and the deployment adds none, or that the workspace has its own pool with its key', async () => {
     await expect(
       answering({ outcome: 'unset' }).controller.setPlatformPool('ws_1', {
         enabled: true,
       }),
     ).rejects.toThrow(
       new ConflictException(
-        'Sorry, this deployment adds no platform pool to its workspaces. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.',
+        'Sorry, this workspace has no platform pool, and this deployment adds none. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.',
       ),
     );
     await expect(

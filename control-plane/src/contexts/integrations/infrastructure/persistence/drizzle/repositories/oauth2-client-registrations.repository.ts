@@ -102,35 +102,32 @@ export class DrizzleOAuth2ClientRegistrations implements OAuth2ClientRegistratio
     }
   }
 
-  async ofTeam(teamId: TeamId): Promise<readonly OAuth2ClientRegistration[]> {
-    const rows = await this.context.db
-      .select()
-      .from(oauth2ClientRegistration)
-      .where(eq(oauth2ClientRegistration.teamId, teamId.value));
+  // Never reads the secrets, which nobody can decrypt once the workspace's data key is gone.
+  async removeOfTeam(teamId: TeamId): Promise<void> {
+    await this.context.inTransaction(async () => {
+      const found = await this.context.db
+        .select({
+          integration: oauth2ClientRegistration.integration,
+          version: oauth2ClientRegistration.version,
+        })
+        .from(oauth2ClientRegistration)
+        .where(eq(oauth2ClientRegistration.teamId, teamId.value))
+        // In one order, so two removals never wait for each other.
+        .orderBy(oauth2ClientRegistration.integration)
+        .for('update');
 
-    return Promise.all(rows.map((row) => this.rehydrate(row)));
-  }
-
-  async remove(registration: OAuth2ClientRegistration): Promise<void> {
-    const removed = await this.context.db
-      .delete(oauth2ClientRegistration)
-      .where(
-        and(
-          eq(oauth2ClientRegistration.teamId, registration.teamId.value),
-          eq(
-            oauth2ClientRegistration.integration,
-            registration.integration.value,
-          ),
-          eq(oauth2ClientRegistration.version, registration.version),
-        ),
-      )
-      .returning({ integration: oauth2ClientRegistration.integration });
-
-    if (removed.length === 0) {
-      throw new OAuth2ClientRegistrationVersionConflictError(
-        registration.integration.value,
-      );
-    }
+      for (const each of found) {
+        await this.context.db
+          .delete(oauth2ClientRegistration)
+          .where(
+            and(
+              eq(oauth2ClientRegistration.teamId, teamId.value),
+              eq(oauth2ClientRegistration.integration, each.integration),
+              eq(oauth2ClientRegistration.version, each.version),
+            ),
+          );
+      }
+    });
   }
 
   private async rehydrate(row: Row): Promise<OAuth2ClientRegistration> {

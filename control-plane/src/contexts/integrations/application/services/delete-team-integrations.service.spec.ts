@@ -1,8 +1,6 @@
 import { DeleteTeamIntegrations } from '@integrations/application/services/delete-team-integrations.service';
 import type { HookDefinition } from '@integrations/domain/aggregates/hook-definition.aggregate';
-import type { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import type { IntegrationDefinition } from '@integrations/domain/aggregates/integration-definition.aggregate';
-import type { OAuth2ClientRegistration } from '@integrations/domain/aggregates/oauth2-client-registration.aggregate';
 import type { HookDefinitionRepository } from '@integrations/domain/repositories/hook-definition.repository';
 import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
 import type { IntegrationDefinitionRepository } from '@integrations/domain/repositories/integration-definition.repository';
@@ -28,8 +26,6 @@ const setUp = () => {
   const integration = partial<IntegrationDefinition>({
     cascadeDelete: vi.fn(() => deletedIntegration),
   });
-  const connection = partial<IntegrationConnection>({});
-  const registration = partial<OAuth2ClientRegistration>({});
   const hooks = {
     withId: vi.fn(),
     ofTeam: vi.fn(async () => [hook, hook]),
@@ -42,12 +38,10 @@ const setUp = () => {
     save: vi.fn(async () => {}),
   } satisfies IntegrationDefinitionRepository;
   const connections = partial<IntegrationConnectionRepository>({
-    ofTeam: vi.fn(async () => [connection]),
-    remove: vi.fn(async () => {}),
+    removeOfTeam: vi.fn(async () => {}),
   });
   const registrations = partial<OAuth2ClientRegistrationRepository>({
-    ofTeam: vi.fn(async () => [registration]),
-    remove: vi.fn(async () => {}),
+    removeOfTeam: vi.fn(async () => {}),
   });
 
   return {
@@ -55,8 +49,6 @@ const setUp = () => {
     deletedHook,
     integration,
     deletedIntegration,
-    connection,
-    registration,
     hooks,
     definitions,
     connections,
@@ -94,14 +86,13 @@ describe('DeleteTeamIntegrations', () => {
     expect(definitions.save).toHaveBeenCalledWith(deletedIntegration);
   });
 
-  it('removes each connection and client registration of a deleted team at its version', async () => {
-    const { deleting, connection, connections, registration, registrations } =
-      setUp();
+  it('removes the connections and client registrations of a deleted team', async () => {
+    const { deleting, connections, registrations } = setUp();
 
     await deleting.disconnectConnections(TEAM);
     await deleting.removeClientRegistrations(TEAM);
 
-    expect(connections.remove).toHaveBeenCalledWith(connection);
-    expect(registrations.remove).toHaveBeenCalledWith(registration);
+    expect(connections.removeOfTeam).toHaveBeenCalledWith(TEAM);
+    expect(registrations.removeOfTeam).toHaveBeenCalledWith(TEAM);
   });
 });
