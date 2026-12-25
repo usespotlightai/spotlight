@@ -19,7 +19,7 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openApp, served } from './support/app';
@@ -296,7 +296,7 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     expect(new Set(read)).toEqual(new Set(ids));
   });
 
-  it('refuses a signed body whose text would be too large to read back, though it is small when it is sent', async () => {
+  describe('a large signed body', () => {
     const send = (id: string, body: string) =>
       served(app)
         .post('/api/webhooks/github')
@@ -308,57 +308,64 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
           `sha256=${createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex')}`,
         )
         .send(body);
-    const numbers = (count: number) =>
-      `{"numbers":[${Array.from({ length: count }, () => '1e308').join()}]}`;
-    const [large, small] = [randomUUID(), randomUUID()];
+    const numbers = (number: string, count: number) =>
+      `{"numbers":[${Array.from({ length: count }, () => number).join()}]}`;
+    const receivedOf = (id: string) =>
+      deliveries.receivedAmong(IntegrationKey.of('github'), [id]);
 
-    try {
-      // 3 MB.
-      const refused = await send(large, numbers(500_000));
+    it('is stored as it was sent, also where jsonb would make it larger than Node can read', async () => {
+      const id = randomUUID();
+
+      try {
+        // 10.6 MB. Written out in 309 digits each, the numbers take 547 MB.
+        await send(id, numbers('1e308', 1_760_000)).expect(204);
+
+        const [stored] = await db
+          .select({
+            bytes: sql<number>`octet_length(${schema.inboundDelivery.body}::text)`,
+          })
+          .from(schema.inboundDelivery)
+          .where(eq(schema.inboundDelivery.id, id));
+        // JavaScript writes 1e308 as 1e+308.
+        expect(stored.bytes).toBe(numbers('1e+308', 1_760_000).length);
+        await expect(
+          deliveries.current({
+            integration: IntegrationKey.of('github'),
+            teamId: null,
+            id: InboundDeliveryId.of(id),
+          }),
+        ).resolves.not.toBeNull();
+      } finally {
+        await db
+          .delete(schema.inboundDelivery)
+          .where(eq(schema.inboundDelivery.id, id));
+      }
+    }, 60_000);
+
+    it('is refused where it takes more than 128 MB once JavaScript wrote out its numbers', async () => {
+      const id = randomUUID();
+
+      // 31 MB, and 136 MB written out.
+      const refused = await send(id, numbers('1e20', 6_200_000));
 
       expect(refused.status).toBe(413);
       expect(refused.text).toContain('128 MB');
-      await send(small, numbers(1_000)).expect(204);
-      await expect(
-        deliveries.receivedAmong(IntegrationKey.of('github'), [large, small]),
-      ).resolves.toEqual(new Set([small]));
-    } finally {
-      await db
-        .delete(schema.inboundDelivery)
-        .where(inArray(schema.inboundDelivery.id, [large, small]));
-    }
+      await expect(receivedOf(id)).resolves.toEqual(new Set());
+    }, 60_000);
+
+    it('is refused where it nests too deep for JSON.stringify', async () => {
+      const id = randomUUID();
+
+      const refused = await send(
+        id,
+        `{"list":${'['.repeat(6_000)}${']'.repeat(6_000)}}`,
+      );
+
+      expect(refused.status).toBe(422);
+      expect(refused.text).toContain('more than 1000 levels');
+      await expect(receivedOf(id)).resolves.toEqual(new Set());
+    });
   });
-
-  it('fails to load a stored delivery that is too large, with an error that can be caught', async () => {
-    const id = randomUUID();
-    const key = {
-      integration: IntegrationKey.of('github'),
-      teamId: null,
-      id: InboundDeliveryId.of(id),
-    };
-    await deliveries.add(received(id));
-
-    try {
-      // More than Node can hold in one text, and then more than Postgres can write.
-      for (const [count, refusal] of [
-        [1_760_000, 'takes more than 128 MB'],
-        [3_600_000, 'Failed query'],
-      ] as const) {
-        await db
-          .update(schema.inboundDelivery)
-          .set({
-            body: sql`(select jsonb_agg(1e308) from generate_series(1, ${count}::int))`,
-          })
-          .where(eq(schema.inboundDelivery.id, id));
-
-        await expect(deliveries.current(key)).rejects.toThrow(refusal);
-      }
-    } finally {
-      await db
-        .delete(schema.inboundDelivery)
-        .where(eq(schema.inboundDelivery.id, id));
-    }
-  }, 60_000);
 
   it('names what it cleans up and what it queues again without its text', async () => {
     const team = {

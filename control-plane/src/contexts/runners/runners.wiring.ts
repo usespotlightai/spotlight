@@ -192,6 +192,7 @@ import {
 import { ListSandboxKeptServersQuery } from '@runners/application/queries/sandbox-servers.queries';
 import { BaseBuilds } from '@runners/application/services/base-builds.service';
 import { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/delete-runners-of-deleted-workspace.service';
+import { EndSilentRunners } from '@runners/application/services/end-silent-runners.service';
 import { FullPools } from '@runners/application/services/full-pools';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
@@ -276,6 +277,7 @@ import { SandboxEditorGateway } from '@runners/presentation/websocket/sandbox-ed
 import { SandboxForwardGateway } from '@runners/presentation/websocket/sandbox-forward.gateway';
 import { HostOutagesWorker } from '@runners/presentation/workers/host-outages.worker';
 import { SandboxesWorker } from '@runners/presentation/workers/sandboxes.worker';
+import { SilentRunnersWorker } from '@runners/presentation/workers/silent-runners.worker';
 import { StaleHostsWorker } from '@runners/presentation/workers/stale-hosts.worker';
 import {
   EGRESS_RUNNERS,
@@ -558,6 +560,15 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       new PurgeStaleHosts(hosts, clock),
   },
   {
+    provide: EndSilentRunners,
+    inject: [DrizzleRunnerRepository, CLOCK, LOGGER],
+    useFactory: (
+      runners: DrizzleRunnerRepository,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new EndSilentRunners(runners, clock, logger),
+  },
+  {
     provide: WatchHostOutages,
     inject: [
       DrizzleHostOutageRepository,
@@ -610,6 +621,12 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     inject: [PurgeStaleHosts, LOGGER],
     useFactory: (purging: PurgeStaleHosts, logger: LoggerPort) =>
       new StaleHostsWorker(purging, logger),
+  },
+  {
+    provide: SilentRunnersWorker,
+    inject: [EndSilentRunners, LOGGER],
+    useFactory: (ending: EndSilentRunners, logger: LoggerPort) =>
+      new SilentRunnersWorker(ending, logger),
   },
   {
     provide: Sandboxes,

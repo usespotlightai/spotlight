@@ -210,8 +210,9 @@ export const firingsInMemory = (
       );
     }),
     finishedBefore: vi.fn<HookFiringRepository['finishedBefore']>(
-      async (_at: Date, _most: number): Promise<readonly HookFiring[]> => [],
+      async () => [],
     ),
+    remove: vi.fn<HookFiringRepository['remove']>(async () => {}),
   } satisfies HookFiringRepository;
 
   return {

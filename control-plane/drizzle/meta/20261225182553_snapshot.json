@@ -1,5 +1,5 @@
 {
-  "id": "92c6fe70-6a50-44f8-9fa4-d3ecdaa4ba9e",
+  "id": "190d9073-4bfe-4a65-aaa9-5dfab8c8f564",
   "prevId": "b80be2d8-59d9-4285-adff-e56f71914d24",
   "version": "7",
   "dialect": "postgresql",
@@ -34,7 +34,7 @@
         },
         "result": {
           "name": "result",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": false
         },
@@ -243,7 +243,7 @@
         },
         "payload": {
           "name": "payload",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": true
         },
@@ -8827,7 +8827,7 @@
         },
         "body": {
           "name": "body",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": true
         },
@@ -9193,7 +9193,7 @@
         },
         "event": {
           "name": "event",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": true
         },
@@ -17092,12 +17092,6 @@
         },
         "stopped_at": {
           "name": "stopped_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "superseded_at": {
-          "name": "superseded_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -26944,7 +26938,7 @@
         },
         "inputs": {
           "name": "inputs",
-          "type": "jsonb",
+          "type": "json",
           "primaryKey": false,
           "notNull": true
         },

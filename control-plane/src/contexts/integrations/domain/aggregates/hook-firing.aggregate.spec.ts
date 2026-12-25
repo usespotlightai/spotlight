@@ -572,21 +572,18 @@ describe('HookFiring', () => {
 
   describe('being purged', () => {
     it('is purged thirty days after it finishes', () => {
-      const done = stored(working().worked(NOW));
+      const finished = {
+        id: HookFiringId.of('firing_1'),
+        version: 1,
+        finishedAt: NOW,
+      };
       const month = later(30 * 24 * 60 * 60_000);
 
-      expect(done.isPastRetention(later(1))).toBe(false);
-      expect(() => done.purge(later(1))).toThrow(
-        InvalidHookFiringTransitionError,
-      );
-      expect(done.purge(month).isDiscarded).toBe(true);
-      expect(HookFiring.retentionCutoff(month)).toEqual(NOW);
-    });
-
-    it('is never purged while it is pending', () => {
       expect(
-        stored(fired()).isPastRetention(later(365 * 24 * 60 * 60_000)),
+        HookFiring.isPastRetention(finished, new Date(month.getTime() - 1)),
       ).toBe(false);
+      expect(HookFiring.isPastRetention(finished, month)).toBe(true);
+      expect(HookFiring.retentionCutoff(month)).toEqual(NOW);
     });
   });
 
