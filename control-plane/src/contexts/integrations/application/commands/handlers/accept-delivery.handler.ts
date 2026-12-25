@@ -11,6 +11,7 @@ import {
   type DeliveryAddressee,
   InboundDelivery,
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
@@ -68,7 +69,8 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
         return { kind: 'answered', body: answer };
       }
 
-      await this.deliveries.add(
+      return await this.taken(
+        command,
         InboundDelivery.receive(
           {
             integration: IntegrationKey.of(provider.key),
@@ -85,11 +87,28 @@ export class AcceptDeliveryHandler implements CommandHandlerPort<
           this.clock.now(),
         ),
       );
-
-      return { kind: 'accepted' };
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async taken(
+    command: AcceptDeliveryCommand,
+    delivery: InboundDelivery,
+  ): Promise<DeliveryReceipt> {
+    try {
+      await this.deliveries.add(delivery);
+    } catch (error) {
+      if (error instanceof InboundDeliveryTooLargeError) {
+        this.refused(command, delivery.to, 'too-large');
+
+        return { kind: 'too-large', mostBytes: error.mostBytes };
+      }
+
+      throw error;
+    }
+
+    return { kind: 'accepted' };
   }
 
   private async addresseeOf(

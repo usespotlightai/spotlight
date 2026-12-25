@@ -6,7 +6,7 @@ const NUL = '\0';
 const REFUSED = /\\u(?:0000|d[89a-f][0-9a-f]{2})/g;
 
 // A code behind an odd number of backslashes is a written one, such as `\\\\u0000`: the last of them escapes the backslash of the code.
-const isWritten = (json: string, at: number): boolean => {
+export const isWritten = (json: string, at: number): boolean => {
   let before = at;
 
   while (json[before - 1] === '\\') {
