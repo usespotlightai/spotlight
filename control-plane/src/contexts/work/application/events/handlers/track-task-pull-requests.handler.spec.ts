@@ -306,6 +306,7 @@ describe('TrackTaskPullRequests', () => {
       const { notes } = present(saved[0]);
       const added = itemAt(notes, notes.length - 1);
       expect(added?.voice.isWorld).toBe(true);
+      expect(added?.at).toEqual(NOW);
       expect(added?.body.value).toBe(
         'Pull request https://github.com/acme/api/pull/8 is open from the branch of this task. It is now the pull request of the task.',
       );
@@ -351,6 +352,19 @@ describe('TrackTaskPullRequests', () => {
         WORKSPACE,
         { url: PERSONS, open: false },
         owner.branch.value,
+      );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('saves nothing for a task that reviews a pull request, as it opens none', async () => {
+      const reviewing = owning().reviews(DOCS, { outside: false }, line, NOW);
+      const { handler, saved } = tracking([reviewing]);
+
+      await handler.updated(
+        WORKSPACE,
+        { url: PERSONS, open: true },
+        reviewing.branch.value,
       );
 
       expect(saved).toEqual([]);

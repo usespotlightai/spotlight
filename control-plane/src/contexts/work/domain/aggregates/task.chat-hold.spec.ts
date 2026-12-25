@@ -483,7 +483,12 @@ describe('a task a chat opens a pull request for', () => {
       task.chatPullRequestStep(CHAT, Repository.of('acme/billing'), line),
     ).toMatchObject({
       kind: 'refused',
-      refusal: { kind: 'branch-off-the-line' },
+      refusal: {
+        kind: 'branch-off-the-line',
+        branch: task.branch,
+        line: line.name,
+        repository: Repository.of('acme/billing'),
+      },
     });
     expect(
       task.chatPullRequestStep(
