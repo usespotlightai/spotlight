@@ -7,6 +7,7 @@ import {
 import { tokenKeys } from '@/hooks/api/useWorkspaceTokens';
 import { createWorkspaceToken } from '@/lib/api';
 import { refusalOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 import type { TokenSpec } from '@/lib/token';
@@ -41,11 +42,15 @@ export function useCreateWorkspaceToken(
 
       if (response?.status === 409) {
         throw new Error(
-          `Token ${spec.name} already exists. Please choose another name.`,
+          t('common.useCreateWorkspaceToken.tokenExists', { name: spec.name }),
         );
       }
 
-      throw refusalOf(error, ['name'], 'Sorry, the token couldn’t be created.');
+      throw refusalOf(
+        error,
+        ['name'],
+        t('common.useCreateWorkspaceToken.error'),
+      );
     },
     onSettled: () =>
       queryClient.invalidateQueries({

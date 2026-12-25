@@ -134,6 +134,7 @@ const tasks = (found: Task | null = taskAt()) =>
       saved = task;
     }),
     find: vi.fn(async () => found),
+    findUnchanging: vi.fn(),
     remove: vi.fn(),
     placementsAt: vi.fn(async () => []),
     findByCorrelation: vi.fn(async () => []),
@@ -331,15 +332,28 @@ describe('MoveTaskHandler', () => {
     await expect(move('station_elsewhere')).rejects.toThrow(ApplicationError);
   });
 
-  it('does not move a task on another line', async () => {
-    await expect(
-      move(
-        'station_1',
-        lines(),
-        tasks(taskAt('station_elsewhere', elsewhere())),
-      ),
-    ).rejects.toThrow(ApplicationError);
-  });
+  it.each([
+    ['the revision it is at', 0],
+    ['another revision', 4],
+  ])(
+    'answers for a task on another line as for one that does not exist, with %s',
+    async (_, revision) => {
+      const answer = (found: Task | null) =>
+        move('station_1', lines(), tasks(found), 'team_1', revision).catch(
+          (error: unknown) => error,
+        );
+      const unknown = await answer(null);
+
+      expect(unknown).toMatchObject({
+        kind: 'not-found',
+        message: 'Task task_1 not found.',
+      });
+      expect(await answer(taskAt('station_elsewhere', elsewhere()))).toEqual(
+        unknown,
+      );
+      expect(saved).toBeUndefined();
+    },
+  );
 
   it('rejects a task that does not exist', async () => {
     await expect(move('station_1', lines(), tasks(null))).rejects.toThrow(

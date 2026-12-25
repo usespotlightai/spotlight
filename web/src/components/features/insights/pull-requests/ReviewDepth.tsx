@@ -4,6 +4,7 @@ import {
   type InsightsColumn,
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import {
   formatRounds,
@@ -33,18 +34,18 @@ export function ReviewDepth({ depth, repositories }: ReviewDepthProps) {
   const columns: InsightsColumn<RoundsShare>[] = [
     {
       id: 'rounds',
-      header: 'Review rounds',
+      header: t('insights.reviewDepth.reviewRounds'),
       cell: (share) => formatRounds(share.rounds),
     },
     {
       id: 'spotlight',
-      header: 'Spotlight',
+      header: t('insights.reviewDepth.spotlight'),
       numeric: true,
       cell: (share) => counted(share, 'spotlight'),
     },
     {
       id: 'people',
-      header: 'People',
+      header: t('insights.reviewDepth.people'),
       numeric: true,
       cell: (share) => counted(share, 'people'),
     },
@@ -55,11 +56,11 @@ export function ReviewDepth({ depth, repositories }: ReviewDepthProps) {
       flat
       tableOnly
       scrolls
-      title="Review depth"
+      title={t('insights.reviewDepth.title')}
       description={REVIEW_DEPTH_NOTE}
     >
       <InsightsTable
-        label="Merged pull requests by review rounds"
+        label={t('insights.reviewDepth.tableLabel')}
         columns={columns}
         rows={depth}
         rowKey={(share) => share.rounds}

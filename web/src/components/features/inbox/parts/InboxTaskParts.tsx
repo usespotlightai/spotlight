@@ -2,6 +2,7 @@ import { StationAlert } from '@/components/features/inbox/alerts/StationAlert';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
 import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
 import type { ProposalWaits } from '@/hooks/useProposalWaits';
+import { t } from '@/lib/i18n';
 import {
   type InboxItem,
   type InboxRequestPart,
@@ -27,9 +28,9 @@ const HEADED_BY_SUMMARY: ReadonlySet<InboxRequestPart['form']> = new Set([
 ]);
 
 const PART_TITLES: Record<InboxRequestPart['form'], string> = {
-  memories: 'Proposed memories',
-  alert: 'Station alert',
-  'task-proposals': 'Proposed tasks',
+  memories: t('inbox.inboxTaskParts.title.memories'),
+  alert: t('inbox.inboxTaskParts.title.alert'),
+  'task-proposals': t('inbox.inboxTaskParts.title.taskProposals'),
 };
 
 function PartBody({
@@ -84,7 +85,10 @@ export function InboxTaskParts({
   }
 
   return (
-    <ol aria-label="Also waiting on this task" className="flex flex-col gap-6">
+    <ol
+      aria-label={t('inbox.inboxTaskParts.label')}
+      className="flex flex-col gap-6"
+    >
       {parts.map((part) => {
         const titled = !HEADED_BY_SUMMARY.has(part.form);
 
@@ -102,9 +106,13 @@ export function InboxTaskParts({
                   <span className="font-medium">{PART_TITLES[part.form]}</span>
                 )}
                 {part.unread && (
-                  <span className="font-medium text-primary">New</span>
+                  <span className="font-medium text-primary">
+                    {t('inbox.inboxTaskParts.unread')}
+                  </span>
                 )}
-                {!part.open && <span>Resolved</span>}
+                {!part.open && (
+                  <span>{t('inbox.inboxTaskParts.resolved')}</span>
+                )}
               </p>
             )}
 

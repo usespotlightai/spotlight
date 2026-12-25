@@ -253,7 +253,12 @@ export class ReplayedLiveResponseDto {
   })
   readonly interval: RateIntervalResponseDto | null;
 
-  @ApiProperty({ nullable: true, type: Number, description: PER_RUN })
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'What it spent per run on the compared runs, over the tasks that have a price on both sides; unknown while too few have one',
+  })
   readonly costPerRun: number | null;
 
   @ApiProperty({
@@ -867,7 +872,7 @@ export class ReplayedCandidateResponseDto {
     nullable: true,
     type: Number,
     description:
-      'What the candidate spent per run on the compared runs only, in its own currency, to set beside live; unknown while any of it went unpriced, and null without a baseline',
+      'What the candidate spent per run on the compared runs only, in its own currency, to set beside live: over the tasks that have a price on both sides; unknown while too few have one, and null without a baseline',
   })
   readonly costPerRunOnCompared: number | null;
 

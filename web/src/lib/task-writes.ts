@@ -4,6 +4,7 @@ import type {
   TaskPersonResponseDto,
   TaskResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import { type NewTask, placed } from '@/lib/task';
@@ -241,4 +242,4 @@ export const draftedTask = (input: {
 };
 
 export const unsentWords = (unsent: number): string =>
-  `${unsent} ${unsent === 1 ? 'change' : 'changes'} not sent yet`;
+  t('board.taskWrites.unsentChanges', { count: unsent });

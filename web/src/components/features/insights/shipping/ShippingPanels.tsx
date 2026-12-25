@@ -7,6 +7,7 @@ import { ReviewDepthOverTime } from '@/components/features/insights/shipping/Rev
 import { TimeToFirstReview } from '@/components/features/insights/shipping/TimeToFirstReview';
 import { TimeToMerge } from '@/components/features/insights/shipping/TimeToMerge';
 import { TimeToMergeByType } from '@/components/features/insights/shipping/TimeToMergeByType';
+import { t } from '@/lib/i18n';
 import { formatCount } from '@/lib/insights';
 import type { InsightsShipping } from '@/lib/insights-shipping';
 import {
@@ -21,7 +22,7 @@ type ShippingPanelsProps = {
 export function ShippingPanels({ shipping }: ShippingPanelsProps) {
   return (
     <>
-      <InsightsSection title="What the agents ship">
+      <InsightsSection title={t('insights.shippingPanels.shippedTitle')}>
         <PipelineFlow flow={shipping.pipeline} />
         <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
           <TimeToMerge
@@ -37,16 +38,16 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
         />
       </InsightsSection>
 
-      <InsightsSection title="Review and approval">
+      <InsightsSection title={t('insights.shippingPanels.reviewTitle')}>
         <div className="grid gap-x-12 gap-y-10 @4xl/pane:grid-cols-2">
           <TimeToFirstReview days={shipping.reviewDays} />
           <InsightsCard
             flat
-            title="PRs awaiting first review"
+            title={t('insights.shippingPanels.awaitingReviewTitle')}
             description={AWAITING_REVIEW_NOTE}
           >
             <DayChart
-              label="Pull requests awaiting a first review, day by day"
+              label={t('insights.shippingPanels.awaitingReviewChartLabel')}
               points={shipping.reviewDays.map((each) => ({
                 day: each.day,
                 awaiting: each.awaiting,
@@ -54,7 +55,7 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
               series={[
                 {
                   key: 'awaiting',
-                  label: 'Awaiting',
+                  label: t('insights.shippingPanels.awaiting'),
                   color: 'var(--chart-primary)',
                   as: 'line',
                 },
@@ -68,11 +69,11 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
           <ReviewBots bots={shipping.bots} />
           <InsightsCard
             flat
-            title="Human reviews"
+            title={t('insights.shippingPanels.humanReviewsTitle')}
             description={HUMAN_REVIEWS_NOTE}
           >
             <DayChart
-              label="Reviews by people, day by day"
+              label={t('insights.shippingPanels.humanReviewsChartLabel')}
               points={shipping.reviewDays.map((each) => ({
                 day: each.day,
                 reviews: each.humanReviews,
@@ -80,7 +81,7 @@ export function ShippingPanels({ shipping }: ShippingPanelsProps) {
               series={[
                 {
                   key: 'reviews',
-                  label: 'Reviews',
+                  label: t('insights.shippingPanels.reviews'),
                   color: 'var(--chart-3)',
                   as: 'bar',
                 },

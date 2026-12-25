@@ -14,7 +14,6 @@ import type {
 } from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
-import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -46,8 +45,8 @@ import {
 import {
   type HealthRefusal,
   healthRefusalsOf,
+  type MonthRefusal,
   monthRecheckAfter,
-  monthStartOf,
   refusedRecheckAfter,
   type SetSkipReason,
   setVerdict,
@@ -60,6 +59,7 @@ import type { SetHealth } from '@replays/domain/services/set-health';
 import {
   type SearchMonthLeft,
   searchBudgetOf,
+  type SizedSearch,
 } from '@replays/domain/services/sized-ceilings';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import {
@@ -121,6 +121,29 @@ export interface SearchGates {
   readonly claimFlips: readonly ClaimFlips[];
 }
 
+// The search the month holds now, or why it holds none: only second judgings keep out one that fits once their verdicts are in.
+const sizedIn = (
+  month: {
+    readonly left: SearchMonthLeft;
+    readonly leftOnceJudged: SearchMonthLeft;
+  },
+  sizing: (left: SearchMonthLeft) => SizedSearch,
+): { readonly sized: SizedSearch; readonly refused: MonthRefusal | null } => {
+  const sized = sizing(month.left);
+
+  if (sized.kind === 'fits') {
+    return { sized, refused: null };
+  }
+
+  return {
+    sized,
+    refused:
+      sizing(month.leftOnceJudged).kind === 'fits'
+        ? 'awaiting-verdicts'
+        : sized.kind,
+  };
+};
+
 export interface ReadinessInput {
   readonly set: ReplaySet;
   readonly schedule: StationSearchSchedule;
@@ -141,7 +164,6 @@ export class CheckSearchReadiness {
     private readonly searchRuns: SearchRunDispatching,
     private readonly calibrations: ReplayCalibrations,
     private readonly months: SearchMonths,
-    private readonly budgets: LineSearchBudgetRepository,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -230,21 +252,27 @@ export class CheckSearchReadiness {
         ? null
         : {
             room: month.room,
-            sized: searchBudgetOf(policy, {
-              budget: asked,
-              split,
-              calibrates,
-              price: priced,
-              calibrationTasks,
-              patternTasks,
-              claimMarks,
-              month: month.left,
-            }),
+            ...sizedIn(month, (left) =>
+              searchBudgetOf(policy, {
+                budget: asked,
+                split,
+                calibrates,
+                price: priced,
+                calibrationTasks,
+                patternTasks,
+                claimMarks,
+                month: left,
+              }),
+            ),
           };
     const ceilinged = sizedSearch?.sized.budget ?? asked;
     const overMonth =
       sizedSearch && sizedSearch.sized.kind !== 'fits'
-        ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
+        ? {
+            ...sizedSearch.room,
+            planned: sizedSearch.sized.least,
+            awaitsVerdicts: sizedSearch.refused === 'awaiting-verdicts',
+          }
         : null;
     // The ceiling pays for the runs and for judging them (R10-21).
     const budget =
@@ -356,9 +384,7 @@ export class CheckSearchReadiness {
         checkAfter: monthRecheckAfter(
           this.clock.now(),
           policy,
-          sizedSearch?.sized.kind === 'beyond-month'
-            ? 'beyond-month'
-            : 'over-month',
+          sizedSearch?.refused ?? 'over-month',
         ),
         warning: null,
         claimFlips: [],
@@ -392,20 +418,16 @@ export class CheckSearchReadiness {
   ): Promise<{
     readonly room: Omit<MonthRoom, 'planned'>;
     readonly left: SearchMonthLeft;
+    readonly leftOnceJudged: SearchMonthLeft;
   }> {
     const pool = poolOf(aim);
     const now = this.clock.now();
     const { lineId } = set.station;
-    const {
-      ceilings,
-      spending,
-      tally: started,
-    } = await this.months.of(lineId, policy, now);
-    // Admission counts searches admitted but not started yet, so sizing does too.
-    const budget = await this.budgets.of(lineId, monthStartOf(now));
-    const tally = budget
-      ? budget.committedAt(spending, now, policy.currency)
-      : started;
+    const { ceilings, tally, onceJudged } = await this.months.of(
+      lineId,
+      policy,
+      now,
+    );
 
     return {
       room: {
@@ -418,6 +440,10 @@ export class CheckSearchReadiness {
       left: {
         ceiling: ceilings[pool],
         left: tally[pool].leftUnder(ceilings[pool]),
+      },
+      leftOnceJudged: {
+        ceiling: ceilings[pool],
+        left: onceJudged[pool].leftUnder(ceilings[pool]),
       },
     };
   }

@@ -7,6 +7,7 @@ import {
 import { workspaceKeys } from '@/hooks/api/useWorkspaces';
 import { leaveWorkspace } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useLeaveWorkspace(
@@ -21,9 +22,7 @@ export function useLeaveWorkspace(
       });
 
       if (error !== undefined) {
-        throw new Error(
-          messageOf(error, 'Sorry, you couldn’t leave the workspace.'),
-        );
+        throw new Error(messageOf(error, t('common.useLeaveWorkspace.error')));
       }
     },
     onSuccess: () =>

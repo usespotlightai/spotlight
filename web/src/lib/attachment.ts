@@ -1,6 +1,7 @@
 import type { ClipboardEvent, DragEvent } from 'react';
 
 import type { AttachmentResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export type Attachment = AttachmentResponseDto;
 
@@ -57,7 +58,12 @@ const DRAWN = new Set([
 
 export const drawn = (contentType: string): boolean => DRAWN.has(contentType);
 
-const UNITS = ['B', 'KB', 'MB', 'GB'] as const;
+const UNITS: readonly ((size: number) => string)[] = [
+  (size) => t('common.attachment.bytes', { size }),
+  (size) => t('common.attachment.kilobytes', { size }),
+  (size) => t('common.attachment.megabytes', { size }),
+  (size) => t('common.attachment.gigabytes', { size }),
+];
 
 export const sized = (bytes: number): string => {
   let value = bytes;
@@ -71,12 +77,14 @@ export const sized = (bytes: number): string => {
   const shown =
     unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
 
-  return `${shown} ${UNITS[unit]}`;
+  return UNITS[unit]?.(shown) ?? '';
 };
 
 export const sizeProblem = (file: { readonly size: number }): string | null =>
   file.size > MAX_ATTACHMENT_BYTES
-    ? `The file is too large. Maximum size: ${sized(MAX_ATTACHMENT_BYTES)}`
+    ? t('common.attachment.tooLarge', {
+        maxAttachmentBytes: sized(MAX_ATTACHMENT_BYTES),
+      })
     : null;
 
 export const carriesFiles = (carried: DataTransfer | null): boolean =>

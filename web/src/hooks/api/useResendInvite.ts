@@ -7,6 +7,7 @@ import {
 import { inviteKeys } from '@/hooks/api/useWorkspaceInvites';
 import { resendInvite, type WorkspaceInviteResponseDto } from '@/lib/api';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { required } from '@/lib/required';
 
 export function useResendInvite(
@@ -21,9 +22,7 @@ export function useResendInvite(
       });
 
       if (!data) {
-        throw new Error(
-          messageOf(error, 'Sorry, the invite couldn’t be resent.'),
-        );
+        throw new Error(messageOf(error, t('common.useResendInvite.error')));
       }
       return data;
     },

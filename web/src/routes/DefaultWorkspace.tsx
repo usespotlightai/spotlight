@@ -2,6 +2,7 @@ import { Navigate } from 'react-router';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { useWorkspaces } from '@/hooks/api/useWorkspaces';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 import { workspacePath } from '@/lib/workspace';
 
@@ -12,7 +13,7 @@ export function DefaultWorkspace() {
     return (
       <main className="flex min-h-svh items-center justify-center px-4">
         <CouldNotLoad
-          what="Your workspaces"
+          what={t('pages.defaultWorkspace.loadErrorSubject')}
           retrying={workspaces.isFetching}
           onRetry={() => void workspaces.refetch()}
         />

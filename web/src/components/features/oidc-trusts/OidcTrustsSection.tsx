@@ -4,6 +4,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useOidcTrusts } from '@/hooks/api/useOidcTrusts';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 
 type OidcTrustsSectionProps = {
@@ -14,9 +15,12 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
   const trusts = useOidcTrusts(slug);
 
   return (
-    <SettingsSection title="OIDC trusts" count={trusts.data?.length}>
+    <SettingsSection
+      title={t('oidcTrusts.oidcTrustsSection.title')}
+      count={trusts.data?.length}
+    >
       {loading(trusts) && (
-        <LoadingStatus label="Loading the OIDC trusts">
+        <LoadingStatus label={t('oidcTrusts.oidcTrustsSection.loading')}>
           <IconRowSkeleton
             nameWidth="w-24"
             aboutWidth="w-72"
@@ -27,7 +31,7 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
       {failed(trusts) && (
         <CouldNotLoad
-          what="OIDC trusts"
+          what={t('oidcTrusts.oidcTrustsSection.loadErrorSubject')}
           retrying={trusts.isFetching}
           onRetry={() => void trusts.refetch()}
           className="px-4 py-6 text-center"
@@ -36,8 +40,7 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
       {trusts.data?.length === 0 && (
         <p className="px-4 py-4 text-muted-foreground text-sm">
-          No OIDC trusts. Define them in Terraform to give CI jobs short-lived
-          tokens without a stored key.
+          {t('oidcTrusts.oidcTrustsSection.empty')}
         </p>
       )}
 

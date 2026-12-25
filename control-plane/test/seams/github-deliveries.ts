@@ -9,18 +9,27 @@ import { AcceptDeliveryCommand } from '@integrations/application/commands/accept
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import {
+  type DeliveryKey,
+  type DeliveryVersion,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery-reactions.adapter';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -60,8 +69,8 @@ const NO_OUTPUT = async (): Promise<readonly never[]> => [];
 
 const QUIET_LOGGER = { ...QUIET, debug: () => undefined };
 
-const keyOf = (delivery: InboundDelivery): string =>
-  `${delivery.integration.value}/${delivery.id.value}`;
+const keyOf = ({ integration, id }: DeliveryKey): string =>
+  `${integration.value}/${id.value}`;
 
 class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   readonly #stored = new Map<string, InboundDelivery>();
@@ -77,7 +86,7 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   }
 
   async add(delivery: InboundDelivery): Promise<boolean> {
-    if (this.#stored.has(keyOf(delivery))) {
+    if (this.#stored.has(keyOf(delivery.key))) {
       return false;
     }
     this.store(delivery, 1);
@@ -95,18 +104,22 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   async claimCandidates(
     now: Date,
     max: number,
-  ): Promise<readonly InboundDelivery[]> {
+    except: readonly DeliveryKey[],
+  ): Promise<readonly DeliveryKey[]> {
+    const left = new Set(except.map(keyOf));
+
     return [...this.#stored.values()]
-      .filter((each) => each.isClaimableAt(now))
-      .slice(0, max);
+      .filter((each) => each.isClaimableAt(now) && !left.has(keyOf(each.key)))
+      .slice(0, max)
+      .map((each) => each.key);
   }
 
-  async current(delivery: InboundDelivery): Promise<InboundDelivery | null> {
+  async current(delivery: DeliveryKey): Promise<InboundDelivery | null> {
     return this.#stored.get(keyOf(delivery)) ?? null;
   }
 
   async save(delivery: InboundDelivery): Promise<void> {
-    if (this.#stored.get(keyOf(delivery))?.version !== delivery.version) {
+    if (this.#stored.get(keyOf(delivery.key))?.version !== delivery.version) {
       throw new InboundDeliveryVersionConflictError(delivery.id.value);
     }
     this.store(delivery, delivery.version + 1);
@@ -118,8 +131,8 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
 
   failedSince = NO_OUTPUT;
 
-  async remove(delivery: InboundDelivery): Promise<void> {
-    this.#stored.delete(keyOf(delivery));
+  async remove(delivery: DeliveryVersion): Promise<void> {
+    this.#stored.delete(keyOf(delivery.key));
   }
 
   private store(delivery: InboundDelivery, version: number): void {
@@ -127,7 +140,7 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
     const { receivedAt, progress, attempts } = delivery;
 
     this.#stored.set(
-      keyOf(delivery),
+      keyOf(delivery.key),
       InboundDelivery.rehydrate({
         integration,
         to,
@@ -145,6 +158,10 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
 }
 
 // ---- What GitHub delivers ----
+
+// As the GitHub adapters say it: a failure that may pass.
+const unanswered = (): UpstreamError =>
+  new UpstreamError('Asking GitHub', 'it did not answer');
 
 const PULL = {
   id: 9,
@@ -171,6 +188,12 @@ const COMMON = {
   },
   sender: { login: 'ada', type: 'User' },
 };
+
+// The same activity, by a bot: Spotlight itself, or another one.
+export const byABot = ({ event, payload }: Webhook): Webhook => ({
+  event,
+  payload: { ...payload, sender: { login: 'spotlight[bot]', type: 'Bot' } },
+});
 
 export const pullRequestEvent = (
   action: string,
@@ -238,6 +261,11 @@ export const commentEvent = (action: string, body: string): Webhook => ({
   },
 });
 
+// The commit that the check suites ran on, and one that a push put in its place.
+const SUITE_HEAD = 'b'.repeat(40);
+
+const NEWER_HEAD = 'c'.repeat(40);
+
 export const suiteEvent = (
   id: number,
   completedAt: string,
@@ -251,7 +279,7 @@ export const suiteEvent = (
       id,
       conclusion,
       head_branch: PULL.head.ref,
-      head_sha: 'b'.repeat(40),
+      head_sha: SUITE_HEAD,
       updated_at: completedAt,
       app: { name: 'CI' },
       pull_requests: [
@@ -264,6 +292,9 @@ export const suiteEvent = (
     },
   },
 });
+
+// GitHub lists no check of this suite, whose workflow it could not start.
+export const NEVER_STARTED = 4;
 
 export interface Webhook {
   readonly event: string;
@@ -293,6 +324,8 @@ const LOG: Record<Exclude<GitHubSays, 'nothing'>, string> = {
   'base passes': '1 test failed\nCleaned up',
 };
 
+export type BranchHead = 'the commit' | 'a newer commit' | 'gone' | 'unread';
+
 const failedCheck = (log: string): SuiteFailedCheckDto => ({
   name: 'api / test',
   conclusion: 'failure',
@@ -317,6 +350,7 @@ const SAYS = {
   'changes requested': /Changes were requested on the pull request\./,
   'checks failed':
     /Failed: api \/ test\.|The checks failed on the pull request\./,
+  'workflow not started': /GitHub could not start the workflow\./,
   merged: /The pull request was merged\./,
   closed: /The pull request was closed without being merged\./,
   labelled: /Somebody labelled the pull request for Spotlight\./,
@@ -329,6 +363,7 @@ export type Told = keyof typeof SAYS | 'something else';
 
 const KINDS_TOLD: readonly (keyof typeof SAYS)[] = [
   'changes requested',
+  'workflow not started',
   'checks failed',
   'merged',
   'closed',
@@ -406,6 +441,9 @@ export class SpotlightHearing {
 
   says: GitHubSays = 'base runs';
 
+  // The latest commit of the branch that the check suites ran on, as GitHub says.
+  head: BranchHead = 'the commit';
+
   readonly deliveries = new InboundDeliveriesInMemory();
 
   readonly #tasks = tasksAtStart();
@@ -423,7 +461,12 @@ export class SpotlightHearing {
       now: () => new Date(this.#now),
       sleep: () => Promise.resolve(),
     };
-    const provider = new GitHubWebhookProvider(this.github());
+    const provider = new GitHubWebhookProvider(
+      this.github(),
+      new ThreadedGitHubMarkdown(
+        partial<LoggerPort>({ warn: () => undefined }),
+      ),
+    );
     const providers = new ProviderForDelivery(WebhookProviders.of([provider]), {
       find: () => Promise.resolve(null),
       all: () => Promise.resolve([]),
@@ -450,6 +493,7 @@ export class SpotlightHearing {
       clock,
       QUIET_LOGGER,
       telemetryInMemory(),
+      entriesApart(clock.now).apart,
     );
     this.#reconciled = new ReconciledCloseReactions(
       provider,
@@ -472,7 +516,12 @@ export class SpotlightHearing {
 
   async arrive(id: string, webhook: Webhook): Promise<void> {
     await this.#accepting.execute(
-      new AcceptDeliveryCommand('github', null, deliveredAs(id, webhook), null),
+      new AcceptDeliveryCommand(
+        'github',
+        null,
+        unverified(deliveredAs(id, webhook)),
+        null,
+      ),
     );
   }
 
@@ -493,6 +542,13 @@ export class SpotlightHearing {
   // How often each task was told each thing, as its notes say.
   get told(): Record<Listener, Partial<Record<Told, number>>> {
     return { own: this.toldTo(OWN_ID), review: this.toldTo(REVIEW_ID) };
+  }
+
+  get reviewCompleted(): boolean {
+    return (
+      this.#tasks.get(REVIEW_ID)?.stationId.equals(REVIEW_LINE.completed.id) ??
+      false
+    );
   }
 
   get tasks(): number {
@@ -516,7 +572,7 @@ export class SpotlightHearing {
   private github(): GitHubWebhooks {
     const answering = <T>(answer: T): Promise<T> =>
       this.says === 'nothing'
-        ? Promise.reject(new Error('GitHub did not answer.'))
+        ? Promise.reject(unanswered())
         : Promise.resolve(answer);
 
     return new GitHubWebhooks(
@@ -533,10 +589,13 @@ export class SpotlightHearing {
       }),
       QUIET,
       partial<GitHub[5]>({
-        failedInSuite: () =>
+        branchHead: () => this.branchHead(),
+        failedInSuite: (_at, _repository, suite) =>
           this.says === 'nothing'
-            ? Promise.reject(new Error('GitHub did not answer.'))
-            : Promise.resolve([failedCheck(LOG[this.says])]),
+            ? Promise.reject(unanswered())
+            : Promise.resolve(
+                suite === NEVER_STARTED ? [] : [failedCheck(LOG[this.says])],
+              ),
         branchState: () =>
           answering({
             commit: 'def4567',
@@ -551,6 +610,19 @@ export class SpotlightHearing {
       partial<GitHub[7]>({}),
       partial<GitHub[8]>({ roleOf: () => answering('write' as const) }),
     );
+  }
+
+  private branchHead(): Promise<string | null> {
+    switch (this.head) {
+      case 'the commit':
+        return Promise.resolve(SUITE_HEAD);
+      case 'a newer commit':
+        return Promise.resolve(NEWER_HEAD);
+      case 'gone':
+        return Promise.resolve(null);
+      case 'unread':
+        return Promise.reject(unanswered());
+    }
   }
 
   private work(clock: Work[5]): ReactToHappenings {

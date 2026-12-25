@@ -16,7 +16,9 @@ import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import type { RunPaused } from '@runs/domain/events/run-paused.event';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
+import type { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
+import type { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
@@ -38,6 +40,7 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const ENDED = ['run.ended', 'run.exhausted', 'run.cancelled'];
@@ -48,6 +51,7 @@ const LEFT = [
   'run.unfetched',
   'run.usage-limited',
   'run.credential-rejected',
+  'run.secrets-not-allowed',
 ];
 
 type Ended = RunEnded | RunExhausted | RunCancelled;
@@ -57,21 +61,28 @@ type Left =
   | RunSuspended
   | RunUnfetched
   | RunUsageLimited
-  | RunCredentialRejected;
+  | RunCredentialRejected
+  | RunSecretsNotAllowed;
 
-// An attempt that left its runner, or was never taken, without meeting the hold's cause; one that met it changes the hold as it completes.
+// An attempt that left its runner, or was never taken, before it showed whether the hold's cause is gone; one that reported its turn changes the hold as it completes, also when its run is suspended then.
 const LEFT_SHORT_OF_THE_LIMIT = [
   'run.lease-expired',
-  'run.suspended',
   'run.unfetched',
   'run.unclaimed',
+  'run.requeued',
+  'run.ended',
 ];
 
 type LeftShortOfTheLimit =
   | RunLeaseExpired
-  | RunSuspended
   | RunUnfetched
-  | RunUnclaimed;
+  | RunUnclaimed
+  | RunRequeued
+  | RunEnded;
+
+// A run that ended names its runner only for a turn or a stop. Without one the word frees any try of the run, which is right, since the run is claimed no more.
+const runnerLeftIn = (event: LeftShortOfTheLimit): RunnerId | null =>
+  event.kind === 'run.ended' ? event.claimedBy : event.runner;
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;
@@ -98,7 +109,7 @@ export const runsSubscribers = (reactions: {
     reactions.sandboxes.runEnded(event.runId),
   ),
   subscribing<Left>('runs.release-sandbox-of-left-run', LEFT, (event) =>
-    reactions.sandboxes.runLeft(event.runId),
+    reactions.sandboxes.runLeft(event.runId, event.attempt.number),
   ),
   subscribing<Left>('runs.release-runner-that-left-its-run', LEFT, (event) =>
     reactions.runners.runLeft(event.runner, event.at),
@@ -106,7 +117,17 @@ export const runsSubscribers = (reactions: {
   subscribing<LeftShortOfTheLimit>(
     'runs.free-usage-limit-probe-of-left-run',
     LEFT_SHORT_OF_THE_LIMIT,
-    (event) => reactions.harnessHolds.probeLeft(event.workspaceId, event.runId),
+    async (event) => {
+      if (event.kind === 'run.ended' && event.reported) {
+        return;
+      }
+
+      await reactions.harnessHolds.probeLeft(
+        event.workspaceId,
+        event.runId,
+        runnerLeftIn(event),
+      );
+    },
   ),
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',

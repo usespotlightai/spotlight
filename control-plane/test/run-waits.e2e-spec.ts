@@ -6,7 +6,7 @@ import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledger
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
@@ -94,6 +94,33 @@ describe('why a queued run waits', () => {
       until: null,
       harness: null,
     });
+  });
+
+  it('writes no new row when a later look finds the same reason', async () => {
+    const runId = await queued();
+    const noted = {
+      runId,
+      reason: 'no-pool-matches',
+      quiet: null,
+      image: null,
+      queuedAt: QUEUED_AT,
+    } as const;
+    const rowAt = () =>
+      database.db
+        .select({ at: sql<string>`${schema.runWait}.ctid::text` })
+        .from(schema.runWait)
+        .where(eq(schema.runWait.runId, runId.value));
+
+    await waits.note([noted], NOTED_AT);
+    const first = await rowAt();
+    await waits.note([noted], LATER);
+
+    expect(first).toHaveLength(1);
+    expect(await rowAt()).toEqual(first);
+
+    await waits.note([{ ...noted, reason: 'hosts-pull' }], LATER);
+
+    expect(await rowAt()).not.toEqual(first);
   });
 
   it('starts the time again for a new reason', async () => {
@@ -261,6 +288,28 @@ describe('why a queued run waits', () => {
       image: null,
       until: null,
       harness: null,
+    });
+  });
+
+  it('keeps that the platform pool is off', async () => {
+    const runId = await queued();
+
+    await waits.note(
+      [
+        {
+          runId,
+          reason: 'platform-pool-disabled',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
+      NOTED_AT,
+    );
+
+    expect(await waitingOf(runId)).toMatchObject({
+      reason: 'platform-pool-disabled',
+      since: NOTED_AT,
     });
   });
 

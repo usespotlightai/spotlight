@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { MemoryPlaceNode } from '@/components/features/memory/MemoryPlaceNode';
+import { t } from '@/lib/i18n';
 import type { PlaceNode } from '@/lib/memory';
 
 const textOf = (node: PlaceNode): string =>
@@ -26,7 +27,7 @@ export function MemoryPlace({ tree, open }: MemoryPlaceProps) {
 
   return (
     <ul
-      aria-label="Where it applies"
+      aria-label={t('memory.memoryPlace.label')}
       title={textOf(tree)}
       className="flex min-w-0 flex-col text-muted-foreground text-sm leading-5 group-data-clamped/row:flex-row group-data-clamped/row:items-center group-data-clamped/row:overflow-hidden group-data-clamped/row:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] group-data-closing/row:overflow-x-clip group-data-closing/row:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] group-data-transitioning/row:overflow-x-clip group-data-transitioning/row:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]"
     >

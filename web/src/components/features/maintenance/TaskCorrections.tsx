@@ -4,6 +4,7 @@ import {
   useRetractCorrection,
   useTaskCorrections,
 } from '@/hooks/api/useMaintenance';
+import { t } from '@/lib/i18n';
 import {
   CAUSE_UNKNOWN,
   correctedOn,
@@ -38,7 +39,7 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
       className="flex flex-col gap-1.5"
     >
       <h2 id="task-corrections" className={TASK_PROPERTIES_HEADING}>
-        Corrections
+        {t('maintenance.taskCorrections.title')}
       </h2>
       {isError && (
         <p role="alert" className="text-destructive text-sm">
@@ -75,7 +76,7 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
                   disabled={isPending}
                   onClick={() => retract(correction, false)}
                 >
-                  Undo
+                  {t('maintenance.taskCorrections.undo')}
                 </Button>
               </span>
             ) : (

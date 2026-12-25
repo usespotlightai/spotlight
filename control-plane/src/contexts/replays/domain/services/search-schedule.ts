@@ -75,15 +75,23 @@ export const monthStartOf = (at: Date): Date =>
 export const nextMonthStartOf = (at: Date): Date =>
   new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
 
-// A sized search the month refused is looked at again daily, as room frees when a running search ends below its ceiling; one at a written ceiling, or one no whole month holds, waits for the next month.
+// Why the month has no room for a search: what it committed, what second judgings hold until their verdicts are in, or that a whole month is too small.
+export type MonthRefusal = 'over-month' | 'awaiting-verdicts' | 'beyond-month';
+
+// A sized search the month refused is looked at again daily, as room frees when a running search ends below its ceiling; one at a written ceiling, or one no whole month holds, waits for the next month. One only second judgings keep out is looked at again in an hour, as their verdicts free the room.
 export const monthRecheckAfter = (
   now: Date,
   policy: Pick<SearchPolicy, 'ceilingSized' | 'periodMilliseconds'>,
-  refused: 'over-month' | 'beyond-month' = 'over-month',
-): Date =>
-  policy.ceilingSized && refused === 'over-month'
+  refused: MonthRefusal = 'over-month',
+): Date => {
+  if (refused === 'awaiting-verdicts') {
+    return after(now, BUSY_RECHECK_MS);
+  }
+
+  return policy.ceilingSized && refused === 'over-month'
     ? refusedRecheckAfter(now, policy.periodMilliseconds)
     : nextMonthStartOf(now);
+};
 
 /** When a station counts its search requests afresh after `at`: the start of the next UTC day. */
 export const requestsResetAfter = (at: Date): Date =>

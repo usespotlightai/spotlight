@@ -5,6 +5,7 @@ import {
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
+import { t } from '@/lib/i18n';
 
 const TITLES = ['w-28', 'w-40', 'w-36', 'w-32'];
 
@@ -15,7 +16,7 @@ type SetupStepsSkeletonProps = {
 export function SetupStepsSkeleton({ about }: SetupStepsSkeletonProps) {
   return (
     <LoadingStatus
-      label="Loading the setup steps"
+      label={t('onboarding.setupStepsSkeleton.loading')}
       className="flex flex-col gap-6"
     >
       {about && (

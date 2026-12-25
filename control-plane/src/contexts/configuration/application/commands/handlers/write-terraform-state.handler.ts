@@ -3,6 +3,7 @@ import type { StateChanged } from '@configuration/application/dto/terraform-stat
 import type { TerraformStateBodiesPort } from '@configuration/application/ports/terraform-state-bodies.port';
 import type { TerraformStates } from '@configuration/application/services/terraform-states.service';
 import { TerraformStateLockedError } from '@configuration/domain/exceptions/terraform-state-locked.error';
+import { TerraformStateVersionConflictError } from '@configuration/domain/exceptions/terraform-state-version-conflict.error';
 import type { TerraformStateRepository } from '@configuration/domain/repositories/terraform-state.repository';
 import { StateLockId } from '@configuration/domain/value-objects/state-lock-id.vo';
 import { StateName } from '@configuration/domain/value-objects/state-name.vo';
@@ -71,7 +72,11 @@ export class WriteTerraformStateHandler implements CommandHandlerPort<
       try {
         await this.states.save(written);
       } catch (error) {
-        await this.bodies.remove([body]).catch(() => undefined);
+        // Any other error can come after the version was saved, and a version without its body is a lost state. A body that no version names stays until the workspace is deleted.
+        if (error instanceof TerraformStateVersionConflictError) {
+          await this.bodies.remove([body]).catch(() => undefined);
+        }
+
         throw error;
       }
 

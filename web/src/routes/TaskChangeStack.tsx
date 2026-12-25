@@ -11,6 +11,7 @@ import { useTaskReview } from '@/hooks/api/useTaskReview';
 import { useTask } from '@/hooks/api/useTasks';
 import { useTaskTrail } from '@/hooks/useTaskTrail';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { taskPath } from '@/lib/task';
@@ -37,7 +38,7 @@ export function TaskChangeStack() {
       (segment, index, all) =>
         index === all.length - 1 ? { ...segment, to: toTask } : segment,
     ),
-    { label: 'Change stack' },
+    { label: t('pages.taskChangeStack.title') },
   ]);
 
   if (!nonEmpty(slug) || !nonEmpty(teamId) || !nonEmpty(taskId)) {
@@ -56,7 +57,7 @@ export function TaskChangeStack() {
     return (
       <PageNotice title={<Breadcrumbs segments={trail} />}>
         <CouldNotLoad
-          what="The change stack"
+          what={t('pages.taskChangeStack.loadErrorSubject')}
           retrying={stacks.isFetching}
           onRetry={() => void stacks.refetch()}
         />
@@ -73,7 +74,7 @@ export function TaskChangeStack() {
         stacks={stacks.data?.stacks ?? []}
         review={review.data}
         trail={trail}
-        back={{ to: toTask, label: 'Back to the task' }}
+        back={{ to: toTask, label: t('pages.taskChangeStack.backToTask') }}
       />
     </TrailContext>
   );

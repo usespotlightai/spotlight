@@ -1,6 +1,7 @@
 import { Undo2 } from 'lucide-react';
 
 import { PullRequestLink } from '@/components/features/maintenance/PullRequestLink';
+import { Translated } from '@/components/shared/Translated';
 import { type FixRevert, fixRevertTailOf } from '@/lib/maintenance';
 
 type FixRevertedNoteProps = {
@@ -18,14 +19,20 @@ export function FixRevertedNote({ revert }: FixRevertedNoteProps) {
         className="mt-1 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
       />
       <p>
-        The fix
-        {revert.fix !== null && (
-          <>
-            {' in '}
-            <PullRequestLink href={revert.fix} />
-          </>
+        {revert.fix === null ? (
+          <Translated
+            message="maintenance.fixRevertedNote.reverted"
+            parts={{ revert: <PullRequestLink href={revert.pullRequest} /> }}
+          />
+        ) : (
+          <Translated
+            message="maintenance.fixRevertedNote.revertedWithFix"
+            parts={{
+              fix: <PullRequestLink href={revert.fix} />,
+              revert: <PullRequestLink href={revert.pullRequest} />,
+            }}
+          />
         )}{' '}
-        was reverted in <PullRequestLink href={revert.pullRequest} />.{' '}
         {fixRevertTailOf(revert)}
       </p>
     </div>

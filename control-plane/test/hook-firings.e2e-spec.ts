@@ -4,6 +4,7 @@ import {
   HOOK_FIRING_HISTORY,
   type HookFiringHistoryPort,
 } from '@integrations/application/ports/hook-firing-history.port';
+import { WorkHookFirings } from '@integrations/application/services/work-hook-firings.service';
 import { HookFiring } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import { HookFiringVersionConflictError } from '@integrations/domain/exceptions/hook-firing-version-conflict.error';
 import {
@@ -25,6 +26,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -104,11 +106,8 @@ describe('hook firings, stored in the database (e2e)', () => {
     });
 
   const claimNext = async (now: Date): Promise<HookFiring | null> => {
-    const next = firstOf(
-      (await firings.claimCandidates(now, 20)).filter((candidate) =>
-        candidate.isClaimableAt(now),
-      ),
-    );
+    const due = firstOf(await firings.claimCandidates(now, 20, []));
+    const next = due ? await firings.withId(due.id) : null;
 
     if (!next) {
       return null;
@@ -208,14 +207,14 @@ describe('hook firings, stored in the database (e2e)', () => {
 
     await firings.save(finished.worked(NOW));
 
-    const old = (await firings.finishedBefore(at(1), 1_000)).filter(
-      (each) => each.hookId.value === hookId,
+    const old = (await firings.finishedBefore(at(1), 1_000)).filter((each) =>
+      each.id.equals(finished.id),
     );
 
     expect(old.map((each) => each.id)).toEqual([finished.id]);
 
     for (const each of old) {
-      await firings.save(each.purge(at(31 * 86_400)));
+      await firings.remove(each);
     }
 
     const left = await db
@@ -296,6 +295,68 @@ describe('hook firings, stored in the database (e2e)', () => {
       ['superseded', 'superseded'],
     ]);
   });
+
+  it('works off the firings behind one that cannot be read, and leaves that one waiting', async () => {
+    const minuteAgo = new Date(Date.now() - 60_000);
+    const bad = firing('occurrence_12', minuteAgo);
+    const good = firing('occurrence_13', new Date(minuteAgo.getTime() + 1));
+    await firings.add(bad);
+    await firings.add(good);
+    // As a newer version leaves it that knows one more way to fail, and is rolled back or not yet on every server.
+    await db
+      .update(schema.hookFiring)
+      .set({ attempts: 1, failure: 'over-quota', failed: 'sent too much' })
+      .where(eq(schema.hookFiring.id, bad.id.value));
+
+    await expect(firings.withId(bad.id)).rejects.toThrow(
+      'failed in a way no hook can',
+    );
+
+    await app.get(WorkHookFirings).processDue();
+
+    expect(await stateOf(good.id)).toBe('failed');
+    expect(await stateOf(bad.id)).toBe('pending');
+    await expect(firings.claimCandidates(new Date(), 20, [])).resolves.toEqual([
+      { id: bad.id, workspaceId: bad.workspaceId },
+    ]);
+    await expect(
+      firings.claimCandidates(new Date(), 20, [bad.id]),
+    ).resolves.toEqual([]);
+  });
+
+  it('loads a firing whose event holds numbers that jsonb would write out in 309 digits each', async () => {
+    const large = firing('occurrence_14');
+    await firings.add(large);
+
+    try {
+      // Written out they take 547 MB, more than Node can hold in one text.
+      await db
+        .update(schema.hookFiring)
+        .set({
+          event: {
+            to: 'review',
+            from: 'build',
+            numbers: Array.from({ length: 1_760_000 }, () => 1e308),
+          },
+        })
+        .where(eq(schema.hookFiring.id, large.id.value));
+
+      const stored = present(await firings.withId(large.id));
+      await expect(
+        firings.remove({ id: large.id, version: stored.version + 1 }),
+      ).rejects.toThrow(HookFiringVersionConflictError);
+      await firings.remove(stored);
+
+      await expect(firings.withId(large.id)).resolves.toBeNull();
+      await expect(firings.remove(stored)).rejects.toThrow(
+        HookFiringVersionConflictError,
+      );
+    } finally {
+      await db
+        .delete(schema.hookFiring)
+        .where(eq(schema.hookFiring.id, large.id.value));
+    }
+  }, 60_000);
 
   it('keeps a firing waiting until it is due again', async () => {
     await firings.add(firing('occurrence_11'));

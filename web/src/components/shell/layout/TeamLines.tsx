@@ -5,6 +5,7 @@ import { DisclosureRow } from '@/components/shell/layout/DisclosureRow';
 import { SidebarLink } from '@/components/shell/layout/SidebarLink';
 import { useCollapsed } from '@/hooks/useCollapsed';
 import type { LineResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { linePath } from '@/lib/team';
 
 const LINES_STORAGE_KEY = 'spotlight.collapsed-lines';
@@ -28,14 +29,14 @@ export function TeamLines({
   return (
     <li>
       <DisclosureRow
-        label="Lines"
+        label={t('shell.teamLines.lines')}
         icon={Package}
         open={open}
         onToggle={() => toggle(teamId)}
         className="pl-8"
       />
 
-      <Disclosure open={open} slot="lines" label="Lines">
+      <Disclosure open={open} slot="lines" label={t('shell.teamLines.lines')}>
         {lines?.map((line) => (
           <li key={line.id}>
             <SidebarLink

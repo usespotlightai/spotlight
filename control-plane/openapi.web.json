@@ -1119,7 +1119,7 @@
             "description": "No invitation by that link"
           },
           "409": {
-            "description": "Already accepted, revoked or run out"
+            "description": "Already accepted, revoked or run out, or no longer working"
           }
         },
         "summary": "Take up an invitation, joining the workspace and the teams it was sent for",
@@ -1318,7 +1318,7 @@
     },
     "/me/live": {
       "get": {
-        "description": "Sends \"changed\" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. Give \"since\" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then \"ready\". \"ready\" has \"heads\", the last sequence of each channel, and \"complete\", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with \"since\". \"changed\" with the topic \"workspaces\" means you joined a workspace: open a new stream to watch it. \"resync\" means some changes were not sent: open a new stream with \"since\". After about 10 minutes the server sends \"reopen\", then closes the stream 15 seconds later: open a new stream before it closes.",
+        "description": "Sends \"changed\" with a topic, ids, a channel and a sequence for each change in a workspace you may view, and each message other parts of Spotlight send to you, with its own event name. Sequences on one channel go up by one with no gaps. The same change can come more than once: pass over a sequence that you already applied. Give \"since\" as `<channel>@<sequence>` for each channel you applied, and the stream first sends again the changes you missed, then \"ready\". \"ready\" has \"heads\", the last sequence of each channel, and \"complete\", which is false if some missed changes could not be sent again: then fetch everything again. A gap in the sequences of one channel means a change was lost: open a new stream with \"since\". \"changed\" with the topic \"workspaces\" means you joined a workspace: open a new stream to watch it. \"resync\" means some changes were not sent: open a new stream with \"since\". After about 10 minutes the server sends \"reopen\", then closes the stream 15 seconds later: open a new stream before it closes. The stream ends when you are no longer signed in or lose access to a workspace it watches: open a new one.",
         "operationId": "watchLive",
         "parameters": [
           {
@@ -1727,7 +1727,7 @@
             "description": "No such host in this workspace"
           }
         },
-        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back",
+        "summary": "Remove a host from the Runners page. A host that still sends heartbeats comes back. If it does so within 90 seconds, a run on it goes on; otherwise the run loses its sandbox. To keep the host out, delete its pool or trust: its sandboxes then end within about 30 seconds. The host then stops the runs in them, and each gets a next attempt if it has one left. A run that the host does not stop can still report until it ends",
         "tags": [
           "runners"
         ]
@@ -7386,6 +7386,72 @@
       }
     },
     "/teams/{teamId}/integrations/{integration}/connect": {
+      "get": {
+        "operationId": "readConnectionOffer",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "team_1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "integration",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "slack",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actsAs",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "team",
+                "requester"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionOfferResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It requests a connection that acts as someone other than the team or the requester"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a workspace admin and asks for a team account, or the deployment blocks the OAuth2 server"
+          },
+          "404": {
+            "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "502": {
+            "description": "The OAuth2 endpoints of the integration are not found"
+          }
+        },
+        "summary": "Read where the access goes when the team, or the caller, connects to an integration now",
+        "tags": [
+          "integrations"
+        ]
+      },
       "post": {
         "operationId": "connectIntegration",
         "parameters": [
@@ -7440,6 +7506,9 @@
           },
           "404": {
             "description": "The team or the integration is not found, or the integration does not take this connection"
+          },
+          "409": {
+            "description": "The integration does not use the servers now that the person agreed to, or the request names none"
           },
           "422": {
             "description": "The integration has no OAuth2 client, or none for its authorization server"
@@ -9240,6 +9309,15 @@
           "expiresAt": {
             "type": "string",
             "example": "2026-09-26T09:00:00.000Z"
+          },
+          "status": {
+            "type": "string",
+            "description": "Whether its link works. A stopped one no longer does, until it is resent.",
+            "enum": [
+              "pending",
+              "stopped"
+            ],
+            "example": "pending"
           }
         },
         "required": [
@@ -9249,7 +9327,8 @@
           "teams",
           "invitedBy",
           "invitedAt",
-          "expiresAt"
+          "expiresAt",
+          "status"
         ]
       },
       "InviteToWorkspaceRequestDto": {
@@ -9377,7 +9456,8 @@
               "pending",
               "accepted",
               "revoked",
-              "expired"
+              "expired",
+              "stopped"
             ],
             "example": "pending"
           }
@@ -9864,10 +9944,22 @@
             "type": "boolean",
             "example": true,
             "description": "The runs of the pool go out through the platform egress of this deployment"
+          },
+          "allowsSecrets": {
+            "type": "boolean",
+            "example": false,
+            "description": "The operator of this deployment lets the pool take runs that use secrets"
+          },
+          "hasProvisioner": {
+            "type": "boolean",
+            "example": true,
+            "description": "This deployment sets the provisioner of the pool. While it sets none, the pool takes no new work"
           }
         },
         "required": [
-          "egress"
+          "egress",
+          "allowsSecrets",
+          "hasProvisioner"
         ]
       },
       "CredentialSourceResponseDto": {
@@ -10914,13 +11006,14 @@
               "harness-unavailable",
               "no-pool-has-room",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",
               "rejected-credential"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
+            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), only the platform pool could take it and the operator disabled that pool for the workspace (platform-pool-disabled), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
           },
           "since": {
             "type": "string",
@@ -11452,6 +11545,12 @@
           "met": {
             "type": "boolean",
             "description": "Whether they have connected since"
+          },
+          "newHost": {
+            "type": "string",
+            "nullable": true,
+            "example": "files.example.com",
+            "description": "The host that the integration now also uses, where they are asked to connect again to allow it"
           }
         },
         "required": [
@@ -11459,7 +11558,8 @@
           "integrationName",
           "personId",
           "personName",
-          "met"
+          "met",
+          "newHost"
         ]
       },
       "NoteResumptionResponseDto": {
@@ -16136,9 +16236,11 @@
             "enum": [
               "team",
               "canary",
-              "retry"
+              "retry",
+              "apply",
+              "applied"
             ],
-            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day. Apply: its change merged, but Spotlight did not see the station take it in time, so a person has to apply it. Applied: the station took that change since."
           },
           "handOver": {
             "nullable": true,
@@ -21670,6 +21772,125 @@
           "verdict"
         ]
       },
+      "OfferedServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "The scheme, host and port of a server that gets the token",
+            "example": "https://api.linear.app"
+          },
+          "added": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this server",
+            "example": false
+          }
+        },
+        "required": [
+          "origin",
+          "added"
+        ]
+      },
+      "ConnectionOfferResponseDto": {
+        "type": "object",
+        "properties": {
+          "integration": {
+            "type": "string",
+            "example": "linear"
+          },
+          "name": {
+            "type": "string",
+            "example": "Linear"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Whose account it connects: the team’s, or the caller’s own",
+            "enum": [
+              "team",
+              "person"
+            ],
+            "example": "person"
+          },
+          "changedBy": {
+            "type": "string",
+            "description": "Who changed the definition of the integration last. Null where nobody knows",
+            "example": "Alice Martin",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "example": "2026-10-05T10:00:00.000Z",
+            "nullable": true
+          },
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedServerResponseDto"
+            }
+          },
+          "authorizeUrl": {
+            "type": "string",
+            "description": "Where the person signs in",
+            "example": "https://linear.app/oauth/authorize"
+          },
+          "tokenUrl": {
+            "type": "string",
+            "description": "The address that gives the token and refreshes it",
+            "example": "https://api.linear.app/oauth/token"
+          },
+          "tokenUrlAdded": {
+            "type": "boolean",
+            "description": "Whether the connection there is now was made before the integration used this address",
+            "example": false
+          },
+          "scopes": {
+            "example": [
+              "read",
+              "write"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "integration",
+          "name",
+          "owner",
+          "changedBy",
+          "changedAt",
+          "servers",
+          "authorizeUrl",
+          "tokenUrl",
+          "tokenUrlAdded",
+          "scopes"
+        ]
+      },
+      "AgreedOfferRequestDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Each server that gets the token of the connection",
+            "example": [
+              "https://api.linear.app"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokenUrl": {
+            "type": "string",
+            "example": "https://api.linear.app/oauth/token"
+          }
+        },
+        "required": [
+          "servers",
+          "tokenUrl"
+        ]
+      },
       "ConnectIntegrationRequestDto": {
         "type": "object",
         "properties": {
@@ -21686,6 +21907,14 @@
             "type": "string",
             "description": "Where in the app to return to after the connection, as a path in a workspace’s inbox or settings. For any other value, the app returns to the team’s integrations.",
             "example": "/w/acme/inbox/task_1"
+          },
+          "agreed": {
+            "description": "What the page showed and the person agreed to, as the connection offer has it. The connection is not begun without it, nor when the integration uses other servers now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgreedOfferRequestDto"
+              }
+            ]
           }
         }
       },
@@ -21742,6 +21971,16 @@
             "type": "string",
             "example": "2026-10-05T10:00:00.000Z"
           },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the caller did not agree to when they connected. Nothing is sent there until they connect again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "tools": {
             "description": "Each tool the integration offers, with the caller’s rule for calls made with this connection",
             "type": "array",
@@ -21754,6 +21993,7 @@
           "integration",
           "linkedAccount",
           "connectedAt",
+          "newHosts",
           "tools"
         ]
       },
@@ -21933,14 +22173,25 @@
           },
           "connectionProblem": {
             "type": "string",
-            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, or its token stopped working and did not refresh. Null while it works or where there is none",
+            "description": "Why the team connection no longer works: it was made through another OAuth client than the definition names now, its token stopped working and did not refresh, or the integration uses a host now that nobody agreed to for the team. Null while it works or where there is none",
             "enum": [
               "other-client",
               "refresh-failed",
+              "new-host",
               null
             ],
             "example": "other-client",
             "nullable": true
+          },
+          "newHosts": {
+            "description": "The hosts the integration uses now that the team account is not allowed for. Nothing is sent there until an admin connects it again",
+            "example": [
+              "files.example.com"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "actsAs": {
             "type": "string",
@@ -21975,6 +22226,7 @@
           "path",
           "connectionStatus",
           "connectionProblem",
+          "newHosts",
           "actsAs",
           "linkedAccount",
           "spec"

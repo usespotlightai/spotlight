@@ -1,4 +1,5 @@
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import { onQueryCacheOwnerChange, queryCacheOwner } from '@/lib/query-cache';
 import { failureMessage } from '@/lib/request-failure';
 import { statusOf } from '@/lib/saved-queue';
@@ -11,15 +12,21 @@ export type UnsentMessage = {
 
 export const refusalOf = (error: unknown): string =>
   statusOf(error) === 409
-    ? 'The conversation changed before it could be sent.'
+    ? t('inbox.unsentMessage.conversationChanged')
     : failureMessage(error);
 
 const copied = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text);
-    toast.add({ type: 'success', title: 'Message copied' });
+    toast.add({
+      type: 'success',
+      title: t('inbox.unsentMessage.copySuccess'),
+    });
   } catch {
-    toast.add({ type: 'error', title: 'Spotlight could not copy the message' });
+    toast.add({
+      type: 'error',
+      title: t('inbox.unsentMessage.copyError'),
+    });
   }
 };
 
@@ -33,18 +40,24 @@ export const tellUnsent = (
     return;
   }
 
-  const attached =
-    files.length === 0
-      ? ''
-      : ` Attach again: ${files.map((each) => each.name).join(', ')}.`;
+  const described = [
+    refusalOf(error),
+    ...(files.length === 0
+      ? []
+      : [
+          t('inbox.unsentMessage.attachAgain', {
+            files: files.map((each) => each.name).join(', '),
+          }),
+        ]),
+  ].join(' ');
   const shown = toast.add({
     type: 'error',
     timeout: 0,
-    title: 'Your message was not sent',
-    description: `${refusalOf(error)}${attached}`,
+    title: t('inbox.unsentMessage.title'),
+    description: described,
     ...(body.trim() !== '' && {
       actionProps: {
-        children: 'Copy message',
+        children: t('inbox.unsentMessage.copy'),
         onClick: () => void copied(body),
       },
     }),

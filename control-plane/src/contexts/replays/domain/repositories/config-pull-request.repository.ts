@@ -14,6 +14,12 @@ export interface HostPullRequestKey {
   readonly number: number;
 }
 
+/** Which one it is and not what it holds, so that one that cannot be read holds up no other. */
+export interface ConfigPullRequestPlace {
+  readonly id: ConfigPullRequestId;
+  readonly workspaceId: WorkspaceId;
+}
+
 export interface ConfigPullRequestRepository {
   find(id: ConfigPullRequestId): Promise<ConfigPullRequest | null>;
 
@@ -73,10 +79,14 @@ export interface ConfigPullRequestRepository {
     since: Date,
   ): Promise<readonly ConfigPullRequest[]>;
 
+  // Merged since a moment, not undone, and not yet seen live at the station.
+  mergedNotTaken(since: Date): Promise<readonly ConfigPullRequestPlace[]>;
+
   dueForCheck(
     checkedBefore: Date,
     limit: number,
-  ): Promise<readonly ConfigPullRequest[]>;
+    except: readonly ConfigPullRequestId[],
+  ): Promise<readonly ConfigPullRequestPlace[]>;
 
   due(
     state: Extract<ConfigPullRequestState, 'opening' | 'blocked' | 'closing'>,

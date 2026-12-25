@@ -201,6 +201,8 @@ export type CalibrationStart =
       readonly outcome: 'over-month';
       readonly needed: Money;
       readonly left: Money;
+      // Whether only what second judgings hold keeps it out, so the room returns with their verdicts.
+      readonly awaitsVerdicts: boolean;
     };
 
 // A start the set or the price of its runs refuses, which a plan says before anyone starts it.
@@ -1490,7 +1492,12 @@ export class ReplayCalibrations {
     const month = await this.monthShareOf(set, threshold, search, price);
 
     return month.kind === 'over-month'
-      ? { outcome: 'over-month', needed: month.needed, left: month.left }
+      ? {
+          outcome: 'over-month',
+          needed: month.needed,
+          left: month.left,
+          awaitsVerdicts: month.awaitsVerdicts,
+        }
       : null;
   }
 
@@ -1511,7 +1518,7 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const { ceilings, tally } = await this.months.of(
+    const { ceilings, tally, onceJudged } = await this.months.of(
       set.station.lineId,
       search,
       this.clock.now(),
@@ -1521,6 +1528,7 @@ export class ReplayCalibrations {
       ceiling: ceilings.search,
       left: tally.search.leftUnder(ceilings.search),
       committed: tally.search,
+      onceJudged: onceJudged.search.leftUnder(ceilings.search),
     };
   }
 

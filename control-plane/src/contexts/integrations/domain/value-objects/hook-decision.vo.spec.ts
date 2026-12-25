@@ -26,4 +26,17 @@ describe('HookDecision', () => {
       HookDecision.budgetFrom(at, new Date('2026-09-26T10:00:10.000Z')),
     ).toEqual(new Date('2026-09-26T10:00:10.000Z'));
   });
+
+  it('denies on a slow condition only where the hook blocks', () => {
+    expect(
+      HookDecision.onUnansweredCondition('dba', 'took too long', true),
+    ).toEqual(
+      HookDecision.denied(
+        'The condition of hook dba took too long, so the action was not allowed.',
+      ),
+    );
+    expect(
+      HookDecision.onUnansweredCondition('dba', 'took too long', false).denies,
+    ).toBe(false);
+  });
 });

@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 
@@ -78,7 +79,7 @@ export const revertReasonOf = (pullRequest: {
   }
 
   return reason.length > MAX_REVERT_REASON
-    ? `${reason.slice(0, MAX_REVERT_REASON - 2).trimEnd()} …`
+    ? `${startOf(reason, MAX_REVERT_REASON - 2).trimEnd()} …`
     : reason;
 };
 

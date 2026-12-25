@@ -1,4 +1,7 @@
+import { InstallationRefusedError } from '@github/application/errors/installation-refused.error';
+import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import type { BranchPushesPort } from '@github/application/ports/branch-pushes.port';
+import { NoRepositoryAccessError } from '@maintenance/application/errors/no-repository-access.error';
 import type {
   CorrectedAt,
   PushesOnBasePort,
@@ -84,6 +87,13 @@ const answered = async (
       ? { kind: 'unknown', repository }
       : { kind: 'read', repository, pushes };
   } catch (error) {
+    if (
+      error instanceof NoGitHubInstallationError ||
+      error instanceof InstallationRefusedError
+    ) {
+      throw new NoRepositoryAccessError(error);
+    }
+
     if (!(error instanceof UpstreamError) || error.retryable) {
       throw error;
     }

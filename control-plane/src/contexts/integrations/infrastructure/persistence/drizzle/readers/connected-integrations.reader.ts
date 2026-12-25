@@ -3,6 +3,7 @@ import type {
   ConnectedIntegrationsPort,
 } from '@integrations/application/ports/connected-integrations.port';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
+import { agreedIn } from '@integrations/infrastructure/persistence/drizzle/agreed-columns';
 import { integrationConnection } from '@integrations/infrastructure/persistence/drizzle/schemas/integration.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -14,12 +15,14 @@ export class DrizzleConnectedIntegrations implements ConnectedIntegrationsPort {
   constructor(private readonly context: DrizzleContext) {}
 
   async ofTeam(teamId: TeamId): Promise<readonly ConnectedIntegration[]> {
-    return this.context.db
+    const rows = await this.context.db
       .select({
         integration: integrationConnection.integration,
         linkedAccount: integrationConnection.linkedAccount,
         client: integrationConnection.clientId,
         refreshFailedAt: integrationConnection.refreshFailedAt,
+        agreedOrigins: integrationConnection.agreedOrigins,
+        agreedTokenUrl: integrationConnection.agreedTokenUrl,
       })
       .from(integrationConnection)
       .where(
@@ -29,5 +32,10 @@ export class DrizzleConnectedIntegrations implements ConnectedIntegrationsPort {
         ),
       )
       .orderBy(asc(integrationConnection.integration));
+
+    return rows.map(({ agreedOrigins, agreedTokenUrl, ...row }) => ({
+      ...row,
+      agreed: agreedIn({ agreedOrigins, agreedTokenUrl }),
+    }));
   }
 }

@@ -1,8 +1,12 @@
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { IntegrationConnectionVersionConflictError } from '@integrations/domain/exceptions/integration-connection-version-conflict.error';
-import type { IntegrationConnectionRepository } from '@integrations/domain/repositories/integration-connection.repository';
+import type {
+  IntegrationConnectionRepository,
+  UndecidedConnection,
+} from '@integrations/domain/repositories/integration-connection.repository';
 import type { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import type { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -14,7 +18,11 @@ const keyOf = (
   owner: ConnectionOwner,
 ) => `${teamId.value}:${integration.value}:${owner.key}`;
 
-const storedAs = (connection: IntegrationConnection, version: number) =>
+const storedAs = (
+  connection: IntegrationConnection,
+  version: number,
+  agreed = connection.agreed,
+) =>
   IntegrationConnection.rehydrate({
     workspaceId: connection.workspaceId,
     teamId: connection.teamId,
@@ -28,6 +36,7 @@ const storedAs = (connection: IntegrationConnection, version: number) =>
     linkedAccount: connection.linkedAccount,
     refreshFailedAt: connection.refreshFailedAt,
     refreshClaim: connection.refreshClaim,
+    agreed,
     connectedAt: connection.connectedAt,
     version,
   });
@@ -36,7 +45,10 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
   readonly #stored = new Map<string, IntegrationConnection>();
   readonly saved: IntegrationConnection[] = [];
   readonly events: DomainEvent[] = [];
+  // Owners whose agreement cannot be stored.
+  readonly unwritable = new Set<string>();
   #conflicts = 0;
+  readonly #beforeAgree: (() => void)[] = [];
 
   add(connection: IntegrationConnection): void {
     this.#stored.set(
@@ -47,6 +59,11 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
 
   conflictOnNext(times = 1): void {
     this.#conflicts = times;
+  }
+
+  // Another server that writes between the reading of a connection and its agreement.
+  beforeNextAgree(...writes: (() => void)[]): void {
+    this.#beforeAgree.push(...writes);
   }
 
   bump(
@@ -132,20 +149,66 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
     );
   }
 
-  async ofTeam(teamId: TeamId): Promise<readonly IntegrationConnection[]> {
-    return [...this.#stored.values()].filter((each) =>
-      each.teamId.equals(teamId),
+  async removeOfTeam(teamId: TeamId): Promise<void> {
+    this.removeWhere((each) => each.teamId.equals(teamId));
+  }
+
+  async undecided(): Promise<readonly UndecidedConnection[]> {
+    return [...this.#stored.values()].filter((each) => each.agreed === null);
+  }
+
+  async undecidedOf(
+    teamId: TeamId,
+    integration: IntegrationKey,
+  ): Promise<readonly UndecidedConnection[]> {
+    return (await this.undecided()).filter(
+      (each) =>
+        each.teamId.equals(teamId) && each.integration.equals(integration),
     );
   }
 
-  async ofPerson(
+  async agree(
+    connection: UndecidedConnection,
+    agreed: TokenDestinations,
+  ): Promise<boolean> {
+    if (this.unwritable.has(connection.owner.key)) {
+      throw new Error('the database is away');
+    }
+
+    this.#beforeAgree.shift()?.();
+
+    const key = keyOf(
+      connection.teamId,
+      connection.integration,
+      connection.owner,
+    );
+    const stored = this.#stored.get(key);
+
+    if (!stored || stored.agreed || stored.version !== connection.version) {
+      return false;
+    }
+
+    this.#stored.set(key, storedAs(stored, stored.version + 1, agreed));
+
+    return true;
+  }
+
+  async removeOfPerson(
     workspaceId: WorkspaceId,
     person: UserId,
-  ): Promise<readonly IntegrationConnection[]> {
-    return [...this.#stored.values()].filter(
+  ): Promise<void> {
+    this.removeWhere(
       (each) =>
         each.workspaceId.equals(workspaceId) &&
         each.owner.personId?.equals(person) === true,
     );
+  }
+
+  private removeWhere(gone: (each: IntegrationConnection) => boolean): void {
+    for (const [key, each] of this.#stored) {
+      if (gone(each)) {
+        this.#stored.delete(key);
+      }
+    }
   }
 }

@@ -12,6 +12,7 @@ import { useTaskFooterLoading } from '@/hooks/api/useTaskFooterLoading';
 import { useTaskJournal } from '@/hooks/api/useTaskJournal';
 import { useTeamRun } from '@/hooks/api/useTeamRuns';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { JournalDemandContext } from '@/lib/journal-demand';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, type Loadable, loading } from '@/lib/query';
@@ -83,7 +84,7 @@ export function Run() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what="The run"
+          what={t('pages.run.loadErrorSubject')}
           retrying={lost.isFetching}
           onRetry={() => void lost.refetch()}
         />
@@ -94,11 +95,11 @@ export function Run() {
   if (!run) {
     return (
       <NotFound
-        title="Run not found"
+        title={t('pages.run.notFoundTitle')}
         to={teamSectionPath(slug, teamId, 'runs')}
-        action="Open the runs"
+        action={t('pages.run.openRuns')}
       >
-        This team has no run at that address.
+        {t('pages.run.notFoundDescription')}
       </NotFound>
     );
   }

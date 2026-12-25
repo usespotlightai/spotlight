@@ -5,7 +5,7 @@ import {
   type MaintenanceFiling,
 } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -13,7 +13,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

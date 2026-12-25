@@ -1,4 +1,7 @@
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type {
   BaseChecks,
   PullRequestActivity,
@@ -27,6 +30,11 @@ import {
   failedOnInfrastructure,
 } from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
+import { requiresMembership } from '@github/domain/services/pull-request-activity-policy';
+import {
+  isLatest,
+  replacedBy,
+} from '@github/domain/services/pull-request-branch';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -54,7 +62,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     this.belonging = new AuthorBelonging(collaborators, logger);
   }
 
-  verifies(delivery: GitHubDelivery): boolean {
+  verifies(delivery: UnverifiedGitHubDelivery): boolean {
     return (
       delivery.raw !== null &&
       this.signature.signs(delivery.raw, this.parser.signatureOf(delivery))
@@ -84,12 +92,20 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     const read = await Promise.all(
       activities.map(async (activity) => {
-        if (await this.ranOnForkBranch(delivery, activity)) {
+        if (await this.isOutsideComment(delivery, activity)) {
+          return null;
+        }
+
+        if (
+          (await this.ranOnForkBranch(delivery, activity)) ||
+          (await this.ranOnReplacedCommit(delivery, activity))
+        ) {
           this.logger.info(
             {
               repository: activity.checkSuite?.repository,
               suite: activity.checkSuite?.id,
               branch: activity.branch,
+              head: activity.checkSuite?.head,
             },
             'Passed over failed checks of a commit that is not the latest of the branch in the repository',
           );
@@ -104,6 +120,41 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     );
 
     return read.filter((each) => each !== null);
+  }
+
+  private async isOutsideComment(
+    delivery: GitHubDelivery,
+    activity: PullRequestActivity,
+  ): Promise<boolean> {
+    const { speaker, details, pullRequest, sentByBot } = activity;
+
+    if (
+      !speaker?.outside ||
+      sentByBot ||
+      !requiresMembership(activity.activity, speaker, details?.author ?? null)
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (
+      workspaceId &&
+      !(await this.belonging.outside(
+        workspaceId,
+        { pullRequest, login: speaker.login, byBot: false, outside: true },
+        'retry',
+      ))
+    ) {
+      return false;
+    }
+
+    this.logger.info(
+      { workspaceId: workspaceId?.value, pullRequest, login: speaker.login },
+      'Passed over a comment or review of somebody outside the repository',
+    );
+
+    return true;
   }
 
   // GitHub lists no pull request for a suite that ran for a fork, and names the fork's branch like one of the repository.
@@ -127,13 +178,59 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     return (
       !nonEmpty(checkSuite?.head) ||
-      checkSuite.head !==
-        (await this.checkRuns.branchHead(
+      !isLatest(
+        await this.checkRuns.branchHead(
           workspaceId,
           Repository.of(checkSuite.repository),
           branch,
-        ))
+        ),
+        checkSuite.head,
+      )
     );
+  }
+
+  // Deliveries come in any order, so GitHub says which commit is the latest: the stored one can be older than the one that failed. When GitHub cannot say, the failure counts.
+  private async ranOnReplacedCommit(
+    delivery: GitHubDelivery,
+    { activity, pullRequest, branch, checkSuite }: PullRequestActivity,
+  ): Promise<boolean> {
+    if (
+      activity !== 'checks-failed' ||
+      !nonEmpty(pullRequest) ||
+      !nonEmpty(branch) ||
+      !nonEmpty(checkSuite?.head)
+    ) {
+      return false;
+    }
+
+    const workspaceId = await this.workspaceOf(delivery);
+
+    if (!workspaceId) {
+      return false;
+    }
+
+    try {
+      return replacedBy(
+        await this.checkRuns.branchHead(
+          workspaceId,
+          Repository.of(checkSuite.repository),
+          branch,
+        ),
+        checkSuite.head,
+      );
+    } catch (error) {
+      this.logger.warn(
+        {
+          suite: checkSuite.id,
+          repository: checkSuite.repository,
+          branch,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Could not read the latest commit of the branch whose checks failed',
+      );
+
+      return false;
+    }
   }
 
   private async withAuthorBelonging(

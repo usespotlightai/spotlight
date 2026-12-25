@@ -2,6 +2,7 @@ import { GitBranch } from 'lucide-react';
 
 import { CheckboxSelect } from '@/components/features/stations/CheckboxSelect';
 import { useRepositories } from '@/hooks/api/useRepositories';
+import { t } from '@/lib/i18n';
 
 type RepositoriesSelectProps = {
   slug: string | undefined;
@@ -16,7 +17,7 @@ export function RepositoriesSelect({
   slug,
   value,
   onChange,
-  none = 'No repositories',
+  none = t('stations.repositoriesSelect.none'),
   readOnlyBecause,
   className,
 }: RepositoriesSelectProps) {
@@ -28,14 +29,16 @@ export function RepositoriesSelect({
 
   return (
     <CheckboxSelect
-      label="Repositories"
+      label={t('stations.repositoriesSelect.label')}
       icon={GitBranch}
       options={names}
       value={value}
       onChange={onChange}
       none={none}
-      many={(count) => `${count} repositories`}
-      empty="No repositories to choose from"
+      many={(count) =>
+        t('stations.repositoriesSelect.repositoryCount', { count })
+      }
+      empty={t('stations.repositoriesSelect.empty')}
       readOnlyBecause={readOnlyBecause}
       className={className}
     />

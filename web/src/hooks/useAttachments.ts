@@ -16,6 +16,7 @@ import {
   sizeProblem,
 } from '@/lib/attachment';
 import { attachmentsMachine } from '@/lib/attachments-machine';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { uploadAttachment } from '@/lib/upload-attachment';
 
@@ -88,7 +89,7 @@ export function useAttachments(
             dispatch({
               type: 'failed',
               key: pending.key,
-              problem: 'Upload failed',
+              problem: t('common.useAttachments.uploadError'),
             });
           }
         },

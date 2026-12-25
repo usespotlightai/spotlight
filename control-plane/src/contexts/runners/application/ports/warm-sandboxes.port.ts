@@ -25,10 +25,15 @@ export interface KeptWarmSandbox {
   readonly placed: boolean;
 }
 
+export interface LostWarmSandbox {
+  readonly lineId: string;
+  readonly fingerprint: string;
+}
+
 export interface WarmSandboxesPort {
   kept(): Promise<readonly KeptWarmSandbox[]>;
 
-  linesLostSince(cutoff: Date): Promise<readonly string[]>;
+  lostSince(cutoff: Date): Promise<readonly LostWarmSandbox[]>;
 
   request(order: WarmSandboxOrder, at: Date): Promise<void>;
 

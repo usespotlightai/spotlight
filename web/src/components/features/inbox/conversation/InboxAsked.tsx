@@ -4,6 +4,7 @@ import { AttachmentTiles } from '@/components/shared/attachment/AttachmentTiles'
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
 import type { Attachment } from '@/lib/attachment';
+import { t } from '@/lib/i18n';
 import type { ConversationItem } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { stationShare } from '@/lib/station';
@@ -40,12 +41,12 @@ export function InboxAsked({
           </h1>
 
           {nonEmpty(description) && (
-            <ExpandableText what="description">
+            <ExpandableText what={t('shared.expandableText.description')}>
               <MarkdownEditor
                 readOnly
                 initialValue={description}
-                placeholder=""
-                ariaLabel="Description"
+                placeholder={''}
+                ariaLabel={t('inbox.inboxAsked.descriptionLabel')}
                 className="border-none bg-transparent p-0"
               />
             </ExpandableText>

@@ -1,3 +1,4 @@
+import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -22,7 +23,7 @@ const PREVIEW_LIMIT = 300;
 
 const shortened = (text: string | null | undefined): string | null => {
   const trimmed = text?.trim();
-  return nonEmpty(trimmed) ? trimmed.slice(0, PREVIEW_LIMIT) : null;
+  return nonEmpty(trimmed) ? startOf(trimmed, PREVIEW_LIMIT) : null;
 };
 
 export class StationRuns implements StationRunsPort {

@@ -1,4 +1,5 @@
 import { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -20,5 +21,11 @@ describe('PoolOccupancy', () => {
         idleSandboxes: [IDLE],
       }).taken,
     ).toBe(3);
+  });
+
+  it.each([-1, 0.5])('refuses a count of %s runners', (runners) => {
+    expect(() =>
+      PoolOccupancy.of({ runners, entered: [], idleSandboxes: [] }),
+    ).toThrow(InconsistentStateError);
   });
 });

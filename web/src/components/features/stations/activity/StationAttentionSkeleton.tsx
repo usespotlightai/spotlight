@@ -1,5 +1,7 @@
-import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
-import { FAILURES_TITLE } from '@/components/features/stations/activity/StationFailureReasons';
+import {
+  ATTENTION_TITLE,
+  FAILURES_TITLE,
+} from '@/components/features/stations/activity/attention';
 import { TabSection } from '@/components/features/stations/TabSection';
 import { Skeleton } from '@/components/shared/skeleton/Skeleton';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';

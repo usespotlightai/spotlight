@@ -12,6 +12,7 @@ import {
 } from '@/lib/commands/searched-targets';
 import type { CommandSection } from '@/lib/commands/targets';
 import { foundInLists } from '@/lib/found-in-lists';
+import { t } from '@/lib/i18n';
 import type { Team } from '@/lib/team';
 
 type Searched<T> = { readonly data?: readonly T[] };
@@ -70,7 +71,7 @@ export function useSearchedSections(
 
   return [
     {
-      heading: 'Chats',
+      heading: t('common.useSearchedSections.chats'),
       targets: teams.flatMap((team, at) =>
         chatTargets(
           slug,
@@ -84,19 +85,19 @@ export function useSearchedSections(
       ),
     },
     {
-      heading: 'Memories',
+      heading: t('common.useSearchedSections.memories'),
       targets: each(teams, memories, (team, items) =>
         memoryTargets(slug, team, items),
       ),
     },
     {
-      heading: 'Patterns',
+      heading: t('common.useSearchedSections.patterns'),
       targets: each(teams, patterns, (team, items) =>
         patternTargets(slug, team, items),
       ),
     },
     {
-      heading: 'Runs',
+      heading: t('common.useSearchedSections.runs'),
       targets: teams.flatMap((team, at) =>
         runTargets(
           slug,

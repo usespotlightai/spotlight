@@ -6,13 +6,19 @@ export class WorkingCopyPath {
   private constructor(readonly value: string) {}
 
   static of(raw: string): WorkingCopyPath {
-    const value = raw.trim().replace(/^\/+/, '');
+    const path = WorkingCopyPath.parsed(raw);
 
-    if (!value) {
+    if (!path) {
       throw new InvalidFilePathError('must not be empty');
     }
 
-    return new WorkingCopyPath(value);
+    return path;
+  }
+
+  static parsed(raw: string): WorkingCopyPath | null {
+    const value = raw.trimEnd().replace(/^[\s/]+/, '');
+
+    return value ? new WorkingCopyPath(value) : null;
   }
 
   static inRepository(

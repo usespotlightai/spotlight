@@ -1,6 +1,7 @@
 import { ReviewPostingFailedError } from '@change-review/application/errors/review-posting-failed.error';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { GitHubReviewPosting } from '@change-review/infrastructure/acl/review-posting.adapter';
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import type { PullRequestReviewsPort } from '@github/application/ports/pull-request-reviews.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -67,6 +68,14 @@ describe('GitHubReviewPosting', () => {
     expect(
       await outcomeUnknown(
         new UpstreamError('remove', 'Server Error', 502, true),
+      ),
+    ).toBe(false);
+    expect(
+      await outcomeUnknown(
+        new GitHubTokenUnansweredError(
+          'POST /app/installations/42/access_tokens',
+          new TypeError('fetch failed'),
+        ),
       ),
     ).toBe(false);
   });

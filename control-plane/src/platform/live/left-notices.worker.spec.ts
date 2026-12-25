@@ -8,16 +8,21 @@ import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-12-23T09:00:00.000Z');
 
-const working = (held: boolean, publishLeft: LiveNotices['publishLeft']) => {
+const working = (
+  held: boolean,
+  publishLeft: LiveNotices['publishLeft'],
+  tellAgain: LiveNotices['tellAgain'] = async () => NOW,
+) => {
   const error = vi.fn();
+  const on = { held };
   const worker = new LeftNoticesWorker(
-    partial<LiveNotices>({ publishLeft }),
-    partial<Leadership>({ held: () => held }),
+    partial<LiveNotices>({ publishLeft, tellAgain }),
+    partial<Leadership>({ held: () => on.held }),
     partial<ClockPort>({ now: () => NOW }),
     partial<LoggerPort>({ warn: vi.fn(), error }),
   );
 
-  return { worker, error };
+  return { worker, error, on };
 };
 
 describe('LeftNoticesWorker', () => {
@@ -49,5 +54,60 @@ describe('LeftNoticesWorker', () => {
 
     expect(error).toHaveBeenCalledTimes(1);
     expect(publishLeft).toHaveBeenCalledTimes(2);
+  });
+
+  const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1_000);
+
+  it('tells the last changes again from where it stopped, and from the start of its time when it begins to lead', async () => {
+    const tellAgain = vi
+      .fn<LiveNotices['tellAgain']>()
+      .mockResolvedValueOnce(at(-50))
+      .mockResolvedValue(at(-5));
+    const { worker, on } = working(true, async () => 0, tellAgain);
+
+    await worker.tick();
+    await worker.tick();
+    await worker.tick();
+    on.held = false;
+    await worker.tick();
+    on.held = true;
+    await worker.tick();
+
+    const ago = { leastMs: 5_000, mostMs: 60_000 };
+
+    expect(
+      tellAgain.mock.calls.map(([from, within]) => [from, within]),
+    ).toEqual([
+      [null, ago],
+      [at(-50), ago],
+      [at(-5), ago],
+      [null, ago],
+    ]);
+  });
+
+  it('tells them again also where the ones left behind could not be published, and takes up the same time after a failure', async () => {
+    const tellAgain = vi
+      .fn<LiveNotices['tellAgain']>()
+      .mockResolvedValueOnce(at(-5))
+      .mockRejectedValueOnce(new Error('database gone'))
+      .mockResolvedValue(at(5));
+    const { worker, error } = working(
+      true,
+      async () => {
+        throw new Error('database gone');
+      },
+      tellAgain,
+    );
+
+    await worker.tick();
+    await worker.tick();
+    await worker.tick();
+
+    expect(tellAgain.mock.calls.map(([from]) => from)).toEqual([
+      null,
+      at(-5),
+      at(-5),
+    ]);
+    expect(error).toHaveBeenCalledTimes(4);
   });
 });

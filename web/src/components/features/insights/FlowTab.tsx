@@ -4,6 +4,7 @@ import { InsightsFailed } from '@/components/features/insights/InsightsFailed';
 import { NoRunsInPeriod } from '@/components/features/insights/NoRunsInPeriod';
 import { StationWaits } from '@/components/features/insights/StationWaits';
 import { useInsightsFlow } from '@/hooks/api/useInsightsFlow';
+import { t } from '@/lib/i18n';
 import {
   type InsightsPeriod,
   type StationNames,
@@ -26,7 +27,12 @@ export function FlowTab({ slug, teamId, period, names }: FlowTabProps) {
   }
 
   if (failed(flow) || !flow.data) {
-    return <InsightsFailed what="The flow" query={flow} />;
+    return (
+      <InsightsFailed
+        what={t('insights.flowTab.loadErrorSubject')}
+        query={flow}
+      />
+    );
   }
 
   const { flow: now } = flow.data;
@@ -38,7 +44,7 @@ export function FlowTab({ slug, teamId, period, names }: FlowTabProps) {
   ) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        Where tasks wait shows here once they move through the stations.
+        {t('insights.flowTab.empty')}
       </NoRunsInPeriod>
     );
   }

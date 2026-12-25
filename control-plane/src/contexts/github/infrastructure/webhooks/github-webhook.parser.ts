@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto';
 
-import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
+import type {
+  GitHubDelivery,
+  UnverifiedGitHubDelivery,
+} from '@github/application/dto/github-delivery.dto';
 import type {
   CheckSuite,
   PullRequestActivity,
   PullRequestDetails,
   PullRequestReviewComment,
+  PullRequestSpeaker,
 } from '@github/application/dto/pull-request-activity.dto';
 import type {
   ParsedDelivery,
@@ -17,6 +21,7 @@ import type {
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import {
+  failedSuiteConclusionOf,
   ignoredAsBot,
   labelledWithOpening,
 } from '@github/domain/services/pull-request-activity-policy';
@@ -74,6 +79,7 @@ interface Payload {
   };
   readonly sender?: { readonly type?: unknown; readonly login?: unknown };
   readonly repository?: {
+    readonly private?: unknown;
     readonly id?: unknown;
     readonly full_name?: unknown;
     readonly html_url?: unknown;
@@ -185,7 +191,10 @@ const writtenAt = (value: unknown): Date | null => {
   return written && !Number.isNaN(written.getTime()) ? written : null;
 };
 
-const headed = (delivery: GitHubDelivery, name: string): string | undefined => {
+const headed = (
+  delivery: UnverifiedGitHubDelivery,
+  name: string,
+): string | undefined => {
   const value = delivery.headers[name];
 
   return Array.isArray(value) ? value[0] : value;
@@ -219,6 +228,19 @@ const reviewCommentOf = (
         id: text(comment.node_id),
       }
     : null;
+
+const speakerOf = (payload: Payload): PullRequestSpeaker | null => {
+  const spoken = payload.comment ?? payload.review;
+
+  return spoken
+    ? {
+        login: text(spoken.user?.login),
+        outside: AuthorAssociation.of(text(spoken.author_association))
+          .isOutside,
+        repositoryIsPrivate: payload.repository?.private === true,
+      }
+    : null;
+};
 
 const branchOf = (pull: Pull | undefined): string | null =>
   repositoryBranchOf(
@@ -294,6 +316,9 @@ const checkSuiteOf = (payload: Payload): CheckSuite | null => {
         repository,
         base: nonEmpty(base) ? base : null,
         head: commit(payload.check_suite?.head_sha),
+        conclusion: failedSuiteConclusionOf(
+          text(payload.check_suite?.conclusion),
+        ),
         completedAt: suiteCompletedAt(payload),
       }
     : null;
@@ -400,6 +425,7 @@ const pullRequestActivity = (
       detailsOf(payload.issue, mergedIn(payload)),
     reviewComment:
       reviewCommentOf(payload.comment) ?? reviewCommentOf(payload.review),
+    speaker: speakerOf(payload),
     ignoredAsBot: ignoredAsBot(activity, sentByBot(payload)),
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
@@ -878,7 +904,7 @@ export class GitHubWebhookParser implements WebhookParserPort {
     );
   }
 
-  signatureOf(delivery: GitHubDelivery): string | undefined {
+  signatureOf(delivery: UnverifiedGitHubDelivery): string | undefined {
     return headed(delivery, 'x-hub-signature-256');
   }
 

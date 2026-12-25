@@ -46,6 +46,9 @@ export class TeamIntegrationsHandler implements QueryHandlerPort<
       return {
         integrations: readings.map((each) => {
           const connection = connectionOf.get(each.integration) ?? null;
+          const newHosts = connection?.agreed
+            ? each.tokenGoesTo.beyond(connection.agreed)
+            : [];
 
           return {
             integration: each.integration,
@@ -61,7 +64,9 @@ export class TeamIntegrationsHandler implements QueryHandlerPort<
               each.requiresConnection,
               connection,
               each.ownClient,
+              newHosts,
             ),
+            newHosts,
             actsAs: each.actsAs,
             linkedAccount: connection?.linkedAccount ?? null,
             spec: each.spec

@@ -1,3 +1,5 @@
+import { startOf } from '@shared-kernel/domain/cut';
+import { InvalidInputSchemaError } from '@shared-kernel/domain/exceptions/invalid-input-schema.error';
 import {
   isJsonArray,
   isJsonObject,
@@ -67,43 +69,62 @@ const countOf = (value: unknown): number | null =>
     ? value
     : null;
 
-const flattened = (raw: Raw, seen: ReadonlySet<object>): Raw => {
-  const all = listOf(raw.allOf).filter(
-    (each): each is Raw => isRaw(each) && !seen.has(each),
-  );
+// Far deeper than schemas that build on each other go. Leaving the rest out would hide what a tool takes, so a deeper one is refused.
+const DEEPEST_ALL_OF = 64;
 
-  if (all.length === 0) {
+const flattened = (raw: Raw, seen: ReadonlySet<object>): Raw => {
+  const collected = new Set(seen);
+  const isNew = (each: unknown): each is Raw =>
+    isRaw(each) && !collected.has(each);
+
+  if (!listOf(raw.allOf).some(isNew)) {
     return raw;
   }
 
-  const merged: Record<string, unknown> = Object.fromEntries(
-    Object.entries(raw).filter(([field]) => field !== 'allOf'),
-  );
-  const properties: Record<string, unknown> = {};
+  const merged = new Map<string, unknown>();
+  const properties = new Map<string, unknown>();
   const required: unknown[] = [];
 
-  for (const each of [
-    raw,
-    ...all.map((member) => flattened(member, new Set([...seen, member]))),
-  ]) {
-    for (const [field, value] of Object.entries(each)) {
-      if (!(field in merged)) {
-        merged[field] = value;
+  const collect = (part: Raw, level: number): void => {
+    if (level > DEEPEST_ALL_OF) {
+      throw new InvalidInputSchemaError(
+        `nests allOf more than ${DEEPEST_ALL_OF} levels deep`,
+      );
+    }
+
+    for (const [field, value] of Object.entries(part)) {
+      if (field !== 'allOf' && !merged.has(field)) {
+        merged.set(field, value);
       }
     }
 
-    Object.assign(
-      properties,
-      Object.fromEntries(
-        Object.entries(isRaw(each.properties) ? each.properties : {}).filter(
-          ([field]) => !(field in properties),
-        ),
-      ),
-    );
-    required.push(...listOf(each.required));
-  }
+    if (isRaw(part.properties)) {
+      for (const [field, value] of Object.entries(part.properties)) {
+        if (!properties.has(field)) {
+          properties.set(field, value);
+        }
+      }
+    }
 
-  return { ...merged, properties, required };
+    for (const each of listOf(part.required)) {
+      required.push(each);
+    }
+
+    for (const member of listOf(part.allOf)) {
+      if (isNew(member)) {
+        collected.add(member);
+        collect(member, level + 1);
+      }
+    }
+  };
+
+  collect(raw, 0);
+
+  return {
+    ...Object.fromEntries(merged),
+    properties: Object.fromEntries(properties),
+    required,
+  };
 };
 
 const normalised = (
@@ -275,7 +296,7 @@ const shown = (value: JsonValue): string => {
   const written = JSON.stringify(value);
 
   return written.length > MAX_SHOWN
-    ? `${written.slice(0, MAX_SHOWN - 1)}…`
+    ? `${startOf(written, MAX_SHOWN - 1)}…`
     : written;
 };
 

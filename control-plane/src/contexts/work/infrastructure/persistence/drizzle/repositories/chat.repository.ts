@@ -169,7 +169,9 @@ const toChat = (
     harness: HarnessId.of(row.harness),
     model: nonEmpty(row.model) ? HarnessModel.of(row.model) : null,
     effort: nonEmpty(row.effort) ? Effort.of(row.effort) : null,
-    repositories: row.repositories.map((each) => Repository.of(each)),
+    repositories: row.repositories.flatMap(
+      (each) => Repository.parsed(each) ?? [],
+    ),
     targetStation: row.targetStation
       ? TargetStation.rehydrate({
           teamId: TeamId.of(row.teamId),
@@ -342,6 +344,18 @@ export class DrizzleChatRepository implements ChatRepository {
         .from(chat)
         .where(eq(chat.id, id.value))
         .limit(1),
+    );
+
+    return found ? this.whole(found) : null;
+  }
+
+  async findUnchanging(id: ChatId): Promise<Chat | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(chat)
+        .where(eq(chat.id, id.value))
+        .for('share'),
     );
 
     return found ? this.whole(found) : null;

@@ -240,6 +240,49 @@ describe('the pull requests of a task', () => {
   });
 });
 
+describe('the close of a pull request that the task acted on', () => {
+  it('stores of which kind it was and when, so a later merge still counts', async () => {
+    const { owner, stationId, line } = await createTeam(
+      db,
+      tasks,
+      `routed-${randomUUID()}`,
+    );
+    const api = PullRequestUrl.of('https://github.com/acme/api/pull/7');
+    const closed = { url: api, merged: false, at: NOW };
+    const work = Task.add({
+      line,
+      at: stationId,
+      title: TaskTitle.of('Retry uploads'),
+      rank: TaskRank.between(null, null),
+      createdBy: owner,
+      now: NOW,
+      newId: () => randomUUID(),
+    });
+
+    await tasks.add(
+      Task.rehydrate({
+        ...work,
+        ownedPullRequests: [OwnedPullRequest.of(api, NOW)],
+      }),
+    );
+    const added = present(await tasks.find(work.id));
+    await tasks.save(
+      Task.rehydrate({
+        ...added,
+        ownedPullRequests: added.ownedPullRequests.map((each) =>
+          each.routedClose(closed),
+        ),
+      }),
+    );
+
+    const stored = present(await tasks.find(work.id));
+
+    expect(stored.ownedPullRequests[0]?.routedAt).toEqual(NOW);
+    expect(stored.hasRouted(closed)).toBe(true);
+    expect(stored.hasRouted({ url: api, merged: true, at: null })).toBe(false);
+  });
+});
+
 describe('where a task came from', () => {
   it('names the integration that opened it, and nothing for a person', async () => {
     const { owner, teamId, stationId, line } = await createTeam(

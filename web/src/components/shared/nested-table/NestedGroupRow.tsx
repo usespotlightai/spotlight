@@ -6,6 +6,7 @@ import {
   OUTER_GUIDE,
   OUTER_INDENT,
 } from '@/components/shared/nested-table/nested-rows';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type NestedGroupRowProps = {
@@ -34,7 +35,11 @@ export function NestedGroupRow({
         <button
           type="button"
           aria-expanded={open}
-          aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+          aria-label={
+            open
+              ? t('shared.nestedGroupRow.collapse', { label })
+              : t('shared.nestedGroupRow.expand', { label })
+          }
           onClick={onToggle}
           className="relative flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
         >

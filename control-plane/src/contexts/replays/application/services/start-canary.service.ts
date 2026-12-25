@@ -5,7 +5,10 @@ import type {
 import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
-import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type {
+  SearchMonth,
+  SearchMonths,
+} from '@replays/application/services/search-months.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import {
   Canary,
@@ -29,13 +32,12 @@ import { fitsMonth } from '@replays/domain/services/search-month';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { heldBecause } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 // The canary is judged at this error rate across all its guards.
 const CANARY_ALPHA = 0.05;
@@ -116,6 +118,7 @@ export class StartCanary {
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
     private readonly judges: JudgesPort,
+    private readonly transaction: TransactionPort,
   ) {}
 
   // Whether a canary of the pull request could run and decide in the line's window, asked before it opens.
@@ -209,9 +212,11 @@ export class StartCanary {
       return refused('no-ceiling');
     }
 
-    const spent = live.search
-      ? await this.monthSpent(lineId, live.search, ceiling, now)
+    // Asked before the station's variant opens, and again as the canary is saved.
+    const month = live.search
+      ? await this.months.of(lineId, live.search, now)
       : null;
+    const spent = month && this.monthSpent(month, ceiling);
 
     if (spent !== null) {
       return refused('canary-month-spent', spent);
@@ -287,16 +292,31 @@ export class StartCanary {
     }
 
     try {
-      await this.canaries.add(canary);
-    } catch (error) {
-      await this.stations
-        .close(stationId, canary.id)
-        .catch((closing: unknown) =>
-          this.logger.warn(
-            { err: closing, canaryId: canary.id.value },
-            'A canary that was not kept could not close its station variant',
-          ),
+      const spentMeanwhile = await this.transaction.inTransaction(async () => {
+        const detail =
+          month &&
+          this.monthSpent(
+            await this.months.locked(pullRequest.station, month.ceilings, now),
+            ceiling,
+          );
+
+        if (detail === null) {
+          await this.canaries.add(canary);
+        }
+
+        return detail;
+      });
+
+      if (spentMeanwhile !== null) {
+        await this.variantClosed(canary);
+
+        return (
+          (await this.startedMeanwhile(pullRequestId)) ??
+          refused('canary-month-spent', spentMeanwhile)
         );
+      }
+    } catch (error) {
+      await this.variantClosed(canary);
 
       if (error instanceof CanaryRunningError) {
         return (
@@ -308,6 +328,17 @@ export class StartCanary {
     }
 
     return { outcome: 'started', canary };
+  }
+
+  private async variantClosed(canary: Canary): Promise<void> {
+    await this.stations
+      .close(canary.station.stationId, canary.id)
+      .catch((closing: unknown) =>
+        this.logger.warn(
+          { err: closing, canaryId: canary.id.value },
+          'A canary that was not kept could not close its station variant',
+        ),
+      );
   }
 
   private async endedPatternUnclear(
@@ -323,13 +354,10 @@ export class StartCanary {
   }
 
   // A canary starts when its ceiling fits what is left of the line's canary month, as a search must fit its own.
-  private async monthSpent(
-    lineId: LineId,
-    policy: SearchPolicy,
+  private monthSpent(
+    { ceilings, tally }: SearchMonth,
     ceiling: { readonly amount: number; readonly currency: string },
-    now: Date,
-  ): Promise<string | null> {
-    const { ceilings, tally } = await this.months.of(lineId, policy, now);
+  ): string | null {
     const amount = (of: Money) => `${of.amount.toFixed(2)} ${of.currency}`;
 
     return fitsMonth(

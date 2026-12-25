@@ -3,6 +3,7 @@ import {
   type InsightsColumn,
   InsightsTable,
 } from '@/components/features/insights/InsightsTable';
+import { t } from '@/lib/i18n';
 import { formatCount, formatShare } from '@/lib/insights';
 import type { ReviewBot } from '@/lib/insights-shipping';
 import { REVIEW_BOTS_NOTE } from '@/lib/insights-shipping';
@@ -10,24 +11,24 @@ import { REVIEW_BOTS_NOTE } from '@/lib/insights-shipping';
 const COLUMNS: readonly InsightsColumn<ReviewBot>[] = [
   {
     id: 'login',
-    header: 'Agent',
+    header: t('insights.reviewBots.agent'),
     cell: (bot) => bot.login.replace(/\[bot\]$/, ''),
   },
   {
     id: 'comments',
-    header: 'Comments',
+    header: t('insights.reviewBots.comments'),
     cell: (bot) => formatCount(bot.comments),
     numeric: true,
   },
   {
     id: 'reviews',
-    header: 'Reviews',
+    header: t('insights.reviewBots.reviews'),
     cell: (bot) => formatCount(bot.reviews),
     numeric: true,
   },
   {
     id: 'resolved',
-    header: 'Resolved',
+    header: t('insights.reviewBots.resolved'),
     cell: (bot) => formatShare(bot.resolvedRate),
     numeric: true,
   },
@@ -39,11 +40,11 @@ export function ReviewBots({ bots }: { bots: readonly ReviewBot[] }) {
       flat
       tableOnly
       scrolls
-      title="AI review agents"
+      title={t('insights.reviewBots.title')}
       description={REVIEW_BOTS_NOTE}
     >
       <InsightsTable
-        label="AI review agents"
+        label={t('insights.reviewBots.title')}
         columns={COLUMNS}
         rows={bots}
         rowKey={(bot) => bot.login}

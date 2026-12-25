@@ -3,6 +3,7 @@ import { memo } from 'react';
 
 import { TraceBar } from '@/components/features/trace/view/TraceBar';
 import { TraceEgressMark } from '@/components/features/trace/view/TraceEgressMark';
+import { t } from '@/lib/i18n';
 import {
   rawNameOf,
   type Trace,
@@ -54,7 +55,11 @@ export const TraceRow = memo(function TraceRow({
             type="button"
             onClick={() => onToggle(node.id)}
             aria-expanded={open}
-            aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+            aria-label={
+              open
+                ? t('trace.traceRow.collapse', { label })
+                : t('trace.traceRow.expand', { label })
+            }
             className="relative z-10 flex shrink-0 items-center rounded text-muted-foreground pointer-coarse:before:absolute pointer-coarse:before:-inset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronRight

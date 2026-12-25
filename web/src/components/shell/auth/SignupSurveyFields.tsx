@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { FieldInput } from '@/components/shared/form/FieldInput';
+import { t } from '@/lib/i18n';
 import {
   JOB_FUNCTIONS,
   type JobFunction,
@@ -26,12 +27,14 @@ export function SignupSurveyFields({
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-2">
-        <p className="font-medium text-foreground">What is your role?</p>
+        <p className="font-medium text-foreground">
+          {t('shell.signupSurveyFields.roleQuestion')}
+        </p>
         <ChoiceSelect
-          label="Role"
+          label={t('shell.signupSurveyFields.roleLabel')}
           choices={JOB_FUNCTIONS}
           value={jobFunction}
-          placeholder="Select your role"
+          placeholder={t('shell.signupSurveyFields.rolePlaceholder')}
           clearable={false}
           onChange={(value) => onJobFunctionChange(jobFunctionOf(value))}
           input
@@ -40,8 +43,12 @@ export function SignupSurveyFields({
 
       <div className="flex flex-col gap-2">
         <label htmlFor={referralId} className="text-foreground">
-          <span className="font-medium">Where did you hear about us?</span>{' '}
-          <span className="text-muted-foreground">(optional)</span>
+          <span className="font-medium">
+            {t('shell.signupSurveyFields.referralLabel')}
+          </span>{' '}
+          <span className="text-muted-foreground">
+            {t('shell.signupSurveyFields.optional')}
+          </span>
         </label>
         <FieldInput
           id={referralId}
@@ -49,7 +56,7 @@ export function SignupSurveyFields({
           type="text"
           autoComplete="off"
           maxLength={200}
-          placeholder="For example, a colleague or a web search"
+          placeholder={t('shell.signupSurveyFields.referralPlaceholder')}
           value={referralSource}
           onChange={(event) => onReferralSourceChange(event.target.value)}
           className="h-9 bg-card"

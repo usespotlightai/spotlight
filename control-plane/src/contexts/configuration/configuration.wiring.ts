@@ -208,6 +208,10 @@ import {
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
 import { SKILL_TOOLS } from '@lines/application/ports/skill-tools.port';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -222,6 +226,10 @@ import {
   RUNNER_CONFIGURATION,
   type RunnerConfigurationPort,
 } from '@runners/application/ports/runner-configuration.port';
+import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -336,9 +344,11 @@ const adapters: Provider[] = [
   { provide: SKILL_RESOURCES, useClass: DrizzleSkillResources },
   {
     provide: StationReferences,
-    inject: [ENABLED_AT_STATIONS],
-    useFactory: (enabledAtStations: EnabledAtStationsPort) =>
-      new StationReferences(enabledAtStations),
+    inject: [ENABLED_AT_STATIONS, STATION_REFERENCE_LOCKS],
+    useFactory: (
+      enabledAtStations: EnabledAtStationsPort,
+      locks: StationReferenceLocksPort,
+    ) => new StationReferences(enabledAtStations, locks),
   },
   {
     provide: HARNESS_REVIEW,
@@ -366,12 +376,18 @@ const adapters: Provider[] = [
   },
   {
     provide: HarnessProfileViews,
-    inject: [TEAM_DIRECTORY, HARNESS_PROFILE_COMPILER, SECRETS_AWAITING_VALUE],
+    inject: [
+      TEAM_DIRECTORY,
+      HARNESS_PROFILE_COMPILER,
+      SECRETS_AWAITING_VALUE,
+      RUNNER_READINESS,
+    ],
     useFactory: (
       teams: TeamDirectoryPort,
       compiler: HarnessProfileCompilerPort,
       awaitingValue: SecretsAwaitingValuePort,
-    ) => new HarnessProfileViews(teams, compiler, awaitingValue),
+      runners: RunnerReadinessPort,
+    ) => new HarnessProfileViews(teams, compiler, awaitingValue, runners),
   },
   {
     provide: ExportableConfigurations,
@@ -532,6 +548,7 @@ const handlers: Provider[] = [
     WORKSPACE_ACCESS,
     TEAM_DIRECTORY,
     HARNESS_PROFILES,
+    StationReferences,
     JUDGE_HARNESS_CHECK,
     TEAM_JUDGES,
     IDEMPOTENT_CREATES,
@@ -541,6 +558,7 @@ const handlers: Provider[] = [
   ...bindCommandHandler(UpdateTeamJudgeCommand, UpdateTeamJudgeHandler, [
     WORKSPACE_ACCESS,
     HARNESS_PROFILES,
+    StationReferences,
     JUDGE_HARNESS_CHECK,
     TEAM_JUDGES,
     TRANSACTION,

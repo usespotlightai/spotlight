@@ -11,6 +11,7 @@ import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { useStoredState } from '@/hooks/useStoredState';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
@@ -26,7 +27,7 @@ export function Runners() {
   const { data: harnesses } = useHarnesses();
   const { data: workspace } = useWorkspace(slug);
   const [stored, store] = useStoredState(FILTER_KEY, FALLBACK_RUNNER_FILTER);
-  const { trail, forward } = useTrail([{ label: 'Runners' }]);
+  const { trail, forward } = useTrail([{ label: t('pages.runners.title') }]);
 
   if (!nonEmpty(slug)) {
     return null;
@@ -46,7 +47,7 @@ export function Runners() {
       {failed(fleet) ? (
         <Notice>
           <CouldNotLoad
-            what="Runners"
+            what={t('pages.runners.loadErrorSubject')}
             retrying={fleet.isFetching}
             onRetry={() => void fleet.refetch()}
           />

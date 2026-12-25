@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
-import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
   TracedTask,
@@ -12,14 +11,14 @@ import { eq, inArray } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleTracedTaskReader implements TracedTaskReaderPort {
-  constructor(@Inject(DRIZZLE) private readonly db: DrizzleDatabase) {}
+  constructor(private readonly context: DrizzleContext) {}
 
   async of(taskIds: readonly TaskId[]): Promise<TracedTask[]> {
     if (taskIds.length === 0) {
       return [];
     }
 
-    return this.db
+    return this.context.db
       .select({
         taskId: task.id,
         title: task.title,

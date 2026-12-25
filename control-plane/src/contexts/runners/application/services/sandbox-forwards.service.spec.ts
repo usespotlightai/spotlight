@@ -176,6 +176,21 @@ describe('SandboxForwards', () => {
     expect(attached.holdAttached).not.toHaveBeenCalled();
   });
 
+  it('takes the lease anew for the same person and port', async () => {
+    const { forwards, attached } = setUp();
+
+    expect(await forwards.reattach(TICKET)).toEqual({
+      open: true,
+      ready: true,
+    });
+    expect(attached.holdAttached).toHaveBeenCalledExactlyOnceWith(
+      'sandbox_1',
+      { kind: 'forward', holder: 'fwd_1', person: 'user_ada', port: 5173 },
+      NOW,
+    );
+    expect(await setUp({ held: false }).forwards.reattach(TICKET)).toBeNull();
+  });
+
   it('opens a stream of the port on the host the sandbox is ready on', async () => {
     const { forwards, tunnels } = setUp();
 

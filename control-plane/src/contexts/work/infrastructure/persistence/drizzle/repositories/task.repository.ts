@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
@@ -30,7 +31,11 @@ import { ProposalAlreadyOpenedError } from '@work/domain/exceptions/proposal-alr
 import { TaskAlreadyAddedError } from '@work/domain/exceptions/task-already-added.error';
 import { TaskBranchTakenError } from '@work/domain/exceptions/task-branch-taken.error';
 import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-conflict.error';
-import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type {
+  TaskPlace,
+  TaskRepository,
+  TaskShare,
+} from '@work/domain/repositories/task.repository';
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
@@ -50,7 +55,6 @@ import { Mark } from '@work/domain/value-objects/mark.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { NoteMove } from '@work/domain/value-objects/note-move.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
-import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Resumption } from '@work/domain/value-objects/resumption.vo';
@@ -74,6 +78,11 @@ import {
   type HoldRow,
   holdOf,
 } from '@work/infrastructure/persistence/drizzle/mappers/hold.mapper';
+import {
+  OWNED_PULL_REQUEST_COLUMNS,
+  type OwnedPullRequestRow,
+  toOwnedPullRequest,
+} from '@work/infrastructure/persistence/drizzle/mappers/owned-pull-request.mapper';
 import {
   toApprovalSubject,
   toApprovalSubjectRow,
@@ -103,6 +112,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   not,
   notExists,
   notInArray,
@@ -206,6 +216,7 @@ const toConnectionAsk = (row: ConnectionAskRow): ConnectionAsk =>
     providedBy: row.integrationName,
     personId: UserId.of(row.personId),
     met: row.met,
+    newHost: row.newHost,
   });
 
 const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
@@ -214,6 +225,7 @@ const toConnectionAskRow = (ask: ConnectionAsk): ConnectionAskRow => ({
   integrationName: ask.providedBy,
   personId: ask.personId.value,
   met: ask.met,
+  newHost: ask.newHost,
 });
 
 const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
@@ -333,16 +345,7 @@ const toTask = (
     heldMarks: marks.map((each) =>
       HeldMark.of(Mark.of(each.kind, each.value), each.heldSince),
     ),
-    ownedPullRequests: ownedPullRequests.map((each) =>
-      OwnedPullRequest.of(
-        PullRequestUrl.of(each.url),
-        each.openedAt,
-        each.closedAt,
-        each.closeRouted,
-        each.merged,
-        each.stateAt ?? each.closedAt,
-      ),
-    ),
+    ownedPullRequests: ownedPullRequests.map(toOwnedPullRequest),
     pushedHeads: pushedHeads.map((each) =>
       PushedHead.of(
         Repository.of(each.repository),
@@ -362,16 +365,6 @@ interface PushedHeadRow {
   readonly commit: string;
   readonly pushedAt: Date;
   readonly holdsOthersCommits: boolean;
-}
-
-interface OwnedPullRequestRow {
-  readonly taskId: string;
-  readonly url: string;
-  readonly openedAt: Date;
-  readonly closedAt: Date | null;
-  readonly closeRouted: boolean;
-  readonly merged: boolean;
-  readonly stateAt: Date | null;
 }
 
 interface MarkRow {
@@ -618,6 +611,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: each.closeRouted,
           merged: each.merged,
           stateAt: each.stateAt,
+          routedMerged: each.routedMerged,
+          routedAt: each.routedAt,
         })),
       )
       .onConflictDoUpdate({
@@ -627,6 +622,8 @@ export class DrizzleTaskRepository implements TaskRepository {
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
           stateAt: sql`excluded.state_at`,
+          routedMerged: sql`excluded.routed_merged`,
+          routedAt: sql`excluded.routed_at`,
         },
       });
   }
@@ -690,15 +687,7 @@ export class DrizzleTaskRepository implements TaskRepository {
     }
 
     const rows = await this.context.db
-      .select({
-        taskId: taskPullRequest.taskId,
-        url: taskPullRequest.url,
-        openedAt: taskPullRequest.openedAt,
-        closedAt: taskPullRequest.closedAt,
-        closeRouted: taskPullRequest.closeRouted,
-        merged: taskPullRequest.merged,
-        stateAt: taskPullRequest.stateAt,
-      })
+      .select(OWNED_PULL_REQUEST_COLUMNS)
       .from(taskPullRequest)
       .where(inArray(taskPullRequest.taskId, taskIds))
       .orderBy(asc(taskPullRequest.openedAt), asc(taskPullRequest.url));
@@ -820,6 +809,16 @@ export class DrizzleTaskRepository implements TaskRepository {
     );
 
     return found ? ((await this.whole([found]))[0] ?? null) : null;
+  }
+
+  async findUnchanging(id: TaskId): Promise<Task | null> {
+    const found = await this.context.db
+      .select()
+      .from(task)
+      .where(eq(task.id, id.value))
+      .for('share');
+
+    return (await this.whole(found))[0] ?? null;
   }
 
   async findByCorrelation(
@@ -1061,9 +1060,9 @@ export class DrizzleTaskRepository implements TaskRepository {
   async withTurnAnsweredBetween(
     after: Date,
     before: Date,
-  ): Promise<readonly Task[]> {
+  ): Promise<readonly TaskPlace[]> {
     const found = await this.context.db
-      .select()
+      .select({ id: task.id, workspaceId: task.workspaceId })
       .from(task)
       .where(
         and(
@@ -1073,80 +1072,113 @@ export class DrizzleTaskRepository implements TaskRepository {
         ),
       );
 
-    return this.whole(found);
+    return found.map((each) => ({
+      id: TaskId.of(each.id),
+      workspaceId: WorkspaceId.of(each.workspaceId),
+    }));
   }
 
   async waitingOnPullRequestsOpenedBefore(
     before: Date,
-    max: number,
-  ): Promise<readonly Task[]> {
-    const found = await this.context.db
-      .select()
-      .from(task)
-      .where(
-        and(
-          isNull(task.currentRunId),
-          // A task finished at the end of its line still waits on its pull request.
-          notInArray(task.stationId, this.completedStations()),
-          inArray(
-            task.id,
-            this.context.db
-              .select({ id: taskPullRequest.taskId })
-              .from(taskPullRequest)
-              .where(
-                and(
-                  isNull(taskPullRequest.closedAt),
-                  lt(taskPullRequest.openedAt, before),
-                ),
+    share: TaskShare,
+  ): Promise<readonly TaskPlace[]> {
+    return this.shared(
+      share,
+      and(
+        isNull(task.currentRunId),
+        // A task finished at the end of its line still waits on its pull request.
+        notInArray(task.stationId, this.completedStations()),
+        inArray(
+          task.id,
+          this.context.db
+            .select({ id: taskPullRequest.taskId })
+            .from(taskPullRequest)
+            .where(
+              and(
+                isNull(taskPullRequest.closedAt),
+                lt(taskPullRequest.openedAt, before),
               ),
-          ),
+            ),
         ),
-      )
-      // At random, so that past max, each tick checks others.
-      .orderBy(sql`random()`)
-      .limit(max);
-
-    return this.whole(found);
+      ),
+    );
   }
 
   async pushedWithoutPullRequestBetween(
     since: Date,
     before: Date,
-    max: number,
-  ): Promise<readonly Task[]> {
-    const found = await this.context.db
-      .select()
+    share: TaskShare,
+  ): Promise<readonly TaskPlace[]> {
+    return this.shared(
+      share,
+      and(
+        isNull(task.currentRunId),
+        isNull(task.reviewedPullRequest),
+        notInArray(task.stationId, this.completedStations()),
+        inArray(
+          task.id,
+          this.context.db
+            .select({ id: taskPushedHead.taskId })
+            .from(taskPushedHead)
+            .where(
+              and(
+                gte(taskPushedHead.pushedAt, since),
+                lt(taskPushedHead.pushedAt, before),
+                askedAboutNow(taskPushedHead.pushedAt, before),
+              ),
+            ),
+        ),
+        notExists(
+          this.context.db
+            .select({ one: sql`1` })
+            .from(taskPullRequest)
+            .where(eq(taskPullRequest.taskId, task.id)),
+        ),
+      ),
+    );
+  }
+
+  // At random, so that past the most it takes, each tick has others.
+  private async shared(
+    share: TaskShare,
+    which: SQL | undefined,
+  ): Promise<readonly TaskPlace[]> {
+    const placed = this.context.db
+      .select({
+        id: task.id,
+        workspaceId: task.workspaceId,
+        place:
+          sql<number>`row_number() over (partition by ${task.workspaceId} order by random())`.as(
+            'place',
+          ),
+      })
       .from(task)
       .where(
         and(
-          isNull(task.currentRunId),
-          isNull(task.reviewedPullRequest),
-          notInArray(task.stationId, this.completedStations()),
-          inArray(
-            task.id,
-            this.context.db
-              .select({ id: taskPushedHead.taskId })
-              .from(taskPushedHead)
-              .where(
-                and(
-                  gte(taskPushedHead.pushedAt, since),
-                  lt(taskPushedHead.pushedAt, before),
-                  askedAboutNow(taskPushedHead.pushedAt, before),
-                ),
-              ),
+          which,
+          notInList(
+            task.workspaceId,
+            share.exceptWorkspaces.map((each) => each.value),
           ),
-          notExists(
-            this.context.db
-              .select({ one: sql`1` })
-              .from(taskPullRequest)
-              .where(eq(taskPullRequest.taskId, task.id)),
+          notInList(
+            task.id,
+            share.exceptTasks.map((each) => each.value),
           ),
         ),
       )
-      .orderBy(sql`random()`)
-      .limit(max);
+      .as('placed');
 
-    return this.whole(found);
+    const rows = await this.context.db
+      .select({ id: placed.id, workspaceId: placed.workspaceId })
+      .from(placed)
+      .where(lte(placed.place, share.ofEachWorkspace))
+      .orderBy(placed.place, sql`random()`)
+      .limit(share.max);
+
+    return rows.map((row) => ({
+      id: TaskId.of(row.id),
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
   }
 
   private completedStations() {

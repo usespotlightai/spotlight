@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import type { JsonObject, JsonValue } from '@shared-kernel/domain/json-value';
 import type { CheckoutHeadParts } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import {
@@ -17,7 +17,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -90,6 +89,8 @@ export interface ConnectionAskRow {
   readonly integrationName: string;
   readonly personId: string;
   readonly met: boolean;
+  // Absent on older rows.
+  readonly newHost?: string | null;
 }
 
 export interface FailureRow {
@@ -322,6 +323,8 @@ export const taskPullRequest = pgTable(
     openedAt: timestamptz('opened_at').notNull(),
     closedAt: timestamptz('closed_at'),
     closeRouted: boolean('close_routed').notNull().default(false),
+    routedMerged: boolean('routed_merged'),
+    routedAt: timestamptz('routed_at'),
     merged: boolean('merged').notNull().default(false),
     stateAt: timestamptz('state_at'),
   },

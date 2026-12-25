@@ -9,6 +9,7 @@ import {
 import { useForwardingServer } from '@/hooks/useForwardingServer';
 import { useStartingServer } from '@/hooks/useStartingServer';
 import type { TaskServerResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { serverLabel } from '@/lib/server-label';
 
 type PillState = {
@@ -24,20 +25,29 @@ const pillName = (
   { opening, starting, stopped, forwardable }: PillState,
 ): string => {
   if (opening) {
-    return `Opening the sandbox to start ${label} on port ${port}`;
+    return t('sandbox.sandboxServerPill.opening', {
+      label,
+      port,
+    });
   }
   if (starting) {
-    return `Starting ${label} on port ${port}`;
+    return t('sandbox.sandboxServerPill.starting', {
+      label,
+      port,
+    });
   }
   if (stopped) {
     return forwardable
-      ? `Start ${label} on port ${port} again and open it on this computer`
-      : `Start ${label} on port ${port} again`;
+      ? t('sandbox.sandboxServerPill.startAndOpen', { label, port })
+      : t('sandbox.sandboxServerPill.start', {
+          label,
+          port,
+        });
   }
 
   return forwardable
-    ? `Open ${label} on port ${port} on this computer`
-    : `${label} on port ${port}`;
+    ? t('sandbox.sandboxServerPill.open', { label, port })
+    : t('sandbox.sandboxServerPill.label', { label, port });
 };
 
 export function SandboxServerPill({

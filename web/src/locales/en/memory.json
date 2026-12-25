@@ -1,0 +1,83 @@
+{
+  "addMemoryLink": {
+    "addOnGithub": "Add on GitHub"
+  },
+  "memory": {
+    "proposedCount_one": "{{agent}} proposed {{count}} memory",
+    "proposedCount_other": "{{agent}} proposed {{count}} memories",
+    "proposedToReview": "{{proposed}}, {{open}} to review",
+    "proposedAllDecided": "{{proposed}}, all decided",
+    "forgotKey": "Forgot {{key}}",
+    "forgettingKey": "Forgetting {{key}}",
+    "forgetKey": "Forget {{key}}?",
+    "draftError": "Spotlight could not write to {{repository}}: {{reason}}. It tries again each hour.",
+    "unnamedAgent": "The agent",
+    "remembered": "Remembered",
+    "remembering": "Remembering",
+    "proposalState": {
+      "accepted": "Remembering",
+      "proposed": "Waiting for you",
+      "opened": "Pull request open",
+      "merged": "Merged",
+      "closed": "Dismissed"
+    },
+    "remember": "Remember this?",
+    "forgetting": "Forgetting",
+    "supplied": "Supplied",
+    "proposed": "Proposed",
+    "wholeTeam": "The whole team",
+    "appliesTo": "Applies to",
+    "since": "Since",
+    "runs": "Runs",
+    "scope": {
+      "team": "the whole team",
+      "line": "this line",
+      "station": "this station"
+    }
+  },
+  "memoryFilterMenu": {
+    "label": "Filter memories",
+    "line": "Line",
+    "everyLine": "Every line",
+    "station": "Station",
+    "everyStation": "Every station",
+    "repository": "Repository",
+    "everyRepository": "Every repository",
+    "words": "Words",
+    "anyWords": "Any words"
+  },
+  "memoryHead": {
+    "memory": "Memory",
+    "key": "Key"
+  },
+  "memoryPlace": {
+    "label": "Where it applies"
+  },
+  "memoryPullRequestPill": {
+    "heldTooltip": "A person pushed to this pull request, so Spotlight no longer changes it. Remove a memory from it by hand.",
+    "label": "Pull request {{number}} in {{repository}}, {{state}}",
+    "labelHeld": "Pull request {{number}} in {{repository}}, {{state}}, changed by a person"
+  },
+  "teamMemoryResults": {
+    "noMatches": "No memories match.",
+    "loadErrorSubject": "The team’s memory",
+    "emptyTitle": "No memories yet",
+    "emptyDescription": "Define memories in Terraform with <resource/>."
+  },
+  "teamMemoryRow": {
+    "editOnGithub": "Edit on GitHub",
+    "appliesTo": "Applies to",
+    "since": "Since",
+    "runs": "Runs"
+  },
+  "teamMemorySkeleton": {
+    "loading": "Loading the team’s memory"
+  },
+  "teamMemoryTable": {
+    "label": "Memories"
+  },
+  "memoryPlaceToggle": {
+    "show": "Show what is under {{label}}",
+    "hide": "Hide what is under {{label}}"
+  }
+}

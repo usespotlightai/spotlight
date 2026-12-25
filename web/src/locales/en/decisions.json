@@ -1,0 +1,9 @@
+{
+  "decisionThread": {
+    "decision": "Decision",
+    "reasoningSteps": "Detailed reasoning steps",
+    "replyTo": "Reply to “{{title}}”",
+    "label": "Decision: {{title}}",
+    "unnamedReviewer": "A reviewer"
+  }
+}

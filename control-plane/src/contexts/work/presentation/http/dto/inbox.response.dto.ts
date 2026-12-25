@@ -330,12 +330,22 @@ export class InboxConnectionResponseDto {
   @ApiProperty({ description: 'Whether they have connected since' })
   readonly met: boolean;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'files.example.com',
+    description:
+      'The host that the integration now also uses, where they are asked to connect again to allow it',
+  })
+  readonly newHost: string | null;
+
   constructor(connection: InboxConnectionDto) {
     this.integration = connection.integration;
     this.integrationName = connection.integrationName;
     this.personId = connection.personId;
     this.personName = connection.personName;
     this.met = connection.met;
+    this.newHost = connection.newHost;
   }
 }
 

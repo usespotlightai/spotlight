@@ -37,7 +37,7 @@ export function PoolRow({ slug, pool, harnesses }: PoolRowProps) {
         {pool.source.platform ? (
           <span className="flex min-w-0">
             <WithTooltip
-              tooltip={platformPoolTip(pool.source.platform.egress)}
+              tooltip={platformPoolTip(pool.source.platform)}
               named={PLATFORM_POOL}
             >
               <span className="min-w-0 truncate text-muted-foreground text-xs">

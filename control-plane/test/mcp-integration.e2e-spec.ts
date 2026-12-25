@@ -185,6 +185,7 @@ const TOOLS = [
   'tracker.delete-issue',
   'tracker.check-policy',
   'tracker.ask-first',
+  'meter.record',
 ];
 
 const aClaimedRun = async (): Promise<{
@@ -471,6 +472,40 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     ).toBe(false);
   });
 
+  it('saves an integration whose tools are described with characters Postgres refuses', async () => {
+    const odd = await fakeMcpServer({
+      searches: `Search a${String.fromCharCode(0)}b ${'🚀'.slice(0, 1)}`,
+    });
+
+    try {
+      await createIntegration({
+        integration: 'odd',
+        name: 'Odd',
+        mcp: { url: odd.url },
+      }).expect(201);
+
+      const [found] = await app
+        .get<TeamIntegrationsPort>(TEAM_INTEGRATIONS)
+        .provided(team.teamId, ['odd.search-issues']);
+      expect(found.description).toBe('Search a\uFFFDb \uFFFD');
+    } finally {
+      await odd.close();
+    }
+  });
+
+  it('runs no tool without its input', async () => {
+    const { runId, token } = await aClaimedRun();
+    const before = tracker.called.length;
+
+    await runner(token)
+      .post(`/api/runs/${runId}/tools/tracker.search-issues`)
+      .type('text/plain')
+      .send('No JSON')
+      .expect(400);
+
+    expect(tracker.called).toHaveLength(before);
+  });
+
   it('runs a tool that only reads for a station, and journals it', async () => {
     const { runId, token } = await aClaimedRun();
 
@@ -601,6 +636,55 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     }
   });
 
+  it('refuses inputs that are too large or too deep to store, before the tool does anything', async () => {
+    await createIntegration({
+      integration: 'meter',
+      name: 'Meter',
+      actions: {
+        record: {
+          request: {
+            method: 'GET',
+            url: `${guarded.origin}/.well-known/oauth-authorization-server/as`,
+          },
+        },
+      },
+      tools: {
+        record: {
+          action: 'record',
+          description: 'Record what was measured',
+          inputs: { values: { schema: { type: 'array' }, required: true } },
+        },
+      },
+    }).expect(201);
+    const { runId, token } = await aClaimedRun();
+    const record = (values: string) =>
+      http()
+        .post(`/api/runs/${runId}/tools/meter.record`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('content-type', 'application/json')
+        .send(`{"values":${values}}`);
+    const numbers = (number: string, count: number) =>
+      `[${Array.from({ length: count }, () => number).join()}]`;
+    const uses = () =>
+      db
+        .select({ tool: schema.toolUse.tool })
+        .from(schema.toolUse)
+        .where(eq(schema.toolUse.runId, runId));
+
+    // 31 MB, and 136 MB once JavaScript wrote the numbers out.
+    const tooLarge = await record(numbers('1e20', 6_200_000));
+    const tooDeep = await record(`${'['.repeat(6_000)}${']'.repeat(6_000)}`);
+
+    expect([tooLarge.status, tooDeep.status]).toEqual([422, 422]);
+    expect(tooLarge.text).toContain('takes more than 128 MB');
+    expect(tooDeep.text).toContain('more than 1000 levels');
+    await expect(uses()).resolves.toEqual([]);
+
+    // Written out in 309 digits each, as jsonb does, these take more than Node can read.
+    await record(numbers('1e308', 1_760_000)).expect(200);
+    await expect(uses()).resolves.toEqual([{ tool: 'meter.record' }]);
+  }, 60_000);
+
   it('fails a call the server asks a question in the middle of', async () => {
     const { runId, token } = await aClaimedRun();
 
@@ -624,9 +708,24 @@ describe('an integration naming a remote MCP server (e2e)', () => {
     expect(made.status).toBe(201);
     expect(made.body.spec.problem).toMatch(/answered 401/);
 
+    const offer = (await http()
+      .get(`/api/teams/${team.teamId.value}/integrations/secure/connect`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200)) as Answer<{
+      readonly servers: readonly { readonly origin: string }[];
+      readonly tokenUrl: string;
+    }>;
+
+    expect(offer.body.tokenUrl).toBe(`${guarded.origin}/as/token`);
+
     const begun = (await asOwner.post(
       `/api/teams/${team.teamId.value}/integrations/secure/connect`,
-      {},
+      {
+        agreed: {
+          servers: offer.body.servers.map((each) => each.origin),
+          tokenUrl: offer.body.tokenUrl,
+        },
+      },
     )) as Answer<{ readonly url: string }>;
 
     expect(begun.status).toBe(201);

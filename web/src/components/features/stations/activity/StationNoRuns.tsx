@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { notFound } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { namedStationOf, targetStationOf } from '@/lib/insights';
 import { failed } from '@/lib/query';
 import { shownReasons } from '@/lib/station-searchability';
@@ -36,11 +37,10 @@ export function StationNoRuns({
       <EmptyFrame>
         <EmptyState
           icon={Play}
-          title="No runs yet"
+          title={t('stations.stationNoRuns.title')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          This station runs when a task reaches it. Its runs, signals and
-          canaries show here after the first runs.
+          {t('stations.stationNoRuns.description')}
         </EmptyState>
       </EmptyFrame>
 

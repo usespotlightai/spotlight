@@ -104,6 +104,7 @@ import { ImportHookQuery } from '@integrations/application/queries/import-hook.q
 import { ListHookResourcesQuery } from '@integrations/application/queries/list-hook-resources.query';
 import { ReadHookQuery } from '@integrations/application/queries/read-hook.query';
 import { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { HookCallbackTokens } from '@integrations/application/services/hook-callback-tokens.service';
 import { HookSteps } from '@integrations/application/services/hook-steps.service';
@@ -176,6 +177,7 @@ import {
   RUN_FACTS,
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import { CREDENTIAL_ENCRYPTION } from '@secrets/application/ports/credential-encryption.port';
 import {
   CLOCK,
   type ClockPort,
@@ -202,6 +204,10 @@ import {
   type TokenIssuer,
 } from '@shared-kernel/application/ports/token-issuer.port';
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
+import {
+  ENTRIES_APART,
+  type EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import type { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
 import { LIFECYCLE_HOOKS } from '@work/application/ports/lifecycle-hooks.port';
 import {
@@ -517,6 +523,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       CAUSATION,
       LOGGER,
       TELEMETRY,
+      ENTRIES_APART,
     ],
     useFactory: (
       runtime: HookRuntimePort,
@@ -530,6 +537,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       causation: CausationPort,
       logger: LoggerPort,
       telemetry: TelemetryPort,
+      apart: EntriesApartOf,
     ) =>
       new WorkHookFirings(
         runtime,
@@ -543,6 +551,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
         causation,
         logger,
         telemetry,
+        apart,
       ),
   },
 
@@ -588,6 +597,8 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     TEAM_DIRECTORY,
     HOOK_COMPILER,
     HookAllowancesService,
+    EnabledTools,
+    CREDENTIAL_ENCRYPTION,
     HOOK_DEFINITIONS,
     IDEMPOTENT_CREATES,
     ID_GENERATOR,
@@ -598,6 +609,8 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
     WORKSPACE_ACCESS,
     HOOK_COMPILER,
     HookAllowancesService,
+    EnabledTools,
+    CREDENTIAL_ENCRYPTION,
     HOOK_DEFINITIONS,
     TRANSACTION,
   ]),

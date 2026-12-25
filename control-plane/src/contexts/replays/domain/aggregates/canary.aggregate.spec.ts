@@ -84,6 +84,18 @@ describe('a canary', () => {
     );
   });
 
+  it('compares only with the live config it is based on, and with none once its station is gone', () => {
+    const canary = started();
+
+    expect(canary.comparesWith(StationFingerprint.of('a'.repeat(64)))).toBe(
+      true,
+    );
+    expect(canary.comparesWith(StationFingerprint.of('b'.repeat(64)))).toBe(
+      false,
+    );
+    expect(canary.comparesWith(null)).toBe(false);
+  });
+
   it('keeps running while its reading is not clear and its window lasts', () => {
     const read = started().read(reading({ kind: 'continue' }), LATER);
 

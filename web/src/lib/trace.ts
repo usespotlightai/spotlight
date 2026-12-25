@@ -1,4 +1,5 @@
 import type { TaskTraceResponseDto, TraceNodeResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { spentIn, spentOn } from '@/lib/inbox';
 import { hookNameOf, shownStep } from '@/lib/journal-step';
 import { nonEmpty } from '@/lib/non-empty';
@@ -48,11 +49,11 @@ export const laidOut = (
 
 // The spans a harness reports, by the last part of their name, as people say them.
 const SPAN_NAMES: ReadonlyMap<string, string> = new Map([
-  ['interaction', 'Prompt'],
-  ['llm_request', 'Model call'],
-  ['tool', 'Tool call'],
-  ['blocked_on_user', 'Permission check'],
-  ['execution', 'Tool execution'],
+  ['interaction', t('trace.trace.spanName.interaction')],
+  ['llm_request', t('trace.trace.spanName.llmRequest')],
+  ['tool', t('trace.trace.spanName.tool')],
+  ['blocked_on_user', t('trace.trace.spanName.blockedOnUser')],
+  ['execution', t('trace.trace.spanName.execution')],
 ]);
 
 const spoken = (name: string): string => {
@@ -97,7 +98,7 @@ export const runCostOf = (spend: TraceNode['spend']): string | null => {
     return null;
   }
   if (!spend.known) {
-    return 'Cost unknown';
+    return t('trace.trace.costUnknown');
   }
 
   if (spend.totalCost === null) {
@@ -122,7 +123,7 @@ export const NAMES_PANE = {
   min: 200,
   max: 640,
   initial: 320,
-  label: 'Resize the names',
+  label: t('trace.trace.resizeNames'),
   limit: (shown: HTMLElement): number => {
     const room = shown.parentElement?.clientWidth ?? 0;
     return room * (room >= 448 ? 0.5 : 0.4);

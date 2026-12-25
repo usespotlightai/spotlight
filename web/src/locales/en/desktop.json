@@ -1,0 +1,11 @@
+{
+  "openDesktopApp": {
+    "errorDescription": "Please log in from the Spotlight app again.",
+    "openingDescription": "Logged in as {{email}}.",
+    "openedDescription": "Logged in as {{email}}. You can close this tab.",
+    "openAgain": "Open the app again",
+    "errorTitle": "Login didn’t finish",
+    "openingTitle": "Opening the Spotlight app…",
+    "openedTitle": "Opened the Spotlight app"
+  }
+}

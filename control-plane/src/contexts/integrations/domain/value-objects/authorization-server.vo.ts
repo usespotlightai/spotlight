@@ -41,6 +41,10 @@ export class AuthorizationServer {
     return server === null || server.issuer === issuer;
   }
 
+  givesTokensAt(tokenUrl: string): boolean {
+    return this.token === tokenUrl;
+  }
+
   equals(other: AuthorizationServer): boolean {
     return (
       this.issuer === other.issuer &&

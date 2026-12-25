@@ -112,11 +112,11 @@ export const envSchema = databaseSchema
         z
           .array(z.string().refine(isSlug, `${slugAdvice('vpc-internal')}.`))
           .refine((labels) => new Set(labels).size === labels.length, {
-            message: 'names a label twice',
+            error: 'names a label twice',
           }),
       ),
     SPOTLIGHT_PLATFORM_POOL_EGRESS: unsetWhenEmpty(z.literal('spotlight')),
-    // The work that the platform pool of a new workspace takes from the start, separated by commas: secrets (runs that inject secrets or a Spotlight token) and review-work (checks and diffs). With no value, it takes neither until the operator allows it through the admin API. It never changes an existing platform pool.
+    // The work that the platform pool of a new workspace takes from the start, separated by commas: secrets (runs that use secrets) and review-work (checks and diffs). With no value, it takes neither until the operator allows it through the admin API. It never changes an existing platform pool.
     SPOTLIGHT_PLATFORM_POOL_ALLOWS: z
       .string()
       .default('')
@@ -130,13 +130,17 @@ export const envSchema = databaseSchema
         z
           .array(
             z.enum(['secrets', 'review-work'], {
-              message: 'names secrets or review-work',
+              error: 'names secrets or review-work',
             }),
           )
           .refine((allows) => new Set(allows).size === allows.length, {
-            message: 'names a kind of work twice',
+            error: 'names a kind of work twice',
           }),
       ),
+    // Whether a platform pool that Spotlight adds, to a new workspace or to one that has none, takes work from the start, or only after the operator enables it through the admin API. It never changes an existing platform pool.
+    SPOTLIGHT_PLATFORM_POOL_INITIALLY: unsetWhenEmpty(
+      z.enum(['enabled', 'disabled'], { error: 'is enabled or disabled' }),
+    ),
     // The images that the platform pool runs, separated by commas. With no value, Spotlight gives it work that asks for any image.
     SPOTLIGHT_PLATFORM_POOL_IMAGES: z
       .string()
@@ -150,7 +154,7 @@ export const envSchema = databaseSchema
       .pipe(
         z.array(
           z.string().refine(RunnerImage.isWellFormed, {
-            message:
+            error:
               'is a lowercase image reference with an optional tag or digest, as in ghcr.io/acme/runner:main',
           }),
         ),
@@ -251,7 +255,7 @@ export const envSchema = databaseSchema
       nonEmpty(env.SPOTLIGHT_SECRETS_KMS_KEY_ID),
     {
       path: ['SPOTLIGHT_SECRETS_KEY'],
-      message:
+      error:
         'wraps each workspace data key when SPOTLIGHT_SECRETS_KMS_KEY_ID names no AWS KMS key; generate one with: openssl rand -base64 32',
     },
   )
@@ -261,7 +265,7 @@ export const envSchema = databaseSchema
       (env.SPOTLIGHT_PLATFORM_EGRESS_TOKEN === undefined),
     {
       path: ['SPOTLIGHT_PLATFORM_EGRESS_TOKEN'],
-      message:
+      error:
         'goes with SPOTLIGHT_PLATFORM_EGRESS_URL. Set both to name the platform egress, or neither; generate a token with: openssl rand -hex 32',
     },
   )
@@ -271,7 +275,7 @@ export const envSchema = databaseSchema
       (env.SPOTLIGHT_PLATFORM_POOL_SECRET === undefined),
     {
       path: ['SPOTLIGHT_PLATFORM_POOL_SECRET'],
-      message:
+      error:
         'goes with SPOTLIGHT_PLATFORM_POOL_URL. Set both to add the platform pool to each workspace, or neither; generate a secret with: echo "whsec_$(openssl rand -base64 32)"',
     },
   )
@@ -281,11 +285,12 @@ export const envSchema = databaseSchema
       (env.SPOTLIGHT_PLATFORM_POOL_LABELS.length === 0 &&
         env.SPOTLIGHT_PLATFORM_POOL_IMAGES.length === 0 &&
         env.SPOTLIGHT_PLATFORM_POOL_ALLOWS.length === 0 &&
+        env.SPOTLIGHT_PLATFORM_POOL_INITIALLY === undefined &&
         env.SPOTLIGHT_PLATFORM_POOL_EGRESS === undefined),
     {
       path: ['SPOTLIGHT_PLATFORM_POOL_URL'],
-      message:
-        'is not set, so Spotlight adds no platform pool. Please set it, or leave SPOTLIGHT_PLATFORM_POOL_LABELS, SPOTLIGHT_PLATFORM_POOL_IMAGES, SPOTLIGHT_PLATFORM_POOL_ALLOWS and SPOTLIGHT_PLATFORM_POOL_EGRESS empty',
+      error:
+        'is not set, so Spotlight adds no platform pool. Please set it, or leave SPOTLIGHT_PLATFORM_POOL_LABELS, SPOTLIGHT_PLATFORM_POOL_IMAGES, SPOTLIGHT_PLATFORM_POOL_ALLOWS, SPOTLIGHT_PLATFORM_POOL_INITIALLY and SPOTLIGHT_PLATFORM_POOL_EGRESS empty',
     },
   )
   .refine(
@@ -294,7 +299,7 @@ export const envSchema = databaseSchema
       env.SPOTLIGHT_PLATFORM_EGRESS_URL !== undefined,
     {
       path: ['SPOTLIGHT_PLATFORM_POOL_EGRESS'],
-      message:
+      error:
         'names the platform egress. Please set SPOTLIGHT_PLATFORM_EGRESS_URL and SPOTLIGHT_PLATFORM_EGRESS_TOKEN, or leave SPOTLIGHT_PLATFORM_POOL_EGRESS empty',
     },
   )
@@ -304,7 +309,7 @@ export const envSchema = databaseSchema
       (env.SPOTLIGHT_EVENT_WEBHOOK_SECRET === undefined),
     {
       path: ['SPOTLIGHT_EVENT_WEBHOOK_SECRET'],
-      message:
+      error:
         'goes with SPOTLIGHT_EVENT_WEBHOOK_URL. Set both to send events to the deployment event webhook, or neither; generate a secret with: echo "whsec_$(openssl rand -base64 32)"',
     },
   )
@@ -314,7 +319,7 @@ export const envSchema = databaseSchema
       env.SPOTLIGHT_EVENT_WEBHOOK_KINDS.length === 0,
     {
       path: ['SPOTLIGHT_EVENT_WEBHOOK_URL'],
-      message:
+      error:
         'is not set, so Spotlight sends no events. Please set it, or leave SPOTLIGHT_EVENT_WEBHOOK_KINDS empty',
     },
   )
@@ -328,7 +333,7 @@ export const envSchema = databaseSchema
       ),
     {
       path: ['VAPID_PUBLIC_KEY'],
-      message:
+      error:
         'goes with VAPID_PRIVATE_KEY and VAPID_SUBJECT. Set all three to send Web Push, or none; generate a key pair with: npx web-push generate-vapid-keys',
     },
   )

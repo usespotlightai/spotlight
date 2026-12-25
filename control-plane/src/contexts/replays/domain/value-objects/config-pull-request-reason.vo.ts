@@ -2,6 +2,7 @@ import {
   type ConfigPullRequestError,
   SOURCE_BLOCKED_ERRORS,
 } from '@replays/domain/value-objects/config-pull-request-state';
+import { startOf } from '@shared-kernel/domain/cut';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 const LONGEST_MESSAGE = 2_000;
@@ -40,7 +41,7 @@ export class ConfigPullRequestReason {
 
     return new ConfigPullRequestReason(
       input.code,
-      message.slice(0, LONGEST_MESSAGE),
+      startOf(message, LONGEST_MESSAGE),
       input.attribute ?? null,
       input.expression ?? null,
       input.wanted ?? null,

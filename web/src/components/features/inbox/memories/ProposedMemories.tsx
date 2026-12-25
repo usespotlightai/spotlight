@@ -8,6 +8,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useMemoryReview } from '@/hooks/api/useMemoryReview';
+import { t } from '@/lib/i18n';
 import { draftFailureText, proposedSummary } from '@/lib/memory';
 import { failed, loading } from '@/lib/query';
 
@@ -39,7 +40,7 @@ export function ProposedMemories({
   if (failed(review)) {
     return (
       <CouldNotLoad
-        what="The memories this run proposed"
+        what={t('inbox.proposedMemories.loadErrorSubject')}
         retrying={review.isFetching}
         onRetry={() => void review.refetch()}
         className="items-start"

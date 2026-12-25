@@ -17,32 +17,73 @@ const PRIMITIVES = new Set([
 
 const MAP_KEYS = new Set(['string', 'int', 'uint', 'bool']);
 
-const LIST = /^list<\s*(.+)\s*>$/;
-const MAP = /^map<\s*([^,<>]+?)\s*,\s*(.+)\s*>$/;
+const LINE_END = /[\n\r\u2028\u2029]/;
+
+const inBrackets = (type: string, of: 'list' | 'map'): string | null =>
+  type.startsWith(`${of}<`) && type.endsWith('>')
+    ? type.slice(of.length + 1, -1)
+    : null;
+
+const namedType = (written: string): string | null => {
+  const type = written.trim();
+
+  return type === '' || LINE_END.test(type) ? null : type;
+};
+
+const listed = (type: string): string | null => {
+  const inner = inBrackets(type, 'list');
+
+  return inner === null ? null : namedType(inner);
+};
+
+const mapped = (
+  type: string,
+): { readonly key: string; readonly value: string } | null => {
+  const inner = inBrackets(type, 'map');
+  const comma = inner?.indexOf(',') ?? -1;
+
+  if (inner === null || comma === -1) {
+    return null;
+  }
+
+  const key = inner.slice(0, comma).trim();
+  const value = namedType(inner.slice(comma + 1));
+
+  return key === '' || /[<>]/.test(key) || value === null
+    ? null
+    : { key, value };
+};
+
+// Far deeper than anybody writes a type, and shallow enough to read at once.
+const DEEPEST = 32;
 
 export const typeProblem = (
   written: string,
   known: ReadonlySet<string>,
 ): string | null => {
-  const type = written.trim();
+  let type = written.trim();
 
-  if (PRIMITIVES.has(type) || known.has(type)) {
-    return null;
+  for (let level = 0; level <= DEEPEST; level += 1) {
+    if (PRIMITIVES.has(type) || known.has(type)) {
+      return null;
+    }
+
+    const map = mapped(type);
+
+    if (map && !MAP_KEYS.has(map.key)) {
+      return `keys a map by ${map.key}. A map key must be string, int, uint or bool`;
+    }
+
+    const inner = listed(type) ?? map?.value;
+
+    if (inner === undefined) {
+      return `is not a type that a check knows. Please write string, int, double, bool, bytes, dyn, list<…>, map<string, …> or a name under types`;
+    }
+
+    type = inner;
   }
 
-  const list = LIST.exec(type);
-  if (list) {
-    return typeProblem(list[1], known);
-  }
-
-  const map = MAP.exec(type);
-  if (map) {
-    return MAP_KEYS.has(map[1])
-      ? typeProblem(map[2], known)
-      : `keys a map by ${map[1]}. A map key must be string, int, uint or bool`;
-  }
-
-  return `is not a type that a check knows. Please write string, int, double, bool, bytes, dyn, list<…>, map<string, …> or a name under types`;
+  return `nests lists and maps more than ${DEEPEST} levels deep`;
 };
 
 const namesIn = (hint: Hint, into: Set<string>): Set<string> => {

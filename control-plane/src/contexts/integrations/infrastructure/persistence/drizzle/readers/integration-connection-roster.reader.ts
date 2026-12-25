@@ -4,6 +4,7 @@ import type {
 } from '@integrations/application/ports/integration-connection-roster.port';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { agreedIn } from '@integrations/infrastructure/persistence/drizzle/agreed-columns';
 import { integrationConnection } from '@integrations/infrastructure/persistence/drizzle/schemas/integration.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -21,6 +22,8 @@ export class DrizzleIntegrationConnectionRoster implements IntegrationConnection
         owner: integrationConnection.owner,
         linkedAccount: integrationConnection.linkedAccount,
         connectedAt: integrationConnection.connectedAt,
+        agreedOrigins: integrationConnection.agreedOrigins,
+        agreedTokenUrl: integrationConnection.agreedTokenUrl,
       })
       .from(integrationConnection)
       .where(
@@ -44,6 +47,7 @@ export class DrizzleIntegrationConnectionRoster implements IntegrationConnection
               personId,
               linkedAccount: row.linkedAccount,
               connectedAt: row.connectedAt,
+              agreed: agreedIn(row),
             },
           ]
         : [];

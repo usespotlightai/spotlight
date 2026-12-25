@@ -7,6 +7,7 @@ import {
 
 import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
 import { Button } from '@/components/ui/button';
+import { t } from '@/lib/i18n';
 
 type ComposerProps = {
   label: string;
@@ -82,7 +83,7 @@ export function Composer({
         {aside}
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancel
+            {t('common.action.cancel')}
           </Button>
         )}
         <Button type="submit" disabled={!ready}>

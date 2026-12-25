@@ -14,6 +14,7 @@ import {
 import { McpSessions } from '@integrations/infrastructure/mcp/mcp-sessions';
 import { allowingOutbound } from '@integrations/infrastructure/outbound/outbound-policy.fake-spec';
 import { errorOf } from '@integrations/integrations.requests.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { fieldOf } from '@platform/json/field-of';
 import { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import { injectedSecretsOf } from '@secrets/application/contracts/injected-secrets.fake-spec';
@@ -52,6 +53,36 @@ const injectingNothing = {
     injectedFor: async () => InjectedSecrets.none(),
     standInsFor: async () => InjectedSecrets.none(),
   } as Credentials,
+};
+
+const IDLE_MS = 1_000;
+
+// Fakes only the timers that wait for the idle time; vi.useRealTimers() ends it.
+// HTTP keeps the real ones: from undici 7.28 on, fetch waits for a timer before it uses an open connection again.
+// These are not spies: restoreMocks restores a spy once more before the next test, and so puts the fake timer back.
+const fakeIdleTimers = (): void => {
+  const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const fake = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  const idling = new Set<unknown>();
+
+  Reflect.set(
+    globalThis,
+    'setTimeout',
+    (then: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== IDLE_MS) {
+        return real.set(then, ms, ...args);
+      }
+
+      const timer = fake.set(then, ms, ...args);
+      idling.add(timer);
+
+      return timer;
+    },
+  );
+  Reflect.set(globalThis, 'clearTimeout', (timer?: NodeJS.Timeout) => {
+    (idling.has(timer) ? fake : real).clear(timer);
+  });
 };
 
 describe('McpSessions', () => {
@@ -137,13 +168,13 @@ describe('McpSessions', () => {
   });
 
   it('ends the session at the server when it lists, and when a session idles out', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fakeIdleTimers();
 
     try {
       const idling = new McpSessions(
         allowingOutbound([new URL(server.url).hostname]),
         globalThis.fetch,
-        1_000,
+        IDLE_MS,
       );
 
       await idling.tools(server.url, injectingNothing);
@@ -154,13 +185,15 @@ describe('McpSessions', () => {
         { query: 'queue' },
         injectingNothing,
       );
-      vi.advanceTimersByTime(1_001);
-      vi.useRealTimers();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      const ended = () =>
+        server.received.filter((each) => each.method === 'DELETE');
 
-      expect(
-        server.received.filter((each) => each.method === 'DELETE'),
-      ).toHaveLength(2);
+      expect(ended()).toHaveLength(1);
+      vi.advanceTimersByTime(IDLE_MS - 1);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(1);
+
+      await vi.waitFor(() => expect(ended()).toHaveLength(2));
     } finally {
       vi.useRealTimers();
     }
@@ -217,13 +250,13 @@ describe('McpSessions', () => {
   });
 
   it('closes a session left idle', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fakeIdleTimers();
 
     try {
       const idling = new McpSessions(
         allowingOutbound([new URL(server.url).hostname]),
         globalThis.fetch,
-        1_000,
+        IDLE_MS,
       );
       const search = () =>
         idling.call(
@@ -235,9 +268,12 @@ describe('McpSessions', () => {
         );
 
       await search();
-      vi.advanceTimersByTime(1_001);
+      vi.advanceTimersByTime(IDLE_MS - 1);
       await search();
+      expect(server.started()).toBe(1);
 
+      vi.advanceTimersByTime(IDLE_MS);
+      await search();
       expect(server.started()).toBe(2);
       idling.onModuleDestroy();
     } finally {
@@ -275,7 +311,7 @@ describe('McpSessions', () => {
       'search_issues',
       { query: 'queue' },
       {
-        connection: 'the-token',
+        connection: tokenFor('the-token', server.url),
         secrets: [SecretName.of('TRACKER_KEY')],
         credentials: { injectedFor, standInsFor: vi.fn() },
       },
@@ -291,6 +327,16 @@ describe('McpSessions', () => {
     expect(injectedFor).toHaveBeenCalledWith(server.url, [
       SecretName.of('TRACKER_KEY'),
     ]);
+  });
+
+  it('sends no token to a server that the owner did not agree to', async () => {
+    await expect(
+      sessions.tools(server.url, {
+        ...injectingNothing,
+        connection: tokenFor('the-token', 'https://mcp.tracker.example'),
+      }),
+    ).rejects.toThrow(/did not send the connection token there/);
+    expect(server.received).toEqual([]);
   });
 
   it('injects a secret in the query, and takes it out of what the server answers', async () => {
@@ -336,13 +382,13 @@ describe('McpSessions', () => {
           guarded.url,
           'search_issues',
           { query: 'queue' },
-          { ...injectingNothing, connection: 'wrong' },
+          { ...injectingNothing, connection: tokenFor('wrong', guarded.url) },
         ),
       ).rejects.toBeInstanceOf(McpUnauthorizedError);
       await expect(
         guardedSessions.tools(guarded.url, {
           ...injectingNothing,
-          connection: 'wrong',
+          connection: tokenFor('wrong', guarded.url),
         }),
       ).rejects.toBeInstanceOf(McpUnauthorizedError);
     } finally {
@@ -417,6 +463,32 @@ describe('McpSessions', () => {
       listing.onModuleDestroy();
       moving.server.close();
       elsewhere.server.close();
+    }
+  });
+
+  it('follows no redirect that takes the token to another host in the address', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: 'https://other.example/mcp?key=at%2D1' },
+        }),
+    );
+    const listing = new McpSessions(
+      allowingOutbound(['mcp.example', 'other.example']),
+      fetch,
+    );
+
+    try {
+      await expect(
+        listing.tools('https://mcp.example/mcp', {
+          ...injectingNothing,
+          connection: tokenFor('at-1', 'https://mcp.example'),
+        }),
+      ).rejects.toThrow(/other\.example with the token of the connection/);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      listing.onModuleDestroy();
     }
   });
 

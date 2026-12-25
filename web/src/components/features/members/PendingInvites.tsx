@@ -6,6 +6,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { IconRowSkeleton } from '@/components/shared/skeleton/IconRowSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import type { useWorkspaceInvites } from '@/hooks/api/useWorkspaceInvites';
+import { t } from '@/lib/i18n';
 import { failed, loading } from '@/lib/query';
 
 type PendingInvitesProps = {
@@ -27,14 +28,14 @@ export function PendingInvites({
 
   return (
     <SettingsSection
-      title="Pending invites"
+      title={t('members.pendingInvites.title')}
       count={invites.data?.length}
       action={action}
-      listLabel="Pending invites"
+      listLabel={t('members.pendingInvites.title')}
     >
       {loading(invites) && (
         <li>
-          <LoadingStatus label="Loading the pending invites">
+          <LoadingStatus label={t('members.pendingInvites.loading')}>
             <IconRowSkeleton nameWidth="w-40" aboutWidth="w-64" />
           </LoadingStatus>
         </li>
@@ -43,7 +44,7 @@ export function PendingInvites({
       {failed(invites) && (
         <li>
           <CouldNotLoad
-            what="Pending invites"
+            what={t('members.pendingInvites.loadErrorSubject')}
             retrying={invites.isFetching}
             onRetry={() => void invites.refetch()}
             className="px-4 py-6 text-center"
@@ -53,7 +54,7 @@ export function PendingInvites({
 
       {invites.data?.length === 0 && (
         <li className="px-4 py-4 text-muted-foreground text-sm">
-          No pending invites.
+          {t('members.pendingInvites.empty')}
         </li>
       )}
 

@@ -50,6 +50,7 @@ const NEVER_STARTED_SUITE = 9101;
 const FAILING_SUITE = 9102;
 const LAST_RUN_SUITE = 9103;
 const REFUSED_SUITE = 9104;
+const NUL_SUITE = 9105;
 const REFUSED_RUN = 66;
 
 let app: INestApplication;
@@ -88,8 +89,17 @@ const FAILED_IN: Readonly<Record<number, readonly SuiteFailedCheckDto[]>> = {
   ],
   [FAILING_SUITE]: [failedCheck('api-test (1)', 3, 9)],
   [LAST_RUN_SUITE]: [failedCheck('api-test (1)', 0, 10, 4)],
+  [NUL_SUITE]: [
+    {
+      ...failedCheck('api-test (1)', 3, 11),
+      log: `FAIL a${String.fromCharCode(0)}b`,
+    },
+  ],
   [REFUSED_SUITE]: [failedCheck('api-test (1)', 0, REFUSED_RUN)],
 };
+
+// The latest commit of a branch, where a push replaced the one whose checks failed.
+const latest = new Map<string, string>();
 
 const checkRuns: CheckRunsPort = {
   onHead: async () => {
@@ -103,7 +113,8 @@ const checkRuns: CheckRunsPort = {
     state: 'passing',
     checks: [],
   }),
-  branchHead: async () => null,
+  branchHead: async (_workspaceId, _repository, branch) =>
+    latest.get(branch) ?? null,
   failedInSuite: async (_workspaceId, _repository, suite) =>
     FAILED_IN[suite] ?? [],
   rerunFailedJobs: async (_workspaceId, _repository, run) => {
@@ -291,6 +302,22 @@ describe('checks that failed on GitHub before they started (e2e)', () => {
     expect([...rerun].sort((a, b) => a - b)).toEqual([7, 8]);
   });
 
+  it('neither sends the task back nor runs anything again for a commit that a push replaced', async () => {
+    const task = await inReview(614);
+    latest.set(task.branch.value, 'c'.repeat(40));
+
+    for (const suite of [FAILING_SUITE, NEVER_STARTED_SUITE]) {
+      expect(
+        await received(suiteFailed(suite, 614, task.branch.value)),
+      ).not.toContain('github.checks.failed');
+    }
+
+    await app.get(InfrastructureReruns).rerunDue();
+    expect((await found(task.id)).stationId).toEqual(
+      stationKeyed('code-review').id,
+    );
+  });
+
   it('sends the task back, saying GitHub stopped the checks, after the last run again', async () => {
     const task = await inReview(610);
 
@@ -341,5 +368,17 @@ describe('checks that failed on GitHub before they started (e2e)', () => {
       stationKeyed('implementation').id,
     );
     expect(rerun).not.toContain(9);
+  });
+
+  it('sends the task back when the log of the check holds a character Postgres refuses', async () => {
+    const task = await inReview(618);
+
+    await received(suiteFailed(NUL_SUITE, 618, task.branch.value));
+
+    const after = await found(task.id);
+    expect(after.stationId).toEqual(stationKeyed('implementation').id);
+    expect(after.notes.map((each) => each.body.value).join('\n')).toContain(
+      'FAIL a\uFFFDb',
+    );
   });
 });

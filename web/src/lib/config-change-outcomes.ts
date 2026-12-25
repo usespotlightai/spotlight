@@ -3,6 +3,7 @@ import type {
   ConfigChangeOutcomeResponseDto,
   InsightsConfigChangeOutcomesResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { spentIn } from '@/lib/inbox';
 import { formatDuration } from '@/lib/insights';
 import type { ChangeAt } from '@/lib/insights-changes';
@@ -19,20 +20,28 @@ type ChangeMeasureName = ChangeMeasureOutcome['measure'];
 type ChangeVerdict = NonNullable<ChangeMeasureOutcome['verdict']>;
 
 const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
-  'follow-ups-per-run': 'Follow-ups per run',
-  'sent-back-or-held-rate': 'Sent back or held',
-  'cost-per-successful-run': 'Cost per successful run',
-  'asked-a-person-rate': 'Asked a person',
-  'run-time': 'Run time',
+  'follow-ups-per-run': t(
+    'stations.configChangeOutcomes.measure.followUpsPerRun',
+  ),
+  'sent-back-or-held-rate': t(
+    'stations.configChangeOutcomes.measure.sentBackOrHeld',
+  ),
+  'cost-per-successful-run': t(
+    'stations.configChangeOutcomes.measure.costPerSuccessfulRun',
+  ),
+  'asked-a-person-rate': t('stations.configChangeOutcomes.measure.askedPerson'),
+  'run-time': t('stations.configChangeOutcomes.measure.runTime'),
 };
 
 export type ShownVerdict = ChangeVerdict | 'not-compared';
 
 const VERDICT_LABELS: Readonly<Record<ShownVerdict, string>> = {
-  better: 'Better',
-  worse: 'Worse',
-  'no-clear-difference': 'No clear difference',
-  'not-compared': 'Not compared',
+  better: t('stations.configChangeOutcomes.verdict.better'),
+  worse: t('stations.configChangeOutcomes.verdict.worse'),
+  'no-clear-difference': t(
+    'stations.configChangeOutcomes.verdict.noClearDifference',
+  ),
+  'not-compared': t('stations.configChangeOutcomes.verdict.notCompared'),
 };
 
 export const shownVerdictOf = (
@@ -89,17 +98,15 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
   return value < 0 ? `-${shown}` : shown;
 };
 
-const COUNTED_RUNS =
-  'A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.';
+const COUNTED_RUNS = t('stations.configChangeOutcomes.countedRunsHint');
 
-const SAME_SIZE =
-  'Runs before the change count only when they are the same size as runs after it.';
+const SAME_SIZE = t('stations.configChangeOutcomes.sameSizeHint');
 
 const countedNote = (measure: ChangeMeasureOutcome): string =>
   [
     COUNTED_RUNS,
     ...(measure.measure === 'cost-per-successful-run'
-      ? ['For cost, it must also have a known cost.']
+      ? [t('stations.configChangeOutcomes.knownCostHint')]
       : []),
     ...(measure.likeWithLike ? [SAME_SIZE] : []),
   ].join(' ');
@@ -110,15 +117,23 @@ const uncomparedReason = (
 ): string | null => {
   switch (measure.uncompared) {
     case 'few-runs-before':
-      return `Only ${measure.runsBefore} runs before the change count. A comparison needs ${windowRuns}. ${countedNote(measure)}`;
+      return t('stations.configChangeOutcomes.uncompared.fewRunsBefore', {
+        count: measure.runsBefore,
+        windowRuns,
+        note: countedNote(measure),
+      });
     case 'few-runs-after':
-      return `Only ${measure.runsAfter} runs after the change count. A comparison needs ${windowRuns}. ${countedNote(measure)}`;
+      return t('stations.configChangeOutcomes.uncompared.fewRunsAfter', {
+        count: measure.runsAfter,
+        windowRuns,
+        note: countedNote(measure),
+      });
     case 'mixed-currencies':
-      return 'The costs are in different currencies.';
+      return t('stations.configChangeOutcomes.uncompared.mixedCurrencies');
     case 'no-successful-run':
-      return 'No run on one side succeeded, so there is no cost per successful run.';
+      return t('stations.configChangeOutcomes.uncompared.noSuccessfulRun');
     case 'superseded':
-      return 'A newer change took effect before the window was full.';
+      return t('stations.configChangeOutcomes.uncompared.superseded');
     case null:
       return null;
   }
@@ -128,28 +143,43 @@ export const measureNote = (
   measure: ChangeMeasureOutcome,
   windowRuns: number,
 ): string => {
-  const runs = `${measure.runsBefore} runs before and ${measure.runsAfter} after the change.`;
+  const runs = t('stations.configChangeOutcomes.runsBeforeAndAfter', {
+    count: measure.runsBefore,
+    runsAfter: measure.runsAfter,
+  });
   const compared = measure.likeWithLike
-    ? 'Runs are compared by size.'
-    : 'Runs of all sizes are compared together.';
+    ? t('stations.configChangeOutcomes.comparedBySize')
+    : t('stations.configChangeOutcomes.comparedAcrossSizes');
 
   return measure.difference
-    ? `Difference: ${signed(measure, measure.difference.low)} to ${signed(measure, measure.difference.high)}, 95% interval. ${runs} ${compared}`
-    : `Not compared. ${uncomparedReason(measure, windowRuns) ?? runs}`;
+    ? t('stations.configChangeOutcomes.differenceInterval', {
+        low: signed(measure, measure.difference.low),
+        high: signed(measure, measure.difference.high),
+        runs,
+        compared,
+      })
+    : t('stations.configChangeOutcomes.notComparedReason', {
+        reason: uncomparedReason(measure, windowRuns) ?? runs,
+      });
 };
 
 const comparedRunsOf = (outcome: ConfigChangeOutcome): number =>
   Math.max(0, ...outcome.measures.map((each) => each.runsBefore));
 
 export const comparedWithNote = (outcome: ConfigChangeOutcome): string => {
-  const runs = comparedRunsOf(outcome);
-
+  const count = comparedRunsOf(outcome);
   const first = outcome.measures.at(0);
-  const counted = first === undefined ? COUNTED_RUNS : countedNote(first);
+  const note = first === undefined ? COUNTED_RUNS : countedNote(first);
 
   return outcome.baseline === 'restored-config'
-    ? `This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with ${runs} earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. ${counted}`
-    : `Compared with ${runs} runs on the config before the change. ${counted}`;
+    ? t('stations.configChangeOutcomes.comparedWithRestored', {
+        count,
+        note,
+      })
+    : t('stations.configChangeOutcomes.comparedWithRuns', {
+        count,
+        note,
+      });
 };
 
 export const notComparedNote = (
@@ -162,15 +192,20 @@ export const notComparedNote = (
 
   return reason !== null &&
     outcome.measures.every((each) => each.uncompared !== null)
-    ? `Spotlight could not compare this change. ${reason}`
+    ? t('stations.configChangeOutcomes.changeNotCompared', {
+        reason,
+      })
     : null;
 };
 
 export const windowLabel = (outcome: ConfigChangeOutcome): string =>
-  `${outcome.collected} of ${outcome.windowRuns} runs`;
+  t('stations.configChangeOutcomes.collectedOfRuns', {
+    collected: outcome.collected,
+    count: outcome.windowRuns,
+  });
 
-export const OUTCOME_NOTE =
-  'Spotlight compares the first runs after the change that handed their work on, or that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full. Run time is from the start of a run to its end, with the time it waited for an answer from a person.';
+export const OUTCOME_NOTE = t('stations.configChangeOutcomes.hint');
 
-export const SUPERSEDED_NOTE =
-  'A newer config change took effect before the window was full. Spotlight gives no verdict for this change.';
+export const SUPERSEDED_NOTE = t(
+  'stations.configChangeOutcomes.supersededHint',
+);

@@ -1,11 +1,13 @@
+import { t } from '@/lib/i18n';
 import { formatPercent } from '@/lib/percent';
 
-export const JUDGE_NOTE =
-  'The judge scores each replay against the change people accepted for its task.';
+export const JUDGE_NOTE = t('stations.judge.hint');
 
-export const CLAIMS_LABEL = 'Claims';
+export const CLAIMS_LABEL = t('stations.judge.claims');
 
 export const formatPassThreshold = (passThreshold: number): string =>
   passThreshold >= 1
-    ? 'The question and every claim are met'
-    : `The question and at least ${formatPercent(passThreshold)} of claims are met`;
+    ? t('stations.judge.passThresholdAllClaims')
+    : t('stations.judge.passThreshold', {
+        passThreshold: formatPercent(passThreshold),
+      });

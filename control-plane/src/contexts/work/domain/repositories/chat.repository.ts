@@ -15,6 +15,9 @@ export interface ChatRepository {
 
   find(id: ChatId): Promise<Chat | null>;
 
+  // Keeps the chat as it is until the transaction ends. Others can read it.
+  findUnchanging(id: ChatId): Promise<Chat | null>;
+
   ofTeam(teamId: TeamId): Promise<Chat[]>;
 
   findByCorrelation(

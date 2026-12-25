@@ -1,0 +1,100 @@
+{
+  "detailCopy": {
+    "copied": "Copied {{what}}",
+    "copy": "Copy {{what}}"
+  },
+  "detailSpend": {
+    "unknown": "Unknown",
+    "cost": "Cost",
+    "toolModels": "Tool models"
+  },
+  "spanDetail": {
+    "resize": "Resize the details",
+    "close": "Close the details",
+    "diff": "Diff",
+    "contents": "Contents",
+    "attributes": "Attributes"
+  },
+  "taskTraceLink": {
+    "viewTraces": "View traces"
+  },
+  "trace": {
+    "spanName": {
+      "interaction": "Prompt",
+      "llmRequest": "Model call",
+      "tool": "Tool call",
+      "blockedOnUser": "Permission check",
+      "execution": "Tool execution"
+    },
+    "costUnknown": "Cost unknown",
+    "resizeNames": "Resize the names"
+  },
+  "traceHead": {
+    "started": "Started",
+    "stations": "Stations",
+    "task": "Task",
+    "input": "Input",
+    "output": "Output",
+    "errors": "Errors",
+    "duration": "Duration",
+    "cost": "Cost"
+  },
+  "traceLegend": {
+    "traces": "Traces",
+    "errors": "Errors"
+  },
+  "traceList": {
+    "noMatches": "No traces match.",
+    "showEveryTrace": "Show every trace",
+    "loadErrorSubject": "Traces",
+    "emptyTitle": "No traces",
+    "emptyDescription": "No traces in the {{range}}. Create a task to leave one."
+  },
+  "traceListSkeleton": {
+    "loading": "Loading the traces"
+  },
+  "traceRow": {
+    "select": "Select {{title}}",
+    "collapse": "Collapse {{label}}",
+    "expand": "Expand {{label}}",
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errors",
+    "shownRuns_one": "{{runs}} of {{count}} run",
+    "shownRuns_other": "{{runs}} of {{count}} runs"
+  },
+  "traceSelectionBar": {
+    "discussWithAgent": "Discuss with the agent"
+  },
+  "traceView": {
+    "noMatches": "No matches."
+  },
+  "traceViewSkeleton": {
+    "loading": "Loading the trace"
+  },
+  "traceVolume": {
+    "traces": "Traces",
+    "errors": "Errors",
+    "title": "Traces and errors over time"
+  },
+  "detailHeader": {
+    "reportedAs": "Reported as",
+    "started": "Started",
+    "duration": "Duration",
+    "status": "Status",
+    "tool": "Tool",
+    "error": "Error",
+    "reason": "Reason",
+    "count": "Count",
+    "model": "Model",
+    "tokens": "Tokens",
+    "rows": "Rows",
+    "errors": "Errors"
+  },
+  "traceErrorCount": {
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errors"
+  },
+  "traceEgressMark": {
+    "egressNotEnforced": "Egress not enforced"
+  }
+}

@@ -12,6 +12,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { shortcutSections } from '@/lib/commands/sheet';
 import { desktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 
 type ShortcutSheetProps = {
   open: boolean;
@@ -38,9 +39,9 @@ export function ShortcutSheet({ open, onOpenChange }: ShortcutSheetProps) {
         className="top-[20%] flex max-h-[min(560px,70vh)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
       >
         <DialogHeader className="sr-only">
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogTitle>{t('shell.shortcutSheet.title')}</DialogTitle>
           <DialogDescription>
-            Every keyboard shortcut in Spotlight
+            {t('shell.shortcutSheet.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -48,8 +49,8 @@ export function ShortcutSheet({ open, onOpenChange }: ShortcutSheetProps) {
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             type="search"
-            aria-label="Search shortcuts"
-            placeholder="Search shortcuts…"
+            aria-label={t('shell.shortcutSheet.searchLabel')}
+            placeholder={t('shell.shortcutSheet.searchPlaceholder')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
@@ -59,7 +60,7 @@ export function ShortcutSheet({ open, onOpenChange }: ShortcutSheetProps) {
         <ScrollArea className="min-h-0 flex-1" contentClassName="px-3 py-3">
           {sections.length === 0 && (
             <p className="py-6 text-center text-muted-foreground text-sm">
-              No shortcuts match.
+              {t('shell.shortcutSheet.empty')}
             </p>
           )}
 

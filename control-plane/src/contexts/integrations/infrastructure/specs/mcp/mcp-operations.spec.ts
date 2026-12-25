@@ -1,5 +1,9 @@
 import { mcpOperations } from '@integrations/infrastructure/specs/mcp/mcp-operations';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { describe, expect, it } from 'vitest';
 
@@ -84,5 +88,18 @@ describe('mcpOperations', () => {
       'skips odd. It takes a b, which a tool cannot take',
       'skips search-issues. Another operation is also called search-issues',
     ]);
+  });
+
+  it('reads a tool of 200,000 required inputs without holding everything else up', () => {
+    const names = Array.from({ length: 200_000 }, (_, at) => `input${at}`);
+    const wide = tool({
+      inputSchema: {
+        type: 'object',
+        properties: Object.fromEntries(names.map((name) => [name, {}])),
+        required: [...names].reverse(),
+      },
+    });
+
+    expect(cpuMsOf(() => mcpOperations([wide]))).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

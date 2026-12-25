@@ -78,6 +78,11 @@ const queued = (harness = 'claude-code') =>
 
 const taken = () => queued().claim(claimer(POOLED), NOW);
 
+const takenAgain = () =>
+  taken()
+    .timedOut(POOLED, new Date(NOW.getTime() - 60 * 60_000))
+    .claim(claimer(POOLED), NOW);
+
 const aCheck: ClaimedCheck = {
   kind: 'check',
   checkId: ReviewWorkId.of('stack_1'),
@@ -168,6 +173,7 @@ const pulling = (
     ),
   };
   const heartbeats = {
+    mayUseSecrets: async () => true,
     claimantOf: async () => null,
     registeredClaimantOf: vi.fn(async () => ({
       workspaceId: WorkspaceId.of('ws_1'),
@@ -212,7 +218,7 @@ const pulling = (
     waitingPlacements: vi.fn(async () => []),
   };
   const sandboxes = {
-    holdForRun: vi.fn(async (): Promise<StartedSandbox> => ({
+    holdForRun: vi.fn(async (): Promise<StartedSandbox | null> => ({
       id: 'sandbox_1',
       token: 'sandbox-token',
       workingCopies: { store: 'pando-qa', base: 'base-v1' },
@@ -512,7 +518,19 @@ describe('ClaimHostWorkHandler', () => {
         lineFingerprint: null,
         hostId: HOST,
         runId: 'run_1',
+        attempt: 1,
       },
+      NOW,
+    );
+  });
+
+  it('holds the sandbox for the attempt it claimed, so that late word of the one before does not free it', async () => {
+    const { handler, sandboxes } = pulling({ run: takenAgain() });
+
+    await handler.execute(pull());
+
+    expect(sandboxes.holdForRun).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run_1', attempt: 2 }),
       NOW,
     );
   });
@@ -522,6 +540,17 @@ describe('ClaimHostWorkHandler', () => {
     sandboxes.holdForRun.mockRejectedValueOnce(new Error('sandboxes down'));
 
     await expect(handler.execute(pull())).rejects.toThrow('sandboxes down');
+    expect(saved[saved.length - 1]?.state).toBe('queued');
+    expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
+  });
+
+  it('puts the run back, releases the runner and answers nothing while another run works in the sandbox of its key', async () => {
+    const { handler, runners, sandboxes, saved } = pulling({ run: taken() });
+    sandboxes.holdForRun.mockResolvedValueOnce(null);
+
+    await expect(handler.execute(pull())).resolves.toEqual({
+      outcome: 'nothing',
+    });
     expect(saved[saved.length - 1]?.state).toBe('queued');
     expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
   });
@@ -598,6 +627,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );
@@ -1149,6 +1179,7 @@ describe('ClaimHostWorkHandler', () => {
           lineFingerprint: null,
           hostId: HOST,
           runId: 'run_1',
+          attempt: 1,
         },
         NOW,
       );

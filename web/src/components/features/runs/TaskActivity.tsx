@@ -10,6 +10,7 @@ import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
 import { useProposalWaits } from '@/hooks/useProposalWaits';
 import type { TaskHoldResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
 import {
@@ -130,7 +131,9 @@ export function TaskActivity({
 
   return (
     <section className="flex flex-col gap-3 border-border border-t pt-6">
-      <h2 className="font-semibold text-foreground text-sm">Activity</h2>
+      <h2 className="font-semibold text-foreground text-sm">
+        {t('runs.taskActivity.title')}
+      </h2>
 
       <ul className="flex flex-col gap-0.5">
         {entries.flatMap((entry) => entry.rows)}

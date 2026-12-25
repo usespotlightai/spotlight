@@ -47,6 +47,7 @@ import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskPassed } from '@work/domain/events/task-passed.event';
 import { TaskPullRequestClosed } from '@work/domain/events/task-pull-request-closed.event';
 import { TaskPullRequestReopened } from '@work/domain/events/task-pull-request-reopened.event';
+import { TaskReopened } from '@work/domain/events/task-reopened.event';
 import { TaskReordered } from '@work/domain/events/task-reordered.event';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
@@ -95,7 +96,12 @@ import {
   reopenable,
   worksOn,
 } from '@work/domain/services/conversations';
-import { deferralIn } from '@work/domain/services/deferred-moves';
+import {
+  decides,
+  deferralIn,
+  moveDue,
+  releasesMoveTo,
+} from '@work/domain/services/deferred-moves';
 import {
   blockedMoveTo,
   HandMoves,
@@ -141,6 +147,7 @@ import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { ChatPullRequestStep } from '@work/domain/value-objects/chat-pull-request-step';
+import { closeHappening } from '@work/domain/value-objects/close-happening';
 import type { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { RunDriver } from '@work/domain/value-objects/dispatch-subject';
@@ -169,6 +176,11 @@ import {
 } from '@work/domain/value-objects/opening-reconciliation';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
+import {
+  closesAfter,
+  type KnownClose,
+  type PullRequestClose,
+} from '@work/domain/value-objects/pull-request-close';
 import type { PullRequestStep } from '@work/domain/value-objects/pull-request-step';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
@@ -919,6 +931,7 @@ export class Task extends EventRecorder {
         body: TaskNoteBody.movesOnResume(
           Task.stationOn(line, to).name,
           newNote.body,
+          move.lapsesWithOpenPullRequest,
         ),
       }).with({
         holds: this.replacedHold(hold.holdingMove(move)),
@@ -955,7 +968,14 @@ export class Task extends EventRecorder {
   }
 
   private get deferredMove(): DeferredMove | null {
-    return deferralIn(this.notes)?.deferredMove ?? null;
+    return (
+      deferralIn(this.notes, !this.pullRequestsSettled)?.deferredMove ?? null
+    );
+  }
+
+  // The move that the hold kept for when the line resumes.
+  private moveKeptBy(hold: Hold | null): DeferredMove | null {
+    return moveDue(hold?.heldMove ?? null, !this.pullRequestsSettled);
   }
 
   // Who makes the deferred move: the line, for the happening that deferred it.
@@ -1648,16 +1668,87 @@ export class Task extends EventRecorder {
     );
   }
 
-  routedCloseOf(url: PullRequestUrl): boolean {
-    return (
-      this.ownedPullRequests.find((each) => each.url.equals(url))
-        ?.closeRouted ?? false
+  hasRouted(close: PullRequestClose): boolean {
+    return this.owned(close.url)?.hasRouted(close) ?? false;
+  }
+
+  leftBehind(close: PullRequestClose): boolean {
+    return this.owned(close.url)?.leftBehind(close) ?? false;
+  }
+
+  // The last of the other closes, where it came after this one and says where the task goes on the line. Its happening can be told already, or still to come.
+  laterCloseThatDecides(
+    close: PullRequestClose,
+    line: LineMap,
+  ): KnownClose | null {
+    return this.lastThatDecides(this.closesAfter(close), line);
+  }
+
+  // Of all closes, this one among them. It can say nothing itself, as a merge the line has no rule for: then an earlier one decides.
+  private lastCloseThatDecides(
+    close: PullRequestClose,
+    line: LineMap,
+  ): KnownClose | null {
+    const later = this.laterCloseThatDecides(close, line);
+
+    if (later) {
+      return later;
+    }
+
+    return decides({ line, at: this.stationId, merged: close.merged })
+      ? { ...close, told: this.hasRouted(close) }
+      : this.lastThatDecides(
+          this.ownedPullRequests.flatMap(({ url, lastClose }) =>
+            lastClose && !url.equals(close.url) ? [lastClose] : [],
+          ),
+          line,
+        );
+  }
+
+  private lastThatDecides(
+    closes: readonly KnownClose[],
+    line: LineMap,
+  ): KnownClose | null {
+    return closes
+      .filter(({ merged }) => decides({ line, at: this.stationId, merged }))
+      .reduce<KnownClose | null>(
+        (last, each) => (last && closesAfter(last, each) ? last : each),
+        null,
+      );
+  }
+
+  private closesAfter(close: PullRequestClose): readonly KnownClose[] {
+    const at = close.at ?? this.recordedTimeOf(close);
+
+    return this.ownedPullRequests.flatMap(({ url, lastClose }) =>
+      lastClose &&
+      !url.equals(close.url) &&
+      closesAfter(lastClose, { merged: close.merged, at })
+        ? [lastClose]
+        : [],
     );
+  }
+
+  // The recorded close of another kind is another close.
+  private recordedTimeOf({ url, merged }: PullRequestClose): Date | null {
+    const recorded = this.owned(url);
+
+    return recorded?.merged === merged ? recorded.closedAt : null;
+  }
+
+  private owned(url: PullRequestUrl): OwnedPullRequest | undefined {
+    return this.ownedPullRequests.find((each) => each.url.equals(url));
   }
 
   keepsUnsettledPullRequestBeside(closed: PullRequestUrl): boolean {
     return this.ownedPullRequests.some(
       (each) => !each.settled && !each.url.equals(closed),
+    );
+  }
+
+  mergedPullRequestBeside(closed: PullRequestUrl): boolean {
+    return this.ownedPullRequests.some(
+      (each) => each.merged && !each.url.equals(closed),
     );
   }
 
@@ -1667,10 +1758,10 @@ export class Task extends EventRecorder {
 
   holdMoveUntilPullRequestsClose(
     move: DeferredMove,
-    closed: PullRequestUrl,
+    closed: PullRequestClose,
     newNote: NewNote,
   ): Task {
-    if (!this.keepsUnsettledPullRequestBeside(closed)) {
+    if (!this.keepsUnsettledPullRequestBeside(closed.url)) {
       throw new InvalidTaskTransitionError(
         `Task ${this.id.value} has no other open pull request. Nothing holds its move.`,
       );
@@ -1707,13 +1798,20 @@ export class Task extends EventRecorder {
 
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
-    return closed.pullRequestsSettled
-      ? closed.releasedHeldMove(url, { ...heldMoveOn, at })
-      : closed;
+    if (!closed.pullRequestsSettled) {
+      return closed;
+    }
+
+    const on = { ...heldMoveOn, at };
+    const close = { url, merged, at };
+
+    return this.pullRequestsSettled || closed.pullRequestsHeldMove
+      ? closed.releasedHeldMove(close, on)
+      : closed.askedAboutToldClose(close, on);
   }
 
   private releasedHeldMove(
-    by: PullRequestUrl,
+    close: PullRequestClose,
     on: HeldMoveOn & { readonly at: Date },
   ): Task {
     const held = this.pullRequestsHeldMove;
@@ -1725,17 +1823,38 @@ export class Task extends EventRecorder {
     const released = this.with({ pullRequestsHeldMove: null });
     const destination = on.line?.stationAt(held.to);
 
-    if (!on.line || !destination || destination.id.equals(this.stationId)) {
+    if (
+      !on.line ||
+      !destination ||
+      destination.id.equals(this.stationId) ||
+      !releasesMoveTo(held.to, {
+        line: on.line,
+        at: this.stationId,
+        merged: (this.laterCloseThatDecides(close, on.line) ?? close).merged,
+      })
+    ) {
       return released;
     }
 
     const body = TaskNoteBody.movedWhenPullRequestsClosed(destination.name);
+    const last = this.lastCloseThatDecides(close, on.line);
     const outcome = ReactionFor.movingTo(
       released,
       destination,
       { line: on.line, body, anchor: null },
-      by,
-      { body, asks: null, why: held.why, happening: held.happening },
+      close,
+      {
+        body,
+        asks:
+          last && !last.merged
+            ? TaskNoteBody.closedUnmergedAndMoved(
+                destination.name,
+                TaskNoteBody.closeOf(last),
+              )
+            : null,
+        why: held.why,
+        happening: held.happening,
+      },
     );
 
     return (
@@ -1749,24 +1868,85 @@ export class Task extends EventRecorder {
     );
   }
 
-  private routedClose(url: PullRequestUrl | null): Task {
-    const owned =
-      url && this.ownedPullRequests.find((each) => each.url.equals(url));
-
-    return owned
-      ? this.withOwned(owned.routedClose()).with({ pullRequestsHeldMove: null })
-      : this;
-  }
-
-  private movedOnClose(url: PullRequestUrl | null): Task {
-    if (!url) {
+  // A merge that the line has no rule for says nothing as it is told. Where the close that decides was told before and keeps the task here, nothing else would ask about it.
+  private askedAboutToldClose(
+    close: PullRequestClose,
+    on: HeldMoveOn & { readonly at: Date },
+  ): Task {
+    if (
+      !on.line ||
+      on.line.completed.id.equals(this.stationId) ||
+      decides({
+        line: on.line,
+        at: this.stationId,
+        merged: close.merged,
+      })
+    ) {
       return this;
     }
 
+    const last = this.lastCloseThatDecides(close, on.line);
+
+    // Without a rule for it, a person was asked as it was told.
+    if (
+      !last?.told ||
+      !on.line
+        .reactionTo(closeHappening(last.merged), this.stationId)
+        ?.to.equals(this.stationId)
+    ) {
+      return this;
+    }
+
+    return (
+      this.reactTo(
+        ReactionFor.decidedBy(
+          last,
+          this,
+          { line: on.line, body: TaskNoteBody.closeOf(last), anchor: null },
+          close,
+        ),
+        {
+          at: on.at,
+          voice: Voice.world(),
+          attachments: [],
+          ranksAtDestination: [],
+          members: TeamMembers.of([]),
+        },
+      ) ?? this
+    );
+  }
+
+  // The close that leaves no pull request unsettled decides for all of them. One that came before another whose happening is still to come decides nothing.
+  private routedClose(close: PullRequestClose | null): Task {
+    if (!close || !this.ownsPullRequest(close.url)) {
+      return this;
+    }
+
+    const last =
+      !this.keepsUnsettledPullRequestBeside(close.url) &&
+      this.closesAfter(close).every(({ told }) => told);
+
+    return this.withRouted(close, (each) => last && !each.open);
+  }
+
+  private movedOnClose(close: PullRequestClose | null): Task {
+    return close ? this.withRouted(close, (each) => !each.open) : this;
+  }
+
+  private withRouted(
+    close: PullRequestClose,
+    too: (each: OwnedPullRequest) => boolean,
+  ): Task {
     return this.with({
-      ownedPullRequests: this.ownedPullRequests.map((each) =>
-        each.url.equals(url) || !each.open ? each.routedClose() : each,
-      ),
+      ownedPullRequests: this.ownedPullRequests.map((each) => {
+        if (each.url.equals(close.url)) {
+          return each.routedClose(close);
+        }
+
+        return too(each)
+          ? each.routedClose({ merged: each.merged, at: each.closedAt })
+          : each;
+      }),
       pullRequestsHeldMove: null,
     });
   }
@@ -1784,9 +1964,9 @@ export class Task extends EventRecorder {
       return this.withOwned(changed);
     }
 
-    const reopened = this.withOwned(changed).with({
-      pullRequestsHeldMove: null,
-    });
+    const reopened = changed.settled
+      ? this.withOwned(changed)
+      : this.withOwned(changed).with({ pullRequestsHeldMove: null });
     reopened.record(
       new TaskPullRequestReopened(this.id, this.workspaceId, url),
     );
@@ -2232,11 +2412,13 @@ export class Task extends EventRecorder {
 
     switch (outcome.kind) {
       case 'stays':
-        return this.addMessage(newNote);
+        return this.addMessage(newNote).routedClose(outcome.closed);
       case 'asks':
-        return this.running || this.onHold || this.awaitingReview
-          ? this.addMessage(newNote)
-          : this.askedAbout(newNote, null);
+        return (
+          this.running || this.onHold || this.awaitingReview
+            ? this.addMessage(newNote)
+            : this.askedAbout(newNote, null)
+        ).routedClose(outcome.closed);
       case 'held':
         return this.holdMoveUntilPullRequestsClose(
           DeferredMove.moveTo(outcome.to.id, outcome.why, outcome.happening),
@@ -2637,14 +2819,14 @@ export class Task extends EventRecorder {
           ending.newNote,
           null,
           input.next === 'continue'
-            ? (hold.heldMove?.mover ?? byTheLine())
+            ? (this.moveKeptBy(hold)?.mover ?? byTheLine())
             : input.run
               ? BY_A_RUN
               : byAPerson(input.by),
         )
       : ending.closed
           .withHeldNotesFor(hold)
-          .continuedAfter(input.line, ending.newNote, hold.heldMove);
+          .continuedAfter(input.line, ending.newNote, this.moveKeptBy(hold));
 
     return this.recordedResume(
       resumed,
@@ -2683,9 +2865,8 @@ export class Task extends EventRecorder {
     at: Date;
   }): { closed: Task; ended: Hold; newNote: NewNote } {
     const here = Task.stationOn(input.line, this.stationId);
-    const held = input.hold.heldMove
-      ? (input.line.stationAt(input.hold.heldMove.to) ?? null)
-      : null;
+    const kept = this.moveKeptBy(input.hold);
+    const held = kept ? (input.line.stationAt(kept.to) ?? null) : null;
     const ended = input.hold.ended({
       end: input.next,
       verdict: input.verdict,
@@ -2773,7 +2954,7 @@ export class Task extends EventRecorder {
     to: StationId | null,
   ): Station | null {
     if (next === 'continue') {
-      const held = this.openHold?.heldMove?.to;
+      const held = this.moveKeptBy(this.openHold)?.to;
 
       return held && line.completed.id.equals(held) ? line.completed : null;
     }
@@ -2821,7 +3002,10 @@ export class Task extends EventRecorder {
       ? continued.noted(
           {
             line,
-            body: TaskNoteBody.movesAfterHold(to.name),
+            body: TaskNoteBody.movesAfterHold(
+              to.name,
+              held.lapsesWithOpenPullRequest,
+            ),
             at: newNote.at,
             voice: Voice.world(),
           },
@@ -4021,6 +4205,10 @@ export class Task extends EventRecorder {
     );
 
     next.inheritEvents(this);
+
+    if (this.finished && !next.finished) {
+      next.record(new TaskReopened(this.id, this.workspaceId));
+    }
 
     const awaited = next.awaitedTurn;
 

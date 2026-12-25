@@ -56,6 +56,11 @@ export const DECISION_WORDS: Readonly<Record<ApprovalDecision, string>> = {
   dismissed: 'Dismissed.',
 };
 
+const shortNameOf = (url: PullRequestUrl): string =>
+  url.repository && url.number !== null
+    ? `${url.repository.name}#${url.number}`
+    : url.value;
+
 export class TaskNoteBody {
   private static readonly TURNS_ARE_OVER =
     "The rules for people's turns no longer apply.";
@@ -91,6 +96,36 @@ export class TaskNoteBody {
   static closedUnmerged(account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
       `${account.value}\n\nThe line does not move the task for this. To continue, reopen the pull request, send the task back to a station, or complete the task.`,
+    );
+  }
+
+  static closedUnmergedBesideMerged(
+    closed: PullRequestUrl,
+    at: StationName,
+  ): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(closed)} was closed without being merged. Another pull request of this task was merged. The task stays at ${at.value}. To continue, reopen the pull request, send the task to a station, or complete the task if the rest is not needed.`,
+    );
+  }
+
+  static closeOf(close: {
+    readonly url: PullRequestUrl;
+    readonly merged: boolean;
+  }): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(close.url)} was ${close.merged ? 'merged' : 'closed without being merged'}.`,
+    );
+  }
+
+  static closedBesideOpenPullRequest(closed: PullRequestUrl): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Pull request ${shortNameOf(closed)} was closed without being merged. The task has another open pull request, so it stays here.`,
+    );
+  }
+
+  static closedByBotInRun(): TaskNoteBody {
+    return TaskNoteBody.of(
+      'A pull request of this task closed without merging while a run was in progress. The task was not completed for this. What the run hands over decides what happens next.',
     );
   }
 
@@ -135,7 +170,7 @@ export class TaskNoteBody {
 
   static heldMove(to: StationName, account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
-      `The task has another open pull request. It moves to ${to.value} when its last pull request closes.\n\n${account.value}`,
+      `The task has another open pull request, so it does not move to ${to.value} yet. When the last one merges or closes, the line decides.\n\n${account.value}`,
     );
   }
 
@@ -145,9 +180,30 @@ export class TaskNoteBody {
     );
   }
 
-  static deferredMove(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static notMovedAsBlocked(
+    to: StationName,
+    anchor: Anchor | null,
+  ): TaskNoteBody {
+    const stays = `Not moved to ${to.value}: the task is blocked.`;
+
     return TaskNoteBody.of(
-      `This arrived while a run was in progress on the task. If the run does not pass the task on, the task moves to ${to.value} when the run ends.\n\n${account.value}`,
+      anchor
+        ? `${stays}\n\n${TaskNoteBody.receivedHappening('', anchor).value}`
+        : stays,
+    );
+  }
+
+  static deferredMove(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the run does not pass the task on and the task has no open pull request when the run ends, the task moves to ${to.value}.`
+      : `If the run does not pass the task on, the task moves to ${to.value} when the run ends.`;
+
+    return TaskNoteBody.of(
+      `This arrived while a run was in progress on the task. ${moves}\n\n${account.value}`,
     );
   }
 
@@ -218,15 +274,30 @@ export class TaskNoteBody {
     );
   }
 
-  static movesOnResume(to: StationName, account: TaskNoteBody): TaskNoteBody {
+  static movesOnResume(
+    to: StationName,
+    account: TaskNoteBody,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const resumes = lapsesWithOpenPullRequest
+      ? 'when the line resumes if it has no open pull request then'
+      : 'when the line resumes';
+
     return TaskNoteBody.of(
-      `This arrived while the task was on hold. The task moves to ${to.value} when the line resumes, unless a later event asks for another move.\n\n${account.value}`,
+      `This arrived while the task was on hold. The task moves to ${to.value} ${resumes}, unless a later event asks for another move.\n\n${account.value}`,
     );
   }
 
-  static movesAfterHold(to: StationName): TaskNoteBody {
+  static movesAfterHold(
+    to: StationName,
+    lapsesWithOpenPullRequest = false,
+  ): TaskNoteBody {
+    const moves = lapsesWithOpenPullRequest
+      ? `If the next run does not pass the task on and the task has no open pull request when that run ends, the task moves to ${to.value}.`
+      : `If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`;
+
     return TaskNoteBody.of(
-      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. If the next run does not pass the task on, the task moves to ${to.value} when that run ends.`,
+      `An event arrived while the task was on hold, and it asks to move the task to ${to.value}. ${moves}`,
     );
   }
 

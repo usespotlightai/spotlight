@@ -26,6 +26,7 @@ const failing = (why: {
   readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
   readonly credentialRejected?: boolean;
+  readonly secretsNotAllowed?: boolean;
 }): RunOutcome =>
   RunOutcome.of({ exitCode: ExitCode.of(1), failed: true, ...why });
 
@@ -35,6 +36,7 @@ const STOPS = [
   'timed out',
   'usage limited',
   'credential rejected',
+  'secrets not allowed',
   'limited on a retry by a person',
   'unfetched',
   'hooks unanswered',
@@ -57,9 +59,16 @@ const stoppedBy = (run: Run, stop: Stop, now: Date): Run => {
         now,
       );
     case 'credential rejected':
-      return run.complete(
+      return run.reportTurn(
         RUNNER,
         failing({ credentialRejected: true }),
+        NO_REPORT,
+        now,
+      );
+    case 'secrets not allowed':
+      return run.reportTurn(
+        RUNNER,
+        failing({ secretsNotAllowed: true }),
         NO_REPORT,
         now,
       );
@@ -95,6 +104,11 @@ const BUDGETS = {
     most: 6,
     failure: 'credential-rejected',
   },
+  'secrets not allowed': {
+    of: 'holds',
+    most: 6,
+    failure: 'secrets-not-allowed',
+  },
   unfetched: { of: 'fetches', most: 4, failure: 'unfetched' },
   'hooks unanswered': {
     of: 'hooks',
@@ -125,7 +139,7 @@ oracleProperty({
   id: 'runs-retries',
   law: {
     statement:
-      'A run of a task goes back on the queue after each stop outside its work, until one cause spent its budget: three runners lost or time-outs together, six holds of its model account, four fetches that failed. Six starts in a row whose hooks nobody answered end it too. No cause spends the budget of another, and giving a run back or a retry a person let through costs nothing. It waits twice as long after each failed fetch and unanswered hook, at most two minutes. It ends with the failure that spent the budget and how many there were.',
+      'A run of a task goes back on the queue after each stop outside its work, until one cause spent its budget: three runners lost or time-outs together, six holds of its model account or times that the operator allowed it its secrets no more, four fetches that failed. Six starts in a row whose hooks nobody answered end it too. No cause spends the budget of another, and giving a run back or a retry a person let through costs nothing. It waits twice as long after each failed fetch and unanswered hook, at most two minutes. It ends with the failure that spent the budget and how many there were.',
     authority:
       "run-failure.vo.ts: 'A run that waits out usage limits runs six times at most', and 'tried four times over about three and a half minutes'. run.usage-limited.spec.ts and run.unfetched.spec.ts: 'keeps its whole budget for runners lost later', 'goes back on the queue at no cost, however often a retry lets it through', and 'waits twice as long each time, then fails with the attempts it made'. run.aggregate.spec.ts: 'goes back on the queue when its host times it out, as for an expired lease, and is exhausted as timed out', 'ends failed, saying its hooks could not be called, the sixth time it is requeued', 'waits twice as long each time it is requeued', 'starts counting afresh on a later attempt', and 'goes back on the queue as it was, counting neither an attempt nor a requeue'.",
     limits:
@@ -133,6 +147,7 @@ oracleProperty({
   },
   owns: [
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.complete',
+    'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.reportTurn',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.afterTheHold',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.fetchedAgainAt',
     'src/contexts/runs/domain/aggregates/run.aggregate.ts#Run.lostTo',

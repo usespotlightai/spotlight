@@ -3,6 +3,10 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  INSIGHTS_AGAIN_AFTER_MS,
+  keepPickedPeriod,
+} from '@/hooks/api/aheadInsights';
 import { taskKeys } from '@/hooks/api/taskQueries';
 import { chatKeys } from '@/hooks/api/useChats';
 import {
@@ -35,6 +39,7 @@ const CHAT = {
 };
 
 let asked: string[] = [];
+let periods: string[] = [];
 let client = new QueryClient();
 
 const answerTo = (path: string): unknown => {
@@ -66,13 +71,19 @@ describe('loading pages ahead in the background', () => {
     vi.useFakeTimers();
     setFresh(true);
     asked = [];
-    client = new QueryClient();
+    periods = [];
+    client = new QueryClient({
+      defaultOptions: { queries: { gcTime: Number.POSITIVE_INFINITY } },
+    });
     api.setConfig({ baseUrl: `${window.location.origin}/api` });
     api.interceptors.error.use(withSentRequest);
     vi.stubGlobal('fetch', async (request: Request) => {
-      const { pathname } = new URL(request.url);
+      const { pathname, searchParams } = new URL(request.url);
 
       asked.push(pathname);
+      if (pathname.endsWith('/team_1/insights/overview')) {
+        periods.push(searchParams.get('period') ?? '');
+      }
       if (pathname.includes('/teams/team_0/')) {
         return Response.json({ message: 'Not yours' }, { status: 403 });
       }
@@ -129,6 +140,41 @@ describe('loading pages ahead in the background', () => {
 
     expect(client.getQueryData(taskKeys.forTeam('team_1'))).toEqual([]);
     expect(client.getQueryState(taskKeys.forTeam('team_0'))).toBeUndefined();
+  });
+
+  it('loads the numbers of Insights for the period it opens with, and again after an hour', async () => {
+    started();
+
+    await after(LOAD_AHEAD_AFTER_MS + 1_000);
+    expect(periods).toEqual(['30d']);
+
+    await after(INSIGHTS_AGAIN_AFTER_MS - 2 * LOAD_AHEAD_EVERY_MS);
+    expect(periods).toEqual(['30d']);
+
+    await after(3 * LOAD_AHEAD_EVERY_MS);
+    expect(periods).toEqual(['30d', '30d']);
+  });
+
+  it('also loads the numbers of the period that the person picked last', async () => {
+    keepPickedPeriod(client, 'team_1', '7d');
+    keepPickedPeriod(client, 'team_1', '90d');
+    started();
+
+    await after(LOAD_AHEAD_AFTER_MS + 1_000);
+
+    expect(periods).toEqual(['30d', '90d']);
+  });
+
+  it('asks a team that refuses its numbers only once', async () => {
+    started();
+    await after(LOAD_AHEAD_AFTER_MS + 1_000);
+
+    asked = [];
+    await after(INSIGHTS_AGAIN_AFTER_MS + 2 * LOAD_AHEAD_EVERY_MS);
+
+    expect(asked.filter((path) => path.includes('team_0/insights'))).toEqual(
+      [],
+    );
   });
 
   it('stops when the workspace closes', async () => {

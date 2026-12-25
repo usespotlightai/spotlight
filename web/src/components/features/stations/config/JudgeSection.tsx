@@ -7,6 +7,7 @@ import {
 import { TabSection } from '@/components/features/stations/TabSection';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { CLAIMS_LABEL, formatPassThreshold, JUDGE_NOTE } from '@/lib/judge';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -26,15 +27,24 @@ export function JudgeSection({
   const { judge, referenceQuestion } = station;
 
   return (
-    <TabSection title="Judge" description={JUDGE_NOTE}>
+    <TabSection
+      title={t('stations.judgeSection.title')}
+      description={JUDGE_NOTE}
+    >
       <PropertyList>
         {referenceQuestion !== null && (
-          <Property label="Asks" slot="reference-question">
+          <Property
+            label={t('stations.judgeSection.asks')}
+            slot="reference-question"
+          >
             {referenceQuestion}
           </Property>
         )}
         {judge && (
-          <Property label="Passes when" slot="pass-share">
+          <Property
+            label={t('stations.judgeSection.passCondition')}
+            slot="pass-share"
+          >
             {formatPassThreshold(judge.passThreshold)}
           </Property>
         )}
@@ -57,7 +67,7 @@ export function JudgeSection({
       )}
       {judge && (
         <AuthoredText label={CLAIMS_LABEL}>
-          <ExpandableText what="claims" size="tall">
+          <ExpandableText what={t('stations.judgeSection.claims')} size="tall">
             <JudgeClaims claims={judge.claims} />
           </ExpandableText>
         </AuthoredText>

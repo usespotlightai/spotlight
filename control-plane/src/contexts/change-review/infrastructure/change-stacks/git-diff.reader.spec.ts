@@ -3,6 +3,10 @@ import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const DIFF = [
@@ -237,5 +241,12 @@ describe('GitDiffReader with the whole file as context', () => {
   it('reads a diff that equals the stored one', () => {
     expect(Diff.of(diff.files).equals(diff)).toBe(true);
     expect(reader.read(WHOLE).diff.equals(diff)).toBe(true);
+  });
+
+  it('reads a header with many tabs quickly', () => {
+    const header = `+++ b/a.ts${'\t'.repeat(65_000)}\r`;
+    const text = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n${header}b\n@@ -1 +1 @@\n-a\n+b`;
+
+    expect(cpuMsOf(() => reader.read(text))).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

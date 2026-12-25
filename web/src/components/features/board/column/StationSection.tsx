@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { cn } from '@/lib/utils';
 
@@ -97,8 +98,10 @@ export function StationSection({
 
         {!open && selectedCount > 0 && (
           <span className="flex shrink-0 items-center gap-2 text-muted-foreground text-xs tabular-nums">
-            <span aria-hidden>•</span>
-            {selectedCount} selected
+            <span aria-hidden>{'•'}</span>
+            {t('shared.selection.selected', {
+              count: selectedCount,
+            })}
           </span>
         )}
 
@@ -110,7 +113,7 @@ export function StationSection({
                 <button
                   type="button"
                   onClick={onAddTask}
-                  aria-label={`Add task to ${name}`}
+                  aria-label={t('board.stationSection.addTaskTo', { name })}
                   className="relative ml-auto flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors after:absolute after:-inset-2 hover:bg-foreground/10 hover:text-foreground"
                 />
               }
@@ -119,9 +122,11 @@ export function StationSection({
             </TooltipTrigger>
             <TooltipContent align="end">
               {entry ? (
-                <ShortcutHint id="task.create">Create a task</ShortcutHint>
+                <ShortcutHint id="task.create">
+                  {t('board.stationSection.createTask')}
+                </ShortcutHint>
               ) : (
-                `Create a task in ${name}`
+                t('board.stationSection.createTaskInStation', { name })
               )}
             </TooltipContent>
           </Tooltip>

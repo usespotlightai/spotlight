@@ -12,4 +12,6 @@ export interface HappeningPayload {
   readonly state: HappeningState;
   readonly closedPullRequest?: PullRequestUrl | null;
   readonly closedUnmerged?: boolean;
+  readonly closedByBot?: boolean;
+  readonly closedAt?: Date | null;
 }

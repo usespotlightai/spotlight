@@ -11,6 +11,7 @@ import { OverviewSkeleton } from '@/components/features/insights/OverviewSkeleto
 import { SpendByPurpose } from '@/components/features/insights/SpendByPurpose';
 import { WorthImprovingList } from '@/components/features/insights/WorthImprovingList';
 import { useInsightsOverview } from '@/hooks/api/useInsightsOverview';
+import { t } from '@/lib/i18n';
 import {
   headlineTiles,
   type InsightsPeriod,
@@ -34,7 +35,12 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
   }
 
   if (failed(overview) || !overview.data) {
-    return <InsightsFailed what="The overview" query={overview} />;
+    return (
+      <InsightsFailed
+        what={t('insights.overviewTab.loadErrorSubject')}
+        query={overview}
+      />
+    );
   }
 
   const {
@@ -51,7 +57,7 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
   if (headline.runs === 0 && headline.mergedPullRequests === 0) {
     return (
       <NoRuns slug={slug} teamId={teamId} period={period}>
-        Cost and delivery show here once stations run tasks.
+        {t('insights.overviewTab.emptyDescription')}
       </NoRuns>
     );
   }
@@ -63,7 +69,10 @@ export function OverviewTab({ slug, teamId, period, names }: OverviewTabProps) {
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsTiles label="Headline numbers" className={SEVEN_TILES}>
+      <InsightsTiles
+        label={t('insights.overviewTab.headlineNumbers')}
+        className={SEVEN_TILES}
+      >
         {headlineTiles(headline, changes, spendByPurpose).map((tile) => (
           <InsightsTile
             key={tile.id}

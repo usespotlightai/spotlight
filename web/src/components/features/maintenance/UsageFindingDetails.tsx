@@ -1,6 +1,7 @@
 import { UsageExampleRun } from '@/components/features/maintenance/UsageExampleRun';
 import { UsageFindingText } from '@/components/features/maintenance/UsageFindingText';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
+import { t } from '@/lib/i18n';
 import type { UsageFinding } from '@/lib/maintenance';
 
 type UsageFindingDetailsProps = {
@@ -37,7 +38,7 @@ export function UsageFindingDetails({
             id="pattern-proposal"
             className="font-medium text-foreground text-sm"
           >
-            Proposed change
+            {t('maintenance.usageFindingDetails.proposedChange')}
           </h2>
           <p
             data-slot="usage-proposal"
@@ -55,7 +56,7 @@ export function UsageFindingDetails({
           id="pattern-finding"
           className="font-medium text-foreground text-sm"
         >
-          What the runs show
+          {t('maintenance.usageFindingDetails.evidence')}
         </h2>
         <dl data-slot="usage-finding">
           {finding.facts.map((fact) => (
@@ -75,7 +76,7 @@ export function UsageFindingDetails({
             id="pattern-examples"
             className="font-medium text-foreground text-sm"
           >
-            Example runs
+            {t('maintenance.usageFindingDetails.exampleRuns')}
           </h2>
           <ul className="flex flex-col divide-y divide-border">
             {finding.examples.map((example) => (

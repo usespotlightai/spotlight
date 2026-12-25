@@ -2,6 +2,7 @@ import { ApprovalApproveButton } from '@/components/features/inbox/conversation/
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import type { Approval } from '@/lib/approval';
+import { t } from '@/lib/i18n';
 
 type ApprovalEditControlsProps = {
   approval: Approval;
@@ -23,12 +24,14 @@ export function ApprovalEditControls({
   return (
     <DecisionControls>
       <DecisionButton disabled={pending} onClick={onCancel}>
-        Cancel
+        {t('common.action.cancel')}
       </DecisionButton>
       <ApprovalApproveButton
         approval={approval}
         disabled={pending || blank}
-        disabledBecause={blank ? 'Fill in every input to approve' : null}
+        disabledBecause={
+          blank ? t('inbox.approvalEditControls.inputsRequired') : null
+        }
         keyed={keyed}
         onApprove={onApprove}
       />

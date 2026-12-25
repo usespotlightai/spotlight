@@ -37,6 +37,7 @@ import {
   type TrailTiming,
 } from '@maintenance/domain/value-objects/run-trail';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -68,11 +69,11 @@ const shownOf = (output: CallOutput): string =>
 const tailWithin = (text: string, most: number): string => {
   const lineStart = text.indexOf('\n', text.length - most - 1) + 1;
 
-  return text
-    .slice(
-      lineStart > 0 && lineStart < text.length ? lineStart : text.length - most,
-    )
-    .trim();
+  return (
+    lineStart > 0 && lineStart < text.length
+      ? text.slice(lineStart)
+      : endOf(text, most)
+  ).trim();
 };
 
 const seenIn = (text: string, line: string): boolean =>

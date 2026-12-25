@@ -1,3 +1,4 @@
+import { NoRepositoryAccessError } from '@maintenance/application/errors/no-repository-access.error';
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
@@ -6,6 +7,7 @@ import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/c
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
 import type {
+  QueuedCorrection,
   CorrectionRepository,
   UnreadCause,
 } from '@maintenance/domain/repositories/correction.repository';
@@ -25,8 +27,12 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 const AT_ONCE = 20;
 
@@ -37,17 +43,28 @@ const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
 
 const UNKNOWN_READS = 7;
 
+const UNANSWERED_AGAIN_MS = 5 * 60_000;
+
 const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
-type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'put-off' | 'stuck';
+type Outcome =
+  | 'own'
+  | 'moved'
+  | 'held'
+  | 'unread'
+  | 'put-off'
+  | 'stuck'
+  | 'workspace-rests';
 
-// GitHub did not answer, or its allowance is kept for live work until it resets: the pass stops and reads on then.
-interface Unanswered {
-  readonly kind: 'unanswered';
-  readonly until: Date | null;
-}
+// A stuck send-back not read again for so long is gone.
+const STUCK_GONE_MS = 60 * 60_000;
+
+const asksGitHub = ({ correction, found }: UnreadCause): boolean =>
+  found === null && correction.source !== 'message';
 
 // Reads by commit order whether corrections recorded earlier came of their base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
+//
+// One that fails rests alone. A workspace whose GitHub cannot be asked rests with all that would ask it, and the others are read on.
 export class ReadOutsideCauses implements PendingJobsPort {
   readonly name = 'Outside cause reading';
 
@@ -65,88 +82,117 @@ export class ReadOutsideCauses implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#entries = apart.job(this.name);
+    this.#workspaces = apart.job(this.name);
+  }
 
-  #after: Correction | null = null;
+  readonly #entries: EntriesApart;
 
-  #leftThisPass = 0;
+  readonly #workspaces: EntriesApart;
 
-  #restsUntil: Date | null = null;
+  #after: QueuedCorrection | null = null;
 
-  // By team, over one pass through the queue: whose send-backs were read, and whose stayed stuck. A team read with none stuck has its notice resolved, so a notice raised before a restart still ends.
+  // By team, over one pass through the queue: whose send-backs were read. A team none of whose send-backs is stuck has its notice resolved, so a notice raised before a restart still ends.
   readonly #seen = new Map<string, Correction['teamId']>();
 
-  readonly #stuck = new Set<string>();
+  // Send-backs whose stored patterns cannot be read, by id: their team, and when that was last so.
+  readonly #stuck = new Map<string, { team: string; at: number }>();
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
-
-    if (this.#restsUntil && now.getTime() < this.#restsUntil.getTime()) {
-      return;
-    }
-
-    const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now);
+    const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now, {
+      corrections: this.#entries.resting(),
+      workspaces: this.#workspaces.resting(),
+    });
     const outcomes: Outcome[] = [];
 
     for (const each of due) {
-      const outcome = await this.outcomeOf(each, now);
-      const team = each.correction.teamId;
+      const { correction } = each;
+      const asks = asksGitHub(each);
 
-      this.#seen.set(team.value, team);
-      if (outcome === 'stuck' && !this.#stuck.has(team.value)) {
-        this.#stuck.add(team.value);
-        await this.notices.causesStuck({
-          workspaceId: each.correction.workspaceId,
-          teamId: team,
-        });
+      if (asks && this.#workspaces.rests(correction.workspaceId.value)) {
+        continue;
       }
 
-      if (typeof outcome !== 'string') {
-        this.#restsUntil = outcome.until ?? new Date(now.getTime() + RETRY_MS);
-        this.logger.info(
-          { read: outcomes.length, until: this.#restsUntil.toISOString() },
-          'GitHub did not say whether a correction came of its base moving; reading again later',
-        );
+      const worked = await this.#entries.work(
+        {
+          key: correction.id.value,
+          about: {
+            workspaceId: correction.workspaceId.value,
+            teamId: correction.teamId.value,
+            taskId: correction.taskId.value,
+          },
+          expects: (error) => error instanceof UpstreamError,
+        },
+        () => this.outcomeOf(each, now),
+      );
+
+      this.#after = correction;
+      this.#seen.set(correction.teamId.value, correction.teamId);
+
+      // GitHub may be slow to fail, and other jobs wait for this one: the pass goes on at the next call.
+      if (worked.kind === 'failed' && asks) {
         return;
       }
 
-      outcomes.push(outcome);
+      if (worked.kind === 'done') {
+        this.keep(correction, worked.value, now);
+        outcomes.push(worked.value);
+      }
     }
-
-    const left = outcomes.filter(
-      (each) => each === 'held' || each === 'stuck',
-    ).length;
-
-    this.#leftThisPass += left;
 
     if (due.length < AT_ONCE) {
-      this.#restsUntil =
-        this.#leftThisPass > 0 ? new Date(now.getTime() + RETRY_MS) : null;
       this.#after = null;
-      this.#leftThisPass = 0;
-      await this.unstuck();
-    } else {
-      this.#after = itemAt(due, due.length - 1)?.correction ?? null;
+      await this.unstuck(now);
     }
 
-    if (due.length > 0) {
+    if (outcomes.length > 0) {
       this.logger.info(
         {
-          read: due.length,
+          read: outcomes.length,
           moved: outcomes.filter((each) => each === 'moved').length,
-          left,
+          left: outcomes.filter((each) => each === 'held' || each === 'stuck')
+            .length,
         },
         'Read whether corrections recorded earlier came of their base moving',
       );
     }
   }
 
-  private async outcomeOf(
-    unread: UnreadCause,
+  private keep(
+    correction: QueuedCorrection,
+    outcome: Outcome,
     now: Date,
-  ): Promise<Outcome | Unanswered> {
-    const { correction } = unread;
-    const read: CauseRead | Unanswered =
+  ): void {
+    if (outcome === 'stuck') {
+      this.#stuck.set(correction.id.value, {
+        team: correction.teamId.value,
+        at: now.getTime(),
+      });
+    } else {
+      this.#stuck.delete(correction.id.value);
+    }
+
+    if (outcome === 'held') {
+      this.#entries.rest(
+        correction.id.value,
+        new Date(now.getTime() + RETRY_MS),
+      );
+    }
+  }
+
+  private async outcomeOf(unread: UnreadCause, now: Date): Promise<Outcome> {
+    const correction = firstOf(
+      await this.corrections.find([unread.correction.id]),
+    );
+
+    if (!correction) {
+      return 'unread';
+    }
+
+    const read: CauseRead | null =
       unread.found === null
         ? await this.read(correction)
         : {
@@ -155,8 +201,8 @@ export class ReadOutsideCauses implements PendingJobsPort {
             repositories: NONE_ANSWERED,
           };
 
-    if (read.kind === 'unanswered') {
-      return read;
+    if (read === null) {
+      return 'workspace-rests';
     }
 
     await this.answered(correction, read.repositories);
@@ -223,6 +269,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
         { err: error, correctionId: correction.id.value },
         'A stored pattern of a send-back is inconsistent; reading the send-back again later',
       );
+      await this.notices.causesStuck({
+        workspaceId: correction.workspaceId,
+        teamId: correction.teamId,
+      });
       await this.corrections.causeUnreadUntil(
         correction.id,
         new Date(now.getTime() + RETRY_MS),
@@ -266,17 +316,31 @@ export class ReadOutsideCauses implements PendingJobsPort {
     });
   }
 
-  private async unstuck(): Promise<void> {
-    for (const [value, team] of this.#seen) {
-      if (!this.#stuck.has(value)) {
-        await this.notices.causesUnstuck(team);
+  private async unstuck(now: Date): Promise<void> {
+    for (const [id, { at }] of this.#stuck) {
+      if (at + STUCK_GONE_MS < now.getTime()) {
+        this.#stuck.delete(id);
       }
     }
-    this.#seen.clear();
-    this.#stuck.clear();
+
+    const stuck = new Set([...this.#stuck.values()].map((each) => each.team));
+
+    for (const [value, team] of this.#seen) {
+      const worked = stuck.has(value)
+        ? null
+        : await this.#entries.work(
+            { key: `notice of ${value}`, about: { teamId: value } },
+            () => this.notices.causesUnstuck(team),
+          );
+
+      if (worked === null || worked.kind === 'done') {
+        this.#seen.delete(value);
+      }
+    }
   }
 
-  private async read(correction: Correction): Promise<CauseRead | Unanswered> {
+  // Null when its workspace's GitHub cannot be asked, which rests then.
+  private async read(correction: Correction): Promise<CauseRead | null> {
     if (correction.source === 'message') {
       const position = correction.notePosition;
 
@@ -298,28 +362,36 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return { kind: 'read', cause: null, repositories: NONE_ANSWERED };
     }
 
+    const workspace = correction.workspaceId.value;
+
     try {
-      return await this.causes.of(task, correction);
+      const read = await this.causes.of(task, correction);
+
+      this.#workspaces.answered(workspace);
+
+      return read;
     } catch (error) {
       if (error instanceof UpstreamLimitError) {
-        return { kind: 'unanswered', until: error.resetsAt };
-      }
-
-      const about = { err: error, correctionId: correction.id.value };
-
-      // GitHub failing to answer is expected now and then; anything else is a fault to look into, read again after the same rest.
-      if (error instanceof UpstreamError) {
-        this.logger.warn(
-          about,
-          'Could not read whether a correction came of its base moving',
-        );
+        this.#workspaces.rest(workspace, error.resetsAt);
+      } else if (error instanceof NoRepositoryAccessError) {
+        this.#workspaces.rest(workspace);
       } else {
-        this.logger.error(
-          about,
-          'Reading whether a correction came of its base moving failed',
-        );
+        // What GitHub does not answer for one correction, it likely does not for the workspace's next either, and each may take long to fail.
+        if (error instanceof UpstreamError) {
+          this.#workspaces.rest(
+            workspace,
+            new Date(this.clock.now().getTime() + UNANSWERED_AGAIN_MS),
+          );
+        }
+        throw error;
       }
-      return { kind: 'unanswered', until: null };
+
+      this.logger.info(
+        { workspaceId: workspace, reason: error.message },
+        'GitHub cannot be asked for a workspace now, so its corrections are read later',
+      );
+
+      return null;
     }
   }
 

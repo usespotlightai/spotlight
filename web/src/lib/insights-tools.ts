@@ -6,6 +6,7 @@ import type {
   ToolDismissalsResponseDto,
   TrendRuleResponseDto,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { formatShortDuration } from '@/lib/inbox';
 import { NO_SERVER_FILTER, type RunFilter } from '@/lib/insights';
 import { FIGURE, type NestedHeading } from '@/lib/nested-table';
@@ -20,15 +21,19 @@ export type TrendRule = TrendRuleResponseDto;
 export type SkillTrend = NonNullable<SkillReport['trend']>;
 
 const TRENDS: Record<SkillTrend, string> = {
-  rising: 'Rising',
-  falling: 'Falling',
-  flat: 'Flat',
+  rising: t('insights.insightsTools.trend.rising'),
+  falling: t('insights.insightsTools.trend.falling'),
+  flat: t('insights.insightsTools.trend.flat'),
 };
 
 export const formatTrend = (trend: SkillTrend): string => TRENDS[trend];
 
 export const formatTrendRule = (rule: TrendRule): string =>
-  `Rising or falling: the share of runs that read the skill moved by ${rule.shiftPoints}+ points. Compares the last ${rule.recentWeeks} weeks with the weeks before. Minimum runs on each side: ${rule.minRuns}`;
+  t('insights.insightsTools.trendRule', {
+    shiftPoints: rule.shiftPoints,
+    count: rule.recentWeeks,
+    minRuns: rule.minRuns,
+  });
 
 export const formatLatency = (ms: number | null): string => {
   if (ms === null) {
@@ -36,7 +41,7 @@ export const formatLatency = (ms: number | null): string => {
   }
 
   return ms >= 1_000 && ms < 10_000
-    ? `${(ms / 1_000).toFixed(1)}s`
+    ? t('common.duration.seconds', { seconds: (ms / 1_000).toFixed(1) })
     : formatShortDuration(ms);
 };
 
@@ -82,99 +87,110 @@ export const readShareMax = (skills: readonly SkillReport[]): number =>
     ...skills.flatMap((skill) => skill.weeks.map((week) => week.usedRate ?? 0)),
   );
 
+const shareReadNote = (max: number): string =>
+  t('insights.insightsTools.shareReadTooltip', { max: Math.round(max * 100) });
+
 export const skillHeadings = (
   rule: TrendRule | null,
   max: number,
 ): readonly NestedHeading[] => [
-  { label: 'Skill', indent: 'outer', size: 'minmax(12rem,1fr)' },
   {
-    label: 'Runs',
-    numeric: true,
-    size: FIGURE,
-    tooltip: 'Runs that ended in the period, the team’s or the station’s',
+    label: t('insights.insightsTools.skill'),
+    indent: 'outer',
+    size: 'minmax(12rem,1fr)',
   },
   {
-    label: 'Runs given',
+    label: t('insights.insightsTools.runs'),
     numeric: true,
     size: FIGURE,
-    tooltip: 'Runs whose station config gave the skill',
+    tooltip: t('insights.insightsTools.runsTooltip'),
   },
   {
-    label: 'Runs read',
+    label: t('insights.insightsTools.runsGiven'),
     numeric: true,
     size: FIGURE,
-    tooltip:
-      'Runs that read the skill: a tool call touched its folder or named it',
+    tooltip: t('insights.insightsTools.runsGivenTooltip'),
   },
   {
-    label: 'Share read',
+    label: t('insights.insightsTools.runsRead'),
+    numeric: true,
+    size: FIGURE,
+    tooltip: t('insights.insightsTools.runsReadTooltip'),
+  },
+  {
+    label: t('insights.insightsTools.shareRead'),
     size: 'max-content',
     tooltip: {
-      title: 'Share read',
-      body: `The share of runs that read the skill. The figure covers the whole period. The bars show each week on one scale, from 0 to ${Math.round(max * 100)}%. A hollow bar is a week the period only partly covers.${rule ? ` ${formatTrendRule(rule)}.` : ''}`,
+      title: t('insights.insightsTools.shareRead'),
+      body: rule
+        ? `${shareReadNote(max)} ${formatTrendRule(rule)}.`
+        : shareReadNote(max),
     },
   },
 ];
 
-export const givenOf = (counts: { enabled: number; used: number }): string =>
-  counts.enabled === 0 && counts.used > 0
-    ? 'Not given'
-    : counts.enabled.toLocaleString();
+type SkillCounts = { readonly enabled: number; readonly used: number };
 
-export const NOT_GIVEN_NOTE =
-  'Runs read the skill though their station config didn’t give it.';
+export const readButNotGiven = (counts: SkillCounts): boolean =>
+  counts.enabled === 0 && counts.used > 0;
 
-export const UNUSED_TITLE = 'Not read in this period';
+export const NOT_GIVEN_NOTE = t('insights.insightsTools.notGivenTooltip');
+
+export const UNUSED_TITLE = t('insights.insightsTools.unusedTitle');
 
 export const SERVER_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Server', indent: 'edge', size: 'minmax(12rem,1fr)' },
-  { label: 'Runs', numeric: true, size: FIGURE },
-  { label: 'Calls per run', numeric: true, size: FIGURE },
   {
-    label: 'Median call',
+    label: t('insights.insightsTools.server'),
+    indent: 'edge',
+    size: 'minmax(12rem,1fr)',
+  },
+  { label: t('insights.insightsTools.runs'), numeric: true, size: FIGURE },
+  {
+    label: t('insights.insightsTools.callsPerRun'),
     numeric: true,
     size: FIGURE,
-    tooltip: 'Half of the calls took less time',
   },
   {
-    label: 'Slowest 5%',
+    label: t('insights.insightsTools.medianCall'),
     numeric: true,
     size: FIGURE,
-    tooltip: '95 of 100 calls were faster',
+    tooltip: t('insights.insightsTools.medianCallTooltip'),
   },
   {
-    label: 'Error rate',
+    label: t('insights.insightsTools.slowestCalls'),
     numeric: true,
     size: FIGURE,
-    tooltip:
-      'The share of calls that failed. Unfinished calls count as failed.',
+    tooltip: t('insights.insightsTools.slowestCallsTooltip'),
   },
   {
-    label: 'Failing runs',
+    label: t('insights.insightsTools.errorRate'),
     numeric: true,
     size: FIGURE,
-    tooltip:
-      'Failed runs whose last call to the server failed, as a share of its runs',
+    tooltip: t('insights.insightsTools.errorRateTooltip'),
   },
   {
-    label: 'Dismissed',
+    label: t('insights.insightsTools.failingRuns'),
     numeric: true,
     size: FIGURE,
-    tooltip:
-      'Runs where a person dismissed one of its tool approvals, as a share of its runs. Open a server to see the tools.',
+    tooltip: t('insights.insightsTools.failingRunsTooltip'),
+  },
+  {
+    label: t('insights.insightsTools.dismissed'),
+    numeric: true,
+    size: FIGURE,
+    tooltip: t('insights.insightsTools.dismissedTooltip'),
   },
 ];
 
-export const OTHER_TOOLS = 'Other tools';
+export const OTHER_TOOLS = t('insights.insightsTools.otherTools');
 
-export const SKILLS_NOTE =
-  'Each skill the team’s runs read, with the stations that gave or read it. Open a skill to see its stations.';
+export const SKILLS_NOTE = t('insights.insightsTools.skillsTooltip');
 
-export const UNUSED_SKILLS_NOTE =
-  'Team skills that no run read in this period.';
+export const UNUSED_SKILLS_NOTE = t(
+  'insights.insightsTools.unusedSkillsTooltip',
+);
 
-export const SERVERS_NOTE =
-  'Each MCP server the team’s runs called. Dismissed calls don’t count as calls.';
+export const SERVERS_NOTE = t('insights.insightsTools.serversTooltip');
 
 export const SKILL_WEEK_BAR = 14;
 

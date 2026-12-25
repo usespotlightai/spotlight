@@ -84,7 +84,10 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -92,7 +95,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 class FakeConfigs implements ConfigRepositoryPort {
   readonly commits: ConfigCommit[] = [];
@@ -360,7 +363,11 @@ const schedules = () =>
     { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
   );
 
-const reconciling = () =>
+class PaddedNameError extends ApplicationError {
+  readonly kind = 'invalid' as const;
+}
+
+const reconciling = (apart = entriesApart(clock.now).apart) =>
   new ReconcileConfigPullRequests(
     pullRequests,
     configs,
@@ -368,6 +375,8 @@ const reconciling = () =>
     clock,
     QUIET,
     { mergedLater: async () => {} },
+    following(),
+    apart,
   );
 
 // The pick writes the station's prompt over the seed's; the live config may change fields of its own.
@@ -672,6 +681,18 @@ describe('picking a search candidate', () => {
       code: 'github-error',
       message: 'GitHub is down',
     });
+  });
+
+  it('counts the try also when it fails with an error that has no text', async () => {
+    configs.failing = Object.defineProperty(new Error('x'), 'message', {
+      get: () => {
+        throw new Error('no message');
+      },
+    });
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opening', retries: 1 });
   });
 
   it('fails at once when the line names no source', async () => {
@@ -1056,8 +1077,10 @@ describe('following a config pull request after it opened', () => {
     await pick();
     liveMovedOn();
     await opening().processDue();
-    await following().check(only().id);
 
+    // It says that Spotlight closes it, also when it already does.
+    expect(await following().check(only().id)).toBe(true);
+    expect(await following().check(only().id)).toBe(true);
     expect(only()).toMatchObject({
       current: 'closing',
       closedBecause: 'stale',
@@ -1071,7 +1094,9 @@ describe('following a config pull request after it opened', () => {
       judge: { claims: ['The change keeps the build green.'] },
     });
     await opening().processDue();
-    await following().check(only().id);
+
+    expect(await following().check(only().id)).toBe(false);
+
     await following().lineChanged(STATION_VIEW.lineId);
     await closing().processDue();
 
@@ -1237,6 +1262,199 @@ describe('following a config pull request after it opened', () => {
       current: 'closed',
       closedBecause: 'by-person',
     });
+  });
+
+  it.each([
+    ['already runs', PROPOSED, () => now],
+    ['does not run yet', FINGERPRINT, () => null],
+  ])(
+    'records whether the station %s a config whose merge it found out itself',
+    async (_whether, live, appliedAt) => {
+      await opened();
+      liveIs(live);
+      configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+      now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+      await reconciling().processDue();
+
+      expect(only()).toMatchObject({
+        current: 'merged',
+        mergedAt: later(50),
+        appliedAt: appliedAt(),
+      });
+    },
+  );
+
+  it('records the merge though the live config cannot be read, and looks at it again within the hour', async () => {
+    await opened();
+    const reconcile = reconciling();
+    const { live } = suppliers.configs;
+
+    suppliers.configs.live = () => Promise.reject(new Error('no answer'));
+    configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+    now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+    await reconcile.processDue();
+
+    expect(only()).toMatchObject({ current: 'merged', appliedAt: null });
+
+    suppliers.configs.live = live;
+    liveIs(PROPOSED);
+    now = new Date(now.getTime() + 59 * 60_000);
+    await reconcile.processDue();
+
+    expect(only().appliedAt).toBeNull();
+
+    now = new Date(now.getTime() + 60_000);
+    await reconcile.processDue();
+
+    expect(only().appliedAt).toEqual(now);
+  });
+
+  const twoMerged = () => {
+    for (const [nth, id] of ['pr_earlier', 'pr_later'].entries()) {
+      pullRequests.stored.set(
+        id,
+        ConfigPullRequest.pick({
+          id: ConfigPullRequestId.of(id),
+          searchId: search.id,
+          candidateId: TERSE,
+          station: search.station,
+          stationKey: 'build',
+          candidateName: CandidateName.rehydrate('terse'),
+          lineKey: 'delivery',
+          source: STATION_VIEW.source,
+          at: NOW,
+          by: BY,
+        })
+          .open(
+            {
+              url: PullRequestUrl.of(
+                `https://github.com/acme/platform/pull/${nth + 1}`,
+              ),
+              number: nth + 1,
+              hostId: 700 + nth,
+              repository: Repository.of('acme/platform'),
+              basedOn: FINGERPRINT,
+              proposing: PROPOSED,
+            },
+            later(5),
+          )
+          .recordHostClose({ merged: true, at: later(9) }),
+      );
+    }
+  };
+
+  it('records that a station took a config when that of another cannot be saved', async () => {
+    twoMerged();
+    liveIs(PROPOSED);
+    const save = pullRequests.save.bind(pullRequests);
+    const saving = vi
+      .spyOn(pullRequests, 'save')
+      .mockImplementation((changed) =>
+        changed.id.value === 'pr_earlier'
+          ? Promise.reject(new Error('refused'))
+          : save(changed),
+      );
+
+    await reconciling().processDue();
+    saving.mockRestore();
+
+    expect(pullRequests.stored.get('pr_earlier')?.appliedAt).toBeNull();
+    expect(pullRequests.stored.get('pr_later')?.appliedAt).toEqual(now);
+  });
+
+  const unreadable = (id: string) => {
+    const find = pullRequests.find.bind(pullRequests);
+
+    return vi
+      .spyOn(pullRequests, 'find')
+      .mockImplementation((asked) =>
+        asked.value === id
+          ? Promise.reject(new Error('unreadable'))
+          : find(asked),
+      );
+  };
+
+  it('records that a station took a config when that of another cannot be read', async () => {
+    twoMerged();
+    liveIs(PROPOSED);
+    const reading = unreadable('pr_earlier');
+
+    await reconciling().processDue();
+    reading.mockRestore();
+
+    expect(pullRequests.stored.get('pr_later')?.appliedAt).toEqual(now);
+  });
+
+  it.each([
+    [
+      'only warns',
+      'sent no answer',
+      new UpstreamError('GET /pulls/1', 'no answer'),
+      0,
+    ],
+    [
+      'only warns',
+      'gives no access to the repository',
+      new ConfigRepositoryError('repository-unreachable', 'not connected'),
+      0,
+    ],
+    [
+      'reports',
+      'gave something Spotlight cannot take',
+      new PaddedNameError('padded'),
+      1,
+    ],
+  ])('%s when GitHub %s', async (_does, _what, error, reports) => {
+    await opened();
+    now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+    configs.statusOf = () => Promise.reject(error);
+    const { apart, reported } = entriesApart(clock.now);
+
+    await reconciling(apart).processDue();
+
+    expect(reported).toHaveLength(reports);
+  });
+
+  it('checks others with GitHub in the place of those that cannot be read', async () => {
+    await opened();
+    const good = only().id.value;
+    const due = vi.spyOn(pullRequests, 'dueForCheck');
+    const bad = ConfigPullRequestId.of('pr_bad');
+    due.mockImplementation(async (_before, _limit, except) =>
+      except.length === 0
+        ? [{ id: bad, workspaceId: only().workspaceId }]
+        : [only()],
+    );
+    const reading = unreadable('pr_bad');
+    configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
+    now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
+    const reconcile = reconciling();
+
+    await reconcile.processDue();
+    await reconcile.processDue();
+    reading.mockRestore();
+    due.mockRestore();
+
+    expect(pullRequests.stored.get(good)).toMatchObject({ current: 'closed' });
+  });
+
+  it('reads the live config of a station once for all its merged pull requests', async () => {
+    twoMerged();
+    liveIs(PROPOSED);
+
+    const { live } = suppliers.configs;
+    let reads = 0;
+
+    suppliers.configs.live = (...args) => {
+      reads += 1;
+      return live(...args);
+    };
+    await reconciling().processDue();
+
+    expect(reads).toBe(1);
+    expect(
+      [...pullRequests.stored.values()].map((each) => each.appliedAt),
+    ).toEqual([now, now]);
   });
 
   it('records a check when GitHub says it is still open', async () => {

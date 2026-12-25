@@ -24,6 +24,7 @@ import {
   heldBecause,
   nextOf,
 } from '@/lib/hold';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { toast } from '@/lib/toast';
 
@@ -89,7 +90,7 @@ export function ResumeDialog({
           onOpenChange(false);
           toast.add({
             type: 'success',
-            title: 'Line resumed',
+            title: t('hold.resumeDialog.success'),
             description: resumedTo(next, station, target, held),
           });
         },
@@ -101,10 +102,11 @@ export function ResumeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Resume the line</DialogTitle>
+          <DialogTitle>{t('hold.resumeDialog.title')}</DialogTitle>
           <DialogDescription>
-            Your changes stay in the workspace. Spotlight records them as the
-            work of {station.name}.
+            {t('hold.resumeDialog.description', {
+              name: station.name,
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -118,7 +120,7 @@ export function ResumeDialog({
               id={`${id}-next`}
               className="px-2 pb-1 text-muted-foreground text-xs"
             >
-              Next
+              {t('hold.resumeDialog.next')}
             </p>
             {choices.map((each) => (
               <RadioRow
@@ -145,7 +147,7 @@ export function ResumeDialog({
                 id={`${id}-to`}
                 className="px-2 pb-1 text-muted-foreground text-xs"
               >
-                To
+                {t('hold.resumeDialog.destination')}
               </p>
               {moveOn.map((each) => (
                 <RadioRow
@@ -173,7 +175,7 @@ export function ResumeDialog({
                 id={`${id}-why`}
                 className="px-2 pb-1 text-muted-foreground text-xs"
               >
-                Why you put it on hold
+                {t('hold.resumeDialog.reason')}
               </p>
               {HOLD_VERDICTS.map((each) => (
                 <RadioRow
@@ -197,7 +199,7 @@ export function ResumeDialog({
                 onClick={() => setChangingWhy(true)}
                 className="underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline"
               >
-                Change
+                {t('hold.resumeDialog.changeReason')}
               </button>
             </p>
           )}
@@ -211,7 +213,7 @@ export function ResumeDialog({
               }
             }}
             placeholder={resumeNotePrompt(next, station, target, held)}
-            aria-label="Note"
+            aria-label={t('hold.resumeDialog.noteLabel')}
             className="max-h-60 min-h-16 rounded-md border border-border px-3 py-2 text-foreground text-sm leading-5"
           />
 
@@ -220,9 +222,7 @@ export function ResumeDialog({
               role="status"
               className="flex items-center justify-between gap-3 text-muted-foreground text-sm"
             >
-              <p>
-                A turn is in progress. You can resume the line when it ends.
-              </p>
+              <p>{t('hold.resumeDialog.turnInProgress')}</p>
               {nonEmpty(turn) && (
                 <Button
                   type="button"
@@ -230,7 +230,7 @@ export function ResumeDialog({
                   disabled={stop.isPending}
                   onClick={() => stop.mutate({ teamId, runId: turn })}
                 >
-                  Stop the turn
+                  {t('hold.resumeDialog.stopTurn')}
                 </Button>
               )}
             </div>
@@ -238,10 +238,7 @@ export function ResumeDialog({
 
           {resume.isError && (
             <p role="alert" className="text-destructive text-sm">
-              {messageOf(
-                resume.error,
-                'Sorry, Spotlight could not resume the line. Please try again.',
-              )}
+              {messageOf(resume.error, t('hold.resumeDialog.error'))}
             </p>
           )}
 
@@ -251,7 +248,7 @@ export function ResumeDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t('common.action.cancel')}
             </Button>
             <Button type="submit" disabled={!ready}>
               {resumeAction(next)}

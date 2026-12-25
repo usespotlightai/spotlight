@@ -15,6 +15,7 @@ import {
   layersOf,
   STACK_NAV_PANE,
 } from '@/lib/change-stack';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type ChangeStackViewProps = {
@@ -72,7 +73,7 @@ export function ChangeStackView({
           )}
         >
           <nav
-            aria-label="Change stack"
+            aria-label={t('changes.changeStackView.navLabel')}
             className="min-h-full flex flex-col gap-8 px-3 pt-1 pb-5 @2xl/pane:py-5"
           >
             {stack.cohorts.map((cohort) => (

@@ -829,6 +829,11 @@ export class RunSpec {
     );
   }
 
+  /** It uses secrets: egress injects them, or its sandbox gets their real values. */
+  get usesSecrets(): boolean {
+    return this.injectedSecrets.length > 0 || this.sandboxEnv.length > 0;
+  }
+
   get sandboxEnv(): readonly RunSandboxVariable[] {
     return this.parts.sandboxEnv ?? [];
   }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CandidatesTable } from '@/components/features/insights/candidates/CandidatesTable';
 import { ChartTableSwitch } from '@/components/features/insights/ChartTableSwitch';
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import type { CandidatesStation } from '@/lib/insights-candidates';
 import { CANDIDATES_NOTE } from '@/lib/insights-candidates';
@@ -19,7 +20,7 @@ export function CandidatesCard({ stations, names }: CandidatesCardProps) {
   return (
     <InsightsCard
       flat
-      title="Replayed candidates"
+      title={t('insights.candidatesCard.title')}
       description={CANDIDATES_NOTE}
       actions={
         <ChartTableSwitch

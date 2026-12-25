@@ -1,0 +1,331 @@
+{
+  "action": {
+    "cancel": "Cancel",
+    "copied": "Copied",
+    "close": "Close",
+    "tryAgain": "Try again"
+  },
+  "agentChoice": {
+    "defaultModel": "Default model",
+    "noAgent": "No agent"
+  },
+  "appTabs": {
+    "newTab": "New tab"
+  },
+  "attachment": {
+    "tooLarge": "The file is too large. Maximum size: {{maxAttachmentBytes}}",
+    "bytes": "{{size}} B",
+    "kilobytes": "{{size}} KB",
+    "megabytes": "{{size}} MB",
+    "gigabytes": "{{size}} GB"
+  },
+  "chat": {
+    "proposalReplacedBy": "Replaced by “{{replacement}}”",
+    "keepsRepositories": "A chat keeps the repositories it started with. To use other repositories, start a new chat.",
+    "proposalTitle": {
+      "open": "Create this task?",
+      "accepted": "Creating the task",
+      "created": "Task created",
+      "dismissed": "Dismissed",
+      "replaced": "Replaced by a newer proposal"
+    },
+    "pullRequestTitle": {
+      "held": "Hand this to the line?",
+      "line": "Handed to the line",
+      "completed": "Task completed",
+      "gone": "Task deleted"
+    }
+  },
+  "chatInput": {
+    "stationOnLine": "{{stationName}} on {{lineName}}"
+  },
+  "copyLink": {
+    "error": "Spotlight could not copy the link",
+    "success": "Link copied"
+  },
+  "detail": {
+    "message": "Message",
+    "reasoning": "Reasoning",
+    "input": "Input",
+    "output": "Output",
+    "kind": {
+      "message": "Messages",
+      "thought": "Thoughts",
+      "tool": "Tools",
+      "planned": "Plans",
+      "hook": "Hooks",
+      "reported": "Reported"
+    }
+  },
+  "device": {
+    "tooManyAttempts": "Sorry, there were too many attempts. Please wait a few minutes and try again."
+  },
+  "editor": {
+    "addSettings": "Add to the {{editor}} settings",
+    "installCli": "Install the Spotlight CLI",
+    "logIn": "Log in",
+    "configureSsh": "Configure SSH",
+    "slowStartHint": "A stopped sandbox can take minutes to start. {{command}} can set this."
+  },
+  "emails": {
+    "status": {
+      "verified": "Verified",
+      "pending": "Verification link sent",
+      "expired": "Verification link expired"
+    }
+  },
+  "error": {
+    "requestFailed": "Sorry, the request failed."
+  },
+  "person": {
+    "you": "You"
+  },
+  "savedInboxWrites": {
+    "conversationChanged": "Something new came in before it could be sent.",
+    "notResolved": "An inbox entry was not resolved"
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "integrations": "Integrations",
+    "skills": "Skills"
+  },
+  "settledPart": {
+    "notDecided": "Not decided"
+  },
+  "signupSurvey": {
+    "jobFunction": {
+      "marketing": "Marketing",
+      "leadership": "Leadership",
+      "productManagement": "Product Management",
+      "data": "Data",
+      "student": "Student",
+      "engineering": "Engineering",
+      "founder": "Founder",
+      "other": "Other",
+      "salesSuccess": "Sales / Success"
+    }
+  },
+  "team": {
+    "agent": "Agent",
+    "runs": "Runs",
+    "insights": "Insights",
+    "memory": "Memory"
+  },
+  "useAcceptInvite": {
+    "error": "Sorry, the invitation couldn’t be accepted."
+  },
+  "useAddMyEmail": {
+    "error": "Sorry, the email couldn’t be added."
+  },
+  "useAddTeamMember": {
+    "error": "Sorry, the member couldn’t be added."
+  },
+  "useAgentChatTrail": {
+    "agent": "Agent",
+    "chat": "Chat"
+  },
+  "useAttachments": {
+    "uploadError": "Upload failed"
+  },
+  "useAvatar": {
+    "uploadError": "Sorry, the avatar couldn’t be uploaded.",
+    "removeError": "Sorry, the avatar couldn’t be removed."
+  },
+  "useChangeMemberRole": {
+    "error": "Sorry, the role couldn’t be changed."
+  },
+  "useChangeStackTrail": {
+    "run": "Run",
+    "changeStack": "Change stack"
+  },
+  "useChatDraft": {
+    "attachmentsExpired": "Some attachments expired and were removed"
+  },
+  "useCommandSections": {
+    "navigation": "Navigation",
+    "lines": "Lines",
+    "stations": "Stations",
+    "tasks": "Tasks",
+    "completedTasks": "Completed tasks",
+    "settings": "Settings"
+  },
+  "useConnectIntegration": {
+    "error": "Sorry, the account couldn’t be connected. Please try again."
+  },
+  "useConnectionOffer": {
+    "loadError": "Sorry, Spotlight couldn’t read where your access goes. Please try again."
+  },
+  "useCreateRunnerPool": {
+    "error": "Sorry, the pool couldn’t be created.",
+    "poolExists": "Pool {{key}} already exists. Please choose another name."
+  },
+  "useCreateWorkspace": {
+    "urlTaken": "This workspace URL is already taken. Please go back and choose another.",
+    "error": "Sorry, the workspace couldn’t be created."
+  },
+  "useCreateWorkspaceToken": {
+    "error": "Sorry, the token couldn’t be created.",
+    "tokenExists": "Token {{name}} already exists. Please choose another name."
+  },
+  "useDecideDevice": {
+    "openedByOtherAccount": "Sorry, another account opened this code. Please run {{command}} again.",
+    "saveError": "Sorry, the decision couldn’t be saved. Please try again."
+  },
+  "useForwardingServer": {
+    "error": "Sorry, port {{port}} could not be opened",
+    "errorDescription": "The server stopped, or its sandbox is not running. Please try again."
+  },
+  "useInviteToWorkspace": {
+    "notAllowed": "Sorry, you can no longer invite people to this workspace.",
+    "error": "Sorry, the invites couldn’t be sent."
+  },
+  "useLeaveWorkspace": {
+    "error": "Sorry, you couldn’t leave the workspace."
+  },
+  "useMaintenance": {
+    "saveError": "Sorry, that could not be saved."
+  },
+  "usePaneWidth": {
+    "resizeSidebar": "Resize sidebar"
+  },
+  "useProposalOutcome": {
+    "createError": "Sorry, the task was not created",
+    "stationNotOnLine": "The station is not on the line. Please try again.",
+    "taskCreated": "Task created",
+    "openTask": "Open task"
+  },
+  "useRemoveMyEmail": {
+    "error": "Sorry, the email couldn’t be removed."
+  },
+  "useResendInvite": {
+    "error": "Sorry, the invite couldn’t be resent."
+  },
+  "useResendMyEmailVerification": {
+    "error": "Sorry, the verification link couldn’t be sent."
+  },
+  "useResolveAction": {
+    "resolve": "Resolve",
+    "unresolve": "Unresolve"
+  },
+  "useRevokeInvite": {
+    "error": "Sorry, the invite couldn’t be revoked."
+  },
+  "useRunTrail": {
+    "run": "Run"
+  },
+  "useSearchedSections": {
+    "chats": "Chats",
+    "memories": "Memories",
+    "patterns": "Patterns",
+    "runs": "Runs"
+  },
+  "useSession": {
+    "loadError": "Sorry, your session could not be read."
+  },
+  "useSignIn": {
+    "error": "Sorry, sign-in failed. Please try again."
+  },
+  "useSignOut": {
+    "error": "Sorry, sign-out failed. Please try again.",
+    "unsentChanges_one": "{{count}} change not sent yet. Log out again to discard it.",
+    "unsentChanges_other": "{{count}} changes not sent yet. Log out again to discard them."
+  },
+  "useStartingServer": {
+    "startError": "Sorry, port {{port}} could not start",
+    "sandboxError": "The sandbox for port {{port}} did not open",
+    "portError": "Port {{port}} did not open",
+    "portErrorDescription": "The server started but stopped, or listens on another port. Ask the agent to read {{log}}.",
+    "sandboxErrorDescription": "The task’s sandbox did not get ready to start it in time. Please try again."
+  },
+  "useStationAgent": {
+    "defaultEffort": "Default"
+  },
+  "useStationTrail": {
+    "removedStation": "Removed station"
+  },
+  "useStopRunAction": {
+    "stopRun": "Stop run"
+  },
+  "useUnsuspendMember": {
+    "error": "Sorry, the member couldn’t be unsuspended."
+  },
+  "useVerifyMyEmail": {
+    "error": "Sorry, the email couldn’t be verified.",
+    "invalidLink": "The verification link doesn’t work. Please send a new one from your settings."
+  },
+  "useWorkspaceCommands": {
+    "goTo": "Go to {{name}}"
+  },
+  "duration": {
+    "milliseconds": "{{milliseconds}}ms",
+    "seconds": "{{seconds}}s",
+    "minutes": "{{minutes}}m",
+    "minutesSeconds": "{{minutes}}m {{seconds}}s",
+    "hours": "{{hours}}h",
+    "hoursMinutes": "{{hours}}h {{minutes}}m",
+    "days": "{{days}}d",
+    "daysHours": "{{days}}d {{hours}}h"
+  },
+  "since": {
+    "justNow": "just now",
+    "minutesAgo": "{{minutes}}m ago",
+    "hoursAgo": "{{hours}}h ago"
+  },
+  "apiSpec": {
+    "toolCount_one": "{{count}} tool",
+    "toolCount_other": "{{count}} tools",
+    "kind": {
+      "openapi": "OpenAPI spec",
+      "graphql": "GraphQL schema",
+      "mcp": "MCP server"
+    },
+    "problem": "Its {{spec}} {{problem}}.",
+    "toolsRead_one": "{{count}} tool from its {{spec}}, read {{readAt}}",
+    "toolsRead_other": "{{count}} tools from its {{spec}}, read {{readAt}}"
+  },
+  "useDesktopSignInCode": {
+    "error": "Sorry, the Spotlight app could not be logged in. Please log in from the app again."
+  },
+  "useDeviceCode": {
+    "error": "Sorry, the code couldn’t be checked."
+  },
+  "useInvite": {
+    "loadError": "Sorry, the invitation couldn’t be loaded."
+  },
+  "usePublicChangeStacks": {
+    "loadError": "Sorry, the change stack couldn’t be loaded."
+  },
+  "useWorkspace": {
+    "loadError": "Sorry, the workspace couldn’t be loaded."
+  },
+  "useBrowserNotifications": {
+    "turnOffError": "Sorry, notifications couldn’t be turned off."
+  },
+  "apiClient": {
+    "unreadableAnswer": "The control plane’s answer could not be read. Try again shortly."
+  },
+  "avatarImage": {
+    "prepareError": "Sorry, the image couldn’t be prepared.",
+    "notImage": "That file is not an image this browser can read."
+  },
+  "serverOutage": {
+    "unreachable": "Spotlight can’t reach its server."
+  },
+  "requestFailure": {
+    "unanswered": "Network error. Control plane didn’t respond."
+  },
+  "uploadAttachment": {
+    "error": "Sorry, the upload to storage failed. Status: {{status}}"
+  },
+  "writeQueue": {
+    "loggedOut": "You are logged out. Log in to change a task."
+  },
+  "stackRepository": {
+    "unnamedRepository": "the repository"
+  },
+  "useEndMemberAccess": {
+    "suspendError": "Sorry, the member couldn’t be suspended.",
+    "changeRoleError": "Sorry, the role couldn’t be changed."
+  }
+}

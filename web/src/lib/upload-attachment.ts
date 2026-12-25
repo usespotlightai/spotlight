@@ -1,4 +1,5 @@
 import { grantAttachmentUpload } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { send } from '@/lib/send';
 
 type UploadAttachmentInput = {
@@ -32,9 +33,7 @@ export const uploadAttachment = async ({
   const put = await send(url, { method: 'PUT', headers, body: file, signal });
 
   if (!put.ok) {
-    throw new Error(
-      `Sorry, the upload to storage failed. Status: ${put.status}`,
-    );
+    throw new Error(t('common.uploadAttachment.error', { status: put.status }));
   }
 
   return { id };

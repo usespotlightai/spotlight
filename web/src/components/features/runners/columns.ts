@@ -1,9 +1,16 @@
+import { t } from '@/lib/i18n';
 import type { NestedHeading } from '@/lib/nested-table';
 
-const NAME: NestedHeading = { label: 'Name', size: 'minmax(0,1fr)' };
-const SERVES: NestedHeading = { label: 'Serves', size: 'minmax(0,1fr)' };
+const NAME: NestedHeading = {
+  label: t('runners.columns.name'),
+  size: 'minmax(0,1fr)',
+};
+const SERVES: NestedHeading = {
+  label: t('runners.columns.serves'),
+  size: 'minmax(0,1fr)',
+};
 const LAST_ACTIVITY: NestedHeading = {
-  label: 'Last activity',
+  label: t('runners.columns.lastActivity'),
   size: '8.5rem',
   numeric: true,
 };
@@ -11,18 +18,18 @@ const LAST_ACTIVITY: NestedHeading = {
 export const HOST_HEADINGS: readonly NestedHeading[] = [
   NAME,
   SERVES,
-  { label: 'Status', size: '8.5rem' },
-  { label: 'Slots', size: '4.5rem' },
-  { label: 'Images', size: 'minmax(10rem,1.75fr)' },
-  { label: 'Harnesses', size: '5.5rem' },
-  { label: 'Release', size: '6rem' },
+  { label: t('runners.columns.status'), size: '8.5rem' },
+  { label: t('runners.columns.slots'), size: '4.5rem' },
+  { label: t('runners.columns.images'), size: 'minmax(10rem,1.75fr)' },
+  { label: t('runners.columns.harnesses'), size: '5.5rem' },
+  { label: t('runners.columns.release'), size: '6rem' },
   LAST_ACTIVITY,
 ];
 
 export const NARROW_HEADINGS: readonly NestedHeading[] = [
   NAME,
   SERVES,
-  { label: 'Status', size: '7.5rem' },
+  { label: t('runners.columns.status'), size: '7.5rem' },
   LAST_ACTIVITY,
 ];
 

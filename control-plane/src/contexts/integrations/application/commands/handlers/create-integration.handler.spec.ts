@@ -5,6 +5,7 @@ import {
   access,
   creates,
   definitions,
+  CROWDED,
   LINEAR,
   lookups,
   specs,
@@ -175,6 +176,16 @@ describe('CreateIntegrationHandler', () => {
       address: 'core/linear',
     });
     expect(keys.recordCreated).not.toHaveBeenCalled();
+  });
+
+  it('saves none that has more than can be saved', async () => {
+    const { create, repository } = creating();
+
+    expect(await create(CROWDED)).toMatchObject({
+      outcome: 'invalid',
+      problems: [{ reason: 'is at most 100 events' }],
+    });
+    expect(repository.save).not.toHaveBeenCalled();
   });
 
   it('says what is wrong with one that will not compile, and stores nothing', async () => {

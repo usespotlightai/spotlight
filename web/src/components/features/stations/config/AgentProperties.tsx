@@ -7,23 +7,29 @@ import { HarnessLogo } from '@/components/features/stations/HarnessLogo';
 import { TabSection } from '@/components/features/stations/TabSection';
 import { useStationAgent } from '@/hooks/useStationAgent';
 import type { StationResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export function AgentProperties({ station }: { station: StationResponseDto }) {
   const agent = useStationAgent(station);
 
   return (
-    <TabSection level={3} title="Agent">
+    <TabSection level={3} title={t('stations.agentProperties.title')}>
       {agent ? (
         <PropertyList>
-          <Property label="Harness" slot="station-agent">
+          <Property
+            label={t('stations.agentProperties.harness')}
+            slot="station-agent"
+          >
             <span className="flex items-center gap-2">
               <HarnessLogo harness={agent.harnessId} />
               {agent.harness}
             </span>
           </Property>
-          <Property label="Model">{agent.model}</Property>
+          <Property label={t('stations.agentProperties.model')}>
+            {agent.model}
+          </Property>
           {agent.effort && (
-            <Property label="Effort">
+            <Property label={t('stations.agentProperties.effort')}>
               <span className="flex items-center gap-2">
                 {agent.effort.name}
                 <EffortSteps effort={agent.effort} />
@@ -33,7 +39,7 @@ export function AgentProperties({ station }: { station: StationResponseDto }) {
         </PropertyList>
       ) : (
         <p data-slot="station-agent" className="text-muted-foreground text-sm">
-          No agent. Please pick a harness in Terraform.
+          {t('stations.agentProperties.empty')}
         </p>
       )}
     </TabSection>

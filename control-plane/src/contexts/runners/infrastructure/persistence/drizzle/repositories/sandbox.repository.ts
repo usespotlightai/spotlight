@@ -8,7 +8,10 @@ import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { BaseAlreadyBuildingError } from '@runners/domain/exceptions/base-already-building.error';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
-import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import type {
+  SandboxPlace,
+  SandboxRepository,
+} from '@runners/domain/repositories/sandbox.repository';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import {
@@ -22,14 +25,21 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type {
   SnapshotName,
   WorkingCopyStoreName,
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+
+const PLACE = { id: sandbox.id, workspaceId: sandbox.workspaceId };
+
+const placeOf = (row: { id: string; workspaceId: string }): SandboxPlace => ({
+  id: SandboxId.of(row.id),
+  workspaceId: WorkspaceId.of(row.workspaceId),
+});
 
 @Injectable()
 export class DrizzleSandboxRepository implements SandboxRepository {
@@ -108,6 +118,19 @@ export class DrizzleSandboxRepository implements SandboxRepository {
         .from(sandbox)
         .where(eq(sandbox.id, id.value))
         .limit(1),
+    );
+
+    return found ? toSandbox(found) : null;
+  }
+
+  async findToKeepServers(id: SandboxId): Promise<Sandbox | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(sandbox)
+        .where(eq(sandbox.id, id.value))
+        .limit(1)
+        .for('share'),
     );
 
     return found ? toSandbox(found) : null;
@@ -277,9 +300,9 @@ export class DrizzleSandboxRepository implements SandboxRepository {
     return rows.map(toSandbox);
   }
 
-  async idleSince(cutoff: Date): Promise<readonly Sandbox[]> {
+  async idleSince(cutoff: Date): Promise<readonly SandboxPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select(PLACE)
       .from(sandbox)
       .where(
         and(
@@ -289,23 +312,23 @@ export class DrizzleSandboxRepository implements SandboxRepository {
         ),
       );
 
-    return rows.map(toSandbox);
+    return rows.map(placeOf);
   }
 
-  async retiring(): Promise<readonly Sandbox[]> {
+  async retiring(): Promise<readonly SandboxPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select(PLACE)
       .from(sandbox)
       .where(and(eq(sandbox.state, 'open'), eq(sandbox.retiring, true)));
 
-    return rows.map(toSandbox);
+    return rows.map(placeOf);
   }
 
   async withArchiveLeaseRenewedBefore(
     cutoff: Date,
-  ): Promise<readonly Sandbox[]> {
+  ): Promise<readonly SandboxPlace[]> {
     const rows = await this.context.db
-      .select()
+      .select(PLACE)
       .from(sandbox)
       .where(
         and(
@@ -314,7 +337,7 @@ export class DrizzleSandboxRepository implements SandboxRepository {
         ),
       );
 
-    return rows.map(toSandbox);
+    return rows.map(placeOf);
   }
 
   async purgeGoneBefore(cutoff: Date, max: number): Promise<number> {

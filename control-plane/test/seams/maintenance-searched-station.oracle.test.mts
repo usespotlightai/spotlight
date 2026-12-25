@@ -26,6 +26,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -217,8 +218,8 @@ const progressOf = (
           path: 'line/prompt.md',
           mergedAt,
           basedOn: null,
-          fingerprint: null,
-          appliedAt: null,
+          fingerprint: 'config_fix',
+          appliedAt: mergedAt,
           revert:
             status === 'reverted'
               ? { at: mergedAt, by: null, reason: 'It broke' }
@@ -305,7 +306,7 @@ oracleProperty({
     authority:
       "pattern.aggregate.spec.ts: 'moves its corrections to the station that made the mistake, and leaves a search at the station they no longer point to (R8-22)', 'takes a change that merged at or before a search ended for one it knew, and follows only a later one' and 'keeps the station its search was asked for at, wherever its corrections move, until it leaves that search'. follow-through.service.spec.ts: 'follows it again there when it looks again'. Pattern.claimReleased: 'the station of its search before this claim, which its end and its change still belong to'.",
     limits:
-      'One pattern of corrections, which asks for its own searches when a person files it: one that goes with another’s search, or is left out of it as its corrections moved, is in the unit tests of filing. The verdict is looked at only once, four weeks after the merge, with no config known; which verdict it is does not matter here. A search asked for again at a station replaces the one before there, and only the last one asked for of all goes on, so none of a station the pattern left does; one left is not withdrawn here. A change that merged at the other station before the pattern left its search, but that Spotlight had not heard of, is passed over too. How a fix does not hold is a verdict given to the pattern. A pattern from before Spotlight kept the station is in unit tests: when its corrections’ station does not know the search, Spotlight asks its other ones. It does not for an ended search that does not say what it compared on, as the pattern may have left that one, so such a search that looks again at another station stays unfollowed. When such a pattern is back with the team while its change still awaits its verdict, the runs are counted at the station that makes most of its mistakes now. A filing cut off by a crash is not here: until the pattern is filed again it has the station of that filing, and its change waits for a verdict; when that next filing is refused, the station of the earlier search stays lost, so a verdict may then count the runs of the wrong station.',
+      'One pattern of corrections, which asks for its own searches when a person files it: one that goes with another’s search, or is left out of it as its corrections moved, is in the unit tests of filing. The verdict is looked at only once, four weeks after the merge, on a change the station took as it merged; which verdict it is does not matter here. A search asked for again at a station replaces the one before there, and only the last one asked for of all goes on, so none of a station the pattern left does; one left is not withdrawn here. A change that merged at the other station before the pattern left its search, but that Spotlight had not heard of, is passed over too. How a fix does not hold is a verdict given to the pattern. A pattern from before Spotlight kept the station is in unit tests: when its corrections’ station does not know the search, Spotlight asks its other ones. It does not for an ended search that does not say what it compared on, as the pattern may have left that one, so such a search that looks again at another station stays unfollowed. A filing cut off by a crash is not here: until the pattern is filed again it has the station of that filing, and its change waits for a verdict; when that next filing is refused, Spotlight asks its stations again for the search that proposed the change, or for one whose end says what it compared on.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.searchFollowed',
@@ -358,9 +359,16 @@ oracleProperty({
 
     for (const [on, step] of steps.entries()) {
       if (isSearch(step)) {
-        searches = stepsOn(searches, step);
+        const before = searches;
 
-        if (step === 'its change merges' && searches.last) {
+        searches = stepsOn(before, step);
+
+        // A change merges once.
+        if (
+          step === 'its change merges' &&
+          searches !== before &&
+          searches.last
+        ) {
           mergedOn[searches.last] = on;
         }
       } else if (isAsked(step)) {
@@ -516,18 +524,23 @@ oracleProperty({
       clock,
       transaction,
       partial({}),
+      entriesApart(() => new Date()).apart,
     );
 
     for (const step of steps) {
       now = new Date(now.getTime() + HOUR_MS);
 
       if (isSearch(step)) {
-        const { last } = searches;
+        const before = searches;
 
-        searches = stepsOn(searches, step);
+        searches = stepsOn(before, step);
 
-        if (step === 'its change merges' && last) {
-          merges.push({ at: now, station: last });
+        if (
+          step === 'its change merges' &&
+          searches !== before &&
+          searches.last
+        ) {
+          merges.push({ at: now, station: searches.last });
         }
       } else if (isAsked(step)) {
         asking = step;

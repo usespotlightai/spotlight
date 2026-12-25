@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { useConnectGitHub } from '@/hooks/api/useConnectGitHub';
 import { whenceFrom } from '@/lib/github';
+import { t } from '@/lib/i18n';
 import { failed } from '@/lib/query';
 import { teamSettingsPath } from '@/lib/settings';
 
@@ -36,26 +37,24 @@ export function GitHubInstalled() {
         {requested ? (
           <>
             <h1 className="font-medium text-foreground text-lg">
-              Approval requested
+              {t('pages.gitHubInstalled.requestedTitle')}
             </h1>
             <p className="text-muted-foreground text-sm leading-6">
-              A GitHub organisation owner must approve the App. Until then,
-              Spotlight can’t read or write anything.
+              {t('pages.gitHubInstalled.requestedDescription')}
             </p>
           </>
         ) : failed(connect) ? (
           <>
             <h1 className="font-medium text-foreground text-lg">
-              Sorry, the GitHub App couldn’t connect
+              {t('pages.gitHubInstalled.errorTitle')}
             </h1>
             <p className="text-muted-foreground text-sm leading-6">
-              Please try again in a few minutes, or reinstall it from the team’s
-              integrations.
+              {t('pages.gitHubInstalled.errorDescription')}
             </p>
           </>
         ) : (
           <p className="text-muted-foreground text-sm">
-            Connecting the App to your workspace…
+            {t('pages.gitHubInstalled.pending')}
           </p>
         )}
 
@@ -66,7 +65,7 @@ export function GitHubInstalled() {
             className="flex items-center gap-1.5 self-center rounded-md px-1.5 py-0.5 text-foreground text-sm outline-none transition-colors hover:bg-border/50 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Back to the team’s integrations
+            {t('pages.gitHubInstalled.backToIntegrations')}
           </button>
         )}
       </div>

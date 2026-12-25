@@ -33,6 +33,7 @@ import {
   sessionFailureOf,
 } from '@change-review/infrastructure/assist/assist-rounds';
 import { JsonSchema } from '@platform/json/json-schema';
+import { endOf } from '@shared-kernel/domain/end-of';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { z } from 'zod';
 
@@ -267,12 +268,10 @@ const MAX_OUTPUT_LINES = 25;
 const MAX_OUTPUT_LENGTH = 2_000;
 
 const tail = (output: string): string =>
-  output
-    .trim()
-    .split('\n')
-    .slice(-MAX_OUTPUT_LINES)
-    .join('\n')
-    .slice(-MAX_OUTPUT_LENGTH);
+  endOf(
+    output.trim().split('\n').slice(-MAX_OUTPUT_LINES).join('\n'),
+    MAX_OUTPUT_LENGTH,
+  );
 
 export const redraftFileOf = (request: RedraftRequest): string =>
   `${[

@@ -21,6 +21,7 @@ import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-p
 import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
 import { reviseRunner } from '@runners/application/services/runner-revisions';
+import type { UnreadyImages } from '@runners/application/services/unready-images';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import { Runner } from '@runners/domain/aggregates/runner.aggregate';
@@ -136,6 +137,7 @@ export class Runners implements RunnersPort {
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
     private readonly fullPools: FullPools,
+    private readonly unreadyImages: UnreadyImages,
     private readonly clock: ClockPort,
   ) {}
 
@@ -254,6 +256,30 @@ export class Runners implements RunnersPort {
       return { outcome: 'full' };
     }
 
+    const image = request.image === null ? null : RunnerImage.of(request.image);
+
+    const answered = this.unreadyImages.ask(
+      request.poolId,
+      image,
+      this.clock.now(),
+    );
+
+    if (!answered) {
+      return { outcome: 'not-ready' };
+    }
+
+    try {
+      return await this.provisionWith(request, image, at);
+    } finally {
+      answered();
+    }
+  }
+
+  private async provisionWith(
+    request: ProvisionRequest,
+    image: RunnerImage | null,
+    at: Date,
+  ): Promise<ProvisionedRunner> {
     const issued = this.tokens.issue();
     let credential: NewToken | null = null;
     const began = await this.beganThroughPool(
@@ -288,7 +314,7 @@ export class Runners implements RunnersPort {
         // The operator withdrew the allowance after the pool was chosen. Another pool can still take the work.
         return pool.takes({
           kind: request.work.kind,
-          needsEgress: request.needsEgress,
+          usesSecrets: request.usesSecrets,
         })
           ? null
           : ({ outcome: 'gone' } as const);
@@ -309,6 +335,7 @@ export class Runners implements RunnersPort {
 
     if (answer.outcome === 'accepted') {
       this.fullPools.noteAccepted(request.poolId, at);
+      this.unreadyImages.noteAccepted(request.poolId, image, at);
       return { outcome: 'provisioned' };
     }
 
@@ -327,6 +354,24 @@ export class Runners implements RunnersPort {
         retryAfterMs: answer.retryAfterMs,
       });
       return { outcome: 'full' };
+    }
+
+    if (answer.outcome === 'not-ready') {
+      this.unreadyImages.noteNotReady(request.poolId, image, {
+        calledAt: at,
+        answeredAt: this.clock.now(),
+        retryAfterMs: answer.retryAfterMs,
+      });
+      this.logger.info(
+        {
+          pool: request.poolId,
+          image: request.image,
+          work: request.work,
+          reason: answer.detail,
+        },
+        'Push pool is not ready for this work',
+      );
+      return { outcome: 'not-ready' };
     }
 
     return { outcome: 'failed', kind: answer.outcome, detail: answer.detail };
@@ -354,13 +399,21 @@ export class Runners implements RunnersPort {
     return runner?.egressWasRefused ?? false;
   }
 
-  async workEnded(work: LeasedWork, at: Date): Promise<void> {
-    for (const leasing of await this.runners.findByWork(
+  async workEnded(
+    work: LeasedWork,
+    at: Date,
+    by: RunnerId | null,
+  ): Promise<void> {
+    const leasing = await this.runners.findByWork(
       RunnerWork.of(work.kind, work.id),
-    )) {
-      await reviseRunner(this.runners, leasing.id, (runner) =>
-        runner.ended(at),
-      );
+    );
+
+    for (const each of leasing) {
+      if (by && !each.id.equals(by)) {
+        continue;
+      }
+
+      await reviseRunner(this.runners, each.id, (runner) => runner.ended(at));
     }
   }
 

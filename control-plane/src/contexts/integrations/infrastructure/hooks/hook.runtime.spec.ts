@@ -4,6 +4,7 @@ import { HookDefinitionId } from '@integrations/domain/value-objects/hook-defini
 import {
   runStarting,
   usedTool,
+  usingTool,
 } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
 import { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
@@ -15,6 +16,11 @@ import type {
   StoredHookDefinition,
 } from '@integrations/infrastructure/persistence/drizzle/readers/hook-definitions.reader';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  ANY_LINES,
+  LINE_OF_WORDS,
+  LONG_LINE,
+} from '@platform/expressions/long-evaluation.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -85,7 +91,7 @@ const setUp = (document: Record<string, unknown> = DOCUMENT) => {
   };
   const hooks = {
     listening: vi.fn(async (_team: TeamId, on: string) =>
-      on === 'tool.used' ? [definition] : [],
+      on === document.on ? [definition] : [],
     ),
     withId: vi.fn(async () => definition),
   };
@@ -101,13 +107,20 @@ const setUp = (document: Record<string, unknown> = DOCUMENT) => {
   };
 };
 
-const listened = async (hooked: CompiledHookRuntime) => {
-  const hook = firstOf(await hooked.listening(TEAM, 'tool.used'));
+const listened = async (
+  hooked: CompiledHookRuntime,
+  on: 'tool.used' | 'tool.using' = 'tool.used',
+) => {
+  const hook = firstOf(await hooked.listening(TEAM, on));
 
   if (!hook) throw new Error('no hook listens');
 
   return hook;
 };
+
+const WIDE = Object.fromEntries(
+  Array.from({ length: 600 }, (_, at) => [`key${at}`, at]),
+);
 
 describe('CompiledHookRuntime', () => {
   it('lists the hooks of a team that listen to an event, compiled once per version', async () => {
@@ -191,20 +204,75 @@ describe('CompiledHookRuntime', () => {
     const { hooked } = setUp();
     const hook = await listened(hooked);
 
-    expect(hooked.whenHolds(hook, INSTANCE)).toBe(true);
+    expect(hooked.condition(hook, INSTANCE)).toBe('holds');
     expect(
-      hooked.whenHolds(hook, {
+      hooked.condition(hook, {
         ...INSTANCE,
         event: usedTool('grafana.search', { inputs: { query: 'memory' } }),
       }),
-    ).toBe(false);
+    ).toBe('does-not-hold');
+  });
+
+  it('tells a condition that took too long from one that does not hold or fails', async () => {
+    const slow = setUp({
+      ...DOCUMENT,
+      when: `event.inputs.query.matches('${LINE_OF_WORDS}')`,
+    }).hooked;
+    const failing = setUp({
+      ...DOCUMENT,
+      when: 'event.inputs.missing.deeper',
+    }).hooked;
+
+    expect(
+      slow.condition(await listened(slow), {
+        ...INSTANCE,
+        event: usedTool('grafana.search', {
+          inputs: { query: LONG_LINE },
+        }),
+      }),
+    ).toEqual({ unanswered: 'took too long', code: 'timeout' });
+    expect(failing.condition(await listened(failing), INSTANCE)).toBe(
+      'does-not-hold',
+    );
+  });
+
+  it('says of a step that it took too long to write', async () => {
+    const { hooked } = setUp({
+      ...DOCUMENT,
+      steps: [
+        {
+          name: 'notify',
+          call: 'slack.post-message',
+          with: {
+            text: `\${{ event.inputs.query.matches('${LINE_OF_WORDS}') }}`,
+          },
+        },
+      ],
+    });
+    const written = hooked.written(
+      await listened(hooked),
+      HookStepName.of('notify'),
+      {
+        ...INSTANCE,
+        event: usedTool('grafana.search', {
+          inputs: { query: LONG_LINE },
+        }),
+      },
+      [],
+    );
+
+    expect(written.kind).toBe('unwritable');
+    expect(written).toHaveProperty(
+      'failure.reason',
+      expect.stringContaining('took too long'),
+    );
   });
 
   it('holds for a hook written without a when', async () => {
     const { when: _, ...unconditional } = DOCUMENT;
     const { hooked } = setUp(unconditional);
 
-    expect(hooked.whenHolds(await listened(hooked), INSTANCE)).toBe(true);
+    expect(hooked.condition(await listened(hooked), INSTANCE)).toBe('holds');
   });
 
   it('writes out the tool a call step names and the inputs it writes', async () => {
@@ -317,7 +385,7 @@ describe('CompiledHookRuntime', () => {
     expect(hook.broken).not.toBeNull();
     expect(hook.written).toBeNull();
     expect(hook.blocks).toBe(true);
-    expect(hooked.whenHolds(hook, INSTANCE)).toBe(false);
+    expect(hooked.condition(hook, INSTANCE)).toBe('does-not-hold');
     expect(
       hooked.written(hook, HookStepName.of('notify'), INSTANCE, []),
     ).toMatchObject({
@@ -380,5 +448,138 @@ describe('CompiledHookRuntime', () => {
     it('writes nothing for a hook without a brief', async () => {
       await expect(briefed(undefined, null)).resolves.toBeNull();
     });
+  });
+
+  it('tells a condition that could not look at what came from one that does not hold', async () => {
+    const asked = async (when: string, inputs: Record<string, unknown>) => {
+      const { hooked } = setUp({ ...DOCUMENT, when });
+
+      return hooked.condition(await listened(hooked), {
+        ...INSTANCE,
+        event: usedTool('grafana.search', { inputs }),
+      });
+    };
+
+    await expect(
+      asked(`event.inputs.query.matches('${ANY_LINES}done')`, {
+        query: 'a'.repeat(8_000_000),
+      }),
+    ).resolves.toHaveProperty(
+      'unanswered',
+      // A busy machine can take too long before that.
+      expect.stringMatching(/ran out of room on 8,000,000|took too long/),
+    );
+    await expect(
+      asked('event.inputs.query.contains(event.inputs.other)', {
+        query: 'a'.repeat(400_000),
+        other: 'a'.repeat(200_000),
+      }),
+    ).resolves.toEqual({
+      unanswered:
+        'searches 400,000 characters for 200,000, which is more than it may',
+      code: 'too-large',
+    });
+    await expect(
+      asked('event.inputs.query == "a"', {
+        query: Array.from({ length: 600 }, () => 'a'),
+      }),
+    ).resolves.toEqual({
+      unanswered:
+        'cannot be read, because the list event.inputs.query: has 600 items, and the most that can be read is 512',
+      code: 'too-large',
+    });
+    await expect(
+      asked('parseJson(event.inputs.query).exists(x, x == "a")', {
+        query: JSON.stringify(Array.from({ length: 600 }, () => 'a')),
+      }),
+    ).resolves.toHaveProperty('code', 'too-large');
+    await expect(
+      asked('event.inputs.last == "a" && parseJson(event.inputs.json).last', {
+        ...WIDE,
+        last: 'a',
+        json: JSON.stringify({ ...WIDE, last: true }),
+      }),
+    ).resolves.toBe('holds');
+    await expect(
+      asked("event.inputs.query.matches('(')", { query: 'a' }),
+    ).resolves.toBe('does-not-hold');
+  });
+
+  it('says of a step that what came is too large to write it', async () => {
+    const { when: _, ...unconditional } = DOCUMENT;
+    const { hooked } = setUp(unconditional);
+
+    expect(
+      hooked.written(
+        await listened(hooked),
+        HookStepName.of('notify'),
+        {
+          ...INSTANCE,
+          event: usedTool('grafana.search', {
+            inputs: { query: Array.from({ length: 600 }, () => 'a') },
+          }),
+        },
+        [],
+      ),
+    ).toMatchObject({
+      kind: 'unwritable',
+      failure: {
+        reason: expect.stringContaining(
+          'the list event.inputs.query: has 600 items',
+        ) as unknown,
+      },
+    });
+  });
+
+  it('has no answer for a hook that blocks where a name came that it cannot read', async () => {
+    const odd: Record<string, unknown> = {
+      query: 'cpu',
+      ['constructor']: { a: 1 },
+    };
+    const asked = async (when: string, inputs: Record<string, unknown>) => {
+      const { hooked } = setUp({
+        ...DOCUMENT,
+        on: 'tool.using',
+        failure: 'block',
+        when,
+      });
+
+      return hooked.condition(await listened(hooked, 'tool.using'), {
+        ...INSTANCE,
+        on: 'tool.using',
+        event: usingTool('grafana.search', inputs),
+      });
+    };
+    const others = 'event.inputs.exists(name, name != "query")';
+    const { hooked: after } = setUp({
+      ...DOCUMENT,
+      when: 'event.inputs.query == "cpu"',
+    });
+
+    await expect(asked(others, odd)).resolves.toEqual({
+      unanswered:
+        'cannot be read, because event.inputs: has the name constructor, which no expression can read',
+      code: 'errored',
+    });
+    await expect(
+      asked('size(parseJson(event.inputs.query)) > 1', {
+        query: '{"a":1,"__proto__":{}}',
+      }),
+    ).resolves.toEqual({
+      unanswered: expect.stringContaining('has the name __proto__') as unknown,
+      code: 'errored',
+    });
+    await expect(asked(others, { query: 'cpu' })).resolves.toBe(
+      'does-not-hold',
+    );
+    // A hook that does not block goes on with what it can read.
+    expect(
+      after.condition(await listened(after), {
+        ...INSTANCE,
+        event: usedTool('grafana.search', {
+          inputs: odd,
+        }),
+      }),
+    ).toBe('holds');
   });
 });

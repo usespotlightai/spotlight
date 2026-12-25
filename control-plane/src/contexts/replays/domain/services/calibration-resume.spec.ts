@@ -317,6 +317,22 @@ describe('calibrationResumeOf', () => {
       raiseTo: USD(Math.ceil(117.56 + REST_JUDGING.amount)),
     });
 
+    // Room only second judgings hold returns with their verdicts, so nothing is to be raised.
+    const awaiting = calibrationResumeOf(
+      terms({
+        threshold: sized(),
+        month: { ...monthOf(100, 0.1), onceJudged: USD(100) },
+        search: policy(100),
+        renews,
+      }),
+    );
+
+    expect(awaiting.kind === 'paused' && awaiting.pause).toMatchObject({
+      kind: 'month',
+      awaitsVerdicts: true,
+      raise: null,
+    });
+
     // No renewal helps when even a whole month cannot hold the rest.
     const beyond = calibrationResumeOf(
       terms({

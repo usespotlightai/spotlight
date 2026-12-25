@@ -8,6 +8,7 @@ import type {
 import type { OnGitHub } from '@change-review/domain/aggregates/review-comment.aggregate';
 import type { ReviewVerdict } from '@change-review/domain/aggregates/review.aggregate';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
 import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import type {
   OnPullRequest,
@@ -32,7 +33,9 @@ const posted = async <T>(call: () => Promise<T>): Promise<T> => {
 
     throw new ReviewPostingFailedError(failureOf(error), {
       cause: error,
-      outcomeUnknown: error instanceof GitHubUnansweredError,
+      outcomeUnknown:
+        error instanceof GitHubUnansweredError &&
+        !(error instanceof GitHubTokenUnansweredError),
     });
   }
 };

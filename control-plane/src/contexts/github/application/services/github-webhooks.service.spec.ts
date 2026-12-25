@@ -1,3 +1,4 @@
+import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
 import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type {
   CheckRunsPort,
@@ -61,6 +62,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     labelledWithOpening: false,
     details: null,
     reviewComment: null,
+    speaker: null,
     ignoredAsBot: false,
     sentByBot: false,
     checkSuite: null,
@@ -296,6 +298,7 @@ describe('GitHubWebhooks', () => {
               repository: 'acme/api',
               base: null,
               head,
+              conclusion: 'failure',
               completedAt: null,
             },
           },
@@ -354,10 +357,126 @@ describe('GitHubWebhooks', () => {
           repository: 'acme/api',
           base: 'main',
           head: null,
+          conclusion: 'failure',
           completedAt: null,
         },
       },
     };
+
+    describe('when the branch may have a newer commit', () => {
+      const FAILING = 'a'.repeat(40);
+      const NEWER = 'b'.repeat(40);
+      const ranOn = (
+        head: string | null,
+        branch: string | null = 'feat/a',
+      ) => ({
+        installation: '158876513',
+        events: [
+          {
+            ...FAILED,
+            activity: {
+              ...FAILED.activity,
+              branch,
+              checkSuite: FAILED.activity.checkSuite && {
+                ...FAILED.activity.checkSuite,
+                head,
+              },
+            },
+          },
+        ],
+      });
+
+      it('passes over the checks of a commit that a push replaced, and neither reads their logs nor runs them again', async () => {
+        const { service, checkRuns, sync, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(checkRuns.branchHead).toHaveBeenCalledWith(
+          WORKSPACE,
+          expect.objectContaining({ value: 'acme/api' }),
+          'feat/a',
+        );
+        expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalled();
+      });
+
+      it('hears those of the latest commit, also one whose push Spotlight has not heard of', async () => {
+        const { service, sync } = hooks(ranOn(NEWER), {
+          branchHead: async () => NEWER,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        expect(sync.pushed).not.toHaveBeenCalled();
+      });
+
+      it('hears a new run of them when a forced push brought the commit back', async () => {
+        let head = NEWER;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        head = FAILING;
+        expect(
+          await service.activityIn({
+            ...DELIVERY,
+            headers: { ...DELIVERY.headers, 'x-github-delivery': 'delivery_2' },
+          }),
+        ).toHaveLength(1);
+      });
+
+      it('passes over them at a later try, once a push came between', async () => {
+        let head = FAILING;
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => head,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+        head = NEWER;
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+      });
+
+      it('hears them when GitHub does not say what the latest commit is', async () => {
+        const { service, logger } = hooks(ranOn(FAILING), {
+          branchHead: async () => {
+            throw new UpstreamError(
+              'GitHub would not return the branch',
+              '502',
+            );
+          },
+        });
+
+        expect(
+          firstOf(await service.activityIn(DELIVERY))?.failedChecks,
+        ).toHaveLength(1);
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('hears them when the branch is gone', async () => {
+        const { service } = hooks(ranOn(FAILING), {
+          branchHead: async () => null,
+        });
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      });
+
+      it.each([
+        ['commit', ranOn(null)],
+        ['branch', ranOn(FAILING, null)],
+      ])(
+        'hears them, and asks nothing, when no %s is named',
+        async (_, read) => {
+          const { service, checkRuns } = hooks(read, {
+            branchHead: async () => NEWER,
+          });
+
+          expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+          expect(checkRuns.branchHead).not.toHaveBeenCalled();
+        },
+      );
+    });
 
     it('asks GitHub which checks of the suite failed, at which step, and how their logs end', async () => {
       const { service, checkRuns } = hooks({
@@ -440,6 +559,7 @@ describe('GitHubWebhooks', () => {
                 repository: 'acme/api',
                 base: null,
                 head: null,
+                conclusion: 'failure',
                 completedAt: null,
               },
             },
@@ -646,6 +766,44 @@ describe('GitHubWebhooks', () => {
         expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
       });
 
+      it.each([
+        ['runs one that timed out before any step again', 0, false],
+        ['hands one that timed out in a step to the line', 3, true],
+      ])('%s', async (_what, steps, told) => {
+        const { service, sync } = hooks(
+          {
+            installation: '158876513',
+            events: [
+              {
+                ...FAILED,
+                activity: {
+                  ...FAILED.activity,
+                  checkSuite: FAILED.activity.checkSuite && {
+                    ...FAILED.activity.checkSuite,
+                    conclusion: 'timed_out',
+                  },
+                },
+              },
+              { ...COMPLETED, suite: { ...suite, conclusion: 'timed_out' } },
+            ],
+          },
+          {
+            failedInSuite: async () => [
+              {
+                ...NEVER_STARTED('check', 8),
+                conclusion: 'timed_out',
+                start: { kind: 'ran', steps },
+              },
+            ],
+          },
+        );
+
+        expect(await service.activityIn(DELIVERY)).toHaveLength(told ? 1 : 0);
+        expect(sync.rerunAfterInfrastructureFailure).toHaveBeenCalledTimes(
+          told ? 0 : 1,
+        );
+      });
+
       it('hands the failure to the line when it could not read how a check began', async () => {
         const { service } = hooks(
           { installation: '158876513', events: [FAILED, COMPLETED] },
@@ -671,6 +829,121 @@ describe('GitHubWebhooks', () => {
       await service.activityIn(DELIVERY);
 
       expect(checkRuns.failedInSuite).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hearing who comments on a public repository', () => {
+    const said = (over: Partial<PullRequestActivity> = {}): ParsedDelivery => ({
+      installation: '158876513',
+      events: [
+        {
+          kind: 'pull-request-activity',
+          activity: {
+            ...MERGED.activity,
+            activity: 'commented',
+            details: {
+              title: 'Add a filter',
+              body: null,
+              author: 'spotlight[bot]',
+              authorAssociation: 'COLLABORATOR',
+              draft: false,
+              merged: false,
+            },
+            speaker: {
+              login: 'stranger',
+              outside: true,
+              repositoryIsPrivate: false,
+            },
+            ...over,
+          },
+        },
+      ],
+    });
+
+    it.each(['commented', 'changes-requested'] as const)(
+      'passes over what a stranger said (%s)',
+      async (activity) => {
+        const { service, logger } = hooks(said({ activity }), {
+          roleOf: async () => 'read',
+        });
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(logger.info).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('has the webhook retried when GitHub fails for a moment, so that no words of a member are lost', async () => {
+      const { service } = hooks(said(), {
+        roleOf: async () => {
+          throw new UpstreamError('GitHub would not return the role', '502');
+        },
+      });
+
+      await expect(service.activityIn(DELIVERY)).rejects.toBeInstanceOf(
+        UpstreamError,
+      );
+    });
+
+    it('passes over the words when the installation may not read who belongs', async () => {
+      const { service, logger } = hooks(said(), {
+        roleOf: async () => {
+          throw new CollaboratorRoleUnreadableError(
+            'GitHub would not return the role',
+            'Resource not accessible by integration',
+          );
+        },
+      });
+
+      expect(await service.activityIn(DELIVERY)).toEqual([]);
+      expect(logger.error).toHaveBeenCalledOnce();
+    });
+
+    it('hears a member whose membership the webhook does not show', async () => {
+      const { service, collaborators } = hooks(said(), {
+        roleOf: async () => 'write',
+      });
+
+      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(collaborators.roleOf).toHaveBeenCalledWith(
+        WORKSPACE,
+        expect.objectContaining({ value: 'acme/api' }),
+        'stranger',
+      );
+    });
+
+    it.each([
+      [
+        'a member',
+        {
+          speaker: {
+            login: 'octocat',
+            outside: false,
+            repositoryIsPrivate: false,
+          },
+        },
+      ],
+      ['a bot, which is told apart later', { sentByBot: true }],
+      [
+        'anyone on a private repository',
+        {
+          speaker: { login: 'guest', outside: true, repositoryIsPrivate: true },
+        },
+      ],
+      [
+        'whoever opened the pull request',
+        {
+          speaker: {
+            login: 'Spotlight[bot]',
+            outside: true,
+            repositoryIsPrivate: false,
+          },
+        },
+      ],
+    ])('hears %s without asking GitHub', async (_who, over) => {
+      const { service, collaborators } = hooks(said(over));
+
+      expect(await service.activityIn(DELIVERY)).toHaveLength(1);
+      expect(collaborators.roleOf).not.toHaveBeenCalled();
     });
   });
 

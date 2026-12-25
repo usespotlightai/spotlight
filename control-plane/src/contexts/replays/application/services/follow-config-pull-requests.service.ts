@@ -50,8 +50,8 @@ export interface RevertedPullRequest extends HostPullRequestEvent {
   readonly reason: string | null;
 }
 
-// How long after a merge Spotlight watches for an apply that brings back the config from before it.
-const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
+// How long after a merge Spotlight watches for its station to take the config, and for an apply that brings back the one from before it.
+export const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
 
 const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
   event.pullRequest.number === null
@@ -61,6 +61,9 @@ const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
         repository: event.repository.value,
         number: event.pullRequest.number,
       };
+
+// The live config of each station, read once for all the pull requests looked at together.
+export type LiveConfigs = Map<string, Promise<LiveConfig | null>>;
 
 export class FollowConfigPullRequests {
   constructor(
@@ -135,22 +138,10 @@ export class FollowConfigPullRequests {
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
     );
-    const live = new Map<string, LiveConfig | null>();
+    const live: LiveConfigs = new Map();
 
     for (const pullRequest of merged) {
-      const { stationId } = pullRequest.station;
-
-      if (!live.has(stationId.value)) {
-        live.set(stationId.value, await this.configs.live(lineId, stationId));
-      }
-
-      const next = pullRequest.liveSeen(
-        await this.liveComparisonOf(
-          pullRequest,
-          live.get(stationId.value) ?? null,
-        ),
-        this.clock.now(),
-      );
+      const next = await this.liveSeen(pullRequest, live);
 
       if (next !== pullRequest) {
         await this.pullRequests.save(next);
@@ -158,24 +149,54 @@ export class FollowConfigPullRequests {
     }
   }
 
-  check(id: ConfigPullRequestId): Promise<void> {
+  // Whether its station has the config of a merged pull request now.
+  async liveSeen(
+    pullRequest: ConfigPullRequest,
+    known: LiveConfigs = new Map(),
+  ): Promise<ConfigPullRequest> {
+    const { lineId, stationId } = pullRequest.station;
+    const live =
+      known.get(stationId.value) ?? this.configs.live(lineId, stationId);
+
+    known.set(stationId.value, live);
+
+    return pullRequest.liveSeen(
+      await this.liveComparisonOf(pullRequest, await live),
+      this.clock.now(),
+    );
+  }
+
+  // Its station's live config now, as `check` compares it.
+  async liveComparison(
+    pullRequest: ConfigPullRequest,
+  ): Promise<LiveComparison | null> {
+    const { lineId, stationId } = pullRequest.station;
+
+    return this.liveComparisonOf(
+      pullRequest,
+      await this.configs.live(lineId, stationId),
+    );
+  }
+
+  // True when Spotlight closes it as stale now or already did.
+  check(id: ConfigPullRequestId): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
 
       if (pullRequest?.current !== 'opened') {
-        return;
+        return pullRequest?.closedBecause === 'stale';
       }
 
-      const { lineId, stationId } = pullRequest.station;
-      const live = await this.configs.live(lineId, stationId);
       const checked = pullRequest.closeIfStale(
-        await this.liveComparisonOf(pullRequest, live),
+        await this.liveComparison(pullRequest),
         this.clock.now(),
       );
 
       if (checked !== pullRequest) {
         await this.pullRequests.save(checked);
       }
+
+      return checked.closedBecause === 'stale';
     });
   }
 
@@ -248,18 +269,6 @@ export class FollowConfigPullRequests {
         }
       });
     }
-  }
-
-  private async liveSeen(
-    pullRequest: ConfigPullRequest,
-  ): Promise<ConfigPullRequest> {
-    const { lineId, stationId } = pullRequest.station;
-    const live = await this.configs.live(lineId, stationId);
-
-    return pullRequest.liveSeen(
-      await this.liveComparisonOf(pullRequest, live),
-      this.clock.now(),
-    );
   }
 
   private async changed(

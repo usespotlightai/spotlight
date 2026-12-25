@@ -1,0 +1,16 @@
+[Unit]
+Description=Spotlight host: a fresh runner for every run
+After=network-online.target docker.service podman.socket
+Wants=network-online.target
+
+[Service]
+ExecStart="/opt/my $$tools/spotlight" host serve
+Environment="SPOTLIGHT_HOST_CONFIG=/etc/50%% $x/host.env"
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=3
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

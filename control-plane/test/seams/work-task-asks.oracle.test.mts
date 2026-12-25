@@ -44,8 +44,8 @@ oracleProperty({
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.answerAs',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.resolveAs',
     'src/contexts/work/domain/aggregates/task.aggregate.ts#Task.conversantOf',
-    'src/contexts/work/domain/services/conversation-audience.ts#ConversationAudience.mayAnswer',
-    'src/contexts/work/domain/services/conversation-audience.ts#ConversationAudience.mayResolve',
+    'src/contexts/work/domain/services/conversation-audience.ts#mayAnswer',
+    'src/contexts/work/domain/services/conversation-audience.ts#mayResolve',
   ],
   ...judgedBy({
     states: {

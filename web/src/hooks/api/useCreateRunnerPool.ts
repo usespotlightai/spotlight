@@ -7,6 +7,7 @@ import {
 import { runnerPoolKeys } from '@/hooks/api/useRunnerPools';
 import { createRunnerPool } from '@/lib/api';
 import { refusalOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 
 const POOL_TOKEN_HEADER = 'Spotlight-Pool-Token';
@@ -38,12 +39,10 @@ export function useCreateRunnerPool(
       }
 
       if (response?.status === 409) {
-        throw new Error(
-          `Pool ${key} already exists. Please choose another name.`,
-        );
+        throw new Error(t('common.useCreateRunnerPool.poolExists', { key }));
       }
 
-      throw refusalOf(error, ['key'], 'Sorry, the pool couldn’t be created.');
+      throw refusalOf(error, ['key'], t('common.useCreateRunnerPool.error'));
     },
     onSuccess: () =>
       queryClient.invalidateQueries({

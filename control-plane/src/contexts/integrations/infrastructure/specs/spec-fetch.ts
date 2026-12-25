@@ -1,5 +1,11 @@
 import { EgressBlockedError } from '@integrations/application/errors/egress-blocked.error';
+import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
+import {
+  echoesToken,
+  tokenRefused,
+} from '@integrations/application/errors/token-refused';
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import { cappedText } from '@integrations/infrastructure/outbound/capped-body';
 import {
   type Dressed,
@@ -11,10 +17,13 @@ import {
   applyInjected,
   redactInjected,
 } from '@integrations/infrastructure/outbound/secret-injection';
-import { SpecUnreadable } from '@integrations/infrastructure/specs/operation-record';
+import {
+  notReadAs,
+  SpecHostNotAgreed,
+  SpecUnreadable,
+} from '@integrations/infrastructure/specs/operation-record';
 import { causeOf, fieldOf } from '@platform/json/field-of';
 import { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 
 type Fetch = typeof globalThis.fetch;
@@ -33,7 +42,7 @@ export interface SpecRequest {
 export interface SpecInjection {
   readonly apiHost: string | null;
   readonly secrets: readonly SecretName[];
-  readonly connection: string | null;
+  readonly connection: ConnectionToken | null;
   readonly credentials: Credentials;
 }
 
@@ -137,12 +146,28 @@ export class SpecFetch {
       headers['content-type'] = 'application/json';
     }
 
+    if (echoesToken(injection.connection, hop.url)) {
+      throw new SpecUnreadable(
+        `was not read: it was redirected to ${hostOf(hop.url)} with the token of the connection in the address`,
+      );
+    }
+
     if (hostOf(hop.url) !== injection.apiHost) {
       return { url: url.href, headers, injected: InjectedSecrets.none() };
     }
 
-    if (nonEmpty(injection.connection)) {
-      headers.authorization = `Bearer ${injection.connection}`;
+    if (injection.connection) {
+      const refused = tokenRefused(injection.connection, hop.url);
+
+      if (refused) {
+        const because = notReadAs(refused);
+
+        throw refused instanceof TokenHostNotAgreedError
+          ? new SpecHostNotAgreed(because)
+          : new SpecUnreadable(because);
+      }
+
+      headers.authorization = `Bearer ${injection.connection.value}`;
     }
 
     const injected =

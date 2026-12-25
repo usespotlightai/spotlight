@@ -1,6 +1,7 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { UpdateIntegrationCommand } from '@integrations/application/commands/update-integration.command';
 import { IntegrationProblems } from '@integrations/application/rendering/integration-problems';
+import type { AgreedDestinations } from '@integrations/application/services/agreed-destinations.service';
 import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { IntegrationSpecs } from '@integrations/application/services/integration-specs.service';
 import type { IntegrationDefinition } from '@integrations/domain/aggregates/integration-definition.aggregate';
@@ -28,6 +29,7 @@ export class UpdateIntegrationHandler implements CommandHandlerPort<
     private readonly definitions: IntegrationDefinitionRepository,
     private readonly enabledTools: EnabledTools,
     private readonly transaction: TransactionPort,
+    private readonly destinations: AgreedDestinations,
   ) {}
 
   async execute(
@@ -57,7 +59,7 @@ export class UpdateIntegrationHandler implements CommandHandlerPort<
 
       existing.assertVersion(command.expectedVersion);
 
-      const { compiled, reading } = await this.specs.compiled({
+      const { compiled, reading } = await this.specs.compiledToSave({
         definition: command.definition,
         teamId: existing.teamId,
         current: existing.reading,
@@ -67,18 +69,23 @@ export class UpdateIntegrationHandler implements CommandHandlerPort<
         return { outcome: 'invalid', problems: compiled.problems };
       }
 
-      const enabled = await this.enabledTools.onTeam(existing.teamId);
+      await this.destinations.settleBeforeChangeOf(
+        existing.teamId,
+        existing.integration,
+      );
 
-      await this.transaction.inTransaction(() =>
-        this.definitions.save(
+      await this.transaction.inTransaction(async () => {
+        await this.enabledTools.lock(existing.teamId);
+
+        await this.definitions.save(
           existing.update(
             compiled,
             reading,
-            enabled,
+            await this.enabledTools.onTeam(existing.teamId),
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
-        ),
-      );
+        );
+      });
 
       return { outcome: 'updated', id: id.value };
     } catch (error) {

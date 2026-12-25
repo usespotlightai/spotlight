@@ -27,6 +27,7 @@ import {
   WORDS_ALONE,
 } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
+import { startOf } from '@shared-kernel/domain/cut';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -104,7 +105,7 @@ const textOf = (raw: string | null): string | null => {
 
   const text = raw.trim();
 
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)} …` : text;
+  return text.length > MAX_TEXT ? `${startOf(text, MAX_TEXT)} …` : text;
 };
 
 const checked = (fields: CorrectionFields): CorrectionFields => {

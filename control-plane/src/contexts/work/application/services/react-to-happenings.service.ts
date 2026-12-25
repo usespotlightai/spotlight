@@ -137,6 +137,25 @@ const opensOf = ({ opens }: Happened): object | null =>
     ? { ...opens, review: { ...opens.review, outside: undefined } }
     : opens;
 
+// Texts as they were written, since one can come out converted at one try and as it was written at another.
+const asWritten = (happened: Happened): Happened => {
+  const { written, message, opens } = happened;
+
+  return written
+    ? {
+        ...happened,
+        message: message && {
+          ...message,
+          body: written.message ?? message.body,
+        },
+        opens: opens && {
+          ...opens,
+          description: written.description ?? opens.description,
+        },
+      }
+    : happened;
+};
+
 const identityOf = (happened: Happened): string =>
   JSON.stringify([
     happened.happening,
@@ -207,6 +226,11 @@ export class ReactToHappenings implements HappeningReactionsPort {
       const key = nonEmpty(arrived.occurrence)
         ? `occurrence\n${arrived.occurrence}`
         : nonEmpty(receivedAs)
+          ? `${receivedAs}\n${identityOf(asWritten(arrived))}`
+          : null;
+      // The name it had while the converted text was part of it. A delivery can have been half handled then.
+      const formerKey =
+        arrived.written && !nonEmpty(arrived.occurrence) && nonEmpty(receivedAs)
           ? `${receivedAs}\n${identityOf(arrived)}`
           : null;
       const happened = this.received(workspaceId, arrived);
@@ -216,7 +240,10 @@ export class ReactToHappenings implements HappeningReactionsPort {
       }
 
       const reacted =
-        key !== null && (await this.processed.wasProcessed(workspaceId, key));
+        (key !== null &&
+          (await this.processed.wasProcessed(workspaceId, key))) ||
+        (formerKey !== null &&
+          (await this.processed.wasProcessed(workspaceId, formerKey)));
 
       if (!reacted) {
         if (key !== null && (await this.heldByATurn(workspaceId, happened))) {

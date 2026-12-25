@@ -2,6 +2,7 @@ import { SkillRows } from '@/components/features/insights/tools/SkillRows';
 import { UnusedSkills } from '@/components/features/insights/tools/UnusedSkills';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { useCollapsibles } from '@/hooks/useCollapsibles';
+import { t } from '@/lib/i18n';
 import type { StationNames } from '@/lib/insights';
 import {
   readShareMax,
@@ -33,7 +34,10 @@ export function SkillUse({
   const max = readShareMax(skills);
 
   return (
-    <NestedTable label="Skill use" headings={skillHeadings(rule, max)}>
+    <NestedTable
+      label={t('insights.skillUse.label')}
+      headings={skillHeadings(rule, max)}
+    >
       {skills.map((skill) => (
         <SkillRows
           key={skill.key}

@@ -4,8 +4,10 @@ import { ExpandableText } from '@/components/shared/ExpandableText';
 import { Listing } from '@/components/shared/Listing';
 import { Mention } from '@/components/shared/Mention';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import { VALUE_BLOCK } from '@/components/shared/value-block';
 import { DockedContext } from '@/lib/decision-tray';
+import { t } from '@/lib/i18n';
 import {
   copyable,
   draftFailureText,
@@ -24,33 +26,18 @@ type ProposedMemoryFactsProps = {
   bodyId: string;
 };
 
-function MemoryFiles({ memory }: { memory: ProposedMemory }) {
+const messageOf = (memory: ProposedMemory) => {
+  if (memory.forgets) {
+    return 'inbox.proposedMemoryFacts.forget';
+  }
   if (!nonEmpty(memory.repository)) {
-    return null;
+    return 'inbox.proposedMemoryFacts.remember';
   }
 
-  const repository = (
-    <Mention title={memory.repository}>{memory.repository}</Mention>
-  );
-
-  if (memory.paths.length === 0) {
-    return <> in {repository}</>;
-  }
-
-  return (
-    <>
-      {' '}
-      in{' '}
-      <Listing
-        items={memory.paths.map((path) => ({
-          key: path,
-          node: <Mention title={path}>{path}</Mention>,
-        }))}
-      />{' '}
-      of {repository}
-    </>
-  );
-}
+  return memory.paths.length === 0
+    ? 'inbox.proposedMemoryFacts.rememberInRepository'
+    : 'inbox.proposedMemoryFacts.rememberInFiles';
+};
 
 function TargetFile({ memory }: { memory: ProposedMemory }) {
   const { folder, file } = memory.draft;
@@ -61,8 +48,11 @@ function TargetFile({ memory }: { memory: ProposedMemory }) {
 
   return (
     <p className="text-muted-foreground text-xs leading-5">
-      File:{' '}
-      <span className="text-foreground">{`${folder.repository}/${folder.path}/${file}`}</span>
+      <Translated
+        message="inbox.proposedMemoryFacts.file"
+        values={{ path: `${folder.repository}/${folder.path}/${file}` }}
+        parts={{ file: <span className="text-foreground" /> }}
+      />
     </p>
   );
 }
@@ -72,12 +62,26 @@ const nextStepOf = (
   failure: MemoryDraftFailure | null,
 ): string => {
   if (copyable(memory)) {
-    return 'Spotlight cannot write to its memory folder. Copy it into your configuration.';
+    return t('inbox.proposedMemoryFacts.copyRequired');
   }
 
   return failure
     ? draftFailureText(failure)
-    : 'Spotlight is writing it into the memory pull request.';
+    : t('inbox.proposedMemoryFacts.writingPullRequest');
+};
+
+const choiceOf = (memory: ProposedMemory): string => {
+  const name = memory.acceptedBy?.name;
+
+  if (memory.forgets) {
+    return nonEmpty(name)
+      ? t('inbox.proposedMemoryFacts.forgottenBy', { name })
+      : t('inbox.proposedMemoryFacts.forgottenByUnknown');
+  }
+
+  return nonEmpty(name)
+    ? t('inbox.proposedMemoryFacts.rememberedBy', { name })
+    : t('inbox.proposedMemoryFacts.rememberedByUnknown');
 };
 
 function Acceptance({
@@ -91,18 +95,12 @@ function Acceptance({
     return null;
   }
 
-  const verb = memory.forgets ? 'forget' : 'remember';
-  const name = memory.acceptedBy?.name;
-  const chosen = nonEmpty(name)
-    ? `${name} chose to ${verb} it.`
-    : `Chosen to ${verb}.`;
-
   return (
     <p
       data-slot="memory-acceptance"
       className="text-muted-foreground text-sm leading-5"
     >
-      {chosen} {nextStepOf(memory, failure)}
+      {choiceOf(memory)} {nextStepOf(memory, failure)}
     </p>
   );
 }
@@ -123,24 +121,42 @@ export function ProposedMemoryFacts({
   return (
     <div className="flex flex-col gap-2">
       <Sentence>
-        {memory.forgets ? (
-          <>
-            Forget <Mention>{memory.forgets.key}</Mention>, proposed in{' '}
-          </>
-        ) : (
-          <>
-            Remember this as <Mention>{memory.draft.key}</Mention> for{' '}
-            <Mention tone="value">{scopeOf(memory)}</Mention>
-            <MemoryFiles memory={memory} />, learned in{' '}
-          </>
-        )}
-        <Mention to={run.path} title={run.title}>
-          {run.title}
-        </Mention>
-        .
+        <Translated
+          message={messageOf(memory)}
+          parts={{
+            memory: (
+              <Mention>{memory.forgets?.key ?? memory.draft.key}</Mention>
+            ),
+            scope: <Mention tone="value">{scopeOf(memory)}</Mention>,
+            files: (
+              <Listing
+                items={memory.paths.map((path) => ({
+                  key: path,
+                  node: <Mention title={path}>{path}</Mention>,
+                }))}
+              />
+            ),
+            repository: (
+              <Mention title={memory.repository ?? undefined}>
+                {memory.repository}
+              </Mention>
+            ),
+            run: (
+              <Mention to={run.path} title={run.title}>
+                {run.title}
+              </Mention>
+            ),
+          }}
+        />
       </Sentence>
 
-      {docked ? text : <ExpandableText what="memory">{text}</ExpandableText>}
+      {docked ? (
+        text
+      ) : (
+        <ExpandableText what={t('shared.expandableText.memory')}>
+          {text}
+        </ExpandableText>
+      )}
 
       {memory.forgets && (
         <Sentence className="leading-6">{memory.forgets.reason}</Sentence>

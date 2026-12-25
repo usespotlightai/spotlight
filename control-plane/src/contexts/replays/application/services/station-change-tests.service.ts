@@ -513,6 +513,7 @@ export class StationChangeTests {
           committed: error.committed,
           ceiling: error.ceiling,
           planned: error.planned,
+          awaitsVerdicts: error.fitsOnceJudged,
         },
         revert: await this.pendingRevertAt(station.stationId),
       });

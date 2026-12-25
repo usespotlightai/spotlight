@@ -8,14 +8,15 @@ import type {
   SpotlightRequest,
   VerifyingRequest,
 } from '@secrets/application/ports/secret-injection.port';
-import type { SecretStorePort } from '@secrets/application/ports/secret-store.port';
+import type {
+  SecretStorePort,
+  StoredSecret,
+} from '@secrets/application/ports/secret-store.port';
 import type { RunGrantsChanges } from '@secrets/application/services/run-grants-changes';
-import { storedValueOf } from '@secrets/application/services/stored-value';
 import type { Secret } from '@secrets/domain/aggregates/secret.aggregate';
 import { NoSuchSecretError } from '@secrets/domain/exceptions/no-such-secret.error';
 import { SecretNotGrantedError } from '@secrets/domain/exceptions/secret-not-granted.error';
 import type { RunGrantsRepository } from '@secrets/domain/repositories/run-grants.repository';
-import type { SecretRepository } from '@secrets/domain/repositories/secret.repository';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import type { InjectedSecret } from '@secrets/domain/value-objects/secret-binding.vo';
 import type { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
@@ -24,18 +25,17 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-type Injecting = (secret: Secret) => Promise<InjectedSecret>;
+type Injecting = (stored: StoredSecret) => Promise<InjectedSecret>;
 
 const standInFor =
   (url: string): Injecting =>
-  async (secret) =>
+  async ({ secret }) =>
     new Promise((resolve) => {
       resolve(secret.standInFor(url));
     });
 
 export class SecretInjection implements SecretInjectionPort {
   constructor(
-    private readonly secrets: SecretRepository,
     private readonly grants: RunGrantsRepository,
     private readonly changes: RunGrantsChanges,
     private readonly store: SecretStorePort,
@@ -45,7 +45,10 @@ export class SecretInjection implements SecretInjectionPort {
     const lease = RunLease.of(RunId.of(grant.runId), grant.attempt);
     const granted: SecretGrant[] = [];
 
-    for (const secret of await this.named(grant.workspaceId, grant.secrets)) {
+    for (const { secret } of await this.named(
+      grant.workspaceId,
+      grant.secrets,
+    )) {
       granted.push(...secret.grantTo(lease.runId));
     }
 
@@ -80,11 +83,9 @@ export class SecretInjection implements SecretInjectionPort {
   }
 
   async forVerifying(request: VerifyingRequest): Promise<VerifyingSecret> {
-    const [secret] = await this.named(request.workspaceId, [request.secret]);
+    const [stored] = await this.named(request.workspaceId, [request.secret]);
 
-    return VerifyingSecret.of(
-      (await storedValueOf(this.store, secret)).revealed(),
-    );
+    return VerifyingSecret.of((await stored.value()).revealed());
   }
 
   private async grantedTo(
@@ -103,8 +104,8 @@ export class SecretInjection implements SecretInjectionPort {
   }
 
   private valueFor(url: string): Injecting {
-    return async (secret) =>
-      secret.injectedFor(url, await storedValueOf(this.store, secret));
+    return async (stored) =>
+      stored.secret.injectedFor(url, await stored.value());
   }
 
   private async injected(
@@ -115,13 +116,15 @@ export class SecretInjection implements SecretInjectionPort {
     const injected: InjectedSecret[] = [];
     let targets = SecretTargets.none();
 
-    for (const secret of await this.named(
+    for (const stored of await this.named(
       request.workspaceId,
       request.secrets,
     )) {
+      const { secret } = stored;
+
       targets = targets.claim(secret.name, [secret.bindingForUrl(request.url)]);
       allowed(secret);
-      injected.push(await injecting(secret));
+      injected.push(await injecting(stored));
     }
 
     return InjectedSecrets.of(
@@ -137,18 +140,18 @@ export class SecretInjection implements SecretInjectionPort {
   private async named(
     workspaceId: string,
     names: readonly string[],
-  ): Promise<readonly Secret[]> {
+  ): Promise<readonly StoredSecret[]> {
     const workspace = WorkspaceId.of(workspaceId);
-    const found: Secret[] = [];
+    const found: StoredSecret[] = [];
 
     for (const name of new Set(names)) {
-      const secret = await this.secrets.named(workspace, SecretName.of(name));
+      const stored = await this.store.withValue(workspace, SecretName.of(name));
 
-      if (!secret) {
+      if (!stored) {
         throw new NoSuchSecretError(name);
       }
 
-      found.push(secret);
+      found.push(stored);
     }
 
     return found;

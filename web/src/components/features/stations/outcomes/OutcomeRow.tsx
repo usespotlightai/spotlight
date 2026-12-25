@@ -8,6 +8,7 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { OutcomeIcon } from '@/components/shared/OutcomeIcon';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { since } from '@/lib/since';
 import {
@@ -57,20 +58,27 @@ export function OutcomeRow({ run, to }: OutcomeRowProps) {
       <NestedCell heading={RUN_ON_TASK} numeric={false}>
         {run.runNumber}
       </NestedCell>
-      <NestedCell heading="Checks" numeric={false}>
+      <NestedCell heading={t('stations.outcomeRow.checks')} numeric={false}>
         {formatChecks(run.checks)}
       </NestedCell>
-      <NestedCell heading="Human action" numeric={false}>
+      <NestedCell
+        heading={t('stations.outcomeRow.humanAction')}
+        numeric={false}
+      >
         {formatHumanAction(run.humanAction)}
       </NestedCell>
       <NestedCell heading={TASK_PULL_REQUESTS} numeric={false}>
         {formatPullRequestState(run.pullRequestState)}
       </NestedCell>
-      <NestedCell heading="Duration">{formatRunDuration(run.usage)}</NestedCell>
-      <NestedCell heading="Cost" strong>
+      <NestedCell heading={t('stations.outcomeRow.duration')}>
+        {formatRunDuration(run.usage)}
+      </NestedCell>
+      <NestedCell heading={t('stations.outcomeRow.cost')} strong>
         {runSpent(run.usage)}
       </NestedCell>
-      <NestedCell heading="Ended">{since(run.endedAt)}</NestedCell>
+      <NestedCell heading={t('stations.outcomeRow.ended')}>
+        {since(run.endedAt)}
+      </NestedCell>
     </li>
   );
 }

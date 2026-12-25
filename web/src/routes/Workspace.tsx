@@ -32,6 +32,7 @@ import { useTabLinks } from '@/hooks/useTabLinks';
 import { useWorkspaceOverlays } from '@/hooks/useWorkspaceOverlays';
 import { useWorkspaceTitle } from '@/hooks/useWorkspaceTitle';
 import type { SplitSide } from '@/lib/app-tabs';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { waitingForServer } from '@/lib/server-outage';
@@ -121,7 +122,7 @@ export function Workspace({ pages }: WorkspaceProps) {
         <DashboardLayout tabs={strip}>
           <PageNotice>
             <CouldNotLoad
-              what="The workspace"
+              what={t('pages.workspace.loadErrorSubject')}
               retrying={workspace.isFetching}
               onRetry={() => void workspace.refetch()}
             />
@@ -135,14 +136,15 @@ export function Workspace({ pages }: WorkspaceProps) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 px-4">
         <h1 className="font-medium text-2xl tracking-tight">
-          Workspace not found
+          {t('pages.workspace.notFoundTitle')}
         </h1>
         <p className="max-w-sm text-center text-muted-foreground text-sm">
-          No workspace exists at {WORKSPACE_URL_PREFIX}
-          {slug}, or you’re not a member of it.
+          {t('pages.workspace.notFoundDescription', {
+            address: `${WORKSPACE_URL_PREFIX}${slug}`,
+          })}
         </p>
         <ButtonLink to="/workspaces/new" variant="outline">
-          Create a workspace
+          {t('pages.workspace.createWorkspace')}
         </ButtonLink>
       </main>
     );

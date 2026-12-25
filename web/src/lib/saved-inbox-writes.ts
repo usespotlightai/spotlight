@@ -17,6 +17,7 @@ import {
   sendMessage,
   sendTaskMessage,
 } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import type { InboxEntry } from '@/lib/inbox';
 import {
   type InboxWrite,
@@ -53,7 +54,7 @@ import {
 
 const STORAGE_KEY = 'spotlight:inbox-writes';
 
-const MOVED_ON = 'Something new came in before it could be sent.';
+const CONVERSATION_CHANGED = t('common.savedInboxWrites.conversationChanged');
 
 const optionsFor = (owner: string | null) =>
   ({
@@ -202,7 +203,7 @@ const sendingFor =
       entry === undefined ? write.requestIds : stillToResolve(entry, write);
 
     if (requestIds === null) {
-      throw new Error(MOVED_ON);
+      throw new Error(CONVERSATION_CHANGED);
     }
 
     await requestResolve(write, requestIds, owner);
@@ -221,7 +222,7 @@ const refusedLateFor =
       toast.add({
         type: 'error',
         timeout: 0,
-        title: 'An inbox entry was not resolved',
+        title: t('common.savedInboxWrites.notResolved'),
         description: refusalOf(error),
       });
     }

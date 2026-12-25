@@ -10,6 +10,7 @@ import { useMenuActions } from '@/hooks/useMenuActions';
 import { useOpenIntent } from '@/hooks/useOpenIntent';
 import { useStopRunAction } from '@/hooks/useStopRunAction';
 import type { TaskHoldResponseDto } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, runStatus, stoppable } from '@/lib/run';
 import { since } from '@/lib/since';
@@ -42,7 +43,8 @@ export function RunRow({
   const intent = useOpenIntent(onIntent);
   const stop = useStopRunAction(teamId, run.id, stoppable(run));
   const menu = useMenuActions(stop ? [stop] : []);
-  const title = taskTitle ?? run.station?.name ?? 'Unknown station';
+  const title =
+    taskTitle ?? run.station?.name ?? t('runs.runRow.unknownStation');
 
   return (
     <li
@@ -81,7 +83,9 @@ export function RunRow({
         </TrailLink>
 
         {run.driver === 'person' && (
-          <span className="shrink-0 text-muted-foreground text-xs">Turn</span>
+          <span className="shrink-0 text-muted-foreground text-xs">
+            {t('runs.runRow.turn')}
+          </span>
         )}
 
         <div className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 @xl/pane:contents">

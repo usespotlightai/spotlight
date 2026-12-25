@@ -37,14 +37,14 @@ import {
   standingLabel,
 } from '@/lib/canary';
 import { messageOf } from '@/lib/error';
+import { t } from '@/lib/i18n';
 import { FIGURE, type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { failed, loading } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
-const CANARY_TITLE = 'Canary';
+const CANARY_TITLE = t('stations.stationCanary.title');
 
-const CANARY_NOTE =
-  'An approved config pull request runs on a share of this station’s tasks before it merges, and is compared with live. A person starts it by approving the pull request on GitHub, or through the API.';
+const CANARY_NOTE = t('stations.stationCanary.description');
 
 const STATE_ICONS = {
   running: { icon: CircleDashed, ink: TONE_INK.quiet },
@@ -66,7 +66,7 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
     return (
       <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
         <LoadingStatus
-          label="Loading the station’s canary"
+          label={t('stations.stationCanary.loading')}
           className="flex flex-col gap-2 text-sm"
         >
           <SkeletonLine className="w-2/5" />
@@ -91,7 +91,9 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
             rel="noopener noreferrer"
             className={SECTION_LINK}
           >
-            Pull request #{pullRequest.number}
+            {t('stations.stationCanary.pullRequestNumber', {
+              number: pullRequest.number,
+            })}
             <ArrowUpRight aria-hidden className="size-3 shrink-0" />
           </a>
         )
@@ -100,8 +102,8 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
       {failed(canaries) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly="Only team members can see this station’s canary"
-            what="The station’s canary"
+            membersOnly={t('stations.stationCanary.membersOnlyTitle')}
+            what={t('stations.stationCanary.loadErrorSubject')}
             query={canaries}
           />
         </div>
@@ -109,8 +111,7 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
         <CanaryReading teamId={teamId} canary={latest} />
       ) : (
         <p className="text-muted-foreground text-sm">
-          No canary has run here. A canary starts when a person approves a
-          config pull request for this station.
+          {t('stations.stationCanary.empty')}
         </p>
       )}
     </TabSection>
@@ -151,8 +152,10 @@ function CanaryReading({
         canary.variant &&
         canary.live && (
           <p className="text-muted-foreground">
-            Settled runs: {canary.variant.settled} on the new config,{' '}
-            {canary.live.settled} on live.
+            {t('stations.stationCanary.settledRuns', {
+              variant: canary.variant.settled,
+              live: canary.live.settled,
+            })}
           </p>
         )
       )}
@@ -168,11 +171,19 @@ function CanaryReading({
 function GuardTable({ canary }: { canary: CanaryResponseDto }) {
   const result = standingHeading(canary);
   const headings: readonly NestedHeading[] = [
-    { label: 'Guard', indent: 'edge', size: 'minmax(12rem,2fr)' },
-    { label: 'New config', numeric: true, size: FIGURE },
-    { label: 'Live', numeric: true, size: FIGURE },
     {
-      label: 'Change',
+      label: t('stations.stationCanary.guard'),
+      indent: 'edge',
+      size: 'minmax(12rem,2fr)',
+    },
+    {
+      label: t('stations.stationCanary.newConfig'),
+      numeric: true,
+      size: FIGURE,
+    },
+    { label: t('stations.stationCanary.live'), numeric: true, size: FIGURE },
+    {
+      label: t('stations.stationCanary.change'),
       numeric: true,
       tooltip: changeNote(canary),
       size: FIGURE,
@@ -182,17 +193,23 @@ function GuardTable({ canary }: { canary: CanaryResponseDto }) {
 
   return (
     <div className="-mx-2">
-      <NestedTable label="Guards" headings={headings} compact>
+      <NestedTable
+        label={t('stations.stationCanary.guardsLabel')}
+        headings={headings}
+        compact
+      >
         {canary.guards.map((guard) => (
           <li key={guard.guard} className={cn(TABLE_ROW, ROW_DIVIDER)}>
             <span className={cn(LEAD_CELL, EDGE_INDENT, 'text-foreground')}>
               {guardLabel(guard, canary.patternFrom)}
             </span>
-            <NestedCell heading="New config">
+            <NestedCell heading={t('stations.stationCanary.newConfig')}>
               {rateOf(guard.variant)}
             </NestedCell>
-            <NestedCell heading="Live">{rateOf(guard.live)}</NestedCell>
-            <NestedCell heading="Change" strong>
+            <NestedCell heading={t('stations.stationCanary.live')}>
+              {rateOf(guard.live)}
+            </NestedCell>
+            <NestedCell heading={t('stations.stationCanary.change')} strong>
               {signedPoints(guard.difference)}
             </NestedCell>
             <NestedCell heading={result} numeric={false} strong>
@@ -216,16 +233,18 @@ function StopCanary({
 
   return (
     <ConfirmPopover
-      label="Stop"
-      pendingLabel="Stopping…"
+      label={t('stations.stationCanary.stop')}
+      pendingLabel={t('stations.stationCanary.stopPending')}
       pending={stopping.isPending}
-      title="Stop the canary?"
-      body="Its tasks go back to the live config. To run it again, approve the pull request again."
-      confirmLabel="Stop canary"
+      title={t('stations.stationCanary.stopTitle')}
+      body={t('stations.stationCanary.stopDescription')}
+      confirmLabel={t('stations.stationCanary.stopConfirm')}
       onConfirm={() => stopping.mutate({ teamId, canaryId })}
       failure={
         stopping.isError
-          ? `Could not stop the canary. ${messageOf(stopping.error)}`
+          ? t('stations.stationCanary.stopError', {
+              error: messageOf(stopping.error),
+            })
           : null
       }
     />

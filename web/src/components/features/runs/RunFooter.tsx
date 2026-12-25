@@ -1,14 +1,17 @@
 import { ClosedTaskComposer } from '@/components/features/runs/ClosedTaskComposer';
 import { ConfigurationChangedNotice } from '@/components/features/runs/ConfigurationChangedNotice';
 import { MovedOnFooter } from '@/components/features/runs/MovedOnFooter';
-import {
-  RunComposer,
-  WRITE_A_MESSAGE,
-} from '@/components/features/runs/RunComposer';
+import { RunComposer } from '@/components/features/runs/RunComposer';
 import { RunNotStartedNotice } from '@/components/features/runs/RunNotStartedNotice';
 import { useTaskStation } from '@/hooks/api/useTaskStation';
+import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
-import { messageRefusal, stoppable, type TeamRun } from '@/lib/run';
+import {
+  messageRefusal,
+  stoppable,
+  type TeamRun,
+  WRITE_A_MESSAGE,
+} from '@/lib/run';
 import type { LatestRun, RunNotes } from '@/lib/run-notes';
 
 type RunFooterProps = {
@@ -42,7 +45,7 @@ export function RunFooter({
       teamId={teamId}
       taskId={conversation?.taskId}
       station={station}
-      label={`Message ${station}`}
+      label={t('runs.runFooter.label', { station })}
       placeholder={WRITE_A_MESSAGE}
       because={because}
       stopRunId={stopRunId}
@@ -88,7 +91,7 @@ export function RunFooter({
         shownRunId={run.id}
         taskId={conversation?.taskId}
         current={current}
-        station={run.station?.name ?? 'the agent'}
+        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
         onSent={onSent}
       />
     );
@@ -98,7 +101,7 @@ export function RunFooter({
 
   if (nonEmpty(refused)) {
     return closed(
-      run.station?.name ?? 'the agent',
+      run.station?.name ?? t('runs.runFooter.unnamedStation'),
       refused,
       stoppable(latest) ? latest.id : null,
     );
@@ -119,7 +122,7 @@ export function RunFooter({
         runId={latest.id}
         shownRunId={run.id}
         taskId={conversation?.taskId}
-        station={run.station?.name ?? 'the agent'}
+        station={run.station?.name ?? t('runs.runFooter.unnamedStation')}
         stoppable={stoppable(latest)}
         yourMessage={latest.yourMessage}
         onSent={onSent}

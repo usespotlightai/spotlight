@@ -12,7 +12,7 @@ import type { JournalledRun, RunJournal } from '@/lib/inbox';
 import type { JournalDemand } from '@/lib/journal-demand';
 import { readAhead } from '@/lib/load-ahead';
 import { nonEmpty } from '@/lib/non-empty';
-import { CACHE_MAX_AGE_MS, storedJournals } from '@/lib/query-cache';
+import { storedJournals } from '@/lib/query-cache';
 
 export const journalKeys = {
   runsOfTask: (taskId?: string) =>
@@ -68,7 +68,7 @@ const journalQuery = (
 ) => ({
   queryKey: journalKeys.ofRun(runId),
   queryFn: () => source.journal(runId),
-  gcTime: CACHE_MAX_AGE_MS,
+  gcTime: Number.POSITIVE_INFINITY,
   // Offline, the first try still reads the stored journal.
   networkMode: 'offlineFirst' as const,
   meta: { persist: false },
@@ -115,7 +115,7 @@ type JournalsKept = Readonly<
 >;
 
 const JOURNALS_KEPT_KEY = ['loaded-ahead', 'journals'] as const;
-const KEEP_AGAIN_AFTER_MS = CACHE_MAX_AGE_MS / 2;
+const KEEP_AGAIN_AFTER_MS = 12 * 60 * 60_000;
 
 const keepJournal = async (
   client: QueryClient,
@@ -136,7 +136,8 @@ const keepJournal = async (
 
   if (
     held?.isActive() === true ||
-    (run !== undefined && kept[runId]?.[0] === size)
+    (run !== undefined &&
+      new Map(Object.entries(kept)).get(runId)?.[0] === size)
   ) {
     return;
   }

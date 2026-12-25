@@ -3,8 +3,11 @@ import { Fragment, useId } from 'react';
 import { StationMention } from '@/components/features/board/column/StationMention';
 import { UsageExampleRun } from '@/components/features/maintenance/UsageExampleRun';
 import { Sentence } from '@/components/shared/Sentence';
+import { Translated } from '@/components/shared/Translated';
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
+import { t } from '@/lib/i18n';
+import { joinersOf } from '@/lib/list-format';
 import {
   exampleRunAt,
   type FindingPart,
@@ -100,14 +103,13 @@ function ShareBar({ share }: { share: FindingShare }) {
   );
 }
 
-const separatorOf = (index: number, count: number): string =>
-  index === 0 ? '' : index === count - 1 ? ' and ' : ', ';
-
 const namesOf = (examples: readonly UsageExample[]): string[] => {
   const titles = examples.map((each) => each.taskTitle);
 
   return examples.map((each) => {
-    const at = `Run on ${exampleRunAt(each.beganAt)}`;
+    const at = t('maintenance.usageFindingText.runOn', {
+      beganAt: exampleRunAt(each.beganAt),
+    });
 
     if (each.taskTitle === null) {
       return at;
@@ -122,22 +124,21 @@ const namesOf = (examples: readonly UsageExample[]): string[] => {
 function ExampleLinks({
   slug,
   teamId,
-  lead,
   examples,
 }: {
   slug: string;
   teamId: string;
-  lead: string;
   examples: readonly UsageExample[];
 }) {
   const names = namesOf(examples);
 
+  const joiners = joinersOf(examples.length);
+
   return (
-    <Sentence className="leading-6">
-      {`${lead}: `}
+    <>
       {examples.map((example, index) => (
         <Fragment key={example.runId}>
-          {separatorOf(index, examples.length)}
+          {joiners.before[index]}
           <WithTooltip tooltip={example.note}>
             <TrailLink
               to={runPath(slug, teamId, example.runId)}
@@ -148,8 +149,8 @@ function ExampleLinks({
           </WithTooltip>
         </Fragment>
       ))}
-      .
-    </Sentence>
+      {joiners.after}
+    </>
   );
 }
 
@@ -193,7 +194,8 @@ export function UsageFindingText({
   const proposalId = useId();
   const { prose } = finding;
   const paragraphs = keyedOf(prose.paragraphs, textOfParagraph);
-  const lead = prose.examplesLead ?? 'Example runs';
+  const lead =
+    prose.examplesLead ?? t('maintenance.usageFindingText.exampleRuns');
   const { examples } = finding;
 
   return (
@@ -217,12 +219,21 @@ export function UsageFindingText({
             examples={examples}
           />
         ) : (
-          <ExampleLinks
-            slug={slug}
-            teamId={teamId}
-            lead={lead}
-            examples={examples}
-          />
+          <Sentence className="leading-6">
+            <Translated
+              message="maintenance.usageFindingText.leadAndRuns"
+              parts={{
+                runs: (
+                  <ExampleLinks
+                    slug={slug}
+                    teamId={teamId}
+                    examples={examples}
+                  />
+                ),
+              }}
+              values={{ lead }}
+            />
+          </Sentence>
         ))}
       {prose.proposal !== null && (
         <section aria-labelledby={proposalId} className="mt-2">
@@ -230,7 +241,7 @@ export function UsageFindingText({
             id={proposalId}
             className="text-muted-foreground text-sm leading-6"
           >
-            Proposed change
+            {t('maintenance.usageFindingText.proposedChange')}
           </h4>
           <p
             data-slot="usage-proposal"

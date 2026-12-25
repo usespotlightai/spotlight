@@ -6,6 +6,7 @@ import type {
   HoldVerdict,
 } from '@/lib/api';
 import { chatPath } from '@/lib/chat';
+import { t } from '@/lib/i18n';
 import type { Note } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
@@ -21,13 +22,13 @@ type Choice<T> = {
 export const HOLD_VERDICTS: readonly Choice<HoldVerdict>[] = [
   {
     value: 'not-right',
-    label: 'The line got it wrong',
-    description: 'Counts against the last run at this station.',
+    label: t('hold.hold.notRight'),
+    description: t('hold.hold.notRightDescription'),
   },
   {
     value: 'exploring',
-    label: 'I want to try something',
-    description: 'Does not count against the line.',
+    label: t('hold.hold.exploring'),
+    description: t('hold.hold.exploringDescription'),
   },
 ];
 
@@ -60,12 +61,21 @@ export const holdPathOf = (
 export const heldUntilResumed = (
   hold: TaskHoldResponseDto,
   viewerId: string | undefined,
-): string =>
-  nonEmpty(hold.chatId)
-    ? hold.by.id === viewerId
-      ? `Your agent chat opened the pull request of this task ${since(hold.startedAt)}. The line continues when you hand the task to the line.`
-      : `The agent chat of ${hold.by.name} opened the pull request of this task ${since(hold.startedAt)}. The line continues when they hand the task to the line.`
-    : `${hold.by.id === viewerId ? 'You' : hold.by.name} put the task on hold ${since(hold.startedAt)}. The line continues when a person on the team resumes it.`;
+): string => {
+  const mine = hold.by.id === viewerId;
+  const { name } = hold.by;
+  const startedAt = since(hold.startedAt);
+
+  if (nonEmpty(hold.chatId)) {
+    return mine
+      ? t('hold.hold.heldByYourChat', { startedAt })
+      : t('hold.hold.heldByChat', { name, startedAt });
+  }
+
+  return mine
+    ? t('hold.hold.heldByYou', { startedAt })
+    : t('hold.hold.heldBy', { name, startedAt });
+};
 
 export const lockedHold = (
   hold: TaskHoldResponseDto | null | undefined,
@@ -73,8 +83,8 @@ export const lockedHold = (
 
 export const heldBecause = (verdict: HoldVerdict): string =>
   verdict === 'exploring'
-    ? 'The task is on hold to try something.'
-    : 'The task is on hold because the line got it wrong.';
+    ? t('hold.hold.heldExploring')
+    : t('hold.hold.heldNotRight');
 
 export const resumedTo = (
   next: HoldEnd,
@@ -86,12 +96,12 @@ export const resumedTo = (
     next === 'finish' ||
     (next === 'continue' && held?.kind === 'completed')
   ) {
-    return 'The task is completed.';
+    return t('hold.hold.resumed.finish');
   }
   if (next === 'move-on' && to) {
-    return `The task moved to ${to.name}.`;
+    return t('hold.hold.resumed.moveOn', { name: to.name });
   }
-  return `${station.name} runs again with your changes.`;
+  return t('hold.hold.resumed.continue', { name: station.name });
 };
 
 export const resumeNotePrompt = (
@@ -104,22 +114,22 @@ export const resumeNotePrompt = (
     next === 'finish' ||
     (next === 'continue' && held?.kind === 'completed')
   ) {
-    return 'Note for your team (optional)';
+    return t('hold.hold.notePlaceholder.finish');
   }
   if (next === 'move-on' && to) {
-    return `What should ${to.name} know? (optional)`;
+    return t('hold.hold.notePlaceholder.moveOn', { name: to.name });
   }
-  return `What should ${station.name} do next? (optional)`;
+  return t('hold.hold.notePlaceholder.continue', { name: station.name });
 };
 
 export const resumeAction = (next: HoldEnd): string => {
   if (next === 'move-on') {
-    return 'Move it on';
+    return t('hold.hold.moveOn');
   }
   if (next === 'finish') {
-    return 'Finish the task';
+    return t('hold.hold.finish');
   }
-  return 'Resume';
+  return t('hold.hold.resume');
 };
 
 export const heldMoveOf = (
@@ -135,18 +145,17 @@ const givenBack = (
   if (held?.kind === 'completed') {
     return {
       value: 'continue',
-      label: 'Resume the line',
-      description:
-        'An event asked to finish the task while it was on hold. The task moves to Completed. Spotlight does not push your commits.',
+      label: t('hold.hold.resumeLine'),
+      description: t('hold.hold.resumeThenFinishDescription'),
     };
   }
 
   return {
     value: 'continue',
-    label: `Resume at ${station.name}`,
+    label: t('hold.hold.resumeAt', { name: station.name }),
     description: held
-      ? `The station agent reads your changes and continues. Then the task moves to ${held.name}, as an event asked while it was on hold.`
-      : 'The station agent reads your changes and continues.',
+      ? t('hold.hold.resumeThenMoveDescription', { name: held.name })
+      : t('hold.hold.resumeAtDescription'),
   };
 };
 
@@ -162,9 +171,9 @@ export const resumeChoices = (
           value: 'move-on' as const,
           label:
             moveOn.length === 1
-              ? `Move on to ${moveOn[0]?.name}`
-              : 'Move it on',
-          description: 'Your changes are the work of this station.',
+              ? t('hold.hold.moveOnTo', { name: moveOn[0]?.name })
+              : t('hold.hold.moveOn'),
+          description: t('hold.hold.moveOnDescription'),
         },
       ]
     : []),
@@ -173,9 +182,8 @@ export const resumeChoices = (
     : [
         {
           value: 'finish' as const,
-          label: 'Finish the task',
-          description:
-            'The task moves to Completed. Spotlight does not push your commits.',
+          label: t('hold.hold.finish'),
+          description: t('hold.hold.finishDescription'),
         },
       ]),
 ];

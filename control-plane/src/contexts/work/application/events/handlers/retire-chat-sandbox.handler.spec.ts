@@ -27,9 +27,12 @@ const retiring = (
   chat: { keepsNoLiveWorkingCopy: boolean } | null,
 ): { handler: RetireChatSandbox; sandboxes: SandboxRetirementPort } => {
   const found = chat === null ? null : partial<Chat>(chat);
-  const chats = partial<ChatRepository>({ find: vi.fn(async () => found) });
+  const chats = partial<ChatRepository>({
+    findUnchanging: vi.fn(async () => found),
+  });
   const sandboxes: SandboxRetirementPort = {
     retire: vi.fn(async () => {}),
+    keepOpen: vi.fn(async () => {}),
     replace: vi.fn(async () => {}),
   };
 
@@ -43,6 +46,7 @@ describe('RetireChatSandbox', () => {
     await handler.on(resolved);
 
     expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+    expect(sandboxes.keepOpen).not.toHaveBeenCalled();
   });
 
   it('keeps the sandbox of a chat that is open again or still runs', async () => {
@@ -50,6 +54,7 @@ describe('RetireChatSandbox', () => {
 
     await handler.on(resolved);
 
+    expect(sandboxes.keepOpen).toHaveBeenCalledWith(WORKSPACE.value, KEY);
     expect(sandboxes.retire).not.toHaveBeenCalled();
   });
 
@@ -59,5 +64,6 @@ describe('RetireChatSandbox', () => {
     await handler.on(resolved);
 
     expect(sandboxes.retire).toHaveBeenCalledWith(WORKSPACE.value, KEY);
+    expect(sandboxes.keepOpen).not.toHaveBeenCalled();
   });
 });

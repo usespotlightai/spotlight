@@ -3,6 +3,7 @@ import {
   guardConnections,
   type PoolErrorHandler,
 } from '@platform/persistence/dropped-connections';
+import { StorableClient } from '@platform/persistence/storable-client';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -14,6 +15,7 @@ const poolOptions = (
   env: DatabaseEnv,
   connectionString: string,
 ): PoolConfig => ({
+  Client: StorableClient,
   connectionString,
   max: env.DATABASE_POOL_MAX,
   connectionTimeoutMillis: env.DATABASE_CONNECTION_TIMEOUT_MS,

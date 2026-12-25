@@ -60,6 +60,16 @@ export const HarnessProfileProblems = {
     );
   },
 
+  secretsWaitForTheOperator(key: string): ConfigurationProblem {
+    return ConfigurationProblem.of({
+      path: profileAt(key),
+      at: FieldPath.of(['env']),
+      reason:
+        'Runs of this profile get the real value of a secret. No runner pool or host of this workspace can take them, and the operator does not let the platform pool take runs that use secrets, so they will wait.',
+      severity: 'warning',
+    });
+  },
+
   awaitingValue(
     key: string,
     awaiting: readonly SecretReference[],

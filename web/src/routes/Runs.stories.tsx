@@ -22,7 +22,7 @@ const ONE_PAGE = 50;
 const answerEverything = () => {
   const { runs } = world();
   for (const [taskId, ofTask] of Object.entries(runs)) {
-    runs[taskId] = ofTask.map((run) => ({
+    runs[taskId] = ofTask?.map((run) => ({
       ...run,
       waitingForYou: false,
       review:

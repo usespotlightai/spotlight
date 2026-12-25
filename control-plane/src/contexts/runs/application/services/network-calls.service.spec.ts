@@ -3,11 +3,14 @@ import type { NetworkCall } from '@runs/domain/aggregates/network-call.aggregate
 import { UnknownNetworkCallError } from '@runs/domain/exceptions/unknown-network-call.error';
 import type { NetworkCallRepository } from '@runs/domain/repositories/network-call.repository';
 import { CallingHost } from '@runs/domain/value-objects/calling-host.vo';
+import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-09-26T09:00:00.000Z');
@@ -31,7 +34,10 @@ const calling = (
     body: new TextEncoder().encode('{"deny":"not today"}'),
     ms: 84,
   }),
-  { claimOnly = false } = {},
+  {
+    claimOnly = false,
+    unreadable = null,
+  }: { claimOnly?: boolean; unreadable?: string | null } = {},
 ) => {
   let now = NOW;
   const clock: ClockPort = {
@@ -43,11 +49,24 @@ const calling = (
   let stored: NetworkCall | null = null;
   const reads: Date[] = [];
   let saves = 0;
+  const { apart, logged } = entriesApart(() => now);
+  const unread = (except: readonly string[]) =>
+    unreadable === null || except.includes(unreadable)
+      ? []
+      : [
+          {
+            id: NetworkCallId.of(unreadable),
+            workspaceId: WorkspaceId.of('ws_0'),
+          },
+        ];
   const repository = partial<NetworkCallRepository>({
     add: async (call: NetworkCall) => {
       stored = call;
     },
-    find: async () => {
+    find: async (id) => {
+      if (id.value === unreadable) {
+        throw new Error('unreadable');
+      }
       reads.push(now);
       if (
         stored &&
@@ -70,10 +89,16 @@ const calling = (
       saves += 1;
       stored = call.isDiscarded ? null : call;
     },
-    expiringBy: async (at: Date) =>
-      stored && stored.expiresAt <= at && !stored.isCompleted ? [stored] : [],
-    completedBy: async (at: Date) =>
-      stored?.completedAt && stored.completedAt <= at ? [stored] : [],
+    expiringBy: async (at, _max, except) => [
+      ...unread(except),
+      ...(stored && stored.expiresAt <= at && !stored.isCompleted
+        ? [stored]
+        : []),
+    ],
+    completedBy: async (at, _max, except) => [
+      ...unread(except),
+      ...(stored?.completedAt && stored.completedAt <= at ? [stored] : []),
+    ],
   });
 
   return {
@@ -83,7 +108,13 @@ const calling = (
     get saves() {
       return saves;
     },
-    calls: new NetworkCalls(repository, { generate: () => 'call_1' }, clock),
+    calls: new NetworkCalls(
+      repository,
+      { generate: () => 'call_1' },
+      clock,
+      apart,
+    ),
+    logged,
   };
 };
 
@@ -209,6 +240,25 @@ describe('NetworkCalls', () => {
     await clock.sleep(1);
     expect(await calls.purgeCompleted()).toBe(1);
     expect(stored()).toBeNull();
+  });
+
+  it('expires and purges the calls of others when one cannot be read, and looks for others in its place', async () => {
+    const { calls, clock, stored, logged } = calling(null, undefined, {
+      unreadable: 'call_0',
+    });
+    await calls.queue('ws_1', REQUEST, later(15_000));
+    await clock.sleep(15_000);
+
+    expect(await calls.expireDue()).toBe(1);
+    expect(await calls.expireDue()).toBe(0);
+    await clock.sleep(8 * 24 * 60 * 60_000);
+    expect(await calls.purgeCompleted()).toBe(1);
+
+    expect(stored()).toBeNull();
+    expect(logged).toMatchObject([
+      { entry: 'call_0', workspaceId: 'ws_0' },
+      { entry: 'call_0', workspaceId: 'ws_0' },
+    ]);
   });
 
   it('knows no call it never queued', async () => {
