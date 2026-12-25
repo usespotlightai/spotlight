@@ -15,6 +15,7 @@ import { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { isIdleSandbox } from '@runners/infrastructure/persistence/drizzle/idle-sandboxes';
+import { heardAfter } from '@runners/infrastructure/persistence/drizzle/last-heard';
 import {
   runner,
   runnerHost,
@@ -75,6 +76,7 @@ export class DrizzleRunnerReader
   ): Promise<ReadonlyMap<string, readonly string[]>> {
     const now = this.clock.now();
     const hostsWithHeartbeatSince = RunnerHost.staleBefore(now);
+    const silentBefore = Runner.silentBefore(now);
     const runnersEndedSince = Runner.endedRetentionSince(now);
     const [hosts, runners] = await Promise.all([
       this.db
@@ -92,7 +94,10 @@ export class DrizzleRunnerReader
         .where(
           and(
             eq(runner.workspaceId, workspaceId.value),
-            or(isNull(runner.endedAt), gt(runner.endedAt, runnersEndedSince)),
+            or(
+              and(isNull(runner.endedAt), heardAfter(silentBefore)),
+              gt(runner.endedAt, runnersEndedSince),
+            ),
           ),
         ),
     ]);

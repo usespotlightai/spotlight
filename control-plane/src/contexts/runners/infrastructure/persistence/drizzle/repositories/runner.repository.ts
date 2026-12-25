@@ -4,6 +4,10 @@ import { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import { RunnerVersionConflictError } from '@runners/domain/exceptions/runner-version-conflict.error';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import type { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
+import {
+  lastHeard,
+  silentSince,
+} from '@runners/infrastructure/persistence/drizzle/last-heard';
 import { toRunner } from '@runners/infrastructure/persistence/drizzle/mappers/runner.mapper';
 import { runner } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import {
@@ -184,6 +188,17 @@ export class DrizzleRunnerRepository implements RunnerRepository {
       .where(and(eq(runner.workspaceId, workspaceId.value), mayBeAlive(now)));
 
     return rows.map(toRunner).filter((each) => each.isAlive(now));
+  }
+
+  async silentSince(cutoff: Date, max: number): Promise<readonly Runner[]> {
+    const rows = await this.context.db
+      .select()
+      .from(runner)
+      .where(and(isNull(runner.endedAt), silentSince(cutoff)))
+      .orderBy(lastHeard, runner.id)
+      .limit(max);
+
+    return rows.map(toRunner);
   }
 
   async findByWork(work: RunnerWork): Promise<readonly Runner[]> {

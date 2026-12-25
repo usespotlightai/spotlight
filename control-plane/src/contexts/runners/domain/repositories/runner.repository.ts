@@ -25,5 +25,8 @@ export interface RunnerRepository {
     now: Date,
   ): Promise<readonly Runner[]>;
 
+  // Those that have not ended and were last heard from then or earlier, the longest silent first.
+  silentSince(cutoff: Date, max: number): Promise<readonly Runner[]>;
+
   findByWork(work: RunnerWork): Promise<readonly Runner[]>;
 }

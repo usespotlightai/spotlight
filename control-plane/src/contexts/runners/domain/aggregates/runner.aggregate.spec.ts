@@ -127,6 +127,20 @@ describe('Runner', () => {
     expect(() => ended.heartbeat(later(5))).toThrow(RunnerEndedError);
   });
 
+  it('is silent once nothing was heard from it for a day, and never after it ended', () => {
+    const day = 24 * 60 * 60_000;
+    const working = aRunner().claim(RUN, later(0)).heartbeat(later(1_000));
+
+    expect(working.isSilentAt(later(day))).toBe(false);
+    expect(working.isSilentAt(later(day + 1_000))).toBe(true);
+    expect(working.ended(later(2_000)).isSilentAt(later(2 * day))).toBe(false);
+    expect(aRunner().isSilentAt(later(day - 1))).toBe(false);
+    expect(aRunner().isSilentAt(later(day))).toBe(true);
+    expect(aRunner({ claimWithinMs: 2 * day }).isSilentAt(later(day))).toBe(
+      false,
+    );
+  });
+
   it('is discarded when released before it claimed anything, and ended after', () => {
     expect(aRunner().release(later(1)).isDiscarded).toBe(true);
 

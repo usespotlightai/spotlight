@@ -41,6 +41,8 @@ const MAX_HEARTBEAT_TIMEOUT_MS = Math.max(
 
 const ENDED_RETENTION_MS = 24 * 60 * 60_000;
 
+const SILENT_FOR_MS = 24 * 60 * 60_000;
+
 const RECORDS_AFTER_ENDING_MS = 2 * 60_000;
 
 export interface ClaimedWork {
@@ -317,6 +319,18 @@ export class Runner extends EventRecorder {
     return !this.hasEnded && now.getTime() < this.leaseExpiresAt.getTime();
   }
 
+  isSilentAt(now: Date): boolean {
+    return (
+      !this.hasEnded &&
+      !this.isAlive(now) &&
+      this.lastHeardAt <= Runner.silentBefore(now)
+    );
+  }
+
+  private get lastHeardAt(): Date {
+    return this.state.lastHeartbeatAt ?? this.claimedAt ?? this.startedAt;
+  }
+
   private get leaseExpiresAt(): Date {
     const { work } = this;
     const { lastHeartbeatAt, claimBy } = this.state;
@@ -328,6 +342,11 @@ export class Runner extends EventRecorder {
 
   static heartbeatTimedOutBefore(now: Date): Date {
     return new Date(now.getTime() - MAX_HEARTBEAT_TIMEOUT_MS);
+  }
+
+  // A runner that Spotlight last heard from before this was lost, however late its server or its laptop comes back.
+  static silentBefore(now: Date): Date {
+    return new Date(now.getTime() - SILENT_FOR_MS);
   }
 
   static endedRetentionSince(now: Date): Date {
@@ -472,11 +491,9 @@ export class Runner extends EventRecorder {
       return at;
     }
 
-    const { claimedAt } = this;
-    const { lastHeartbeatAt, startedAt } = this.state;
-    const lastHeard = lastHeartbeatAt ?? claimedAt ?? startedAt;
+    const { lastHeardAt } = this;
 
-    return lastHeard.getTime() < at.getTime() ? lastHeard : at;
+    return lastHeardAt.getTime() < at.getTime() ? lastHeardAt : at;
   }
 
   // The event says how long the runner ran, for which work, and through which pool or trust.
