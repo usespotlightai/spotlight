@@ -702,3 +702,23 @@ describe('HandoverFor.outcome of a run whose credential the model provider rejec
     );
   });
 });
+
+describe('HandoverFor.outcome of a run whose operator took away the permission to use secrets', () => {
+  it('says so in one sentence, not as a rejected credential', () => {
+    const handover = HandoverFor.outcome(
+      RunResult.of({
+        exitCode: 1,
+        failure: 'secrets-not-allowed',
+        message: 'Failed to authenticate. API Error: 403',
+        stopped: false,
+      }),
+    );
+
+    expect(handover.body.value).toBe(
+      'The operator of this deployment took away the permission to use secrets while the run was going on; answer the task to try again.',
+    );
+    expect(handover.kind === 'review' && handover.failure?.code).toBe(
+      'secrets-not-allowed',
+    );
+  });
+});

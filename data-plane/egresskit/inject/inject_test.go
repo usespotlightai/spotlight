@@ -492,3 +492,26 @@ func TestStripTakesOffEveryStandInAndInjectsNothing(t *testing.T) {
 		t.Errorf("query = %q, want the stand-in parameter taken off", target.RawQuery)
 	}
 }
+
+func TestNamesTheDeniedSecretThatARequestCarriesTheStandInOf(t *testing.T) {
+	injector, _ := injectorWithSecrets(t)
+
+	for sent, want := range map[string]bool{
+		"spotlight-egress:NOWHERE":                     true,
+		"Bearer spotlight-egress:NOWHERE":              true,
+		basicOf("sandbox", "spotlight-egress:NOWHERE"): true,
+		"spotlight-egress:NOWHERE_ELSE":                false,
+		"Bearer spotlight-egress:LINEAR_API_KEY":       false,
+		basicOf("sandbox", "NOWHERE"):                  false,
+		"NOWHERE":                                      false,
+	} {
+		header := &http.Request{Header: http.Header{"Authorization": {sent}}, URL: &url.URL{}}
+		query := &http.Request{Header: http.Header{}, URL: &url.URL{RawQuery: url.Values{"key": {sent}}.Encode()}}
+		for _, request := range []*http.Request{header, query} {
+			denied, ok := injector.Denied(request)
+			if ok != want || (want && denied != (protocol.DeniedSecret{Secret: "NOWHERE", Reason: "no such secret"})) {
+				t.Errorf("%q names a denied secret: %v %+v", sent, ok, denied)
+			}
+		}
+	}
+}

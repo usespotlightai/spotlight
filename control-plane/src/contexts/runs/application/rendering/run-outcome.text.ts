@@ -13,6 +13,9 @@ const attemptsOf = (count: number | null): string =>
 const triesOf = (count: number | null): string =>
   counted(count, 'try', 'tries');
 
+const NOT_ALLOWED =
+  'The operator of this deployment took away the permission to use secrets while the run was going on.';
+
 export const runOutcomeText = (outcome: RunOutcome): string | null => {
   if (outcome.stopped) {
     return 'A person stopped the run.';
@@ -36,6 +39,10 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
     }
     case 'timed-out':
       return `Sandbox stopped at the host's time limit. No runner finished the run after ${attemptsOf(outcome.attempts)}.`;
+    case 'secrets-not-allowed':
+      return outcome.detail === null
+        ? NOT_ALLOWED
+        : `${NOT_ALLOWED} The harness said: ${outcome.detail}`;
     case undefined:
     case 'cancelled':
     case 'exited':

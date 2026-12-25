@@ -87,7 +87,7 @@ const REASON_DESCRIPTION: Record<ConnectionReason, string> = {
   'private-address':
     'Egress blocked the connection. The host has a private or local address, and the allow-list of egress does not name the host.',
   'not-bound':
-    'Egress blocked the request. Egress injects a secret only for a host that a secret of the run is bound to, and no secret is bound to this host.',
+    'Egress blocked the request. Egress injects a secret only for a host that a secret of the run is bound to. No secret is bound to this host, or the run may not use the secret.',
   'no-such-host': 'Egress could not connect. The host name has no DNS record.',
   'timed-out': 'Egress could not connect. The host did not answer in time.',
   'tls-failed':

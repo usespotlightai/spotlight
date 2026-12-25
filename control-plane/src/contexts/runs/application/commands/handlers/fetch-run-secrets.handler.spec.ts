@@ -1,3 +1,4 @@
+import type { RunnerClaimantsPort } from '@runners/application/ports/runner-claimants.port';
 import type {
   EgressAuthentication,
   RunnerEgressPort,
@@ -78,6 +79,7 @@ const fetching = (
   run: Run | null = leasedRun(),
   after: Run | null = run,
   shared: SharedEgressAuthentication | null = null,
+  mayUseSecrets = true,
 ) => {
   const fetchesMade: RunSecretFetch[] = [];
   const lost: string[] = [];
@@ -112,6 +114,29 @@ const fetching = (
       endedFor: async () => {},
     },
     { hosts: () => ['storage.example.com'] },
+    partial<RunnerClaimantsPort>({ mayUseSecrets: async () => mayUseSecrets }),
+    {
+      boundIn: async (_workspace, names) =>
+        [
+          {
+            name: 'LINEAR_API_KEY',
+            hosts: ['mcp.linear.app', 'api.linear.app'],
+          },
+          { name: 'NOT_USED', hosts: ['api.example.com'] },
+        ]
+          .filter(({ name }) => names.includes(name))
+          .map(({ name, hosts }) => ({
+            name,
+            bindings: hosts.map((host) => ({
+              host,
+              location: 'header',
+              name: 'authorization',
+              sent: `Bearer spotlight-egress:${name}`,
+            })),
+            awaitingValue: false,
+            allowsSandbox: false,
+          })),
+    },
   );
   const clock = partial<ClockPort>({ now: () => NOW });
   const handler = new FetchRunSecretsHandler(egress, fetches, clock);
@@ -279,6 +304,39 @@ describe('FetchSharedRunSecretsHandler', () => {
     ]);
   });
 
+  it('hands out no secret once the operator does not allow them for the runner any more, and says why, while the run keeps its hosts', async () => {
+    const { through, fetches } = fetching(
+      null,
+      leasedRun(),
+      leasedRun(),
+      SHARED,
+      false,
+    );
+    const reason =
+      'The operator of this deployment does not allow the platform pool runs that use secrets.';
+
+    await expect(
+      through.execute(
+        new FetchSharedRunSecretsCommand(
+          'shared-token',
+          'proxy-credential',
+          'node-key',
+        ),
+      ),
+    ).resolves.toEqual({
+      outcome: 'fetched',
+      runId: 'run_1',
+      extraAllowedHosts: ['storage.example.com'],
+      bound: ['api.linear.app', 'mcp.linear.app'],
+      secrets: [],
+      denied: [
+        { secret: 'LINEAR_API_KEY', reason },
+        { secret: 'GONE', reason },
+      ],
+    });
+    expect(fetches).toEqual([]);
+  });
+
   it('rejects an unknown egress token, or a proxy credential that matches no runner', async () => {
     for (const [token, credential] of [
       ['other', 'proxy-credential'],
@@ -322,21 +380,25 @@ describe('FetchSharedRunSecretsHandler', () => {
 
   it('answers a leased run that injects no secrets, so egress stops requesting', async () => {
     const plain = leasedRun('ws_1', RUNNER, { injectedSecrets: [] });
-    const { through } = fetching(null, plain, plain, SHARED);
 
-    await expect(
-      through.execute(
-        new FetchSharedRunSecretsCommand(
-          'shared-token',
-          'proxy-credential',
-          'node-key',
+    for (const mayUseSecrets of [true, false]) {
+      const { through } = fetching(null, plain, plain, SHARED, mayUseSecrets);
+
+      await expect(
+        through.execute(
+          new FetchSharedRunSecretsCommand(
+            'shared-token',
+            'proxy-credential',
+            'node-key',
+          ),
         ),
-      ),
-    ).resolves.toMatchObject({
-      outcome: 'fetched',
-      runId: 'run_1',
-      bound: [],
-    });
+      ).resolves.toMatchObject({
+        outcome: 'fetched',
+        runId: 'run_1',
+        bound: [],
+        denied: [],
+      });
+    }
   });
 
   it('never takes the egress token of an egress sidecar', async () => {

@@ -18,6 +18,7 @@ describe('RunFailure', () => {
     ['unfetched', true, 4],
     ['usage-limited', true, 6],
     ['credential-rejected', true, 6],
+    ['secrets-not-allowed', true, 6],
   ])(
     'states whether a run that %s may be retried (%s, %i attempts in all)',
     (code, allowsRetry, maxAttempts) => {
@@ -37,6 +38,7 @@ describe('RunFailure', () => {
         'start-gate-unanswered',
         'refused',
         'runner-lost',
+        'secrets-not-allowed',
         'timed-out',
         'unprepared',
         'unfetched',
@@ -71,6 +73,7 @@ describe('RunFailure', () => {
   it.each([
     ['exited', 'work'],
     ['timed-out', 'work'],
+    ['secrets-not-allowed', 'infrastructure'],
     ['refused', 'refused'],
     ['unprepared', 'setup'],
     ['unfetched', 'infrastructure'],
