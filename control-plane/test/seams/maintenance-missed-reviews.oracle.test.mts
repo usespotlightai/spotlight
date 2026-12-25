@@ -196,7 +196,7 @@ oracleProperty({
     authority:
       "record-missed-reviews.service.spec.ts: 'marks how far a clean pass got, so the next start reads only reviews after it, less the overlap', 'leaves the mark where it was after a pass a review failed', 'records each review once when it runs again', 'counts a review GitHub would not give as failed, so the worker tries again' and 'does not read again a review already recorded or kept without a run'.",
     limits:
-      'At most five steps of forty minutes. At a pass GitHub answers for all reviews or for none. How a review is recorded, on which run, is in record-corrections.service.spec.ts.',
+      'At most five steps of forty minutes. At a pass GitHub answers for all reviews or for none. No review was kept without a run before; that such a one is not read again is in the unit tests. How a review is recorded, on which run, is in record-corrections.service.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-missed-reviews.service.ts#RecordMissedReviews.recordMissed',

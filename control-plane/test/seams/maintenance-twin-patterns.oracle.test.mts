@@ -223,7 +223,7 @@ oracleProperty({
     authority:
       "correction-twins.spec.ts: 'folds each later pattern into the oldest one', 'pairs a correction naming two mistakes with its twin by the one key they differ in', 'keeps apart corrections that say different things', 'folds nothing when one twin names a second mistake besides the pattern both share', 'keeps apart short corrections that read alike', 'folds a watching twin into a pattern already being fixed', 'folds into what absorption keeps, so every fold names the same pattern' and 'folds nothing when neither twin can take the other in'. That the first name stays when both were seen at once is the code’s own.",
     limits:
-      'Three corrections in three patterns of one line, all about the change itself; either all or the first two say the same words. Where two patterns being fixed could take the same one, either may. What happens to the corrections of a pattern that goes is in the unit tests of the pattern.',
+      'Three corrections in three patterns of one line, all about the change itself; either all or the first two say the same words. Where two patterns being fixed could take the same one, either may. Which of two patterns stays, whatever joined them, is in the oracle maintenance-absorption. What happens to the corrections of a pattern that goes is in the unit tests of the pattern.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/correction-twins.ts#twinFoldsOf',
@@ -231,8 +231,6 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/correction-twins.ts#firstSeen',
     'src/contexts/maintenance/domain/services/correction-twins.ts#onlyOneOf',
     'src/contexts/maintenance/domain/services/correction-twins.ts#twinTextOf',
-    'src/contexts/maintenance/domain/services/pattern-absorption.ts#patternAbsorptionOf',
-    'src/contexts/maintenance/domain/services/pattern-absorption.ts#furtherAlong',
   ],
   histories: HISTORIES,
   label: ({ sorted, say, stages }) =>

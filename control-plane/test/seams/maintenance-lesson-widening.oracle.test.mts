@@ -27,6 +27,9 @@ const LEARNED = [
   'at another station of its line',
   'on another line of its team',
   'in another team',
+  'at a third station of its line',
+  'on a third line of its team',
+  'in a third team',
 ] as const;
 
 // What may keep a lesson from confirming another.
@@ -68,8 +71,15 @@ const GOOD = {
 } as const;
 
 const PLACED: readonly Peer[] = SCOPES.flatMap((scope) =>
-  LEARNED.map((learned) => ({ ...GOOD, scope, learned })),
+  LEARNED.slice(0, 4).map((learned) => ({ ...GOOD, scope, learned })),
 );
+
+// Learned at a third place, each of the width that place counts for.
+const THIRD: readonly Peer[] = [
+  { ...GOOD, scope: 'station', learned: 'at a third station of its line' },
+  { ...GOOD, scope: 'line', learned: 'on a third line of its team' },
+  { ...GOOD, scope: 'team', learned: 'in a third team' },
+];
 
 const PEERS: readonly Peer[] = PLACED.flatMap((peer) => [
   ...FLAWS.map((flaw) => ({ ...peer, flaw })),
@@ -84,7 +94,7 @@ const HISTORIES: readonly History[] = SCOPES.flatMap((scope) => [
   ]),
   ...PEERS.map((peer) => ({ scope, flaw: 'none' as const, peers: [peer] })),
   ...PEERS.flatMap((one) =>
-    PLACED.map((other) => ({
+    [...PLACED, ...THIRD].map((other) => ({
       scope,
       flaw: 'none' as const,
       peers: [one, other],
@@ -101,8 +111,18 @@ interface Widened {
   readonly places: number;
 }
 
-// How far away each was learned: 0 is the same station, 3 another team.
-const farOf = ({ learned }: Peer): number => LEARNED.indexOf(learned);
+// The narrowest place that holds both the lesson and this one, as its position in SCOPES: 0 when both were learned at one station, 1 at two stations of one line, 2 on two lines of one team, 3 in two teams. So a lesson that holds for a place of this width or a wider one holds for both.
+const FAR: Readonly<Record<Peer['learned'], number>> = {
+  'at its station': 0,
+  'at another station of its line': 1,
+  'on another line of its team': 2,
+  'in another team': 3,
+  'at a third station of its line': 1,
+  'on a third line of its team': 2,
+  'in a third team': 3,
+};
+
+const farOf = ({ learned }: Peer): number => FAR[learned];
 
 const expectedOf = ({ scope, flaw, peers }: History): Widened | null => {
   const width = SCOPES.indexOf(scope);
@@ -133,7 +153,12 @@ const expectedOf = ({ scope, flaw, peers }: History): Widened | null => {
 
   return alreadyWider || confirming.length === 0
     ? null
-    : { to, confirmedBy: confirming, places: 2 };
+    : {
+        to,
+        confirmedBy: confirming,
+        // Its own place, and each other one once.
+        places: 1 + new Set(confirming.map((at) => peers[at].learned)).size,
+      };
 };
 
 // ---- The driver ----
@@ -148,6 +173,9 @@ const PLACES = {
   'at another station of its line': ['team_1', 'line_1', 'station_2'],
   'on another line of its team': ['team_1', 'line_2', 'station_3'],
   'in another team': ['team_2', 'line_3', 'station_4'],
+  'at a third station of its line': ['team_1', 'line_1', 'station_5'],
+  'on a third line of its team': ['team_1', 'line_4', 'station_6'],
+  'in a third team': ['team_3', 'line_5', 'station_7'],
 } as const;
 
 const CUES = {
@@ -243,7 +271,7 @@ oracleProperty({
   id: 'maintenance-lesson-widening',
   law: {
     statement:
-      'A lesson widens by one step, from its station to its line, to its team, to its workspace, when a lesson of the same width says the same, was learned at another place within that wider one, and comes from another pattern. Both must be sure enough, seen within 90 days, not replaced, decided on what proposers may see, and free of a file of their station. It stays when a wider lesson that holds there already teaches the same.',
+      'A lesson widens by one step, from its station to its line, to its team, to its workspace, when a lesson of the same width says the same, was learned at another place within that wider one, and comes from another pattern. Both must be sure enough, seen within 90 days, not replaced, decided on what proposers may see, and free of a file of their station. It says at how many places that was learned, its own among them and each once. It stays when a wider lesson that holds there already teaches the same.',
     authority:
       "lesson-scope.spec.ts: 'widens a line’s lesson to its team when another line of the team learned the same with medium confidence, and records why', 'widens one step only, a team’s lesson to the workspace only when another team learned the same', 'keeps a lesson where it is without independent, confident, alike evidence, or when a wider one already covers it', 'counts only peers of other patterns that hold elsewhere and stand, and is not held back by a weak wider lesson' and 'takes no confirmation from a lesson too stale to show in a brief'.",
     limits:

@@ -112,7 +112,7 @@ oracleProperty({
   id: 'maintenance-usage-search-again',
   law: {
     statement:
-      'Spotlight searches again for a usage pattern, a day after its search ended with a verdict at the earliest, once it is found on twice the tasks it was found on when that search ended. When none of its tasks is named any more, that alone is no reason to search.',
+      'Spotlight searches again for a usage pattern, a day after its search ended with a verdict at the earliest, once it is found on twice the tasks it was found on when that search ended. When none of its tasks is named any more, a search could compare only on the success of the station; that alone is no reason to search.',
     authority:
       "search-again.spec.ts: 'weighs a usage pattern by the tasks it was found on when its search ended' and 'searches again once the pattern showed on at least as many new tasks at the station as that search saw, and on 3 or more'.",
     limits:

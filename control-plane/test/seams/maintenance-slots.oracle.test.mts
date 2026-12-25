@@ -66,7 +66,14 @@ interface History {
   readonly slots: Slots;
 }
 
-const HISTORIES: readonly History[] = STAGES.flatMap((first) =>
+// The first cannot be linked to itself.
+const FIRST = STAGES.filter(
+  (stage) =>
+    stage !== 'waits for a task, linked to the first' &&
+    stage !== 'went to the search of the first',
+);
+
+const HISTORIES: readonly History[] = FIRST.flatMap((first) =>
   STAGES.flatMap((second) =>
     STAGES.flatMap((third) =>
       SLOTS.flatMap((slots) =>

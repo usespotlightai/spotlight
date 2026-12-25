@@ -25,6 +25,8 @@ interface Kept {
   // The second is the first in other words.
   readonly says: 'one thing' | 'one thing otherwise' | 'another thing';
   readonly surely: boolean;
+  // What sets it apart from the failure and the part of the config that the brief is about, if anything does.
+  readonly on?: 'another failure' | 'another part of the config';
   // Days since something was seen of it.
   readonly age: number;
 }
@@ -121,6 +123,22 @@ const KEPT: readonly Kept[] = [
     surely: true,
     age: 6,
   },
+  {
+    scope: 'station',
+    learned: 'here',
+    says: 'one thing',
+    surely: true,
+    age: 0,
+    on: 'another failure',
+  },
+  {
+    scope: 'station',
+    learned: 'here',
+    says: 'one thing',
+    surely: true,
+    age: 0,
+    on: 'another part of the config',
+  },
 ];
 
 interface History {
@@ -158,7 +176,8 @@ const expectedOf = ({ lessons, about }: History): readonly number[] => {
   // Positive when the first is the stronger.
   const over = (one: Kept, other: Kept): number =>
     Number(one.surely) - Number(other.surely) || other.age - one.age;
-  const topic = ({ says }: Kept) => says === 'another thing';
+  const topic = ({ says, on }: Kept) =>
+    `${says === 'another thing'} ${on ?? ''}`;
   const read: { readonly at: number; readonly is: Kept }[] = [];
 
   for (const [at, is] of lessons.entries()) {
@@ -170,6 +189,7 @@ const expectedOf = ({ lessons, about }: History): readonly number[] => {
       (each) =>
         each.is.scope === is.scope &&
         each.is.says === is.says &&
+        each.is.on === is.on &&
         // The lessons of a station are its own; a wider place is one place for all in it.
         (is.scope !== 'station' || each.is.learned === is.learned),
     );
@@ -181,8 +201,11 @@ const expectedOf = ({ lessons, about }: History): readonly number[] => {
     }
   }
 
-  const relevance = ({ learned }: Kept): number =>
-    about === 'the station' && learned === 'here' ? 1 : 0;
+  // The failure says more than the station and the part of the config together, the station more than the part.
+  const relevance = ({ learned, on }: Kept): number =>
+    (on === 'another failure' ? 0 : 4) +
+    (about === 'the station' && learned === 'here' ? 2 : 0) +
+    (on === 'another part of the config' ? 0 : 1);
 
   return read
     .filter(
@@ -242,11 +265,12 @@ const lessonOf = (kept: Kept, at: number): Lesson => {
       stationId: StationId.of(place.station),
       scope: kept.scope,
       kind: 'procedure',
-      failureMode: 'retry-loop',
+      failureMode:
+        kept.on === 'another failure' ? 'failing-tool-call' : 'retry-loop',
       cue: CUES[kept.says],
       patternId: null,
     },
-    component: 'prompt',
+    component: kept.on === 'another part of the config' ? 'skill' : 'prompt',
     change: null,
     evidence: {
       source: 'canary',
@@ -265,11 +289,11 @@ oracleProperty({
   id: 'maintenance-lessons-in-a-brief',
   law: {
     statement:
-      'A brief about a station holds the lessons of the workspace, of its team, of its line and of the station itself, and one about a whole line those of all its stations; nothing learned for another place. A lesson with nothing new seen of it for more than 90 days is left out. Of lessons that say the same for the same place it holds the surer one, then the newer one. When a wider lesson teaches the same at least as surely and as lately, it holds only the wider one. Those learned at the station come first, then the surer, then the newer, and at most five.',
+      'A brief about a station holds the lessons of the workspace, of its team, of its line and of the station itself, and one about a whole line those of all its stations; nothing learned for another place. A lesson with nothing new seen of it for more than 90 days is left out. Of lessons that say the same for the same place it holds the surer one, then the newer one, then the one learned first. When a wider lesson teaches the same at least as surely and as lately, it holds only the wider one. Lessons about another failure or another part of the config never say the same. Those about the failure of the brief come first, then those learned at the station, then those about its part of the config, then the surer, then the newer, and at most five.',
     authority:
       "lesson-selection.spec.ts: 'reads up to five of the station’s lessons, its failure mode first, then the most confident', 'leaves out lessons of other stations, ones only the gate speaks for, and ones with no new evidence for 90 days', 'reads lessons with the same key as one, the strongest on what proposers may see, so a gate result never chooses' and 'reads a team lesson learned on another line, and a narrower one it echoes through it'.",
     limits:
-      'All lessons are of one failure and one part of the config, and helped. How words that differ are found to say the same is in lesson-scope.spec.ts, and what is hidden from proposers in the oracle maintenance-lesson-verdicts.',
+      'All lessons helped. No two different ones are equal in all that orders them. How words that differ are found to say the same is in lesson-scope.spec.ts, and what is hidden from proposers in the oracle maintenance-lesson-verdicts.',
   },
   owns: [
     'src/contexts/maintenance/domain/services/lesson-selection.ts#lessonsForBrief',
@@ -283,7 +307,7 @@ oracleProperty({
   ],
   histories: HISTORIES,
   label: ({ lessons, about }) =>
-    `about ${about}: ${lessons.map(({ scope, learned, says, surely, age }) => `one of the ${scope} learned ${learned} says ${says} ${surely ? 'surely' : 'less surely'}, ${age} days ago`).join('; ')}`,
+    `about ${about}: ${lessons.map(({ scope, learned, says, surely, age, on }) => `one of the ${scope} learned ${learned} says ${says} ${surely ? 'surely' : 'less surely'}, ${age} days ago${on ? `, about ${on}` : ''}`).join('; ')}`,
   model: expectedOf,
   driver: noting(({ lessons, about }, observe) => {
     observe(

@@ -331,7 +331,7 @@ oracleProperty({
     authority:
       "record-corrections.service.spec.ts: 'records a review comment from a person inside the repository', 'records a review body only once when GitHub sends it again', 'leaves out a review body from outside the repository', 'leaves out an approving review, whatever its body says', 'leaves out a review with nothing written in its body', 'pairs a review comment and a review with the agent’s next push, from the commit each was on' and 'records a revert of the task’s change with the reason the revert gives, so the grouper can judge it'.",
     limits:
-      'At most three things told, of one pull request whose agent run is known. Which run a correction goes to is in the oracle maintenance-reviewed-run. A push that Spotlight hears of before the task kept it is in record-corrections.service.spec.ts.',
+      'At most three things told, of one pull request whose agent run is known. Each comment and review is on the commit of the agent. Which run a correction goes to is in the oracle maintenance-reviewed-run. A push that Spotlight hears of before the task kept it is in record-corrections.service.spec.ts.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.commented',

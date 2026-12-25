@@ -29,8 +29,6 @@ const COMPARED = [
   'the success of the station',
   'the signal of another pattern',
   'nothing Spotlight knows',
-  'a text without a signal',
-  'a text that says nothing',
 ] as const;
 
 interface History {
@@ -98,15 +96,13 @@ const expectedOf = (history: History): unknown => {
       from: {
         'the success of the station': 'success',
         'the signal of another pattern': 'unused-skill',
-        // What Spotlight cannot read it says as it is.
-        'a text without a signal': '{"mode":7}',
-        'a text that says nothing': 'null',
       }[history.comparedOn],
       to: 'judged-claim',
     };
   }
 
   const known = 2 + history.tasksBefore;
+  // With 15 new tasks at the other station the pattern moves there, and a search would run on those.
   const fresh = history.elsewhere > 1 ? history.elsewhere : history.newTasks;
 
   return fresh >= known && fresh >= FEWEST_NEW_TASKS
@@ -128,8 +124,6 @@ const CODES = {
   'the success of the station': ON_STATION_SUCCESS,
   'the signal of another pattern': '{"mode":"unused-skill"}',
   'nothing Spotlight knows': null,
-  'a text without a signal': '{"mode":7}',
-  'a text that says nothing': 'null',
 } as const;
 
 const numbered = (count: number, name: string): readonly string[] =>

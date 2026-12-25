@@ -1,6 +1,7 @@
 // When two patterns of a line show the same cause, from what was seen of them alone.
 //
 //   the same command fails at one station, on a common task     // → the same
+//   it fails for one, and the other repeats it                  // → the same
 //   the same command, at two stations or on other tasks         // → not
 //   two common runs                                             // → the same
 //   three common tasks, more than half of all, at one station   // → the same
@@ -11,6 +12,7 @@ import type {
   PatternMember,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { overlapOf } from '@maintenance/domain/services/pattern-links';
+import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import type {
   NamedTask,
   UsageExample,
@@ -33,6 +35,7 @@ const SEEN = {
   'costs much': null,
   'fails pnpm test': ['Bash', 'pnpm test', 'exit 1'],
   'fails PNPM  Test': ['Bash', ' PNPM  Test', 'exit 2'],
+  'repeats pnpm test': ['Bash', 'pnpm test'],
   'fails a long command': ['Bash', LONG, 'exit 1'],
   'fails a tool without a command': ['Read'],
   'fails gh pr create, signed out': [
@@ -59,6 +62,7 @@ const WHATS = [
   'costs much',
   'fails pnpm test',
   'fails PNPM  Test',
+  'repeats pnpm test',
   'fails a long command',
   'fails a tool without a command',
   'fails gh pr create, signed out',
@@ -109,6 +113,7 @@ const PULL_REQUEST: ReadonlySet<What> = new Set([
 const COMMANDS: Readonly<Partial<Record<What, readonly [string, string]>>> = {
   'fails pnpm test': ['pnpm test', 'pnpm test'],
   'fails PNPM  Test': ['pnpm test', ' PNPM  Test'],
+  'repeats pnpm test': ['pnpm test', 'pnpm test'],
   'fails a long command': ['long', `pnpm test ${'a'.repeat(50)}…`],
   'fails a tool without a command': ['Read', 'Read'],
 };
@@ -158,6 +163,14 @@ const expectedOf = ({
 
 // ---- The driver ----
 
+const detectorOf = (what: What): UsageDetector => {
+  if (what === 'repeats pnpm test') {
+    return 'retry-loop';
+  }
+
+  return SEEN[what] === null ? 'cost-outlier' : 'failing-tool-call';
+};
+
 const patternOf = (
   what: What,
   station: string,
@@ -184,7 +197,7 @@ const patternOf = (
     stations: [stationId],
     evidence: partial<PatternEvidence & { readonly source: 'usage' }>({
       source: 'usage',
-      detector: call === null ? 'cost-outlier' : 'failing-tool-call',
+      detector: detectorOf(what),
       stationId,
       finding: partial<UsageFinding>({
         // A finding of another kind names its subject as well.
@@ -229,7 +242,7 @@ oracleProperty({
   id: 'maintenance-same-cause',
   law: {
     statement:
-      'Two patterns show the same cause when, at one station, they fail in the same way to use what Spotlight does for them, or the same command fails on a common task, however it is spaced or capitalised. They also do when two common runs show both, or when three common tasks at one station do and those are more than half of all their tasks. The reason says which, and shows at most 60 characters of the command. Two patterns of what people corrected are never compared by this.',
+      'Two patterns show the same cause when, at one station, they fail in the same way to use what Spotlight does for them, or the same command fails or is repeated on a common task, however it is spaced or capitalised. They also do when two common runs show both, or when three common tasks at one station do and those are more than half of all their tasks. The reason says which, and shows at most 60 characters of the command. Two patterns of what people corrected are never compared by this.',
     authority:
       "pattern-links.spec.ts: 'links a failing command and the retry loop on it, at the same station, by the command (R7-7)', 'does not link the same command at another station, or on other tasks', 'links two patterns seen in the same runs, or on most of the same tasks', 'never links two patterns of corrections: grouping compares what they say' and 'does not link the same fault at another station'.",
     limits:

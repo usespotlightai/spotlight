@@ -169,7 +169,7 @@ oracleProperty({
   id: 'maintenance-measured-signals',
   law: {
     statement:
-      'A live run shows a pattern of cost when it costs the bar of the pattern or more. A replay is held to what the live config cost on the same task instead: it shows the pattern until it won back half of the excess that the pattern was found at, on a scale of ratios. A run shows a pattern of a full context window when it overflowed, or used that share of its window. Without a price in the same currency, without a price of the live config to compare with, or without a reading of the window, the run tells nothing.',
+      'A live run shows a pattern of cost when it costs the bar of the pattern or more. A replay is held to what the live config cost on the same task instead: it shows the pattern until it won back half of the excess that the pattern was found at, on a scale of ratios. Of several runs of the live config on that task, the average of those with a price counts. A run shows a pattern of a full context window when it overflowed, or used that share of its window. Without a price in the same currency, without a price of the live config above zero and in one currency to compare with, or without a reading of the window, the run tells nothing.',
     authority:
       "pattern-signal.spec.ts: 'measures context, setup and cost against the bar of the signal', 'holds a replay compared with the live config’s replay of its task to a share of that run’s cost, not the bar live runs set', 'tells nothing from a run it cannot read, nor a judged claim from the journal' and 'counts an overflowed run as full, and a run that changed nothing as no rediscovery evidence'.",
     limits:

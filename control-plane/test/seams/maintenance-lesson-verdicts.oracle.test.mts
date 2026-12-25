@@ -3,6 +3,7 @@
 //   it merged, and the pattern went down                   // → helped, medium
 //   then its canary did worse                              // → hurt, high
 //   it was picked, then the search takes that back         // → only the last word counts
+//   its canary did well, then is said to have ended unclear   // → the first word counts
 //   the held-out tasks broke                               // → hurt, but no proposer sees that
 import { Lesson } from '@maintenance/domain/aggregates/lesson.aggregate';
 import type {
@@ -225,11 +226,11 @@ oracleProperty({
   id: 'maintenance-lesson-verdicts',
   law: {
     statement:
-      'A lesson says what the strongest evidence says, and the last of those that are equally strong. A canary gives high confidence unless it says medium itself or ends unclear; what leaves the question open gives low, and everything else medium. A revert for something else, and evidence that decides nothing, leave it confounded and low. The same evidence counts once, and of what one search says of the change only its last word counts. A proposer reads the lesson without what the gate and the pick say of it, as if that did not exist, and does not read it at all when nothing else is known.',
+      'A lesson says what the strongest evidence says, and the last of those that are equally strong. A canary gives high confidence unless it says medium itself or ends unclear; what leaves the question open gives low, and everything else medium. A revert for something else, and evidence that decides nothing, leave it confounded and low. Of what one canary, one merge, one revert or one return of the pattern says, only the first word counts; of what the screen, the gate and the pick of one search say, only the last. A proposer reads the lesson without what the gate and the pick say of it, as if that did not exist, and does not read it at all when nothing else is known.',
     authority:
       "lesson.aggregate.spec.ts: 'derives its verdict and confidence from the strongest evidence, the newest among equals, and only a canary gives high', 'is confounded and low with nothing that decides, and after a revert for another cause', 'counts the same evidence once, and takes a search’s latest word on the candidate, as when it withdraws a pick' and 'shows a proposer only what it may see, with the verdict that evidence gives'.",
     limits:
-      'One change with at most three things seen of it, from one search, one pull request and one canary, each heard in the order it happened.',
+      'One change with at most three things seen of it, from one search, one pull request and one canary, each heard in the order it happened. The evidence of a pull request on its own is not tried.',
   },
   owns: [
     'src/contexts/maintenance/domain/aggregates/lesson.aggregate.ts#Lesson.withEvidence',
