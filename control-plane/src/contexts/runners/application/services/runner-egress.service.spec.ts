@@ -8,6 +8,7 @@ import {
 } from '@runners/domain/aggregates/egress.fake-spec';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import {
+  aPlatformPool,
   aPushPool,
   aRunner,
   hashOf,
@@ -48,6 +49,7 @@ const egressOf = (
     pool?: RunnerPool | null;
     egress?: Egress | null;
     platform?: PlatformEgressSettings | null;
+    platformPoolSet?: boolean;
     open?: boolean;
     saved?: Runner[];
   } = {},
@@ -78,6 +80,7 @@ const egressOf = (
       isOpen: async () => input.open ?? true,
     }),
     input.platform === undefined ? PLATFORM : input.platform,
+    { platformPoolSet: input.platformPoolSet ?? true },
   );
 
 const throughShared = () =>
@@ -228,6 +231,49 @@ describe('RunnerEgress', () => {
           later(1),
         ),
       ).resolves.toMatchObject({ egressId: 'spotlight', work: null });
+    });
+
+    it('authorizes a runner of the platform pool, and takes its connection records, only while the deployment sets the platform provisioner, so that it gets no secret after', async () => {
+      const spotlight = { egressId: 'spotlight' };
+      const egress = EgressReference.platform();
+
+      for (const pool of [
+        aPlatformPool({ egress, allows: { allowsSecrets: true } }),
+        aPlatformPool({ egress, maxRuns: 5 }),
+      ]) {
+        const runner = proxied(pool).claim(RunnerWork.run('run_1'), later(1));
+        const set = egressOf(runner, { pool });
+        const unset = egressOf(runner, { pool, platformPoolSet: false });
+
+        await expect(
+          set.authorizeRunner(spotlight, 'proxy-credential', later(2)),
+        ).resolves.toMatchObject({ work: { kind: 'run', id: 'run_1' } });
+        await expect(
+          unset.authorizeRunner(spotlight, 'proxy-credential', later(2)),
+        ).resolves.toBeNull();
+        await expect(
+          unset.runnerForConnectionRecords(
+            spotlight,
+            'proxy-credential',
+            later(2),
+          ),
+        ).resolves.toBeNull();
+      }
+    });
+
+    it('authorizes a runner of a push pool of the workspace also while the deployment sets no platform provisioner', async () => {
+      const pool = aPushPool({ egress: EgressReference.platform() });
+
+      await expect(
+        egressOf(proxied(pool), {
+          pool,
+          platformPoolSet: false,
+        }).authorizeRunner(
+          { egressId: 'spotlight' },
+          'proxy-credential',
+          later(1),
+        ),
+      ).resolves.toMatchObject({ egressId: 'spotlight' });
     });
 
     it('does not accept an unknown credential, a runner that is no longer alive, or a pool that names another egress', async () => {

@@ -7,11 +7,19 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SetPlatformPoolCommand } from '@runners/application/commands/platform-pool.commands';
 import {
+  RUNNER_EGRESS,
+  type RunnerEgressPort,
+} from '@runners/application/ports/runner-egress.port';
+import {
   RUNNER_READINESS,
   type RunnerReadinessPort,
 } from '@runners/application/ports/runner-readiness.port';
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
+import {
+  TOKEN_ISSUER,
+  type TokenIssuer,
+} from '@shared-kernel/application/ports/token-issuer.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -404,6 +412,125 @@ describe('platform runner pool (e2e)', () => {
     ).toEqual([{ state: 'queued', attempt: 1, reservedFor: null }]);
   });
 
+  it('keeps the platform pool, with the permission that the operator took away, while the deployment sets no platform provisioner, and gives its live runners no secret value then', async () => {
+    const allowSecrets = (allowsSecrets: boolean) =>
+      app
+        .get(CommandBus)
+        .execute(new SetPlatformPoolCommand(workspaceId, { allowsSecrets }));
+    const startedWith = async (env: object) => {
+      const started = await openApp(undefined, {
+        env,
+        sharingDatabaseOf: app,
+      });
+      await started.get(PlatformPools).reconcile();
+      return started;
+    };
+
+    await allowSecrets(true);
+    const runId = await queue(
+      [],
+      [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+    );
+    const call = await eventually(async () =>
+      platformEndpoint.calls.find((each) => runIdOf(each) === runId),
+    );
+    const { token } = parsedAs<ProvisionCall>(call.body).data.runner;
+
+    await http()
+      .post('/api/runners/register')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ harnesses: [{ id: 'dev', models: [] }] })
+      .expect(201);
+    await http()
+      .post('/api/runners/claim')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+
+    const kept = await platformRow();
+    const unset = await startedWith({});
+
+    try {
+      expect(await platformRow()).toEqual(kept);
+      expect(kept).toMatchObject({ allowsSecrets: true });
+
+      await served(unset)
+        .post(`/api/runs/${runId}/sandbox-env`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ attempt: 1 })
+        .expect(409);
+    } finally {
+      await unset.close();
+    }
+
+    await allowSecrets(false);
+    await (await startedWith({})).close();
+    const setAgain = await startedWith({
+      ...platformEnv(),
+      SPOTLIGHT_PLATFORM_POOL_ALLOWS: ['secrets'],
+    });
+
+    try {
+      expect(await platformRow()).toMatchObject({
+        id: kept?.id,
+        disabled: false,
+        allowsSecrets: false,
+      });
+    } finally {
+      await setAgain.close();
+    }
+  });
+
+  it('lets a live runner of the platform pool through the platform egress, which injects its secrets, only while the deployment sets the platform provisioner', async () => {
+    const egressEnv = {
+      SPOTLIGHT_PLATFORM_EGRESS_URL: 'https://egress.example.com',
+      SPOTLIGHT_PLATFORM_EGRESS_TOKEN: 'e'.repeat(32),
+    };
+    const credential = randomUUID();
+    const runId = await queue();
+
+    await eventually(async () =>
+      platformEndpoint.calls.some((each) => runIdOf(each) === runId),
+    );
+    await db
+      .update(schema.runner)
+      .set({
+        proxyCredentialHash: app
+          .get<TokenIssuer>(TOKEN_ISSUER)
+          .hash(credential),
+      })
+      .where(eq(schema.runner.workspaceId, workspaceId));
+
+    const set = await openApp(undefined, {
+      env: {
+        ...platformEnv(),
+        ...egressEnv,
+        SPOTLIGHT_PLATFORM_POOL_EGRESS: 'spotlight',
+      },
+      sharingDatabaseOf: app,
+    });
+    const unset = await openApp(undefined, {
+      env: egressEnv,
+      sharingDatabaseOf: app,
+    });
+    const authorized = (on: INestApplication) =>
+      on
+        .get<RunnerEgressPort>(RUNNER_EGRESS)
+        .authorizeRunner({ egressId: 'spotlight' }, credential, new Date());
+
+    try {
+      await set.get(PlatformPools).reconcile();
+
+      await expect(authorized(set)).resolves.toMatchObject({
+        workspaceId,
+        work: null,
+      });
+      await expect(authorized(unset)).resolves.toBeNull();
+    } finally {
+      await set.close();
+      await unset.close();
+    }
+  });
+
   it('keeps a run that a pull pool of the workspace fits off the platform pool', async () => {
     await http()
       .post(`/api/v1/resources/workspaces/${workspaceId}/runner-pools`)
@@ -496,7 +623,6 @@ describe('platform runner pool (e2e)', () => {
 
   describe('the admin route that disables and enables it', () => {
     it('answers 404 while no admin token is set, and 401 without the admin token', async () => {
-      // The same platform provisioner, so that the start of this app keeps the platform pools of the shared database.
       const tokenless = await openApp(undefined, {
         env: platformEnv(),
         sharingDatabaseOf: app,

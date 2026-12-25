@@ -817,6 +817,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerPoolRepository,
       WORKSPACE_READER,
       PLATFORM_EGRESS,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
@@ -825,8 +826,11 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       pools: DrizzleRunnerPoolRepository,
       workspaces: WorkspaceReaderPort,
       platform: PlatformEgressSettings | null,
+      platformPool: PlatformPoolSettings | null,
     ) =>
-      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform),
+      new RunnerEgress(runners, tokens, egresses, pools, workspaces, platform, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RUNNER_HEARTBEATS,
@@ -855,12 +859,17 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleRunnerRepository,
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
+      PLATFORM_POOL,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
-    ) => new RunnerClaimants(runners, pools, trusts),
+      platformPool: PlatformPoolSettings | null,
+    ) =>
+      new RunnerClaimants(runners, pools, trusts, {
+        platformPoolSet: platformPool !== null,
+      }),
   },
   {
     provide: RunnerAuthenticator,

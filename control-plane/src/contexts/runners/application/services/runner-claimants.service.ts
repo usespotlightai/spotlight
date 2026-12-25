@@ -1,3 +1,4 @@
+import type { PlatformSetup } from '@runners/application/ports/platform-setup.port';
 import type {
   RunnerSource,
   RegisteredClaimant,
@@ -8,6 +9,7 @@ import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
+import { runnerMayUseSecrets } from '@runners/domain/services/runner-secrets';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 
@@ -28,6 +30,7 @@ export class RunnerClaimants implements RunnerClaimantsPort {
     private readonly runners: RunnerRepository,
     private readonly pools: RunnerPoolRepository,
     private readonly trusts: RunnerTrustRepository,
+    private readonly setup: Pick<PlatformSetup, 'platformPoolSet'>,
   ) {}
 
   async claimantOf(
@@ -67,9 +70,11 @@ export class RunnerClaimants implements RunnerClaimantsPort {
     const { poolId } = runner.source;
     const pool = poolId ? await this.pools.find(poolId) : null;
 
-    return (
-      pool?.takes({ kind: 'run', usesSecrets: true }) ?? !runner.isPlatform
-    );
+    return runnerMayUseSecrets({
+      runner,
+      pool,
+      platformPoolSet: this.setup.platformPoolSet,
+    });
   }
 
   // A run keeps this key once the runner claims it, so the key is read now and not later.

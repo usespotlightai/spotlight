@@ -1,5 +1,6 @@
 import type { WorkspaceReaderPort } from '@identity/application/ports/workspace-reader.port';
 import type { PlatformEgressSettings } from '@runners/application/ports/platform-egress-settings.port';
+import type { PlatformSetup } from '@runners/application/ports/platform-setup.port';
 import type {
   EgressAuthentication,
   RunnerEgressPort,
@@ -32,6 +33,7 @@ export class RunnerEgress implements RunnerEgressPort {
     private readonly pools: RunnerPoolRepository,
     private readonly workspaces: WorkspaceReaderPort,
     private readonly platform: PlatformEgressSettings | null,
+    private readonly setup: Pick<PlatformSetup, 'platformPoolSet'>,
   ) {}
 
   async authenticate(
@@ -139,6 +141,7 @@ export class RunnerEgress implements RunnerEgressPort {
         pool,
         through,
         availability: await this.availabilityIn(through, runner.workspaceId),
+        platformPoolSet: this.setup.platformPoolSet,
       })
     ) {
       return null;
