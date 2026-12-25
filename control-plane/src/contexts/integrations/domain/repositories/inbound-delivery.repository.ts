@@ -1,4 +1,9 @@
-import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import type {
+  DeliveryKey,
+  DeliveryVersion,
+  FinishedDelivery,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -13,18 +18,19 @@ export interface InboundDeliveryRepository {
     ids: readonly string[],
   ): Promise<ReadonlySet<string>>;
 
-  claimCandidates(now: Date, max: number): Promise<readonly InboundDelivery[]>;
+  // The first ones to claim, in the order they are due. A delivery can be large, so only the one that is claimed is loaded.
+  claimCandidates(now: Date, max: number): Promise<readonly DeliveryKey[]>;
 
-  current(delivery: InboundDelivery): Promise<InboundDelivery | null>;
+  current(delivery: DeliveryKey): Promise<InboundDelivery | null>;
 
-  addressedTo(teamId: TeamId, max: number): Promise<readonly InboundDelivery[]>;
+  addressedTo(teamId: TeamId, max: number): Promise<readonly DeliveryVersion[]>;
 
-  finishedBefore(at: Date, max: number): Promise<readonly InboundDelivery[]>;
+  finishedBefore(at: Date, max: number): Promise<readonly FinishedDelivery[]>;
 
   // The deliveries received at or after the time that Spotlight gave up on, oldest first.
-  failedSince(since: Date, max: number): Promise<readonly InboundDelivery[]>;
+  failedSince(since: Date, max: number): Promise<readonly DeliveryKey[]>;
 
   save(delivery: InboundDelivery): Promise<void>;
 
-  remove(delivery: InboundDelivery): Promise<void>;
+  remove(delivery: DeliveryVersion): Promise<void>;
 }

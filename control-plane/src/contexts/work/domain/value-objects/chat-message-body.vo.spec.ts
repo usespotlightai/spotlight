@@ -56,4 +56,10 @@ describe('ChatMessageBody.fromInput', () => {
       InvalidChatMessageError,
     );
   });
+
+  it.each([0, 1])('cuts no emoji in half, %i in', (before) => {
+    const cut = ChatMessageBody.cut('x'.repeat(before) + '🚀'.repeat(20_000));
+
+    expect(cut.value).toMatch(/^x?(?:🚀)+…$/u);
+  });
 });

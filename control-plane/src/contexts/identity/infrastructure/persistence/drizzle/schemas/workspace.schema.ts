@@ -3,7 +3,7 @@ import { TEAM_ORIGINS } from '@identity/domain/value-objects/team-origin.vo';
 import { TOKEN_SCOPES } from '@identity/domain/value-objects/token-scope.vo';
 import { WORKSPACE_ROLES } from '@identity/domain/value-objects/workspace-role.vo';
 import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -11,7 +11,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,

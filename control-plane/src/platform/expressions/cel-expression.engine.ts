@@ -15,6 +15,7 @@ import {
   ExpressionError,
   firstLine,
 } from '@platform/expressions/expression.errors';
+import { LimitedEvaluation } from '@platform/expressions/limited-evaluation';
 import type { Scope } from '@platform/expressions/scope';
 import { suggestionFor } from '@platform/expressions/suggestion';
 import { fieldOf } from '@platform/json/field-of';
@@ -27,7 +28,7 @@ const withFunctions = (environment: Environment): Environment =>
   environment
     .registerFunction(
       'parseJson(string): dyn',
-      (text: string) => sanitizedForCel(JSON.parse(text)),
+      (text: string) => sanitizedForCel(JSON.parse(text), ''),
       { description: 'Reads a JSON text as a value.' },
     )
     .registerFunction(
@@ -102,18 +103,22 @@ export class CelExpressionEngine implements ExpressionEnginePort {
       );
     }
 
-    let evaluator: (context: CelVariables) => unknown;
+    const location = options.location ?? null;
+    let evaluation: LimitedEvaluation;
 
     try {
-      evaluator = PERMISSIVE.parse(written);
+      evaluation = new LimitedEvaluation(
+        () => PERMISSIVE.parse(written),
+        location ?? written,
+      );
     } catch (error) {
       throw new ExpressionError(written, firstLine(error, 'will not parse'));
     }
 
     return {
       source: written,
-      location: options.location ?? null,
-      evaluate: (against: CelVariables) => evaluator(against),
+      location,
+      evaluate: (against: CelVariables) => evaluation.evaluate(against),
     };
   }
 

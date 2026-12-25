@@ -1,13 +1,12 @@
 import { HOOK_FIRING_STATES } from '@integrations/domain/lifecycles/hook-firing.lifecycle';
 import type { CauseLink } from '@integrations/domain/value-objects/causal-chain.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,

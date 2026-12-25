@@ -1,5 +1,6 @@
 import type {
   HostOfferAtWork,
+  OfferAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -49,8 +50,13 @@ import { ProvisionPlan } from '@runs/domain/services/provision-plan';
 import type { WaitReason } from '@runs/domain/value-objects/run-waiting';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type {
+  ErrorAbout,
+  ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { OutagesPort } from '@shared-kernel/application/ports/outages.port';
 import { OncePer } from '@shared-kernel/application/services/once-per';
 import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -68,6 +74,8 @@ const PAGE = 200;
 const MAX_PAGES = 10;
 
 const NOTED_FOR_MS = 10 * 60_000;
+
+const REPORTED_EVERY_MS = 60 * 60_000;
 
 type Provisioned = 'done' | 'try-another';
 
@@ -161,6 +169,8 @@ export class ProvisionWork {
 
   readonly #settled = new SettledQueues();
 
+  readonly #reported = new OncePer(REPORTED_EVERY_MS);
+
   constructor(
     private readonly runs: RunRepository,
     private readonly awaitingRuns: AwaitingProvisionPort,
@@ -174,6 +184,8 @@ export class ProvisionWork {
     private readonly logger: LoggerPort,
     private readonly waits: RunWaitsPort,
     private readonly harnessKeys: HeldHarnessKeys,
+    private readonly reports: ErrorReportsPort,
+    private readonly outages: OutagesPort,
   ) {}
 
   async due(): Promise<void> {
@@ -196,6 +208,7 @@ export class ProvisionWork {
       })),
     );
     const hostsBy = byWorkspace(offers.hostOffers);
+    const disabledBy = byWorkspace(offers.disabledPlatformPools);
 
     // A workspace with no pool to ask still notes why its runs wait, as when only the hosts of a pull pool take them.
     await awaitAll(
@@ -204,6 +217,7 @@ export class ProvisionWork {
           queue,
           [...(poolsBy.get(queue.workspaceId.value) ?? [])].sort(offerOrder),
           hostsBy.get(queue.workspaceId.value) ?? [],
+          disabledBy.get(queue.workspaceId.value) ?? [],
         ),
       ),
     );
@@ -223,6 +237,7 @@ export class ProvisionWork {
     queue: AwaitingQueue,
     pools: readonly OfferedPool[],
     hostOffers: readonly HostOfferAtWork[],
+    disabledPlatformPools: readonly OfferAtWork[],
   ): Promise<void> {
     const { workspaceId } = queue;
     const rooms = await Promise.all(
@@ -265,8 +280,7 @@ export class ProvisionWork {
       if (!chosen) {
         const cause = waitReasonFor(
           provisionable.placement,
-          pools,
-          hostOffers,
+          { pools, hostOffers, disabledPlatformPools },
           provisionable.needs,
         );
 
@@ -301,6 +315,7 @@ export class ProvisionWork {
       queue: queue.fingerprint,
       pools,
       hostOffers: hostOffers.map(canonicalJson).sort(),
+      disabledPlatformPools,
       rooms,
       imageRooms,
       held: [...held].sort(),
@@ -432,22 +447,64 @@ export class ProvisionWork {
       const { reservation } = run;
 
       if (reservation && run.reservationExpiredAt(now)) {
-        await this.failures.failed(
-          run.id,
-          reservation.runner,
-          await this.expiry(reservation.runner, reservation.until),
+        await this.onItsOwn(
+          run.id.value,
+          { runId: run.id.value, workspaceId: run.workspaceId.value },
           now,
+          async () =>
+            this.failures.failed(
+              run.id,
+              reservation.runner,
+              await this.expiry(reservation.runner, reservation.until),
+              now,
+            ),
         );
       }
     }
 
     for (const expired of await this.reviewWork.expired(now)) {
-      await this.reviewWork.failed(
-        expired.work,
-        expired.runner,
-        await this.expiry(expired.runner, expired.until),
+      await this.onItsOwn(
+        expired.work.id.value,
+        { reviewWorkId: expired.work.id.value },
         now,
+        async () =>
+          this.reviewWork.failed(
+            expired.work,
+            expired.runner,
+            await this.expiry(expired.runner, expired.until),
+            now,
+          ),
       );
+    }
+  }
+
+  // A reservation that cannot be ended must not keep the work of every workspace from its runners. It is tried again at the next tick. An outage would stop them all.
+  private async onItsOwn(
+    key: string,
+    ids: Omit<ErrorAbout, 'source'> & { readonly reviewWorkId?: string },
+    now: Date,
+    ending: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await ending();
+    } catch (error) {
+      if (this.outages.isOutage(error)) {
+        throw error;
+      }
+
+      this.logger.error(
+        { ...ids, err: error },
+        'Could not end an expired reservation, and goes on with the others',
+      );
+
+      if (this.#reported.due(key, now)) {
+        const { reviewWorkId: _, ...about } = ids;
+
+        this.reports.report(error, {
+          source: 'Ending expired reservations',
+          ...about,
+        });
+      }
     }
   }
 

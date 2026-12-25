@@ -132,19 +132,42 @@ export class ProcessDuePolls {
         return;
       }
 
-      if (polled.unread === 0) {
+      if (polled.unanswered.length > 0) {
+        this.log.warn(
+          {
+            team: teamId.value,
+            integration: integrationKey,
+            expressions: polled.unanswered,
+          },
+          'Expressions of a poll had no answer, so what they read is missing',
+        );
+      }
+
+      for (const { later, ...notRead } of polled.notRead) {
+        this.log.warn(
+          { team: teamId.value, integration: integrationKey, ...notRead },
+          later
+            ? 'A poll did not read all of an event, so the next poll reads the rest'
+            : 'A poll gave up on an event, so what it would have raised is missing',
+        );
+      }
+
+      if (polled.unread === 0 && !polled.cursorUnanswered) {
         await this.saved(held.advancedTo(polled.cursor));
         return;
       }
 
-      this.log.warn(
-        {
-          team: teamId.value,
-          integration: integrationKey,
-          unread: polled.unread,
-        },
-        'A poll reached its limit of lookup calls, so the next poll reads its other events',
-      );
+      if (polled.unread > 0) {
+        this.log.warn(
+          {
+            team: teamId.value,
+            integration: integrationKey,
+            unread: polled.unread,
+          },
+          'A poll reached its limit of lookup calls or of time, so the next poll reads its other events',
+        );
+      }
+
       await this.saved(held.keptWith(polled.handled));
     } catch (error) {
       this.log.warn(

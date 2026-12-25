@@ -1,6 +1,7 @@
 import type {
   HostOfferAtWork,
   ImageRoomAtWork,
+  OffersAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -212,7 +213,9 @@ const provisioning = (
   liveKeys: readonly string[] = [],
   hostOffers: readonly HostOfferAtWork[] = [],
   imageRooms: Record<string, readonly ImageRoomAtWork[]> = {},
+  disabledPlatformPools: OffersAtWork['disabledPlatformPools'] = [],
 ) => {
+  const reports = { report: vi.fn() };
   const logger = {
     debug: vi.fn(),
     info: vi.fn(),
@@ -325,6 +328,7 @@ const provisioning = (
   const offering = vi.fn(async (workspaceIds: readonly WorkspaceId[]) => ({
     pools: inWorkspaces(workspaceIds)(pools),
     hostOffers: inWorkspaces(workspaceIds)(hostOffers),
+    disabledPlatformPools: inWorkspaces(workspaceIds)(disabledPlatformPools),
   }));
 
   return {
@@ -379,11 +383,16 @@ const provisioning = (
       partial<HeldHarnessKeys>({
         of: async () => heldKeys.map((each) => SecretName.of(each)),
       }),
+      reports,
+      { isOutage: (error) => error instanceof Outage },
     ),
+    reports,
     logger,
     waits,
   };
 };
+
+class Outage extends Error {}
 
 describe('ProvisionWork', () => {
   afterEach(() => {
@@ -543,6 +552,70 @@ describe('ProvisionWork', () => {
     expect(waits.note).toHaveBeenLastCalledWith(
       [expect.objectContaining({ reason: 'hosts-offline' })],
       NOON,
+    );
+  });
+
+  it('says that the platform pool is off when only that pool could take the run, asks it for no runner, and reads the queue again once that changes', async () => {
+    const { poolId, key, platform, maxRuns, ...off } = aPlatformPool();
+    const disabled = [off];
+    const { provisioner, provision, awaitingProvision, waits } = provisioning(
+      [waiting('run_1')],
+      [],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [],
+      {},
+      disabled,
+    );
+    const said = () =>
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      );
+
+    await provisioner.due();
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(awaitingProvision).toHaveBeenCalledTimes(1);
+    expect(said()).toEqual(['platform-pool-disabled']);
+
+    disabled.pop();
+    await provisioner.due();
+
+    expect(said()).toEqual(['platform-pool-disabled', 'no-pool-matches']);
+  });
+
+  it('says that the platform pool of another workspace is off to none of its runs', async () => {
+    const { poolId, key, platform, maxRuns, ...off } = aPlatformPool();
+    const { provisioner, waits } = provisioning(
+      [waiting('run_1', [], 'ws_2'), waiting('run_2')],
+      [],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [],
+      {},
+      [off],
+    );
+
+    await provisioner.due();
+
+    expect(
+      new Map(
+        waits.note.mock.calls.flatMap(([noted]) =>
+          noted.map((each) => [each.runId.value, each.reason]),
+        ),
+      ),
+    ).toEqual(
+      new Map([
+        ['run_1', 'no-pool-matches'],
+        ['run_2', 'platform-pool-disabled'],
+      ]),
     );
   });
 
@@ -2023,6 +2096,67 @@ describe('ProvisionWork', () => {
         LATER,
       );
       expect(release).not.toHaveBeenCalled();
+    });
+
+    it('still provisions the work of every workspace when an expired reservation cannot be ended', async () => {
+      const { provisioner, checks, logger, reports, run } = provisioning(
+        [waiting('run_1', ['gpu'])],
+        [aPool('burst', ['gpu'])],
+        {},
+        LATER,
+        0,
+        {
+          expired: ['stack_1', 'stack_2'].map((id) => ({
+            work: checkWork(id),
+            runner: RunnerId.of('pooled_9'),
+            until: LATER,
+          })),
+        },
+      );
+      const refused = new Error('the row is refused');
+      checks.failed
+        .mockRejectedValueOnce(refused)
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(refused);
+
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledTimes(2);
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ reviewWorkId: 'stack_1' }),
+        expect.any(String),
+      );
+      expect(run('run_1').reservation?.pool.value).toBe('pool_burst');
+
+      // Tried at each tick, and reported once.
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledTimes(4);
+      expect(reports.report).toHaveBeenCalledOnce();
+    });
+
+    it('stops while the database is down, which is no failure of one reservation', async () => {
+      const { provisioner, checks, logger, reports } = provisioning(
+        [waiting('run_1', ['gpu'])],
+        [aPool('burst', ['gpu'])],
+        {},
+        LATER,
+        0,
+        {
+          expired: ['stack_1', 'stack_2'].map((id) => ({
+            work: checkWork(id),
+            runner: RunnerId.of('pooled_9'),
+            until: LATER,
+          })),
+        },
+      );
+      checks.failed.mockRejectedValue(new Outage('the database is down'));
+
+      await expect(provisioner.due()).rejects.toThrow('the database is down');
+
+      expect(checks.failed).toHaveBeenCalledOnce();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(reports.report).not.toHaveBeenCalled();
     });
 
     it('says that Spotlight refused the egress of a check reservation nobody claimed in time', async () => {

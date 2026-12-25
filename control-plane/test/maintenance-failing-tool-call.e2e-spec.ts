@@ -50,7 +50,10 @@ import {
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
-import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -784,6 +787,73 @@ describe('maintenance from a tool call that fails in the runs', () => {
     expect(await digestsOf([after])).toEqual([]);
   });
 
+  it('catches up the runs of every workspace when one run printed what Postgres refuses, or cannot be saved at all', async () => {
+    const hoursAgo = (hours: number) =>
+      new Date(clock.now().getTime() - hours * HOUR_MS);
+    const ran = (taskId: string, hours: number, output?: string) =>
+      ranTask({
+        taskId,
+        beganAt: hoursAgo(hours),
+        events: failingMigration(output),
+        recordedAt: hoursAgo(hours - 0.5),
+      });
+    const printedNul = await ran(
+      'task_nul',
+      9,
+      `Error: a${String.fromCharCode(0)}b`,
+    );
+    const printedEmojis = [
+      await ran('task_emojis', 8, `Error: ${'🚀'.repeat(4_000)}`),
+      await ran('task_emojis', 7, `Error: x${'🚀'.repeat(4_000)}`),
+    ];
+    const refused = await ran('task_refused', 6);
+    const mine = { team, lineId };
+    team = await createTeam(
+      db,
+      app.get(DrizzleTaskRepository),
+      `other-${randomUUID().slice(0, 8)}`,
+    );
+    lineId = team.line.id.value;
+    const theirs = await ran('task_theirs', 5);
+    ({ team, lineId } = mine);
+
+    const digests = app.get<RunDigestRepository>(RUN_DIGESTS);
+    const add = digests.add.bind(digests);
+    const adding = vi
+      .spyOn(digests, 'add')
+      .mockImplementation((digest) =>
+        digest.runId.value === refused
+          ? Promise.reject(new Error('new row violates check constraint'))
+          : add(digest),
+      );
+
+    try {
+      const catchingUp = new CatchUpRunDigests(
+        app.get(DigestRuns),
+        clock,
+        app.get<LoggerPort>(LOGGER),
+      );
+
+      for (let turn = 0; turn < 10; turn += 1) {
+        await catchingUp.processDue();
+      }
+
+      const digested = [printedNul, ...printedEmojis, theirs];
+      expect(
+        new Set((await digestsOf(digested)).map((each) => each.runId)),
+      ).toEqual(new Set(digested));
+      expect(await digestsOf([refused])).toEqual([]);
+
+      adding.mockRestore();
+      clock.shifted(2 * 60_000);
+      await catchingUp.processDue();
+
+      expect(await digestsOf([refused])).toMatchObject([{ state: 'digested' }]);
+    } finally {
+      adding.mockRestore();
+    }
+  });
+
   it('removes a digest only on its version, and lists the digests of a task to erase them', async () => {
     const digests = app.get<RunDigestRepository>(RUN_DIGESTS);
     const runId = await ranTask({
@@ -974,6 +1044,7 @@ describe('maintenance from a tool call that fails in the runs', () => {
       partial<LoggerPort>({ error: () => {} }),
       partial<ErrorReportsPort>({ report: () => {} }),
       DIGEST_SHAPE + 1,
+      { isOutage: () => false },
     );
 
     await reshaped.usageRecorded(RunId.of(runId), 1);

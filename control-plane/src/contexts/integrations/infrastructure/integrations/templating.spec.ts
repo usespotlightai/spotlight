@@ -1,6 +1,7 @@
 import {
   asJson,
   piecesIn,
+  requiredBodyOf,
   requiredTextOf,
   requiredValueOf,
   type Structured,
@@ -166,5 +167,29 @@ describe('a structured value', () => {
 
   it('writes an integer too large for a JSON number as its exact digits', () => {
     expect(asJson({ id: 2n ** 63n - 1n })).toBe('{"id":"9223372036854775807"}');
+  });
+});
+
+describe('what is written with several expressions', () => {
+  const text = new CelExpressionEngine().compile('text', { location: 'body' });
+  const against = { text: 'a'.repeat(30_000_000) };
+  const field = { kind: 'templated', templated: { parts: [text] } } as const;
+
+  it('counts a request as a whole', () => {
+    const body = (fields: number) => ({
+      kind: 'list' as const,
+      items: Array.from({ length: fields }, () => field),
+    });
+
+    expect(() => requiredBodyOf(body(3), against)).toThrow(
+      'body: answers with more than 70,000,000 characters',
+    );
+    expect(requiredBodyOf(body(1), against)?.json).toBe(true);
+  });
+
+  it('counts a text as a whole', () => {
+    expect(() =>
+      requiredTextOf({ parts: [text, ' ', text, ' ', text] }, against),
+    ).toThrow('body: puts together a text of 90,000,002 characters');
   });
 });

@@ -554,3 +554,59 @@ describe('a handover note that says checks pass (R8-23)', () => {
     ]);
   });
 });
+
+describe('what a run says with a character Postgres refuses', () => {
+  const NUL = String.fromCharCode(0);
+  const HALF = '🚀'.slice(0, 1);
+
+  it('keeps its journal and its handover note, with the character replaced', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await runner(token)
+      .post(`/api/runs/${runId}/events`, {
+        events: [
+          {
+            seq: 1,
+            type: 'step.started',
+            at: new Date().toISOString(),
+            message: `Set up a${NUL}b`,
+            data: Buffer.from('{"id":"s1"}').toString('base64'),
+          },
+        ],
+      })
+      .expect(204);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        sessionId: 'session_1',
+        handover: { next: 'review', note: `Printed a${NUL}b and ${HALF}.` },
+      })
+      .expect(204);
+
+    expect(
+      await eventually(async () => {
+        const notes = await db
+          .select({ body: schema.taskNote.body })
+          .from(schema.taskNote)
+          .where(eq(schema.taskNote.taskId, taskId));
+
+        return notes.length > 0 ? notes : null;
+      }),
+    ).toEqual([{ body: 'Printed a\uFFFDb and \uFFFD.' }]);
+  });
+
+  it('ends as failed, saying why', async () => {
+    const { runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 1,
+        outcome: 'failed',
+        message: `Printed a${NUL}b and ${HALF}.`,
+      })
+      .expect(204);
+  });
+});

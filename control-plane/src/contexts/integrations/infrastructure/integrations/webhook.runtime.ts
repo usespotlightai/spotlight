@@ -7,6 +7,7 @@ import {
 } from 'node:crypto';
 
 import type { WorkspaceOutboundScopePort } from '@identity/application/ports/workspace-outbound-scope.port';
+import { DeliveryTooLargeError } from '@integrations/application/errors/delivery-too-large.error';
 import { OutboundLimitReachedError } from '@integrations/application/errors/outbound-limit-reached.error';
 import { TeamConnectionMissingError } from '@integrations/application/errors/team-connection-missing.error';
 import type {
@@ -38,16 +39,20 @@ import type {
   RequestIR,
 } from '@integrations/infrastructure/integrations/integration.compile';
 import type { JwksResolver } from '@integrations/infrastructure/integrations/jwks';
-import {
-  type Templated,
-  textOf,
-} from '@integrations/infrastructure/integrations/templating';
+import { textOf } from '@integrations/infrastructure/integrations/templating';
 import type { HttpOutbound } from '@integrations/infrastructure/outbound/http-outbound';
 import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
-import { evaluateText, isTrue } from '@platform/expressions/readings';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
+import type { Expression } from '@platform/expressions/expression-engine.port';
+import { TooLargeToReadError } from '@platform/expressions/expression.errors';
+import {
+  evaluateText,
+  isTrue,
+  textUnlessStopped,
+} from '@platform/expressions/readings';
 import { fieldOf } from '@platform/json/field-of';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -82,9 +87,27 @@ const rawOf = (delivered: Delivered): Buffer => {
   return Buffer.from(delivered.raw);
 };
 
+// Without an answer nothing was signed: a signature of an empty text says nothing about what came.
+const signedOver = (
+  signed: Expression | null,
+  delivered: Delivered,
+  against: () => CelVariables,
+): Buffer | null => {
+  if (!signed) {
+    return rawOf(delivered);
+  }
+
+  const text = evaluateText(signed, against());
+
+  return text === null ? null : Buffer.from(text);
+};
+
 const DIGEST = { sha256: 'sha256', sha1: 'sha1', sha512: 'sha512' } as const;
 
 const UNAUTHORIZED = 401;
+
+// Anyone can send what is read before the signature is checked.
+const BEFORE_SIGNATURE_MS = 50;
 
 const withToken = (
   against: CelVariables,
@@ -95,6 +118,9 @@ export class WebhookRuntime implements WebhookProviderPort {
   #connection: Promise<ActiveConnection | null> | null = null;
 
   #refreshed: AccessToken | null = null;
+
+  // A runtime is made for each delivery.
+  readonly #budget = new EvaluationBudget();
 
   constructor(
     private readonly readable: ReadableIntegration,
@@ -130,21 +156,41 @@ export class WebhookRuntime implements WebhookProviderPort {
       return false;
     }
 
-    if (!this.fresh(webhook.verify, delivered)) {
-      return false;
-    }
+    const budget = new EvaluationBudget(BEFORE_SIGNATURE_MS);
 
-    return this.trusts(webhook.verify, delivered);
+    try {
+      const verified =
+        (await this.trusts(webhook.verify, delivered, budget)) &&
+        this.fresh(webhook.verify, delivered, budget);
+
+      if (!verified && budget.wasTooLarge) {
+        throw new DeliveryTooLargeError(
+          budget.unanswered
+            .map((each) => `${each.location} ${each.reason}`)
+            .join(', '),
+        );
+      }
+
+      return verified;
+    } catch (error) {
+      throw error instanceof TooLargeToReadError
+        ? new DeliveryTooLargeError(error.message)
+        : error;
+    }
   }
 
-  private async trusts(auth: AuthIR, delivered: Delivered): Promise<boolean> {
+  private async trusts(
+    auth: AuthIR,
+    delivered: Delivered,
+    budget: EvaluationBudget,
+  ): Promise<boolean> {
     switch (auth.kind) {
       case 'hmac':
-        return this.hmac(auth, delivered);
+        return this.hmac(auth, delivered, budget);
       case 'token':
         return this.token(auth, delivered);
       case 'asymmetric':
-        return this.asymmetric(auth, delivered);
+        return this.asymmetric(auth, delivered, budget);
       case 'jwt':
         return this.jwt(auth, delivered);
       case 'oauth2':
@@ -171,6 +217,7 @@ export class WebhookRuntime implements WebhookProviderPort {
   private async hmac(
     auth: Extract<AuthIR, { kind: 'hmac' }>,
     delivered: Delivered,
+    budget: EvaluationBudget,
   ): Promise<boolean> {
     const received = receivedIn(delivered, auth.header);
 
@@ -182,9 +229,13 @@ export class WebhookRuntime implements WebhookProviderPort {
       await this.signing.named(SecretName.of(auth.secret))
     ).revealed();
 
-    const material = auth.signed
-      ? Buffer.from(evaluateText(auth.signed, this.bindings(delivered)) ?? '')
-      : rawOf(delivered);
+    const material = signedOver(auth.signed, delivered, () =>
+      this.bindings(delivered, budget),
+    );
+
+    if (material === null) {
+      return false;
+    }
 
     const expected =
       auth.prefix +
@@ -198,17 +249,23 @@ export class WebhookRuntime implements WebhookProviderPort {
   private asymmetric(
     auth: Extract<AuthIR, { kind: 'asymmetric' }>,
     delivered: Delivered,
+    budget: EvaluationBudget,
   ): boolean {
-    const raw = this.templated(auth.key, delivered);
     const received = receivedIn(delivered, auth.header);
 
-    if (!nonEmpty(raw) || !nonEmpty(received)) {
+    if (!nonEmpty(received)) {
       return false;
     }
 
-    const message = auth.signed
-      ? Buffer.from(evaluateText(auth.signed, this.bindings(delivered)) ?? '')
-      : rawOf(delivered);
+    const against = this.bindings(delivered, budget);
+    const raw = textOf(auth.key, against);
+    const message = signedOver(auth.signed, delivered, () => against);
+
+    // A part of the key that had no answer would leave another key.
+    if (!nonEmpty(raw) || message === null || !budget.allAnswered) {
+      return false;
+    }
+
     const signature = Buffer.from(received, auth.encoding);
 
     try {
@@ -301,7 +358,11 @@ export class WebhookRuntime implements WebhookProviderPort {
     return !nonEmpty(auth.issuer) || fieldOf(payload, 'iss') === auth.issuer;
   }
 
-  private fresh(auth: AuthIR, delivered: Delivered): boolean {
+  private fresh(
+    auth: AuthIR,
+    delivered: Delivered,
+    budget: EvaluationBudget,
+  ): boolean {
     const freshness =
       auth.kind === 'hmac' || auth.kind === 'asymmetric'
         ? auth.freshness
@@ -312,7 +373,7 @@ export class WebhookRuntime implements WebhookProviderPort {
     }
 
     const at = Number.parseInt(
-      evaluateText(freshness.at, this.bindings(delivered)) ?? '',
+      evaluateText(freshness.at, this.bindings(delivered, budget)) ?? '',
       10,
     );
 
@@ -321,10 +382,6 @@ export class WebhookRuntime implements WebhookProviderPort {
     }
 
     return Math.abs(this.clock.now().getTime() / 1000 - at) <= freshness.within;
-  }
-
-  private templated(template: Templated, delivered: Delivered): string | null {
-    return textOf(template, this.bindings(delivered));
   }
 
   answer(delivered: Delivered): string | null {
@@ -342,9 +399,13 @@ export class WebhookRuntime implements WebhookProviderPort {
   }
 
   delivery(delivered: Delivered): string {
+    // With another id, the same delivery would be read twice.
     const named =
       this.readable.webhook?.delivery &&
-      evaluateText(this.readable.webhook.delivery, this.bindings(delivered));
+      textUnlessStopped(
+        this.readable.webhook.delivery,
+        this.bindings(delivered),
+      );
 
     return (
       named ??
@@ -397,7 +458,7 @@ export class WebhookRuntime implements WebhookProviderPort {
         }),
     );
 
-    return { happenings, unread };
+    return { happenings, unread, unanswered: this.#budget.unanswered };
   }
 
   private async enriched(
@@ -426,11 +487,17 @@ export class WebhookRuntime implements WebhookProviderPort {
     );
   }
 
-  private bindings(delivered: Delivered): Record<string, unknown> {
+  private bindings(
+    delivered: Delivered,
+    budget = this.#budget,
+  ): Record<string, unknown> {
     return {
-      body: sanitizedForCel(delivered.body ?? {}),
-      headers: sanitizedForCel(delivered.headers),
-      raw: delivered.raw ? Buffer.from(delivered.raw).toString('utf8') : '',
+      ...budget.asVariable,
+      ...budget.during(() => ({
+        body: sanitizedForCel(delivered.body ?? {}, 'body'),
+        headers: sanitizedForCel(delivered.headers, 'headers'),
+        raw: delivered.raw ? Buffer.from(delivered.raw).toString('utf8') : '',
+      })),
     };
   }
 

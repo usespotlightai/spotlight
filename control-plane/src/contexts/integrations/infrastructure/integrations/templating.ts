@@ -4,10 +4,16 @@ import {
 } from '@integrations/application/ports/integration-runtime.port';
 import { celJson, celJsonText } from '@platform/expressions/cel-json';
 import type { CelVariables } from '@platform/expressions/cel-variables';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
 import type { Expression } from '@platform/expressions/expression-engine.port';
+import {
+  limitAnswer,
+  limitJoined,
+} from '@platform/expressions/expression-reach';
 import {
   ExpressionError,
   ExpressionFailedError,
+  ExpressionStoppedError,
   firstLine,
 } from '@platform/expressions/expression.errors';
 import {
@@ -67,13 +73,63 @@ const lone = (template: Templated): Expression | null => {
   return template.parts.length === 1 && typeof only !== 'string' ? only : null;
 };
 
+const firstOf = (template: Templated): Expression | undefined =>
+  template.parts.find((each) => typeof each !== 'string');
+
+const limitedTo = (template: Templated, limit: () => void): void => {
+  try {
+    limit();
+  } catch (error) {
+    const written = firstOf(template);
+
+    throw written && error instanceof ExpressionStoppedError
+      ? new ExpressionFailedError(
+          written.location,
+          written.source,
+          error.message,
+        )
+      : error;
+  }
+};
+
+const templatesIn = (structured: Structured): readonly Templated[] => {
+  switch (structured.kind) {
+    case 'value':
+      return [];
+    case 'templated':
+      return [structured.templated];
+    case 'list':
+      return structured.items.flatMap(templatesIn);
+    case 'map':
+      return structured.entries.flatMap((each) => templatesIn(each.value));
+  }
+};
+
+/** Writes what a request holds, which counts as a whole however many expressions it is written with. */
+export const requestJson = (
+  structured: Structured,
+  read: unknown,
+  against: CelVariables,
+): string => {
+  const [first = { parts: [] }] = templatesIn(structured);
+  limitedTo(first, () => limitAnswer(read));
+
+  return (
+    EvaluationBudget.of(against)?.during(() => asJson(read)) ?? asJson(read)
+  );
+};
+
 const joined = (
   template: Templated,
   read: (expression: Expression) => string | null,
-): string =>
-  template.parts
-    .map((each) => (typeof each === 'string' ? each : (read(each) ?? '')))
-    .join('');
+): string => {
+  const texts = template.parts.map((each) =>
+    typeof each === 'string' ? each : (read(each) ?? ''),
+  );
+  limitedTo(template, () => limitJoined(texts));
+
+  return texts.join('');
+};
 
 export const requiredTextOf = (
   template: Templated,
@@ -162,7 +218,14 @@ export const requiredBodyOf = (
 
   return typeof read === 'string'
     ? { text: read, json: false }
-    : { text: asJson(only ? jsonOf(only, read) : read), json: true };
+    : {
+        text: requestJson(
+          structured,
+          only ? jsonOf(only, read) : read,
+          against,
+        ),
+        json: true,
+      };
 };
 
 export const plainJson = (output: unknown): ToolOutput => {

@@ -1,13 +1,10 @@
-import { literals, timestamptz } from '@platform/persistence/drizzle/columns';
-import { sql } from 'drizzle-orm';
 import {
-  check,
-  index,
   jsonb,
-  pgTable,
-  primaryKey,
-  text,
-} from 'drizzle-orm/pg-core';
+  literals,
+  timestamptz,
+} from '@platform/persistence/drizzle/columns';
+import { sql } from 'drizzle-orm';
+import { check, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
 export const EFFECT_STATES = ['started', 'settled'] as const;
 

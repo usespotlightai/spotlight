@@ -1,11 +1,13 @@
 import {
   CompiledHook,
+  type HookCondition,
   type HookEventInstance,
   type HookRuntimePort,
   type ListeningHook,
   type PlannedHookDefinition,
   type WrittenStep,
 } from '@integrations/application/ports/hook-runtime.port';
+import type { ConditionUnanswered } from '@integrations/domain/aggregates/hook-firing.aggregate';
 import type { WrittenBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
 import type { HookEventName } from '@integrations/domain/value-objects/hook-event.vo';
@@ -22,6 +24,7 @@ import {
 } from '@integrations/infrastructure/hooks/hook.compile';
 import {
   asJson,
+  requestJson,
   requiredTextOf,
   requiredValueOf,
   type Templated,
@@ -34,10 +37,16 @@ import {
   type CelVariables,
   sanitizedForCel,
 } from '@platform/expressions/cel-variables';
+import { EvaluationBudget } from '@platform/expressions/evaluation-budget';
 import type { ExpressionEnginePort } from '@platform/expressions/expression-engine.port';
-import { ExpressionFailedError } from '@platform/expressions/expression.errors';
+import {
+  ExpressionError,
+  ExpressionFailedError,
+  TooLargeToReadError,
+} from '@platform/expressions/expression.errors';
 import { isTrue, required } from '@platform/expressions/readings';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -73,20 +82,37 @@ const eventSeen = (instance: HookEventInstance) => ({
 const outputOf = (outcome: HookStepOutcome): unknown =>
   outcome.status === 'waiting' ? null : outcome.output;
 
+const unansweredAs = (
+  budget: EvaluationBudget,
+): ConditionUnanswered['code'] => {
+  if (budget.wasTooLarge) {
+    return 'too-large';
+  }
+
+  return budget.wasUnreadable ? 'errored' : 'timeout';
+};
+
 const celVariablesFor = (
   hook: Readable,
   instance: HookEventInstance,
   earlier: readonly HookStepOutcome[] = [],
+  budget = new EvaluationBudget(),
 ): CelVariables => ({
-  event: sanitizedForCel(eventSeen(instance)),
-  task: sanitizedForCel(taskSeen(instance)),
+  ...budget.asVariable,
+  event: budget.during(() => sanitizedForCel(eventSeen(instance), 'event')),
+  task: budget.during(() => sanitizedForCel(taskSeen(instance), 'task')),
   ...(instance.task.runId ? { run: { id: instance.task.runId.value } } : {}),
   vars: hook.ir.vars,
   hook: { key: hook.key.value },
   step: Object.fromEntries(
     earlier.map((each) => [
       each.name.value,
-      { status: each.status, output: sanitizedForCel(outputOf(each)) },
+      {
+        status: each.status,
+        output: budget.during(() =>
+          sanitizedForCel(outputOf(each), `step.${each.name.value}.output`),
+        ),
+      },
     ]),
   ),
 });
@@ -165,17 +191,48 @@ export class CompiledHookRuntime implements HookRuntimePort {
     return hook ? this.compiledOf(hook) : null;
   }
 
-  whenHolds(hook: ListeningHook, instance: HookEventInstance): boolean {
+  condition(hook: ListeningHook, instance: HookEventInstance): HookCondition {
     const compiled = this.readableOf(hook);
 
     if (!compiled) {
-      return false;
+      return 'does-not-hold';
     }
 
-    return (
-      compiled.ir.when === null ||
-      isTrue(compiled.ir.when, celVariablesFor(compiled, instance))
-    );
+    if (compiled.ir.when === null) {
+      return 'holds';
+    }
+
+    // A name left out without a word would change the answer of a condition that goes by the names.
+    const budget = hook.blocks
+      ? EvaluationBudget.refusingReservedNames()
+      : new EvaluationBudget();
+    let variables: CelVariables;
+
+    try {
+      variables = celVariablesFor(compiled, instance, [], budget);
+    } catch (error) {
+      if (error instanceof ExpressionError) {
+        return {
+          unanswered: `cannot be read, because ${error.message}`,
+          code: error instanceof TooLargeToReadError ? 'too-large' : 'errored',
+        };
+      }
+
+      throw error;
+    }
+
+    if (isTrue(compiled.ir.when, variables)) {
+      return 'holds';
+    }
+
+    const unanswered = firstOf(budget.unanswered);
+
+    return unanswered
+      ? {
+          unanswered: unanswered.reason,
+          code: unansweredAs(budget),
+        }
+      : 'does-not-hold';
   }
 
   written(
@@ -197,7 +254,13 @@ export class CompiledHookRuntime implements HookRuntimePort {
       };
     }
 
-    const variables = celVariablesFor(compiled, instance, earlier);
+    let variables: CelVariables;
+
+    try {
+      variables = celVariablesFor(compiled, instance, earlier);
+    } catch (error) {
+      return unwritable(step, error);
+    }
 
     return found.kind === 'call'
       ? this.call(step, found, variables)
@@ -269,11 +332,13 @@ export class CompiledHookRuntime implements HookRuntimePort {
             requiredTextOf(header.value, variables) ?? '',
           ]),
         ),
-        body: asJson(
-          step.body
-            ? requiredValueOf(step.body, variables)
-            : defaultBody(hook, instance),
-        ),
+        body: step.body
+          ? requestJson(
+              step.body,
+              requiredValueOf(step.body, variables),
+              variables,
+            )
+          : asJson(defaultBody(hook, instance)),
         fromNetwork: step.fromNetwork,
         placement: step.placement,
         signing: hook.ir.signing,

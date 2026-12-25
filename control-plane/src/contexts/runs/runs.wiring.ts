@@ -456,6 +456,10 @@ import {
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import {
+  ERROR_REPORTS,
+  type ErrorReportsPort,
+} from '@shared-kernel/application/ports/error-reports.port';
+import {
   ID_GENERATOR,
   type IdGeneratorPort,
 } from '@shared-kernel/application/ports/id-generator.port';
@@ -463,6 +467,10 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
+import {
+  OUTAGES,
+  type OutagesPort,
+} from '@shared-kernel/application/ports/outages.port';
 import {
   TELEMETRY,
   type TelemetryPort,
@@ -932,8 +940,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunLeases,
-    inject: [RUN_REPOSITORY],
-    useFactory: (runs: RunRepository) => new RunLeases(runs),
+    inject: [RUN_REPOSITORY, LOGGER, ERROR_REPORTS, OUTAGES],
+    useFactory: (
+      runs: RunRepository,
+      logger: LoggerPort,
+      reports: ErrorReportsPort,
+      outages: OutagesPort,
+    ) => new RunLeases(runs, logger, reports, outages),
   },
 
   DrizzleRunTraceLinks,
@@ -1330,6 +1343,8 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       RUN_WAITS,
       HeldHarnessKeys,
+      ERROR_REPORTS,
+      OUTAGES,
     ],
     useFactory: (
       runs: RunRepository,
@@ -1344,6 +1359,8 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       waits: RunWaitsPort,
       harnessKeys: HeldHarnessKeys,
+      reports: ErrorReportsPort,
+      outages: OutagesPort,
     ) =>
       new ProvisionWork(
         runs,
@@ -1358,6 +1375,8 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         logger,
         waits,
         harnessKeys,
+        reports,
+        outages,
       ),
   },
 

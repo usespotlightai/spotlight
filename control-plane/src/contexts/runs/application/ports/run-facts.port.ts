@@ -35,6 +35,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'harness-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
+  'platform-pool-disabled',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
   'usage-limit',

@@ -368,6 +368,19 @@ describe('RunnerPool for the platform', () => {
     expect(aPullPool().canProvision(true)).toBe(false);
   });
 
+  it('would provision once enabled only while it is disabled and not deleted, and the deployment sets its provisioner', () => {
+    const disabled = aPlatformPool({ disabled: true });
+
+    expect(disabled.provisionsOnceEnabled(true)).toBe(true);
+    expect(disabled.provisionsOnceEnabled(false)).toBe(false);
+    expect(aPlatformPool().provisionsOnceEnabled(true)).toBe(false);
+    expect(
+      disabled
+        .delete(ChangeActor.spotlight(WorkspaceId.of('ws_1')))
+        .provisionsOnceEnabled(true),
+    ).toBe(false);
+  });
+
   it('provisions for work that needs egress only with an egress the deployment can use, and the platform pool only once the operator allows it secrets', () => {
     const both = { poolSet: true, egressSet: true };
 

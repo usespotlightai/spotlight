@@ -349,12 +349,43 @@ describe('RunnerPools', () => {
       ).toEqual([{ hosts: [], since: null }]);
     });
 
-    it('leaves out a disabled platform pool', async () => {
+    it('keeps a disabled platform pool apart from the pools it can ask, without its id, with what it could take', async () => {
+      const images = [RunnerImage.of('ghcr.io/acme/runner:main')];
       const { pools } = pooling(null, {
-        provisioning: [aPlatformPool({ disabled: true })],
+        provisioning: [
+          aPushPool(),
+          aPlatformPool({ disabled: true, egress: PLATFORM, labels: ['gpu'] }),
+        ],
+        platformImages: images,
       });
 
-      expect((await pools.offersIn([WORKSPACE])).pools).toEqual([]);
+      const offers = await pools.offersIn([WORKSPACE]);
+
+      expect(offers.pools.map((each) => each.key)).toEqual(['sandboxes']);
+      expect(offers.disabledPlatformPools).toEqual([
+        {
+          workspaceId: WORKSPACE,
+          labels: RunnerOffer.of(['gpu']),
+          egress: true,
+          images,
+          allowsSecrets: false,
+          allowsReviewWork: false,
+        },
+      ]);
+    });
+
+    it('names no disabled platform pool while it is enabled, or while the deployment sets no platform provisioner', async () => {
+      const enabled = pooling(null, { provisioning: [aPlatformPool()] });
+      const unset = pooling(null, {
+        provisioning: [aPlatformPool({ disabled: true })],
+        platformPool: false,
+      });
+
+      for (const { pools } of [enabled, unset]) {
+        expect(
+          (await pools.offersIn([WORKSPACE])).disabledPlatformPools,
+        ).toEqual([]);
+      }
     });
 
     it('leaves out the platform pool while the deployment sets no platform provisioner', async () => {

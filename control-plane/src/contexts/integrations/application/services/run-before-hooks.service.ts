@@ -7,7 +7,7 @@ import type {
 } from '@integrations/application/ports/hook-runtime.port';
 import type { RunAttemptsPort } from '@integrations/application/ports/run-attempts.port';
 import type { TaskView } from '@integrations/application/ports/tasks-for-hooks.port';
-import { hookMatches } from '@integrations/application/services/hook-matching';
+import { hookMatching } from '@integrations/application/services/hook-matching';
 import type { HookSteps } from '@integrations/application/services/hook-steps.service';
 import type { HookBrief } from '@integrations/domain/value-objects/hook-brief.vo';
 import { HookDecision } from '@integrations/domain/value-objects/hook-decision.vo';
@@ -127,7 +127,38 @@ export class RunBeforeHooks {
         continue;
       }
 
-      if (!hookMatches(this.runtime, hook, instance)) {
+      const condition = hookMatching(this.runtime, hook, instance);
+
+      if (typeof condition === 'object') {
+        this.logger.warn(
+          { hook: hook.key.value, reason: condition.unanswered },
+          'The condition of a hook had no answer',
+        );
+
+        if (scope.kind === 'replay') {
+          skipped.push(
+            SkippedHook.of(
+              hook.key,
+              `The condition of the hook ${condition.unanswered}.`,
+            ),
+          );
+          continue;
+        }
+
+        const decision = HookDecision.onUnansweredCondition(
+          hook.key.value,
+          condition.unanswered,
+          hook.blocks,
+        );
+
+        if (decision.denies) {
+          return decision;
+        }
+
+        continue;
+      }
+
+      if (condition !== 'holds') {
         continue;
       }
 

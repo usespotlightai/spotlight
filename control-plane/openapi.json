@@ -18047,7 +18047,7 @@
     },
     "/admin/run-digests/rebuild": {
       "post": {
-        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
+        "description": "Spotlight keeps a digest of each task run attempt, such as its failed tool calls, once it records the usage of the attempt, and keeps it 30 days. Usage patterns read the digests, not the journals, and measure nothing at a station while one of its runs has an attempt with no digest. This reads the run attempts whose usage Spotlight recorded in the last 30 days, at most limit a call, in the order Spotlight recorded them. It digests each task run attempt that has no digest, an unreadable or undigestible digest, or a digest of an older shape than the current one. An attempt whose journal cannot be read gets an unreadable digest. An attempt whose journal it cannot digest is logged, reported and gets an undigestible digest. An attempt whose digest cannot be saved is logged, reported and passed over. Usage patterns count unreadable and undigestible attempts as not failing, and do not judge a window in which more than a quarter of the attempts are not read. A digest read from a journal is never replaced by an unreadable or undigestible one. Pass the next of the answer as after to read the next attempts, until next is null. A digest that does not change is not saved again, so a call can be repeated, and a stopped rebuild goes on from the last next it gave. Spotlight does the same once each time it starts, for the attempts recorded before the start, so the usage patterns that read digests do not start blind after an upgrade. Use this to digest again sooner, or once a run is repaired.",
         "operationId": "rebuildRunDigests",
         "parameters": [],
         "requestBody": {
@@ -37487,13 +37487,14 @@
               "harness-unavailable",
               "no-pool-has-room",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",
               "rejected-credential"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
+            "description": "Why Spotlight starts no runner for it: the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), it names no image and none of those online has a default image ready (no-default-image), only such hosts take it and none of those online that can start its image has its harness in it (harness-unavailable), the pools that fit it run all the runs they can or answered that they are full, or not ready for its image, for now (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), only the platform pool could take it and the operator disabled that pool for the workspace (platform-pool-disabled), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
           },
           "since": {
             "type": "string",
@@ -45658,6 +45659,11 @@
             "example": 0,
             "description": "How many task run attempts it digested now as undigestible, as their journal can be read but not digested. An attempt that was undigestible already is not counted. Spotlight logs and reports each of them, and usage patterns count them as not failing"
           },
+          "failed": {
+            "type": "number",
+            "example": 0,
+            "description": "How many task run attempts it passed over, as their digest could not be made or saved. Spotlight logs and reports each of them. Following `next` does not try them again: call again from the start, or leave it to Spotlight, which tries them at its next start"
+          },
           "next": {
             "type": "string",
             "nullable": true,
@@ -45669,6 +45675,7 @@
           "digested",
           "unreadable",
           "undigestible",
+          "failed",
           "next"
         ]
       },
@@ -57838,6 +57845,7 @@
               "no-default-image",
               "harness-unavailable",
               "platform-pool-not-allowed",
+              "platform-pool-disabled",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
               "usage-limit",

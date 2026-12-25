@@ -293,6 +293,14 @@ describe('InputSchema', () => {
     );
   });
 
+  it.each([0, 1])('shows no half of an emoji, %i in', (before) => {
+    const long = InputSchema.of({
+      const: 'x'.repeat(before) + '🚀'.repeat(100),
+    });
+
+    expect(problem(long, 'a')).toMatch(/^is not "x?(?:🚀)+…$/u);
+  });
+
   it('takes a value matching any one of its shapes', () => {
     const either = InputSchema.of({
       anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],

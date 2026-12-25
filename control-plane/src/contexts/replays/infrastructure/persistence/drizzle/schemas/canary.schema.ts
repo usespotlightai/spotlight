@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { jsonb, timestamptz } from '@platform/persistence/drizzle/columns';
 import type { CanaryApproval } from '@replays/domain/aggregates/canary.aggregate';
 import type { CanaryReading } from '@replays/domain/services/canary-reading';
 import {
@@ -12,7 +12,6 @@ import {
   doublePrecision,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,

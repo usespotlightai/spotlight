@@ -351,6 +351,7 @@ export type Compiled =
       readonly generated: readonly ProvidedTool[];
       readonly skipped: readonly string[];
       readonly warnings: readonly ConfigurationProblem[];
+      readonly refusedOnSaving: readonly ConfigurationProblem[];
       readonly places: ReadonlyMap<string, Place>;
       readonly secretReferences: readonly SecretReferenceAt[];
     }
@@ -1137,6 +1138,20 @@ export const writtenHostOf = (url: string): string | null => {
   }
 };
 
+// Each event is read against every item of what came.
+const MOST_EVENTS = 100;
+
+const crowdedEventsOf = (
+  file: IntegrationFile,
+): readonly { readonly at: FieldPath; readonly events: number }[] =>
+  (['webhook', 'poll'] as const).flatMap((source) => {
+    const events = file[source]?.events.length ?? 0;
+
+    return events > MOST_EVENTS
+      ? [{ at: FieldPath.of([source, 'events']), events }]
+      : [];
+  });
+
 export const compileIntegration = (
   raw: unknown,
   expressions: ExpressionEnginePort,
@@ -1167,6 +1182,18 @@ export const compileIntegration = (
   const typeOrder = orderedTypes(file.types).order;
   const compiler = new Compiler(expressions, path, hinting);
   compiler.warnings.push(...hintWarnings);
+  const crowded = crowdedEventsOf(file).map(({ at, events }) => {
+    compiler.warn(
+      at,
+      `has ${events} events. It keeps working, but it can be saved again only with ${MOST_EVENTS} events at most`,
+    );
+
+    return ConfigurationProblem.of({
+      path,
+      at,
+      reason: `is at most ${MOST_EVENTS} events`,
+    });
+  });
 
   const hinted = (additions: Additions): Additions =>
     hinting ? additions : {};
@@ -1700,6 +1727,7 @@ export const compileIntegration = (
       generated: generation?.tools ?? [],
       skipped: generation?.skipped ?? [],
       warnings: compiler.warnings,
+      refusedOnSaving: crowded,
       places: compiler.places,
       secretReferences: compiler.secretReferences,
     };
@@ -1825,6 +1853,7 @@ export class IntegrationCompiler implements IntegrationCompilerPort {
           spec: compiled.readable.apiSpec?.spec ?? null,
           skipped: compiled.skipped,
           warnings: compiled.warnings,
+          refusedOnSaving: compiled.refusedOnSaving,
         }
       : compiled;
   }
