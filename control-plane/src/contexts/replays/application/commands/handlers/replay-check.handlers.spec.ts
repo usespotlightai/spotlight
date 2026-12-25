@@ -44,7 +44,6 @@ import { StartCheckReplays } from '@replays/application/services/start-check-rep
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
-import { StoppingChecks } from '@replays/application/services/stopping-checks.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -418,18 +417,15 @@ const startingBaselines = async () => {
   }
 };
 
-const stop = (id: string, mayPlan: boolean | null = true) => {
-  const replays = memory.whileRunsStart();
-
-  return new StopReplayCheckHandler(
+const stop = (id: string, mayPlan: boolean | null = true) =>
+  new StopReplayCheckHandler(
     accessFor(memory, suppliers, mayPlan),
     checks,
-    replays,
-    new StoppingChecks(checks, replays, evaluations()),
+    memory.whileRunsStart(),
+    evaluations(),
     CLOCK,
     TRANSACTION,
   ).execute(new StopReplayCheckCommand('team_1', id, ACTOR));
-};
 
 const finished = async (replayId: ReplayId, succeeds = true) => {
   const replay = present(memory.replays.get(replayId.value));
@@ -1536,11 +1532,10 @@ describe('ReadReplayCheckHandler', () => {
 });
 
 describe('StopSupersededChecks', () => {
-  const minutesLater = (minutes: number): ClockPort => ({
-    now: () => new Date(NOW.getTime() + minutes * 60_000),
+  const LATER: ClockPort = {
+    now: () => new Date(NOW.getTime() + 60_000),
     sleep: async () => {},
-  });
-  const LATER = minutesLater(1);
+  };
 
   const plannedAs = (
     hashes: StationHashes,
@@ -1559,11 +1554,9 @@ describe('StopSupersededChecks', () => {
   };
 
   const stoppingSuperseded = async () => {
-    const replays = memory.whileRunsStart();
     const stopping = new StopSupersededChecks(
       checks,
-      replays,
-      new StoppingChecks(checks, replays, evaluations()),
+      memory.whileRunsStart(),
       CLOCK,
       TRANSACTION,
     );
@@ -1612,32 +1605,65 @@ describe('StopSupersededChecks', () => {
   });
   const again = { ...PLAN, prompt: 'Build it well.' };
 
-  it('stops the baseline of a superseded check that no other check measures against, also one an earlier stop left running for it', async () => {
+  it('lets the baseline of a superseded check go on once it started, for a later check to measure against', async () => {
     keptAtStation();
-    const first = idOf(await start());
-    plannedAs(changedOnce);
-    const second = idOf(await start(again, true, undefined, LATER));
+    const earlier = idOf(await start());
     await startingBaselines();
-    const baseline = present((await read(second)).baselineReplayId);
+    const baseline = present((await read(earlier)).baselineReplayId);
 
-    await stop(first);
-    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
-
-    // The third is of a live config scored differently, so it measures against a baseline of its own.
+    // Of a live config scored differently, so it measures against a baseline of its own and nobody measures against this one now.
     plannedAs(
-      StationHashes.of({ behaviour: '7'.repeat(64), scoring: '8'.repeat(64) }),
-      StationHashes.of({ behaviour: '9'.repeat(64), scoring: '8'.repeat(64) }),
+      changedOnce,
+      StationHashes.of({ behaviour: '9'.repeat(64), scoring: '4'.repeat(64) }),
     );
-    await start(
-      { ...PLAN, prompt: 'Build it best.' },
-      true,
-      undefined,
-      minutesLater(2),
-    );
+    await start(again, true, undefined, LATER);
     await stoppingSuperseded();
 
-    expect(replayOf(second).stoppedBecause).toBe('superseded');
-    expect(memory.replays.get(baseline)?.stoppedBecause).toBe('superseded');
+    expect(replayOf(earlier).stoppedBecause).toBe('superseded');
+    expect(memory.replays.get(baseline)?.wasStopped).toBe(false);
+  });
+
+  it('starts no baseline for a check superseded before it exists, but the one the later check asks for', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    const unwanted = present(wantedBaselines()[0]);
+
+    plannedAs(changedOnce);
+    const later = idOf(await start(again, true, undefined, LATER));
+    const wanted = present(wantedBaselines()[1]);
+
+    await stoppingSuperseded();
+    await startingBaselines();
+
+    expect(replayOf(earlier).stoppedBecause).toBe('superseded');
+    expect(memory.replays.has(unwanted.baselineId.value)).toBe(false);
+    expect(memory.candidates.has(unwanted.candidateId.value)).toBe(false);
+    expect((await read(later)).baselineReplayId).toBe(wanted.baselineId.value);
+  });
+
+  it('locks a superseded check before its replay, as the start of its baseline does, so that baseline cannot start in between', async () => {
+    keptAtStation();
+    const earlier = idOf(await start());
+    plannedAs(changedOnce);
+    await start(again, true, undefined, LATER);
+
+    const locked: string[] = [];
+    const { locked: check } = checks;
+    vi.spyOn(checks, 'locked').mockImplementation((id) => {
+      locked.push(id.value);
+      return check(id);
+    });
+    const replays = memory.whileRunsStart();
+    const { lockedMany } = replays;
+    vi.spyOn(replays, 'lockedMany').mockImplementation((ids) => {
+      locked.push(...ids.map((each) => each.value));
+      return lockedMany(ids);
+    });
+    vi.spyOn(memory, 'whileRunsStart').mockReturnValue(replays);
+
+    await stoppingSuperseded();
+
+    expect(locked).toEqual([earlier, ownReplayOf(earlier).value]);
   });
 
   it('keeps the baseline of a superseded check for the check that supersedes it, also before that check’s replay exists', async () => {

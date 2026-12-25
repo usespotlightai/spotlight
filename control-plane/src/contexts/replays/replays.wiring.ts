@@ -352,7 +352,6 @@ import { StopFailedChecks } from '@replays/application/services/stop-failed-chec
 import { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
 import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
-import { StoppingChecks } from '@replays/application/services/stopping-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
@@ -1379,35 +1378,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) => new StopMispricedCalibrations(replays, transaction, clock),
   },
   {
-    provide: StoppingChecks,
-    inject: [
-      DrizzleReplayCheckRepository,
-      DrizzleReplayRepository,
-      CheckEvaluations,
-    ],
-    useFactory: (
-      checks: DrizzleReplayCheckRepository,
-      replays: DrizzleReplayRepository,
-      evaluations: CheckEvaluations,
-    ) => new StoppingChecks(checks, replays, evaluations),
-  },
-  {
     provide: StopSupersededChecks,
     inject: [
       DrizzleReplayCheckRepository,
       DrizzleReplayRepository,
-      StoppingChecks,
       CLOCK,
       TRANSACTION,
     ],
     useFactory: (
       checks: DrizzleReplayCheckRepository,
       replays: DrizzleReplayRepository,
-      stopping: StoppingChecks,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) =>
-      new StopSupersededChecks(checks, replays, stopping, clock, transaction),
+    ) => new StopSupersededChecks(checks, replays, clock, transaction),
   },
   {
     provide: DeleteChangeJudgings,
@@ -1512,7 +1495,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ReplaysAccess,
     DrizzleReplayCheckRepository,
     DrizzleReplayRepository,
-    StoppingChecks,
+    CheckEvaluations,
     CLOCK,
     TRANSACTION,
   ]),

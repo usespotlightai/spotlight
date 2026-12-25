@@ -1,4 +1,3 @@
-import type { StoppingChecks } from '@replays/application/services/stopping-checks.service';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -10,8 +9,7 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 export class StopSupersededChecks {
   constructor(
     private readonly checks: ReplayCheckRepository,
-    private readonly replays: Pick<ReplayRepository, 'save'>,
-    private readonly stopping: StoppingChecks,
+    private readonly replays: ReplayRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -36,25 +34,25 @@ export class StopSupersededChecks {
     }
   }
 
-  // Each in a transaction of its own, so it never holds one check while it waits for another. The later check keeps a baseline it can measure against.
+  // Locks the check before its replay, as the start of its baseline does, so a baseline that has not started by then never does. One that has started goes on, for a later check to measure against. Each check in a transaction of its own, so it never holds one while it waits for another.
   private stop(id: ReplayCheckId): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const found = await this.stopping.locked(id);
+      const check = await this.checks.locked(id);
 
-      if (!found) {
+      if (!check?.replayId) {
         return;
       }
 
-      const { check, stopping } = found;
-
-      for (const replay of check.replaysStoppingWith(stopping).replays) {
-        await this.replays.save(
-          replay.stop(
-            this.clock.now(),
-            ChangeActor.spotlight(replay.workspaceId),
-            'superseded',
-          ),
-        );
+      for (const replay of await this.replays.lockedMany([check.replayId])) {
+        if (replay.isStoppable) {
+          await this.replays.save(
+            replay.stop(
+              this.clock.now(),
+              ChangeActor.spotlight(replay.workspaceId),
+              'superseded',
+            ),
+          );
+        }
       }
     });
   }
