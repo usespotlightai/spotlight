@@ -708,24 +708,39 @@ export interface Visit {
 }
 
 interface RecordedClose {
-  readonly at: Date;
+  // Null: a merge that a happening told, and no step recorded yet.
+  readonly at: Date | null;
   readonly merged: boolean;
 }
 
 type RecordedCloses = ReadonlyMap<Repo, RecordedClose>;
 
-// The last close of each pull request and its time on GitHub, by the steps alone. A merge is the last thing that happens to one.
+// The last close of each pull request and its time on GitHub, by the steps alone. A merge is the last thing that happens to one, also when it is told first: a close without one that is recorded afterwards came before it.
 const closesAfterStep = (
   closes: RecordedCloses,
   step: Step,
   now: Date,
   owned: readonly (Repo | null)[],
 ): RecordedCloses => {
+  const told = closedBy(step);
+
+  if (told) {
+    return owned.includes(told) && !closes.get(told)?.merged
+      ? new Map(closes).set(told, { at: null, merged: true })
+      : closes;
+  }
+
   if (step.kind !== 'pr-closed' && step.kind !== 'pr-reopened') {
     return closes;
   }
 
-  if (!owned.includes(step.repo) || closes.get(step.repo)?.merged) {
+  const known = closes.get(step.repo);
+
+  if (!owned.includes(step.repo) || (known?.merged && known.at)) {
+    return closes;
+  }
+
+  if (known?.merged && step.kind === 'pr-closed' && !step.merged) {
     return closes;
   }
 
@@ -745,10 +760,13 @@ const tellsLate = (closes: RecordedCloses, step: Step): boolean => {
   const closed = closedBy(step);
   const merge = closed && closes.get(closed);
 
+  const at = merge?.merged ? merge.at : null;
+
   return (
-    !!merge &&
-    merge.merged &&
-    [...closes.values()].some((each) => !each.merged && each.at >= merge.at)
+    at !== null &&
+    [...closes.values()].some(
+      (each) => !each.merged && each.at !== null && each.at >= at,
+    )
   );
 };
 
