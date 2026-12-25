@@ -103,7 +103,7 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
-    { of: async () => null },
+    { of: async () => null, exists: async () => true },
   );
   warm = new WarmSandboxes(sandboxes, ids, silent);
   slots = new HostWarmSlots(
@@ -263,6 +263,7 @@ const performed = (
           lineFingerprint: RUNS[each.run].fingerprint,
           hostId: place.host.id.value,
           runId: runIds[each.run],
+          attempt: 1,
         },
         AT,
       );

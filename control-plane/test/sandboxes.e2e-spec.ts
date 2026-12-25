@@ -717,6 +717,144 @@ describe('sandboxes (e2e)', () => {
     expect(released).toMatchObject({ state: 'open', leases: [] });
   });
 
+  it('lets a run finish on a host that was deleted while the run worked on it, though the host then says that it stops', async () => {
+    const runId = await queue();
+    const claimed = bodyOf<Claimed>(await claim().expect(200));
+    const sandboxId = claimed.sandboxId;
+    await heartbeat([sandboxId]).expect(200);
+    await db.delete(schema.runnerHost).where(eq(schema.runnerHost.id, HOST));
+
+    await expect(
+      heartbeat([sandboxId], { stopping: true }).expect(200),
+    ).resolves.toMatchObject({ body: { drain: [] } });
+    await app.get(Sandboxes).drainIdle(new Date());
+
+    expect((await sandboxRow(sandboxId))?.state).toBe('open');
+
+    await complete(runId, claimed.token);
+    await eventually(async () =>
+      (await sandboxRow(sandboxId))?.idleSince ? true : null,
+    );
+  });
+
+  describe('that a run works in while its host is deleted', () => {
+    let runId: string;
+    let claimed: Claimed;
+
+    const swept = async () => {
+      await app.get(Sandboxes).drainIdle(new Date());
+
+      return (await sandboxRow(claimed.sandboxId))?.state;
+    };
+
+    beforeEach(async () => {
+      runId = await queue();
+      claimed = bodyOf<Claimed>(await claim().expect(200));
+      await heartbeat([claimed.sandboxId]).expect(200);
+      await db.delete(schema.runnerHost).where(eq(schema.runnerHost.id, HOST));
+    });
+
+    const missedSince = async () =>
+      (await sandboxRow(claimed.sandboxId))?.hostMissedSince;
+    const missedFor = (ms: number) =>
+      db
+        .update(schema.sandbox)
+        .set({ hostMissedSince: new Date(Date.now() - ms) })
+        .where(eq(schema.sandbox.id, claimed.sandboxId));
+
+    afterEach(() =>
+      db.delete(schema.runnerHost).where(eq(schema.runnerHost.id, HOST)),
+    );
+
+    it('survives the sweeps before the host is back, and the run finishes', async () => {
+      expect(await swept()).toBe('open');
+      expect(await missedSince()).toBeInstanceOf(Date);
+      await missedFor(80_000);
+      expect(await swept()).toBe('open');
+
+      await expect(
+        heartbeat([claimed.sandboxId]).expect(200),
+      ).resolves.toMatchObject({ body: { drain: [] } });
+      expect(await missedSince()).toBeNull();
+      expect(await swept()).toBe('open');
+
+      await complete(runId, claimed.token);
+      await eventually(async () =>
+        (await sandboxRow(claimed.sandboxId))?.idleSince ? true : null,
+      );
+    });
+
+    it('misses the host while only another workspace has one with its id', async () => {
+      await heartbeat([claimed.sandboxId]).expect(200);
+      await db
+        .update(schema.runnerHost)
+        .set({ workspaceId: 'ws_elsewhere' })
+        .where(eq(schema.runnerHost.id, HOST));
+
+      expect(await swept()).toBe('open');
+      expect(await missedSince()).toBeInstanceOf(Date);
+      await missedFor(90_000);
+      expect(await swept()).toBe('gone');
+    });
+
+    it('forgets at a sweep that it missed the host when that is back', async () => {
+      await heartbeat([claimed.sandboxId]).expect(200);
+      await missedFor(100_000);
+
+      expect(await swept()).toBe('open');
+      expect(await missedSince()).toBeNull();
+    });
+
+    it('ends 90 seconds after a sweep first missed the host, though the run still reports', async () => {
+      expect(await swept()).toBe('open');
+      await missedFor(90_000);
+
+      expect(await swept()).toBe('gone');
+      expect(await missedSince()).toBeNull();
+    });
+
+    it('ends at the next sweep when the pool of the host is deleted too', async () => {
+      await db
+        .delete(schema.runnerPool)
+        .where(eq(schema.runnerPool.workspaceId, workspaceId));
+
+      expect(await swept()).toBe('gone');
+    });
+  });
+
+  it('ends the sandbox of a run when its host signs off, stays without the host though a report comes late, and gives the run one next attempt', async () => {
+    const runId = await queue();
+    const { sandboxId } = bodyOf<Claimed>(await claim().expect(200));
+    await heartbeat([sandboxId]).expect(200);
+    const signOff = () =>
+      http()
+        .delete(`/api/hosts/${HOST}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+
+    await signOff();
+    expect(await sandboxRow(sandboxId)).toMatchObject({ state: 'gone' });
+    await heartbeat([sandboxId], { stopping: true }).expect(200);
+    expect(
+      await db
+        .select()
+        .from(schema.runnerHost)
+        .where(eq(schema.runnerHost.id, HOST)),
+    ).toEqual([]);
+
+    await db
+      .update(schema.run)
+      .set({ leaseExpiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(schema.run.id, runId));
+    await app.get(RunLeasesWorker).tick();
+    await app.get(RunLeasesWorker).tick();
+    const [run] = await db
+      .select()
+      .from(schema.run)
+      .where(eq(schema.run.id, runId));
+    expect(run).toMatchObject({ state: 'queued', attempt: 2 });
+  });
+
   it('drains a ready sandbox whose image lacks the harness of the next run of its key, and the run starts afresh', async () => {
     const sandboxId = await idleAndReady('work/task-task_9');
     const next = await queue({ key: 'work/task-task_9', harness: 'other' });

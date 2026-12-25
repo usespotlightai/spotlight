@@ -31,13 +31,13 @@ const EXPRESSION = /^\s*\$\{\{(.+)\}\}\s*$/s;
 
 const expression = z.string().refine((written) => EXPRESSION.test(written), {
   // oxlint-disable-next-line no-template-curly-in-string -- how an expression is written in the file
-  message: 'must be an expression, written as ${{ ... }}',
+  error: 'must be an expression, written as ${{ ... }}',
 });
 
 const templated = z.string();
 
 const key = (example: string) =>
-  z.string().refine(isSlug, { message: `${slugAdvice(example)}.` });
+  z.string().refine(isSlug, { error: `${slugAdvice(example)}.` });
 
 const NAMES_A_SECRET = 'names a workspace secret, as in secret.SLACK_BOT_TOKEN';
 
@@ -530,7 +530,7 @@ const connectionSchema = z.object({
         .strict()
         .refine((oauth2) => !(oauth2.client && nonEmpty(oauth2.registration)), {
           path: ['client'],
-          message:
+          error:
             'names its own client, so it registers none: remove registration or client',
         })
         .refine(
@@ -541,7 +541,7 @@ const connectionSchema = z.object({
               : !nonEmpty(oauth2.registration)),
           {
             path: ['pkce'],
-            message:
+            error:
               'is false, which only a client with a secret may use: give client.secret, or remove pkce: false',
           },
         ),

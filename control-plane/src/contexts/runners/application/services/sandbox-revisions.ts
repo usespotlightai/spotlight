@@ -11,7 +11,9 @@ export type SandboxRevision =
 export const reviseOrRemoveSandbox = async (
   sandboxes: SandboxRepository,
   loaded: Sandbox,
-  change: (sandbox: Sandbox) => Sandbox | 'removed',
+  change: (
+    sandbox: Sandbox,
+  ) => Sandbox | 'removed' | Promise<Sandbox | 'removed'>,
 ): Promise<SandboxRevision> => {
   let found: Sandbox | null = loaded;
 
@@ -20,7 +22,7 @@ export const reviseOrRemoveSandbox = async (
       return { kind: 'gone' };
     }
 
-    const changed = change(found);
+    const changed = await change(found);
 
     if (changed === found) {
       return { kind: 'unchanged', sandbox: found };
@@ -50,7 +52,7 @@ export const reviseOrRemoveSandbox = async (
 export const reviseSandbox = async (
   sandboxes: SandboxRepository,
   loaded: Sandbox,
-  change: (sandbox: Sandbox) => Sandbox,
+  change: (sandbox: Sandbox) => Sandbox | Promise<Sandbox>,
 ): Promise<Sandbox | null> => {
   const revised = await reviseOrRemoveSandbox(sandboxes, loaded, change);
 

@@ -132,7 +132,13 @@ const said = (body: string, voice: Voice) => ({
 
 const happenedOn = (task: Task, body: string): Task => {
   const reacted = task.reactTo(
-    { kind: 'stays', line, body: TaskNoteBody.of(body), anchor: null },
+    {
+      kind: 'stays',
+      closed: null,
+      line,
+      body: TaskNoteBody.of(body),
+      anchor: null,
+    },
     {
       at: NOW,
       voice: Voice.world(),

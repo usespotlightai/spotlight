@@ -98,7 +98,7 @@ export const runsSubscribers = (reactions: {
     reactions.sandboxes.runEnded(event.runId),
   ),
   subscribing<Left>('runs.release-sandbox-of-left-run', LEFT, (event) =>
-    reactions.sandboxes.runLeft(event.runId),
+    reactions.sandboxes.runLeft(event.runId, event.attempt.number),
   ),
   subscribing<Left>('runs.release-runner-that-left-its-run', LEFT, (event) =>
     reactions.runners.runLeft(event.runner, event.at),

@@ -24,7 +24,7 @@ oracleProperty({
       'At most three sandboxes and three runners, all of one pool on one host that stays online. Hosts of one to four slots. Runners work on runs only. Which of two requested sandboxes starts first is not a rule: the first in the list does.',
   },
   owns: [
-    'src/contexts/runners/domain/services/warm-slots.ts#WarmSlots.roomForWarm',
+    'src/contexts/runners/domain/services/warm-slots.ts#roomForWarm',
     'src/contexts/runners/domain/services/host-slot-holders.ts#HostSlotHolders.on',
     'src/contexts/runners/domain/services/host-slot-holders.ts#HostSlotHolders.taken',
     'src/contexts/runners/domain/services/host-slot-holders.ts#HostSlotHolders.freeIn',

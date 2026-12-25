@@ -128,7 +128,7 @@ const matchedHunks = (
     for (const hunk of file.hunks) {
       const found = waiting.get(keyOf(file, hunk))?.shift();
 
-      if (found) {
+      if (found !== undefined) {
         matched.set(hunk.id, found);
       }
     }
