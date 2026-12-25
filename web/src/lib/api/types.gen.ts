@@ -1054,7 +1054,7 @@ export type WorkspaceInviteResponseDto = {
   invitedAt: string;
   expiresAt: string;
   /**
-   * Whether its link works. A stopped one was sent by somebody who is no longer an admin. Resend it to make it work.
+   * Whether its link works. A stopped one no longer does, until it is resent.
    */
   status: 'pending' | 'stopped';
 };
@@ -16364,7 +16364,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out, or sent by somebody who is no longer an admin
+   * Already accepted, revoked or run out, or no longer working
    */
   409: unknown;
 };

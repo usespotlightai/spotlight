@@ -227,8 +227,7 @@ export class InviteController {
   @ApiUnauthorizedResponse({ description: 'No valid session' })
   @ApiForbiddenResponse({ description: 'Signed in as somebody else' })
   @ApiConflictResponse({
-    description:
-      'Already accepted, revoked or run out, or sent by somebody who is no longer an admin',
+    description: 'Already accepted, revoked or run out, or no longer working',
   })
   @ApiNotFoundResponse({ description: 'No invitation by that link' })
   async accept(

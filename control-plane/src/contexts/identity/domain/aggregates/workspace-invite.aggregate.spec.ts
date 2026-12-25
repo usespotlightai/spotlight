@@ -172,6 +172,16 @@ describe('WorkspaceInvite', () => {
     ]);
   });
 
+  it('is waiting while it is pending or stopped, and not once it has ended', () => {
+    expect(created().waitingStatusAt(LATER, ACME)).toBe('pending');
+    expect(stored({ invitedBy: null }).waitingStatusAt(NOW, ACME)).toBe(
+      'stopped',
+    );
+    expect(() => created().waitingStatusAt(AFTER_IT_RUNS_OUT, ACME)).toThrow(
+      /has expired/,
+    );
+  });
+
   describe('whose sender', () => {
     const during = new Date('2026-09-12T12:00:00.000Z');
     const senderIs = (
@@ -217,7 +227,7 @@ describe('WorkspaceInvite', () => {
       ).toThrow(InviteStoppedError);
     });
 
-    it('is an admin of another workspace only: stops', () => {
+    it('is never looked up in another workspace', () => {
       expect(() =>
         acceptedBy(
           stored({
@@ -225,7 +235,7 @@ describe('WorkspaceInvite', () => {
             expiresAt: AFTER_IT_RUNS_OUT,
           }),
         ),
-      ).toThrow(InviteStoppedError);
+      ).toThrow(/a workspace it does not belong to/);
     });
 
     it('is nobody to tell a person it was not sent to about', () => {

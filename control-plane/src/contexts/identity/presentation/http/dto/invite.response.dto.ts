@@ -78,7 +78,7 @@ export class WorkspaceInviteResponseDto {
 
   @ApiProperty({
     description:
-      'Whether its link works. A stopped one was sent by somebody who is no longer an admin. Resend it to make it work.',
+      'Whether its link works. A stopped one no longer does, until it is resent.',
     enum: WAITING_INVITE_STATUSES,
     example: 'pending',
   })

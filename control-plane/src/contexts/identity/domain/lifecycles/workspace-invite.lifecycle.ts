@@ -18,6 +18,11 @@ export const WAITING_INVITE_STATUSES = [
 
 export type WaitingInviteStatus = (typeof WAITING_INVITE_STATUSES)[number];
 
+export const isWaiting = (
+  status: InviteStatus,
+): status is WaitingInviteStatus =>
+  WAITING_INVITE_STATUSES.some((each) => each === status);
+
 type NotPendingStatus = Exclude<InviteStatus, WaitingInviteStatus>;
 
 const INVITE_STAGES = ['pending', 'accepted', 'revoked'] as const;

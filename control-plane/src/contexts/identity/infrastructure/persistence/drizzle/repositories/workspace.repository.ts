@@ -79,9 +79,7 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
 
   // The lock comes first, in a statement of its own: the one that reads the
   // members after it sees every change that was made while it waited.
-  async findForTransaction(
-    workspaceId: WorkspaceId,
-  ): Promise<Workspace | null> {
+  async findLocked(workspaceId: WorkspaceId): Promise<Workspace | null> {
     if (!this.context.transacting) {
       throw new Error('A workspace is held only inside a transaction');
     }

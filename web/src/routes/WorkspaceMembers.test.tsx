@@ -257,7 +257,7 @@ describe('WorkspaceMembers', () => {
 
     expect(
       within(invitesList()).getByText(
-        'Platform · Invited by Sam Rivera · Stopped: its sender is no longer an admin. Resend it to make it work.',
+        'Platform · Invited by Sam Rivera · Stopped: its sender is no longer an admin. Check the address, then resend it.',
       ),
     ).toBeInTheDocument();
   });

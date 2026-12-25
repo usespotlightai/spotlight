@@ -161,7 +161,7 @@ export const describeInviteLink = (
   invite: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
 ): string =>
   invite.status === 'stopped'
-    ? 'Stopped: its sender is no longer an admin. Resend it to make it work.'
+    ? 'Stopped: its sender is no longer an admin. Check the address, then resend it.'
     : expiryOfInvite(invite.expiresAt);
 
 const listedNames = (names: readonly string[]): string =>

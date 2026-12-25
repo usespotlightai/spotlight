@@ -8,7 +8,7 @@ import { WorkspaceInvite } from '@identity/domain/aggregates/workspace-invite.ag
 import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
 import {
   type InviteStatus,
-  WAITING_INVITE_STATUSES,
+  isWaiting,
 } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import { invitable } from '@identity/domain/value-objects/invite-spec.vo';
 import { WorkspaceRole } from '@identity/domain/value-objects/workspace-role.vo';
@@ -94,10 +94,9 @@ export class DrizzleInviteReader implements InviteReaderPort {
       .where(eq(workspaceInvite.workspaceId, workspaceId.value))
       .orderBy(desc(workspaceInvite.invitedAt));
     const waiting = rows.flatMap((row) => {
-      const current = statusOf(row, now);
-      const status = WAITING_INVITE_STATUSES.find((each) => each === current);
+      const status = statusOf(row, now);
 
-      return status ? [{ ...row, status }] : [];
+      return isWaiting(status) ? [{ ...row, status }] : [];
     });
 
     const teams = await this.teamsOf(waiting.map((row) => row.id));

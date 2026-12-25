@@ -9,6 +9,8 @@ import {
   type InviteStatus,
   inviteNotPending,
   WORKSPACE_INVITE_LIFECYCLE,
+  isWaiting,
+  type WaitingInviteStatus,
 } from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import type { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import type { InviteId } from '@identity/domain/value-objects/invite-id.vo';
@@ -207,11 +209,26 @@ export class WorkspaceInvite extends EventRecorder implements State {
     );
   }
 
+  waitingStatusAt(now: Date, workspace: Workspace): WaitingInviteStatus {
+    const status = this.statusAt(now, workspace);
+
+    if (!isWaiting(status)) {
+      throw inviteNotPending(status);
+    }
+
+    return status;
+  }
+
   private isFromAnAdminOf(workspace: Workspace): boolean {
+    if (!this.workspaceId.equals(workspace.id)) {
+      throw new InconsistentStateError(
+        'invite',
+        'was checked against a workspace it does not belong to',
+      );
+    }
+
     return (
-      this.invitedBy !== null &&
-      this.workspaceId.equals(workspace.id) &&
-      workspace.isAdministeredBy(this.invitedBy)
+      this.invitedBy !== null && workspace.isAdministeredBy(this.invitedBy)
     );
   }
 

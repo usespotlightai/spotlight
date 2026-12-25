@@ -44,9 +44,7 @@ export class AcceptInviteHandler implements CommandHandlerPort<
       return null;
     }
 
-    const workspace = await this.workspaces.findForTransaction(
-      invite.workspaceId,
-    );
+    const workspace = await this.workspaces.findLocked(invite.workspaceId);
     if (!workspace) {
       return null;
     }

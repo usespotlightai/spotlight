@@ -74,7 +74,7 @@ const accepting = (
       withToken: async () => invite,
       save,
     }),
-    partial<WorkspaceRepository>({ findForTransaction: async () => into }),
+    partial<WorkspaceRepository>({ findLocked: async () => into }),
     partial<TokenIssuer>({ hash: () => 'a'.repeat(64) }),
     partial<ClockPort>({ now: () => NOW }),
     { inTransaction: (work) => work() },
