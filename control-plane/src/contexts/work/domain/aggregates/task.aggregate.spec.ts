@@ -1555,11 +1555,13 @@ describe('Task, what it is doing', () => {
 
     it('is acknowledged once the agent has got it', () => {
       const received = receivedBy(driven());
+      received.pullEvents();
+      const got = received.acknowledgeUpTo(TURN, lastPositionIn(received), NOW);
 
-      expect(
-        received.acknowledgeUpTo(TURN, lastPositionIn(received), NOW)
-          .unacknowledged,
-      ).toHaveLength(0);
+      expect(got.unacknowledged).toHaveLength(0);
+      expect(got.pullEvents().map((each) => each.kind)).toEqual([
+        'task.notes-acknowledged',
+      ]);
     });
 
     it('is acknowledged only by the run that works the task', () => {
@@ -3097,6 +3099,15 @@ describe('Task, what it is doing', () => {
       ]);
     });
 
+    it('names the run that works on it when a person takes it away, also before that run wrote a note', () => {
+      const working = at(HERE).assignRun(RUN, LINE);
+      working.pullEvents();
+
+      expect(
+        actsOf(working.moveTo(LINE, BACKLOG, TaskRank.of('m'), newNote, hand)),
+      ).toEqual([{ action: 'parked', by: 'user_2', after: 'run_1' }]);
+    });
+
     it('names the run that last wrote a note on it when a person closes it', () => {
       const finished = at(HERE)
         .assignRun(RUN, LINE)
@@ -3507,6 +3518,39 @@ describe('Task, a failure reported on it', () => {
     expect(
       failed.pullEvents().filter((each) => each instanceof TaskFailed),
     ).toHaveLength(1);
+  });
+
+  it('takes a failure of a run only from the run that works on it', () => {
+    const asking = withRun().putToAPerson(RUN, {
+      ...newNote,
+      voice: Voice.station(RUN),
+    });
+
+    expect(() =>
+      asking.failed(
+        RUN_EXITED,
+        failure('It exited 1.'),
+        RunId.of('run_old'),
+        LINE,
+      ),
+    ).toThrow(InvalidTaskTransitionError);
+  });
+
+  it('makes a deferred move for a failure the line reports, given a place there, and not for one of its run', () => {
+    const SPEC = StationId.of('station_2');
+    const deferred = () =>
+      withRun().deferMove(LINE, SPEC, { ...newNote, voice: Voice.world() });
+    const failedBy = (by: RunId | null, rank: TaskRank | null) =>
+      deferred().failed(RUN_EXITED, failure('It exited 1.'), by, LINE, rank);
+
+    expect(failedBy(null, TaskRank.of('m')).stationId).toEqual(SPEC);
+    for (const stays of [
+      failedBy(RUN, TaskRank.of('m')),
+      failedBy(null, null),
+    ]) {
+      expect(stays.stationId).toEqual(HERE);
+      expect(stays.awaitingReview).toBe(true);
+    }
   });
 
   it('says which run raised a failure, and when', () => {
