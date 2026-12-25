@@ -316,6 +316,9 @@ class FakeLines implements LinesPort {
 
 const ordered = new Set<string>();
 
+// What each session was asked first: asking it again only reads its answer, as an assist session does.
+const askedFirst = new Map<string, GroupingRequest>();
+
 let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
 
 let classifiedAs = 'missing-null-check';
@@ -371,7 +374,10 @@ const routes: RoutesPort = {
 
 const grouper: CorrectionGrouperPort = {
   group: async (request) => {
-    ordered.add(`${request.taskId.value}:${request.round}`);
+    const session = `${request.taskId.value}:${request.round}`;
+    const first = askedFirst.get(session) ?? request;
+    askedFirst.set(session, first);
+    ordered.add(session);
     seenRequests.push(request);
     if (behaviour === 'throws') {
       throw new Error('the assist session could not be read');
@@ -383,7 +389,7 @@ const grouper: CorrectionGrouperPort = {
         charge: reported({ amount: 0.02, currency: 'USD' }),
       };
     }
-    return behaviour === 'waits' ? { status: 'waiting' } : answered(request);
+    return behaviour === 'waits' ? { status: 'waiting' } : answered(first);
   },
   roundOf: () => null,
 };
@@ -1123,6 +1129,33 @@ describe('maintenance from corrections', () => {
         .from(schema.pattern)
         .where(inArray(schema.pattern.id, onlyPattern)),
     ).toEqual([]);
+  });
+
+  it('sorts a correction that came while the session about the others ran, in a session of its own', async () => {
+    const taskId = correctedTask();
+    await reservedWaiting(taskId);
+    await said(taskId, 2, team.owner.value, 'Null check the port too');
+    behaviour = 'groups';
+    const before = await spendOfTeam();
+
+    await dueAgain(taskId);
+    await eventually(async () => {
+      await grouping.processDue();
+      await grouping.idle();
+      const found = await corrections.ofTask(taskId);
+
+      return found.every((each) => each.classified);
+    });
+
+    const found = await corrections.ofTask(taskId);
+    expect(found.map((each) => each.classification?.verdict)).toEqual([
+      'pattern',
+      'pattern',
+    ]);
+    const after = await spendOfTeam();
+    expect(after.reserved).not.toContain(sessionOf(taskId));
+    expect(after.reserved).toHaveLength(before.reserved.length - 1);
+    expect(after.sessions).toBe(before.sessions + 2);
   });
 
   it('settles a failed session at the cost it reported', async () => {

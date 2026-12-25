@@ -194,12 +194,12 @@ export class GroupCorrections implements PendingJobsPort {
 
   private saved(grouping: TaskGrouping): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      if (grouping.charge) {
-        const session = grouping.session;
+      if (grouping.settled) {
+        const { session, charge } = grouping.settled;
         const holding = await this.spends.holding(grouping.teamId, session);
 
         if (holding) {
-          await this.spends.save(holding.settled(session, grouping.charge));
+          await this.spends.save(holding.settled(session, charge));
         }
       }
 
@@ -347,6 +347,12 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.grouped(answer.charge);
     }
 
+    // A correction that came while the session ran is not in its answer, so it waits for the next round. An answer that names none sorts them all as no pattern, so that the rounds end.
+    const named = open.filter((each) =>
+      answer.classifications.has(each.id.value),
+    );
+    const sorted = named.length > 0 ? named : open;
+
     await this.transaction.inTransaction(async () => {
       const standing = await this.groupings.ofTask(grouping.taskId);
 
@@ -362,7 +368,7 @@ export class GroupCorrections implements PendingJobsPort {
         line.enabled,
       );
 
-      for (const correction of open) {
+      for (const correction of sorted) {
         const classification =
           answer.classifications.get(correction.id.value) ?? NOT_A_PATTERN;
         const writer = pullRequestWriterOfCorrection(runs, correction);
@@ -400,7 +406,9 @@ export class GroupCorrections implements PendingJobsPort {
       await this.foldedTwins(grouping.lineId, now, line.enabled);
     });
 
-    return grouping.grouped(answer.charge);
+    return sorted.length < open.length
+      ? grouping.groupedInPart(answer.charge)
+      : grouping.grouped(answer.charge);
   }
 
   private async knownWithExamples(known: readonly Pattern[], taskId: TaskId) {
