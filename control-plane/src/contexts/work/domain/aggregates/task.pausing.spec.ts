@@ -368,6 +368,16 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(task.hasCurrentRun(RUN)).toBe(true);
   });
 
+  it('is stored awaiting only a turn of its own run', () => {
+    expect(() => Task.rehydrate({ ...awaiting() })).not.toThrow();
+    expect(() =>
+      Task.rehydrate({
+        ...awaiting(),
+        awaitedTurn: AwaitedTurn.of(RunId.of('run_9'), 1),
+      }),
+    ).toThrow('awaits the turn of a run it does not hold');
+  });
+
   it('says whether the run itself asked when it puts the task to a person', () => {
     const askedOf = (runAsked: boolean) =>
       assigned()

@@ -57,6 +57,11 @@ const EVENTS = {
     hour: 12,
     merged: null,
   },
+  'docs closed again at 12, in the same second': {
+    url: DOCS,
+    hour: 12,
+    merged: false,
+  },
 } as const;
 
 type Event = keyof typeof EVENTS;
@@ -68,6 +73,7 @@ const NAMES = [
   'api merged at 13',
   'docs closed at 12',
   'docs reopened at 12, in the same second',
+  'docs closed again at 12, in the same second',
 ] as const satisfies readonly Event[];
 
 // Its place in GitHub's order: the times of two of them can be the same, and their places never are.

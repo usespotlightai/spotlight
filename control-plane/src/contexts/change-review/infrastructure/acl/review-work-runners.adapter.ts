@@ -11,17 +11,23 @@ export class ReviewWorkRunners implements ReviewWorkRunnersPort {
     private readonly clock: ClockPort,
   ) {}
 
-  checkReleased(stackId: ChangeStackId, at?: Date): Promise<void> {
+  checkReleased(
+    stackId: ChangeStackId,
+    by: RunnerId | null,
+    at?: Date,
+  ): Promise<void> {
     return this.runners.workEnded(
       { kind: 'check', id: stackId.value },
       at ?? this.clock.now(),
+      by,
     );
   }
 
-  diffReleased(diffId: PushDiffId): Promise<void> {
+  diffReleased(diffId: PushDiffId, by: RunnerId | null): Promise<void> {
     return this.runners.workEnded(
       { kind: 'diff', id: diffId.value },
       this.clock.now(),
+      by,
     );
   }
 
