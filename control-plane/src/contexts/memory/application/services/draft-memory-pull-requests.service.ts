@@ -30,6 +30,7 @@ import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-j
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { JobLoop } from '@shared-kernel/application/services/job-loop';
+import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -192,7 +193,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
       });
       failed.push({
         repository,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: textOfError(error),
       });
     }
   }

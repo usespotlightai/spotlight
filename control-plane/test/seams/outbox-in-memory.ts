@@ -65,6 +65,17 @@ const valueIn = (delivery: Row, event: Row, column: string): unknown => {
   return table === 'event_delivery' ? delivery[key] : event[key];
 };
 
+// Rows are ordered only by moments here: a text has another order in Postgres than in JavaScript.
+const momentIn = (delivery: Row, event: Row, column: string): number => {
+  const value = valueIn(delivery, event, column);
+
+  if (!(value instanceof Date)) {
+    throw new Error(`The outbox in memory cannot order by ${column}`);
+  }
+
+  return value.getTime();
+};
+
 // Where the bracket that opens the text closes.
 const closingOf = (text: string): number => {
   let depth = 0;
@@ -140,6 +151,11 @@ const matching = (
         const one = comparable(value);
         const other =
           value instanceof Date ? new Date(String(param)).getTime() : param;
+
+        // In SQL a comparison with null holds for no row.
+        if (one === null || other === null) {
+          return false;
+        }
 
         return sign === '=' ? one === other : Number(one) <= Number(other);
       };
@@ -475,8 +491,8 @@ export class OutboxConnection {
       .sort((one, other) => {
         for (const column of columns) {
           const by =
-            Number(valueIn({ ...one[0] }, { ...one[1] }, column)) -
-            Number(valueIn({ ...other[0] }, { ...other[1] }, column));
+            momentIn({ ...one[0] }, { ...one[1] }, column) -
+            momentIn({ ...other[0] }, { ...other[1] }, column);
 
           if (by !== 0) {
             return by;

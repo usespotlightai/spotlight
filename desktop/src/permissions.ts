@@ -1,6 +1,10 @@
 import { isOrigin } from './links';
 
-const GRANTED = new Set(['notifications', 'clipboard-sanitized-write']);
+const GRANTED = new Set([
+  'notifications',
+  'clipboard-sanitized-write',
+  'persistent-storage',
+]);
 
 export const grants = (
   permission: string,

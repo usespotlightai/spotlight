@@ -182,4 +182,15 @@ describe('RecoverMissedDeliveries', () => {
       ),
     ).toHaveLength(1);
   });
+
+  it('takes the next missed delivery after a failure that has no text', async () => {
+    const { recovering, deliveries, answer } = setup();
+    const next: MissedDelivery = { id: 'review-179', attempt: '8' };
+    answer(REVIEW, next);
+    deliveries.read.mockRejectedValueOnce(Object.create(null));
+
+    await recovering.recover();
+
+    expect(deliveries.recovered).toHaveBeenCalledExactlyOnceWith(next);
+  });
 });
