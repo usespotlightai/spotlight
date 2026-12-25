@@ -6,6 +6,10 @@ import { CommandBus } from '@nestjs/cqrs';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SetPlatformPoolCommand } from '@runners/application/commands/platform-pool.commands';
+import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -234,6 +238,35 @@ describe('platform runner pool (e2e)', () => {
         .from(schema.runnerPool)
         .where(eq(schema.runnerPool.workspaceId, workspaceId)),
     ).toHaveLength(1);
+  });
+
+  it('adds the platform pool disabled where SPOTLIGHT_PLATFORM_POOL_INITIALLY says so, and promises no platform runners before', async () => {
+    const holdingBack = await openApp(undefined, {
+      env: { ...platformEnv(), SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled' },
+      sharingDatabaseOf: app,
+    });
+    const fresh = WorkspaceId.of(`platform-${randomUUID().slice(0, 8)}`);
+    const seat = await seatTeam(db, fresh.value);
+
+    try {
+      const promises = (on: INestApplication) =>
+        on.get<RunnerReadinessPort>(RUNNER_READINESS).hasPlatformRunners(fresh);
+
+      await expect(promises(app)).resolves.toBe(true);
+      await expect(promises(holdingBack)).resolves.toBe(false);
+
+      await holdingBack.get(PlatformPools).add(fresh);
+
+      expect(
+        await db
+          .select({ disabled: schema.runnerPool.disabled })
+          .from(schema.runnerPool)
+          .where(eq(schema.runnerPool.workspaceId, fresh.value)),
+      ).toEqual([{ disabled: true }]);
+    } finally {
+      await seat.unseat();
+      await holdingBack.close();
+    }
   });
 
   it('provisions a run that names no runners through the provisioner of the deployment, signed with its secret', async () => {

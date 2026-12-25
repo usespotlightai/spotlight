@@ -431,6 +431,17 @@ describe('PlatformPools', () => {
       expect(added[0]?.maxRuns?.value).toBe(5);
     });
 
+    it('adds the missing pool disabled where the deployment says so, when the change only limits it', async () => {
+      const { platform, added } = platformPools({
+        settings: { ...SETTINGS, startsDisabled: true },
+      });
+
+      await expect(
+        platform.set(WS_1, { maxRuns: MaxRuns.of(5) }),
+      ).resolves.toMatchObject({ outcome: 'disabled', maxRuns: 5 });
+      expect(added.map((each) => each.isDisabled)).toEqual([true]);
+    });
+
     it('keeps the limit that the change does not give', async () => {
       const { platform } = platformPools({
         stored: [settled(aPlatformPool({ maxRuns: 5 }))],

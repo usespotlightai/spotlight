@@ -85,4 +85,27 @@ describe('RUNNERS_PAYLOAD_TYPES', () => {
       { mode: 'push', maxRuns: 2 },
     ]);
   });
+
+  it('reads an event stored before it could say that the run limit changed', () => {
+    const types = new PayloadTypes();
+    types.register('shared-kernel', SHARED_KERNEL_PAYLOAD_TYPES);
+    types.register('runners', RUNNERS_PAYLOAD_TYPES);
+    const codec = new EventCodec(types);
+    const pool = aPlatformPool();
+    pool.pullEvents();
+    const readBack = pool
+      .configure({ enabled: false }, ChangeActor.spotlight(pool.workspaceId))
+      .pullEvents()
+      .map((each) => {
+        const stored = JSON.stringify(codec.encode(each));
+        expect(stored).toContain(',"limit":null');
+
+        return codec.decode(JSON.parse(stored.replace(',"limit":null', '')));
+      })
+      .flatMap((each) =>
+        each instanceof RunnerPoolUpdated ? [each.change.recordedDetail] : [],
+      );
+
+    expect(readBack).toEqual([{ mode: 'push', disabled: true }]);
+  });
 });
