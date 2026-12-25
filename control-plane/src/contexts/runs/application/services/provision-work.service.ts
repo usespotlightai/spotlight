@@ -287,7 +287,10 @@ export class ProvisionWork {
           provisionable.needs,
         );
 
-        this.unplaced(provisionable, cause.reason);
+        // Another look at an unchanged queue finds what this server logged before.
+        if (!provisionable.run || !unchanged) {
+          this.unplaced(provisionable, cause.reason);
+        }
 
         if (provisionable.run) {
           waiting.push({
@@ -323,7 +326,10 @@ export class ProvisionWork {
       imageRooms,
       held: [...held].sort(),
     });
-    const settled = this.#settled.isSettledWith(workspaceId.value, inputs);
+    const unchanged = this.#settled.isSettledWith(workspaceId.value, inputs);
+    const settled =
+      unchanged &&
+      !this.#settled.isDueAgain(workspaceId.value, this.clock.now());
 
     await this.sweep(workspaceId, place, more, {
       sweeps: this.#reviewWorkSweeps,
@@ -400,7 +406,7 @@ export class ProvisionWork {
     await this.waits.note(waiting, this.clock.now());
 
     if (runsSwept === 'whole-queue' && placed.length === 0) {
-      this.#settled.settle(workspaceId.value, inputs);
+      this.#settled.settle(workspaceId.value, inputs, this.clock.now());
     } else {
       this.#settled.forget(workspaceId.value);
     }
