@@ -74,6 +74,7 @@ import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import {
   forbiddenTo,
   type Invalid,
+  type ResourceCreated,
 } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -231,7 +232,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         repeats: command.repeats,
         changed: PlannedChanges.of(command.change.changed),
       };
-      const create: IdempotentCreate = {
+      const asked: IdempotentCreate = {
         by: command.actor.principal.toString(),
         key: IdempotencyKey.of(command.idempotencyKey),
         request: {
@@ -249,7 +250,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           changed: planned.changed.value,
         },
       };
-      const earlier = await lookupIdempotentCreate(this.lookups, create);
+      const { create, earlier } = await this.answered(asked, station);
 
       if (earlier) {
         return earlier;
@@ -264,6 +265,60 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  /**
+   * What the key already answers. A check that spent a ceiling the line has
+   * raised since is no answer any more: the same request then goes on under
+   * a key that follows from that check, so its retries get one new check.
+   */
+  private async answered(
+    asked: IdempotentCreate,
+    station: StationView,
+  ): Promise<{
+    readonly create: IdempotentCreate;
+    readonly earlier: ResourceCreated | null;
+  }> {
+    let create = asked;
+    let earlier = await lookupIdempotentCreate(this.lookups, create);
+
+    while (
+      earlier?.outcome === 'created' &&
+      (await this.outgrown(earlier.id, station))
+    ) {
+      create = {
+        ...create,
+        key: IdempotencyKey.of(
+          this.hash.sha256(`${create.key.value}\n${earlier.id}`),
+        ),
+      };
+      earlier = await lookupIdempotentCreate(this.lookups, create);
+    }
+
+    return { create, earlier };
+  }
+
+  private async outgrown(id: string, station: StationView): Promise<boolean> {
+    const check = await this.checks.find(ReplayCheckId.of(id));
+
+    if (!check) {
+      return false;
+    }
+
+    const { evaluation, baseline } = await this.evaluations.of(check);
+
+    if (evaluation.result !== 'undecided') {
+      return false;
+    }
+
+    const live = await this.configs.live(station.lineId, station.stationId);
+
+    return live?.threshold
+      ? check.outgrownBy(live.threshold, {
+          because: evaluation.because,
+          baseline,
+        })
+      : false;
   }
 
   private async startedOrReused(
