@@ -110,6 +110,7 @@ const pendingInvite = (over: Record<string, unknown> = {}) => ({
   invitedBy: { id: 'user_1', name: 'Sam Rivera', image: null },
   invitedAt: new Date(Date.now() - 86_400_000).toISOString(),
   expiresAt: new Date(Date.now() + 6 * 86_400_000 - 60_000).toISOString(),
+  status: 'pending',
   ...over,
 });
 
@@ -246,6 +247,17 @@ describe('WorkspaceMembers', () => {
     expect(
       within(invitesList()).getByText(
         'Platform · Invited by someone who has left · Expires in 6 days',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says an invite whose sender is no longer an admin is stopped, and how to make it work', () => {
+    invites.mockReturnValue([pendingInvite({ status: 'stopped' })]);
+    showing();
+
+    expect(
+      within(invitesList()).getByText(
+        'Platform · Invited by Sam Rivera · Stopped: its sender is no longer an admin. Resend it to make it work.',
       ),
     ).toBeInTheDocument();
   });

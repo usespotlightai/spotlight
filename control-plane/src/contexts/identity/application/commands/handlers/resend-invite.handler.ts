@@ -80,6 +80,7 @@ export class ResendInviteHandler implements CommandHandlerPort<
         invitedBy: { ...sender, id: sender.id.value },
         invitedAt: resent.invitedAt.toISOString(),
         expiresAt: resent.expiresAt.toISOString(),
+        status: 'pending',
       };
     } catch (error) {
       rethrowAsApplicationError(error);

@@ -1,6 +1,7 @@
 import { WorkspaceInvite } from '@identity/domain/aggregates/workspace-invite.aggregate';
 import { Workspace } from '@identity/domain/aggregates/workspace.aggregate';
 import { InviteNotPendingError } from '@identity/domain/exceptions/invite-not-pending.error';
+import { InviteStoppedError } from '@identity/domain/exceptions/invite-stopped.error';
 import { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import { InviteId } from '@identity/domain/value-objects/invite-id.vo';
 import { InviteSpec } from '@identity/domain/value-objects/invite-spec.vo';
@@ -19,12 +20,16 @@ const AFTER_IT_RUNS_OUT = new Date('2026-10-12T09:00:00.000Z');
 
 const ada = UserId.of('user_ada');
 const inviter = UserId.of('user_leon');
+const grace = UserId.of('user_grace');
 const acme = WorkspaceId.of('ws_1');
 const ACME = Workspace.rehydrate({
   id: acme,
   name: WorkspaceName.of('Acme'),
   slug: WorkspaceSlug.of('acme'),
-  members: [{ userId: inviter, role: WorkspaceRole.owner, suspendedAt: null }],
+  members: [
+    { userId: inviter, role: WorkspaceRole.owner, suspendedAt: null },
+    { userId: grace, role: WorkspaceRole.admin, suspendedAt: null },
+  ],
   version: 0,
 });
 const hash = (of: string) => TokenHash.of(of.repeat(64).slice(0, 64));
@@ -46,14 +51,26 @@ const created = (to = 'ada@example.com') =>
     now: NOW,
   });
 
+const acceptedIn = (
+  workspace: Workspace,
+  invite: WorkspaceInvite,
+  as = 'ada@example.com',
+) =>
+  invite.acceptBySomeone({
+    who: ada,
+    signedInAs: EmailAddress.of(as),
+    workspace,
+    now: LATER,
+  });
+
 const acceptedBy = (invite: WorkspaceInvite, as = 'ada@example.com') =>
-  invite.acceptBySomeone(ada, EmailAddress.of(as), LATER);
+  acceptedIn(ACME, invite, as);
 
 const resent = (invite: WorkspaceInvite, now = LATER) =>
   invite.resend({
     spec: spec(WorkspaceRole.admin, ['team_2']),
     tokenHash: hash('b'),
-    by: ada,
+    by: grace,
     now,
   });
 
@@ -86,18 +103,18 @@ describe('WorkspaceInvite', () => {
   });
 
   it('is pending until anything happens to it', () => {
-    expect(created().statusAt(NOW)).toBe('pending');
+    expect(created().statusAt(NOW, ACME)).toBe('pending');
   });
 
   it('runs out a fortnight after it was sent', () => {
-    expect(created().statusAt(LATER)).toBe('pending');
-    expect(created().statusAt(AFTER_IT_RUNS_OUT)).toBe('expired');
+    expect(created().statusAt(LATER, ACME)).toBe('pending');
+    expect(created().statusAt(AFTER_IT_RUNS_OUT, ACME)).toBe('expired');
   });
 
   it('is taken up by the person it was sent to, carrying its settings to them', () => {
     const accepted = acceptedBy(created());
 
-    expect(accepted.statusAt(LATER)).toBe('accepted');
+    expect(accepted.statusAt(LATER, ACME)).toBe('accepted');
     expect(accepted.acceptedBy).toBe(ada);
     expect(accepted.pullEvents()).toMatchObject([
       { kind: 'workspace-invite.created' },
@@ -118,7 +135,7 @@ describe('WorkspaceInvite', () => {
   it('minds nothing but the mailbox in how an address was written', () => {
     const accepted = acceptedBy(created('Ada@Example.com'), 'ADA@example.com ');
 
-    expect(accepted.statusAt(LATER)).toBe('accepted');
+    expect(accepted.statusAt(LATER, ACME)).toBe('accepted');
   });
 
   it('cannot be taken up twice', () => {
@@ -129,11 +146,12 @@ describe('WorkspaceInvite', () => {
 
   it('cannot be taken up once it has run out', () => {
     expect(() =>
-      created().acceptBySomeone(
-        ada,
-        EmailAddress.of('ada@example.com'),
-        AFTER_IT_RUNS_OUT,
-      ),
+      created().acceptBySomeone({
+        who: ada,
+        signedInAs: EmailAddress.of('ada@example.com'),
+        workspace: ACME,
+        now: AFTER_IT_RUNS_OUT,
+      }),
     ).toThrow(/has expired/);
   });
 
@@ -147,11 +165,74 @@ describe('WorkspaceInvite', () => {
     const revoked = created().revoke(ada, LATER);
 
     expect(revoked.revoke(inviter, AFTER_IT_RUNS_OUT)).toBe(revoked);
-    expect(revoked.statusAt(LATER)).toBe('revoked');
+    expect(revoked.statusAt(LATER, ACME)).toBe('revoked');
     expect(revoked.pullEvents()).toMatchObject([
       { kind: 'workspace-invite.created' },
       { kind: 'workspace-invite.revoked', by: ada },
     ]);
+  });
+
+  describe('whose sender', () => {
+    const during = new Date('2026-09-12T12:00:00.000Z');
+    const senderIs = (
+      role: WorkspaceRole | null,
+      suspendedAt: Date | null = null,
+    ) =>
+      Workspace.rehydrate({
+        id: acme,
+        name: WorkspaceName.of('Acme'),
+        slug: WorkspaceSlug.of('acme'),
+        members: [
+          { userId: grace, role: WorkspaceRole.owner, suspendedAt: null },
+          ...(role ? [{ userId: inviter, role, suspendedAt }] : []),
+        ],
+        version: 0,
+      });
+
+    it.each([
+      ['is suspended', senderIs(WorkspaceRole.admin, during)],
+      ['is a suspended owner', senderIs(WorkspaceRole.owner, during)],
+      ['is only a member now', senderIs(WorkspaceRole.member)],
+      ['is not in the workspace', senderIs(null)],
+    ])('%s: stops, until an admin resends it', (_, workspace) => {
+      expect(created().statusAt(LATER, workspace)).toBe('stopped');
+      expect(() => acceptedIn(workspace, created())).toThrow(
+        'This invitation no longer works. Ask an admin of the workspace to send a new one.',
+      );
+      expect(
+        acceptedIn(workspace, resent(created())).statusAt(LATER, workspace),
+      ).toBe('accepted');
+    });
+
+    it.each([WorkspaceRole.admin, WorkspaceRole.owner])(
+      'is an active $value: works',
+      (role) => {
+        expect(acceptedIn(senderIs(role), created()).acceptedBy).toBe(ada);
+      },
+    );
+
+    it('is not stored: stops', () => {
+      expect(() =>
+        acceptedBy(stored({ invitedBy: null, expiresAt: AFTER_IT_RUNS_OUT })),
+      ).toThrow(InviteStoppedError);
+    });
+
+    it('is an admin of another workspace only: stops', () => {
+      expect(() =>
+        acceptedBy(
+          stored({
+            workspaceId: WorkspaceId.of('ws_2'),
+            expiresAt: AFTER_IT_RUNS_OUT,
+          }),
+        ),
+      ).toThrow(InviteStoppedError);
+    });
+
+    it('is nobody to tell a person it was not sent to about', () => {
+      expect(() =>
+        acceptedIn(senderIs(null), created(), 'someone@example.com'),
+      ).toThrow(/sent to ada@example.com/);
+    });
   });
 
   it('cannot be taken back once it has been accepted', () => {
@@ -170,8 +251,8 @@ describe('WorkspaceInvite', () => {
     expect(resentInvite.spec.teams.map((each) => each.value)).toEqual([
       'team_2',
     ]);
-    expect(resentInvite.invitedBy).toBe(ada);
-    expect(resentInvite.statusAt(AFTER_IT_RUNS_OUT)).toBe('pending');
+    expect(resentInvite.invitedBy).toBe(grace);
+    expect(resentInvite.statusAt(AFTER_IT_RUNS_OUT, ACME)).toBe('pending');
     expect(resentInvite.expiresAt.getTime()).toBeGreaterThan(
       AFTER_IT_RUNS_OUT.getTime(),
     );
@@ -197,12 +278,12 @@ describe('WorkspaceInvite', () => {
   it('rehydrates as accepted by an account since deleted', () => {
     const read = stored({ stage: { kind: 'accepted', at: LATER, by: null } });
 
-    expect(read.statusAt(LATER)).toBe('accepted');
+    expect(read.statusAt(LATER, ACME)).toBe('accepted');
     expect(read.ended).toBe(true);
   });
 
   it('rehydrates with an inviter whose account was since deleted', () => {
-    expect(stored({ invitedBy: null }).statusAt(NOW)).toBe('pending');
+    expect(stored({ invitedBy: null }).statusAt(NOW, ACME)).toBe('stopped');
   });
 
   it('does not rehydrate at a version it could never have been written at', () => {
@@ -228,7 +309,7 @@ describe('WorkspaceInvite', () => {
       holder: over.holder ?? null,
       spec: spec(over.role),
       tokenHash: hash('c'),
-      invitedBy: over.role ? ada : inviter,
+      invitedBy: over.role ? grace : inviter,
       now: LATER,
     });
 
@@ -252,8 +333,8 @@ describe('WorkspaceInvite', () => {
     expect(offer.outcome).toBe('resent');
     expect(invite?.id.value).toBe('invite_1');
     expect(invite?.spec.invitedAs).toBe('admin');
-    expect(invite?.invitedBy).toBe(ada);
-    expect(invite?.statusAt(LATER)).toBe('pending');
+    expect(invite?.invitedBy).toBe(grace);
+    expect(invite?.statusAt(LATER, ACME)).toBe('pending');
   });
 
   it('invites nobody whose address belongs to somebody already in the workspace', () => {
@@ -264,12 +345,18 @@ describe('WorkspaceInvite', () => {
   });
 
   it('tells its status from when it was accepted, revoked and runs out', () => {
-    const status = (over: { acceptedAt?: Date; revokedAt?: Date }) =>
+    const status = (over: {
+      acceptedAt?: Date;
+      revokedAt?: Date;
+      expiresAt?: Date;
+      senderIsAdmin?: boolean;
+    }) =>
       WorkspaceInvite.statusOf(
         {
           acceptedAt: over.acceptedAt ?? null,
           revokedAt: over.revokedAt ?? null,
-          expiresAt: LATER,
+          expiresAt: over.expiresAt ?? LATER,
+          senderIsAdmin: over.senderIsAdmin ?? true,
         },
         NOW,
       );
@@ -277,11 +364,10 @@ describe('WorkspaceInvite', () => {
     expect(status({})).toBe('pending');
     expect(status({ acceptedAt: NOW })).toBe('accepted');
     expect(status({ revokedAt: NOW })).toBe('revoked');
-    expect(
-      WorkspaceInvite.statusOf(
-        { acceptedAt: null, revokedAt: null, expiresAt: NOW },
-        NOW,
-      ),
-    ).toBe('expired');
+    expect(status({ expiresAt: NOW })).toBe('expired');
+    expect(status({ senderIsAdmin: false })).toBe('stopped');
+    expect(status({ senderIsAdmin: false, acceptedAt: NOW })).toBe('accepted');
+    expect(status({ senderIsAdmin: false, revokedAt: NOW })).toBe('revoked');
+    expect(status({ senderIsAdmin: false, expiresAt: NOW })).toBe('expired');
   });
 });

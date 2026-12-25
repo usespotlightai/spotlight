@@ -1053,6 +1053,10 @@ export type WorkspaceInviteResponseDto = {
   invitedBy: InviterResponseDto | null;
   invitedAt: string;
   expiresAt: string;
+  /**
+   * Whether its link works. A stopped one was sent by somebody who is no longer an admin. Resend it to make it work.
+   */
+  status: 'pending' | 'stopped';
 };
 
 export type InviteToWorkspaceRequestDto = {
@@ -1106,7 +1110,7 @@ export type InvitePreviewResponseDto = {
   /**
    * Whether it is still worth following.
    */
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired' | 'stopped';
 };
 
 export type JoinedWorkspaceResponseDto = {
@@ -16360,7 +16364,7 @@ export type AcceptInviteErrors = {
    */
   404: unknown;
   /**
-   * Already accepted, revoked or run out
+   * Already accepted, revoked or run out, or sent by somebody who is no longer an admin
    */
   409: unknown;
 };

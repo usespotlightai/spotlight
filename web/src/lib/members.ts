@@ -157,6 +157,13 @@ export const expiryOfInvite = (expiresAt: string, now = Date.now()): string => {
   return days <= 1 ? 'Expires within a day' : `Expires in ${days} days`;
 };
 
+export const describeInviteLink = (
+  invite: Pick<WorkspaceInvite, 'status' | 'expiresAt'>,
+): string =>
+  invite.status === 'stopped'
+    ? 'Stopped: its sender is no longer an admin. Resend it to make it work.'
+    : expiryOfInvite(invite.expiresAt);
+
 const listedNames = (names: readonly string[]): string =>
   names.length <= 1
     ? names.join('')
