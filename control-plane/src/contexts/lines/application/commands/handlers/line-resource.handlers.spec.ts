@@ -374,7 +374,12 @@ describe('DeleteLineHandler', () => {
     const handler = new DeleteLineHandler(
       access(),
       stored,
-      new ApplyLines(stored, guard, { generate: () => 'id' }),
+      new ApplyLines(
+        stored,
+        guard,
+        { lock: async () => {} },
+        { generate: () => 'id' },
+      ),
       transaction,
     );
 
