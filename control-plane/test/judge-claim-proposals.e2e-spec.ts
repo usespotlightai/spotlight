@@ -971,7 +971,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     // A later calibration that still reads no sent-back work holds the change afresh on it, in place of the earlier hold.
     await endedReplay(
       await startedCalibration(LOOSE),
-      new Set(accepted.slice(0, 6)),
+      new Set(accepted.slice(0, 7)),
     );
     await expect
       .poll(async () =>
@@ -986,7 +986,27 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     expect(
       (await proposalsAt(LOOSE)).filter((each) => each.stage === 'held'),
     ).toHaveLength(1);
-    expect((await heldNoticesAt(LOOSE))[0]?.resolvedAt).toBeNull();
+
+    const newer = (await proposalsAt(LOOSE)).find(
+      (each) => each.stage === 'held',
+    );
+
+    // The team reads the claims of the hold that waits now, which is the one it would send.
+    expect(newer?.removed).not.toEqual(present(held).removed);
+    await expect
+      .poll(async () => heldNoticesAt(LOOSE))
+      .toEqual([
+        {
+          points: [
+            'Held: Spotlight read no work people sent back, so it can’t show the looser judge still fails it.',
+            ...present(newer).removed.map(
+              (each) =>
+                `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`,
+            ),
+          ],
+          resolvedAt: null,
+        },
+      ]);
 
     // Work people sent back for not doing the task: the judge fails it on "Does the task.", whatever it says of tests.
     const sentBack: string[] = [];
