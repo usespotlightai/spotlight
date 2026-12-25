@@ -14,6 +14,11 @@ export interface ForwardSessionsPort {
 
   renew(ticket: ForwardTicket): Promise<AttachedSandbox | null>;
 
+  // Takes the lease anew after it ran out, while the sandbox is still open.
+  reattach(ticket: ForwardTicket): Promise<AttachedSandbox | null>;
+
+  release(ticket: ForwardTicket): Promise<void>;
+
   stream(ticket: ForwardTicket): Promise<Duplex | null>;
 
   renewEvery(): number;

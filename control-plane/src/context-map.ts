@@ -197,6 +197,23 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: ['causeReadOf', 'outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
     rederivedIn: [],
   },
+  'working-copy-access': {
+    question: 'May this person open the working copy of a task or a chat now?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/application/services/working-copy-targets.service.ts',
+      symbol: 'WorkingCopyTargets',
+    },
+    publishedAs: [
+      {
+        kind: 'inverted-port',
+        at: 'contexts/runners/application/ports/working-copy-access.port.ts',
+      },
+    ],
+    consumers: ['runners'],
+    names: ['WorkingCopyTargets'],
+    rederivedIn: [],
+  },
   'conflict-only-send-back': {
     question:
       'Was a run sent back only because its branch conflicts with its base, by a correction or by the line, which no replay meets?',

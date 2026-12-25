@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -103,6 +104,7 @@ type forwarder struct {
 	mu        sync.Mutex
 	current   protocol.ServerForward
 	grantedAt time.Time
+	told      string
 }
 
 func (f *forwarder) header() http.Header {
@@ -134,7 +136,7 @@ func (f *forwarder) grant(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return errStopped
 		}
-		return fmt.Errorf("Sorry, Spotlight at %s cannot be reached: %w", f.address, err)
+		return unreachable(f.address, err)
 	}
 	defer response.Body.Close()
 
@@ -204,7 +206,7 @@ func (f *forwarder) carry(ctx context.Context, local net.Conn) {
 	conn, err := f.dial(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			fmt.Fprintf(f.cli.errs, "A connection to port %d failed: %s\n", f.port, err)
+			f.tell(f.unopened(err))
 		}
 		return
 	}
@@ -220,13 +222,80 @@ func (f *forwarder) carry(ctx context.Context, local net.Conn) {
 		stop()
 	})
 	done.Go(func() {
-		_, _ = io.Copy(local, remote)
+		_, err := io.Copy(&firstBytes{to: local, arrived: f.works}, remote)
+		if websocket.CloseStatus(err) != -1 {
+			f.tell(f.ended(err))
+		}
 		stop()
 	})
 	<-carrying.Done()
 	_ = local.Close()
 	_ = remote.Close()
 	done.Wait()
+}
+
+// A page opens many connections, which all end for the same reason: it is said once, until one works again.
+func (f *forwarder) tell(why error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if text := why.Error(); text != f.told {
+		f.told = text
+		fmt.Fprintln(f.cli.errs, text)
+	}
+}
+
+// A connection works once the server sends something: one that only opens can still fail for the same reason as the last.
+type firstBytes struct {
+	to      io.Writer
+	arrived func()
+}
+
+func (w *firstBytes) Write(p []byte) (int, error) {
+	if w.arrived != nil {
+		w.arrived()
+		w.arrived = nil
+	}
+	return w.to.Write(p)
+}
+
+func (f *forwarder) works() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.told = ""
+}
+
+func (f *forwarder) ended(err error) error {
+	switch websocket.CloseStatus(err) {
+	case protocol.EditorSignedOut:
+		return f.signedOut()
+	case protocol.EditorSandboxStopped:
+		return errors.New("The forward ended, or the sandbox stopped")
+	default:
+		return closed(f.address, err)
+	}
+}
+
+func (f *forwarder) unopened(err error) error {
+	if lapsed := (expiredLogin{}); errors.As(err, &lapsed) {
+		return f.signedOut()
+	}
+	if known := (notOpened{}); errors.As(err, &known) {
+		return known
+	}
+	return fmt.Errorf("A connection to port %d failed: %w", f.port, err)
+}
+
+func (f *forwarder) signedOut() error {
+	return fmt.Errorf("Your login for %s ended. Sign in again, and then start the forward again. Run: %s", f.address, loginCommand(f.address))
+}
+
+// Why Spotlight did not open a connection, in the words for a person.
+type notOpened struct {
+	why string
+}
+
+func (n notOpened) Error() string {
+	return n.why
 }
 
 func (f *forwarder) dial(ctx context.Context) (*websocket.Conn, error) {
@@ -236,14 +305,34 @@ func (f *forwarder) dial(ctx context.Context) (*websocket.Conn, error) {
 		return conn, nil
 	}
 	if response == nil || response.StatusCode != http.StatusNotFound {
-		return nil, err
+		return nil, f.dialRefused(response, err)
 	}
 
 	if err := f.regrant(ctx, lease); err != nil {
 		return nil, err
 	}
-	conn, _, err = f.open(ctx, f.lease())
-	return conn, err
+	conn, response, err = f.open(ctx, f.lease())
+	if err != nil {
+		return nil, f.dialRefused(response, err)
+	}
+	return conn, nil
+}
+
+func (f *forwarder) dialRefused(response *http.Response, err error) error {
+	if response == nil {
+		return unreachable(f.address, err)
+	}
+
+	switch response.StatusCode {
+	case http.StatusUnauthorized:
+		return expiredLogin{address: f.address}
+	case http.StatusForbidden:
+		return notOpened{why: noAccessNow}
+	case http.StatusServiceUnavailable:
+		return notOpened{why: strings.TrimSuffix(said(response), ".")}
+	default:
+		return err
+	}
 }
 
 func (f *forwarder) open(ctx context.Context, lease protocol.ServerForward) (*websocket.Conn, *http.Response, error) {
