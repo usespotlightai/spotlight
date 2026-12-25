@@ -20,11 +20,16 @@ import type {
 import { HookFiringVersionConflictError } from '@integrations/domain/exceptions/hook-firing-version-conflict.error';
 import type { HookFiringRepository } from '@integrations/domain/repositories/hook-firing.repository';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
+import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import type { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import type { Hook } from '@integrations/domain/value-objects/hook.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { textOfError } from '@shared-kernel/application/services/text-of-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -47,6 +52,8 @@ const unlessVersionConflict = async (
 };
 
 export class WorkHookFirings {
+  readonly #claims: EntriesApart;
+
   constructor(
     private readonly runtime: HookRuntimePort,
     private readonly steps: HookSteps,
@@ -59,7 +66,10 @@ export class WorkHookFirings {
     private readonly causation: CausationPort,
     private readonly logger: LoggerPort,
     private readonly telemetry: TelemetryPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#claims = apart.job('Claiming hook firings');
+  }
 
   async workOne(): Promise<boolean> {
     const claimed = await this.claimNext();
@@ -96,28 +106,53 @@ export class WorkHookFirings {
     return true;
   }
 
+  // One that cannot be loaded stays waiting and is tried again later. The others do not wait for it.
   private async claimNext(): Promise<HookFiring | null> {
     const now = this.clock.now();
-    const candidates = await this.firings.claimCandidates(now, CLAIM_WINDOW);
+    const candidates = await this.firings.claimCandidates(
+      now,
+      CLAIM_WINDOW,
+      this.#claims.resting().map((each) => HookFiringId.of(each)),
+    );
 
-    for (const candidate of candidates) {
-      if (!candidate.isClaimableAt(now)) {
-        continue;
+    for (const { id, workspaceId } of candidates) {
+      const worked = await this.#claims.work(
+        {
+          key: id.value,
+          about: { workspaceId: workspaceId.value },
+          named: { firingId: id.value },
+        },
+        () => this.claimed(id, now),
+      );
+
+      if (worked.kind === 'done' && worked.value) {
+        return worked.value;
       }
-
-      try {
-        await this.firings.save(candidate.claimed(now));
-      } catch (error) {
-        if (error instanceof HookFiringVersionConflictError) {
-          continue;
-        }
-        throw error;
-      }
-
-      return this.firings.withId(candidate.id);
     }
 
     return null;
+  }
+
+  private async claimed(
+    id: HookFiringId,
+    now: Date,
+  ): Promise<HookFiring | null> {
+    const found = await this.firings.withId(id);
+
+    if (!found?.isClaimableAt(now)) {
+      return null;
+    }
+
+    try {
+      await this.firings.save(found.claimed(now));
+    } catch (error) {
+      if (error instanceof HookFiringVersionConflictError) {
+        return null;
+      }
+      throw error;
+    }
+
+    return this.firings.withId(id);
   }
 
   async processDue(limit = 50): Promise<number> {

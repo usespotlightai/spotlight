@@ -15,6 +15,7 @@ import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/map
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { notInList } from '@platform/persistence/drizzle/in-list';
 import {
   isDeeperThan,
   MOST_RECEIVED_BYTES,
@@ -145,6 +146,7 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
   async claimCandidates(
     now: Date,
     max: number,
+    except: readonly DeliveryKey[],
   ): Promise<readonly DeliveryKey[]> {
     const rows = await this.context.db
       .select(KEY)
@@ -152,6 +154,13 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
       .where(
         and(
           lte(inboundDelivery.dueAt, now),
+          notInList(
+            sql`${inboundDelivery.integration} || ' ' || coalesce(${inboundDelivery.teamId}, '') || ' ' || ${inboundDelivery.id}`,
+            except.map(
+              (each) =>
+                `${each.integration.value} ${each.teamId?.value ?? ''} ${each.id.value}`,
+            ),
+          ),
           or(
             eq(inboundDelivery.state, 'pending'),
             and(

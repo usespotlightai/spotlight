@@ -820,15 +820,30 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ProcessDueDeliveries,
-    inject: [INBOUND_DELIVERIES, ReadDeliveryHandler, CLOCK, LOGGER, TELEMETRY],
+    inject: [
+      INBOUND_DELIVERIES,
+      ReadDeliveryHandler,
+      CLOCK,
+      LOGGER,
+      TELEMETRY,
+      ENTRIES_APART,
+    ],
     useFactory: (
       deliveries: InboundDeliveryRepository,
       reacting: ReadDeliveryHandler,
       clock: ClockPort,
       logger: LoggerPort,
       telemetry: TelemetryPort,
+      apart: EntriesApartOf,
     ) =>
-      new ProcessDueDeliveries(deliveries, reacting, clock, logger, telemetry),
+      new ProcessDueDeliveries(
+        deliveries,
+        reacting,
+        clock,
+        logger,
+        telemetry,
+        apart,
+      ),
   },
 
   {

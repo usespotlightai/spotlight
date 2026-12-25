@@ -14,16 +14,26 @@ import { IntegrationKey } from '@integrations/domain/value-objects/integration-k
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-09-07T10:00:00.000Z');
 
-const waiting = (id: string, attempts = 0): InboundDelivery => {
+const waiting = (
+  id: string,
+  attempts = 0,
+  to: InboundDelivery['to'] = null,
+): InboundDelivery => {
   const received = InboundDelivery.receive(
     {
       integration: IntegrationKey.of('github'),
-      to: null,
+      to,
       id: InboundDeliveryId.of(id),
       headers: {},
       body: {},
@@ -67,14 +77,20 @@ const working = (
     error: vi.fn(),
   };
 
+  let now = NOW;
+  const { apart, logged, reported } = entriesApart(() => now);
   const claimed = new Map<string, InboundDelivery>();
   const taken = new Set(takenMeanwhile);
 
   const deliveries = {
     add: vi.fn(async () => true),
     receivedAmong: vi.fn(async () => new Set<string>()),
-    claimCandidates: vi.fn(async (_now: Date, _max: number) =>
-      pending.map((each) => each.key),
+    claimCandidates: vi.fn(
+      async (_now: Date, max: number, except: readonly DeliveryKey[]) =>
+        pending
+          .filter((each) => !except.some(({ id }) => id.equals(each.id)))
+          .slice(0, max)
+          .map((each) => each.key),
     ),
     current: vi.fn(
       async ({ id }: DeliveryKey) =>
@@ -128,11 +144,29 @@ const working = (
     service: new ProcessDueDeliveries(
       deliveries,
       reacting,
-      partial<ClockPort>({ now: () => NOW }),
+      partial<ClockPort>({ now: () => now }),
       logger,
       telemetryInMemory(),
+      apart,
     ),
     deliveries,
+    // Loading any of them fails so.
+    unreadable: (ids: readonly string[], error: unknown) => {
+      const { current } = deliveries;
+      const found = current.getMockImplementation();
+      current.mockImplementation(async (key) => {
+        if (ids.includes(key.id.value)) {
+          throw error;
+        }
+        return found?.(key) ?? null;
+      });
+    },
+    later: (minutes: number) => {
+      now = new Date(now.getTime() + minutes * 60_000);
+    },
+    waiting: () => pending.map((each) => each.id.value),
+    logged,
+    reported,
     reacting,
     logger,
     done,
@@ -198,6 +232,104 @@ describe('ProcessDueDeliveries', () => {
     expect(done).toEqual(['d_3']);
   });
 
+  it('reads the deliveries behind one that cannot be loaded, leaves it waiting, and tries it again after its rest', async () => {
+    const {
+      service,
+      unreadable,
+      later,
+      waiting: left,
+      ...seen
+    } = working([waiting('d_1'), waiting('d_2')]);
+    const refused = new Error('string buffer exceeds maximum allowed length');
+    unreadable(['d_1'], refused);
+
+    expect(await service.processDue()).toBe(1);
+    await service.processDue();
+
+    expect(seen.done).toEqual(['d_2']);
+    expect(left()).toEqual(['d_1']);
+    expect(seen.logged).toMatchObject([
+      { deliveryId: 'd_1', integration: 'github', err: refused },
+    ]);
+    expect(seen.reported).toMatchObject([
+      { error: refused, about: { source: 'Claiming deliveries' } },
+    ]);
+
+    later(1);
+    await service.processDue();
+    expect(seen.logged).toHaveLength(2);
+    expect(seen.reported).toHaveLength(1);
+  });
+
+  it('reads the deliveries behind more bad ones than it looks at in one go', async () => {
+    const bad = Array.from({ length: 45 }, (_, at) => `bad_${at}`);
+    const {
+      service,
+      unreadable,
+      done,
+      waiting: left,
+    } = working([...bad, 'd_1'].map((id) => waiting(id)));
+    unreadable(bad, new Error('it cannot be read'));
+
+    await service.processDue();
+    await service.processDue();
+    await service.processDue();
+
+    expect(done).toEqual(['d_1']);
+    expect(left()).toEqual(bad);
+  });
+
+  it('reads the delivery of a team while one of another team with the same id cannot be loaded', async () => {
+    const sentTo = (team: string) =>
+      waiting('d_1', 0, {
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of(team),
+        teamKey: 'platform',
+      });
+    const bad = sentTo('team_bad');
+    const good = sentTo('team_good');
+    const { service, deliveries, done, logged } = working([good]);
+    const found = deliveries.current.getMockImplementation();
+    deliveries.claimCandidates.mockResolvedValueOnce([bad.key, good.key]);
+    deliveries.current.mockImplementation(async (key) => {
+      if (key.teamId?.value === 'team_bad') {
+        throw new Error('it cannot be read');
+      }
+      return found?.(key) ?? null;
+    });
+
+    await service.workOne();
+
+    expect(done).toEqual(['d_1']);
+    expect(logged).toMatchObject([{ teamId: 'team_bad' }]);
+  });
+
+  it('reads the deliveries behind one whose claim cannot be stored', async () => {
+    const { service, deliveries, done, logged } = working([
+      waiting('d_1'),
+      waiting('d_2'),
+    ]);
+    deliveries.save.mockRejectedValueOnce(new Error('the row is refused'));
+
+    await service.processDue();
+
+    expect(done).toEqual(['d_2']);
+    expect(logged).toMatchObject([{ deliveryId: 'd_1' }]);
+  });
+
+  it('stops while the database is down, which is no failure of one delivery', async () => {
+    const { service, unreadable, deliveries, logged, reported } = working([
+      waiting('d_1'),
+      waiting('d_2'),
+    ]);
+    unreadable(['d_1', 'd_2'], new FakeOutage('the database is down'));
+
+    await expect(service.processDue()).rejects.toThrow('the database is down');
+
+    expect(deliveries.current).toHaveBeenCalledOnce();
+    expect([...logged, ...reported]).toEqual([]);
+  });
+
   it('stops at the limit it was given, leaving the rest waiting', async () => {
     const { service, done } = working([
       waiting('d_1'),
@@ -217,6 +349,7 @@ describe('ProcessDueDeliveries', () => {
     expect(deliveries.claimCandidates).toHaveBeenCalledWith(
       NOW,
       expect.any(Number),
+      [],
     );
   });
 
