@@ -73,12 +73,14 @@ export class ProcessDueDeliveries implements DeliveryWorkPort {
     const candidates = await this.deliveries.claimCandidates(now, CLAIM_WINDOW);
 
     for (const candidate of candidates) {
-      if (!candidate.isClaimableAt(now)) {
+      const found = await this.deliveries.current(candidate);
+
+      if (!found?.isClaimableAt(now)) {
         continue;
       }
 
       try {
-        await this.deliveries.save(candidate.claimed(now));
+        await this.deliveries.save(found.claimed(now));
       } catch (error) {
         if (error instanceof InboundDeliveryVersionConflictError) {
           continue;
