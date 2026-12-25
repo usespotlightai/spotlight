@@ -3,6 +3,7 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import type { CreateHookCommand } from '@integrations/application/commands/create-hook.command';
 import type { HookCompilerPort } from '@integrations/application/ports/hook-compiler.port';
 import { HookProblems } from '@integrations/application/rendering/hook-problems';
+import type { EnabledTools } from '@integrations/application/services/enabled-tools.service';
 import type { HookAllowancesService } from '@integrations/application/services/hook-allowances.service';
 import { signingSecretChange } from '@integrations/application/services/signing-secrets';
 import { HookDefinition } from '@integrations/domain/aggregates/hook-definition.aggregate';
@@ -11,6 +12,7 @@ import { InvalidHookError } from '@integrations/domain/exceptions/invalid-hook.e
 import type { HookDefinitionRepository } from '@integrations/domain/repositories/hook-definition.repository';
 import { HookAddress } from '@integrations/domain/value-objects/hook-address.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
+import type { CredentialEncryptionPort } from '@secrets/application/ports/credential-encryption.port';
 import {
   forbiddenTo,
   type ResourceCreated,
@@ -24,6 +26,7 @@ import type {
 } from '@shared-kernel/application/ports/idempotent-creates.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { createIdempotently } from '@shared-kernel/application/services/create-idempotently';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { IdempotencyKey } from '@shared-kernel/domain/value-objects/idempotency-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -37,6 +40,8 @@ export class CreateHookHandler implements CommandHandlerPort<
     private readonly teams: TeamDirectoryPort,
     private readonly compiler: HookCompilerPort,
     private readonly allowances: HookAllowancesService,
+    private readonly enabledTools: EnabledTools,
+    private readonly encryption: CredentialEncryptionPort,
     private readonly definitions: HookDefinitionRepository,
     private readonly creates: IdempotentCreatesPort,
     private readonly ids: IdGeneratorPort,
@@ -81,9 +86,17 @@ export class CreateHookHandler implements CommandHandlerPort<
         },
       };
 
+      const hosts = await this.allowances.hostsOf(permissions.workspaceId);
+
+      if (nonEmpty(compiled.secret?.secret)) {
+        await this.encryption.ready(permissions.workspaceId.value);
+      }
+
       try {
         return await this.transaction.inTransaction(() =>
           createIdempotently(this.creates, create, async () => {
+            await this.enabledTools.lock(permissions.teamId);
+
             const created = HookDefinition.create({
               ...compiled,
               id: HookDefinitionId.of(this.ids.generate()),
@@ -92,7 +105,7 @@ export class CreateHookHandler implements CommandHandlerPort<
               secret: signingSecretChange(compiled.secret),
               allowances: await this.allowances.onTeam(
                 permissions.teamId,
-                permissions.workspaceId,
+                hosts,
               ),
               by: ChangeActor.of(command.actor, permissions.workspaceId),
             });

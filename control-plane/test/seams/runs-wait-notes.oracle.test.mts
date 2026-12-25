@@ -239,6 +239,7 @@ const walked = async ({
     partial<RunnerPoolsPort>({
       offersIn: async () => offersIn(world),
       roomIn: async () => (world.pool === 'full' ? 0 : null),
+      imageRoomsIn: () => [],
     }),
     partial<RunnersPort>({
       provision: async () => ({

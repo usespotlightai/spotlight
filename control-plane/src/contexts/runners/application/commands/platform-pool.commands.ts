@@ -6,6 +6,8 @@ export class SetPlatformPoolCommand {
       readonly enabled?: boolean;
       readonly allowsSecrets?: boolean;
       readonly allowsReviewWork?: boolean;
+      // Null removes the limit.
+      readonly maxRuns?: number | null;
     },
   ) {}
 }

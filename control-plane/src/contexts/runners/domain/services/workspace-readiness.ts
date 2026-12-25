@@ -4,6 +4,8 @@ import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregat
 // What the deployment sets up for every workspace: the provisioner of the platform pool, and the platform egress.
 export interface PlatformProvisioning {
   readonly poolSet: boolean;
+  // A platform pool that Spotlight adds takes no work until the operator enables it.
+  readonly poolStartsDisabled: boolean;
   readonly egressSet: boolean;
 }
 
@@ -42,13 +44,15 @@ export const WorkspaceReadiness = {
       : taking.reduce((sum, host) => sum + host.report.capacity, 0);
   },
 
-  // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the operator did not disable the workspace's platform pool. The pool can still be on its way, as for a workspace created a moment ago.
+  // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the workspace's platform pool is not disabled. The pool can still be on its way, as for a workspace created a moment ago: then it counts as it will start.
   hasPlatformRunners(
     facts: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>,
   ): boolean {
+    const pool = facts.pools.find((each) => each.isPlatform);
+
     return (
       facts.platform.poolSet &&
-      !facts.pools.some((pool) => pool.isPlatform && pool.isDisabled)
+      !(pool ? pool.isDisabled : facts.platform.poolStartsDisabled)
     );
   },
 };

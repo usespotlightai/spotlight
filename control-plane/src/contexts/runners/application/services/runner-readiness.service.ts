@@ -17,10 +17,14 @@ export class RunnerReadiness implements RunnerReadinessPort {
     private readonly pools: RunnerPoolRepository,
     private readonly hosts: RunnerHostRepository,
     private readonly clock: ClockPort,
-    setup: Pick<PlatformSetup, 'platformPoolSet' | 'platformEgressSet'>,
+    setup: Pick<
+      PlatformSetup,
+      'platformPoolSet' | 'platformPoolStartsDisabled' | 'platformEgressSet'
+    >,
   ) {
     this.platform = {
       poolSet: setup.platformPoolSet,
+      poolStartsDisabled: setup.platformPoolStartsDisabled,
       egressSet: setup.platformEgressSet,
     };
   }

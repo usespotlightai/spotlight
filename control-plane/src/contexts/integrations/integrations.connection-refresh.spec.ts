@@ -32,6 +32,7 @@ import {
 } from '@integrations/integrations.mcp.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import { OutboundScope } from '@platform/outbound/outbound-scope';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -208,6 +209,24 @@ describe('RefreshConnections', () => {
       { team: 'team_1', integration: 'slack', owner: 'team' },
       'The integration did not refresh a connection',
     );
+  });
+
+  it('keeps a connection whose service is down, and refreshes it in a later pass', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    refresh.mockRejectedValueOnce(
+      new UpstreamError('refreshing a token', 'answered 503', 503),
+    );
+
+    await it.refresh();
+
+    expect(await storedNow(connections)).toMatchObject({
+      refreshFailedAt: null,
+      refreshClaim: null,
+    });
+
+    await it.refresh();
+
+    expect((await storedNow(connections))?.accessToken.value).toBe('xoxb-new');
   });
 
   it('does not refresh a connection made through another OAuth client, and asks to connect again', async () => {

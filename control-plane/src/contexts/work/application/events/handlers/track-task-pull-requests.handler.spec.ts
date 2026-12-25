@@ -242,6 +242,19 @@ describe('TrackTaskPullRequests', () => {
     expect(saved).toEqual([]);
   });
 
+  it('saves nothing for a reopening it knows of, one before the last close, or of a pull request no task owns', async () => {
+    const reopened = tracking([owning(API).pullRequestReopened(API, NOW)]);
+    const closed = tracking([
+      owning(API).pullRequestClosed(API, NOW, NOTHING_HELD),
+    ]);
+
+    await reopened.handler.reopened(WORKSPACE, API, NOW);
+    await reopened.handler.reopened(WORKSPACE, DOCS, NOW);
+    await closed.handler.reopened(WORKSPACE, API, CLOSED_AT);
+
+    expect([...reopened.saved, ...closed.saved]).toEqual([]);
+  });
+
   describe('when a pull request opens from the branch of a task', () => {
     const closedOwner = () =>
       owning(API).pullRequestClosed(API, NOW, NOTHING_HELD);
