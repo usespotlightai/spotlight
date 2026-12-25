@@ -817,6 +817,87 @@ describe('waitReasonFor', () => {
     ).toBe('no-pool-matches');
   });
 
+  describe('while the platform pool of the workspace is disabled', () => {
+    const waitOf = (
+      off: ReturnType<typeof aPlatformPool>,
+      needs: WorkNeeds = RUN,
+      placement = RunnerPlacement.of(['gpu']),
+      pools: Parameters<typeof waitReasonFor>[1] = [],
+      hosts: readonly HostOffer[] = [],
+    ) => waitReasonFor(placement, pools, hosts, needs, [off]);
+
+    it('says so when only that pool could take the work, also when the operator allows it no such work', () => {
+      const off = aPlatformPool(['gpu'], true, REFUSING);
+
+      for (const needs of [RUN, SECRET_RUN, SANDBOX_SECRET_RUN, CHECK]) {
+        expect(waitOf(off, needs)).toEqual({
+          reason: 'platform-pool-disabled',
+          quiet: null,
+          image: null,
+        });
+      }
+    });
+
+    it('still says no pool matches when that pool lacks the labels, the image or the egress of the work', () => {
+      const off = aPlatformPool(['gpu']);
+      const image = RunnerImage.of('ghcr.io/acme/widgets:1');
+      const other = RunnerImage.of('ghcr.io/acme/widgets:2');
+
+      expect(waitOf(off, RUN, RunnerPlacement.of(['arm'])).reason).toBe(
+        'no-pool-matches',
+      );
+      expect(
+        waitReasonFor(RunnerPlacement.of(['gpu']).in(other), [], [], RUN, [
+          { ...off, images: [image] },
+        ]).reason,
+      ).toBe('no-pool-matches');
+      expect(waitOf(off, SECRET_RUN).reason).toBe('no-pool-matches');
+      expect(waitOf(off, SANDBOX_SECRET_RUN).reason).toBe(
+        'platform-pool-disabled',
+      );
+    });
+
+    it('says what a pool or the hosts that fit the work wait for instead', () => {
+      const off = aPlatformPool(['gpu']);
+      const placement = RunnerPlacement.of(['gpu']);
+
+      expect(waitOf(off, RUN, placement, [aPool(BURST, ['gpu'])]).reason).toBe(
+        'no-pool-has-room',
+      );
+      expect(
+        waitOf(off, RUN, placement, [], [hostsServing(['gpu'])]).reason,
+      ).toBe('hosts-pull');
+      expect(
+        waitOf(
+          off,
+          RUN,
+          placement,
+          [],
+          [hostsServing(['gpu'], { hosts: ['build-box'], since: QUIET_SINCE })],
+        ).reason,
+      ).toBe('hosts-offline');
+    });
+
+    it('says so before it says that a pool keeps its working copies elsewhere', () => {
+      const keepsElsewhere = {
+        ...aPool(BURST),
+        labels: RunnerOffer.of(['gpu']).keeping(
+          WorkingCopyStoreName.of('pando-eu'),
+        ),
+      };
+      const placement = RunnerPlacement.of(['gpu']).keeping(
+        WorkingCopyRequirement.spotlight(),
+      );
+
+      expect(waitReasonFor(placement, [keepsElsewhere], [], RUN).reason).toBe(
+        'no-pool-keeps-its-working-copies',
+      );
+      expect(
+        waitOf(aPlatformPool(['gpu']), RUN, placement, [keepsElsewhere]).reason,
+      ).toBe('platform-pool-disabled');
+    });
+  });
+
   it('says no pool matches when no pool or host could take the work at all', () => {
     expect(
       waitReasonFor(

@@ -316,6 +316,11 @@ export class RunnerPool extends EventRecorder {
     );
   }
 
+  // The pool would provision once the operator enables it. Only the platform pool can be disabled.
+  provisionsOnceEnabled(platformPoolSet: boolean): boolean {
+    return !this.isDeleted && this.isDisabled && platformPoolSet;
+  }
+
   // The pool provisions a runner for work that needs egress: it names an egress the deployment can use, and it takes runs that use secrets.
   provisionsWithEgress(platform: {
     readonly poolSet: boolean;
