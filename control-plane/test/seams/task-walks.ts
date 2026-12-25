@@ -703,7 +703,7 @@ export interface Visit {
   readonly connects: Person | null;
   readonly givable: boolean | null;
   readonly loads: boolean;
-  // Whether it tells of a recorded merge that is not the last close: another pull request closed without one, no earlier.
+  // Whether it records a merge, or tells of a recorded one, that is not the last close: another pull request closed without one, no earlier.
   readonly late: boolean;
 }
 
@@ -756,11 +756,15 @@ const closesAfterStep = (
 };
 
 // In the same second, the close without a merge counts as the last one.
-const tellsLate = (closes: RecordedCloses, step: Step): boolean => {
+const mergesLate = (closes: RecordedCloses, step: Step, now: Date): boolean => {
   const closed = closedBy(step);
-  const merge = closed && closes.get(closed);
-
-  const at = merge?.merged ? merge.at : null;
+  const told = closed && closes.get(closed);
+  const at =
+    step.kind === 'pr-closed' && step.merged
+      ? closedAt(step, now)
+      : told?.merged
+        ? told.at
+        : null;
 
   return (
     at !== null &&
@@ -844,7 +848,7 @@ export const visitsOf = async (walk: Walk): Promise<readonly Visit[]> => {
         connection && !connection.met ? nameOf(connection.personId) : null,
       givable: givable(after),
       loads: loadable(after),
-      late: tellsLate(closes, step),
+      late: mergesLate(closes, step, world.now),
     });
     closes = closesAfterStep(
       closes,
