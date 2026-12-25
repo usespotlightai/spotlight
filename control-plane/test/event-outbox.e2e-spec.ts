@@ -7,6 +7,7 @@ import { DrizzleSignupSurveys } from '@identity/infrastructure/persistence/drizz
 import { identityProjections } from '@identity/presentation/events/identity.projections';
 import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
+import { UnknownEventTypeError } from '@platform/events/event-codec';
 import {
   EventDelivery,
   LEASE_MS,
@@ -1168,9 +1169,11 @@ describe('the lanes of event delivery', () => {
       partial<Leadership>({ held: () => true }),
       here,
     );
-    const due = async () =>
+    const read = async (
+      gauge: 'spotlight.outbox.due' | 'spotlight.outbox.awaiting_newer',
+    ) =>
       Object.fromEntries(
-        (await gauges.read())['spotlight.outbox.due'].map((each) => [
+        (await gauges.read())[gauge].map((each) => [
           Object.entries(each.attributes ?? {})
             .map(([key, value]) => `${key}=${value}`)
             .join(),
@@ -1178,6 +1181,8 @@ describe('the lanes of event delivery', () => {
         ]),
       );
 
+    const due = () => read('spotlight.outbox.due');
+    const awaitingNewer = () => read('spotlight.outbox.awaiting_newer');
     const before = await due();
 
     expect(before['spotlight.delivery.lane=contexts']).toBe(0);
@@ -1187,6 +1192,14 @@ describe('the lanes of event delivery', () => {
     const heard = await pendingRow('bell.gauge', 'test.gauge');
 
     expect((await due())['spotlight.delivery.lane=contexts']).toBe(1);
+    expect((await awaitingNewer())['spotlight.delivery.lane=contexts']).toBe(0);
+
+    await database.db
+      .update(eventDelivery)
+      .set({ lastError: new UnknownEventTypeError('bell.Tone').message })
+      .where(eq(eventDelivery.eventId, heard));
+
+    expect((await awaitingNewer())['spotlight.delivery.lane=contexts']).toBe(1);
 
     await database.db
       .delete(eventOutbox)

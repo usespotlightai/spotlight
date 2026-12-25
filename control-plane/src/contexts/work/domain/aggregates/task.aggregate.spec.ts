@@ -210,6 +210,7 @@ const happenedOn = (
   const reacted = task.reactTo(
     {
       kind: 'stays',
+      closed: null,
       line: note.line ?? LINE,
       body: note.body,
       anchor: note.anchor ?? null,

@@ -658,6 +658,52 @@ describe('a process that stops after the commit and before the numbering', () =>
     });
   });
 
+  it('numbers the notices behind a full sweep of ones that cannot be numbered', async () => {
+    const [full, open] = [`ws_${randomUUID()}`, `ws_${randomUUID()}`];
+    const sweep = 3;
+    const notices = new LiveNotices(new RecordingFeed(), log, logger);
+    const soon = new Date(Date.now() + 60_000);
+    await db.execute(
+      sql`insert into live_channel (channel, last_sequence) values (${workspaceChannel(full)}, 9223372036854775807)`,
+    );
+    await context.inTransaction(() =>
+      log.hold([
+        ...Array.from({ length: sweep }, (_, at) =>
+          changedIn(full, 'race', { marker: `stuck ${at}` }),
+        ),
+        changedIn(open, 'race', { marker: 'behind' }),
+      ]),
+    );
+
+    await notices.publishLeft(soon, sweep);
+    await notices.publishLeft(soon, sweep);
+
+    expect(
+      await db
+        .select({ ids: liveNotice.ids })
+        .from(liveNotice)
+        .where(eq(liveNotice.channel, workspaceChannel(open))),
+    ).toEqual([{ ids: { marker: 'behind' } }]);
+
+    await db
+      .delete(liveChannel)
+      .where(eq(liveChannel.channel, workspaceChannel(full)));
+    await notices.publishLeft(soon, sweep);
+    await notices.publishLeft(soon, sweep);
+
+    expect(
+      await db
+        .select({ ids: liveNotice.ids })
+        .from(liveNotice)
+        .where(eq(liveNotice.channel, workspaceChannel(full)))
+        .orderBy(liveNotice.sequence),
+    ).toEqual([
+      { ids: { marker: 'stuck 0' } },
+      { ids: { marker: 'stuck 1' } },
+      { ids: { marker: 'stuck 2' } },
+    ]);
+  });
+
   it('holds no notice of a transaction that rolls back', async () => {
     const workspaceId = `ws_${randomUUID()}`;
 

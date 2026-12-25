@@ -14,6 +14,7 @@ import {
   SANDBOX_POOL,
   sandboxTokens,
   storedSandboxes,
+  theSandbox,
   tokenHashOf,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
@@ -110,13 +111,18 @@ const serving = (
   return { stored, sandboxes, placements, hosts: hostsStored, service };
 };
 
-const forRun = (runId: string, key: string | null = 'task-task_1') => ({
+const forRun = (
+  runId: string,
+  key: string | null = 'task-task_1',
+  attempt = 1,
+) => ({
   workspaceId: WORKSPACE.value,
   key,
   line: 'line_1',
   lineFingerprint: 'fingerprint_1',
   hostId: HOST,
   runId,
+  attempt,
 });
 
 const KEPT = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v1' });
@@ -125,7 +131,9 @@ describe('Sandboxes', () => {
   it('starts a sandbox for a run on the host that claimed it, held by the run', async () => {
     const { stored, service } = serving();
 
-    const { id, token } = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const { id, token } = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
     const sandbox = stored.get(id);
 
     expect(sandbox?.current).toBe('open');
@@ -140,7 +148,9 @@ describe('Sandboxes', () => {
       workingCopies: KEPT,
     });
 
-    const started = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const started = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
 
     expect(started.workingCopies).toEqual({
       store: 's3://team-a',
@@ -152,7 +162,9 @@ describe('Sandboxes', () => {
   it('keeps the pool or trust of the host it starts on, and starts none on a host it does not know', async () => {
     const { stored, service } = serving();
 
-    const { id } = await service.holdForRun(forRun('run_1'), STARTED_AT);
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_1'), STARTED_AT),
+    );
 
     expect(stored.get(id)?.source?.equals(SANDBOX_POOL)).toBe(true);
     await expect(
@@ -168,7 +180,9 @@ describe('Sandboxes', () => {
       known: [placed('sandbox_1').releaseRun(RunId.of('run_1'), STARTED_AT)],
     });
 
-    const { id } = await service.holdForRun(forRun('run_2'), later(1_000));
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_2'), later(1_000)),
+    );
 
     expect(stored.get('sandbox_1')?.current).toBe('draining');
     expect(stored.get(id)?.current).toBe('open');
@@ -177,6 +191,27 @@ describe('Sandboxes', () => {
         (each) => each.isOpen && each.key?.value === 'task-task_1',
       ),
     ).toHaveLength(1);
+  });
+
+  it('leaves the sandbox of a key to the run that works in it, until its host is offline', async () => {
+    const working = serving({ known: [placed('sandbox_1')] });
+
+    await expect(
+      working.service.holdForRun(forRun('run_2'), later(1_000)),
+    ).resolves.toBeNull();
+    expect(working.stored.get('sandbox_1')?.current).toBe('open');
+    expect(working.stored.size).toBe(1);
+
+    const silent = serving({
+      known: [placed('sandbox_1', { host: OTHER_HOST })],
+      silentHosts: [OTHER_HOST],
+    });
+    const { id } = theSandbox(
+      await silent.service.holdForRun(forRun('run_2'), later(1_000)),
+    );
+
+    expect(silent.stored.get('sandbox_1')?.current).toBe('draining');
+    expect(silent.stored.get(id)?.holdsRun(RunId.of('run_2'))).toBe(true);
   });
 
   it('never shares a sandbox without a key', async () => {
@@ -204,6 +239,25 @@ describe('Sandboxes', () => {
     expect(stored.get('sandbox_1')?.holdsRun(RunId.of('run_1'))).toBe(false);
     expect(stored.get('sandbox_1')?.idleSince).toEqual(later(5_000));
     expect(stored.get('sandbox_2')?.holdsRun(RunId.of('run_2'))).toBe(true);
+  });
+
+  it('keeps the new sandbox of a run that is back when it hears late, or twice, that the attempt before left', async () => {
+    const { stored, service } = serving({ known: [placed('sandbox_1')] });
+    const { id } = theSandbox(
+      await service.holdForRun(forRun('run_1', undefined, 2), later(60_100)),
+    );
+
+    await service.releaseRun('run_1', later(60_200), 1);
+    await service.releaseRun('run_1', later(60_300), 1);
+
+    expect(stored.get('sandbox_1')?.isIdle).toBe(true);
+    expect(stored.get(id)?.holdsRun(RunId.of('run_1'))).toBe(true);
+    expect(stored.get(id)?.isIdle).toBe(false);
+
+    // The clock of the server that hears it plays no part.
+    await service.releaseRun('run_1', later(-60_000), 2);
+
+    expect(stored.get(id)?.isIdle).toBe(true);
   });
 
   it('drains the sandbox of a run that retires it, and leaves other sandboxes alone', async () => {
@@ -883,7 +937,9 @@ describe('Sandboxes', () => {
     it('is taken by the next run of its key, on the host that claims the run', async () => {
       const { stored, service } = serving({ known: [requested()] });
 
-      const started = await service.holdForRun(forRun('run_2'), later(5_000));
+      const started = theSandbox(
+        await service.holdForRun(forRun('run_2'), later(5_000)),
+      );
 
       expect(started.id).toBe('sandbox_r');
       expect(stored.get('sandbox_r')?.holdsRun(RunId.of('run_2'))).toBe(true);
@@ -1047,9 +1103,8 @@ describe('Sandboxes', () => {
   describe('a sandbox token', () => {
     it('authenticates its live sandbox only', async () => {
       const { service } = serving();
-      const { id, token } = await service.holdForRun(
-        forRun('run_1'),
-        STARTED_AT,
+      const { id, token } = theSandbox(
+        await service.holdForRun(forRun('run_1'), STARTED_AT),
       );
 
       await expect(service.authenticate(token)).resolves.toEqual({
@@ -1064,9 +1119,8 @@ describe('Sandboxes', () => {
 
     it('stops working once its sandbox is gone', async () => {
       const { stored, service } = serving();
-      const { id, token } = await service.holdForRun(
-        forRun('run_1'),
-        STARTED_AT,
+      const { id, token } = theSandbox(
+        await service.holdForRun(forRun('run_1'), STARTED_AT),
       );
       const sandbox = stored.get(id);
       if (sandbox) {
