@@ -50,7 +50,7 @@ export class RecheckOpenAlerts implements PendingJobsPort {
       this.wait(AGAIN_AFTER_MS);
       this.logger.warn(
         { err: error },
-        'Could not read the stations with open alerts',
+        'Stopped rechecking open station alerts; it goes on in a minute',
       );
     }
   }
