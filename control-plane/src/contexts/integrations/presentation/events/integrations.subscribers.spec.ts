@@ -13,6 +13,7 @@ import { ConnectionOwner } from '@integrations/domain/value-objects/connection-o
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
+import { goingTo } from '@integrations/integrations.tokens.fake-spec';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import {
   CHECKS_RERUN_REFUSED,
@@ -47,6 +48,7 @@ const connected = (owner: ConnectionOwner): DomainEvent | undefined =>
     owner,
     client: OAuth2ClientId.of('client_1'),
     tokens: OAuthTokens.of({ accessToken: 'lin-1' }),
+    agreed: goingTo('https://api.linear.app'),
     at: new Date('2026-09-01T00:00:00.000Z'),
   }).pullEvents()[0];
 

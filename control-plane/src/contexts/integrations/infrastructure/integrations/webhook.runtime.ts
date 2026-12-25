@@ -24,7 +24,7 @@ import type {
   WebhookProviderPort,
   WebhookReading,
 } from '@integrations/application/ports/webhook-provider.port';
-import type { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
+import type { ConnectionToken } from '@integrations/domain/value-objects/connection-token.vo';
 import type { DeclaredHappening } from '@integrations/domain/value-objects/declared-happening.vo';
 import {
   calledFor,
@@ -109,15 +109,10 @@ const UNAUTHORIZED = 401;
 // Anyone can send what is read before the signature is checked.
 const BEFORE_SIGNATURE_MS = 50;
 
-const withToken = (
-  against: CelVariables,
-  token: AccessToken | null,
-): CelVariables => (token ? { ...against, connection: token.value } : against);
-
 export class WebhookRuntime implements WebhookProviderPort {
   #connection: Promise<ActiveConnection | null> | null = null;
 
-  #refreshed: AccessToken | null = null;
+  #refreshed: ConnectionToken | null = null;
 
   // A runtime is made for each delivery.
   readonly #budget = new EvaluationBudget();
@@ -432,21 +427,22 @@ export class WebhookRuntime implements WebhookProviderPort {
         this.onBehalfOf(async () => {
           const fetched = await this.connected(
             request,
-            against,
-            (bound) =>
-              this.outbound.bytes(request, bound, this.credentials).then(
-                (bytes) => ({ bytes }),
-                (error: unknown) => {
-                  if (
-                    error instanceof UpstreamError &&
-                    error.status === UNAUTHORIZED
-                  ) {
-                    return { refused: error };
-                  }
+            (token) =>
+              this.outbound
+                .bytes(request, against, this.credentials, token)
+                .then(
+                  (bytes) => ({ bytes }),
+                  (error: unknown) => {
+                    if (
+                      error instanceof UpstreamError &&
+                      error.status === UNAUTHORIZED
+                    ) {
+                      return { refused: error };
+                    }
 
-                  throw error;
-                },
-              ),
+                    throw error;
+                  },
+                ),
             (sent) => 'refused' in sent,
           );
 
@@ -504,21 +500,19 @@ export class WebhookRuntime implements WebhookProviderPort {
   private lookedUp(request: RequestIR, against: CelVariables) {
     return this.connected(
       request,
-      against,
-      (bound) => this.outbound.run(request, bound, this.credentials),
+      (token) => this.outbound.run(request, against, this.credentials, token),
       (sent) => sent.status === UNAUTHORIZED,
     );
   }
 
   private async connected<T>(
     request: RequestIR,
-    against: CelVariables,
-    send: (bound: CelVariables) => Promise<T>,
+    send: (token: ConnectionToken | null) => Promise<T>,
     unauthorized: (sent: T) => boolean,
   ): Promise<T> {
     const connection = await this.connectionFor(request);
     const token = connection ? (this.#refreshed ?? connection.token) : null;
-    const first = await send(withToken(against, token));
+    const first = await send(token);
 
     if (!connection || !token || !unauthorized(first)) {
       return first;
@@ -532,7 +526,7 @@ export class WebhookRuntime implements WebhookProviderPort {
 
     this.#refreshed = refreshed;
 
-    return send(withToken(against, refreshed));
+    return send(refreshed);
   }
 
   private async connectionFor(

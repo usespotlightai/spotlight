@@ -11,11 +11,15 @@ import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-gr
 import { configurationChange } from '@identity/infrastructure/persistence/drizzle/schemas/configuration-change.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
-import type { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import type {
+  ConfigurationChange,
+  ResourceType,
+} from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, ne } from 'drizzle-orm';
 
 type Row = typeof configurationChange.$inferSelect;
 
@@ -64,6 +68,18 @@ const changedBy = (row: Row): ChangedBy => {
   return { kind: 'spotlight' };
 };
 
+const toChange = (row: Row): ConfigurationChangeDto => ({
+  seq: row.seq,
+  resource: row.resource,
+  resourceId: row.resourceId,
+  key: row.key,
+  action: row.action,
+  by: changedBy(row),
+  client: row.client,
+  details: row.details,
+  at: row.recordedAt,
+});
+
 @Injectable()
 export class DrizzleConfigurationAudit implements ConfigurationAuditPort {
   constructor(private readonly context: DrizzleContext) {}
@@ -99,16 +115,30 @@ export class DrizzleConfigurationAudit implements ConfigurationAuditPort {
       .orderBy(desc(configurationChange.seq))
       .limit(page.limit);
 
-    return rows.map((row) => ({
-      seq: row.seq,
-      resource: row.resource,
-      resourceId: row.resourceId,
-      key: row.key,
-      action: row.action,
-      by: changedBy(row),
-      client: row.client,
-      details: row.details,
-      at: row.recordedAt,
-    }));
+    return rows.map(toChange);
+  }
+
+  async lastChangeBySomebody(
+    workspaceId: WorkspaceId,
+    resource: ResourceType,
+    resourceId: string,
+  ): Promise<ConfigurationChangeDto | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(configurationChange)
+        .where(
+          and(
+            eq(configurationChange.workspaceId, workspaceId.value),
+            eq(configurationChange.resource, resource),
+            eq(configurationChange.resourceId, resourceId),
+            ne(configurationChange.actor, 'spotlight'),
+          ),
+        )
+        .orderBy(desc(configurationChange.seq))
+        .limit(1),
+    );
+
+    return row ? toChange(row) : null;
   }
 }

@@ -459,7 +459,6 @@ describe('the positions an expression is written at', () => {
 
     expect(names('integration.tools[*].output')).toEqual([
       'capture',
-      'connection',
       'response',
       'status',
       'task',
@@ -472,7 +471,6 @@ describe('the positions an expression is written at', () => {
     expect(names('integration.on[*][*].mark[*].value')).toEqual([
       'ask',
       'capture',
-      'connection',
       'request',
       'response',
       'target',

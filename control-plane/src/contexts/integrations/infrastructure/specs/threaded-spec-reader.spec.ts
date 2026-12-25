@@ -1,5 +1,4 @@
 import type { CallAuth } from '@integrations/application/ports/integration-runtime.port';
-import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ApiSpec } from '@integrations/domain/value-objects/api-spec.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { LINEAR_SDL } from '@integrations/infrastructure/specs/graphql/linear.fake-spec';
@@ -10,6 +9,7 @@ import {
 } from '@integrations/infrastructure/specs/spec-fetch';
 import { ThreadedSpecReader } from '@integrations/infrastructure/specs/threaded-spec-reader';
 import { credentialsFor } from '@integrations/integrations.secrets.fake-spec';
+import { tokenFor } from '@integrations/integrations.tokens.fake-spec';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -113,12 +113,12 @@ describe('ThreadedSpecReader', () => {
 
     const callAuthWith = (refreshed: string | null) => {
       const unauthorized = vi.fn(async () =>
-        nonEmpty(refreshed) ? AccessToken.of(refreshed) : null,
+        nonEmpty(refreshed) ? tokenFor(refreshed) : null,
       );
       const callAuth: CallAuth = {
         workspace: async () => WorkspaceId.of('ws_1'),
         connection: {
-          token: AccessToken.of('lin-old'),
+          token: tokenFor('lin-old'),
           owner: ConnectionOwner.team(),
           linkedAccount: null,
           unauthorized,
@@ -130,7 +130,9 @@ describe('ThreadedSpecReader', () => {
     };
 
     const connectionsSent = (text: Mock<SpecFetch['text']>) =>
-      text.mock.calls.map(([, injection]) => injection.connection);
+      text.mock.calls.map(
+        ([, injection]) => injection.connection?.value ?? null,
+      );
 
     it('sends it only where the spec authenticates by oauth2', async () => {
       const text = vi.fn<SpecFetch['text']>(async () => LINEAR_SDL);

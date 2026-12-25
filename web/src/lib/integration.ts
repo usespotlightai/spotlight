@@ -42,6 +42,28 @@ const CONNECTION_PROBLEMS: Record<
 > = {
   'other-client': 'Made through another OAuth app',
   'refresh-failed': 'Token refresh failed',
+  'new-host': 'Not allowed for every host',
+};
+
+const HOSTS = new Intl.ListFormat('en-US', { type: 'conjunction' });
+
+export const formatTeamNewHosts = (
+  { newHosts }: Integration,
+  admin: boolean,
+): string | null =>
+  newHosts.length > 0
+    ? `The team account is not allowed for ${HOSTS.format(newHosts)} yet. ${admin ? 'Connect it again.' : 'An admin must connect it again.'}`
+    : null;
+
+export const formatYourNewHosts = (
+  integration: Integration,
+  mine: MyConnection | null,
+): string | null => {
+  const hosts = mine?.newHosts ?? [];
+
+  return hosts.length > 0
+    ? `${integration.name} was changed and now also uses ${HOSTS.format(hosts)}. Connect again to allow it. Until then, tools that need this host wait.`
+    : null;
 };
 
 export const formatConnectionProblem = ({

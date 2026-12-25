@@ -1,12 +1,13 @@
+import { useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { ConnectionSentence } from '@/components/features/inbox/conversation/connection/ConnectionSentence';
+import { ConnectDialog } from '@/components/shared/ConnectDialog';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionCard } from '@/components/shared/DecisionCard';
 import { DecisionControls } from '@/components/shared/DecisionControls';
 import { DecisionHeader } from '@/components/shared/DecisionHeader';
 import { DecisionTitle } from '@/components/shared/DecisionTitle';
-import { useConnectIntegration } from '@/hooks/api/useConnectIntegration';
 import type { InboxConnectionResponseDto } from '@/lib/api';
 import { type ApprovalStatus, NO_LONGER_APPLIES } from '@/lib/approval-status';
 import { nonEmpty } from '@/lib/non-empty';
@@ -39,7 +40,13 @@ const titleOf = (
     return `Connected ${name}`;
   }
 
-  return outdated ? NO_LONGER_APPLIES : `Connect ${name}?`;
+  if (outdated) {
+    return NO_LONGER_APPLIES;
+  }
+
+  return nonEmpty(connection.newHost)
+    ? `Connect ${name} again?`
+    : `Connect ${name}?`;
 };
 
 export function ConnectionCard({
@@ -49,9 +56,10 @@ export function ConnectionCard({
   outdated = false,
 }: ConnectionCardProps) {
   const { pathname } = useLocation();
-  const connect = useConnectIntegration(teamId);
+  const [open, setOpen] = useState(false);
   const theirs = viewer === connection.personId;
   const status = statusOf(connection, outdated);
+  const again = nonEmpty(connection.newHost);
 
   return (
     <DecisionCard
@@ -74,19 +82,19 @@ export function ConnectionCard({
 
       {status === 'pending' && theirs && nonEmpty(teamId) && (
         <DecisionControls>
-          <DecisionButton
-            variant="default"
-            disabled={connect.isPending}
-            onClick={() =>
-              connect.mutate({
-                integration: connection.integration,
-                actsAs: 'requester',
-                returnTo: pathname,
-              })
-            }
-          >
-            {connect.isPending ? 'Opening…' : 'Connect'}
+          <DecisionButton variant="default" onClick={() => setOpen(true)}>
+            {again ? 'Connect again' : 'Connect'}
           </DecisionButton>
+          <ConnectDialog
+            teamId={teamId}
+            integration={connection.integration}
+            name={connection.integrationName}
+            actsAs="requester"
+            again={again}
+            returnTo={pathname}
+            open={open}
+            onOpenChange={setOpen}
+          />
         </DecisionControls>
       )}
     </DecisionCard>

@@ -34,6 +34,18 @@ export class SpecUnreadable extends Error {
   }
 }
 
+// A problem is a sentence without its full stop.
+export const notReadAs = (refused: Error): string =>
+  `was not read: ${refused.message.replace(/\.$/, '')}`;
+
+// The team did not agree yet that the token of its connection goes to the host of the spec.
+export class SpecHostNotAgreed extends SpecUnreadable {
+  constructor(because: string) {
+    super(because);
+    this.name = 'SpecHostNotAgreed';
+  }
+}
+
 const MAX_DESCRIPTION = 1000;
 
 const MAX_SHOWN_NAME = 128;

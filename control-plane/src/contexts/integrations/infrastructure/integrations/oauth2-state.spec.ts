@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 
+import { TokenDestinations } from '@integrations/domain/value-objects/token-destinations.vo';
 import { OAuth2State } from '@integrations/infrastructure/integrations/oauth2-state';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +12,12 @@ const INTENT = {
   by: 'user_1',
   owner: 'person' as const,
   returnTo: '/w/acme/inbox/task_1',
+  agreement: OAuth2State.agreementOf(
+    TokenDestinations.of({
+      origins: ['https://slack.com'],
+      tokenUrl: 'https://slack.com/api/oauth.v2.access',
+    }),
+  ),
   nonce: 'n-1',
 };
 
@@ -61,6 +68,34 @@ describe('OAuth2State', () => {
       .digest('base64url');
 
     expect(state.open(`${body}.${mac}`)).toBeNull();
+  });
+
+  it('will not open a token that does not say what the person agreed to', () => {
+    const state = new OAuth2State('a-secret', () => AT);
+    const { agreement: _agreement, ...before } = INTENT;
+    const body = Buffer.from(
+      JSON.stringify({ ...before, exp: AT + 1000 }),
+    ).toString('base64url');
+    const mac = createHmac('sha256', 'a-secret')
+      .update(body)
+      .digest('base64url');
+
+    expect(state.open(`${body}.${mac}`)).toBeNull();
+  });
+
+  it('stands for what the person agreed to in few characters, however many servers there are', () => {
+    const tokenUrl = 'https://slack.com/token';
+    const of = (origins: string[], at = tokenUrl) =>
+      OAuth2State.agreementOf(TokenDestinations.of({ origins, tokenUrl: at }));
+    const many = Array.from(
+      { length: 100 },
+      (_, at) => `https://server-${at}.example.com`,
+    );
+
+    expect(of(many)).toHaveLength(43);
+    expect(of([...many].reverse())).toBe(of(many));
+    expect(of(many.slice(1))).not.toBe(of(many));
+    expect(of(many, 'https://slack.com/other')).not.toBe(of(many));
   });
 
   it('will not open a token that has gone stale', () => {
