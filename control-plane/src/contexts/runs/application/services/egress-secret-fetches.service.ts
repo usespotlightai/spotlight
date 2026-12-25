@@ -90,14 +90,19 @@ export class EgressSecretFetches {
       recipient,
       sharedEgress: authorized.sharedEgress,
     });
-    const still = await this.leasedBy(runId, runner, authorized.workspaceId);
+    const current = await this.runs.findById(runId);
 
-    if (!still?.attempt.equals(leased.attempt)) {
-      await this.grants.leaseLost({
+    if (!current?.isStillOn(leased.attempt, runner)) {
+      const lease = {
         workspaceId: authorized.workspaceId,
         runId: runId.value,
         attempt: leased.attempt.number,
-      });
+      };
+
+      // The attempt goes on with another runner, which fetches for itself.
+      await (current?.isOpenOn(leased.attempt)
+        ? this.grants.handedBack(lease)
+        : this.grants.leaseLost(lease));
       return nothingInjected;
     }
 

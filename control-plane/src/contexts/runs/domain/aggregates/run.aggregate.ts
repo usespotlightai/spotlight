@@ -1967,6 +1967,13 @@ export class Run extends EventRecorder {
     return this.isLeasedBy(by) && attempt.equals(this.attempt);
   }
 
+  // A runner holds this attempt or can still claim it, also after another one gave it back.
+  isOpenOn(attempt: RunAttempt): boolean {
+    return (
+      (this.isLeased || this.state === 'queued') && attempt.equals(this.attempt)
+    );
+  }
+
   // The platform pool takes it only with the permission of the operator.
   get usesSecrets(): boolean {
     return this.spec.usesSecrets;

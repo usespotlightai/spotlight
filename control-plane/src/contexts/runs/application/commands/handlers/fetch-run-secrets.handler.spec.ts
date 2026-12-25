@@ -83,6 +83,7 @@ const fetching = (
 ) => {
   const fetchesMade: RunSecretFetch[] = [];
   const lost: string[] = [];
+  const handedBack: string[] = [];
   const found = [run, after];
   const egress: RunnerEgressPort = {
     authenticate: async (token) =>
@@ -110,6 +111,9 @@ const fetching = (
     {
       leaseLost: async (lease) => {
         lost.push(`${lease.workspaceId}/${lease.runId}#${lease.attempt}`);
+      },
+      handedBack: async (lease) => {
+        handedBack.push(`${lease.workspaceId}/${lease.runId}#${lease.attempt}`);
       },
       endedFor: async () => {},
     },
@@ -142,7 +146,7 @@ const fetching = (
   const handler = new FetchRunSecretsHandler(egress, fetches, clock);
   const through = new FetchSharedRunSecretsHandler(egress, fetches, clock);
 
-  return { handler, through, fetches: fetchesMade, lost };
+  return { handler, through, fetches: fetchesMade, lost, handedBack };
 };
 
 const LEASED_RUN: EgressAuthentication = {
@@ -268,6 +272,29 @@ describe('FetchRunSecretsHandler', () => {
       });
       expect(fetches).toHaveLength(1);
       expect(lost).toEqual(['ws_1/run_1#1']);
+    }
+  });
+});
+
+describe('FetchRunSecretsHandler, for a runner that gives the run back while it fetches', () => {
+  it('hands out nothing, and leaves the secrets of the attempt to the next runner', async () => {
+    const waiting = leasedRun().unclaimedBy(RunnerId.of(RUNNER), NOW);
+    const taken = waiting.claim(claimer(RunnerId.of('runner_2')), NOW);
+
+    for (const after of [waiting, taken]) {
+      const { handler, lost, handedBack } = fetching(
+        LEASED_RUN,
+        leasedRun(),
+        after,
+      );
+
+      await expect(
+        handler.execute(
+          new FetchRunSecretsCommand('egress-token', 'recipient-key'),
+        ),
+      ).resolves.toMatchObject({ runId: null, secrets: [] });
+      expect(handedBack).toEqual(['ws_1/run_1#1']);
+      expect(lost).toEqual([]);
     }
   });
 });

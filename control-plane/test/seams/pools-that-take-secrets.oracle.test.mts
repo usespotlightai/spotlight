@@ -606,6 +606,8 @@ const walked = async (whole: History): Promise<Outcome> => {
       provisioning,
       clock,
       partial<LoggerPort>({ info: () => {} }),
+      partial<RunGrantsPort>({ handedBack: async () => {} }),
+      { inTransaction: (work) => work() },
     ),
     clock,
   );

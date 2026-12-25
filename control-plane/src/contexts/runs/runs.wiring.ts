@@ -734,14 +734,33 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ClaimsTaken,
-    inject: [RUN_REPOSITORY, REVIEW_WORK, RUNNERS, CLOCK, LOGGER],
+    inject: [
+      RUN_REPOSITORY,
+      REVIEW_WORK,
+      RUNNERS,
+      CLOCK,
+      LOGGER,
+      RUN_GRANTS,
+      TRANSACTION,
+    ],
     useFactory: (
       runs: RunRepository,
       reviewWork: ReviewWorkPort,
       runners: RunnersPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new ClaimsTaken(runs, reviewWork, runners, clock, logger),
+      grants: RunGrantsPort,
+      transaction: TransactionPort,
+    ) =>
+      new ClaimsTaken(
+        runs,
+        reviewWork,
+        runners,
+        clock,
+        logger,
+        grants,
+        transaction,
+      ),
   },
 
   { provide: ARCHIVE_REFERENCES, useClass: DrizzleArchiveReferences },

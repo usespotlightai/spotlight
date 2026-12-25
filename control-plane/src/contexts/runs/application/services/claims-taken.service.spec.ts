@@ -6,8 +6,10 @@ import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { ReviewWorkId } from '@shared-kernel/domain/value-objects/review-work-id.vo';
@@ -57,6 +59,7 @@ const taking = (
         throw new RunVersionConflictError(run.id.value);
       }
       saved.push(run);
+      open?.push(`run ${run.id.value}`);
     }),
   });
   const checks = { unclaim: vi.fn(async () => {}) };
@@ -70,6 +73,27 @@ const taking = (
   };
 
   const info = vi.fn();
+  // What one transaction changed, in order.
+  const together: string[][] = [];
+  let open: string[] | null = null;
+  const handedBack = vi.fn(
+    async ({ runId, attempt }: { runId: string; attempt: number }) => {
+      open?.push(`secrets of ${runId}#${attempt}`);
+    },
+  );
+  const transaction: TransactionPort = {
+    inTransaction: async (work) => {
+      const changes: string[] = [];
+      open = changes;
+      try {
+        const done = await work();
+        together.push(changes);
+        return done;
+      } finally {
+        open = null;
+      }
+    },
+  };
 
   return {
     saved,
@@ -82,8 +106,11 @@ const taking = (
       partial<RunnersPort>(runners),
       partial<ClockPort>({ now: () => NOW }),
       partial<LoggerPort>({ warn, info }),
+      partial<RunGrantsPort>({ handedBack }),
+      transaction,
     ),
     info,
+    together,
   };
 };
 
@@ -159,6 +186,14 @@ describe('ClaimsTaken', () => {
       },
       'Put a run back in the queue',
     );
+  });
+
+  it('lets the next runner fetch the secrets of the attempt in the same transaction, once however often the run changed meanwhile', async () => {
+    const { taken, together } = taking({ clashes: 1 });
+
+    await taken.putBack(claimed(), RUNNER, 'the pool may not use secrets');
+
+    expect(together).toEqual([['run run_1', 'secrets of run_1#1']]);
   });
 
   it('unclaims the check its runner could not take', async () => {
