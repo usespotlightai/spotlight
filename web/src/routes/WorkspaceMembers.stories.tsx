@@ -4,12 +4,13 @@ import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { acceptInvite } from '@/lib/api';
 import { MEMBER_SHOWS, membersPath, SHOW_PARAM } from '@/lib/members';
-import { api, noContent, notFound } from '@/mocks/http';
+import { api, noContent, notFound, problem } from '@/mocks/http';
 import { useHandlers } from '@/mocks/overrides';
 import { SLUG } from '@/mocks/world';
 import { membersWorld } from '@/mocks/world/members';
 import { TOM } from '@/mocks/world/people';
 import {
+  oidcTrust,
   settingsWorld,
   SIGNED_IN,
   workspaceToken,
@@ -262,7 +263,7 @@ export const ChangingTheRoleOfSomeoneAboveYouFails: Story = {
     const dialog = within(
       await screen.findByRole('dialog', { name: 'Make Priya Nair a member?' }),
     );
-    const confirm = dialog.getByRole('button', { name: 'Make a member' });
+    const confirm = dialog.getByRole('button', { name: 'Change role' });
     await waitFor(() => expect(confirm).toBeEnabled());
     await userEvent.click(confirm);
     await waitFor(() =>
@@ -301,15 +302,96 @@ export const ConfirmingASuspension: Story = {
   },
 };
 
+const giveTomAccess = () => {
+  settingsWorld().tokens.push(
+    workspaceToken('nightly', {
+      description: 'Applies acme/infra every night',
+      scopes: ['configure', 'secrets'],
+      issuedBy: TOM.id,
+    }),
+    workspaceToken('reports', { issuedBy: TOM.id, expiresAt: null }),
+  );
+};
+
+export const ConfirmingASuspensionWithTokens: Story = {
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    settingsWorld().oidcTrusts.push(
+      oidcTrust('infra-nightly', {
+        createdBy: { id: TOM.id, name: TOM.name },
+      }),
+    );
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await waitFor(() =>
+      expect(dialog.getByText('infra-nightly')).toBeVisible(),
+    );
+  },
+};
+
+export const ATokenThatCannotBeRevoked: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.delete('/v1/resources/tokens/:id', ({ params }) => {
+        if (params.id === 'token_nightly') {
+          return problem(409, 'Token nightly has changed.');
+        }
+
+        const store = settingsWorld();
+        store.tokens = store.tokens.filter((each) => each.id !== params.id);
+        return noContent();
+      }),
+    );
+  },
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Suspend and revoke 2 tokens',
+      }),
+    );
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Tom Becker is suspended' }),
+    );
+    const message = dialog.getByRole('alert');
+    await expect(message).toHaveTextContent(
+      'Tom Becker is suspended, but nightly still works. Try again.',
+    );
+    await expect(message).toHaveFocus();
+    await expect(
+      dialog.getByRole('button', { name: 'Revoke 1 token' }),
+    ).toBeEnabled();
+  },
+};
+
+export const TokensThatCannotBeChecked: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.get('/v1/resources/workspaces/:workspaceId/tokens', () => notFound()),
+    );
+  },
+  play: async ({ userEvent }) => {
+    await askToSuspend(screen, userEvent);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+    );
+    await waitFor(
+      () =>
+        expect(
+          dialog.getByText('Sorry, the tokens couldn’t be checked.'),
+        ).toBeVisible(),
+      { timeout: 10_000 },
+    );
+    await expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+  },
+};
+
 export const SuspendingSomebodyWithTokens: Story = {
   play: async ({ canvas, userEvent }) => {
-    settingsWorld().tokens.push(
-      workspaceToken('nightly', {
-        scopes: ['configure', 'secrets'],
-        issuedBy: TOM.id,
-      }),
-      workspaceToken('reports', { issuedBy: TOM.id, expiresAt: null }),
-    );
+    giveTomAccess();
     await askToSuspend(screen, userEvent);
     await userEvent.click(
       await within(

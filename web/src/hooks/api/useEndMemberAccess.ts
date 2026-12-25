@@ -29,6 +29,8 @@ type EndingAccess = {
   /** Set once the change itself went through, and only tokens are left. */
   readonly changed: boolean;
   readonly revoke: readonly WorkspaceToken[];
+  /** Tokens of an earlier round that may still work, and are not tried in this one. */
+  readonly unrevoked: readonly WorkspaceToken[];
   /** What the person saw and left as it is: tokens they did not tick, and trusts. */
   readonly keep: ReadonlySet<string>;
 };
@@ -71,6 +73,20 @@ const revoked = async (token: WorkspaceToken): Promise<boolean> => {
   }
 };
 
+const readOr = async <T>(
+  read: () => Promise<T>,
+  keep: (found: T) => void,
+): Promise<T | null> => {
+  try {
+    const found = await read();
+    keep(found);
+
+    return found;
+  } catch {
+    return null;
+  }
+};
+
 const leftOf = async (
   queryClient: QueryClient,
   slug: string,
@@ -78,22 +94,28 @@ const leftOf = async (
   ending: EndingAccess,
   failing: readonly WorkspaceToken[],
 ): Promise<LeftAccess> => {
-  try {
-    const [tokens, trusts] = await Promise.all([
-      readWorkspaceTokens(workspaceId),
-      readOidcTrusts(slug),
-    ]);
+  const [tokens, trusts] = await Promise.all([
+    readOr(
+      () => readWorkspaceTokens(workspaceId),
+      (found) =>
+        queryClient.setQueryData(tokenKeys.forWorkspace(workspaceId), found),
+    ),
+    readOr(
+      () => readOidcTrusts(slug),
+      (found) =>
+        queryClient.setQueryData(oidcTrustKeys.forWorkspace(slug), found),
+    ),
+  ]);
+  const found = withoutKnown(
+    madeAccessOf(ending.userId, tokens ?? [], trusts ?? []),
+    ending.keep,
+  );
 
-    queryClient.setQueryData(tokenKeys.forWorkspace(workspaceId), tokens);
-    queryClient.setQueryData(oidcTrustKeys.forWorkspace(slug), trusts);
-
-    return {
-      ...withoutKnown(madeAccessOf(ending.userId, tokens, trusts), ending.keep),
-      checked: true,
-    };
-  } catch {
-    return { tokens: failing, trusts: [], checked: false };
-  }
+  return {
+    tokens: tokens === null ? failing : found.tokens,
+    trusts: found.trusts,
+    unread: { tokens: tokens === null, trusts: trusts === null },
+  };
 };
 
 /**
@@ -120,13 +142,10 @@ export function useEndMemberAccess(
         })),
       );
 
-      return leftOf(
-        queryClient,
-        slug,
-        required(workspaceId),
-        ending,
-        answers.flatMap(({ token, gone }) => (gone ? [] : [token])),
-      );
+      return leftOf(queryClient, slug, required(workspaceId), ending, [
+        ...answers.flatMap(({ token, gone }) => (gone ? [] : [token])),
+        ...ending.unrevoked,
+      ]);
     },
     onSettled: () => refreshMembers(queryClient, slug),
   });

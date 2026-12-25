@@ -17,9 +17,8 @@ import {
 import { isAdmin, nameOfRole, type Role } from '@/lib/role';
 import { cn } from '@/lib/utils';
 
-// Somebody who lowers their own role is no longer an admin, so could revoke nothing afterwards.
 const stopsBeingAdmin = (member: WorkspaceMember, role: Role): boolean =>
-  isAdmin(member.role) && !isAdmin(role) && !member.mayLeave;
+  isAdmin(member.role) && !isAdmin(role);
 
 type MemberRowProps = {
   slug: string;
@@ -34,7 +33,13 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
   const leave = useLeaveWorkspace(slug);
   const [asking, setAsking] = useState<MemberChange | null>(null);
   const suspended = member.suspendedAt !== null;
-  const confirming = { unsuspend, leave }[asking ?? 'unsuspend'];
+  const asked = { unsuspend, leave, 'lower-own-role': changeRole };
+  const confirming = asked[asking ?? 'unsuspend'];
+
+  const ask = (change: MemberChange) => {
+    asked[change].reset();
+    setAsking(change);
+  };
 
   const confirm = () => {
     const done = { onSuccess: () => setAsking(null) };
@@ -43,6 +48,8 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
       unsuspend.mutate(member.id, done);
     } else if (asking === 'leave') {
       leave.mutate(undefined, { onSuccess: () => void navigate('/') });
+    } else if (asking === 'lower-own-role') {
+      changeRole.mutate({ userId: member.id, role: 'member' }, done);
     }
   };
 
@@ -84,17 +91,17 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
             mayLeave={member.mayLeave}
             disabled={changeRole.isPending}
             onChangeRole={(role) => {
-              if (stopsBeingAdmin(member, role)) {
+              if (stopsBeingAdmin(member, role) && member.mayLeave) {
+                // They are no longer an admin then, so could revoke nothing afterwards.
+                ask('lower-own-role');
+              } else if (stopsBeingAdmin(member, role)) {
                 onEndAccess({ member, change: 'make-member' });
               } else {
                 changeRole.mutate({ userId: member.id, role });
               }
             }}
             onSuspend={() => onEndAccess({ member, change: 'suspend' })}
-            onAsk={(change) => {
-              confirming.reset();
-              setAsking(change);
-            }}
+            onAsk={ask}
           />
         </span>
       </SettingsRow>
@@ -102,6 +109,7 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
       <MemberConfirmDialog
         change={asking}
         name={member.name}
+        admin={isAdmin(member.role)}
         pending={confirming.isPending || confirming.isSuccess}
         error={confirming.isError ? confirming.error.message : null}
         onConfirm={confirm}

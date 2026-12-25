@@ -4,13 +4,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   type MadeAccess,
   tokensHeading,
+  trustsAbout,
   trustsHeading,
 } from '@/lib/member-access';
-import { describeExpiry, describeScopes } from '@/lib/token';
+import { nonEmpty } from '@/lib/non-empty';
+import { describeCreated, describeExpiry, describeScopes } from '@/lib/token';
 
 type MadeAccessListProps = {
   name: string;
   made: MadeAccess;
+  /** Whether the tokens were just read, and not only not revoked. */
+  certain: boolean;
   kept: ReadonlySet<string>;
   disabled: boolean;
   onKeep: (tokenId: string, keep: boolean) => void;
@@ -19,6 +23,7 @@ type MadeAccessListProps = {
 export function MadeAccessList({
   name,
   made,
+  certain,
   kept,
   disabled,
   onKeep,
@@ -27,8 +32,8 @@ export function MadeAccessList({
     <>
       {made.tokens.length > 0 && (
         <Made
-          title={tokensHeading(name, made.tokens.length)}
-          about="Anyone who has a copy can keep using it. If your CI uses one, it stops until you give it a new token."
+          title={tokensHeading(name, made.tokens.length, certain)}
+          about="Anyone who has a copy can keep using it. If your CI uses one, it stops until you give it a new token. You can’t undo this."
         >
           {made.tokens.map((token) => (
             <li key={token.id}>
@@ -39,6 +44,7 @@ export function MadeAccessList({
                 <Checkbox
                   id={`revoke-${token.id}`}
                   aria-label={`Revoke ${token.name}`}
+                  aria-describedby={`use-${token.id} about-${token.id}`}
                   checked={!kept.has(token.id)}
                   disabled={disabled}
                   onCheckedChange={(checked) => onKeep(token.id, !checked)}
@@ -46,9 +52,15 @@ export function MadeAccessList({
                 />
                 <span className="min-w-0">
                   Revoke <Name>{token.name}</Name>
-                  <About>
-                    {describeScopes(token.scopes)} ·{' '}
-                    {describeExpiry(token.expiresAt)}
+                  {nonEmpty(token.description) && (
+                    <About id={`use-${token.id}`}>{token.description}</About>
+                  )}
+                  <About id={`about-${token.id}`}>
+                    {[
+                      describeScopes(token.scopes),
+                      describeCreated(token.issuedAt),
+                      describeExpiry(token.expiresAt),
+                    ].join(' · ')}
                   </About>
                 </span>
               </label>
@@ -60,7 +72,8 @@ export function MadeAccessList({
       {made.trusts.length > 0 && (
         <Made
           title={trustsHeading(name, made.trusts.length)}
-          about="It keeps giving tokens to this workload. Check that the workload is yours."
+          about={trustsAbout(made.trusts.length)}
+          focusable
         >
           {made.trusts.map((trust) => (
             <li key={trust.id}>
@@ -74,9 +87,15 @@ export function MadeAccessList({
   );
 }
 
-type MadeProps = { title: string; about: string; children: ReactNode };
+type MadeProps = {
+  title: string;
+  about: string;
+  /** Set where nothing inside takes the focus, so that the keyboard can scroll the list. */
+  focusable?: boolean;
+  children: ReactNode;
+};
 
-function Made({ title, about, children }: MadeProps) {
+function Made({ title, about, focusable = false, children }: MadeProps) {
   return (
     <section className="flex flex-col gap-2 text-sm">
       <div>
@@ -85,7 +104,9 @@ function Made({ title, about, children }: MadeProps) {
       </div>
       <ul
         aria-label={title}
-        className="flex max-h-48 flex-col gap-2 overflow-y-auto"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the keyboard scrolls the list only once it has the focus
+        tabIndex={focusable ? 0 : undefined}
+        className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {children}
       </ul>
@@ -97,9 +118,9 @@ function Name({ children }: { children: string }) {
   return <span className="break-all font-mono text-xs">{children}</span>;
 }
 
-function About({ children }: { children: ReactNode }) {
+function About({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <span className="wrap-anywhere block text-muted-foreground text-xs">
+    <span id={id} className="wrap-anywhere block text-muted-foreground text-xs">
       {children}
     </span>
   );

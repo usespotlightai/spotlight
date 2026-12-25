@@ -19,13 +19,16 @@ import {
   type AccessChange,
   confirmLabel,
   describeLeft,
+  describeUnread,
   type LeftAccess,
   madeAccessOf,
+  nothingLeft,
   wordingOf,
 } from '@/lib/member-access';
 import type { WorkspaceMember } from '@/lib/members';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import type { WorkspaceToken } from '@/lib/token';
 
 const CLOSING_MS = 150;
 
@@ -48,19 +51,23 @@ export function EndAccessDialog({
   onClose,
 }: EndAccessDialogProps) {
   const shown = useDelayedValue(question, CLOSING_MS);
+  const end = useEndMemberAccess(slug, workspaceId);
 
+  // Closed while it works, it could tell nobody that a token was not revoked.
   return (
     <Dialog
       open={question !== null}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !end.isPending && onClose()}
+      onOpenChangeComplete={(open) => !open && end.reset()}
     >
-      <DialogContent>
+      <DialogContent showCloseButton={!end.isPending}>
         {shown && (
           <EndAccess
             key={`${shown.member.id} ${shown.change}`}
             slug={slug}
             workspaceId={workspaceId}
             question={shown}
+            end={end}
             onDone={onClose}
           />
         )}
@@ -69,10 +76,28 @@ export function EndAccessDialog({
   );
 }
 
+type Round = {
+  readonly number: number;
+  readonly left: LeftAccess | null;
+  readonly tried: ReadonlySet<string>;
+  /** The trusts shown so far. */
+  readonly seen: ReadonlySet<string>;
+  readonly trustsRead: boolean;
+};
+
+const FIRST_ROUND: Round = {
+  number: 0,
+  left: null,
+  tried: new Set(),
+  seen: new Set(),
+  trustsRead: false,
+};
+
 type EndAccessProps = {
   slug: string;
   workspaceId: string | undefined;
   question: AccessQuestion;
+  end: ReturnType<typeof useEndMemberAccess>;
   onDone: () => void;
 };
 
@@ -80,16 +105,19 @@ function EndAccess({
   slug,
   workspaceId,
   question: { member, change },
+  end,
   onDone,
 }: EndAccessProps) {
   const tokens = useWorkspaceTokens(workspaceId);
   const trusts = useOidcTrusts(slug);
-  const end = useEndMemberAccess(slug, workspaceId);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const [left, setLeft] = useState<LeftAccess | null>(null);
+  const [round, setRound] = useState<Round>(FIRST_ROUND);
+  const { left } = round;
   const wording = wordingOf(change);
   const checking = loading(tokens) || loading(trusts);
-  const unchecked = failed(tokens) || failed(trusts);
+  const unread = describeUnread(
+    left?.unread ?? { tokens: failed(tokens), trusts: failed(trusts) },
+  );
   const made =
     left ?? madeAccessOf(member.id, tokens.data ?? [], trusts.data ?? []);
   const revoke = made.tokens.filter((each) => !kept.has(each.id));
@@ -105,37 +133,73 @@ function EndAccess({
     setKept(next);
   };
 
-  const confirm = () =>
+  const work = (picked: {
+    revoke: readonly WorkspaceToken[];
+    unrevoked: readonly WorkspaceToken[];
+  }) => {
+    const tried = new Set([
+      ...round.tried,
+      ...picked.revoke.map((each) => each.id),
+    ]);
+    const seen = new Set([
+      ...round.seen,
+      ...made.trusts.map((each) => each.id),
+    ]);
+    const trustsRead =
+      round.trustsRead || (left ? !left.unread.trusts : !failed(trusts));
+
     end.mutate(
       {
         userId: member.id,
         change,
         changed: left !== null,
-        revoke,
-        keep: new Set([...kept, ...made.trusts.map((each) => each.id)]),
+        ...picked,
+        keep: new Set([...kept, ...seen]),
       },
       {
         onSuccess: (now) => {
-          if (now.checked && now.tokens.length + now.trusts.length === 0) {
+          if (nothingLeft(now)) {
             onDone();
           } else {
-            setLeft(now);
+            setRound({
+              number: round.number + 1,
+              left: now,
+              tried,
+              seen,
+              trustsRead,
+            });
           }
         },
       },
     );
+  };
+
+  const checkAgain = () => {
+    if (left) {
+      work({ revoke: [], unrevoked: revoke });
+      return;
+    }
+    if (failed(tokens)) {
+      void tokens.refetch();
+    }
+    if (failed(trusts)) {
+      void trusts.refetch();
+    }
+  };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{wording.title(member.name)}</DialogTitle>
+        <DialogTitle>
+          {left ? wording.done(member.name) : wording.title(member.name)}
+        </DialogTitle>
         {!left && <DialogDescription>{wording.description}</DialogDescription>}
       </DialogHeader>
 
       {left && (
-        <p role="alert" className="text-destructive text-sm">
-          {describeLeft(change, member.name, left)}
-        </p>
+        <Message key={round.number}>
+          {describeLeft(change, member.name, left, round)}
+        </Message>
       )}
 
       {!left && checking && (
@@ -144,11 +208,24 @@ function EndAccess({
         </p>
       )}
 
-      {!left && unchecked && <p className="text-sm">{wording.unchecked}</p>}
+      {unread !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p>{unread}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || tokens.isFetching || trusts.isFetching}
+            onClick={checkAgain}
+          >
+            Check again
+          </Button>
+        </div>
+      )}
 
       <MadeAccessList
         name={member.name}
         made={made}
+        certain={!left?.unread.tokens}
         kept={kept}
         disabled={busy}
         onKeep={keep}
@@ -157,34 +234,48 @@ function EndAccess({
       {!left && (
         <p className="text-muted-foreground text-sm">
           Invitations they sent stop working. Their runs, schedules and hooks go
-          on.
+          on. Tokens made by others that they may have copied are not listed.
         </p>
       )}
 
       {end.isError && nonEmpty(end.error.message) && (
-        <p role="alert" className="text-destructive text-sm">
-          {end.error.message}
-        </p>
+        <Message>{end.error.message}</Message>
       )}
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>
+        <DialogClose disabled={busy} render={<Button variant="outline" />}>
           {left ? 'Close' : 'Cancel'}
         </DialogClose>
         {(!left || revoke.length > 0) && (
           <Button
             variant="destructive"
             disabled={busy || (!left && checking)}
-            onClick={confirm}
+            onClick={() => work({ revoke, unrevoked: [] })}
           >
             {busy
               ? left
-                ? 'Revoking…'
+                ? 'Working…'
                 : wording.busy
               : confirmLabel(change, revoke.length, left !== null)}
           </Button>
         )}
       </DialogFooter>
     </>
+  );
+}
+
+const takeFocus = (message: HTMLParagraphElement | null) => message?.focus();
+
+/** Takes the focus when it appears, as the button that was pressed may be gone. */
+function Message({ children }: { children: string }) {
+  return (
+    <p
+      ref={takeFocus}
+      role="alert"
+      tabIndex={-1}
+      className="text-destructive text-sm outline-none"
+    >
+      {children}
+    </p>
   );
 }

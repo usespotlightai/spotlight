@@ -53,6 +53,7 @@ const ASKED = {
   change: 'suspend',
   changed: false,
   revoke: [TERRAFORM],
+  unrevoked: [],
   keep: new Set([REPORTS.id]),
 } as const;
 
@@ -80,7 +81,7 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [],
       trusts: [],
-      checked: true,
+      unread: { tokens: false, trusts: false },
     });
   });
 
@@ -111,7 +112,7 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [{ ...TERRAFORM, version: 2 }, made],
       trusts: [trust],
-      checked: true,
+      unread: { tokens: false, trusts: false },
     });
   });
 
@@ -129,7 +130,42 @@ describe('useEndMemberAccess', () => {
     expect(result.current.data).toEqual({
       tokens: [TERRAFORM],
       trusts: [],
-      checked: false,
+      unread: { tokens: true, trusts: false },
+    });
+  });
+
+  it('keeps saying what it could not revoke before while the tokens cannot be read', async () => {
+    tokens.mockImplementation(() => {
+      throw new Error('offline');
+    });
+    const result = ending();
+    act(() =>
+      result.current.mutate({
+        ...ASKED,
+        changed: true,
+        revoke: [],
+        unrevoked: [TERRAFORM],
+      }),
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls).toEqual(['tokens', 'trusts']);
+    expect(result.current.data?.tokens).toEqual([TERRAFORM]);
+  });
+
+  it('answers with the tokens when only the trusts cannot be read', async () => {
+    tokens.mockReturnValue([TERRAFORM]);
+    trusts.mockImplementation(() => {
+      throw new Error('offline');
+    });
+    const result = ending();
+    act(() => result.current.mutate(ASKED));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({
+      tokens: [TERRAFORM],
+      trusts: [],
+      unread: { tokens: false, trusts: true },
     });
   });
 
