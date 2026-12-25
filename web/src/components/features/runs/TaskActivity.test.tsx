@@ -291,7 +291,7 @@ describe('TaskActivity', () => {
     closable.mockReturnValue(null);
     shown();
 
-    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+    expect(screen.getByLabelText('Message from Review')).toHaveTextContent(
       'One risk: the cache never expires.',
     );
     expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
@@ -338,7 +338,7 @@ describe('TaskActivity', () => {
     );
     shown();
 
-    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+    expect(screen.getByLabelText('Message from Review')).toHaveTextContent(
       'One risk: the cache never expires.',
     );
     expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
@@ -349,6 +349,8 @@ describe('TaskActivity', () => {
     inboxItem.mockReturnValue(itemWith([asked()]));
     shown();
 
-    expect(screen.queryByLabelText('What Review said')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Message from Review'),
+    ).not.toBeInTheDocument();
   });
 });

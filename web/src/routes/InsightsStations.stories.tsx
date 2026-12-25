@@ -34,7 +34,7 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^Each station’s runs show here once/),
+      await canvas.findByText(/^Run counts appear after/),
     ).toBeVisible();
   },
 };
@@ -43,7 +43,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the stations' }),
+      await canvas.findByRole('status', { name: 'Loading stations' }),
     ).toBeVisible();
   },
 };
@@ -53,7 +53,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The stations could not be loaded.'),
+      await canvas.findByText('Couldn’t load the stations.'),
     ).toBeVisible();
   },
 };

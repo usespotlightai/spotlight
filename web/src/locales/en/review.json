@@ -25,7 +25,7 @@
     },
     "waitingForPullRequest": "Posts when the pull request opens",
     "noRepository": "Names no repository",
-    "noRepositoryHint": "The task has more than one pull request. The comment names no repository."
+    "noRepositoryHint": "This task has multiple pull requests. The comment doesn’t specify a repository."
   },
   "reviewThreadCard": {
     "lines": "On {{lines}}",
@@ -37,11 +37,11 @@
     "verdict": "Verdict",
     "submit": "Submit review",
     "destination": {
-      "ambiguous": "The task has more than one pull request. The review names no repository.",
+      "ambiguous": "This task has multiple pull requests. The review doesn’t specify a repository.",
       "routed_one": "Spotlight posts {{count}} comment to the pull request.",
       "routed_other": "Spotlight posts {{count}} comments to the pull request.",
-      "waiting_one": "When the task opens its pull request, Spotlight posts {{count}} comment.",
-      "waiting_other": "When the task opens its pull request, Spotlight posts {{count}} comments."
+      "waiting_one": "Spotlight will post {{count}} comment when the pull request opens.",
+      "waiting_other": "Spotlight will post {{count}} comments when the pull request opens."
     },
     "summaryLabel": "Review summary",
     "summaryPlaceholder": "Leave a summary (optional)",

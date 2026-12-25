@@ -122,7 +122,7 @@ describe('ApiAccess', () => {
     renderPage();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the tokens' }),
+      screen.getByRole('status', { name: 'Loading tokens' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Workspace tokens' }),
@@ -138,7 +138,7 @@ describe('ApiAccess', () => {
     renderPage();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Tokens could not be loaded.',
+      'Couldn’t load tokens.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -229,7 +229,7 @@ describe('ApiAccess', () => {
 
     await person.type(within(dialog).getByLabelText('Name'), 'reader');
     await person.type(
-      within(dialog).getByLabelText(/What it is for/),
+      within(dialog).getByLabelText(/Purpose/),
       '  Reads secrets  ',
     );
     await person.click(within(dialog).getByRole('radio', { name: /^Read/ }));
@@ -334,7 +334,9 @@ describe('ApiAccess', () => {
       name: 'The terraform token',
     });
     expect(shown).toHaveTextContent('token_secret');
-    expect(shown).toHaveTextContent('Spotlight shows this token only once');
+    expect(shown).toHaveTextContent(
+      'Copy this token now and store it securely',
+    );
     expect(
       within(shown).getByRole('button', { name: 'Copy token' }),
     ).toBeInTheDocument();

@@ -85,7 +85,9 @@ describe('failure toasts', () => {
 
     const toast = shown();
 
-    expect(toast.title).toBe('Network error. Control plane didn’t respond.');
+    expect(toast.title).toBe(
+      'Network error. The control plane didn’t respond.',
+    );
     expect(toast.description).toBeUndefined();
   });
 
@@ -98,7 +100,9 @@ describe('failure toasts', () => {
       ),
     );
 
-    expect(shown().title).toBe('Network error. Control plane didn’t respond.');
+    expect(shown().title).toBe(
+      'Network error. The control plane didn’t respond.',
+    );
   });
 
   it('keeps what the control plane said when it answers with a gateway status', async () => {
@@ -129,12 +133,12 @@ describe('failure toasts', () => {
   });
 
   it('shows the message a change put in its own error', async () => {
-    await failing(new Error('Sorry, the member couldn’t be added.'), {
+    await failing(new Error('Couldn’t add member.'), {
       debug: true,
     });
 
     expect(shown()).toMatchObject({
-      title: 'Sorry, the member couldn’t be added.',
+      title: 'Couldn’t add member.',
       description: undefined,
     });
   });
@@ -148,7 +152,7 @@ describe('failure toasts', () => {
       ),
     );
 
-    expect(shown().title).toBe('Sorry, the request failed.');
+    expect(shown().title).toBe('Request failed.');
   });
 
   it('stays quiet for a change that reports its own failure', async () => {

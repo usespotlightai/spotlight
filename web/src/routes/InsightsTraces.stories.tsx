@@ -121,7 +121,7 @@ export const Exhausted = unmatched(
 
 export const Cancelled = unmatched(
   { outcome: 'cancelled' },
-  'Outcome: Cancelled',
+  'Outcome: Canceled',
 );
 
 export const Superseded = unmatched(
@@ -134,7 +134,7 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'No traces in the past 30 days. Create a task to leave one.',
+        'No traces in the past 30 days. Create a task to generate a trace.',
       ),
     ).toBeVisible();
   },
@@ -144,7 +144,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the traces' }),
+      await canvas.findByRole('status', { name: 'Loading traces' }),
     ).toBeVisible();
   },
 };
@@ -154,7 +154,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Traces could not be loaded.'),
+      await canvas.findByText('Couldn’t load traces.'),
     ).toBeVisible();
   },
 };

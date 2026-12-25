@@ -143,7 +143,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the team’s memory' }),
+      await canvas.findByRole('status', { name: 'Loading team memory' }),
     ).toBeVisible();
   },
 };
@@ -153,7 +153,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The team’s memory could not be loaded.'),
+      await canvas.findByText('Couldn’t load the team’s memory.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

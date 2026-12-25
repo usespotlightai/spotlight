@@ -51,7 +51,7 @@ describe('InboxWorking', () => {
 
     expect(
       screen.getByText(
-        /^Queued: dev-host, the only host that can take this run, has been offline since .+ Ask an admin to start it\.$/,
+        /^Queued\. dev-host is the only compatible host for this run and has been offline since .+ Ask an admin to start it\.$/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('InboxWorking', () => {
 
     expect(
       screen.getByText(
-        'Queued: no host that can take this run is online. Ask an admin to add one.',
+        'Queued. No compatible host is online for this run. Ask an admin to add one.',
       ),
     ).toBeInTheDocument();
   });
@@ -84,7 +84,7 @@ describe('InboxWorking', () => {
     });
 
     expect(
-      screen.getByText(/^Paused: usage limit until .+\.$/),
+      screen.getByText(/^Paused until .+ due to a usage limit\.$/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
   });
@@ -116,7 +116,7 @@ describe('InboxWorking', () => {
     });
 
     expect(
-      screen.getByText('Queued. Triage starts when a runner is free.'),
+      screen.getByText('Triage is waiting for an available runner.'),
     ).toBeInTheDocument();
   });
 

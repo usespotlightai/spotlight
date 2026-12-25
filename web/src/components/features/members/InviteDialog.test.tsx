@@ -180,7 +180,7 @@ describe('InviteDialog', () => {
     await send(dialog);
 
     const outcomes = within(dialog).getByRole('list', {
-      name: 'What happened to each address',
+      name: 'Invitation results',
     });
 
     expect(
@@ -196,7 +196,7 @@ describe('InviteDialog', () => {
       'ada@example.comInvited',
       'grace@example.comResent',
       'sam@example.comAlready a member',
-      'alan@example.comNot sent. Please resend it from Pending invites.',
+      'alan@example.comInvitation not sent. Resend it from Pending invites.',
     ]);
   });
 

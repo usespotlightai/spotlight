@@ -190,7 +190,7 @@ describe('the skills and tools of the Tools and skills tab', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the tools' }),
+      screen.getByRole('status', { name: 'Loading tools' }),
     ).toBeInTheDocument();
   });
 
@@ -279,9 +279,11 @@ describe('the skills and tools of the Tools and skills tab', () => {
       skillRow('our-migrations').querySelector('[data-slot="skill-trend"]'),
     ).toHaveAttribute('data-trend', 'rising');
     expect(skillRow('our-migrations')).toHaveTextContent(
-      'Runs12Runs given8Runs read5',
+      'Runs12Runs with skill enabled8Runs read5',
     );
-    expect(skillRow('borrowed')).toHaveTextContent('Runs givenNot given');
+    expect(skillRow('borrowed')).toHaveTextContent(
+      'Runs with skill enabledNot enabled',
+    );
     expect(
       [
         ...skillRow('our-migrations').querySelectorAll(
@@ -328,7 +330,7 @@ describe('the skills and tools of the Tools and skills tab', () => {
       '/w/acme/team/team_1/insights?tab=traces&period=7d&stationId=station_impl&skillUsed=our-migrations',
     );
     expect(station.closest('li')).toHaveTextContent(
-      'Runs10Runs given8Runs read550%',
+      'Runs10Runs with skill enabled8Runs read550%',
     );
     expect(
       screen.queryByRole('list', { name: 'Stations using borrowed' }),
@@ -346,7 +348,7 @@ describe('the skills and tools of the Tools and skills tab', () => {
       screen.queryByRole('list', { name: 'Dismissed approvals per tool' }),
     ).toBeNull();
     expect(
-      screen.getByRole('list', { name: 'How each MCP server behaved' }),
+      screen.getByRole('list', { name: 'MCP server performance' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('note')).toBeNull();
   });
@@ -369,7 +371,7 @@ describe('the skills and tools of the Tools and skills tab', () => {
     showing();
 
     const table = screen.getByRole('list', {
-      name: 'How each MCP server behaved',
+      name: 'MCP server performance',
     });
     const row = htmlElement(within(table).getByText('linear').closest('li'));
 
@@ -400,7 +402,7 @@ describe('the skills and tools of the Tools and skills tab', () => {
     showing();
 
     const table = screen.getByRole('list', {
-      name: 'How each MCP server behaved',
+      name: 'MCP server performance',
     });
     const rows = [
       ...table.querySelectorAll(

@@ -159,16 +159,16 @@ describe('handMoveHint', () => {
 
   it('says that a move sends the task back with a reason', () => {
     expect(handMoveHint(allowed('spec', [], true), stations)).toBe(
-      'Sends it back with a reason',
+      'Sends the task back with a reason',
     );
   });
 
   it('says why a move is not open', () => {
     expect(
       handMoveHint(denied('build', 'between-work-stations'), stations),
-    ).toBe('Only runs move it here');
+    ).toBe('Only a run can move the task here');
     expect(handMoveHint(denied('spec', 'out-of-completed'), stations)).toBe(
-      'A completed task stays completed',
+      'Completed tasks stay complete',
     );
   });
 });
@@ -183,7 +183,7 @@ describe('handMoveDenial', () => {
           allowed('completed'),
         ]),
       ),
-    ).toBe('A completed task stays completed');
+    ).toBe('Completed tasks stay complete');
   });
 
   it('says nothing while some move is open', () => {
@@ -302,7 +302,7 @@ describe('a task blocked by others', () => {
   it('names each task it is blocked by, and when it starts', () => {
     expect(blockedByNote(blocked(['Web 1/4', 'Web 2/4']))).toEqual({
       title: 'Blocked',
-      body: 'The task starts when each blocker is completed.',
+      body: 'This task starts once all blocking tasks are complete.',
       list: { title: 'Blocked by', items: ['Web 1/4', 'Web 2/4'] },
     });
     expect(blockedByNote(blocked([]))).toBeNull();
@@ -310,7 +310,7 @@ describe('a task blocked by others', () => {
 
   it('says why it cannot be moved on by hand', () => {
     expect(handMoveHint(denied('triage', 'blocked'), [])).toBe(
-      'Waits for the tasks it is blocked by',
+      'Waits for blocking tasks to finish',
     );
   });
 
@@ -369,7 +369,7 @@ describe('configurationChangedNote', () => {
 
   it('names what changed, and what answering and starting over each do', () => {
     expect(configurationChangedNote(['image'])).toBe(
-      'The runner image changed after this run started. Answering keeps the old run.',
+      'The runner image changed after this run started. Replying continues the original run.',
     );
     expect(configurationChangedNote(['image', 'setup', 'prompt'])).toContain(
       'The runner image, a repository’s setup and the station’s prompt changed',

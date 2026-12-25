@@ -222,7 +222,7 @@ describe('LineBoard', () => {
     renderAt('line_1');
 
     expect(
-      screen.getByRole('status', { name: 'Loading the line' }),
+      screen.getByRole('status', { name: 'Loading line' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Active' })).toBeInTheDocument();
     expect(sections()).toHaveLength(0);
@@ -237,7 +237,7 @@ describe('LineBoard', () => {
     renderAt('line_1');
 
     expect(
-      screen.getByRole('status', { name: 'Loading the line' }),
+      screen.getByRole('status', { name: 'Loading line' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Default' }),
@@ -252,7 +252,7 @@ describe('LineBoard', () => {
     renderAt('line_1');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The line could not be loaded.',
+      'Couldn’t load the line.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -269,7 +269,7 @@ describe('LineBoard', () => {
     renderAt('line_1');
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The tasks could not be loaded.',
+      'Couldn’t load the tasks.',
     );
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));

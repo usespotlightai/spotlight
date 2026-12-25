@@ -75,7 +75,7 @@ describe('useCreateRunnerPool', () => {
 
     await waitFor(() =>
       expect(result.current.error?.message).toBe(
-        'Pool self-hosted already exists. Please choose another name.',
+        'A pool named self-hosted already exists. Choose another name.',
       ),
     );
   });
@@ -105,9 +105,7 @@ describe('useCreateRunnerPool', () => {
     act(() => result.current.mutate('self-hosted'));
 
     await waitFor(() =>
-      expect(result.current.error?.message).toBe(
-        'Sorry, the pool couldn’t be created.',
-      ),
+      expect(result.current.error?.message).toBe('Couldn’t create pool.'),
     );
   });
 });

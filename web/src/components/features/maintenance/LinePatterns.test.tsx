@@ -43,7 +43,7 @@ describe('LinePatterns', () => {
     expect(screen.queryByText('Maintenance is off')).toBeNull();
     expect(
       screen.getByText(
-        /Code fixes wait until the line names a maintenance station\./,
+        /Code fixes are on hold until the line has a maintenance station\./,
       ),
     ).toHaveTextContent('Line setting: maintenance.station');
   });
@@ -192,16 +192,14 @@ describe('LinePatterns', () => {
     const list = screen.getByRole('list', { name: 'Patterns' });
     expect(
       within(list).getByText(
-        'Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days',
+        'Monitoring 2 of 3 corrections across 2 of 2 tasks in 14 days',
       ),
     ).toBeInTheDocument();
     expect(
       within(list).queryByText('Implementation costs more than its baseline'),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText(
-        'No repeated correction and no usage pattern in the runs.',
-      ),
+      screen.queryByText('No recurring corrections or usage patterns found.'),
     ).not.toBeInTheDocument();
   });
 

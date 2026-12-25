@@ -67,7 +67,7 @@ describe('ConnectGitHub', () => {
     });
     expect(used).toHaveAttribute('aria-disabled', 'true');
     expect(used).toHaveAccessibleDescription(
-      'An installation serves one workspace. Install on another account to connect this workspace.',
+      'Each installation connects to one workspace. Install the app on another account to connect this workspace.',
     );
 
     await userEvent.click(used);

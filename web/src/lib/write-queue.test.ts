@@ -401,7 +401,7 @@ describe('the queue of unconfirmed writes', () => {
     second.start();
     await first.forget();
     await expect(second.put(write('a'), { mayWait: true })).rejects.toThrow(
-      'You are logged out',
+      'Sign in to edit a task.',
     );
 
     first.start();
@@ -456,7 +456,7 @@ describe('the queue of unconfirmed writes', () => {
     expect(queue.unconfirmed()).toEqual([]);
     expect(other.unconfirmed()).toEqual([]);
     await expect(other.put(write('b'), { mayWait: true })).rejects.toThrow(
-      'You are logged out',
+      'Sign in to edit a task.',
     );
     expect(world.saved()).toEqual([]);
   });

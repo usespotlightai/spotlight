@@ -63,7 +63,7 @@ describe('the API client', () => {
     const thrown = await workspaces(page(502)).catch((error: unknown) => error);
 
     expect(failureMessage(thrown)).toBe(
-      'Network error. Control plane didn’t respond.',
+      'Network error. The control plane didn’t respond.',
     );
   });
 

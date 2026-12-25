@@ -67,10 +67,10 @@ describe('DecisionThread', () => {
     expect(thread).toHaveTextContent(QUEUE.title);
     expect(thread).toHaveTextContent(QUEUE.why);
     expect(
-      screen.getByRole('link', { name: 'Detailed reasoning steps' }),
+      screen.getByRole('link', { name: 'Reasoning steps' }),
     ).toHaveAttribute('href', '/runs/run_1');
     expect(
-      screen.getByRole('link', { name: 'Detailed reasoning steps' }),
+      screen.getByRole('link', { name: 'Reasoning steps' }),
     ).toHaveAttribute('target', '_blank');
   });
 

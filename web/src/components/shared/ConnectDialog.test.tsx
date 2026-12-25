@@ -93,7 +93,7 @@ describe('ConnectDialog', () => {
 
     expect(screen.getByText('2 addresses, 1 new')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'Tools act as you on tasks you start. If a new address is added, we ask you again.',
+      'Tools use your account for tasks you start. You’ll need to approve any new addresses.',
     );
 
     unmount();
@@ -196,7 +196,7 @@ describe('ConnectDialog', () => {
 
     expect(
       screen.getByRole('dialog', {
-        name: 'Connect the team’s Linear account again?',
+        name: 'Reconnect the team’s Linear account?',
       }),
     ).toBeInTheDocument();
   });

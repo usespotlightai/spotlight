@@ -65,7 +65,7 @@ describe('WorkspaceGeneral', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the workspace name' }),
+      screen.getByRole('status', { name: 'Loading workspace name' }),
     ).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe('WorkspaceGeneral', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The workspace’s settings could not be loaded.',
+      'Couldn’t load workspace settings.',
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

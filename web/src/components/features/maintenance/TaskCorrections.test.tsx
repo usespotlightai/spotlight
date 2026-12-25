@@ -72,7 +72,9 @@ describe('TaskCorrections (R11-P3-23)', () => {
     render(<TaskCorrections teamId="team_1" taskId="task_1" />);
 
     expect(
-      screen.getByText('GitHub never said whether main moved under it.'),
+      screen.getByText(
+        'GitHub didn’t confirm whether the main branch changed.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Not the agent’s fault' }),

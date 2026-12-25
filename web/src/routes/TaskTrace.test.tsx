@@ -96,7 +96,7 @@ describe('TaskTrace', () => {
     renderPage();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the trace' }),
+      screen.getByRole('status', { name: 'Loading trace' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Fix the queue' })).toHaveAttribute(
       'href',
@@ -123,7 +123,7 @@ describe('TaskTrace', () => {
     renderPage();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The trace could not be loaded.',
+      'Couldn’t load the trace.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 

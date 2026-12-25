@@ -30,12 +30,14 @@ describe('ChangeStackNotice', () => {
     expect(
       screen.getByText('Waiting for the usage limit to reset.'),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/into review order/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Organizing .* for review/),
+    ).not.toBeInTheDocument();
   });
 
   it('says it groups the hunks while nothing holds it', () => {
     render(<ChangeStackNotice stack={drafting(null)} back={null} />);
 
-    expect(screen.getByText(/into review order/)).toBeInTheDocument();
+    expect(screen.getByText(/Organizing .* for review/)).toBeInTheDocument();
   });
 });

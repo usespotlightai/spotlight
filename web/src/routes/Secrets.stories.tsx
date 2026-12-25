@@ -17,9 +17,9 @@ type SecretsArgs = {
 const SETTING = 'Set value of STAGING_LOGIN_PASSWORD';
 
 const UNUSED =
-  'No harness profile or integration uses this secret, so no run receives it.';
+  'No runs receive this secret because no harness profile or integration uses it.';
 const UNDELIVERABLE =
-  'No runner pool has egress, so no run sends it. Select the icon to see the runners.';
+  'No runner pool has egress configured to send this secret. Select the icon to view runners.';
 const UNUSED_LABEL = 'No run receives it';
 const TO_RUNNERS = 'No run receives it. See runners';
 
@@ -88,7 +88,7 @@ export const Secrets: Story = {
     await expect(
       password.getByRole('button', { name: SETTING }),
     ).toHaveAccessibleDescription(
-      'Runs that need this secret fail until a person sets its value.',
+      'Runs that require this secret will fail until you set a value.',
     );
     await expect(
       (await rowOf('STAGING_VIEWER_TOKEN')).getByRole('button', {
@@ -164,7 +164,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the secrets' }),
+      await canvas.findByRole('status', { name: 'Loading secrets' }),
     ).toBeVisible();
   },
 };
@@ -174,7 +174,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Secrets could not be loaded.'),
+      await canvas.findByText('Couldn’t load secrets.'),
     ).toBeVisible();
   },
 };

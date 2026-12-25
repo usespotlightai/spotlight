@@ -280,10 +280,10 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the team name' }),
+      screen.getByRole('status', { name: 'Loading team name' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('status', { name: 'Loading the members' }),
+      screen.getByRole('status', { name: 'Loading members' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Team name')).toBeInTheDocument();
     expect(
@@ -304,7 +304,7 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The team’s settings could not be loaded.',
+      'Couldn’t load the team’s settings.',
     );
     expect(screen.queryByText('Team name')).not.toBeInTheDocument();
 
@@ -319,7 +319,7 @@ describe('TeamGeneral', () => {
     showing();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Members could not be loaded.',
+      'Couldn’t load members.',
     );
     expect(
       screen.queryByText('No members yet. Add one to get started.'),
@@ -435,7 +435,7 @@ describe('TeamGeneral', () => {
       screen.queryByRole('button', { name: 'Add a member' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('No members yet. Please ask an admin to add people.'),
+      screen.getByText('No members yet. Ask an admin to add people.'),
     ).toBeInTheDocument();
   });
 });

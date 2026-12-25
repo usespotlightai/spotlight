@@ -63,7 +63,7 @@ export const LoginDidNotFinish: Story = {
   args: { actions: 'fail' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Login didn’t finish' }),
+      await canvas.findByRole('heading', { name: 'Sign-in incomplete' }),
     ).toBeVisible();
   },
 };
@@ -74,9 +74,7 @@ export const SignInFails: Story = {
     await userEvent.click(
       await canvas.findByRole('button', { name: 'Continue with GitHub' }),
     );
-    const [toast] = await screen.findAllByText(
-      'Sorry, sign-in failed. Please try again.',
-    );
+    const [toast] = await screen.findAllByText('Sign-in failed. Try again.');
     await expect(toast).toBeVisible();
   },
 };

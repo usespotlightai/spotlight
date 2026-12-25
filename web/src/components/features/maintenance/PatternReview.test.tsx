@@ -268,7 +268,7 @@ beforeEach(() => {
 const addressedWarning = () =>
   screen
     .queryAllByRole('status')
-    .find((each) => each.textContent.startsWith('Its ')) ?? null;
+    .find((each) => each.textContent.includes(' addressed ')) ?? null;
 
 const theAddressedWarning = (): HTMLElement => {
   const warning = addressedWarning();
@@ -730,7 +730,9 @@ describe('PatternReview', () => {
       screen.getByRole('link', { name: 'Pull request 573 in acme/config' }),
     ).toHaveAttribute('href', 'https://github.com/acme/config/pull/573');
     expect(
-      screen.getByText(/waiting for the team to merge it/),
+      screen.getByText(
+        /Waiting for the team to merge the configuration change/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -1010,7 +1012,9 @@ describe('PatternReview', () => {
     );
 
     expect(
-      screen.getByText('Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days'),
+      screen.getByText(
+        'Monitoring 2 of 3 corrections across 2 of 2 tasks in 14 days',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Dismiss' }),
@@ -1044,7 +1048,7 @@ describe('PatternReview', () => {
 
     const warning = theAddressedWarning();
     expect(warning).toHaveTextContent(
-      'Its correction was fixed on #135. No one has corrected the same mistake on the 5 tasks merged since. Check whether #135 removed the cause before you file it.',
+      '#135 addressed this correction. No repeat corrections in the 5 tasks merged since then. Before filing, check whether #135 fixed the underlying issue.',
     );
     expect(
       within(warning).getAllByRole('link', {
@@ -1056,7 +1060,7 @@ describe('PatternReview', () => {
     const dialog = await screen.findByRole('dialog', { name: 'File a task' });
 
     expect(within(dialog).getByRole('status')).toHaveTextContent(
-      'Its correction was fixed on #135',
+      '#135 addressed this correction',
     );
   });
 
@@ -1072,7 +1076,7 @@ describe('PatternReview', () => {
     );
 
     expect(theAddressedWarning()).toHaveTextContent(
-      'Its 2 corrections were fixed on #7. No one has corrected the same mistake on the 3 tasks merged since.',
+      '#7 addressed these 2 corrections. No repeat corrections in the 3 tasks merged since then.',
     );
   });
 
@@ -1188,7 +1192,7 @@ describe('PatternReview', () => {
 
     expect(file).toBeDisabled();
     expect(file).toHaveAccessibleDescription(
-      'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
+      'All maintenance slots on this line are full. You can file again when a maintenance task finishes.',
     );
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
@@ -1198,7 +1202,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        /The cause is in the station config, so a station search fixes it, not a task\./,
+        /This issue comes from the station configuration\. Run a station search to fix it\./,
       ),
     ).toBeInTheDocument();
 
@@ -1283,7 +1287,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand if it needs a fix, then dismiss the pattern.',
+        'The last station search ended without a configuration change. Spotlight did not replay the candidate: the search reached its ceiling first. If needed, update the station configuration manually, then dismiss the pattern.',
       ),
     ).toBeInTheDocument();
     expect(
@@ -1328,7 +1332,9 @@ describe('PatternReview', () => {
     expect(
       screen.getByText(/checks/, { selector: 'span' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Change the station config by hand/)).toBeNull();
+    expect(
+      screen.queryByText(/update the station configuration manually/),
+    ).toBeNull();
 
     await user.click(
       screen.getByRole('button', { name: 'Open config pull request' }),
@@ -1355,7 +1361,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+        'The last station search ended without a configuration change. Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
       ),
     ).toBeInTheDocument();
   });
@@ -1373,7 +1379,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        `${reason} Apply the Terraform of the line and dismiss the pattern, or search the station again.`,
+        `${reason} Apply the line’s Terraform configuration and dismiss the pattern, or run another station search.`,
       ),
     ).toBeInTheDocument();
     expect(
@@ -1394,7 +1400,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        `${reason} The station has taken it since. Dismiss the pattern if that fixed it, or search the station again.`,
+        `${reason} The station now uses this change. If it resolved the issue, dismiss the pattern. Otherwise, run another station search.`,
       ),
     ).toBeInTheDocument();
   });
@@ -1413,7 +1419,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        /^The fix merged on Nov 28 and changed the station config files, but the runs of the station still use the config from before it\. The change reaches the runs only when a person applies the Terraform of the line\./,
+        /^The fix merged on Nov 28, but this station still uses the config from before it\. Apply the line’s Terraform configuration to activate the changes/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
@@ -1435,7 +1441,7 @@ describe('PatternReview', () => {
     showing(pattern({ fixRevert: FIX_REVERT }));
 
     expect(screen.getByText(/The fix in/, { selector: 'p' })).toHaveTextContent(
-      'The fix in #155 was reverted in #162. The reason: Raising the timeout hides slow tests instead of fixing them. File a new task that removes the cause another way, or dismiss the pattern.',
+      'The fix in #155 was reverted in #162. Reason for revert: Raising the timeout hides slow tests instead of fixing them. File a task to try a different fix, or dismiss the pattern.',
     );
     expect(
       screen.getByRole('link', { name: 'Pull request 155 in acme/api' }),
@@ -1458,7 +1464,7 @@ describe('PatternReview', () => {
     expect(
       screen.getByText(/The fix was reverted in/, { selector: 'p' }),
     ).toHaveTextContent(
-      'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
+      'The fix was reverted in #162. The revert has no explanation. File a task to try a different fix, or dismiss the pattern.',
     );
   });
 
@@ -1552,7 +1558,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'Filed, waiting for the team to merge the memory pull request',
+        'Filed. Waiting for the team to merge the memory pull request',
       ),
     ).toBeInTheDocument();
     expect(

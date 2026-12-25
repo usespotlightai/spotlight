@@ -196,7 +196,7 @@ describe('StationSearchability', () => {
     });
 
     const [only] = reasons();
-    expect(only).toHaveTextContent('Searches need a search ceiling of $21.');
+    expect(only).toHaveTextContent('Searches require a spending limit of $21.');
 
     await userEvent.click(screen.getByRole('button', { name: 'Propose $21' }));
 
@@ -458,7 +458,7 @@ describe('StationSearchability', () => {
 
     expect(
       screen.getByText(
-        'The station’s config search status could not be loaded.',
+        'Couldn’t load the station’s configuration search status.',
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -650,7 +650,7 @@ describe('StationSearchability', () => {
               proposed: {
                 url: null,
                 state: 'failed',
-                reason: 'Spotlight could not open the pull request.',
+                reason: 'Spotlight couldn’t open the pull request.',
               },
             },
           },
@@ -662,7 +662,7 @@ describe('StationSearchability', () => {
         within(only).getByRole('button', { name: 'Propose' }),
       ).toBeTruthy();
       expect(within(only).getByRole('alert').textContent).toBe(
-        'Spotlight could not open the pull request.',
+        'Spotlight couldn’t open the pull request.',
       );
     });
   });

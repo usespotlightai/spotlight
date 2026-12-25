@@ -63,7 +63,7 @@ const verdicts = async (
   note: RegExp,
 ) => {
   const canvas = within(canvasElement);
-  const table = canvas.getByRole('table', { name: 'Outcome of the change' });
+  const table = canvas.getByRole('table', { name: 'Change outcome' });
   await expect(table).toBeVisible();
   await expect(within(table).getAllByText(verdict)[0]).toBeVisible();
   await expect(canvas.getByText(note)).toBeVisible();
@@ -81,7 +81,7 @@ export const NotCompared: Story = {
     await verdicts(
       canvasElement,
       'Not compared',
-      /^Spotlight could not compare this change/,
+      /^Spotlight couldn’t compare this change/,
     );
   },
 };
@@ -98,7 +98,7 @@ export const BroughtBackAnEarlierConfig: Story = {
     await verdicts(
       canvasElement,
       'No clear difference',
-      /^This change brought back an earlier config/,
+      /^This change restored a previous configuration/,
     );
   },
 };
@@ -133,9 +133,9 @@ export const Superseded: Story = {
   },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText(/^No verdict\. A newer change replaced it after/),
+      canvas.getByText(/^No verdict\. A newer change replaced this one after/),
     ).toHaveTextContent(
-      'No verdict. A newer change replaced it after 3 of 10 runs',
+      'No verdict. A newer change replaced this one after 3 of 10 runs',
     );
     await expect(canvas.getByText('3 of 10 runs')).toBeVisible();
   },
@@ -145,7 +145,7 @@ export const NoOutcome: Story = {
   args: { outcome: null },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText('No outcome on record for this change.'),
+      canvas.getByText('No outcome recorded for this change.'),
     ).toBeVisible();
   },
 };
@@ -154,7 +154,7 @@ export const Loading: Story = {
   render: () => <ConfigChangeOutcomeSkeleton />,
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByRole('status', { name: 'Loading the outcome' }),
+      canvas.getByRole('status', { name: 'Loading outcome' }),
     ).toBeVisible();
   },
 };

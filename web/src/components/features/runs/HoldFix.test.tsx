@@ -47,7 +47,7 @@ describe('HoldFix of a usage limit (R11-P3-91)', () => {
 
     expect(button).toHaveAccessibleDescription('Switched accounts?');
     expect(
-      screen.queryByRole('link', { name: 'Fix it in Secrets' }),
+      screen.queryByRole('link', { name: 'Open Secrets' }),
     ).not.toBeInTheDocument();
 
     await userEvent.click(button);

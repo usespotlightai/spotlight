@@ -3,7 +3,7 @@
     "install": "Install on GitHub",
     "connect": "Connect GitHub",
     "installedOn": "Installed on",
-    "installHint": "An installation serves one workspace. Install on another account to connect this workspace.",
+    "installHint": "Each installation connects to one workspace. Install the app on another account to connect this workspace.",
     "installOnAnotherAccount": "Install on another account",
     "usedBy": "Used by {{workspace}}",
     "usedByUnknown": "Used by another workspace"
@@ -13,10 +13,10 @@
   },
   "gitHubDetails": {
     "app": "App",
-    "appPurpose": "Agents read code and open pull requests through it.",
+    "appPurpose": "Agents use the app to read code and open pull requests.",
     "canAccess": "Can access",
     "linesUse": "Lines use",
-    "notAccessibleTooltip": "The App can’t access {{repository}}. Agents can’t work in it. Please grant the App access on GitHub.",
+    "notAccessibleTooltip": "Grant the app access to {{repository}} on GitHub so agents can work in this repository.",
     "installed": "Installed",
     "notInstalled": "Not installed",
     "noRepositories": "No repositories",
@@ -46,11 +46,11 @@
       "newHost": "Not allowed for every host"
     },
     "teamAccountPurposeEvents": "Watches and posts for the team.",
-    "teamAccountPurpose": "Agents’ tools act as this account.",
+    "teamAccountPurpose": "Agent tools use this account.",
     "someoneWhoLeft": "Someone who left",
-    "newHostsForAdmin": "The team account is not allowed for {{hosts}} yet. Connect it again.",
-    "newHostsForMember": "The team account is not allowed for {{hosts}} yet. An admin must connect it again.",
-    "yourNewHosts": "{{name}} was changed and now also uses {{hosts}}. Connect again to allow it. Until then, tools that need this host wait."
+    "newHostsForAdmin": "Reconnect the team account to allow access to {{hosts}}.",
+    "newHostsForMember": "An admin needs to reconnect the team account to allow access to {{hosts}}.",
+    "yourNewHosts": "{{name}} now uses {{hosts}}. Reconnect to grant access and resume tools that need it."
   },
   "integrationAccount": {
     "connected": "Connected",
@@ -63,7 +63,7 @@
     "people": "People",
     "tools": "Tools",
     "definedIn": "Defined in",
-    "yourAccountPurpose": "Its tools act as you on tasks you start."
+    "yourAccountPurpose": "Tools use your account for tasks you start."
   },
   "integrationNeed": {
     "waitingForAdmin": "Waiting for an admin"
@@ -73,7 +73,7 @@
     "notConnected": "Not connected: {{people}}"
   },
   "integrationReadProblem": {
-    "label": "Could not be read"
+    "label": "Unavailable"
   },
   "teamAccountActions": {
     "label": "Actions for the team’s {{name}} account",
@@ -83,7 +83,7 @@
     "connectLabel": "Connect team account for {{name}}",
     "connect": "Connect team account",
     "connectAgain": "Connect team account again",
-    "connectAgainLabel": "Connect team account again for {{name}}"
+    "connectAgainLabel": "Reconnect team account for {{name}}"
   },
   "toolRuleSelect": {
     "label": "Rule for {{tool}}",
@@ -101,9 +101,9 @@
     "connectLabel": "Connect your account for {{name}}",
     "connect": "Connect your account",
     "connectAgain": "Connect your account again",
-    "connectAgainLabel": "Connect your account again for {{name}}"
+    "connectAgainLabel": "Reconnect your {{name}} account"
   },
   "yourToolRules": {
-    "label": "What may act as you in {{integration}}"
+    "label": "What can act on your behalf in {{integration}}"
   }
 }

@@ -250,7 +250,9 @@ describe('NewChatComposer', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(
       screen.getByRole('button', { name: 'Send' }),
-    ).toHaveAccessibleDescription('No agent is set up for this workspace yet.');
+    ).toHaveAccessibleDescription(
+      'No agents configured for this workspace yet.',
+    );
     expect(started).not.toHaveBeenCalled();
   });
 
@@ -260,7 +262,7 @@ describe('NewChatComposer', () => {
 
     expect(
       screen.getByRole('button', { name: 'Send' }),
-    ).toHaveAccessibleDescription('Loading the agents…');
+    ).toHaveAccessibleDescription('Loading agents…');
   });
 
   it('puts a file it was given inline where the cursor is, and an image above the text', async () => {

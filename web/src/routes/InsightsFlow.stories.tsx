@@ -34,7 +34,7 @@ export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^Where tasks wait shows here once/),
+      await canvas.findByText(/^Wait times appear as tasks move/),
     ).toBeVisible();
   },
 };
@@ -43,7 +43,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the flow' }),
+      await canvas.findByRole('status', { name: 'Loading flow' }),
     ).toBeVisible();
   },
 };
@@ -53,7 +53,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The flow could not be loaded.'),
+      await canvas.findByText('Couldn’t load task flow.'),
     ).toBeVisible();
   },
 };

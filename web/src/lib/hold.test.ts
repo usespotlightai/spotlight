@@ -74,10 +74,10 @@ describe('heldUntilResumed', () => {
     vi.setSystemTime(new Date('2026-11-16T09:12:00.000Z'));
 
     expect(heldUntilResumed(hold, 'user_1')).toBe(
-      'Maya Chen put the task on hold 12m ago. The line continues when a person on the team resumes it.',
+      'Maya Chen put this task on hold 12m ago. Any team member can resume the line.',
     );
     expect(heldUntilResumed(hold, 'user_2')).toBe(
-      'You put the task on hold 12m ago. The line continues when a person on the team resumes it.',
+      'You put this task on hold 12m ago. Any team member can resume the line.',
     );
 
     vi.useRealTimers();
@@ -114,11 +114,9 @@ describe('resumedTo', () => {
     expect(resumedTo('move-on', build, review, null)).toBe(
       'The task moved to Review.',
     );
-    expect(resumedTo('finish', build, undefined, null)).toBe(
-      'The task is completed.',
-    );
+    expect(resumedTo('finish', build, undefined, null)).toBe('Task completed.');
     expect(resumedTo('continue', build, undefined, completed)).toBe(
-      'The task is completed.',
+      'Task completed.',
     );
   });
 });
@@ -126,7 +124,7 @@ describe('resumedTo', () => {
 describe('resumeAction', () => {
   it('names the outcome on the button', () => {
     expect(resumeAction('continue')).toBe('Resume');
-    expect(resumeAction('move-on')).toBe('Move it on');
+    expect(resumeAction('move-on')).toBe('Move to next station');
     expect(resumeAction('finish')).toBe('Finish the task');
   });
 });

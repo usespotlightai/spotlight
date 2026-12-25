@@ -1,21 +1,21 @@
 {
   "agentChatSkeleton": {
     "agent": "Agent",
-    "loading": "Loading the chat",
+    "loading": "Loading chat",
     "placeholder": "Reply…"
   },
   "agentChats": {
-    "emptyDescription": "Say what you want to work on. The agent helps shape it into tasks.",
-    "loading": "Loading the chats",
-    "loadErrorSubject": "Chats",
+    "emptyDescription": "Describe what you want to work on. The agent will help you turn it into tasks.",
+    "loading": "Loading chats",
+    "loadErrorSubject": "Couldn’t load chats.",
     "emptyTitle": "No chats yet",
-    "olderChats": "Older chats"
+    "olderChats": "Couldn’t load older chats."
   },
   "agentQueued": {
-    "startsWhenRunnerFree": "The agent starts when a runner is free.",
+    "startsWhenRunnerFree": "Waiting for an available runner.",
     "queued": "Queued. {{why}}",
-    "noHostForAdmin": "Queued. No host serves this workspace. <host>Add a host</host>",
-    "noHostForMember": "Queued. No host serves this workspace. Ask an admin to add one."
+    "noHostForAdmin": "Queued. This workspace has no host. <host>Add a host</host>",
+    "noHostForMember": "Queued. Ask an admin to add a host to this workspace."
   },
   "agentText": {
     "label": "Agent message"
@@ -31,24 +31,24 @@
     "placeholder": "Reply…"
   },
   "chatEmpty": {
-    "description": "Say what you want to plan below. The agent helps shape it into tasks.",
+    "description": "Describe your plan. The agent will help you turn it into tasks.",
     "title": "No messages yet"
   },
   "chatPullRequest": {
-    "handToLineError": "Sorry, the task was not handed to the line"
+    "handToLineError": "Couldn’t send the task to the line"
   },
   "chatPullRequestCard": {
     "openTask": "Open task",
-    "handToLine": "Hand to the line",
+    "handToLine": "Send to line",
     "state": {
-      "held": "Hand <task/> in <pr/>.",
-      "line": "Handed <task/> in <pr/>.",
+      "held": "Send <task/> in <pr/> to the line.",
+      "line": "Sent <task/> in <pr/> to the line.",
       "completed": "Completed <task/> in <pr/>.",
       "gone": "Deleted the task for <task/> in <pr/>."
     },
     "stateAtStation": {
-      "held": "Hand <task/> in <pr/> to the line at <station/>.",
-      "line": "Handed <task/> in <pr/> to the line at <station/>.",
+      "held": "Send <task/> in <pr/> to the line at <station/>.",
+      "line": "Sent <task/> in <pr/> to the line at <station/>.",
       "completed": "Completed <task/> in <pr/> at <station/>."
     }
   },
@@ -65,9 +65,9 @@
     "label": "Plan with the agent",
     "placeholder": "What do you want to plan?",
     "chooseRepositories": "Choose repositories",
-    "agentsLoadError": "The agents could not be loaded. Reload the page to try again.",
-    "noAgent": "No agent is set up for this workspace yet.",
-    "agentsLoading": "Loading the agents…"
+    "agentsLoadError": "Couldn’t load agents. Reload the page to try again.",
+    "noAgent": "No agents configured for this workspace yet.",
+    "agentsLoading": "Loading agents…"
   },
   "proposedTaskCard": {
     "dismiss": "Dismiss",
@@ -78,7 +78,7 @@
     "proposal": "the proposal"
   },
   "proposedTaskFacts": {
-    "descriptionLabel": "What {{title}} is about",
+    "descriptionLabel": "Description of {{title}}",
     "starts": "<task/> starts at <station/>",
     "wouldStart": "<task/> would start at <station/>",
     "started": "<task/> started at <station/>",

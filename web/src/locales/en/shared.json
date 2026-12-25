@@ -17,13 +17,13 @@
   "connectDialog": {
     "title": {
       "yours": "Connect your {{name}} account?",
-      "yoursAgain": "Connect your {{name}} account again?",
+      "yoursAgain": "Reconnect your {{name}} account?",
       "team": "Connect the team’s {{name}} account?",
-      "teamAgain": "Connect the team’s {{name}} account again?"
+      "teamAgain": "Reconnect the team’s {{name}} account?"
     },
-    "descriptionForRequester": "Tools act as you on tasks you start. If a new address is added, we ask you again.",
-    "descriptionForTeam": "The whole team uses this account. If a new address is added, we ask an admin again.",
-    "loading": "Reading where the access goes…",
+    "descriptionForRequester": "Tools use your account for tasks you start. You’ll need to approve any new addresses.",
+    "descriptionForTeam": "Everyone on the team uses this account. An admin must approve any new addresses.",
+    "loading": "Checking account permissions…",
     "pending": "Opening…",
     "continue": "Continue to {{name}}"
   },
@@ -46,7 +46,6 @@
     "copy": "Copy"
   },
   "couldNotLoad": {
-    "loadError": "{{what}} could not be loaded.",
     "clearAndReload": "Clear saved data and reload"
   },
   "decisionActions": {
@@ -69,7 +68,7 @@
   },
   "draftOffline": {
     "offline": "Offline",
-    "tooltip": "Your changes stay here. They go to the others when the connection comes back."
+    "tooltip": "Changes are saved locally and will sync when you reconnect."
   },
   "expandableText": {
     "showLess": "Show less of the {{what}}",
@@ -105,7 +104,7 @@
     "label": "More information"
   },
   "loadingStatus": {
-    "offline": "Not loaded yet. You are offline."
+    "offline": "Connect to the internet to load this content."
   },
   "nestedGroupRow": {
     "collapse": "Collapse {{label}}",

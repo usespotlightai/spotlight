@@ -347,7 +347,7 @@ describe('headlineTiles', () => {
     expect(tiles[2]?.delta).toEqual({ shown: '+5 pts', tone: 'good' });
     expect(tiles[0]?.drill).toEqual({ tab: 'traces' });
     expect(tiles[6]?.drill).toEqual({ tab: 'people' });
-    expect(tiles[5]?.tooltip).toMatch(/actions? in all: what people did/);
+    expect(tiles[5]?.tooltip).toMatch(/actions? taken on tasks/);
   });
 
   it('says plainly when spend cannot be summed', () => {
@@ -367,7 +367,7 @@ describe('headlineTiles', () => {
       UNCHANGED,
     );
 
-    expect(spend.detail).toBe('Prices in more than one currency');
+    expect(spend.detail).toBe('Multiple currencies');
   });
 
   it('drills from merged pull requests into the runs of the tasks with a pull request merged in the period, and not from the merge rate', () => {
@@ -553,13 +553,13 @@ describe('runs left out of the stations’ signals', () => {
         { cause: 'cancelled', runs: 1 },
       ]),
     ).toBe(
-      'Not counted: 3 runs that stopped for reasons outside their station (2 refused before they started, 1 cancelled).',
+      'Excluded 3 runs that stopped for reasons outside the station (2 refused before they started, 1 canceled).',
     );
     expect(leftOutNote([{ cause: 'refused', runs: 3 }])).toBe(
-      'Not counted: 3 runs refused before they started.',
+      'Excluded 3 runs rejected before starting.',
     );
     expect(leftOutNote([{ cause: 'infrastructure', runs: 1 }])).toBe(
-      'Not counted: 1 run lost to an infrastructure problem.',
+      'Excluded 1 run due to an infrastructure issue.',
     );
   });
 

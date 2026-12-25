@@ -31,7 +31,7 @@ describe('DesktopSignInFailed', () => {
     renderPage('/desktop/sign-in-failed?next=%2Finvites%2Ftok');
 
     expect(
-      screen.getByRole('heading', { name: 'Login didn’t finish' }),
+      screen.getByRole('heading', { name: 'Sign-in incomplete' }),
     ).toBeVisible();
     await user.click(
       screen.getByRole('button', { name: 'Continue with GitHub' }),

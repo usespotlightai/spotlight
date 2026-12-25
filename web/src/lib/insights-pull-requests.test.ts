@@ -57,7 +57,7 @@ describe('formatPullRequestFilterValue', () => {
     expect(formatPullRequestFilterValue('author', 'reviewed')).toBe(
       'Others, with a Spotlight review task',
     );
-    expect(formatPullRequestFilterValue('author', 'bots')).toBe('Bots alone');
+    expect(formatPullRequestFilterValue('author', 'bots')).toBe('Bots only');
     expect(formatPullRequestFilterValue('compared', 'true')).toBe(
       'Where Spotlight merged',
     );

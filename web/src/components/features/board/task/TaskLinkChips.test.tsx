@@ -22,7 +22,7 @@ describe('TaskLinkChips', () => {
 
     expect(chip).toHaveTextContent('2');
     expect(chip).toHaveAccessibleDescription(
-      'The task starts when each blocker is completed. Blocked by: Web 1/4, Web 2/4.',
+      'This task starts once all blocking tasks are complete. Blocked by: Web 1/4, Web 2/4.',
     );
     expect(
       screen.queryByRole('img', { name: 'Blocking' }),
@@ -37,7 +37,7 @@ describe('TaskLinkChips', () => {
     expect(
       screen.getByRole('img', { name: 'Blocking' }),
     ).toHaveAccessibleDescription(
-      'Each task starts when its blockers are completed. Blocks: Web 3/4.',
+      'Each task starts once all its blockers are complete. Blocks: Web 3/4.',
     );
   });
 

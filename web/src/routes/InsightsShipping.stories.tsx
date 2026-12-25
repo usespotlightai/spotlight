@@ -6,7 +6,7 @@ import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
-  title: 'Team/Insights/Productivity/What the agents ship',
+  title: 'Team/Insights/Productivity/Agent delivery',
   ...pageStory({
     at: insightsPath(SLUG, PLATFORM_ID, {
       tab: 'productivity',
@@ -22,7 +22,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const WhatTheAgentsShip: Story = {
-  name: 'What the agents ship',
+  name: 'Agent delivery',
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('heading', { name: 'Review and approval' }),
@@ -35,7 +35,7 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await canvas.findAllByText('No pull requests in this period');
     const shipping = canvas.getByRole('region', {
-      name: 'What the agents ship',
+      name: 'Agent delivery',
     });
     await expect(
       within(shipping).getByText('No pull requests in this period'),
@@ -48,7 +48,7 @@ export const Loading: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('status', {
-        name: 'Loading what the agents ship',
+        name: 'Loading agent delivery',
       }),
     ).toBeVisible();
   },
@@ -59,7 +59,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('What the agents ship could not be loaded.'),
+      await canvas.findByText('Couldn’t load agent delivery.'),
     ).toBeVisible();
   },
 };

@@ -33,7 +33,7 @@ export const Empty: Story = {
 export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Loading the inbox')).toBeVisible();
+    await expect(await canvas.findByText('Loading inbox')).toBeVisible();
   },
 };
 
@@ -42,7 +42,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The inbox could not be loaded.'),
+      await canvas.findByText('Couldn’t load the inbox.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -54,7 +54,7 @@ export const SignedOut: Story = {
   args: { account: 'signed-out' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Log in' }),
+      await canvas.findByRole('heading', { name: 'Sign in' }),
     ).toBeVisible();
   },
 };

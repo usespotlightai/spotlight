@@ -121,7 +121,7 @@ export const ProposalStates: Story = {
       await canvas.findByRole('heading', { name: /^Replaced by/ }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('heading', { name: /Creating the task$/ }),
+      canvas.getByRole('heading', { name: /Creating task…$/ }),
     ).toBeVisible();
   },
 };
@@ -130,10 +130,12 @@ export const PullRequest: Story = {
   args: { chat: 'chat_pull_request' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('heading', { name: 'Hand this to the line?' }),
+      await canvas.findByRole('heading', {
+        name: 'Send this task to the line?',
+      }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('button', { name: 'Hand to the line' }),
+      canvas.getByRole('button', { name: 'Send to line' }),
     ).toBeVisible();
   },
 };
@@ -215,7 +217,7 @@ export const ReplyFails: Story = {
 
 export const Loading: Story = {
   args: { state: 'loading' },
-  play: shows('Loading the chat'),
+  play: shows('Loading chat'),
 };
 
 export const ErrorState: Story = {
@@ -223,7 +225,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The chat could not be loaded.'),
+      await canvas.findByText('Couldn’t load the chat.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

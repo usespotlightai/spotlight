@@ -6,11 +6,11 @@
     "proposedCount_one": "{{agent}} proposed {{count}} memory",
     "proposedCount_other": "{{agent}} proposed {{count}} memories",
     "proposedToReview": "{{proposed}}, {{open}} to review",
-    "proposedAllDecided": "{{proposed}}, all decided",
+    "proposedAllDecided": "{{proposed}}, all reviewed",
     "forgotKey": "Forgot {{key}}",
     "forgettingKey": "Forgetting {{key}}",
     "forgetKey": "Forget {{key}}?",
-    "draftError": "Spotlight could not write to {{repository}}: {{reason}}. It tries again each hour.",
+    "draftError": "Couldn’t write to {{repository}}. Reason: {{reason}}. Spotlight retries hourly.",
     "unnamedAgent": "The agent",
     "remembered": "Remembered",
     "remembering": "Remembering",
@@ -54,13 +54,13 @@
     "label": "Where it applies"
   },
   "memoryPullRequestPill": {
-    "heldTooltip": "A person pushed to this pull request, so Spotlight no longer changes it. Remove a memory from it by hand.",
+    "heldTooltip": "Someone pushed changes to this pull request. Spotlight has stopped updating it. Remove memories manually.",
     "label": "Pull request {{number}} in {{repository}}, {{state}}",
     "labelHeld": "Pull request {{number}} in {{repository}}, {{state}}, changed by a person"
   },
   "teamMemoryResults": {
     "noMatches": "No memories match.",
-    "loadErrorSubject": "The team’s memory",
+    "loadErrorSubject": "Couldn’t load the team’s memory.",
     "emptyTitle": "No memories yet",
     "emptyDescription": "Define memories in Terraform with <resource/>."
   },
@@ -71,7 +71,7 @@
     "runs": "Runs"
   },
   "teamMemorySkeleton": {
-    "loading": "Loading the team’s memory"
+    "loading": "Loading team memory"
   },
   "teamMemoryTable": {
     "label": "Memories"

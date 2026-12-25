@@ -49,7 +49,7 @@ describe('WorldMessage', () => {
 
     expect(
       screen.getByText(
-        'Arrived during a run. If the run does not pass the task on, the task moves to Implementation when the run ends.',
+        'Received during a run. If the run doesn’t move the task, it will move to Implementation when the run ends.',
       ),
     ).toBeInTheDocument();
   });

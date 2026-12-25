@@ -53,7 +53,7 @@ describe('ChatPullRequest', () => {
     showing(HELD);
 
     expect(
-      screen.getByRole('heading', { name: 'Hand this to the line?' }),
+      screen.getByRole('heading', { name: 'Send this task to the line?' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Show video icons/ }),
@@ -64,7 +64,7 @@ describe('ChatPullRequest', () => {
     );
     expect(
       sentence(
-        'Hand Show video icons in acme/web#7 to the line at Code review in Default.',
+        'Send Show video icons in acme/web#7 to the line at Code review in Default.',
       ),
     ).toBeInTheDocument();
   });
@@ -72,9 +72,7 @@ describe('ChatPullRequest', () => {
   it('hands the task to the line, so the station agent goes on', async () => {
     showing(HELD);
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Hand to the line' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send to line' }));
 
     expect(resumed).toHaveBeenCalledWith(
       {
@@ -89,14 +87,14 @@ describe('ChatPullRequest', () => {
   it('offers no hand-over once the line has the task', () => {
     showing({ ...HELD, state: 'line' });
 
-    expect(screen.getByText('Handed to the line')).toBeInTheDocument();
+    expect(screen.getByText('Sent to line')).toBeInTheDocument();
     expect(
       sentence(
-        'Handed Show video icons in acme/web#7 to the line at Code review in Default.',
+        'Sent Show video icons in acme/web#7 to the line at Code review in Default.',
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Hand to the line' }),
+      screen.queryByRole('button', { name: 'Send to line' }),
     ).not.toBeInTheDocument();
   });
 

@@ -209,7 +209,7 @@ describe('ChatProposal', () => {
   it('says the task is being created while it is, offering nothing more to do', () => {
     showing({ ...OPEN, state: 'accepted' });
 
-    expect(screen.getByText('Creating the task')).toBeInTheDocument();
+    expect(screen.getByText('Creating task…')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Create task' }),
     ).not.toBeInTheDocument();
@@ -304,7 +304,7 @@ describe('ChatProposal', () => {
   it('says only once that the task is being created', () => {
     showing({ ...OPEN, state: 'accepted' });
 
-    expect(screen.getAllByText(/Creating the task/)).toHaveLength(1);
+    expect(screen.getAllByText(/Creating task…/)).toHaveLength(1);
   });
 
   it('offers no restore while the proposal is open', () => {
@@ -354,7 +354,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });
@@ -369,7 +369,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });
@@ -409,7 +409,7 @@ describe('ChatProposal', () => {
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'error',
-        title: 'Sorry, the task was not created',
+        title: 'Couldn’t create task',
       }),
     );
   });

@@ -62,7 +62,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(
-      screen.getByRole('status', { name: 'Loading the OIDC trusts' }),
+      screen.getByRole('status', { name: 'Loading OIDC trusts' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: 'OIDC trusts' }),
@@ -78,7 +78,7 @@ describe('OidcTrustsSection', () => {
     renderPage();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'OIDC trusts could not be loaded.',
+      'Couldn’t load OIDC trusts.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -92,7 +92,7 @@ describe('OidcTrustsSection', () => {
 
     expect(
       screen.getByText(
-        'No OIDC trusts. Define them in Terraform to give CI jobs short-lived tokens without a stored key.',
+        'No OIDC trusts yet. Define one in Terraform so CI jobs can use short-lived tokens without storing a key.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
@@ -159,7 +159,7 @@ describe('OidcTrustsSection', () => {
 
     const issued = screen.getByText('Issued just now').closest('span');
     expect(issued).toHaveAccessibleDescription(
-      /^Created by Ada Lovelace\. It keeps working if this person loses access\. Created: .+\. Last issued: .+\. Issuer: https:\/\/token\.actions\.githubusercontent\.com\. Subject: repo:acme\/infra:ref:refs\/heads\/main\. Claim workflow: apply\. Token lifetime: 60 minutes\.$/,
+      /^Created by Ada Lovelace\. This trust stays active even if its creator loses access\. Created: .+\. Last issued: .+\. Issuer: https:\/\/token\.actions\.githubusercontent\.com\. Subject: repo:acme\/infra:ref:refs\/heads\/main\. Claim workflow: apply\. Token lifetime: 60 minutes\.$/,
     );
     expect(
       screen.getByText('Never issued a token'),

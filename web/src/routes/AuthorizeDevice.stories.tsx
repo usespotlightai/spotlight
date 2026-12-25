@@ -52,9 +52,9 @@ export const AuthorizeDevice: Story = {
   },
 };
 
-export const Approved = shows('QPRNKZ4V', 'Spotlight CLI is logged in');
+export const Approved = shows('QPRNKZ4V', 'Spotlight CLI is signed in');
 
-export const Denied = shows('HX7MCL2R', 'Login denied');
+export const Denied = shows('HX7MCL2R', 'Sign-in denied');
 
 export const ExpiredOrUnknown: Story = {
   args: { code: 'ZZZZZZZZ' },
@@ -73,7 +73,7 @@ export const NotEntered: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Enter the code that spotlight login shows in your terminal.',
+        'Enter the code shown by spotlight login in your terminal.',
       ),
     ).toBeVisible();
     await expect(
@@ -87,7 +87,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The code could not be loaded.'),
+      await canvas.findByText('Couldn’t load the code.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),
@@ -100,7 +100,7 @@ export const SignedOut: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        'Log in to approve the code from your terminal or editor.',
+        'Sign in to approve the code from your terminal or editor.',
       ),
     ).toBeVisible();
     await expect(
@@ -116,7 +116,7 @@ export const Approving: Story = {
     );
     await expect(
       await canvas.findByRole('heading', {
-        name: 'Spotlight CLI is logged in',
+        name: 'Spotlight CLI is signed in',
       }),
     ).toBeVisible();
   },
@@ -126,7 +126,7 @@ export const Denying: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Deny' }));
     await expect(
-      await canvas.findByRole('heading', { name: 'Login denied' }),
+      await canvas.findByRole('heading', { name: 'Sign-in denied' }),
     ).toBeVisible();
   },
 };
@@ -138,7 +138,7 @@ export const DecisionFails: Story = {
       await canvas.findByRole('button', { name: 'Approve' }),
     );
     const [toast] = await screen.findAllByText(
-      'Sorry, the decision couldn’t be saved. Please try again.',
+      'Couldn’t save your decision. Try again.',
     );
     await expect(toast).toBeVisible();
     await expect(

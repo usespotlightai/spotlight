@@ -122,7 +122,7 @@ export const Empty: Story = {
 export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Loading the chats')).toBeVisible();
+    await expect(await canvas.findByText('Loading chats')).toBeVisible();
   },
 };
 

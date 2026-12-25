@@ -158,7 +158,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the members' }),
+      await canvas.findByRole('status', { name: 'Loading members' }),
     ).toBeVisible();
   },
 };
@@ -168,10 +168,10 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Members could not be loaded.'),
+      await canvas.findByText('Couldn’t load members.'),
     ).toBeVisible();
     await expect(
-      canvas.getByText('Pending invites could not be loaded.'),
+      canvas.getByText('Couldn’t load pending invites.'),
     ).toBeVisible();
   },
 };
@@ -181,7 +181,7 @@ export const ForAMember: Story = {
   args: { account: 'member' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('Choose an item in the list to open it.'),
+      await canvas.findByText('Select an item to open it.'),
     ).toBeVisible();
     await expect(canvas.queryByText('Tom Becker')).toBeNull();
   },
@@ -420,7 +420,9 @@ export const LoweringYourOwnRole: Story = {
       name: 'Make yourself a member?',
     });
     await waitFor(() => expect(dialog).toBeVisible());
-    await expect(dialog).toHaveTextContent('only another owner can');
+    await expect(dialog).toHaveTextContent(
+      'Only another owner can restore your role.',
+    );
   },
 };
 
@@ -436,10 +438,7 @@ export const TokensThatCannotBeChecked: Story = {
       await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
     );
     await waitFor(
-      () =>
-        expect(
-          dialog.getByText('Sorry, the tokens couldn’t be checked.'),
-        ).toBeVisible(),
+      () => expect(dialog.getByText('Couldn’t check tokens.')).toBeVisible(),
       { timeout: 10_000 },
     );
     await expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
@@ -585,7 +584,7 @@ export const InvitingIsNoLongerAllowed: Story = {
 
     await expect(
       await screen.findByText(
-        'Sorry, you can no longer invite people to this workspace.',
+        'You no longer have permission to invite people to this workspace.',
       ),
     ).toBeVisible();
     await expect(
@@ -671,7 +670,7 @@ export const TooManyAddresses: Story = {
     );
 
     await expect(within(dialog).getByRole('alert')).toHaveTextContent(
-      'Sorry, the list has 51 addresses. Please invite at most 50 at once.',
+      'You entered 51 addresses. You can invite up to 50 people at a time.',
     );
     await expect(
       within(dialog).getByRole('button', { name: 'Send invites' }),

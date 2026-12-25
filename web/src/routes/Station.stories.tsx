@@ -144,7 +144,7 @@ export const ActivityCanaryRunning: Story = {
 
 export const ActivityCanaryCostlier: Story = {
   args: { tab: 'activity', canary: 'costlier' },
-  play: shows(/cost more over live than its limit allows/),
+  play: shows(/additional cost of the new configuration exceeded the limit/),
 };
 
 export const ActivityCalibrationWaiting: Story = {
@@ -157,7 +157,9 @@ export const ActivityCalibrationWaiting: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /^Show all/ }));
     await expect(open.getByText('Calibrating the station')).toBeVisible();
     await expect(
-      open.getByText(/No pool or host can take this judging run\./),
+      open.getByText(
+        /Connect a compatible pool or host to start this judging run\./,
+      ),
     ).toBeVisible();
   },
 };
@@ -214,7 +216,7 @@ export const Loading: Story = {
   args: { state: 'loading' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('status', { name: 'Loading the station' }),
+      await canvas.findByRole('status', { name: 'Loading station' }),
     ).toBeVisible();
   },
 };
@@ -224,7 +226,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText('The station could not be loaded.'),
+      await canvas.findByText('Couldn’t load the station.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

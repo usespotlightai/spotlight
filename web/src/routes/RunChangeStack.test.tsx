@@ -108,7 +108,7 @@ describe('RunChangeStack', () => {
       renderAt();
 
       expect(
-        screen.getByRole('status', { name: 'Loading the change stack' }),
+        screen.getByRole('status', { name: 'Loading change stack' }),
       ).toBeInTheDocument();
     });
   });
@@ -130,7 +130,7 @@ describe('RunChangeStack', () => {
       renderAt();
 
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'The change stack could not be loaded.',
+        'Couldn’t load the change stack.',
       );
 
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -161,7 +161,7 @@ describe('RunChangeStack', () => {
         screen.getByText('Generating the change stack'),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/Grouping 5 hunks across 5 files/),
+        screen.getByText(/Organizing 5 hunks across 5 files/),
       ).toBeInTheDocument();
     });
   });
@@ -181,7 +181,7 @@ describe('RunChangeStack', () => {
       renderAt();
 
       expect(
-        screen.getByText('Sorry, the change stack couldn’t be generated'),
+        screen.getByText('Couldn’t generate the change stack'),
       ).toBeInTheDocument();
     });
   });
@@ -432,7 +432,7 @@ describe('RunChangeStack', () => {
       expect(decision).toHaveTextContent('Product wants thirty days.');
       expect(
         within(decision).getByRole('link', {
-          name: 'Detailed reasoning steps',
+          name: 'Reasoning steps',
         }),
       ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_1');
     });

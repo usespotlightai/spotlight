@@ -38,7 +38,7 @@ export const Empty: Story = {
     ).toBeVisible();
     await expect(
       canvas.getByText(
-        'The verification link doesn’t work. Please send a new one from your settings.',
+        'Invalid verification link. Send a new one from Settings.',
       ),
     ).toBeVisible();
   },

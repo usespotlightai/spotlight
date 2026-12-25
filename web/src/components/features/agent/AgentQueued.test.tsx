@@ -38,7 +38,7 @@ describe('AgentQueued of a chat whose usage limit holds its harness (R11-P3-91)'
     );
 
     expect(
-      screen.getByText(/^Paused: usage limit until .+\./),
+      screen.getByText(/^Paused until .+ due to a usage limit\./),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Retry' }),
@@ -61,7 +61,7 @@ describe('AgentQueued of a chat that cannot start until something changes', () =
     );
 
     expect(container).toHaveTextContent(
-      /^Queued\. No online host has Codex in the image that this chat uses\. Add it to that image, or start a host that has it\.$/,
+      /^Queued\. No online host has Codex in the image for this chat\. Add it to the image or start a compatible host\.$/,
     );
 
     for (const reason of ['hosts-pull', 'no-pool-has-room'] as const) {
@@ -73,7 +73,7 @@ describe('AgentQueued of a chat that cannot start until something changes', () =
       );
 
       expect(container).toHaveTextContent(
-        /^Queued\. The agent starts when a runner is free\.$/,
+        /^Queued\. Waiting for an available runner\.$/,
       );
     }
   });
