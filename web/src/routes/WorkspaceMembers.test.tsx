@@ -463,6 +463,7 @@ describe('WorkspaceMembers', () => {
     expect(endAccess).toHaveBeenCalledWith(
       {
         userId: 'user_3',
+        name: 'Maya Chen',
         change: 'suspend',
         changed: false,
         revoke: [],
@@ -499,7 +500,7 @@ describe('WorkspaceMembers', () => {
     );
     expect(
       dialog.getByText(
-        /If your CI uses one, it stops .* You can’t undo this\./,
+        /If you revoke one that your CI uses, the CI stops until you give it a new token\. You can’t undo revoking\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -523,6 +524,7 @@ describe('WorkspaceMembers', () => {
     expect(endAccess).toHaveBeenCalledWith(
       {
         userId: 'user_3',
+        name: 'Maya Chen',
         change: 'suspend',
         changed: false,
         revoke: [expect.objectContaining({ id: 'token_terraform' })],
@@ -679,21 +681,24 @@ describe('WorkspaceMembers', () => {
     );
   });
 
-  it('tells an admin who lowers their own role what stops and what goes on', async () => {
+  it.each([
+    ['owner', 'only another owner can give you your role back.'],
+    ['admin', 'only another admin or an owner can give you your role back.'],
+  ])('tells an %s who lowers their own role that %s', async (role, back) => {
     members.mockReturnValue([
-      member({ assignableRoles: ['admin', 'member'], mayLeave: true }),
+      member({ role, assignableRoles: ['member'], mayLeave: true }),
     ]);
     showing();
     await makeMember('Sam Rivera');
-    const dialog = within(await screen.findByRole('dialog'));
+    const dialog = await screen.findByRole('dialog');
 
-    expect(
-      dialog.getByText(
-        /Tokens and OIDC trusts you created keep working, and invitations you sent stop\./,
-      ),
-    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      `You can no longer change the workspace’s configuration, and ${back} Tokens and OIDC trusts you created keep working, and invitations you sent stop.`,
+    );
     expect(changeRole).not.toHaveBeenCalled();
-    await userEvent.click(dialog.getByRole('button', { name: 'Change role' }));
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Change role' }),
+    );
 
     expect(changeRole).toHaveBeenCalledWith(
       { userId: 'user_1', role: 'member' },
@@ -702,24 +707,24 @@ describe('WorkspaceMembers', () => {
   });
 
   it.each([
-    ['admin', true],
-    ['member', false],
-  ])(
-    'tells a leaving %s about tokens, trusts and invitations: %s',
-    async (role, told) => {
-      members.mockReturnValue([member({ role, mayLeave: true })]);
-      showing();
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Actions for Sam Rivera' }),
-      );
-      await userEvent.click(
-        await screen.findByRole('menuitem', { name: 'Leave workspace' }),
-      );
-      const dialog = await screen.findByRole('dialog');
+    ['owner', 'another owner can let you back in. Tokens and OIDC trusts'],
+    [
+      'admin',
+      'an admin or an owner can let you back in. Tokens and OIDC trusts',
+    ],
+    ['member', 'an admin or an owner can let you back in.Cancel'],
+  ])('tells a leaving %s that %s', async (role, told) => {
+    members.mockReturnValue([member({ role, mayLeave: true })]);
+    showing();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for Sam Rivera' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Leave workspace' }),
+    );
 
-      expect(/Tokens and OIDC trusts/.test(dialog.textContent)).toBe(told);
-    },
-  );
+    expect(await screen.findByRole('dialog')).toHaveTextContent(told);
+  });
 
   it('suspends nobody when the owner cancels', async () => {
     showing();

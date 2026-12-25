@@ -50,6 +50,7 @@ const ending = () => {
 
 const ASKED = {
   userId: 'user_3',
+  name: 'Maya Chen',
   change: 'suspend',
   changed: false,
   revoke: [TERRAFORM],
@@ -83,6 +84,21 @@ describe('useEndMemberAccess', () => {
       trusts: [],
       unread: { tokens: false, trusts: false },
     });
+  });
+
+  it('says a role may or may not have changed when no answer came', async () => {
+    lowered.mockReturnValue({
+      error: Object.assign(new TypeError('Failed to fetch'), {
+        sentRequest: { method: 'PUT', path: '/role', status: null },
+      }),
+    });
+    const result = ending();
+    act(() => result.current.mutate({ ...ASKED, change: 'make-member' }));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error?.message).toBe(
+      'Sorry, no answer came, so the role may or may not have changed. Try again.',
+    );
   });
 
   it('revokes nothing when the person could not be suspended', async () => {
@@ -177,9 +193,11 @@ describe('useEndMemberAccess', () => {
 
     act(() => result.current.mutate({ ...ASKED, change: 'make-member' }));
     await waitFor(() => expect(lowered).toHaveBeenCalledTimes(1));
-    expect(lowered).toHaveBeenCalledWith({
-      path: { slug: 'acme', userId: 'user_3' },
-      body: { role: 'member' },
-    });
+    expect(lowered).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: { slug: 'acme', userId: 'user_3' },
+        body: { role: 'member' },
+      }),
+    );
   });
 });

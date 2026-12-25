@@ -122,6 +122,7 @@ function EndAccess({
     left ?? madeAccessOf(member.id, tokens.data ?? [], trusts.data ?? []);
   const revoke = made.tokens.filter((each) => !kept.has(each.id));
   const busy = end.isPending;
+  const found = left && describeLeft(change, member.name, left, round);
 
   const keep = (tokenId: string, keeps: boolean) => {
     const next = new Set(kept);
@@ -151,6 +152,7 @@ function EndAccess({
     end.mutate(
       {
         userId: member.id,
+        name: member.name,
         change,
         changed: left !== null,
         ...picked,
@@ -196,11 +198,7 @@ function EndAccess({
         {!left && <DialogDescription>{wording.description}</DialogDescription>}
       </DialogHeader>
 
-      {left && (
-        <Message key={round.number}>
-          {describeLeft(change, member.name, left, round)}
-        </Message>
-      )}
+      {found !== null && <Message key={round.number}>{found}</Message>}
 
       {!left && checking && (
         <p role="status" className="text-muted-foreground text-sm">
@@ -210,7 +208,11 @@ function EndAccess({
 
       {unread !== null && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p>{unread}</p>
+          {left && found === null ? (
+            <Message key={round.number}>{unread}</Message>
+          ) : (
+            <p>{unread}</p>
+          )}
           <Button
             variant="outline"
             size="sm"

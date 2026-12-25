@@ -71,6 +71,7 @@ type ChangeWording = {
   readonly confirm: string;
   readonly busy: string;
   readonly done: (name: string) => string;
+  readonly unanswered: (name: string) => string;
 };
 
 const CHANGE: Record<AccessChange, ChangeWording> = {
@@ -81,6 +82,7 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: 'Suspend',
     busy: 'Suspending…',
     done: (name) => `${name} is suspended`,
+    unanswered: (name) => `${name} may or may not be suspended`,
   },
   'make-member': {
     title: (name) => `Make ${name} a member?`,
@@ -88,11 +90,18 @@ const CHANGE: Record<AccessChange, ChangeWording> = {
     confirm: 'Change role',
     busy: 'Changing the role…',
     done: (name) => `${name} is a member now`,
+    unanswered: () => 'the role may or may not have changed',
   },
 };
 
 export const wordingOf = (change: AccessChange): ChangeWording =>
   CHANGE[change];
+
+export const describeUnanswered = (
+  change: AccessChange,
+  name: string,
+): string =>
+  `Sorry, no answer came, so ${CHANGE[change].unanswered(name)}. Try again.`;
 
 export const confirmLabel = (
   change: AccessChange,
@@ -159,19 +168,19 @@ const describeTrusts = (
   return `${trustsRead ? 'new OIDC trusts were created' : 'OIDC trusts they created still work'}: ${names}. Check them.`;
 };
 
+/** What still works, or null when nothing is known to. */
 export const describeLeft = (
   change: AccessChange,
   name: string,
   left: LeftAccess,
   before: BeforeRound,
-): string => {
+): string | null => {
   const found = [
     ...(left.tokens.length > 0 ? [describeTokens(left, before)] : []),
     ...(left.trusts.length > 0 ? [describeTrusts(left, before)] : []),
   ];
-  const done = CHANGE[change].done(name);
 
   return found.length > 0
-    ? `${done}, but ${found.join(' Also, ')}`
-    : `${done}.`;
+    ? `${CHANGE[change].done(name)}, but ${found.join(' Also, ')}`
+    : null;
 };

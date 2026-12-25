@@ -367,6 +367,63 @@ export const ATokenThatCannotBeRevoked: Story = {
   },
 };
 
+export const WhileSuspending: Story = {
+  beforeEach: () => {
+    useHandlers(
+      api.delete('/v1/resources/tokens/:id', async () => {
+        await delay('infinite');
+        return noContent();
+      }),
+    );
+  },
+  play: async ({ userEvent }) => {
+    giveTomAccess();
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Suspend and revoke 2 tokens',
+      }),
+    );
+    await expect(
+      await screen.findByRole('button', { name: 'Suspending…' }),
+    ).toBeDisabled();
+    await expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  },
+};
+
+const pickRole = async (
+  user: Parameters<Interaction>[1],
+  name: string,
+  role: string,
+) => {
+  await user.click(
+    await screen.findByRole('button', { name: `Actions for ${name}` }),
+  );
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Change role' }),
+  );
+  (await screen.findByRole('menuitemradio', { name: role })).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+};
+
+export const LoweringYourOwnRole: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await pickRole(userEvent, 'Priya Nair', 'Owner');
+    await waitFor(() =>
+      expect(
+        within(rowOf(canvas.getByText('Priya Nair'))).getByText('Owner'),
+      ).toBeVisible(),
+    );
+    await pickRole(userEvent, 'Sam Rivera', 'Member');
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Make yourself a member?',
+    });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(dialog).toHaveTextContent('only another owner can');
+  },
+};
+
 export const TokensThatCannotBeChecked: Story = {
   beforeEach: () => {
     useHandlers(

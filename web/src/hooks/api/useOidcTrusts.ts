@@ -12,9 +12,11 @@ export const oidcTrustKeys = {
 
 export const readOidcTrusts = async (
   slug: string | undefined,
+  signal?: AbortSignal,
 ): Promise<OidcTrustSummaryResponseDto[]> => {
   const { data } = await listWorkspaceOidcTrusts({
     path: { slug: required(slug) },
+    signal,
     throwOnError: true,
   });
   return data;

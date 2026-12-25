@@ -13,9 +13,11 @@ export const tokenKeys = {
 
 export const readWorkspaceTokens = async (
   workspaceId: string | undefined,
+  signal?: AbortSignal,
 ): Promise<WorkspaceTokenResourceResponseDto[]> => {
   const { data } = await listWorkspaceTokens({
     path: { workspaceId: required(workspaceId) },
+    signal,
     throwOnError: true,
   });
   return data.items;

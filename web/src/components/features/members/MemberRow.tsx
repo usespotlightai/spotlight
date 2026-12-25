@@ -109,7 +109,7 @@ export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
       <MemberConfirmDialog
         change={asking}
         name={member.name}
-        admin={isAdmin(member.role)}
+        role={member.role}
         pending={confirming.isPending || confirming.isSuccess}
         error={confirming.isError ? confirming.error.message : null}
         onConfirm={confirm}

@@ -70,10 +70,8 @@ describe('describeLeft', () => {
     );
   });
 
-  it('says only what is done when nothing is known to be left', () => {
-    expect(saying({ unread: { tokens: true, trusts: true } })).toBe(
-      'Maya Chen is suspended.',
-    );
+  it('says nothing when nothing is known to be left', () => {
+    expect(saying({ unread: { tokens: true, trusts: true } })).toBe(null);
   });
 });
 

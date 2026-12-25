@@ -16,15 +16,19 @@ import {
 import { messageOf } from '@/lib/error';
 import {
   type AccessChange,
+  describeUnanswered,
   type LeftAccess,
   madeAccessOf,
   withoutKnown,
 } from '@/lib/member-access';
+import { sentRequestOf } from '@/lib/request-failure';
 import { required } from '@/lib/required';
+import { ANSWER_WITHIN_MS } from '@/lib/saved-queue';
 import type { WorkspaceToken } from '@/lib/token';
 
 type EndingAccess = {
   readonly userId: string;
+  readonly name: string;
   readonly change: AccessChange;
   /** Set once the change itself went through, and only tokens are left. */
   readonly changed: boolean;
@@ -35,28 +39,39 @@ type EndingAccess = {
   readonly keep: ReadonlySet<string>;
 };
 
+const inTime = (): AbortSignal => AbortSignal.timeout(ANSWER_WITHIN_MS);
+
+const REFUSED: Record<AccessChange, string> = {
+  suspend: 'Sorry, the member couldn’t be suspended.',
+  'make-member': 'Sorry, the role couldn’t be changed.',
+};
+
 const change = async (
   slug: string,
-  { userId, change: asked }: EndingAccess,
+  { userId, name, change: asked }: EndingAccess,
 ): Promise<void> => {
+  const signal = inTime();
   const { error } =
     asked === 'suspend'
-      ? await suspendMember({ path: { slug, userId } })
+      ? await suspendMember({ path: { slug, userId }, signal })
       : await changeMemberRole({
           path: { slug, userId },
           body: { role: 'member' },
+          signal,
         });
 
-  if (error !== undefined) {
-    throw new Error(
-      messageOf(
-        error,
-        asked === 'suspend'
-          ? 'Sorry, the member couldn’t be suspended.'
-          : 'Sorry, the role couldn’t be changed.',
-      ),
-    );
+  if (error === undefined) {
+    return;
   }
+
+  // Without an answer nobody knows whether it was done. Asking again is safe.
+  const unanswered = signal.aborted || sentRequestOf(error)?.status === null;
+
+  throw new Error(
+    unanswered
+      ? describeUnanswered(asked, name)
+      : messageOf(error, REFUSED[asked]),
+  );
 };
 
 const revoked = async (token: WorkspaceToken): Promise<boolean> => {
@@ -64,6 +79,7 @@ const revoked = async (token: WorkspaceToken): Promise<boolean> => {
     await deleteWorkspaceToken({
       path: { id: token.id },
       headers: { 'If-Match': `"${token.version}"` },
+      signal: inTime(),
       throwOnError: true,
     });
 
@@ -96,12 +112,12 @@ const leftOf = async (
 ): Promise<LeftAccess> => {
   const [tokens, trusts] = await Promise.all([
     readOr(
-      () => readWorkspaceTokens(workspaceId),
+      () => readWorkspaceTokens(workspaceId, inTime()),
       (found) =>
         queryClient.setQueryData(tokenKeys.forWorkspace(workspaceId), found),
     ),
     readOr(
-      () => readOidcTrusts(slug),
+      () => readOidcTrusts(slug, inTime()),
       (found) =>
         queryClient.setQueryData(oidcTrustKeys.forWorkspace(slug), found),
     ),
@@ -147,6 +163,9 @@ export function useEndMemberAccess(
         ...ending.unrevoked,
       ]);
     },
-    onSettled: () => refreshMembers(queryClient, slug),
+    // Not returned: a list that is slow to come would keep the dialog from closing.
+    onSettled: () => {
+      void refreshMembers(queryClient, slug);
+    },
   });
 }

@@ -33,7 +33,7 @@ export function MadeAccessList({
       {made.tokens.length > 0 && (
         <Made
           title={tokensHeading(name, made.tokens.length, certain)}
-          about="Anyone who has a copy can keep using it. If your CI uses one, it stops until you give it a new token. You can’t undo this."
+          about="Anyone who has a copy can keep using it. If you revoke one that your CI uses, the CI stops until you give it a new token. You can’t undo revoking."
         >
           {made.tokens.map((token) => (
             <li key={token.id}>
