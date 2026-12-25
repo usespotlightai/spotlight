@@ -135,6 +135,7 @@ export const lookups = (
 
 export const enabledTools = (enabled = ToolUses.none()): EnabledTools =>
   partial<EnabledTools>({
+    lock: vi.fn(async () => {}),
     onTeam: vi.fn(async () => enabled),
   });
 
