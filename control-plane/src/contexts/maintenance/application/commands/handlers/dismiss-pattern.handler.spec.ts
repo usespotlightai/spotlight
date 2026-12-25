@@ -8,6 +8,7 @@ import {
   aSurfacedPattern,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -70,5 +71,23 @@ describe('dismissing a pattern (DOP-39)', () => {
 
     expect(saved.map((each) => each.state)).toEqual(['dismissed']);
     expect(noted).toEqual([]);
+  });
+
+  it('refuses one that was dismissed already, and changes nothing', async () => {
+    const noted: string[] = [];
+    const { handler, saved } = dismissing(
+      aSurfacedPattern('pattern_waiting', NOW).dismissed(
+        UserId.of('user_2'),
+        NOW,
+      ),
+      async (_taskId, text) => {
+        noted.push(text);
+      },
+    );
+
+    await expect(handler.execute(command(null))).rejects.toBeInstanceOf(
+      TranslatedDomainError,
+    );
+    expect([saved, noted]).toEqual([[], []]);
   });
 });

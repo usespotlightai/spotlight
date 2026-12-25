@@ -14,7 +14,9 @@ import type {
 import { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { memberOf } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { earlyWindowsOf } from '@maintenance/domain/services/config-change-verdict';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
@@ -22,6 +24,7 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -106,12 +109,18 @@ const following = (input: {
   // The station's runs before the change, since it a correction lag ago, and since a correction lag before it.
   runCounts?: readonly number[];
   now?: Date;
+  // What storing a pattern meets.
+  refusal?: Error;
 }) => {
   const saved: Pattern[] = [];
+  const reads: unknown[] = [];
   const outside = new OutsideChanges(
     partial<PatternRepository>({
       ofLine: async () => [input.pattern, ...(input.others ?? [])],
       save: async (pattern) => {
+        if (input.refusal) {
+          throw input.refusal;
+        }
         saved.push(pattern);
       },
     }),
@@ -120,22 +129,29 @@ const following = (input: {
     }),
     partial<StationLiveConfigsPort>({ liveConfig: async () => input.live }),
     partial<StationRunsPort>({
-      between: async (_, read) =>
-        read.until.getTime() === SEEN.getTime()
+      between: async (place, read) => {
+        reads.push([place, read]);
+
+        return read.until.getTime() === SEEN.getTime()
           ? input.evidence
             ? [input.evidence]
             : []
-          : (input.since ?? []),
+          : (input.since ?? []);
+      },
     }),
     partial<RunCountsPort>({
-      atStation: async () => input.runCounts ?? [0, 0, 0],
+      atStation: async (stationId, windows) => {
+        reads.push([stationId, windows]);
+
+        return input.runCounts ?? [0, 0, 0];
+      },
     }),
     { now: () => input.now ?? NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ warn: () => {} }),
   );
 
-  return { outside, saved };
+  return { outside, saved, reads };
 };
 
 // The refused pattern, waiting on the scheduled search's change.
@@ -202,6 +218,91 @@ describe('following outside changes of a line (R11-P2-82)', () => {
       pullRequest: null,
       searchId: null,
     });
+  });
+
+  it('reads the last run of its station in the month before its evidence, then the runs since', async () => {
+    const { outside, reads } = following({
+      pattern: refusedPattern(),
+      live: BY_HAND,
+      evidence: runOn('config_found'),
+    });
+
+    await outside.lineChanged(LINE);
+
+    const place = {
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      stationId: StationId.of('station_build'),
+    };
+
+    expect(reads).toEqual([
+      [
+        place,
+        {
+          after: new Date(SEEN.getTime() - 30 * DAY_MS),
+          until: SEEN,
+          count: 1,
+        },
+      ],
+      [place, { after: SEEN, until: NOW, count: 200 }],
+    ]);
+  });
+
+  it('leaves a pattern that somebody changed meanwhile as they left it, and hides no other failure', async () => {
+    const refusing = (refusal: Error) =>
+      following({
+        pattern: refusedPattern(),
+        live: SCHEDULED,
+        evidence: runOn('config_found'),
+        refusal,
+      }).outside.lineChanged(LINE);
+
+    await expect(
+      refusing(new PatternVersionConflictError()),
+    ).resolves.toBeUndefined();
+    await expect(refusing(new Error('the database is gone'))).rejects.toThrow(
+      'the database is gone',
+    );
+  });
+
+  it('sweeps every line once an hour, also when one of them fails', async () => {
+    let now = NOW;
+    const asked: string[] = [];
+    const outside = new OutsideChanges(
+      partial<PatternRepository>({
+        ofLine: async (lineId) => {
+          asked.push(lineId.value);
+          if (lineId.equals(LINE)) {
+            throw new Error('the database is gone');
+          }
+
+          return [];
+        },
+      }),
+      partial<LinesPort>({
+        all: async () =>
+          [LINE, LineId.of('line_2')].map((id) =>
+            partial<MaintainedLine>({ id }),
+          ),
+      }),
+      partial<StationLiveConfigsPort>({}),
+      partial<StationRunsPort>({}),
+      partial<RunCountsPort>({}),
+      { now: () => now, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({ warn: () => {} }),
+    );
+
+    await outside.processDue();
+    now = new Date(NOW.getTime() + HOUR_MS - 1);
+    await outside.processDue();
+
+    expect(asked).toEqual(['line_1', 'line_2']);
+
+    now = new Date(NOW.getTime() + HOUR_MS);
+    await outside.processDue();
+
+    expect(asked).toEqual(['line_1', 'line_2', 'line_1', 'line_2']);
   });
 
   it('takes no judge-only change, which leaves the run config as it was', async () => {
@@ -284,6 +385,9 @@ describe('following outside changes of a line (R11-P2-82)', () => {
     await quiet.outside.lineChanged(LINE);
 
     expect(measured.saved[0]?.state).toBe('resolved');
+    expect(measured.reads).toEqual([
+      [StationId.of('station_build'), earlyWindowsOf(APPLIED, APPLIED, later)],
+    ]);
     expect(quiet.saved).toEqual([]);
   });
 

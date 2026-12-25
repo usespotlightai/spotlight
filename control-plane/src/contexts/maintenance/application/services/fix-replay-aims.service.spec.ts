@@ -3,7 +3,8 @@ import type {
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import { FixReplayAims } from '@maintenance/application/services/fix-replay-aims.service';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFiledPattern,
   aSurfacedPattern,
@@ -12,11 +13,13 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { fixReplayAimOf } from '@maintenance/domain/services/fix-replay-aim';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -28,6 +31,7 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 const aimsOf = (
   onLine: readonly Pattern[],
   pullRequests: Readonly<Record<string, readonly string[]>> = {},
+  corrections: readonly Correction[] = [],
 ) =>
   new FixReplayAims(
     partial<PatternRepository>({
@@ -35,7 +39,10 @@ const aimsOf = (
       find: async (id: PatternId) =>
         onLine.find((each) => each.id.equals(id)) ?? null,
     }),
-    partial<CorrectionRepository>({ find: async () => [] }),
+    partial<CorrectionRepository>({
+      find: async (ids) =>
+        corrections.filter((each) => ids.some((id) => id.equals(each.id))),
+    }),
     partial<WorkPort>({
       task: async (taskId: TaskId) =>
         partial<CorrectedTask>({
@@ -93,8 +100,97 @@ describe('FixReplayAims', () => {
     expect(await ofPullRequest(aims)).toBeNull();
   });
 
-  it('knows no pattern of another team', async () => {
+  it('leaves out a pull request whose address it cannot read', async () => {
+    const aims = aimsOf([aFiledPattern('pattern_1', NOW)], {
+      fix_pattern_1: ['https://example.com/506', PR_506],
+    });
+
+    expect(await ofPullRequest(aims)).not.toBeNull();
+  });
+
+  it('aims a person’s own fix at the pattern they name, and at the runs its corrections fault', async () => {
+    const pattern = aSurfacedPattern('pattern_1', NOW);
+    const [atFault, noFault] = pattern.members;
+    const correctionOf = (
+      { correctionId, taskId }: (typeof pattern.members)[number],
+      run: string,
+      faultsItsRun: boolean,
+    ) =>
+      partial<Correction>({
+        id: correctionId,
+        runId: RunId.of(run),
+        taskId,
+        faultsItsRun,
+      });
+    const aims = aimsOf([pattern], {}, [
+      correctionOf(atFault, 'run_at_fault', true),
+      correctionOf(noFault, 'run_stopped', false),
+    ]);
+
+    expect(
+      await aims.ofPattern({
+        workspaceId: WORKSPACE,
+        teamId: TeamId.of('team_1'),
+        patternId: PatternId.of('pattern_1'),
+      }),
+    ).toEqual({
+      kind: 'found',
+      evidence: fixReplayAimOf(pattern, NOW, [
+        { runId: RunId.of('run_at_fault'), taskId: atFault.taskId },
+      ]),
+    });
+  });
+
+  it('says so when no replay can show the pattern', async () => {
+    const pattern = Pattern.ofFinding({
+      id: PatternId.of('pattern_skill'),
+      workspaceId: WORKSPACE,
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      finding: UsageFinding.found({
+        detector: 'unused-skill',
+        stationId: StationId.of('station_build'),
+        subject: 'release-notes',
+        summary: 'No run used the skill in 14 days',
+        proposal: null,
+        measure: { value: 30, threshold: 20, unit: 'runs', currency: null },
+        runs: 30,
+        tasks: 2,
+        from: NOW,
+        to: NOW,
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [{ taskId: TaskId.of('task_a'), name: 'A' }],
+      }),
+      now: NOW,
+      surfaces: true,
+    });
+
+    expect(
+      await aimsOf([pattern]).ofPattern({
+        workspaceId: WORKSPACE,
+        teamId: TeamId.of('team_1'),
+        patternId: PatternId.of('pattern_skill'),
+      }),
+    ).toEqual({ kind: 'not-replayable' });
+  });
+
+  it('knows no pattern of another team, of another workspace, or that is not there', async () => {
     const aims = aimsOf([aFiledPattern('pattern_1', NOW)]);
+
+    for (const [workspace, pattern] of [
+      ['ws_other', 'pattern_1'],
+      ['ws_1', 'pattern_gone'],
+    ]) {
+      expect(
+        await aims.ofPattern({
+          workspaceId: WorkspaceId.of(workspace),
+          teamId: TeamId.of('team_1'),
+          patternId: PatternId.of(pattern),
+        }),
+      ).toEqual({ kind: 'unknown' });
+    }
 
     expect(
       await aims.ofPattern({
