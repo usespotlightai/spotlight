@@ -11,14 +11,26 @@ const CONTENT_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 
 const UNNAMEABLE = 'application/octet-stream';
 
+// Dots and spaces, and the second half of a character the cut went through.
+const LEADING = /^[\s.\udc00-\udfff]+/;
+
+const NAMELESS = 'file';
+
 const named = (raw: string): string =>
   endOf(
     // oxlint-disable-next-line no-control-regex -- a file name must not contain these characters
     (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f]/g, ''),
     MAX_NAME,
   )
-    .replace(/^\.+/, '')
-    .trim();
+    .replace(LEADING, '')
+    .trimEnd();
+
+// A stored name may begin with a dot, and is read without it.
+const read = (stored: string): string | null => {
+  const name = stored.replace(LEADING, '');
+
+  return stored === '' || named(name) !== name ? null : name || NAMELESS;
+};
 
 export class Attachment {
   private constructor(
@@ -61,9 +73,10 @@ export class Attachment {
     contentType: string;
     size: number;
   }): Attachment {
+    const name = read(input.name);
+
     if (
-      !input.name ||
-      named(input.name) !== input.name ||
+      name === null ||
       !Number.isInteger(input.size) ||
       input.size < 0 ||
       Attachment.tooLarge(input.size) ||
@@ -79,7 +92,7 @@ export class Attachment {
 
     return new Attachment(
       AttachmentId.of(input.id),
-      input.name,
+      name,
       input.contentType,
       input.size,
     );

@@ -32,6 +32,38 @@ describe('Attachment', () => {
     expect(file({ name: '.\u0000hidden\u001f.log' }).name).toBe('hidden.log');
   });
 
+  it.each([
+    [' .env', 'env'],
+    ['. . .env', 'env'],
+    ['.. .config.json ', 'config.json'],
+    ['\u2028.\ufeff.env', 'env'],
+    ['.\ude80 .env', 'env'],
+    [`🚀${'a'.repeat(199)}`, 'a'.repeat(199)],
+  ])('cleans %j so that it is read back as it was kept', (raw, name) => {
+    const kept = file({ name: raw });
+
+    expect(kept.name).toBe(name);
+    expect(file({ name: kept.name }).name).toBe(name);
+    expect(
+      Attachment.rehydrate({ ...kept, id: kept.id.value }).equals(kept),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['.env', 'env'],
+    ['. .env', 'env'],
+    ['..', 'file'],
+  ])('reads the stored name %j as %j', (name, read) => {
+    expect(
+      Attachment.rehydrate({
+        id: 'file_1',
+        name,
+        contentType: 'text/plain',
+        size: 10,
+      }).name,
+    ).toBe(read);
+  });
+
   it('keeps the extension of a name too long to keep whole', () => {
     const named = file({ name: `${'a'.repeat(300)}.png` }).name;
 
@@ -98,7 +130,7 @@ describe('Attachment', () => {
     expect(() =>
       Attachment.rehydrate({
         id: 'file_1',
-        name: '.hidden name',
+        name: 'hidden/name',
         contentType: 'image/png',
         size: 10,
       }),

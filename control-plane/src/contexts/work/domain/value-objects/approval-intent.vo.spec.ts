@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ApprovalIntent } from '@work/domain/value-objects/approval-intent.vo';
 import { describe, expect, it } from 'vitest';
@@ -35,10 +39,30 @@ describe('ApprovalIntent', () => {
     expect(intent?.value).toHaveLength(200);
     expect(intent?.value.endsWith('…')).toBe(true);
   });
+
+  it('leaves no space where the closing full stop was', () => {
+    expect(ApprovalIntent.from('Deploy it .')?.value).toBe('Deploy it');
+    expect(ApprovalIntent.from('Deploy it . . ')?.value).toBe('Deploy it');
+  });
+
+  it('reads an intent that ends in a space without that space', () => {
+    expect(ApprovalIntent.rehydrate('Deploy it ').value).toBe('Deploy it');
+  });
+
   it('refuses a stored intent that is empty or too long', () => {
     expect(() => ApprovalIntent.rehydrate('')).toThrow(InconsistentStateError);
     expect(() => ApprovalIntent.rehydrate('x'.repeat(201))).toThrow(
       InconsistentStateError,
     );
+  });
+
+  it('reads a long intent of full stops quickly', () => {
+    expect(
+      cpuMsOf(() => {
+        expect(
+          ApprovalIntent.from(`${'.'.repeat(100_000)}a`)?.value,
+        ).toHaveLength(200);
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });

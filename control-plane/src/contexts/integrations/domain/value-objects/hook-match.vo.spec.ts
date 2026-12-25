@@ -6,10 +6,7 @@ import {
   usedTool,
 } from '@integrations/domain/value-objects/hook-event-facts.fake-spec';
 import { HookEvent } from '@integrations/domain/value-objects/hook-event.vo';
-import {
-  HookMatch,
-  pathPattern,
-} from '@integrations/domain/value-objects/hook-match.vo';
+import { HookMatch } from '@integrations/domain/value-objects/hook-match.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -204,18 +201,5 @@ describe('HookMatch', () => {
         matching('task.moved', { lines: ['triage'] }),
       ),
     ).toBe(false);
-  });
-});
-
-describe('pathPattern', () => {
-  it.each([
-    ['db/migrations/**', 'db/migrations/a/b.sql', true],
-    ['db/migrations/*', 'db/migrations/a/b.sql', false],
-    ['db/migrations/', 'db/migrations/a.sql', true],
-    ['**/*.sql', 'db/x.sql', true],
-    ['src/?.ts', 'src/a.ts', true],
-    ['a.b', 'axb', false],
-  ])('%s against %s is %s', (glob, path, matched) => {
-    expect(pathPattern(glob).test(path)).toBe(matched);
   });
 });

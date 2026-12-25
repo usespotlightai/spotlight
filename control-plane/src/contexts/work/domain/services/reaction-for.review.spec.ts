@@ -37,12 +37,17 @@ const fresh = () => {
   return `id_${next}`;
 };
 
-const lineOf = (role: LineRole, repositories: readonly string[] = []) =>
+const lineOf = (
+  role: LineRole,
+  repositories: readonly string[] = [],
+  key?: string,
+) =>
   (role.equals(LineRole.REVIEW) ? reviewLineOf : deliveryLineOf)({
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     newId: fresh,
     harness: HarnessId.of('dev'),
+    ...(key === undefined ? {} : { key }),
     repositories: repositories.map((each) => repositoryOf(Repository.of(each))),
     ...(role.equals(LineRole.REVIEW)
       ? { reviews: reviewsOf({ start: 'opened' }) }
@@ -99,12 +104,13 @@ const requested = (
     branchTask?: Task;
     pullRequestTask?: Task;
     reviews?: readonly Task[];
+    lines?: readonly LineMap[];
     workspaceLines?: readonly LineMap[];
     anchor?: Anchor | null;
   } = {},
 ) =>
   ReactionFor.reviewRequested({
-    lines: [delivery, review],
+    lines: over.lines ?? [delivery, review],
     workspaceLines: over.workspaceLines ?? [delivery, review],
     opens: {
       lineRole: LineRole.REVIEW,
@@ -138,6 +144,22 @@ describe('ReactionFor, with a review request', () => {
 
     expect(answer.kind).toBe('opens');
     expect(answer.kind === 'opens' && answer.on.line.key.value).toBe('review');
+  });
+
+  it('opens a review on the line that names the repository before one that takes any, and else on the first by key', () => {
+    const naming = lineOf(LineRole.REVIEW, ['acme/api'], 'zeta');
+    const first = lineOf(LineRole.REVIEW, [], 'alpha');
+    const second = lineOf(LineRole.REVIEW, [], 'beta');
+    const keyOf = (lines: readonly LineMap[]) => {
+      const answer = requested({ lines });
+
+      return answer.kind === 'opens' && answer.on.line.key.value;
+    };
+
+    expect(keyOf([first, naming, second])).toBe('zeta');
+    expect(keyOf([naming, second, first])).toBe('zeta');
+    expect(keyOf([second, first])).toBe('alpha');
+    expect(keyOf([first, second])).toBe('alpha');
   });
 
   it('takes a review only of a repository that a line of the workspace names', () => {
@@ -174,6 +196,10 @@ describe('ReactionFor, with a review request', () => {
     expect(requested({ pullRequestTask: taskOn(delivery) })).toEqual({
       kind: 'nothing',
     });
+  });
+
+  it('does not count a pull request whose branch it does not know as Spotlight’s own', () => {
+    expect(requested({ request: { branch: null } }).kind).toBe('opens');
   });
 
   it('does not count a pull request as Spotlight’s own because an earlier review of it has its mark', () => {
@@ -222,6 +248,24 @@ describe('ReactionFor, with a review request', () => {
     }
   });
 
+  it('tells a review that runs again what was asked of it, and moves it nowhere', () => {
+    const anchor = Anchor.of({ body: '@spotlight look at the retries again' });
+    const answer = requested({
+      // No reaction of the line names an opened pull request.
+      request: { trigger: 'opened' },
+      reviews: [finishedOn(review)],
+      anchor,
+    });
+
+    expect(answer.kind === 'reviewsAgain' && answer.outcome).toEqual({
+      kind: 'stays',
+      closed: null,
+      line: review,
+      body: TaskNoteBody.of('@spotlight look at the retries again'),
+      anchor,
+    });
+  });
+
   it('keeps one open review of a pull request on a line, the newest, whichever review the lookup found first', () => {
     const older = finishedOn(review);
     const newer = underwayOn(review, new Date(1));
@@ -232,6 +276,21 @@ describe('ReactionFor, with a review request', () => {
       kind: 'reviewsAgain',
       by: newer,
     });
+  });
+
+  it('keeps the same one of two reviews opened at the same time, whichever the lookup found first', () => {
+    const one = underwayOn(review, NOW);
+    const other = underwayOn(review, NOW);
+    const kept = one.id.value > other.id.value ? one : other;
+
+    for (const reviews of [
+      [one, other],
+      [other, one],
+    ]) {
+      const answer = requested({ reviews });
+
+      expect(answer.kind === 'reviewsAgain' && answer.by.id).toEqual(kept.id);
+    }
   });
 
   it('opens a fresh review where the last one reached the completed station', () => {

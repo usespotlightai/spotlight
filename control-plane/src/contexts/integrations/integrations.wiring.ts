@@ -320,6 +320,7 @@ import { ThreadedSpecReader } from '@integrations/infrastructure/specs/threaded-
 import { TimerWait } from '@integrations/infrastructure/timing/timer-wait';
 import { GitHubWebhookProvider } from '@integrations/infrastructure/webhooks/github.webhook-provider';
 import { ProviderDeliveryReader } from '@integrations/infrastructure/webhooks/provider-delivery-reader';
+import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/threaded-github-markdown';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
 import { INTEGRATIONS_API_CONVENTIONS } from '@integrations/presentation/http/api-conventions';
 import { AdminInboundDeliveriesController } from '@integrations/presentation/http/controllers/admin-inbound-deliveries.controller';
@@ -342,6 +343,10 @@ import {
   ENABLED_AT_STATIONS,
   type EnabledAtStationsPort,
 } from '@lines/application/ports/enabled-at-stations.port';
+import {
+  STATION_REFERENCE_LOCKS,
+  type StationReferenceLocksPort,
+} from '@lines/application/ports/station-reference-locks.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -729,9 +734,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EnabledTools,
-    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS],
-    useFactory: (enabledAt: EnabledAtStationsPort, hooks: HookToolsPort) =>
-      new EnabledTools(enabledAt, hooks),
+    inject: [ENABLED_AT_STATIONS, HOOK_TOOLS, STATION_REFERENCE_LOCKS],
+    useFactory: (
+      enabledAt: EnabledAtStationsPort,
+      hooks: HookToolsPort,
+      locks: StationReferenceLocksPort,
+    ) => new EnabledTools(enabledAt, hooks, locks),
   },
 
   { provide: TOOL_DECLARATIONS, useExisting: IntegrationReader },
@@ -975,9 +983,9 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: GitHubWebhookProvider,
-    inject: [GITHUB_WEBHOOKS],
-    useFactory: (github: GitHubWebhooksPort) =>
-      new GitHubWebhookProvider(github),
+    inject: [GITHUB_WEBHOOKS, LOGGER],
+    useFactory: (github: GitHubWebhooksPort, logger: LoggerPort) =>
+      new GitHubWebhookProvider(github, new ThreadedGitHubMarkdown(logger)),
   },
 
   { provide: GITHUB_HAPPENINGS, useExisting: GitHubWebhookProvider },

@@ -115,6 +115,10 @@ export class LinesInMemory
     return this.#lines.find((each) => each.id.equals(id)) ?? null;
   }
 
+  findToReplace(id: LineId): Promise<Line | null> {
+    return this.find(id);
+  }
+
   async ofTeam(teamId: TeamId): Promise<readonly Line[]> {
     return this.#lines.filter((each) => each.teamId.equals(teamId));
   }

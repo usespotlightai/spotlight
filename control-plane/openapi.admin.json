@@ -307,7 +307,7 @@
     },
     "/admin/workspaces/{workspaceId}/platform-pool": {
       "put": {
-        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
+        "description": "The platform pool is the pool that Spotlight adds to each workspace with the provisioner of this deployment. A disabled platform pool takes no work, and it stays disabled across restarts. It takes runs that inject secrets, and checks and diffs, only when this call allows them. With maxRuns set, it runs that many at a time, and more work waits. A field that the body does not give stays as it is. The workspace’s configuration changes record the change, made by Spotlight.",
         "operationId": "setWorkspacePlatformPool",
         "parameters": [
           {
@@ -342,7 +342,7 @@
             }
           },
           "400": {
-            "description": "A body that sets none of enabled, allowsSecrets and allowsReviewWork to true or false"
+            "description": "A body that sets none of the fields, or sets one to a value it does not take"
           },
           "401": {
             "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
@@ -352,6 +352,9 @@
           },
           "409": {
             "description": "This deployment adds no platform pool, or the workspace has its own pool with the key spotlight, or the pool changed at the same time"
+          },
+          "422": {
+            "description": "A maxRuns that is no whole number from 1 to 10000"
           }
         },
         "security": [
@@ -359,7 +362,86 @@
             "bearer": []
           }
         ],
-        "summary": "Enable or disable the platform pool of a workspace, and set the work it takes",
+        "summary": "Enable or disable the platform pool of a workspace, and set its run limit and the work it takes",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ended-platform-runners": {
+      "get": {
+        "description": "Spotlight sends runners.runner-ended.v1 to the event webhook for each of them. A receiver can compare what it got with this list, and find a runner whose event it missed by its runnerId. A runner that Spotlight released before it claimed work can be absent here, although its event was sent. A runner can join a window that you already read. Spotlight lists each one a moment after it ended, and later when it handles the end of the run late. One that stopped sending heartbeats is listed only once its work ends, at the time Spotlight last heard from it. So read past windows again, and count each runnerId once.",
+        "operationId": "listEndedPlatformRunners",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "At most this many, 50 by default, up to 200",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "The `next` cursor of the page before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended before this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-23T00:00:00Z",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": true,
+            "in": "query",
+            "description": "Only the runners that ended at or after this time, as an ISO 8601 time",
+            "schema": {
+              "example": "2026-12-22T00:00:00Z",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndedPlatformRunnerPageResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No since or until as an ISO 8601 time, an until that is not after since, or a page limit that is not a whole number above 0"
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No admin token is set"
+          },
+          "422": {
+            "description": "A page cursor that this list did not give"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the ended runners of the platform pools of every workspace, in the order they ended",
         "tags": [
           "admin"
         ]
@@ -805,6 +887,14 @@
             "type": "boolean",
             "example": true,
             "description": "True to let the platform pool take checks and diffs, which pushes start with no person asking. False by default"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace. More work waits. Null removes the limit. No limit by default"
           }
         }
       },
@@ -825,12 +915,76 @@
             "type": "boolean",
             "example": false,
             "description": "The platform pool takes checks and diffs"
+          },
+          "maxRuns": {
+            "type": "integer",
+            "nullable": true,
+            "example": 5,
+            "description": "The most runs that the platform pool runs at a time for the workspace, or null with no limit"
           }
         },
         "required": [
           "enabled",
           "allowsSecrets",
-          "allowsReviewWork"
+          "allowsReviewWork",
+          "maxRuns"
+        ]
+      },
+      "EndedPlatformRunnerResponseDto": {
+        "type": "object",
+        "properties": {
+          "runnerId": {
+            "type": "string",
+            "example": "0d6f1c1e-4b57-4c0e-9a55-6d2f8f3f1a10",
+            "description": "The runnerId of its runners.runner-ended.v1 event"
+          },
+          "workspaceId": {
+            "type": "string",
+            "example": "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57"
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:00:00.000Z"
+          },
+          "claimedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-22T09:00:12.000Z",
+            "description": "When it claimed work, or null when it claimed none"
+          },
+          "endedAt": {
+            "type": "string",
+            "example": "2026-12-22T09:14:30.000Z",
+            "description": "The endedAt of its event: when it ended, or, for a runner that stopped sending heartbeats, when Spotlight last heard from it"
+          }
+        },
+        "required": [
+          "runnerId",
+          "workspaceId",
+          "startedAt",
+          "claimedAt",
+          "endedAt"
+        ]
+      },
+      "EndedPlatformRunnerPageResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "In the order they ended",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndedPlatformRunnerResponseDto"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `after` to read the next page; null on the last"
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ]
       },
       "UsageSweepResponseDto": {

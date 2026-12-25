@@ -1,4 +1,5 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { withoutHidden } from '@shared-kernel/domain/services/shown-text';
 import type {
   ReviewRequestReceived,
   ReviewTrigger,
@@ -44,7 +45,7 @@ export class ReviewIntake {
     return new RegExp(
       `(^|[^\\w@/])${escaped(this.mention)}(?![\\w-])`,
       'i',
-    ).test(text);
+    ).test(withoutHidden(text));
   }
 
   takes(request: ReviewRequestReceived): boolean {

@@ -1509,6 +1509,25 @@ tools:
     ).toBe('It posts publicly, under the team’s name.');
   });
 
+  it('rejects an input whose schema nests allOf too deep, where it is written', () => {
+    const schema = `${'{ allOf: ['.repeat(65)}{ type: string }${'] }'.repeat(65)}`;
+
+    expect(
+      complaining(
+        PROVIDING.replace(
+          'stdin: true',
+          `stdin: true\n        schema: ${schema}`,
+        ),
+        'tools',
+      ).map((each) => [dottedOf(each.field), each.reason]),
+    ).toEqual([
+      [
+        'tools.comment.inputs.body.schema',
+        'nests allOf more than 64 levels deep',
+      ],
+    ]);
+  });
+
   describe('a tool enabled on a mark', () => {
     const ENABLED = PROVIDING.replace(
       '    action: comment\n',

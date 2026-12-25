@@ -242,7 +242,12 @@ export class ProvisionWork {
           ] as const,
       ),
     );
-    let room = PoolRoom.of(rooms);
+    const imageRooms = pools.flatMap(({ pool, poolId }) =>
+      this.pools
+        .imageRoomsIn(poolId, this.clock.now())
+        .map((each) => ({ pool, ...each })),
+    );
+    let room = PoolRoom.of(rooms, imageRooms);
     const placed: {
       provisionable: Provisionable;
       fitting: readonly OfferedPool[];
@@ -289,7 +294,7 @@ export class ProvisionWork {
       }
 
       if (placed.length < MAX_AT_ONCE) {
-        room = room.afterTaking(chosen.pool);
+        room = room.afterTaking(chosen.pool, provisionable.placement.image);
         placed.push({ provisionable, fitting });
       }
     };
@@ -305,6 +310,7 @@ export class ProvisionWork {
       pools,
       hostOffers: hostOffers.map(canonicalJson).sort(),
       rooms,
+      imageRooms,
       held: [...held].sort(),
     });
     const settled = this.#settled.isSettledWith(workspaceId.value, inputs);
@@ -390,7 +396,7 @@ export class ProvisionWork {
     }
   }
 
-  // Reads the head page, then one page past it from where the last tick stopped. The platform pool has no run limit, so room alone does not end the reading.
+  // Reads the head page, then one page past it from where the last tick stopped. A pool can have no run limit, so room alone does not end the reading.
   private async sweep<Cursor>(
     workspaceId: WorkspaceId,
     place: (provisionable: Provisionable) => void,
