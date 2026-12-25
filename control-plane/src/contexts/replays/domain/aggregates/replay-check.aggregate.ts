@@ -8,7 +8,10 @@ import {
   SCORING_FIELDS,
   type ScoringField,
 } from '@replays/domain/services/live-scoring';
-import type { CheckResult } from '@replays/domain/services/replay-check-result';
+import type {
+  CheckResult,
+  UndecidedBecause,
+} from '@replays/domain/services/replay-check-result';
 import type { BaselineStatus } from '@replays/domain/value-objects/baseline-status';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
@@ -518,6 +521,33 @@ export class ReplayCheck extends EventRecorder {
       repeats === this.state.repeats &&
       REUSABLE.includes(result) &&
       (result !== 'running' || this.mayBeSharedWith(ref))
+    );
+  }
+
+  /**
+   * Whether the line now gives more than the ceiling that left this check
+   * undecided, so asking for it again starts a new one. A ceiling Spotlight
+   * sizes moves with its prices, so only a written one counts as raised.
+   */
+  outgrownBy(
+    line: ReplayThreshold,
+    ended: {
+      readonly because: UndecidedBecause | null;
+      readonly baseline: Replay | null;
+    },
+  ): boolean {
+    const { ceiling } = this.state.threshold;
+    const spent =
+      ended.because === 'over-ceiling' ||
+      (ended.because === 'baseline-unfinished' &&
+        this.needsOwnBaseline &&
+        ended.baseline?.current === 'ceiling-reached');
+
+    return (
+      spent &&
+      !line.ceilingSized &&
+      ceiling.isWithin(line.ceiling) &&
+      !ceiling.equals(line.ceiling)
     );
   }
 

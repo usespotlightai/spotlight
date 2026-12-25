@@ -650,6 +650,48 @@ describe('maintenance from corrections', () => {
     expect(kept.classification).toEqual({ verdict: 'none' });
   });
 
+  it('keeps a send-back that only asks the run to try again out of patterns and the rate, whichever event Spotlight hears first (R11-P3-18)', async () => {
+    const heardFirst = async (first: 'message' | 'send-back') => {
+      const taskId = correctedTask();
+      const note = {
+        position: 1,
+        voice: 'person' as const,
+        author: team.owner,
+        text: 'The limit has reset; try again.',
+        at: AT,
+        movedTo: null,
+      };
+      const sendBack = () =>
+        recording.actedOn({
+          taskId,
+          action: 'sent-back',
+          by: team.owner,
+          at: AT,
+          notePosition: note.position,
+        });
+      work.said.set(`${taskId.value}:${note.position}`, note);
+
+      if (first === 'send-back') {
+        await sendBack();
+      }
+      await said(taskId, note.position, team.owner.value, note.text);
+      if (first === 'message') {
+        await sendBack();
+      }
+
+      return (await corrections.ofTask(taskId)).map((each) => [
+        each.source,
+        each.outside,
+        each.faultsItsRun,
+        each.classification,
+      ]);
+    };
+    const oneRetry = [['sent-back', 'retry', false, { verdict: 'none' }]];
+
+    expect(await heardFirst('message')).toEqual(oneRetry);
+    expect(await heardFirst('send-back')).toEqual(oneRetry);
+  });
+
   it('pairs a review comment with the agent push after it, so a history check can check it', async () => {
     const taskId = correctedTask();
     const pullRequest = `https://github.com/acme/api/pull/${randomUUID().slice(0, 4)}`;

@@ -204,6 +204,13 @@ describe('routeAfterRun', () => {
       failure: null,
       runAsked: false,
     });
+    expect(
+      routeAfterRun(
+        ResolvedHandover.pass(StationId.of('station_2'), NOTE),
+        null,
+        working(null),
+      ).kind,
+    ).toBe('ask');
   });
 
   it('asks a person for a run a person stopped, as no question of the run', () => {
@@ -232,7 +239,13 @@ describe('routeAfterRun', () => {
       routeAfterRun(ResolvedHandover.done(NOTE), LINE, {
         ...onHold,
         awaitingReview: true,
-      }).kind,
-    ).toBe('detach');
+      }),
+    ).toEqual({ kind: 'detach', failure: null });
+    expect(
+      routeAfterRun(ResolvedHandover.failed(NOTE, FAILURE), LINE, {
+        ...onHold,
+        awaitingReview: true,
+      }),
+    ).toEqual({ kind: 'detach', failure: FAILURE });
   });
 });

@@ -156,6 +156,11 @@ export class RunOutcome {
     return this.failure !== null;
   }
 
+  /** Whether its agent never exited, as far as its runner knows: its setup failed, a person stopped it before its agent started, or its agent could not start. One that crashed in the middle of its turn looks the same. */
+  get agentNeverExited(): boolean {
+    return this.exitCode.equals(ExitCode.notRun());
+  }
+
   get succeeded(): boolean {
     return !this.failed;
   }

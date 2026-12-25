@@ -11,11 +11,15 @@ import {
   type HoldCause,
   isHoldCause,
 } from '@runs/domain/value-objects/hold-cause';
-import { harnessHold } from '@runs/infrastructure/persistence/drizzle/schemas/harness-hold.schema';
+import {
+  harnessHold,
+  type ProbeRunnerRecord,
+} from '@runs/infrastructure/persistence/drizzle/schemas/harness-hold.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -40,6 +44,14 @@ const triggerOf = (raw: string): ProbeTrigger => {
   return raw;
 };
 
+const runnerOf = (
+  record: ProbeRunnerRecord | null,
+  probedAt: Date,
+): RunnerId | null =>
+  record?.probedAt === probedAt.toISOString()
+    ? RunnerId.of(record.runnerId)
+    : null;
+
 const toHold = (row: Row): HarnessHold =>
   HarnessHold.rehydrate({
     workspaceId: WorkspaceId.of(row.workspaceId),
@@ -52,6 +64,7 @@ const toHold = (row: Row): HarnessHold =>
       row.probeRunId !== null && row.probedAt !== null
         ? {
             runId: RunId.of(row.probeRunId),
+            runner: runnerOf(row.probeRunner, row.probedAt),
             at: row.probedAt,
             passedAt: row.probePassedAt,
             trigger: triggerOf(row.probeTrigger),
@@ -69,6 +82,12 @@ const stateOf = (hold: HarnessHold) => ({
   until: hold.until,
   strikes: hold.strikes,
   probeRunId: hold.probe?.runId.value ?? null,
+  probeRunner: hold.probe?.runner
+    ? {
+        runnerId: hold.probe.runner.value,
+        probedAt: hold.probe.at.toISOString(),
+      }
+    : null,
   probedAt: hold.probe?.at ?? null,
   probePassedAt: hold.probe?.passedAt ?? null,
   probeTrigger: hold.probe?.trigger ?? 'expiry',
