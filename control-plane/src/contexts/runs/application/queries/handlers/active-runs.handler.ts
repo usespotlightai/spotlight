@@ -76,12 +76,16 @@ export class ActiveRunsHandler implements QueryHandlerPort<
       );
     }
 
+    const runner = RunnerId.of(authorized.runnerId);
+    const leased = await this.fetches.leasedBy(
+      RunId.of(authorized.work.id),
+      runner,
+      authorized.workspaceId,
+    );
+
+    // Egress drops the secrets of a run that this answer leaves out, and authorizes and fetches again at the next request.
     return (
-      (await this.fetches.leasedBy(
-        RunId.of(authorized.work.id),
-        RunnerId.of(authorized.runnerId),
-        authorized.workspaceId,
-      )) !== null
+      leased !== null && (await this.fetches.mayKeepSecrets(leased, runner))
     );
   }
 }

@@ -45,7 +45,12 @@ export const runOf = (
 export const leasing = (
   leased: readonly string[],
   claimed: readonly string[] = leased,
-): Pick<EgressSecretFetches, 'leasedBy' | 'attemptClaimedBy'> => ({
+  withdrawn: readonly string[] = [],
+): Pick<
+  EgressSecretFetches,
+  'leasedBy' | 'attemptClaimedBy' | 'mayKeepSecrets'
+> => ({
+  mayKeepSecrets: async (_leased, runner) => !withdrawn.includes(runner.value),
   leasedBy: async (runId: RunId): Promise<RunLeasedByRunner | null> =>
     leased.includes(runId.value)
       ? partial<RunLeasedByRunner>({

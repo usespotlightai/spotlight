@@ -41,6 +41,7 @@ type granted struct {
 	noRun     bool
 	secrets   map[string]string
 	bound     []string
+	denied    string
 }
 
 type controlPlane struct {
@@ -85,6 +86,10 @@ func (c *controlPlane) FetchRunSecretsFor(_ context.Context, credential, recipie
 	}
 
 	fetched := protocol.EgressSecrets{RunID: run.runID, Bound: run.bound}
+	if run.denied != "" {
+		fetched.Denied = []protocol.DeniedSecret{{Secret: "LINEAR_API_KEY", Reason: run.denied}}
+		return fetched, nil
+	}
 	for host, value := range run.secrets {
 		sealed, err := sealtest.Seal(recipient, value, run.runID, "LINEAR_API_KEY")
 		if err != nil {
@@ -481,6 +486,57 @@ func TestEvictsARunThatIsNoLongerActive(t *testing.T) {
 	}
 	if evicted.injector.InjectsFor("mcp.example.com") {
 		t.Error("still injects the run's secret")
+	}
+}
+
+func (c *controlPlane) withdraw(credential, reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.runs[credential].denied = reason
+	c.active[credential] = false
+}
+
+func TestInjectsAFetchedSecretWithoutFetchingAgainUntilTheControlPlaneLeavesTheRunOut(t *testing.T) {
+	r := rigged(t, Settings{})
+	now := time.Now()
+	r.egress.now = func() time.Time { return now }
+
+	for range 5 {
+		r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+		if sent := r.upstream.last().Get("Authorization"); sent != "Bearer "+linearKey {
+			t.Fatalf("the host got %q", sent)
+		}
+		now = now.Add(time.Hour)
+		r.egress.checkActiveRuns(context.Background())
+	}
+
+	if r.control.fetches != 1 {
+		t.Errorf("fetched the secrets %d times", r.control.fetches)
+	}
+}
+
+func TestInjectsNothingOnceTheRunMayNotUseItsSecretsAnyMoreAndSaysWhy(t *testing.T) {
+	r := rigged(t, Settings{})
+	r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	r.control.withdraw("one", "The operator does not allow it.")
+	r.egress.checkActiveRuns(context.Background())
+	before := len(r.upstream.headers)
+
+	response, body := r.forward(t, "one", "mcp.example.com:443", "/", standIn())
+	if response.StatusCode != http.StatusForbidden || !strings.Contains(body, "LINEAR_API_KEY") || !strings.Contains(body, "The operator does not allow it.") {
+		t.Errorf("answered %d %s", response.StatusCode, body)
+	}
+	if len(r.upstream.headers) != before {
+		t.Errorf("the host got a request with %q", r.upstream.last().Get("Authorization"))
+	}
+
+	response, body = r.forward(t, "one", "mcp.example.com:443", "/", nil)
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("a request without a secret got %d %s", response.StatusCode, body)
+	}
+	if response, _, err := r.tunnel(t, "one", "https://api.example.com/", nil); err != nil || response.StatusCode != http.StatusOK {
+		t.Errorf("another host is out of reach: %v", err)
 	}
 }
 

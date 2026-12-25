@@ -35,7 +35,10 @@ import {
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
-import { RUNNER_CLAIMANTS } from '@runners/application/ports/runner-claimants.port';
+import {
+  RUNNER_CLAIMANTS,
+  type RunnerClaimantsPort,
+} from '@runners/application/ports/runner-claimants.port';
 import { RUNNER_EGRESS } from '@runners/application/ports/runner-egress.port';
 import {
   RUNNER_POOLS,
@@ -425,6 +428,10 @@ import { RunConnectionsWorker } from '@runs/presentation/workers/run-connections
 import { RunLeasesWorker } from '@runs/presentation/workers/run-leases.worker';
 import { WarmSandboxesWorker } from '@runs/presentation/workers/warm-sandboxes.worker';
 import { WorkingCopyArchivesWorker } from '@runs/presentation/workers/working-copy-archives.worker';
+import {
+  BOUND_SECRETS,
+  type BoundSecretsPort,
+} from '@secrets/application/ports/bound-secrets.port';
 import { CALL_SECRET_FETCHES } from '@secrets/application/ports/call-secret-fetches.port';
 import {
   DEFINED_SECRETS,
@@ -1446,13 +1453,30 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EgressSecretFetches,
-    inject: [RUN_REPOSITORY, RUN_SECRET_FETCHES, RUN_GRANTS, SANDBOX_HOSTS],
+    inject: [
+      RUN_REPOSITORY,
+      RUN_SECRET_FETCHES,
+      RUN_GRANTS,
+      SANDBOX_HOSTS,
+      RUNNER_CLAIMANTS,
+      BOUND_SECRETS,
+    ],
     useFactory: (
       runs: RunRepository,
       runSecretFetches: RunSecretFetchesPort,
       grants: RunGrantsPort,
       sandboxHosts: SandboxHostsPort,
-    ) => new EgressSecretFetches(runs, runSecretFetches, grants, sandboxHosts),
+      claimants: RunnerClaimantsPort,
+      boundSecrets: BoundSecretsPort,
+    ) =>
+      new EgressSecretFetches(
+        runs,
+        runSecretFetches,
+        grants,
+        sandboxHosts,
+        claimants,
+        boundSecrets,
+      ),
   },
 
   DrizzleRunConnections,

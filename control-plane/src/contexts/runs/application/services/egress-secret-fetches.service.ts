@@ -1,9 +1,11 @@
+import type { RunnerClaimantsPort } from '@runners/application/ports/runner-claimants.port';
 import type { LeasedWork } from '@runners/application/ports/runners.port';
 import type { FetchedEgressSecrets } from '@runs/application/dto/egress-secrets.dto';
 import type { SandboxHostsPort } from '@runs/application/ports/sandbox-hosts.port';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import type { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import type { BoundSecretsPort } from '@secrets/application/ports/bound-secrets.port';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
 import type { RunSecretFetchesPort } from '@secrets/application/ports/run-secret-fetches.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,12 +24,17 @@ export interface RunLeasedByRunner {
   readonly injectedSecrets: readonly string[];
 }
 
+const NOT_ALLOWED =
+  'The operator of this deployment does not allow the platform pool runs that use secrets.';
+
 export class EgressSecretFetches {
   constructor(
     private readonly runs: RunRepository,
     private readonly runSecretFetches: RunSecretFetchesPort,
     private readonly grants: RunGrantsPort,
     private readonly hosts: SandboxHostsPort,
+    private readonly claimants: RunnerClaimantsPort,
+    private readonly boundSecrets: BoundSecretsPort,
   ) {}
 
   async fetchFor(
@@ -59,6 +66,22 @@ export class EgressSecretFetches {
       return { ...nothingInjected, runId: runId.value };
     }
 
+    // The operator can take the permission away while the run goes on. The run keeps its hosts, so that egress says why it sends no secret there.
+    if (!(await this.mayKeepSecrets(leased, runner))) {
+      return {
+        ...nothingInjected,
+        runId: runId.value,
+        bound: await this.hostsOf(
+          authorized.workspaceId,
+          leased.injectedSecrets,
+        ),
+        denied: leased.injectedSecrets.map((secret) => ({
+          secret,
+          reason: NOT_ALLOWED,
+        })),
+      };
+    }
+
     const fetched = await this.runSecretFetches.fetchSecrets({
       workspaceId: authorized.workspaceId,
       runId: runId.value,
@@ -84,6 +107,30 @@ export class EgressSecretFetches {
       bound: [...new Set(fetched.secrets.map((each) => each.host))].sort(),
       ...fetched,
     };
+  }
+
+  // Whether egress may go on injecting the secrets that it fetched for the run.
+  async mayKeepSecrets(
+    leased: RunLeasedByRunner,
+    runner: RunnerId,
+  ): Promise<boolean> {
+    return (
+      leased.injectedSecrets.length === 0 ||
+      (await this.claimants.mayUseSecrets(runner))
+    );
+  }
+
+  private async hostsOf(
+    workspaceId: string,
+    secrets: readonly string[],
+  ): Promise<readonly string[]> {
+    const bound = await this.boundSecrets.boundIn(workspaceId, secrets);
+
+    return [
+      ...new Set(
+        bound.flatMap((each) => each.bindings.map(({ host }) => host)),
+      ),
+    ].sort();
   }
 
   async leasedBy(
