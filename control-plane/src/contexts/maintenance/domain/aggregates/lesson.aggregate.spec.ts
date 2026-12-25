@@ -112,6 +112,25 @@ describe('a lesson', () => {
     });
   });
 
+  it('keeps the evidence of two searches apart, and that of a merge from both', () => {
+    const lesson = aLesson({
+      evidence: [
+        evidenceOf(),
+        evidenceOf({ ref: 'search_2' }),
+        evidenceOf({ source: 'merge', ref: 'search_1' }),
+        evidenceOf({ source: 'merge', ref: 'merge_2' }),
+      ],
+    });
+
+    expect(lesson.evidence.map(({ source, ref }) => [source, ref])).toEqual([
+      ['screen', 'search_1'],
+      ['screen', 'search_2'],
+      ['merge', 'search_1'],
+      ['merge', 'merge_2'],
+    ]);
+    expect(lesson.holds('merge', 'search_2')).toBe(false);
+  });
+
   it('takes a search’s changed word on the same stage, and ignores the same word again', () => {
     const gate = evidenceOf({ source: 'gate', proposerVisible: false });
     const lesson = aLesson({ evidence: [gate] });

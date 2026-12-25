@@ -55,6 +55,21 @@ describe('the lessons a brief reads', () => {
     ]);
   });
 
+  it('reads a lesson about the part the brief asks about before one that is only newer', () => {
+    const asked = aLesson({ id: 'asked', component: 'skill' });
+    const newer = aLesson({
+      id: 'newer',
+      place: { cue: 'When runs show: npm test fails twice' },
+      evidence: [evidenceOf({ at: new Date(LEARNED_AT.getTime() + 60_000) })],
+    });
+
+    expect(idsOf(FOCUS, asked, newer)).toEqual(['newer', 'asked']);
+    expect(idsOf({ ...FOCUS, components: ['skill'] }, newer, asked)).toEqual([
+      'asked',
+      'newer',
+    ]);
+  });
+
   it('leaves out lessons of other stations, ones only the gate speaks for, and ones with no new evidence for 90 days', () => {
     expect(
       idsOf(
