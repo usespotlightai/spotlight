@@ -313,7 +313,7 @@ describe('FetchSharedRunSecretsHandler', () => {
       false,
     );
     const reason =
-      'The operator of this deployment does not allow the platform pool runs that use secrets.';
+      'The operator of this deployment does not let the platform pool use secrets now.';
 
     await expect(
       through.execute(
