@@ -23,6 +23,7 @@ const readiness = (
     hosts?: RunnerHost[];
     now?: Date;
     platformPoolSet?: boolean;
+    platformPoolStartsDisabled?: boolean;
   } = {},
 ) => {
   const pools = partial<RunnerPoolRepository>({
@@ -41,6 +42,7 @@ const readiness = (
       { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
       {
         platformPoolSet: input.platformPoolSet ?? false,
+        platformPoolStartsDisabled: input.platformPoolStartsDisabled ?? false,
         platformEgressSet: true,
       },
     ),
@@ -110,5 +112,11 @@ describe('RunnerReadiness', () => {
         WORKSPACE,
       ),
     ).resolves.toBe(true);
+    await expect(
+      readiness({
+        platformPoolSet: true,
+        platformPoolStartsDisabled: true,
+      }).readiness.hasPlatformRunners(WORKSPACE),
+    ).resolves.toBe(false);
   });
 });

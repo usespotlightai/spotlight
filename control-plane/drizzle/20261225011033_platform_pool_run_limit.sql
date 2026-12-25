@@ -1,0 +1,1 @@
+ALTER TABLE "runner_pool" DROP CONSTRAINT "runner_pool_platform_unbounded";

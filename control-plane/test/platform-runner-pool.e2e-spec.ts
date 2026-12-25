@@ -6,6 +6,10 @@ import { CommandBus } from '@nestjs/cqrs';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SetPlatformPoolCommand } from '@runners/application/commands/platform-pool.commands';
+import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -236,6 +240,35 @@ describe('platform runner pool (e2e)', () => {
     ).toHaveLength(1);
   });
 
+  it('adds the platform pool disabled where SPOTLIGHT_PLATFORM_POOL_INITIALLY says so, and promises no platform runners before', async () => {
+    const holdingBack = await openApp(undefined, {
+      env: { ...platformEnv(), SPOTLIGHT_PLATFORM_POOL_INITIALLY: 'disabled' },
+      sharingDatabaseOf: app,
+    });
+    const fresh = WorkspaceId.of(`platform-${randomUUID().slice(0, 8)}`);
+    const seat = await seatTeam(db, fresh.value);
+
+    try {
+      const promises = (on: INestApplication) =>
+        on.get<RunnerReadinessPort>(RUNNER_READINESS).hasPlatformRunners(fresh);
+
+      await expect(promises(app)).resolves.toBe(true);
+      await expect(promises(holdingBack)).resolves.toBe(false);
+
+      await holdingBack.get(PlatformPools).add(fresh);
+
+      expect(
+        await db
+          .select({ disabled: schema.runnerPool.disabled })
+          .from(schema.runnerPool)
+          .where(eq(schema.runnerPool.workspaceId, fresh.value)),
+      ).toEqual([{ disabled: true }]);
+    } finally {
+      await seat.unseat();
+      await holdingBack.close();
+    }
+  });
+
   it('provisions a run that names no runners through the provisioner of the deployment, signed with its secret', async () => {
     const runId = await queue();
 
@@ -333,6 +366,7 @@ describe('platform runner pool (e2e)', () => {
       outcome: 'disabled',
       allowsSecrets: false,
       allowsReviewWork: false,
+      maxRuns: null,
     });
     await platformPools().reconcile();
     const runId = await queue();
@@ -367,6 +401,7 @@ describe('platform runner pool (e2e)', () => {
         enabled: false,
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
       const waitingRun = await queue();
 
@@ -378,6 +413,7 @@ describe('platform runner pool (e2e)', () => {
         enabled: true,
         allowsSecrets: false,
         allowsReviewWork: false,
+        maxRuns: null,
       });
 
       await eventually(async () =>
@@ -421,13 +457,47 @@ describe('platform runner pool (e2e)', () => {
         .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
         .send({ allowsSecrets: true, allowsReviewWork: true })
         .expect(200)
-        .expect({ enabled: true, allowsSecrets: true, allowsReviewWork: true });
+        .expect({
+          enabled: true,
+          allowsSecrets: true,
+          allowsReviewWork: true,
+          maxRuns: null,
+        });
 
       expect(await platformRow()).toMatchObject({
         disabled: false,
         allowsSecrets: true,
         allowsReviewWork: true,
       });
+    });
+
+    it('runs no more at a time than the limit it sets, and refuses a limit that is no whole number from 1', async () => {
+      const limitTo = (maxRuns: number | null) =>
+        served(app)
+          .put(`/api/admin/workspaces/${workspaceId}/platform-pool`)
+          .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+          .send({ maxRuns });
+      const provisioned = (runs: readonly string[]) =>
+        runs.filter((each) =>
+          platformEndpoint.calls.some((call) => runIdOf(call) === each),
+        );
+
+      await limitTo(0).expect(422);
+      const limited = await limitTo(1).expect(200);
+      expect(bodyOf<{ maxRuns: number }>(limited).maxRuns).toBe(1);
+
+      const runs = [await queue(), await queue()];
+
+      await eventually(async () => provisioned(runs).length > 0);
+      await app.get(ProvisionWork).due();
+      expect(provisioned(runs)).toHaveLength(1);
+
+      await limitTo(null).expect(200);
+      await eventually(async () => {
+        await app.get(ProvisionWork).due();
+        return provisioned(runs).length === 2;
+      });
+      expect(await platformRow()).toMatchObject({ maxRuns: null });
     });
 
     it('refuses a body without enabled, and finds no workspace that names none', async () => {

@@ -8,6 +8,7 @@ import {
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { InvalidGroupingSpendError } from '@maintenance/domain/exceptions/invalid-grouping-spend.error';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -140,5 +141,51 @@ describe('a team’s grouping spend', () => {
     expect(() => none().reserve('a', CAP).settled('a', usd(-1))).toThrow(
       InvalidGroupingSpendError,
     );
+  });
+
+  describe('read back from what was stored', () => {
+    const EMPTY = {
+      teamId: TeamId.of('team_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      month: '2026-11',
+      spentUsd: 0,
+      sessions: 0,
+      unpriced: 0,
+      estimated: 0,
+      reserved: [],
+      version: 0,
+    };
+
+    it('takes a month with nothing spent, and one whose every session has no price of its own', () => {
+      expect(GroupingSpend.rehydrate(EMPTY).allows(CAP)).toBe(true);
+
+      const unpriced = GroupingSpend.rehydrate({
+        ...EMPTY,
+        spentUsd: CAP,
+        sessions: 3,
+        unpriced: 1,
+        estimated: 2,
+        reserved: ['a', 'b'],
+        version: 4,
+      });
+
+      expect(unpriced.allows(CAP)).toBe(false);
+      expect(unpriced.reserved).toEqual(['a', 'b']);
+    });
+
+    it.each([
+      { version: -1 },
+      { spentUsd: -0.01 },
+      { sessions: -1, unpriced: 0 },
+      { sessions: 1, unpriced: -1 },
+      { sessions: 1, estimated: -1 },
+      { sessions: 1, unpriced: 1, estimated: 1 },
+      { reserved: ['a', 'a'] },
+      { month: '2026-13' },
+    ])('refuses %o', (wrong) => {
+      expect(() => GroupingSpend.rehydrate({ ...EMPTY, ...wrong })).toThrow(
+        InconsistentStateError,
+      );
+    });
   });
 });

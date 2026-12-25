@@ -51,6 +51,7 @@ export interface ProvisionRequest {
 export type ProvisionedRunner =
   | { readonly outcome: 'provisioned' }
   | { readonly outcome: 'full' }
+  | { readonly outcome: 'not-ready' }
   | { readonly outcome: 'gone' }
   | {
       readonly outcome: 'failed';
