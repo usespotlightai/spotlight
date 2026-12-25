@@ -1,48 +1,46 @@
 {
   "alertChart": {
-    "runEndedEndedAt": "Run ended {{endedAt}}",
+    "runEndedAt": "Run ended {{endedAt}}",
     "alert": "Alert",
     "firedHere": "Fired here"
   },
   "alertChartEmpty": {
-    "theRunsBehindThisAlert": "The runs behind this alert are deleted.",
-    "noRunBehindThisAlert": "No run behind this alert has a reading."
+    "runsDeleted": "The runs behind this alert are deleted.",
+    "noReadings": "No run behind this alert has a reading."
   },
   "approval": {
-    "requestApprovedWithChanges": "Request approved with changes",
-    "requestApproved": "Request approved",
-    "approveThisRequest": "Approve this request?",
-    "thePersonAsked": "the person it was asked of"
+    "approvedWithChanges": "Request approved with changes",
+    "approved": "Request approved",
+    "approveQuestion": "Approve this request?",
+    "unnamedApprover": "the person it was asked of"
   },
   "approvalAction": {
-    "thisInput": "this {{input}}",
+    "inputReference": "this {{input}}",
     "use": "Use <tool/>.",
     "useWith": "Use <tool/> with <inputs/>.",
     "useWithBelow": "Use <tool/> with <inputs/>:"
   },
   "approvalApproveButton": {
     "approve": "Approve",
-    "approveName": "Approve {{name}}"
+    "approveLabel": "Approve {{name}}"
   },
   "approvalDecision": {
     "dismiss": "Dismiss",
-    "dismissName": "Dismiss {{name}}",
-    "onlyOnlyForCanApproveThis": "Only {{onlyFor}} can approve this"
+    "dismissLabel": "Dismiss {{name}}",
+    "approverOnly": "Only {{onlyFor}} can approve this"
   },
   "approvalDismissal": {
-    "cancel": "Cancel",
     "dismiss": "Dismiss",
-    "whyDismissName": "Why dismiss {{name}}",
-    "dismissName": "Dismiss {{name}}",
-    "tellTheAgentWhyOptional": "Tell the agent why (optional)"
+    "reasonLabel": "Why dismiss {{name}}",
+    "dismissLabel": "Dismiss {{name}}",
+    "reasonPlaceholder": "Tell the agent why (optional)"
   },
   "approvalEditControls": {
-    "cancel": "Cancel",
-    "fillInEveryInputTo": "Fill in every input to approve"
+    "inputsRequired": "Fill in every input to approve"
   },
   "approvalHeader": {
-    "copyName": "Copy {{name}}",
-    "editName": "Edit {{name}}"
+    "copy": "Copy {{name}}",
+    "edit": "Edit {{name}}"
   },
   "approvalStatus": {
     "waitingForYou": "Waiting for you",
@@ -52,126 +50,136 @@
   "closeTaskSuggestion": {
     "title": "Close the task?",
     "label": "Close the task",
-    "closing": "Closing…",
+    "pending": "Closing…",
     "close": "Close",
-    "thinksDone": "<station/> thinks the work is done. Closing moves it to <completed/>."
+    "description": "<station/> thinks the work is done. Closing moves it to <completed/>."
   },
   "connectionCard": {
-    "connectedName": "Connected {{name}}",
-    "connectName": "Connect {{name}}?",
-    "connectIntegrationName": "Connect {{integrationName}}",
+    "connectedTitle": "Connected {{name}}",
+    "connectTitle": "Connect {{name}}?",
+    "label": "Connect {{integrationName}}",
     "connect": "Connect",
-    "connectNameAgain": "Connect {{name}} again?",
-    "connectAgain": "Connect again"
+    "reconnectTitle": "Connect {{name}} again?",
+    "reconnect": "Connect again"
   },
   "conversationSkeleton": {
-    "reply": "Reply…"
+    "replyPlaceholder": "Reply…"
   },
   "foldedVisitNotes": {
-    "theNotesOfThisVisit": "The notes of this visit"
+    "loadErrorSubject": "The notes of this visit"
   },
   "foldedVisitRow": {
-    "passedItBack": "Passed it back."
+    "passedBack": "Passed it back."
   },
   "foldedVisits": {
-    "otherStationVisits": "Other station visits"
+    "label": "Other station visits"
   },
   "holdMarker": {
-    "whoPutTheTaskOn": "{{who}} put the task on hold. The line waits until someone resumes it.",
-    "whoResumedTheLine": "{{who}} resumed the line.",
-    "itRunsAgainAtStation": "It runs again at {{station}}.",
-    "itMovedToStation": "It moved to {{station}}.",
-    "itIsCompleted": "It is completed.",
-    "someone": "Someone"
+    "heldBy": "{{who}} put the task on hold. The line waits until someone resumes it.",
+    "resumedBy": "{{who}} resumed the line.",
+    "outcome": {
+      "continue": "It runs again at {{station}}.",
+      "moveOn": "It moved to {{station}}.",
+      "finish": "It is completed."
+    },
+    "unknownAuthor": "Someone"
   },
   "inbox": {
-    "todayTime": "Today {{time}}",
-    "stationNeedsAPermission": "{{station}} needs a permission…",
-    "stationWaitsForBackgroundWork": "{{station}} waits for background work…",
-    "stationIsWorking": "{{station}} is working…",
-    "queuedStationStartsWhenA": "Queued. {{station}} starts when a runner is free.",
-    "countTaskProposalsWaitingFor_one": "{{count}} task proposal waiting for you.",
-    "countTaskProposalsWaitingFor_other": "{{count}} task proposals waiting for you.",
-    "waitingAtStation": "Waiting at {{station}}",
-    "stationStoppedBody": "{{station}} stopped: {{body}}",
-    "stationAsksBody": "{{station}} asks: {{body}}",
-    "stationHasNoAgentTo": "{{station}} has no agent to read your answer. To continue, move the task to a station with an agent…",
-    "stationReadsYourAnswerAnd": "{{station}} reads your answer and decides the next step…",
-    "anotherTool": "Another tool",
-    "someone": "Someone",
+    "todayAt": "Today {{time}}",
+    "activity": {
+      "needsAction": "{{station}} needs a permission…",
+      "waitingForBackground": "{{station}} waits for background work…",
+      "working": "{{station}} is working…",
+      "queued": "Queued. {{station}} starts when a runner is free.",
+      "finishing": "Agent stopped. Finishing the run…",
+      "stopping": "Stopping…"
+    },
+    "openProposals_one": "{{count}} task proposal waiting for you.",
+    "openProposals_other": "{{count}} task proposals waiting for you.",
+    "waitingAt": "Waiting at {{station}}",
+    "stationStopped": "{{station}} stopped: {{body}}",
+    "stationAsks": "{{station}} asks: {{body}}",
+    "noAgentToAnswer": "{{station}} has no agent to read your answer. To continue, move the task to a station with an agent…",
+    "agentReadsAnswer": "{{station}} reads your answer and decides the next step…",
+    "unknownTool": "Another tool",
+    "unknownAuthor": "Someone",
     "briefing": "Briefing",
-    "agentStoppedFinishingTheRun": "Agent stopped. Finishing the run…",
-    "stopping": "Stopping…",
     "agent": "Agent",
     "chatResolved": "Chat resolved.",
     "waitingForYou": "Waiting for you.",
     "details": "Details",
-    "noLongerWaitingForYou": "No longer waiting for you.",
-    "proposedMemoriesDecided": "Proposed memories decided.",
-    "stationAlertResolved": "Station alert resolved.",
-    "proposedTasksDecided": "Proposed tasks decided.",
-    "dayTime": "{{day}} {{time}}",
-    "runsProposedMemories_one": "A run proposed memories for the team.",
-    "runsProposedMemories_other": "{{count}} runs proposed memories",
-    "alertsFired_one": "Station alert fired.",
-    "alertsFired_other": "{{count}} station alerts fired",
-    "tasksProposed_one": "A run proposed a task.",
-    "tasksProposed_other": "{{count}} tasks proposed"
+    "noLongerWaiting": "No longer waiting for you.",
+    "decided": {
+      "memories": "Proposed memories decided.",
+      "alert": "Station alert resolved.",
+      "proposals": "Proposed tasks decided."
+    },
+    "dayAt": "{{day}} {{time}}",
+    "opened": {
+      "memories_one": "A run proposed memories for the team.",
+      "memories_other": "{{count}} runs proposed memories",
+      "alert_one": "Station alert fired.",
+      "alert_other": "{{count}} station alerts fired",
+      "proposals_one": "A run proposed a task.",
+      "proposals_other": "{{count}} tasks proposed"
+    }
   },
   "inboxAsked": {
-    "description": "Description"
+    "descriptionLabel": "Description"
   },
   "inboxComposer": {
-    "answerStation": "Answer {{station}}"
+    "label": "Answer {{station}}"
   },
   "inboxEmpty": {
-    "questionsFromStationsShowUp": "Questions from stations show up here. Create a task to put a line to work.",
-    "inboxEmpty": "Inbox empty"
+    "description": "Questions from stations show up here. Create a task to put a line to work.",
+    "title": "Inbox empty"
   },
   "inboxItemConversation": {
     "suggestion": "Suggestion",
-    "closeTheTask": "Close the task",
+    "closeTask": "Close the task",
     "suggestions": "Suggestions"
   },
   "inboxItemFooter": {
-    "answerStation": "Answer {{station}}",
-    "theTaskMovedOnTo": "The task moved on to {{name}}. Nothing is left to answer.",
-    "youFollowThisTaskIts": "You follow this task. Its assignee answers here.",
-    "itsAssigneeAnswersHere": "Its assignee answers here.",
-    "youSeeTheTasksOf": "You see the tasks of this team, but do not act on them.",
-    "theConversationIsClosedHere": "The conversation is closed here. Nothing is left to answer."
+    "label": "Answer {{station}}",
+    "movedTo": "The task moved on to {{name}}. Nothing is left to answer.",
+    "followerReadOnly": "You follow this task. Its assignee answers here.",
+    "assigneeOnly": "Its assignee answers here.",
+    "viewerReadOnly": "You see the tasks of this team, but do not act on them.",
+    "conversationClosed": "The conversation is closed here. Nothing is left to answer."
   },
   "inboxItemSkeleton": {
-    "loadingTheConversation": "Loading the conversation"
+    "loading": "Loading the conversation"
   },
   "inboxListSkeleton": {
-    "loadingTheInbox": "Loading the inbox",
+    "loading": "Loading the inbox",
     "open": "Open",
     "running": "Running",
     "resolved": "Resolved"
   },
   "inboxNote": {
-    "whatStationSaid": "What {{station}} said"
+    "bodyLabel": "What {{station}} said"
   },
   "inboxRowFrame": {
     "unread": "Unread",
-    "new_one": "{{count}} new",
-    "new_other": "{{count}} new"
+    "newCount_one": "{{count}} new",
+    "newCount_other": "{{count}} new"
   },
   "inboxStep": {
     "agentMessage": "Agent message"
   },
   "inboxTaskParts": {
-    "new": "New",
+    "unread": "New",
     "resolved": "Resolved",
-    "proposedMemories": "Proposed memories",
-    "stationAlert": "Station alert",
-    "proposedTasks": "Proposed tasks",
-    "alsoWaitingOnThisTask": "Also waiting on this task"
+    "title": {
+      "memories": "Proposed memories",
+      "alert": "Station alert",
+      "taskProposals": "Proposed tasks"
+    },
+    "label": "Also waiting on this task"
   },
   "inboxWork": {
-    "workedForMs": "Worked for {{ms}}",
-    "tokensInContextUsedOf": "Tokens in context: {{used}} of {{size}}",
+    "workedFor": "Worked for {{ms}}",
+    "contextTokens": "Tokens in context: {{used}} of {{size}}",
     "worked": "Worked",
     "stepsOverAttempts_one": "{{steps}} over {{count}} attempt",
     "stepsOverAttempts_other": "{{steps}} over {{count}} attempts"
@@ -180,160 +188,165 @@
     "backgroundWork": "Background work"
   },
   "journalStep": {
-    "read": "Read",
-    "edited": "Edited",
-    "wrote": "Wrote",
-    "created": "Created",
-    "ran": "Ran",
-    "searched": "Searched",
-    "grepped": "Grepped",
-    "fetched": "Fetched",
-    "called": "Called",
-    "thought": "Thought",
-    "planned": "Planned",
-    "delegated": "Delegated",
-    "waitedFor": "Waited for",
-    "stopped": "Stopped",
-    "reminded": "Reminded",
-    "continuedOnItsOwn": "Continued on its own",
-    "reading": "Reading",
-    "editing": "Editing",
-    "writing": "Writing",
-    "creating": "Creating",
-    "running": "Running",
-    "searching": "Searching",
-    "fetching": "Fetching",
-    "calling": "Calling",
-    "planning": "Planning",
-    "delegating": "Delegating",
-    "waitingFor": "Waiting for",
-    "reminding": "Reminding",
-    "used": "Used",
-    "restoreTheWorkspace": "Restore the workspace",
-    "restoringTheWorkspace": "Restoring the workspace",
-    "prepareTheWorkspace": "Prepare the workspace",
-    "preparingTheWorkspace": "Preparing the workspace",
-    "runSetup": "Run setup",
-    "runningSetup": "Running setup",
-    "saveTheWorkspace": "Save the workspace",
-    "savingTheWorkspace": "Saving the workspace",
-    "thinking": "Thinking",
-    "using": "Using",
-    "runningACommand": "Running a command",
+    "done": {
+      "read": "Read",
+      "edit": "Edited",
+      "write": "Wrote",
+      "create": "Created",
+      "execute": "Ran",
+      "search": "Searched",
+      "grep": "Grepped",
+      "fetch": "Fetched",
+      "mcp": "Called",
+      "thought": "Thought",
+      "planned": "Planned",
+      "subagent": "Delegated",
+      "waited": "Waited for",
+      "lost": "Stopped",
+      "reminded": "Reminded",
+      "turn": "Continued on its own",
+      "fallback": "Used"
+    },
+    "doing": {
+      "read": "Reading",
+      "edit": "Editing",
+      "write": "Writing",
+      "create": "Creating",
+      "execute": "Running",
+      "search": "Searching",
+      "fetch": "Fetching",
+      "mcp": "Calling",
+      "planned": "Planning",
+      "subagent": "Delegating",
+      "waited": "Waiting for",
+      "reminded": "Reminding",
+      "thought": "Thinking",
+      "fallback": "Using",
+      "unnamedCommand": "Running a command"
+    },
+    "phase": {
+      "restore": "Restore the workspace",
+      "prepare": "Prepare the workspace",
+      "setup": "Run setup",
+      "archive": "Save the workspace"
+    },
+    "phaseDoing": {
+      "restore": "Restoring the workspace",
+      "prepare": "Preparing the workspace",
+      "setup": "Running setup",
+      "archive": "Saving the workspace"
+    },
     "asked": "Asked: {{input}}",
     "answered": "Answered: {{output}}",
     "withDetail": "{{verb}} {{detail}}"
   },
-  "memoryCopyButton": {
-    "copied": "Copied"
-  },
   "modified": {
-    "modified": "(modified)"
+    "label": "(modified)"
   },
   "movedByPerson": {
-    "nameMovedTheTask": "{{name}} moved the task."
+    "movedBy": "{{name}} moved the task."
   },
   "noteDecisions": {
-    "connectIntegrationName": "Connect {{integrationName}}",
+    "connectionLabel": "Connect {{integrationName}}",
     "approval": "Approval",
     "approvals": "Approvals",
     "connection": "Connection",
     "connections": "Connections"
   },
   "noticeSkeleton": {
-    "loadingTheNotice": "Loading the notice"
+    "loading": "Loading the notice"
   },
   "personMessage": {
-    "authorsWroteThis": "{{authors}} wrote this"
+    "writtenBy": "{{authors}} wrote this"
   },
   "promptDisclosure": {
-    "prompt": "Prompt"
+    "label": "Prompt"
   },
   "proposedMemories": {
-    "theMemoriesThisRunProposed": "The memories this run proposed"
+    "loadErrorSubject": "The memories this run proposed"
   },
   "proposedMemoriesSkeleton": {
-    "loadingTheMemoriesThisRun": "Loading the memories this run proposed"
+    "loading": "Loading the memories this run proposed"
   },
   "proposedMemoryCard": {
-    "copyMemoryPosition": "Copy memory {{position}}",
-    "memoryPosition": "memory {{position}}"
+    "copy": "Copy memory {{position}}",
+    "memory": "memory {{position}}"
   },
   "proposedMemoryControls": {
     "dismiss": "Dismiss",
-    "copyAsHCL": "Copy as HCL",
+    "copyHcl": "Copy as HCL",
     "copy": "Copy",
-    "dismissMemoryPosition": "Dismiss memory {{position}}",
-    "copyMemoryPositionAsHCL": "Copy memory {{position}} as HCL",
-    "copyTheFileOfMemory": "Copy the file of memory {{position}}",
+    "dismissLabel": "Dismiss memory {{position}}",
+    "copyHclLabel": "Copy memory {{position}} as HCL",
+    "copyLabel": "Copy the file of memory {{position}}",
     "forget": "Forget",
     "remember": "Remember",
-    "forgetMemory": "Forget memory {{position}}",
-    "rememberMemory": "Remember memory {{position}}"
+    "forgetLabel": "Forget memory {{position}}",
+    "rememberLabel": "Remember memory {{position}}"
   },
   "proposedMemoryFacts": {
-    "spotlightCannotWriteToIts": "Spotlight cannot write to its memory folder. Copy it into your configuration.",
-    "spotlightIsWritingItInto": "Spotlight is writing it into the memory pull request.",
+    "copyRequired": "Spotlight cannot write to its memory folder. Copy it into your configuration.",
+    "writingPullRequest": "Spotlight is writing it into the memory pull request.",
     "forget": "Forget <memory/>, proposed in <run/>.",
     "remember": "Remember this as <memory/> for <scope/>, learned in <run/>.",
     "rememberInRepository": "Remember this as <memory/> for <scope/> in <repository/>, learned in <run/>.",
     "rememberInFiles": "Remember this as <memory/> for <scope/> in <files/> of <repository/>, learned in <run/>.",
     "file": "File: <file>{{path}}</file>",
-    "nameChoseToForget": "{{name}} chose to forget it.",
-    "nameChoseToRemember": "{{name}} chose to remember it.",
-    "chosenToForget": "Chosen to forget.",
-    "chosenToRemember": "Chosen to remember."
+    "forgottenBy": "{{name}} chose to forget it.",
+    "rememberedBy": "{{name}} chose to remember it.",
+    "forgottenByUnknown": "Chosen to forget.",
+    "rememberedByUnknown": "Chosen to remember."
   },
   "runProposedTasks": {
-    "theTasksThisRunProposed": "The tasks this run proposed"
+    "loadErrorSubject": "The tasks this run proposed"
   },
   "runProposedTasksSkeleton": {
-    "loadingTheTasksThisRun": "Loading the tasks this run proposed"
+    "loading": "Loading the tasks this run proposed"
   },
   "runThread": {
-    "theRunsConversation": "The run’s conversation"
+    "loadErrorSubject": "The run’s conversation"
   },
   "stationAlert": {
     "recentRuns": "Recent runs",
     "openInInsights": "Open in Insights",
-    "alertFiredAtNames": "Alert fired at {{station}}",
-    "onlyTeamMembersCanSee": "Only team members can see this alert",
-    "theAlert": "The alert"
+    "title": "Alert fired at {{station}}",
+    "membersOnlyTitle": "Only team members can see this alert",
+    "loadErrorSubject": "The alert"
   },
   "stationAlertSkeleton": {
-    "loadingTheAlert": "Loading the alert"
+    "loading": "Loading the alert"
   },
   "stepsWork": {
     "working": "Working",
     "worked": "Worked",
     "loading": "Loading",
-    "steps_one": "{{count}} step",
-    "steps_other": "{{count}} steps"
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps"
   },
   "unsentMessage": {
-    "theConversationChangedBeforeIt": "The conversation changed before it could be sent.",
-    "messageCopied": "Message copied",
-    "spotlightCouldNotCopyThe": "Spotlight could not copy the message",
-    "yourMessageWasNotSent": "Your message was not sent",
-    "copyMessage": "Copy message",
+    "conversationChanged": "The conversation changed before it could be sent.",
+    "copySuccess": "Message copied",
+    "copyError": "Spotlight could not copy the message",
+    "title": "Your message was not sent",
+    "copy": "Copy message",
     "attachAgain": "Attach again: {{files}}."
   },
   "useDockedMemories": {
-    "memoryValue": "Memory {{number}}",
-    "memoryProposal": "Memory proposal",
-    "memoriesProposed": "Memories proposed"
+    "label": "Memory {{number}}",
+    "kind": "Memory proposal",
+    "group": "Memories proposed"
   },
   "useDockedTaskProposals": {
-    "taskProposal": "Task proposal",
-    "tasksProposed": "Tasks proposed"
+    "kind": "Task proposal",
+    "group": "Tasks proposed"
   },
   "worldMessage": {
-    "arrivedDuringARunIf": "Arrived during a run. If the run does not pass the task on, the task moves to {{deferredTo}} when the run ends.",
-    "whatCameFromFrom": "What came from {{from}}",
-    "fromFrom": "From {{from}}",
-    "authorsWroteThisInFrom": "{{authors}} wrote this in {{from}}",
-    "authorsWroteThis": "{{authors}} wrote this",
-    "whatCameIn": "What came in"
+    "deferredTo": "Arrived during a run. If the run does not pass the task on, the task moves to {{deferredTo}} when the run ends.",
+    "bodyLabel": "What came from {{from}}",
+    "receivedFrom": "From {{from}}",
+    "writtenByWithSource": "{{authors}} wrote this in {{from}}",
+    "writtenBy": "{{authors}} wrote this",
+    "bodyLabelUnknownSource": "What came in"
   },
   "connectionSentence": {
     "youConnected": "You connected <integration/>. The run carried on.",
@@ -342,9 +355,9 @@
     "askedPerson": "The run asked <person/> to connect <integration/>.",
     "ifYouConnect": "If you connect your <integration/> account, the run carries on.",
     "waitsForPerson": "The run is waiting for <person/> to connect <integration/>.",
-    "whoStartedTheTask": "the person who started this task",
-    "newHostIfYouConnect": "A change to <integration/> added <host/>. If you connect again, the run carries on.",
-    "newHostWaitsForPerson": "A change to <integration/> added <host/>. The run is waiting for <person/> to connect again."
+    "unnamedPerson": "the person who started this task",
+    "newHostYouConnect": "A change to <integration/> added <host/>. If you connect again, the run carries on.",
+    "newHostAwaitsPerson": "A change to <integration/> added <host/>. The run is waiting for <person/> to connect again."
   },
   "failureCount": {
     "failedTimes_one": "Failed {{count}} time",

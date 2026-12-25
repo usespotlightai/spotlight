@@ -30,11 +30,11 @@ export function SpendByPurpose({ purposes, currency }: SpendByPurposeProps) {
     <InsightsCard flat title={PURPOSE_TITLE} description={PURPOSE_NOTE}>
       {purposes.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          {t('insights.spendByPurpose.nothingPriced')}
+          {t('insights.spendByPurpose.empty')}
         </p>
       ) : (
         <NestedTable
-          label={t('insights.spendByPurpose.spendByWhatItPaid')}
+          label={t('insights.spendByPurpose.label')}
           headings={PURPOSE_HEADINGS}
           compact
         >

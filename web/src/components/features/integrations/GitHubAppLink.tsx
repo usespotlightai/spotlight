@@ -15,7 +15,7 @@ export function GitHubAppLink({ slug, href, installed }: GitHubAppLinkProps) {
 
   return (
     <ButtonLink href={href} target="_self" variant="outline">
-      {t('integrations.gitHubAppLink.manageOnGitHub')}
+      {t('integrations.gitHubAppLink.manage')}
     </ButtonLink>
   );
 }

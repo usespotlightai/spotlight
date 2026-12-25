@@ -15,19 +15,19 @@ export function NoHostsYet({ slug, adds }: NoHostsYetProps) {
     <Notice>
       <EmptyState
         icon={Server}
-        title={t('runners.noHostsYet.noHostsYet')}
+        title={t('runners.noHostsYet.title')}
         action={
           adds && (
             <AddHostLink
               slug={slug}
-              label={t('runners.noHostsYet.addTheFirstHost')}
+              label={t('runners.noHostsYet.addFirstHost')}
             />
           )
         }
       >
         {adds
-          ? t('runners.noHostsYet.addAHostToStart')
-          : t('runners.noHostsYet.onlyWorkspaceOwnersAndAdmins')}
+          ? t('runners.noHostsYet.descriptionForAdmin')
+          : t('runners.noHostsYet.descriptionForMember')}
       </EmptyState>
     </Notice>
   );

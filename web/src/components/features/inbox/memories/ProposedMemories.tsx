@@ -40,7 +40,7 @@ export function ProposedMemories({
   if (failed(review)) {
     return (
       <CouldNotLoad
-        what={t('inbox.proposedMemories.theMemoriesThisRunProposed')}
+        what={t('inbox.proposedMemories.loadErrorSubject')}
         retrying={review.isFetching}
         onRetry={() => void review.refetch()}
         className="items-start"

@@ -5,8 +5,8 @@ import { t } from '@/lib/i18n';
 import type { StationTab } from '@/lib/station';
 
 const ENDS = {
-  backlog: t('stations.stationBody.tasksWaitHereUntilSomeone'),
-  completed: t('stations.stationBody.tasksLandHereWhenThe'),
+  backlog: t('stations.stationBody.backlogDescription'),
+  completed: t('stations.stationBody.completedDescription'),
 };
 
 type StationBodyProps = {

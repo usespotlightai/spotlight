@@ -49,11 +49,11 @@ export const laidOut = (
 
 // The spans a harness reports, by the last part of their name, as people say them.
 const SPAN_NAMES: ReadonlyMap<string, string> = new Map([
-  ['interaction', t('trace.trace.prompt')],
-  ['llm_request', t('trace.trace.modelCall')],
-  ['tool', t('trace.trace.toolCall')],
-  ['blocked_on_user', t('trace.trace.permissionCheck')],
-  ['execution', t('trace.trace.toolExecution')],
+  ['interaction', t('trace.trace.spanName.interaction')],
+  ['llm_request', t('trace.trace.spanName.llmRequest')],
+  ['tool', t('trace.trace.spanName.tool')],
+  ['blocked_on_user', t('trace.trace.spanName.blockedOnUser')],
+  ['execution', t('trace.trace.spanName.execution')],
 ]);
 
 const spoken = (name: string): string => {
@@ -123,7 +123,7 @@ export const NAMES_PANE = {
   min: 200,
   max: 640,
   initial: 320,
-  label: t('trace.trace.resizeTheNames'),
+  label: t('trace.trace.resizeNames'),
   limit: (shown: HTMLElement): number => {
     const room = shown.parentElement?.clientWidth ?? 0;
     return room * (room >= 448 ? 0.5 : 0.4);

@@ -36,16 +36,16 @@ export function ChangeMarkerList({
   return (
     <InsightsCard
       flat
-      title={t('insights.changeMarkerList.changesThisPeriod')}
+      title={t('insights.changeMarkerList.title')}
       description={CHANGES_NOTE}
     >
       {latestFirst.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          {t('insights.changeMarkerList.noStationChangedItsConfig')}
+          {t('insights.changeMarkerList.empty')}
         </p>
       ) : (
         <NestedTable
-          label={t('insights.changeMarkerList.configChanges')}
+          label={t('insights.changeMarkerList.tableLabel')}
           headings={CHANGE_HEADINGS}
           compact
         >

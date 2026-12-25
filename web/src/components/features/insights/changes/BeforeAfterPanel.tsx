@@ -19,7 +19,7 @@ const BEFORE_AFTER_PANE: PaneConfig = {
   min: 320,
   max: 720,
   initial: 420,
-  label: t('insights.beforeAfterPanel.resizeTheChange'),
+  label: t('insights.beforeAfterPanel.resize'),
 };
 
 type BeforeAfterPanelProps = {
@@ -44,14 +44,14 @@ export function BeforeAfterPanel({
   return (
     <SidePane pane={BEFORE_AFTER_PANE} open={open}>
       <aside
-        aria-label={t('insights.beforeAfterPanel.impactOfTheChange')}
+        aria-label={t('insights.beforeAfterPanel.label')}
         data-slot={PANEL_SLOT}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex items-start gap-2 px-4 py-2">
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-foreground text-sm">
-              {t('insights.beforeAfterPanel.impactAtStation', {
+              {t('insights.beforeAfterPanel.title', {
                 station: formatStation(names, change.stationId),
               })}
             </p>
@@ -70,7 +70,7 @@ export function BeforeAfterPanel({
           <button
             type="button"
             onClick={onClose}
-            aria-label={t('insights.beforeAfterPanel.closeTheChange')}
+            aria-label={t('insights.beforeAfterPanel.close')}
             className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3.5" aria-hidden />

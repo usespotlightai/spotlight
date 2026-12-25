@@ -21,7 +21,7 @@ export function NoRunsInPeriod({
     <EmptyFrame>
       <EmptyState
         icon={ChartNoAxesColumn}
-        title={t('insights.noRunsInPeriod.noRunsInThisPeriod')}
+        title={t('insights.noRunsInPeriod.title')}
         action={<CreateTaskLink slug={slug} teamId={teamId} />}
       >
         {children}

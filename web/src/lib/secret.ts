@@ -6,22 +6,22 @@ import { since } from '@/lib/since';
 export type WorkspaceSecret = WorkspaceSecretResponseDto;
 
 const ORIGIN_LABELS: Record<SecretValueOrigin, string> = {
-  awaiting: t('secrets.secret.awaitingAValue'),
-  spotlight: t('secrets.secret.storedInSpotlight'),
-  terraform: t('secrets.secret.setByTerraform'),
+  awaiting: t('secrets.secret.origin.awaiting'),
+  spotlight: t('secrets.secret.origin.spotlight'),
+  terraform: t('secrets.secret.origin.terraform'),
 };
 
 const ORIGIN_NOTES: Record<SecretValueOrigin, string> = {
-  awaiting: t('secrets.secret.runsThatNeedThisSecret'),
-  spotlight: t('secrets.secret.terraformDoesNotSetThis'),
-  terraform: t('secrets.secret.terraformSetsThisValueWith', {
+  awaiting: t('secrets.secret.originDescription.awaiting'),
+  spotlight: t('secrets.secret.originDescription.spotlight'),
+  terraform: t('secrets.secret.originDescription.terraform', {
     attribute: 'value_wo_version',
   }),
 };
 
 export const describeValue = (secret: WorkspaceSecret): string =>
   nonEmpty(secret.valueSetAt) && secret.valueOrigin === 'spotlight'
-    ? t('secrets.secret.setSince', {
+    ? t('secrets.secret.setAgo', {
         since: since(secret.valueSetAt),
       })
     : ORIGIN_LABELS[secret.valueOrigin];
@@ -42,23 +42,23 @@ export const setValueLabel = (secret: WorkspaceSecret): string =>
 
 export const setValueOfLabel = (secret: WorkspaceSecret): string =>
   awaitsValue(secret)
-    ? t('secrets.secret.setValueOf', { name: secret.name })
-    : t('secrets.secret.replaceValueOf', { name: secret.name });
+    ? t('secrets.secret.setValueLabel', { name: secret.name })
+    : t('secrets.secret.replaceValueLabel', { name: secret.name });
 
 export const allowsSandbox = (secret: WorkspaceSecret): boolean =>
   secret.sandbox === 'env';
 
-export const SANDBOX_NOTE = t('secrets.secret.aHarnessProfileCanGive');
+export const SANDBOX_NOTE = t('secrets.secret.sandboxHint');
 
 export const describeHosts = (secret: WorkspaceSecret): string =>
   secret.hosts.length > 0
     ? secret.hosts.join(', ')
-    : t('secrets.secret.sentToNoHost');
+    : t('secrets.secret.noHosts');
 
-export const UNREACHED_LABEL = t('secrets.secret.noRunReceivesIt');
+export const UNREACHED_LABEL = t('secrets.secret.unreached');
 
-const UNUSED_NOTE = t('secrets.secret.noHarnessProfileOrIntegration');
-const UNDELIVERABLE_NOTE = t('secrets.secret.noRunnerPoolHasEgress');
+const UNUSED_NOTE = t('secrets.secret.unusedHint');
+const UNDELIVERABLE_NOTE = t('secrets.secret.undeliverableHint');
 
 export const unreachedNote = (secret: WorkspaceSecret): string | null => {
   const notes = [

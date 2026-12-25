@@ -92,7 +92,7 @@ export function StationWaitsTable({
     },
     {
       id: 'inbox',
-      header: t('insights.stationWaitsTable.inTheInbox'),
+      header: t('insights.stationWaitsTable.inInbox'),
       numeric: true,
       cell: (station) => (
         <SpreadShown tail={formatTail(station.inbox)}>
@@ -116,7 +116,7 @@ export function StationWaitsTable({
 
   return (
     <InsightsTable
-      label={t('insights.stationWaitsTable.whereTasksWaitByStation')}
+      label={t('insights.stationWaitsTable.label')}
       columns={columns}
       rows={stations}
       rowKey={(station) => station.stationId}

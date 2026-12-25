@@ -16,7 +16,7 @@ export function ChartTableSwitch({
 }: ChartTableSwitchProps) {
   return (
     <Segmented
-      label={t('insights.chartTableSwitch.showAs')}
+      label={t('insights.chartTableSwitch.label')}
       segments={[
         {
           id: 'chart',

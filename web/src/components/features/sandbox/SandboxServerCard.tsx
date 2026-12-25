@@ -15,11 +15,11 @@ export function SandboxServerCard({
         </p>
         <p className="text-muted-foreground text-xs">
           {server.state === 'running'
-            ? t('sandbox.sandboxServerCard.listensOnAddressPortPort', {
+            ? t('sandbox.sandboxServerCard.listensOn', {
                 address: server.address,
                 port: server.port,
               })
-            : t('sandbox.sandboxServerCard.listenedOnAddressPortPort', {
+            : t('sandbox.sandboxServerCard.listenedOn', {
                 address: server.address,
                 port: server.port,
               })}
@@ -34,7 +34,7 @@ export function SandboxServerCard({
 
       {server.cwd.length > 0 && (
         <p className="break-all text-muted-foreground text-xs">
-          {t('sandbox.sandboxServerCard.inCwd', { cwd: server.cwd })}
+          {t('sandbox.sandboxServerCard.workingDirectory', { cwd: server.cwd })}
         </p>
       )}
     </div>

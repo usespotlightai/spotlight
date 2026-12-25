@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
 import { linePath } from '@/lib/team';
 
-const CREATE = t('team.createTaskLink.createATask');
+const CREATE = t('team.createTaskLink.createTask');
 
 export function CreateTaskLink({
   slug,

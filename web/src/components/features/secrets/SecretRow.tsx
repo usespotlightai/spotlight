@@ -49,7 +49,7 @@ function Unreached({ slug, secret, note }: UnreachedProps) {
     <WithTooltip tooltip={note} named={UNREACHED_LABEL}>
       <TrailLink
         to={runnersPath(slug)}
-        aria-label={t('secrets.secretRow.noRunReceivesItSeeRunners')}
+        aria-label={t('secrets.secretRow.unreachedLabel')}
         className="inline-flex shrink-0"
       >
         <TriangleAlert
@@ -99,7 +99,7 @@ export function SecretRow({ slug, secret, onSetValue }: SecretRowProps) {
           {allowsSandbox(secret) && (
             <WithTooltip tooltip={SANDBOX_NOTE}>
               <span className="whitespace-nowrap text-xs text-muted-foreground">
-                {t('secrets.secretRow.canEnterSandboxes')}
+                {t('secrets.secretRow.sandboxAllowed')}
               </span>
             </WithTooltip>
           )}

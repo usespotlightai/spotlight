@@ -28,19 +28,16 @@ export function YourAccountButton({
         variant="default"
         aria-label={
           again
-            ? t(
-                'integrations.yourAccountButton.connectYourAccountAgainForName',
-                { name },
-              )
-            : t('integrations.yourAccountButton.connectYourAccountForName', {
+            ? t('integrations.yourAccountButton.connectAgainLabel', { name })
+            : t('integrations.yourAccountButton.connectLabel', {
                 name,
               })
         }
         onClick={() => setOpen(true)}
       >
         {again
-          ? t('integrations.yourAccountButton.connectYourAccountAgain')
-          : t('integrations.yourAccountButton.connectYourAccount')}
+          ? t('integrations.yourAccountButton.connectAgain')
+          : t('integrations.yourAccountButton.connect')}
       </Button>
 
       <ConnectDialog

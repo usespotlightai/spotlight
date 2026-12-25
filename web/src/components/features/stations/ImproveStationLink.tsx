@@ -21,7 +21,7 @@ export function ImproveStationLink({
   slug,
   teamId,
   targetStation,
-  label = t('stations.improveStationLink.askTheAgent'),
+  label = t('stations.improveStationLink.askAgent'),
   prompt,
   variant = 'outline',
   className,

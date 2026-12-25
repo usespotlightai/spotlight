@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 export function RunProposedTasksSkeleton() {
   return (
     <LoadingStatus
-      label={t('inbox.runProposedTasksSkeleton.loadingTheTasksThisRun')}
+      label={t('inbox.runProposedTasksSkeleton.loading')}
       className="flex flex-col gap-3"
     >
       <SkeletonLine className="w-56 py-0.5 text-xs" />

@@ -31,7 +31,7 @@ export function UsageExampleRun({
           className="text-foreground underline-offset-2 hover:underline"
         >
           {example.taskTitle ??
-            t('maintenance.usageExampleRun.runOnBeganAt', {
+            t('maintenance.usageExampleRun.runOn', {
               beganAt: exampleRunAt(example.beganAt),
             })}
         </Link>

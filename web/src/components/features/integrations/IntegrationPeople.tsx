@@ -12,7 +12,7 @@ export function IntegrationPeople({ joined }: IntegrationPeopleProps) {
   return (
     <div className="flex flex-col gap-1">
       {connected.length === 0 ? (
-        <span>{t('integrations.integrationPeople.nobodyHasConnectedYet')}</span>
+        <span>{t('integrations.integrationPeople.empty')}</span>
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {connected.map((each) => (

@@ -61,9 +61,9 @@ export function InviteForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t('members.inviteForm.invitePeople')}</DialogTitle>
+        <DialogTitle>{t('members.inviteForm.title')}</DialogTitle>
         <DialogDescription>
-          {t('members.inviteForm.spotlightEmailsALinkTo')}
+          {t('members.inviteForm.description')}
         </DialogDescription>
       </DialogHeader>
 
@@ -77,12 +77,12 @@ export function InviteForm({
         />
 
         <div className="flex items-center justify-between gap-3">
-          <span className={LABEL}>{t('members.inviteForm.inviteAs')}</span>
+          <span className={LABEL}>{t('members.inviteForm.roleLabel')}</span>
           <ChoiceSelect
-            label={t('members.inviteForm.inviteAs')}
+            label={t('members.inviteForm.roleLabel')}
             choices={INVITE_ROLES}
             value={role}
-            placeholder={t('members.inviteForm.member')}
+            placeholder={t('members.inviteForm.rolePlaceholder')}
             clearable={false}
             onChange={(next) => {
               const picked = INVITE_ROLES.find((each) => each.value === next);
@@ -118,15 +118,15 @@ export function InviteForm({
 
         <DialogFooter>
           <DialogClose disabled={sending} render={<Button variant="outline" />}>
-            {t('members.inviteForm.cancel')}
+            {t('common.action.cancel')}
           </DialogClose>
           <Button
             type="submit"
             disabled={sending || tooMany || parsed.valid.length === 0}
           >
             {sending
-              ? t('members.inviteForm.sending')
-              : t('members.inviteForm.sendInvites')}
+              ? t('members.inviteForm.pending')
+              : t('members.inviteForm.confirm')}
           </Button>
         </DialogFooter>
       </form>

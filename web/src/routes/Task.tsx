@@ -43,10 +43,10 @@ export function Task() {
   if (!task) {
     return (
       <NotFound
-        title={t('pages.task.taskNotFound')}
+        title={t('pages.task.notFoundTitle')}
         to={teamPath(slug ?? '', teamId ?? '')}
       >
-        {t('pages.task.thisTeamHasNoTask')}
+        {t('pages.task.notFoundDescription')}
       </NotFound>
     );
   }

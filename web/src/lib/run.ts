@@ -17,19 +17,19 @@ export type Review = NonNullable<Run['review']>;
 export type YourMessage = Run['yourMessage'];
 
 const REFUSED: Partial<Record<YourMessage, string>> = {
-  'awaits-another': t('runs.run.itWaitsForAnotherPerson'),
-  'awaits-decision': t('runs.run.itsRunWaitsForA'),
-  'not-acting': t('runs.run.youDoNotActOn'),
-  'moved-on': t('runs.run.theTaskHasMovedOn'),
-  'not-on-team': t('runs.run.yourMessageWouldPutThe'),
+  'awaits-another': t('runs.run.messageRefusal.awaitsAnother'),
+  'awaits-decision': t('runs.run.messageRefusal.awaitsDecision'),
+  'not-acting': t('runs.run.messageRefusal.notActing'),
+  'moved-on': t('runs.run.messageRefusal.movedOn'),
+  'not-on-team': t('runs.run.messageRefusal.notOnTeam'),
 };
 
 export const messageRefusal = (yours: YourMessage): string | null =>
   REFUSED[yours] ?? null;
 
-export const WRITE_A_MESSAGE = t('runs.run.writeAMessage');
+export const WRITE_A_MESSAGE = t('runs.run.messagePlaceholder');
 
-export const LINE_SETS_REPOSITORIES = t('runs.run.theLineSetsTheRepositories');
+export const LINE_SETS_REPOSITORIES = t('runs.run.repositoriesSetByLine');
 
 export const formatTokens = (count: number | null): string =>
   count === null ? t('runs.run.notReported') : counted(count);
@@ -74,8 +74,8 @@ export const stoppable = (
 
 export const idleNoteOf = (run: Pick<Run, 'state'>): string =>
   run.state === 'failed'
-    ? t('runs.run.theRunFailedBeforeThe')
-    : t('runs.run.theRunEndedBeforeThe');
+    ? t('runs.run.failedBeforeStart')
+    : t('runs.run.endedBeforeStart');
 
 export const waitsOnPerson = (run: Pick<Run, 'state' | 'progress'>): boolean =>
   run.state === 'suspended' && run.progress === null;
@@ -109,29 +109,29 @@ const WAIT_REASONS: Readonly<
   >
 > = {
   'hosts-pull': (work) =>
-    t('runs.run.theHostsOfAPull', { what: workName(work) }),
+    t('runs.run.waitReason.hostsPull', { what: workName(work) }),
   'no-pool-has-room': (work) =>
-    t('runs.run.thePoolsThatCanTake', { what: workName(work) }),
+    t('runs.run.waitReason.noPoolHasRoom', { what: workName(work) }),
   'platform-pool-not-allowed': (work) =>
-    t('runs.run.onlyThePlatformPoolCan', { what: workName(work) }),
+    t('runs.run.waitReason.platformPoolNotAllowed', { what: workName(work) }),
   'platform-pool-disabled': (work) =>
-    t('runs.run.platformPoolIsOff', { what: workName(work) }),
+    t('runs.run.waitReason.platformPoolDisabled', { what: workName(work) }),
   'no-pool-keeps-its-working-copies': (work) =>
-    t('runs.run.noPoolOrTrustKeeps', { what: workName(work) }),
+    t('runs.run.waitReason.noPoolKeepsCopies', { what: workName(work) }),
   // A judging run names no label and no image, so this reason means that no pool or host is connected.
   'no-pool-matches': (work) =>
     work === 'judging run'
-      ? t('runs.run.noPoolOrHostCan')
-      : t('runs.run.noPoolCanTakeThis', { what: workName(work) }),
+      ? t('runs.run.waitReason.noPoolForJudging')
+      : t('runs.run.waitReason.noPoolMatches', { what: workName(work) }),
   'no-default-image': (work) =>
-    t('runs.run.thisWhatUsesTheDefault', { what: workName(work) }),
+    t('runs.run.waitReason.noDefaultImage', { what: workName(work) }),
 };
 
 // No online host can start the run's image, as when it can't be pulled; Runners shows each host's reason (R11-P2-54).
 const imageWords = (image: string | null, work: WaitingWork): string =>
   image === null
     ? WAIT_REASONS['hosts-pull'](work)
-    : t('runs.run.noOnlineHostCanStart', {
+    : t('runs.run.waitReason.imageUnavailable', {
         what: workName(work),
         image: formatImage(image),
       });
@@ -143,8 +143,11 @@ const hasWords = (reason: string): reason is keyof typeof WAIT_REASONS =>
 // Queued work keeps the agent it was queued with. Only a run at a station can start over, with the agent that the station has then.
 const harnessWords = (agent: string, work: WaitingWork): string =>
   work === 'run'
-    ? t('runs.run.noOnlineHostHasTheAgentOfTheRun', { agent })
-    : t('runs.run.noOnlineHostHasTheAgent', { agent, what: workName(work) });
+    ? t('runs.run.waitReason.harnessUnavailableForRun', { agent })
+    : t('runs.run.waitReason.harnessUnavailable', {
+        agent,
+        what: workName(work),
+      });
 
 // Why queued work waits, in words that name the work; null for a reason that its own line says, such as offline hosts.
 export const waitWordsOf = (
@@ -159,7 +162,7 @@ export const waitWordsOf = (
   if (reason === 'harness-unavailable') {
     return harnessWords(
       harness === null
-        ? t('runs.run.theAgent')
+        ? t('runs.run.unnamedAgent')
         : formatHarness(harnesses, harness),
       what,
     );
@@ -224,7 +227,7 @@ export const aged = (at: string): string => {
 
   const months = Math.floor(days / 30);
   return months <= 1
-    ? t('runs.run.aMonthAgo')
+    ? t('runs.run.oneMonthAgo')
     : t('runs.run.monthsAgo', { count: months });
 };
 

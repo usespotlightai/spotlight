@@ -32,8 +32,8 @@ export function RunWaiting({ slug, run }: RunWaitingProps) {
       >
         <Inbox aria-hidden className="size-3" />
         {run.yourMessage === 'answer'
-          ? t('runs.runWaiting.answerInTheInbox')
-          : t('runs.runWaiting.openInTheInbox')}
+          ? t('runs.runWaiting.answerInInbox')
+          : t('runs.runWaiting.openInInbox')}
       </ButtonLink>
     </div>
   );

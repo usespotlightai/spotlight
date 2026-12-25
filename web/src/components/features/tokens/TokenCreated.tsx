@@ -11,15 +11,15 @@ type TokenCreatedProps = {
 export function TokenCreated({ name, token, onDone }: TokenCreatedProps) {
   return (
     <section
-      aria-label={t('tokens.tokenCreated.theNameToken', { name })}
+      aria-label={t('tokens.tokenCreated.label', { name })}
       className="flex flex-col gap-3 rounded-xl border-[0.5px] border-border bg-card p-4"
     >
       <div className="flex flex-col gap-1">
         <h2 className="font-medium text-foreground text-sm">
-          {t('tokens.tokenCreated.copyTheNameTokenNow', { name })}
+          {t('tokens.tokenCreated.title', { name })}
         </h2>
         <p className="text-muted-foreground text-xs">
-          {t('tokens.tokenCreated.spotlightShowsThisTokenOnly')}
+          {t('tokens.tokenCreated.description')}
         </p>
       </div>
 
@@ -30,7 +30,7 @@ export function TokenCreated({ name, token, onDone }: TokenCreatedProps) {
       />
 
       <Button className="self-end" onClick={onDone}>
-        {t('tokens.tokenCreated.iveCopiedIt')}
+        {t('tokens.tokenCreated.confirm')}
       </Button>
     </section>
   );

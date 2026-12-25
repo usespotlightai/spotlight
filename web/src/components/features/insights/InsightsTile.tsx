@@ -9,7 +9,7 @@ import type { ShownDelta, TileDrill } from '@/lib/insights';
 import { hasTooltip, type TooltipText } from '@/lib/tooltip-note';
 import { cn } from '@/lib/utils';
 
-const AGAINST = t('insights.insightsTile.againstThePreviousPeriod');
+const AGAINST = t('insights.insightsTile.deltaTooltip');
 
 type InsightsTileProps = {
   label: string;
@@ -81,7 +81,7 @@ export function InsightsTile({
             {visual ??
               (sparkline && (
                 <TileSparkline
-                  label={t('insights.insightsTile.labelDayByDay', { label })}
+                  label={t('insights.insightsTile.sparklineLabel', { label })}
                   values={trend}
                 />
               ))}

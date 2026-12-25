@@ -96,7 +96,7 @@ export function ApprovalAction({ approval, editing }: ApprovalActionProps) {
     key: input.name,
     node: (
       <>
-        {t('inbox.approvalAction.thisInput', { input: nameOf(input) })}
+        {t('inbox.approvalAction.inputReference', { input: nameOf(input) })}
         {!labelled && marked(input)}
       </>
     ),

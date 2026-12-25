@@ -39,11 +39,9 @@ export function ShortcutSheet({ open, onOpenChange }: ShortcutSheetProps) {
         className="top-[20%] flex max-h-[min(560px,70vh)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
       >
         <DialogHeader className="sr-only">
-          <DialogTitle>
-            {t('shell.shortcutSheet.keyboardShortcuts')}
-          </DialogTitle>
+          <DialogTitle>{t('shell.shortcutSheet.title')}</DialogTitle>
           <DialogDescription>
-            {t('shell.shortcutSheet.everyKeyboardShortcutInSpotlight')}
+            {t('shell.shortcutSheet.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -62,7 +60,7 @@ export function ShortcutSheet({ open, onOpenChange }: ShortcutSheetProps) {
         <ScrollArea className="min-h-0 flex-1" contentClassName="px-3 py-3">
           {sections.length === 0 && (
             <p className="py-6 text-center text-muted-foreground text-sm">
-              {t('shell.shortcutSheet.noShortcutsMatch')}
+              {t('shell.shortcutSheet.empty')}
             </p>
           )}
 

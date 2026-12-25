@@ -54,7 +54,7 @@ export const workspaceQuery = (slug: string | undefined): WorkspaceQuery =>
         throw new ServerUnreachable();
       }
       if (!data) {
-        throw new Error(t('common.useWorkspace.couldNotLoad'));
+        throw new Error(t('common.useWorkspace.loadError'));
       }
       return data;
     },

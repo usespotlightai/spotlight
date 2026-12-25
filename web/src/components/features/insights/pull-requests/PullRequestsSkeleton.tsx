@@ -27,17 +27,17 @@ import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
   {
-    label: t('insights.pullRequestsSkeleton.allPRsMerged'),
-    detail: t('insights.pullRequestsSkeleton.inTheTeamsRepositories'),
+    label: t('insights.pullRequestsSkeleton.allMerged'),
+    detail: t('insights.pullRequestsSkeleton.allMergedDescription'),
   },
   { label: t('insights.pullRequestsSkeleton.madeBySpotlight') },
   {
     label: t('insights.pullRequestsSkeleton.reviewedBySpotlight'),
-    detail: t('insights.pullRequestsSkeleton.othersPullRequestsWithA'),
+    detail: t('insights.pullRequestsSkeleton.reviewedDetail'),
   },
   {
-    label: t('insights.pullRequestsSkeleton.spotlightsShare'),
-    detail: t('insights.pullRequestsSkeleton.shareOfAllMergedPull'),
+    label: t('insights.pullRequestsSkeleton.spotlightShare'),
+    detail: t('insights.pullRequestsSkeleton.spotlightShareDetail'),
   },
 ];
 
@@ -67,7 +67,7 @@ export function PullRequestsSkeleton({
   return (
     <div className="flex flex-col gap-3">
       <LoadingStatus
-        label={t('insights.pullRequestsSkeleton.loadingThePullRequests')}
+        label={t('insights.pullRequestsSkeleton.loading')}
         className="flex flex-col gap-3"
       >
         <InsightsTilesSkeleton
@@ -93,9 +93,7 @@ export function PullRequestsSkeleton({
           description={BY_REPOSITORY_NOTE}
         >
           <InsightsTableSkeleton
-            label={t(
-              'insights.pullRequestsSkeleton.loadingTheShareByRepository',
-            )}
+            label={t('insights.pullRequestsSkeleton.byRepositoryLoading')}
             headers={[
               t('insights.pullRequestsSkeleton.repository'),
               null,
@@ -115,9 +113,7 @@ export function PullRequestsSkeleton({
           description={AGAINST_PEOPLE_NOTE}
         >
           <InsightsTableSkeleton
-            label={t(
-              'insights.pullRequestsSkeleton.loadingSpotlightAgainstPeople',
-            )}
+            label={t('insights.pullRequestsSkeleton.againstPeopleLoading')}
             headers={[
               t('insights.pullRequestsSkeleton.mergedPullRequests'),
               ...AUTHORS,
@@ -130,7 +126,7 @@ export function PullRequestsSkeleton({
           <InsightsCardSkeleton
             flat
             switchable
-            title={t('insights.pullRequestsSkeleton.whatSpotlightShips')}
+            title={t('insights.pullRequestsSkeleton.typesTitle')}
             description={TYPES_NOTE}
           >
             <figure className="flex flex-col gap-3">
@@ -153,7 +149,7 @@ export function PullRequestsSkeleton({
             description={REVIEW_DEPTH_NOTE}
           >
             <InsightsTableSkeleton
-              label={t('insights.pullRequestsSkeleton.loadingTheReviewDepth')}
+              label={t('insights.pullRequestsSkeleton.reviewDepthLoading')}
               headers={[
                 t('insights.pullRequestsSkeleton.reviewRounds'),
                 ...AUTHORS,

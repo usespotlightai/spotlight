@@ -70,8 +70,8 @@ export function SetSecretValueDialog({
           <DialogTitle>{shown && setValueOfLabel(shown)}</DialogTitle>
           <DialogDescription>
             {shown && allowsSandbox(shown)
-              ? t('secrets.setSecretValueDialog.sentToHostsAndSandboxes')
-              : t('secrets.setSecretValueDialog.sentToHostsOnly')}
+              ? t('secrets.setSecretValueDialog.descriptionWithSandbox')
+              : t('secrets.setSecretValueDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -81,7 +81,7 @@ export function SetSecretValueDialog({
               htmlFor={valueId}
               className="font-medium text-foreground text-xs"
             >
-              {t('secrets.setSecretValueDialog.value')}
+              {t('secrets.setSecretValueDialog.valueLabel')}
             </label>
             <FieldInput
               id={valueId}
@@ -99,12 +99,12 @@ export function SetSecretValueDialog({
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              {t('secrets.setSecretValueDialog.cancel')}
+              {t('common.action.cancel')}
             </DialogClose>
             <Button type="submit" disabled={!sendable}>
               {busy
-                ? t('secrets.setSecretValueDialog.saving')
-                : t('secrets.setSecretValueDialog.saveValue')}
+                ? t('secrets.setSecretValueDialog.pending')
+                : t('secrets.setSecretValueDialog.confirm')}
             </Button>
           </DialogFooter>
         </form>

@@ -30,8 +30,8 @@ function Command({
 }
 
 function CommandDialog({
-  title = t('shared.command.commandPalette'),
-  description = t('shared.command.searchForACommandTo'),
+  title = t('shared.command.title'),
+  description = t('shared.command.description'),
   children,
   className,
   ...props

@@ -44,8 +44,8 @@ export function ChatComposer({ slug, teamId, chat }: ChatComposerProps) {
     <ChatInput
       slug={slug}
       draft={draft}
-      label={t('agent.chatComposer.messageTheAgent')}
-      placeholder={t('agent.chatComposer.reply')}
+      label={t('agent.chatComposer.label')}
+      placeholder={t('agent.chatComposer.placeholder')}
       pending={send.isPending}
       running={chat.progress === 'in-progress'}
       onStop={() => stop.mutate({ teamId, chatId: chat.id })}

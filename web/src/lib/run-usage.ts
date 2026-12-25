@@ -115,7 +115,7 @@ export const usageRows = (
 };
 
 export const usageTitle = ({ runs }: RunUsage): string =>
-  t('runs.runUsage.meanOfRunsComparedRuns', {
+  t('runs.runUsage.comparedRunsMean', {
     count: runs,
     runs: counted(runs),
   });
@@ -146,10 +146,10 @@ export const pricedRunsNote = (
   }
 
   return live === null
-    ? t('runs.runUsage.knownPriceOfCandidate', {
+    ? t('runs.runUsage.knownPrice', {
         candidate: candidatePricedOf(candidate),
       })
-    : t('runs.runUsage.knownPriceOfCandidateAndLive', {
+    : t('runs.runUsage.knownPriceWithLive', {
         candidate: candidatePricedOf(candidate),
         live: livePricedOf(live),
       });

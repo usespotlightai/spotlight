@@ -18,7 +18,7 @@ const MEMORIES_PANE: PaneConfig = {
   min: 288,
   max: 720,
   initial: 440,
-  label: t('runs.runMemoriesDetail.resizeTheRunsMemories'),
+  label: t('runs.runMemoriesDetail.resize'),
 };
 
 type RunMemoriesDetailProps = {
@@ -44,8 +44,8 @@ export function RunMemoriesDetail({
     <SidePane pane={MEMORIES_PANE} open={open}>
       <SidePaneHeader
         icon={Spool}
-        title={t('runs.runMemoriesDetail.memories')}
-        closeLabel={t('runs.runMemoriesDetail.closeTheRunsMemories')}
+        title={t('runs.runMemoriesDetail.title')}
+        closeLabel={t('runs.runMemoriesDetail.close')}
         onClose={onClose}
       />
 
@@ -57,7 +57,7 @@ export function RunMemoriesDetail({
           <RunMemoriesDetailSkeleton />
         ) : failed(query) || !memories ? (
           <CouldNotLoad
-            what={t('runs.runMemoriesDetail.theRunsMemories')}
+            what={t('runs.runMemoriesDetail.loadErrorSubject')}
             retrying={query.isFetching}
             onRetry={() => void query.refetch()}
             className="items-start"
@@ -65,9 +65,7 @@ export function RunMemoriesDetail({
         ) : (
           <>
             {supplied.length > 0 && (
-              <MemoryGroup
-                title={t('runs.runMemoriesDetail.suppliedToTheAgent')}
-              >
+              <MemoryGroup title={t('runs.runMemoriesDetail.supplied')}>
                 {supplied.map((memory) => (
                   <BriefedMemory
                     key={memory.revisionId}
@@ -80,9 +78,7 @@ export function RunMemoriesDetail({
             )}
 
             {memories.proposed.length > 0 && (
-              <MemoryGroup
-                title={t('runs.runMemoriesDetail.proposedByThisRun')}
-              >
+              <MemoryGroup title={t('runs.runMemoriesDetail.proposed')}>
                 {memories.proposed.map((proposal) => (
                   <ProposedMemoryItem
                     key={proposal.id}

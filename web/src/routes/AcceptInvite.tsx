@@ -17,10 +17,10 @@ const WIDTH = 'w-80';
 type EndedStatus = Exclude<InvitePreviewResponseDto['status'], 'pending'>;
 
 const STATUS_TEXT: Record<EndedStatus, string> = {
-  accepted: t('pages.acceptInvite.thisInvitationIsAlreadyAccepted'),
-  revoked: t('pages.acceptInvite.thisInvitationIsRevoked'),
-  expired: t('pages.acceptInvite.thisInvitationHasExpiredPlease'),
-  stopped: t('pages.acceptInvite.thisInvitationNoLongerWorks'),
+  accepted: t('pages.acceptInvite.status.accepted'),
+  revoked: t('pages.acceptInvite.status.revoked'),
+  expired: t('pages.acceptInvite.status.expired'),
+  stopped: t('pages.acceptInvite.status.stopped'),
 };
 
 export function AcceptInvite() {
@@ -36,7 +36,7 @@ export function AcceptInvite() {
     return (
       <AuthScreen className={WIDTH}>
         <CouldNotLoad
-          what={t('pages.acceptInvite.theInvitation')}
+          what={t('pages.acceptInvite.loadErrorSubject')}
           retrying={preview.isFetching}
           onRetry={() => void preview.refetch()}
         />
@@ -49,8 +49,8 @@ export function AcceptInvite() {
   if (!invite) {
     return (
       <AuthScreen className={WIDTH}>
-        <AuthTitle title={t('pages.acceptInvite.invitationLinkDoesntWork')}>
-          {t('pages.acceptInvite.theInvitationMayBeRevoked')}
+        <AuthTitle title={t('pages.acceptInvite.invalidTitle')}>
+          {t('pages.acceptInvite.invalidDescription')}
         </AuthTitle>
       </AuthScreen>
     );
@@ -59,7 +59,7 @@ export function AcceptInvite() {
   return (
     <AuthScreen className={WIDTH}>
       <AuthTitle
-        title={t('pages.acceptInvite.invitedByInvitedYouToWorkspaceName', {
+        title={t('pages.acceptInvite.title', {
           invitedBy: inviterNamed(invite.invitedBy),
           workspaceName: invite.workspaceName,
         })}

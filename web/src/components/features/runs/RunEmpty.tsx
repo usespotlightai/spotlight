@@ -17,7 +17,7 @@ export function RunEmpty({ slug, teamId, run }: RunEmptyProps) {
 
       {nonEmpty(run.taskId) && (
         <ButtonLink to={taskPath(slug, teamId, run.taskId)} variant="outline">
-          {t('runs.runEmpty.openTheTask')}
+          {t('runs.runEmpty.openTask')}
         </ButtonLink>
       )}
     </div>

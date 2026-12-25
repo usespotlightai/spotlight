@@ -5,9 +5,9 @@ import { t } from '@/lib/i18n';
 export function Login() {
   return (
     <AuthScreen className="w-72">
-      <h1 className="sr-only">{t('pages.login.logIn')}</h1>
+      <h1 className="sr-only">{t('pages.login.title')}</h1>
       <p className="text-center text-muted-foreground text-sm">
-        {t('pages.login.welcomeBackLogInTo')}
+        {t('pages.login.description')}
       </p>
 
       <SignInToContinue callbackURL="/" />

@@ -39,9 +39,9 @@ type CommandPaletteProps = {
 };
 
 const PLACEHOLDERS: Record<PaletteSection, string> = {
-  Lines: t('shell.commandPalette.openALine'),
-  Stations: t('shell.commandPalette.openAStation'),
-  Tasks: t('shell.commandPalette.openATask'),
+  Lines: t('shell.commandPalette.placeholder.lines'),
+  Stations: t('shell.commandPalette.placeholder.stations'),
+  Tasks: t('shell.commandPalette.placeholder.tasks'),
 };
 
 export function CommandPalette({
@@ -74,8 +74,8 @@ export function CommandPalette({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('shell.commandPalette.search')}
-      description={t('shell.commandPalette.runACommandOrGo')}
+      title={t('shell.commandPalette.title')}
+      description={t('shell.commandPalette.description')}
     >
       <Command filter={commandMatch}>
         <CommandInput
@@ -83,14 +83,14 @@ export function CommandPalette({
           onValueChange={setSearch}
           placeholder={
             pick?.creating
-              ? t('shell.commandPalette.createATaskOnA')
+              ? t('shell.commandPalette.placeholder.createTask')
               : section
                 ? PLACEHOLDERS[section]
-                : t('shell.commandPalette.searchCommandsPagesTasksChats')
+                : t('shell.commandPalette.placeholder.all')
           }
         />
         <CommandList>
-          <CommandEmpty>{t('shell.commandPalette.noResults')}</CommandEmpty>
+          <CommandEmpty>{t('shell.commandPalette.empty')}</CommandEmpty>
 
           {doing.length > 0 && (
             <CommandGroup heading={t('shell.commandPalette.actions')}>

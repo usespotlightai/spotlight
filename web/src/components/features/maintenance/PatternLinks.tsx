@@ -91,7 +91,7 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
       {pattern.merges.length > 0 && (
         <div className="flex flex-col gap-2">
           <h4 className="font-medium text-foreground text-sm">
-            {t('maintenance.patternLinks.mergedIn')}
+            {t('maintenance.patternLinks.mergedPatterns')}
           </h4>
           <ul className="flex flex-col gap-2">
             {pattern.merges.map((each) => (

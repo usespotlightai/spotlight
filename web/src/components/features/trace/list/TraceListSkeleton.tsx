@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n';
 export function TraceListSkeleton() {
   return (
     <LoadingStatus
-      label={t('trace.traceListSkeleton.loadingTheTraces')}
+      label={t('trace.traceListSkeleton.loading')}
       className="relative flex min-h-0 flex-1 flex-col"
     >
       <div className="px-2 pt-2 pb-1">

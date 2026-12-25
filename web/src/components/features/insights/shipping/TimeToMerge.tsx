@@ -37,13 +37,13 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
   return (
     <InsightsCard
       flat
-      title={t('insights.timeToMerge.timeToMerge')}
+      title={t('insights.timeToMerge.title')}
       description={TIME_TO_MERGE_NOTE}
       actions={
         <div className="flex items-center gap-1.5">
           <PercentilePicker value={percentile} onChange={setPercentile} />
           <Segmented
-            label={t('insights.timeToMerge.smoothing')}
+            label={t('insights.timeToMerge.smoothingLabel')}
             segments={SMOOTHINGS}
             value={smoothing}
             onChange={setSmoothing}
@@ -73,9 +73,7 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
                   <span className="text-sm">
                     <DeltaGlyph
                       delta={delta}
-                      tooltip={t(
-                        'insights.timeToMerge.againstThePreviousPeriod',
-                      )}
+                      tooltip={t('insights.timeToMerge.deltaTooltip')}
                     />
                   </span>
                 )}
@@ -88,8 +86,8 @@ export function TimeToMerge({ now, changes, days }: TimeToMergeProps) {
       <DayChart
         label={
           smoothing === 'rolling'
-            ? t('insights.timeToMerge.timeToMergeOverSevenDays', { percentile })
-            : t('insights.timeToMerge.timeToMergeDayByDay', { percentile })
+            ? t('insights.timeToMerge.chartLabelRolling', { percentile })
+            : t('insights.timeToMerge.chartLabelDaily', { percentile })
         }
         points={mergePoints(days, smoothing, percentile)}
         series={AUTHOR_SERIES.map((author) => ({

@@ -33,36 +33,36 @@ const WORDING: Record<
   }
 > = {
   unsuspend: {
-    title: (name) => t('members.memberConfirmDialog.unsuspendName', { name }),
-    description: () => t('members.memberConfirmDialog.theyGetBackTheirRole'),
-    confirm: t('members.memberConfirmDialog.unsuspend'),
-    busy: t('members.memberConfirmDialog.unsuspending'),
+    title: (name) => t('members.memberConfirmDialog.unsuspend.title', { name }),
+    description: () => t('members.memberConfirmDialog.unsuspend.description'),
+    confirm: t('members.memberConfirmDialog.unsuspend.confirm'),
+    busy: t('members.memberConfirmDialog.unsuspend.pending'),
     destructive: false,
   },
   leave: {
-    title: () => t('members.memberConfirmDialog.leaveThisWorkspace'),
+    title: () => t('members.memberConfirmDialog.leave.title'),
     description: (role) =>
       withWhatKeepsWorking(
         role,
         role === 'owner'
-          ? t('members.memberConfirmDialog.youLoseAccessAsOwner')
-          : t('members.memberConfirmDialog.youLoseAccessAtOnce'),
+          ? t('members.memberConfirmDialog.leave.descriptionForOwner')
+          : t('members.memberConfirmDialog.leave.description'),
       ),
-    confirm: t('members.memberConfirmDialog.leaveWorkspace'),
-    busy: t('members.memberConfirmDialog.leaving'),
+    confirm: t('members.memberConfirmDialog.leave.confirm'),
+    busy: t('members.memberConfirmDialog.leave.pending'),
     destructive: true,
   },
   'lower-own-role': {
-    title: () => t('members.memberConfirmDialog.makeYourselfAMember'),
+    title: () => t('members.memberConfirmDialog.lowerOwnRole.title'),
     description: (role) =>
       withWhatKeepsWorking(
         role,
         role === 'owner'
-          ? t('members.memberConfirmDialog.youStopBeingAnOwner')
-          : t('members.memberConfirmDialog.youStopBeingAnAdmin'),
+          ? t('members.memberConfirmDialog.lowerOwnRole.descriptionForOwner')
+          : t('members.memberConfirmDialog.lowerOwnRole.descriptionForAdmin'),
       ),
-    confirm: t('members.memberConfirmDialog.changeRole'),
-    busy: t('members.memberConfirmDialog.changingTheRole'),
+    confirm: t('members.memberConfirmDialog.lowerOwnRole.confirm'),
+    busy: t('members.memberConfirmDialog.lowerOwnRole.pending'),
     destructive: true,
   },
 };
@@ -105,7 +105,7 @@ export function MemberConfirmDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            {t('members.memberConfirmDialog.cancel')}
+            {t('common.action.cancel')}
           </DialogClose>
           <Button
             variant={wording?.destructive ? 'destructive' : 'default'}

@@ -21,7 +21,7 @@ export function AddHost() {
     ...(nonEmpty(slug)
       ? [{ label: t('pages.addHost.runners'), to: runnersPath(slug) }]
       : []),
-    { label: t('pages.addHost.addAHost') },
+    { label: t('pages.addHost.title') },
   ];
   const { trail } = useTrail(base);
 
@@ -38,8 +38,8 @@ export function AddHost() {
       <PageHeader title={<Breadcrumbs segments={trail} />} />
 
       <SettingsPage
-        title={t('pages.addHost.addAHost')}
-        description={t('pages.addHost.hostAMachineThatRuns')}
+        title={t('pages.addHost.title')}
+        description={t('pages.addHost.description')}
       >
         {workspace && <AddHostSteps slug={slug} workspaceId={workspace.id} />}
       </SettingsPage>

@@ -7,10 +7,10 @@ export function ChatEmpty() {
   return (
     <EmptyState
       icon={MousePointer2}
-      title={t('agent.chatEmpty.noMessagesYet')}
+      title={t('agent.chatEmpty.title')}
       className="flex-1 justify-center self-center py-16 [@media(max-height:520px)]:py-4"
     >
-      {t('agent.chatEmpty.sayWhatYouWantTo')}
+      {t('agent.chatEmpty.description')}
     </EmptyState>
   );
 }

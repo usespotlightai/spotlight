@@ -41,7 +41,7 @@ const LIST_PANE = {
   min: 240,
   max: 520,
   initial: 340,
-  label: t('pages.inbox.resizeTheInboxList'),
+  label: t('pages.inbox.resizeList'),
   property: '--inbox-list-width',
 };
 
@@ -105,7 +105,7 @@ export function Inbox() {
 
   return (
     <TrailContext
-      value={[{ label: t('pages.inbox.inbox'), to: inboxPath(slug) }]}
+      value={[{ label: t('pages.inbox.title'), to: inboxPath(slug) }]}
     >
       <FileDropZone className="flex min-h-0 flex-1 flex-col rounded-lg">
         <div
@@ -124,10 +124,10 @@ export function Inbox() {
           >
             <PageHeader
               title={
-                <Breadcrumbs segments={[{ label: t('pages.inbox.inbox') }]} />
+                <Breadcrumbs segments={[{ label: t('pages.inbox.title') }]} />
               }
               heading={Boolean(listing)}
-              trailLabel={t('pages.inbox.inboxList')}
+              trailLabel={t('pages.inbox.listLabel')}
             />
 
             <DndContext sensors={drag.sensors} {...drag.handlers}>
@@ -212,7 +212,7 @@ export function Inbox() {
               showsOutlet ? 'flex' : 'hidden',
             )}
           >
-            <PageOutlet what={t('pages.inbox.theMessage')} centered />
+            <PageOutlet what={t('pages.inbox.itemLoadErrorSubject')} centered />
           </div>
         </div>
       </FileDropZone>

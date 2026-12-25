@@ -35,10 +35,10 @@ export function useDockedTaskProposals({
       ? [
           {
             id: taskProposalDecisionId(entry),
-            kind: t('inbox.useDockedTaskProposals.taskProposal'),
+            kind: t('inbox.useDockedTaskProposals.kind'),
             label: entry.proposal.title,
             groupId: 'tasks',
-            group: t('inbox.useDockedTaskProposals.tasksProposed'),
+            group: t('inbox.useDockedTaskProposals.group'),
             content: (
               <TaskRunProposal
                 slug={slug}

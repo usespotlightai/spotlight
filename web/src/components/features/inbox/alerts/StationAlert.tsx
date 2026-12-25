@@ -38,15 +38,13 @@ export function StationAlert({
   }
 
   if (failed(alert) && notFound(alert.error)) {
-    return (
-      <MembersOnly title={t('inbox.stationAlert.onlyTeamMembersCanSee')} />
-    );
+    return <MembersOnly title={t('inbox.stationAlert.membersOnlyTitle')} />;
   }
 
   if (failed(alert) || !alert.data) {
     return (
       <CouldNotLoad
-        what={t('inbox.stationAlert.theAlert')}
+        what={t('inbox.stationAlert.loadErrorSubject')}
         retrying={alert.isFetching}
         onRetry={() => void alert.refetch()}
         className="items-start"
@@ -59,7 +57,7 @@ export function StationAlert({
   const resolved = nonEmpty(firing.resolvedAt);
   const RunsHeading = standalone ? 'h2' : 'h4';
   const charted = firing.series.some((point) => point.value !== null);
-  const title = t('inbox.stationAlert.alertFiredAtNames', {
+  const title = t('inbox.stationAlert.title', {
     station: formatStation(names, firing.stationId),
   });
   const facts = alertFacts(firing, {

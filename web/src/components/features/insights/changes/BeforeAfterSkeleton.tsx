@@ -8,7 +8,7 @@ const ROWS = 6;
 export function BeforeAfterSkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.beforeAfterSkeleton.loadingTheChange')}
+      label={t('insights.beforeAfterSkeleton.loading')}
       className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-1">

@@ -25,7 +25,7 @@ export function IntegrationNeed({
       <TeamAccountButton integration={integration} teamId={teamId} />
     ) : (
       <span className="text-muted-foreground text-xs">
-        {t('integrations.integrationNeed.waitingForAnAdmin')}
+        {t('integrations.integrationNeed.waitingForAdmin')}
       </span>
     );
   }

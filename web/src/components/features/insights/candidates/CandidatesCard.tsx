@@ -20,7 +20,7 @@ export function CandidatesCard({ stations, names }: CandidatesCardProps) {
   return (
     <InsightsCard
       flat
-      title={t('insights.candidatesCard.replayedCandidates')}
+      title={t('insights.candidatesCard.title')}
       description={CANDIDATES_NOTE}
       actions={
         <ChartTableSwitch

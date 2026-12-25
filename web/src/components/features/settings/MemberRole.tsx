@@ -37,7 +37,7 @@ export function MemberRole({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('settings.memberRole.roleOfName', { name })}
+        aria-label={t('settings.memberRole.label', { name })}
         disabled={pending}
         className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground data-[popup-open]:bg-accent disabled:pointer-events-none disabled:opacity-50"
       >

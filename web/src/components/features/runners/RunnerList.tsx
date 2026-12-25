@@ -47,7 +47,7 @@ export function RunnerList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <HostTable label={t('runners.runnerList.hostsAndPushPools')}>
+      <HostTable label={t('runners.runnerList.label')}>
         <ul className="flex flex-col">
           {hosts.map((host) => (
             <HostRow

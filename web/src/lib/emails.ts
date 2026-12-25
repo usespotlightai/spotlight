@@ -13,7 +13,7 @@ export const verifyEmailPath = (token: string): string =>
   `/verify-email/${token}`;
 
 export const statusOfEmail: Record<UserEmailStatus, string> = {
-  verified: t('common.emails.verified'),
-  pending: t('common.emails.verificationLinkSent'),
-  expired: t('common.emails.verificationLinkExpired'),
+  verified: t('common.emails.status.verified'),
+  pending: t('common.emails.status.pending'),
+  expired: t('common.emails.status.expired'),
 };

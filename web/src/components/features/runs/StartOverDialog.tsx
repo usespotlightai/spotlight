@@ -42,25 +42,22 @@ export function StartOverDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t('runs.startOverDialog.startOverAtStation', { station })}
+            {t('runs.startOverDialog.title', { station })}
           </DialogTitle>
           <DialogDescription>
-            {t('runs.startOverDialog.aNewRunStartsAt', { station })}
+            {t('runs.startOverDialog.description', { station })}
           </DialogDescription>
         </DialogHeader>
 
         {start.isError && (
           <p role="alert" className="text-destructive text-sm">
-            {messageOf(
-              start.error,
-              t('runs.startOverDialog.sorrySpotlightCouldNotStart'),
-            )}
+            {messageOf(start.error, t('runs.startOverDialog.error'))}
           </p>
         )}
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            {t('runs.startOverDialog.keepTheRun')}
+            {t('runs.startOverDialog.cancel')}
           </DialogClose>
           <Button
             disabled={start.isPending}
@@ -72,8 +69,8 @@ export function StartOverDialog({
             }
           >
             {start.isPending
-              ? t('runs.startOverDialog.startingOver')
-              : t('runs.startOverDialog.startOver')}
+              ? t('runs.startOverDialog.pending')
+              : t('runs.startOverDialog.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

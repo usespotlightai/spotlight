@@ -15,7 +15,7 @@ export const createClientConfig: CreateClientConfig = (config) => ({
 // already errors, and a text refusal carries the server's own words.
 export class UnreadableAnswer extends Error {
   constructor() {
-    super(t('common.apiClient.answerCouldNotBeRead'));
+    super(t('common.apiClient.unreadableAnswer'));
     this.name = 'UnreadableAnswer';
   }
 }

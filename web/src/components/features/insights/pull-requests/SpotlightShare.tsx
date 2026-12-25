@@ -23,11 +23,11 @@ export function SpotlightShare({ spotlightShare }: SpotlightShareProps) {
 
   return (
     <div className="flex flex-col gap-10">
-      <InsightsTiles label={t('insights.spotlightShare.mergedPullRequests')}>
+      <InsightsTiles label={t('insights.spotlightShare.label')}>
         <InsightsTile
-          label={t('insights.spotlightShare.allPRsMerged')}
+          label={t('insights.spotlightShare.allMerged')}
           value={formatCount(spotlightShare.merged)}
-          detail={t('insights.spotlightShare.inTheTeamsRepositories')}
+          detail={t('insights.spotlightShare.allMergedDescription')}
           drill={drill({})}
         />
         <InsightsTile
@@ -38,19 +38,19 @@ export function SpotlightShare({ spotlightShare }: SpotlightShareProps) {
         <InsightsTile
           label={t('insights.spotlightShare.reviewedBySpotlight')}
           value={formatCount(spotlightShare.reviewed)}
-          tooltip={t('insights.spotlightShare.othersPullRequestsWithA')}
+          tooltip={t('insights.spotlightShare.reviewedTooltip')}
           drill={drill({ author: 'reviewed' })}
         />
         <InsightsTile
-          label={t('insights.spotlightShare.spotlightsShare')}
+          label={t('insights.spotlightShare.share')}
           value={formatShare(spotlightShare.rate)}
-          tooltip={t('insights.spotlightShare.shareOfAllMergedPull')}
+          tooltip={t('insights.spotlightShare.shareTooltip')}
         />
       </InsightsTiles>
 
       <InsightsCard
         flat
-        title={t('insights.spotlightShare.weekByWeek')}
+        title={t('insights.spotlightShare.weeksTitle')}
         description={WEEK_BY_WEEK_NOTE}
         table={
           <SpotlightShareTable weeks={spotlightShare.weeks} repository={null} />

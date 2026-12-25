@@ -79,7 +79,7 @@ export function FoldedVisitRow({ visit, item, worked }: FoldedVisitRowProps) {
         </span>
         {visit.passedBack && (
           <span className="shrink-0 text-foreground">
-            {t('inbox.foldedVisitRow.passedItBack')}
+            {t('inbox.foldedVisitRow.passedBack')}
           </span>
         )}
         <span className="hidden min-w-0 flex-1 truncate text-muted-foreground @md/pane:block">

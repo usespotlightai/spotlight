@@ -53,8 +53,8 @@ export function useProposalOutcome(
     if (outcome === 'failed') {
       toast.add({
         type: 'error',
-        title: t('common.useProposalOutcome.sorryTheTaskWasNot'),
-        description: t('common.useProposalOutcome.theStationIsNotOn'),
+        title: t('common.useProposalOutcome.createError'),
+        description: t('common.useProposalOutcome.stationNotOnLine'),
       });
     }
 

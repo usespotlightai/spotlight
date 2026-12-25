@@ -31,7 +31,7 @@ export function ReferenceToken({ reference }: { reference: Reference }) {
       )}
       {state?.state === 'failed' && (
         <span className="sr-only">
-          {t('shared.referenceToken.uploadFailedProblem', {
+          {t('shared.referenceToken.uploadError', {
             problem: state.problem,
           })}
         </span>

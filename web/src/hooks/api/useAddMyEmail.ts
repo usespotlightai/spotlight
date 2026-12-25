@@ -21,9 +21,7 @@ export function useAddMyEmail(): UseMutationResult<
       const { data, error } = await addMyEmail({ body: { email } });
 
       if (!data) {
-        throw new Error(
-          messageOf(error, t('common.useAddMyEmail.sorryTheEmailCouldntBe')),
-        );
+        throw new Error(messageOf(error, t('common.useAddMyEmail.error')));
       }
       return data;
     },

@@ -11,8 +11,8 @@ export function DesktopSignInFailed() {
 
   return (
     <AuthScreen className="w-80">
-      <AuthTitle title={t('pages.desktopSignInFailed.loginDidntFinish')}>
-        {t('pages.desktopSignInFailed.theLoginCodeExpiredOr')}
+      <AuthTitle title={t('pages.desktopSignInFailed.title')}>
+        {t('pages.desktopSignInFailed.description')}
       </AuthTitle>
       <SignInToContinue callbackURL={pageInApp(params.get('next'))} />
     </AuthScreen>

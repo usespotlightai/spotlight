@@ -31,7 +31,7 @@ export function ChangeStackNotice({
       <Notice>
         <EmptyState
           icon={CircleDashed}
-          title={t('changes.changeStackNotice.changeStackOnHold')}
+          title={t('changes.changeStackNotice.onHold')}
         >
           {stack.waiting}
         </EmptyState>
@@ -49,9 +49,9 @@ export function ChangeStackNotice({
       <Notice>
         <EmptyState
           icon={CircleDashed}
-          title={t('changes.changeStackNotice.generatingTheChangeStack')}
+          title={t('changes.changeStackNotice.generatingTitle')}
         >
-          {t('changes.changeStackNotice.grouping', {
+          {t('changes.changeStackNotice.generatingDescription', {
             hunks: t('changes.hunks.count', { count: hunks }),
             files: t('changes.files.count', { count: stack.files.length }),
           })}
@@ -65,11 +65,10 @@ export function ChangeStackNotice({
       <Notice>
         <EmptyState
           icon={TriangleAlert}
-          title={t('changes.changeStackNotice.sorryTheChangeStackCouldnt')}
+          title={t('changes.changeStackNotice.errorTitle')}
           action={back}
         >
-          {stack.failure ??
-            t('changes.changeStackNotice.generationStoppedBeforeItFinished')}
+          {stack.failure ?? t('changes.changeStackNotice.errorDescription')}
         </EmptyState>
       </Notice>
     );
@@ -79,10 +78,10 @@ export function ChangeStackNotice({
     <Notice>
       <EmptyState
         icon={Layers}
-        title={t('changes.changeStackNotice.noChangeStackYet')}
+        title={t('changes.changeStackNotice.emptyTitle')}
         action={back}
       >
-        {t('changes.changeStackNotice.aStackAppearsHereWhen')}
+        {t('changes.changeStackNotice.emptyDescription')}
       </EmptyState>
     </Notice>
   );

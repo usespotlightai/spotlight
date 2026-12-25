@@ -115,12 +115,12 @@ export const shaped = (body: string): Field[] | null => {
 };
 
 const LABELS = {
-  message: t('common.detail.messages'),
-  thought: t('common.detail.thoughts'),
-  tool: t('common.detail.tools'),
-  planned: t('common.detail.plans'),
-  hook: t('common.detail.hooks'),
-  reported: t('common.detail.reported'),
+  message: t('common.detail.kind.message'),
+  thought: t('common.detail.kind.thought'),
+  tool: t('common.detail.kind.tool'),
+  planned: t('common.detail.kind.planned'),
+  hook: t('common.detail.kind.hook'),
+  reported: t('common.detail.kind.reported'),
 };
 
 type ContentKind = keyof typeof LABELS;

@@ -39,7 +39,7 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
       className="flex flex-col gap-1.5"
     >
       <h2 id="task-corrections" className={TASK_PROPERTIES_HEADING}>
-        {t('maintenance.taskCorrections.corrections')}
+        {t('maintenance.taskCorrections.title')}
       </h2>
       {isError && (
         <p role="alert" className="text-destructive text-sm">

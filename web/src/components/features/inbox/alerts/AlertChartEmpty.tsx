@@ -7,8 +7,8 @@ export function AlertChartEmpty({ deleted }: { deleted: boolean }) {
       className="text-muted-foreground text-xs leading-5"
     >
       {deleted
-        ? t('inbox.alertChartEmpty.theRunsBehindThisAlert')
-        : t('inbox.alertChartEmpty.noRunBehindThisAlert')}
+        ? t('inbox.alertChartEmpty.runsDeleted')
+        : t('inbox.alertChartEmpty.noReadings')}
     </p>
   );
 }

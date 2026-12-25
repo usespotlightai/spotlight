@@ -26,7 +26,7 @@ export function InviteOutcomes({ outcomes }: InviteOutcomesProps) {
 
       <div role="status">
         <ul
-          aria-label={t('members.inviteOutcomes.whatHappenedToEachAddress')}
+          aria-label={t('members.inviteOutcomes.listLabel')}
           className="flex flex-col"
         >
           {outcomes.map((each) => (

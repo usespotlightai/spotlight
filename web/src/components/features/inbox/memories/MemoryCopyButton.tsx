@@ -20,10 +20,10 @@ export function MemoryCopyButton({
   return (
     <DecisionButton
       variant={primary ? 'default' : 'outline'}
-      aria-label={copied ? t('inbox.memoryCopyButton.copied') : label}
+      aria-label={copied ? t('common.action.copied') : label}
       onClick={() => void copy(text)}
     >
-      {copied ? t('inbox.memoryCopyButton.copied') : children}
+      {copied ? t('common.action.copied') : children}
     </DecisionButton>
   );
 }

@@ -35,7 +35,7 @@ export function ReplyBox({
           <Composer
             label={label}
             placeholder={PROMPT}
-            submitLabel={t('review.replyBox.reply')}
+            submitLabel={t('review.replyBox.submit')}
             avatar={<ReviewerAvatar />}
             pending={pending}
             onCancel={() => onOpenChange(false)}

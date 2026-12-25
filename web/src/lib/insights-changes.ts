@@ -57,27 +57,27 @@ export const OUTCOME_MEASURES: readonly {
 }[] = [
   {
     id: 'accepted',
-    label: t('insights.insightsChanges.accepted'),
+    label: t('insights.insightsChanges.outcome.accepted'),
     lowerIsBetter: false,
   },
   {
     id: 'sent_back',
-    label: t('insights.insightsChanges.sentBackByAPerson'),
+    label: t('insights.insightsChanges.outcome.sentBack'),
     lowerIsBetter: true,
   },
   {
     id: 'passed',
-    label: t('insights.insightsChanges.passedOn'),
+    label: t('insights.insightsChanges.outcome.passed'),
     lowerIsBetter: false,
   },
   {
     id: 'checks_passed',
-    label: t('insights.insightsChanges.checksPassed'),
+    label: t('insights.insightsChanges.outcome.checksPassed'),
     lowerIsBetter: false,
   },
   {
     id: 'merged',
-    label: t('insights.insightsChanges.merged'),
+    label: t('insights.insightsChanges.outcome.merged'),
     lowerIsBetter: false,
   },
 ];
@@ -94,9 +94,9 @@ export const asOutcome = (raw: string): OutcomeMeasure =>
   OUTCOME_MEASURES.find((each) => each.id === raw)?.id ?? DEFAULT_OUTCOME;
 
 const SIZES: Record<RunSize, string> = {
-  small: t('insights.insightsChanges.small'),
-  medium: t('insights.insightsChanges.medium'),
-  large: t('insights.insightsChanges.large'),
+  small: t('insights.insightsChanges.size.small'),
+  medium: t('insights.insightsChanges.size.medium'),
+  large: t('insights.insightsChanges.size.large'),
 };
 
 export const RUN_SIZES: readonly RunSize[] = ['small', 'medium', 'large'];
@@ -108,8 +108,8 @@ export const asSize = (raw: string): RunSize | null =>
 
 export const sizeHintOf = (bound: SizeBound): string =>
   bound.maxLines === null || bound.maxSteps === null
-    ? t('insights.insightsChanges.anythingBigger')
-    : t('insights.insightsChanges.upToLinesOrSteps', {
+    ? t('insights.insightsChanges.sizeHintLargest')
+    : t('insights.insightsChanges.sizeHint', {
         lines: t('insights.insightsChanges.changedLines', {
           count: bound.maxLines,
         }),
@@ -283,14 +283,12 @@ export const CHANGE_HEADINGS: readonly NestedHeading[] = [
   },
 ];
 
-export const CHANGES_NOTE = t(
-  'insights.insightsChanges.everyStationConfigChangeLatest',
-);
+export const CHANGES_NOTE = t('insights.insightsChanges.description');
 
 const JUDGE_SIDES: Readonly<Record<JudgeReading['side'], string>> = {
-  accepted: t('insights.insightsChanges.acceptedSucceed'),
-  'sent-back': t('insights.insightsChanges.sentBackTheJudgePasses'),
-  discordance: t('insights.insightsChanges.sameJudgeDiscordance'),
+  accepted: t('insights.insightsChanges.judgeSide.accepted'),
+  'sent-back': t('insights.insightsChanges.judgeSide.sentBack'),
+  discordance: t('insights.insightsChanges.judgeSide.discordance'),
 };
 
 /** One re-judging reading of a judge change, before and after, against its bar. */

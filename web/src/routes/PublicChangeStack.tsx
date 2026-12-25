@@ -44,7 +44,7 @@ export function PublicChangeStack() {
       ) : failed(stacks) ? (
         <PageNotice>
           <CouldNotLoad
-            what={t('pages.publicChangeStack.theChangeStack')}
+            what={t('pages.publicChangeStack.loadErrorSubject')}
             retrying={stacks.isFetching}
             onRetry={() => void stacks.refetch()}
           />
@@ -57,7 +57,7 @@ export function PublicChangeStack() {
       ) : (
         <PageNotice>
           <p className="text-muted-foreground text-sm">
-            {t('pages.publicChangeStack.thisChangeStackIsNot')}
+            {t('pages.publicChangeStack.notFound')}
           </p>
         </PageNotice>
       )}

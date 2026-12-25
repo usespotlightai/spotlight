@@ -48,7 +48,7 @@ export function TaskTrace() {
             label: task?.title ?? t('pages.taskTrace.task'),
             to: nonEmpty(taskId) ? taskPath(slug, teamId, taskId) : undefined,
           },
-          { label: t('pages.taskTrace.trace') },
+          { label: t('pages.taskTrace.title') },
         ]
       : [];
   const { trail, forward } = useTrail(base, 2);
@@ -67,7 +67,7 @@ export function TaskTrace() {
     return (
       <PageNotice title={title}>
         <CouldNotLoad
-          what={t('pages.taskTrace.theTrace')}
+          what={t('pages.taskTrace.loadErrorSubject')}
           retrying={trace.isFetching}
           onRetry={() => void trace.refetch()}
         />
@@ -81,14 +81,14 @@ export function TaskTrace() {
         <PageNotice title={title}>
           <EmptyState
             icon={Activity}
-            title={t('pages.taskTrace.noRunsYet')}
+            title={t('pages.taskTrace.emptyTitle')}
             action={
               <ButtonLink to={taskPath(slug, teamId, taskId)} variant="outline">
-                {t('pages.taskTrace.openTheTask')}
+                {t('pages.taskTrace.openTask')}
               </ButtonLink>
             }
           >
-            {t('pages.taskTrace.theTraceFillsInAfter')}
+            {t('pages.taskTrace.emptyDescription')}
           </EmptyState>
         </PageNotice>
       </TrailContext>

@@ -22,19 +22,19 @@ export function EditorSetup({ app, reason, origin }: EditorSetupProps) {
       {reason === 'not-connected' ? (
         <div className="flex flex-col gap-1">
           <p className="font-medium text-foreground text-sm">
-            {t('editor.editorSetup.nameDidNotConnectTo', { name })}
+            {t('editor.editorSetup.notConnectedTitle', { name })}
           </p>
           <p className="text-muted-foreground text-xs leading-5">
-            {t('editor.editorSetup.ifASpotlightLoginPage')}
+            {t('editor.editorSetup.notConnectedDescription')}
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-1">
           <p className="font-medium text-foreground text-sm">
-            {t('editor.editorSetup.setUpThisComputerOnce')}
+            {t('editor.editorSetup.title')}
           </p>
           <p className="text-muted-foreground text-xs leading-5">
-            {t('editor.editorSetup.ifNameDidNotOpen', { name })}
+            {t('editor.editorSetup.description', { name })}
           </p>
         </div>
       )}
@@ -67,7 +67,7 @@ export function EditorSetup({ app, reason, origin }: EditorSetupProps) {
       </ol>
 
       <p className="text-muted-foreground text-xs leading-5">
-        {t('editor.editorSetup.nameAlsoNeedsTheRemote', { name })}
+        {t('editor.editorSetup.extensionHint', { name })}
       </p>
     </div>
   );

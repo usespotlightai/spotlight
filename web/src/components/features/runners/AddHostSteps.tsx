@@ -42,13 +42,13 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
   return (
     <Steps>
       <Step
-        title={t('runners.addHostSteps.createAPool')}
-        description={t('runners.addHostSteps.poolHostsThatShareOne')}
+        title={t('runners.addHostSteps.poolTitle')}
+        description={t('runners.addHostSteps.poolDescription')}
         open={shown === 1}
         onOpen={created ? pick(1) : undefined}
       >
         {pools.isPending ? (
-          <LoadingStatus label={t('runners.addHostSteps.loadingThePools')}>
+          <LoadingStatus label={t('runners.addHostSteps.poolsLoading')}>
             <Skeleton className="block h-[3.25rem] w-full max-w-md rounded-md" />
           </LoadingStatus>
         ) : (
@@ -65,10 +65,12 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
       <Step
         title={
           created
-            ? t('runners.addHostSteps.addTheMachineToThe', { key: created.key })
-            : t('runners.addHostSteps.addTheMachineToThePool')
+            ? t('runners.addHostSteps.machineTitleForPool', {
+                key: created.key,
+              })
+            : t('runners.addHostSteps.machineTitle')
         }
-        description={t('runners.addHostSteps.runThisCommandOnThe')}
+        description={t('runners.addHostSteps.machineDescription')}
         open={shown === 2}
         onOpen={created ? pick(2) : undefined}
       >
@@ -89,8 +91,8 @@ export function AddHostSteps({ slug, workspaceId }: AddHostStepsProps) {
       </Step>
 
       <Step
-        title={t('runners.addHostSteps.waitForTheHostTo')}
-        description={t('runners.addHostSteps.theAgentImageDownloadTakes')}
+        title={t('runners.addHostSteps.connectTitle')}
+        description={t('runners.addHostSteps.connectDescription')}
         open={shown === 3}
         onOpen={created ? pick(3) : undefined}
       >

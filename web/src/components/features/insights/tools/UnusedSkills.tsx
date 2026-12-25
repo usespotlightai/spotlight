@@ -48,10 +48,7 @@ export function UnusedSkills({
         </span>
       </NestedGroupRow>
 
-      <CollapsibleRows
-        open={open}
-        label={t('insights.unusedSkills.unusedSkills')}
-      >
+      <CollapsibleRows open={open} label={t('insights.unusedSkills.label')}>
         {unused.map((key) => (
           <li
             key={key}

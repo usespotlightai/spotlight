@@ -30,16 +30,16 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
     <InsightsCard
       flat
       tableOnly={cut.length > 0}
-      title={t('insights.cutMemories.cutThenRead')}
+      title={t('insights.cutMemories.title')}
       description={cutNote(memory)}
     >
       {cut.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          {t('insights.cutMemories.noRunReadAMemory')}
+          {t('insights.cutMemories.empty')}
         </p>
       ) : (
         <MemoryList
-          label={t('insights.cutMemories.memoriesCutThenRead')}
+          label={t('insights.cutMemories.listLabel')}
           columns={CUT_MEMORY_COLUMNS}
           details={CUT_DETAILS}
         >

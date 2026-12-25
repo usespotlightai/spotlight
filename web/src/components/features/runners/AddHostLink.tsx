@@ -11,7 +11,7 @@ type AddHostLinkProps = {
 
 export function AddHostLink({
   slug,
-  label = t('runners.addHostLink.addAHost'),
+  label = t('runners.addHostLink.label'),
 }: AddHostLinkProps) {
   return (
     <ButtonLink to={addHostPath(slug)} variant="outline">

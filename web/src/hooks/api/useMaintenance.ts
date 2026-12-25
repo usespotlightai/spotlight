@@ -41,7 +41,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
 const refused = (error: unknown): Error =>
-  new Error(messageOf(error, t('common.useMaintenance.sorryThatCouldNotBe')));
+  new Error(messageOf(error, t('common.useMaintenance.saveError')));
 
 const maintenanceKeys = {
   all: (teamId: string) => ['maintenance', teamId] as const,
