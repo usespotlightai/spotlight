@@ -442,6 +442,19 @@ describe('a task awaiting the turn its run handed over', () => {
     expect(answered.answeredTurnAt).toEqual(NOW);
   });
 
+  it('forgets the answer to the last turn once it awaits the next one', () => {
+    const next = answer(awaiting()).awaitTurn({
+      turn: AwaitedTurn.of(RUN, 2),
+      note: newNote('And which region?', Voice.station(RUN)),
+      session: null,
+      runner: null,
+      runAsked: true,
+    });
+
+    expect(next.awaitingReview).toBe(true);
+    expect(next.answeredTurnAt).toBeNull();
+  });
+
   it('says an answer to an approval was to no turn (R7b)', () => {
     const said = instanceOf(
       TaskAnswered,
