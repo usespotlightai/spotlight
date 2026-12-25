@@ -24,17 +24,10 @@ const WORDING: Record<
     destructive: boolean;
   }
 > = {
-  suspend: {
-    title: (name) => `Suspend ${name}?`,
-    description:
-      'They lose access to the workspace at once. They stay in the members list with their teams and their work, and you can unsuspend them later.',
-    confirm: 'Suspend',
-    busy: 'Suspending…',
-    destructive: true,
-  },
   unsuspend: {
     title: (name) => `Unsuspend ${name}?`,
-    description: 'They get back their role, their teams and their access.',
+    description:
+      'They get back their role, their teams and their access. Revoked tokens stay revoked, and they must connect their own accounts again.',
     confirm: 'Unsuspend',
     busy: 'Unsuspending…',
     destructive: false,
@@ -42,7 +35,7 @@ const WORDING: Record<
   leave: {
     title: () => 'Leave this workspace?',
     description:
-      'You lose access at once. You stay in the members list, and an admin or an owner can let you back in.',
+      'You lose access at once. You stay in the members list, and an admin or an owner can let you back in. Tokens and OIDC trusts you created keep working. Invitations you sent stop.',
     confirm: 'Leave workspace',
     busy: 'Leaving…',
     destructive: true,

@@ -1,43 +1,45 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import type { AccessQuestion } from '@/components/features/members/EndAccessDialog';
 import { MemberActions } from '@/components/features/members/MemberActions';
 import { MemberConfirmDialog } from '@/components/features/members/MemberConfirmDialog';
 import { SettingsRow } from '@/components/features/settings/SettingsRow';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
 import { useChangeMemberRole } from '@/hooks/api/useChangeMemberRole';
 import { useLeaveWorkspace } from '@/hooks/api/useLeaveWorkspace';
-import { useSuspendMember } from '@/hooks/api/useSuspendMember';
 import { useUnsuspendMember } from '@/hooks/api/useUnsuspendMember';
 import {
   describeTeams,
   type MemberChange,
   type WorkspaceMember,
 } from '@/lib/members';
-import { nameOfRole } from '@/lib/role';
+import { isAdmin, nameOfRole, type Role } from '@/lib/role';
 import { cn } from '@/lib/utils';
+
+// Somebody who lowers their own role is no longer an admin, so could revoke nothing afterwards.
+const stopsBeingAdmin = (member: WorkspaceMember, role: Role): boolean =>
+  isAdmin(member.role) && !isAdmin(role) && !member.mayLeave;
 
 type MemberRowProps = {
   slug: string;
   member: WorkspaceMember;
+  onEndAccess: (question: AccessQuestion) => void;
 };
 
-export function MemberRow({ slug, member }: MemberRowProps) {
+export function MemberRow({ slug, member, onEndAccess }: MemberRowProps) {
   const navigate = useNavigate();
   const changeRole = useChangeMemberRole(slug);
-  const suspend = useSuspendMember(slug);
   const unsuspend = useUnsuspendMember(slug);
   const leave = useLeaveWorkspace(slug);
   const [asking, setAsking] = useState<MemberChange | null>(null);
   const suspended = member.suspendedAt !== null;
-  const confirming = { suspend, unsuspend, leave }[asking ?? 'suspend'];
+  const confirming = { unsuspend, leave }[asking ?? 'unsuspend'];
 
   const confirm = () => {
     const done = { onSuccess: () => setAsking(null) };
 
-    if (asking === 'suspend') {
-      suspend.mutate(member.id, done);
-    } else if (asking === 'unsuspend') {
+    if (asking === 'unsuspend') {
       unsuspend.mutate(member.id, done);
     } else if (asking === 'leave') {
       leave.mutate(undefined, { onSuccess: () => void navigate('/') });
@@ -81,9 +83,14 @@ export function MemberRow({ slug, member }: MemberRowProps) {
             mayBeUnsuspended={member.mayBeUnsuspended}
             mayLeave={member.mayLeave}
             disabled={changeRole.isPending}
-            onChangeRole={(role) =>
-              changeRole.mutate({ userId: member.id, role })
-            }
+            onChangeRole={(role) => {
+              if (stopsBeingAdmin(member, role)) {
+                onEndAccess({ member, change: 'make-member' });
+              } else {
+                changeRole.mutate({ userId: member.id, role });
+              }
+            }}
+            onSuspend={() => onEndAccess({ member, change: 'suspend' })}
             onAsk={(change) => {
               confirming.reset();
               setAsking(change);

@@ -1,0 +1,149 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useEndMemberAccess } from '@/hooks/api/useEndMemberAccess';
+import { oidcTrust, workspaceToken } from '@/mocks/world/settings';
+
+const calls: string[] = [];
+const suspended = vi.fn<() => unknown>();
+const lowered = vi.fn<(options: unknown) => unknown>();
+const deleted = vi.fn<(id: string) => unknown>();
+const tokens = vi.fn<() => unknown>();
+const trusts = vi.fn<() => unknown>();
+
+vi.mock('@/lib/api', () => ({
+  suspendMember: async () => {
+    calls.push('suspend');
+    return suspended();
+  },
+  changeMemberRole: async (options: unknown) => {
+    calls.push('role');
+    return lowered(options);
+  },
+  deleteWorkspaceToken: async ({ path }: { path: { id: string } }) => {
+    calls.push(`revoke ${path.id}`);
+    return deleted(path.id);
+  },
+  listWorkspaceTokens: async () => {
+    calls.push('tokens');
+    return { data: { items: tokens() } };
+  },
+  listWorkspaceOidcTrusts: async () => {
+    calls.push('trusts');
+    return { data: trusts() };
+  },
+}));
+
+const TERRAFORM = workspaceToken('terraform', { issuedBy: 'user_3' });
+const REPORTS = workspaceToken('reports', { issuedBy: 'user_3' });
+
+const ending = () => {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return renderHook(() => useEndMemberAccess('acme', 'ws_1'), { wrapper })
+    .result;
+};
+
+const ASKED = {
+  userId: 'user_3',
+  change: 'suspend',
+  changed: false,
+  revoke: [TERRAFORM],
+  keep: new Set([REPORTS.id]),
+} as const;
+
+describe('useEndMemberAccess', () => {
+  beforeEach(() => {
+    calls.length = 0;
+    suspended.mockReturnValue({});
+    lowered.mockReturnValue({});
+    deleted.mockReturnValue({});
+    tokens.mockReturnValue([REPORTS]);
+    trusts.mockReturnValue([]);
+  });
+
+  it('suspends first, then revokes, then reads the tokens and trusts again', async () => {
+    const result = ending();
+    act(() => result.current.mutate(ASKED));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls).toEqual([
+      'suspend',
+      `revoke ${TERRAFORM.id}`,
+      'tokens',
+      'trusts',
+    ]);
+    expect(result.current.data).toEqual({
+      tokens: [],
+      trusts: [],
+      checked: true,
+    });
+  });
+
+  it('revokes nothing when the person could not be suspended', async () => {
+    suspended.mockReturnValue({ error: { message: 'Not below you.' } });
+    const result = ending();
+    act(() => result.current.mutate(ASKED));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error?.message).toBe('Not below you.');
+    expect(calls).toEqual(['suspend']);
+  });
+
+  it('answers with what still works: a token not revoked, and what was made meanwhile', async () => {
+    const made = workspaceToken('made-meanwhile', { issuedBy: 'user_3' });
+    const trust = oidcTrust('made-meanwhile', {
+      createdBy: { id: 'user_3', name: 'Maya Chen' },
+    });
+    deleted.mockImplementation(() => {
+      throw new Error('The workspace-token is at version 2');
+    });
+    tokens.mockReturnValue([{ ...TERRAFORM, version: 2 }, REPORTS, made]);
+    trusts.mockReturnValue([trust]);
+    const result = ending();
+    act(() => result.current.mutate(ASKED));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({
+      tokens: [{ ...TERRAFORM, version: 2 }, made],
+      trusts: [trust],
+      checked: true,
+    });
+  });
+
+  it('answers with the tokens it could not revoke when they cannot be read again', async () => {
+    deleted.mockImplementation(() => {
+      throw new Error('offline');
+    });
+    tokens.mockImplementation(() => {
+      throw new Error('offline');
+    });
+    const result = ending();
+    act(() => result.current.mutate(ASKED));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({
+      tokens: [TERRAFORM],
+      trusts: [],
+      checked: false,
+    });
+  });
+
+  it('only revokes once the change went through, and lowers a role to member', async () => {
+    const result = ending();
+    act(() => result.current.mutate({ ...ASKED, changed: true }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls[0]).toBe(`revoke ${TERRAFORM.id}`);
+
+    act(() => result.current.mutate({ ...ASKED, change: 'make-member' }));
+    await waitFor(() => expect(lowered).toHaveBeenCalledTimes(1));
+    expect(lowered).toHaveBeenCalledWith({
+      path: { slug: 'acme', userId: 'user_3' },
+      body: { role: 'member' },
+    });
+  });
+});

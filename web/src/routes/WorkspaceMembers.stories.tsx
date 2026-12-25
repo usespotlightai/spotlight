@@ -8,7 +8,12 @@ import { api, noContent, notFound } from '@/mocks/http';
 import { useHandlers } from '@/mocks/overrides';
 import { SLUG } from '@/mocks/world';
 import { membersWorld } from '@/mocks/world/members';
-import { SIGNED_IN } from '@/mocks/world/settings';
+import { TOM } from '@/mocks/world/people';
+import {
+  settingsWorld,
+  SIGNED_IN,
+  workspaceToken,
+} from '@/mocks/world/settings';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 import type { Interaction } from '@/stories/interaction';
 
@@ -64,11 +69,11 @@ const askToSuspend: Interaction = async (screen, user) => {
 
 const suspend: Interaction = async (screen, user) => {
   await askToSuspend(screen, user);
-  await user.click(
-    within(
-      await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
-    ).getByRole('button', { name: 'Suspend' }),
-  );
+  const confirm = within(
+    await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+  ).getByRole('button', { name: 'Suspend' });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await user.click(confirm);
 };
 
 const actOnInvite =
@@ -254,9 +259,17 @@ export const ChangingTheRoleOfSomeoneAboveYouFails: Story = {
     member.focus();
     await userEvent.keyboard('{Enter}');
 
-    await expect(
-      await screen.findByText('You can only set roles for people below you.'),
-    ).toBeVisible();
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Make Priya Nair a member?' }),
+    );
+    const confirm = dialog.getByRole('button', { name: 'Make a member' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    await waitFor(() =>
+      expect(dialog.getByRole('alert')).toHaveTextContent(
+        'You can only set roles for people below you.',
+      ),
+    );
     await waitFor(() =>
       expect(
         within(rowOf(canvas.getByText('Priya Nair'))).getByText('Admin'),
@@ -285,6 +298,31 @@ export const ConfirmingASuspension: Story = {
       name: 'Suspend Tom Becker?',
     });
     await waitFor(() => expect(dialog).toBeVisible());
+  },
+};
+
+export const SuspendingSomebodyWithTokens: Story = {
+  play: async ({ canvas, userEvent }) => {
+    settingsWorld().tokens.push(
+      workspaceToken('nightly', {
+        scopes: ['configure', 'secrets'],
+        issuedBy: TOM.id,
+      }),
+      workspaceToken('reports', { issuedBy: TOM.id, expiresAt: null }),
+    );
+    await askToSuspend(screen, userEvent);
+    await userEvent.click(
+      await within(
+        await screen.findByRole('dialog', { name: 'Suspend Tom Becker?' }),
+      ).findByRole('button', { name: 'Suspend and revoke 2 tokens' }),
+    );
+    await expect(
+      await canvas.findByRole('heading', { name: /^Suspended\s*1/ }),
+    ).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expect(
+      settingsWorld().tokens.some((each) => each.issuedBy === TOM.id),
+    ).toBe(false);
   },
 };
 
