@@ -27,25 +27,25 @@ export class StopSupersededChecks {
       pullRequest,
     );
 
-    for (const earlier of ofPullRequest) {
-      if (check.supersedes(earlier) && earlier.replayId) {
-        await this.stop(earlier.replayId);
-      }
-    }
+    await this.stop(
+      ofPullRequest.flatMap((earlier) =>
+        check.supersedes(earlier) && earlier.replayId ? [earlier.replayId] : [],
+      ),
+    );
   }
 
-  private stop(replayId: ReplayId): Promise<void> {
+  private stop(ids: readonly ReplayId[]): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const replay = await this.replays.find(replayId);
-
-      if (replay?.isStoppable) {
-        await this.replays.save(
-          replay.stop(
-            this.clock.now(),
-            ChangeActor.spotlight(replay.workspaceId),
-            'superseded',
-          ),
-        );
+      for (const replay of await this.replays.lockedMany(ids)) {
+        if (replay.isStoppable) {
+          await this.replays.save(
+            replay.stop(
+              this.clock.now(),
+              ChangeActor.spotlight(replay.workspaceId),
+              'superseded',
+            ),
+          );
+        }
       }
     });
   }
