@@ -887,6 +887,8 @@ export class InMemoryReplays {
         const found = this.replays.get(id.value);
         return found ? [found] : [];
       }),
+    locked: async (id) => this.replays.get(id.value) ?? null,
+    lockedMany: async (ids) => this.replayRepository.findMany(ids),
     ranAs: async (run: RunId) =>
       [...this.replays.values()].find((each) => each.ran(run)) ?? null,
     ofSet: async (setId) =>
@@ -991,6 +993,29 @@ export class InMemoryReplays {
       }
     },
   };
+
+  // The replays while their runs start: another save comes between a read and its save, unless the read locked the replay.
+  whileRunsStart(): ReplayRepository {
+    const locked = new Set<string>();
+    const locking = (ids: readonly ReplayId[]) => {
+      for (const id of ids) {
+        locked.add(id.value);
+      }
+      return this.replayRepository.findMany(ids);
+    };
+
+    return {
+      ...this.replayRepository,
+      locked: async (id) => (await locking([id]))[0] ?? null,
+      lockedMany: locking,
+      save: async (replay) => {
+        if (!locked.has(replay.id.value)) {
+          throw new ReplayVersionConflictError(replay.id.value);
+        }
+        await this.replayRepository.save(replay);
+      },
+    };
+  }
 
   readonly searchRepository: SearchRepository = {
     find: async (id: SearchId) => this.searches.get(id.value) ?? null,

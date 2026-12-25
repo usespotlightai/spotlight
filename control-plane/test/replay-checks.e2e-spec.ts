@@ -48,6 +48,7 @@ import {
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
+import { duringASave, whileSaved } from './support/held-saves';
 import { keptSet } from './support/kept-sets';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
@@ -536,7 +537,8 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('a replay check', () => {
+// A test that ran out of time would go on inside the next one, at the same station, and its check would keep the next one's baseline running.
+describe('a replay check', { timeout: 180_000 }, () => {
   it('answers no-runs-to-replay, saying why, when the station has no replay set yet', async () => {
     const rejected = (await bearing(planToken)
       .post(`${teamPath()}/replay-checks`, checkBody(planned()))
@@ -1172,6 +1174,62 @@ describe('a replay check', () => {
       baseline: { state: 'stopped' },
       stopNote: null,
     });
+  });
+
+  it('is stopped while its runs start, although its replay and its baseline are saved again and again', async () => {
+    await createSet([originals[0], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, starting still.' }),
+    );
+    const baseline = await baselineOf(check);
+    const stop = () =>
+      bearing(planToken)
+        .post(`${teamPath()}/replay-checks/${check.id}/stop`, {}, null)
+        .then((answer) => answer);
+
+    const answer = await whileSaved(app, check.replayId, () =>
+      whileSaved(app, present(baseline), stop),
+    );
+
+    expect(answer.status).toBe(200);
+    expect(bodyOf(answer)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: { state: 'stopped', stoppedBecause: 'requested' },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+      stopNote: null,
+    });
+  });
+
+  it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {
+    await createSet([originals[1], await anOriginal()]);
+    const [one, two] = await Promise.all([
+      startCheck(planned({ prompt: 'Build it, both.' }), 61),
+      startCheck(planned({ prompt: 'Build it, both stopped.' }), 62),
+    ]);
+    const shared = present(await baselineOf(one));
+
+    expect(await baselineOf(two)).toBe(shared);
+
+    const answers = await duringASave(app, shared, 2, () =>
+      Promise.all(
+        [one, two].map((each) =>
+          bearing(planToken)
+            .post(`${teamPath()}/replay-checks/${each.id}/stop`, {}, null)
+            .then((answer) => answer),
+        ),
+      ),
+    );
+
+    expect(answers.map((each) => each.status)).toEqual([200, 200]);
+    expect(
+      firstOf(
+        await db
+          .select({ state: schema.replay.state })
+          .from(schema.replay)
+          .where(eq(schema.replay.id, shared)),
+      )?.state,
+    ).toBe('stopped');
   });
 
   it('replays a change to the memory sets of the station as planned, never as dependency-changed, and keeps checks of other memories apart', async () => {
