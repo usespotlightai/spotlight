@@ -4,11 +4,14 @@ import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
   RUN_FACTS,
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
 import { RunLeases } from '@runs/application/services/run-leases.service';
+import { DrizzleHarnessHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/harness-hold.repository';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, ne, sql } from 'drizzle-orm';
@@ -159,6 +162,7 @@ const stored = async (runId: string) => {
     .select({
       state: schema.run.state,
       attempt: schema.run.attempt,
+      claimedBy: schema.run.claimedBy,
       heldAttempts: schema.run.heldAttempts,
       retryProbeAttempts: schema.run.retryProbeAttempts,
       failure: schema.run.failure,
@@ -414,6 +418,29 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     const next = await eventually(claim);
 
     expect(await holdOf()).toMatchObject({ probeRunId: next.work.run.id });
+  });
+
+  it('knows the runner of the run let through only from the server that let it through, as one that does not know runners leaves the last one there', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(60 * 60_000));
+    await resetCame();
+    const probe = await eventually(claim);
+    const holds = new DrizzleHarnessHoldRepository(app.get(DrizzleContext));
+    const found = async () =>
+      (await holds.find(team.workspaceId, HarnessId.of('dev')))?.probe;
+
+    expect(probe.work.run.id).toBe(runId);
+    expect((await found())?.runner?.value).toBe(
+      (await stored(runId)).claimedBy,
+    );
+
+    await db
+      .update(schema.harnessHold)
+      .set({ probedAt: new Date(Date.now() + 1_000) })
+      .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
+
+    expect(await found()).toMatchObject({ runner: null });
   });
 
   it('lets only one of the claims racing for a hold that just expired through', async () => {

@@ -4258,9 +4258,17 @@ describe('Task, reacting to what happened', () => {
     members: TeamMembers.of([]),
   };
   const note = { line: LINE, body: newNote.body, anchor: null };
+  const asks = {
+    ...note,
+    kind: 'asks' as const,
+    closed: {
+      url: PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
+      merged: false,
+      at: NOW,
+    },
+  };
 
   it('asks a person only while no run works on it', () => {
-    const asks = { ...note, kind: 'asks' as const };
     const working = added().assignRun(RUN, LINE);
 
     expect(added().reactTo(asks, on)?.awaitingReview).toBe(true);
@@ -4276,9 +4284,7 @@ describe('Task, reacting to what happened', () => {
     const waiting = added().askedAbout(newNote, null);
     waiting.pullEvents();
 
-    const told = present(
-      waiting.reactTo({ ...note, kind: 'asks' as const }, on),
-    );
+    const told = present(waiting.reactTo(asks, on));
 
     expect(told.awaitingReview).toBe(true);
     expect(told.notes).toHaveLength(2);

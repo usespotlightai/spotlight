@@ -73,12 +73,15 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     }
   }
 
+  // Locks the check, then the replays it stops, before it reads what it decides by. While their runs start, their replays are saved again and again, and a stop that only reads them would always be too late. Two checks that share a baseline are stopped one after the other, so the later one sees that no other check measures against it any more.
   private async stop(id: ReplayCheckId, by: ChangeActor): Promise<void> {
     const check = await this.checks.locked(id);
 
     if (!check) {
       throw new UnknownReplayCheckError(id.value);
     }
+
+    await this.replays.lockedMany(await this.evaluations.stoppableOf(check));
 
     const { evaluation, replay, baseline } = await this.evaluations.of(check);
     const at = this.clock.now();
