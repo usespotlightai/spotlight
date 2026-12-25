@@ -9,6 +9,7 @@ import type {
 import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
 import { FullPools } from '@runners/application/services/full-pools';
 import { Runners } from '@runners/application/services/runners.service';
+import { UnreadyImages } from '@runners/application/services/unready-images';
 import type { Egress } from '@runners/domain/aggregates/egress.aggregate';
 import {
   anEgress,
@@ -124,6 +125,8 @@ const running = (
   const saved: Runner[] = [];
   const called: ProvisionCall[] = [];
   const fullPools = new FullPools();
+  const unreadyImages = new UnreadyImages();
+  const informed: unknown[] = [];
   let issued = 0;
   const { sandboxes, placements } = storedSandboxes(
     {},
@@ -198,15 +201,29 @@ const running = (
     }),
     partial<LoggerPort>({
       warn: () => undefined,
+      info: (fields: unknown) => {
+        informed.push(fields);
+      },
       error: (fields: unknown) => {
         logged.push(fields);
       },
     }),
     fullPools,
+    unreadyImages,
     { now: () => input.answeredAt ?? STARTED_AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, called, logged, hosts, fullPools };
+  return {
+    service,
+    added,
+    saved,
+    called,
+    logged,
+    informed,
+    hosts,
+    fullPools,
+    unreadyImages,
+  };
 };
 
 describe('Runners', () => {
@@ -875,6 +892,79 @@ describe('Runners', () => {
       expect(called).toEqual([]);
       expect(added).toEqual([]);
       expect(fullPools.holds(request.poolId, after(120_999))).toBe(true);
+    });
+
+    describe('to a pool that is not ready for the image', () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const image = RunnerImage.of(IMAGE);
+      const forImage = { ...request, image: IMAGE };
+      const notReady = {
+        outcome: 'not-ready',
+        detail: 'The image is being prepared.',
+        retryAfterMs: 15_000,
+      } as const;
+
+      it('releases the runner, holds that image from when the answer came, and logs the reason', async () => {
+        const { service, saved, informed, fullPools, unreadyImages } = running(
+          aPushPool(),
+          { answer: notReady, answeredAt: after(8_000) },
+        );
+
+        await expect(service.provision(forImage, STARTED_AT)).resolves.toEqual({
+          outcome: 'not-ready',
+        });
+        expect(saved[0]?.isDiscarded).toBe(true);
+        expect(unreadyImages.holds(request.poolId, image, after(22_999))).toBe(
+          true,
+        );
+        expect(unreadyImages.holds(request.poolId, image, after(23_000))).toBe(
+          false,
+        );
+        expect(fullPools.holds(request.poolId, after(8_000))).toBe(false);
+        expect(informed).toEqual([
+          expect.objectContaining({
+            pool: request.poolId,
+            image: IMAGE,
+            reason: 'The image is being prepared.',
+          }),
+        ]);
+      });
+
+      it('makes no call for the held image, and calls for another one', async () => {
+        const { service, called, added, unreadyImages } = running(aPushPool());
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await expect(service.provision(forImage, STARTED_AT)).resolves.toEqual({
+          outcome: 'not-ready',
+        });
+        expect(called).toEqual([]);
+        expect(added).toEqual([]);
+
+        await expect(
+          service.provision({ ...request, image: null }, STARTED_AT),
+        ).resolves.toEqual({ outcome: 'provisioned' });
+      });
+
+      it('forgets the image once the pool takes work with it', async () => {
+        const { service, unreadyImages } = running(aPushPool(), {
+          answeredAt: after(15_000),
+        });
+        unreadyImages.noteNotReady(request.poolId, image, {
+          calledAt: STARTED_AT,
+          answeredAt: STARTED_AT,
+          retryAfterMs: 15_000,
+        });
+
+        await service.provision(forImage, after(15_000));
+
+        expect(unreadyImages.roomsIn(request.poolId, after(15_000))).toEqual(
+          [],
+        );
+      });
     });
 
     it('still says why provision failed when releasing the runner fails, and logs it', async () => {

@@ -1,5 +1,6 @@
 import type {
   HostOfferAtWork,
+  ImageRoomAtWork,
   PoolAtWork,
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
@@ -194,6 +195,7 @@ const provisioning = (
   } = {},
   liveKeys: readonly string[] = [],
   hostOffers: readonly HostOfferAtWork[] = [],
+  imageRooms: Record<string, readonly ImageRoomAtWork[]> = {},
 ) => {
   const logger = {
     debug: vi.fn(),
@@ -342,6 +344,7 @@ const provisioning = (
 
           return maxRuns === null ? null : Math.max(0, maxRuns - running);
         },
+        imageRoomsIn: (poolId: string) => imageRooms[poolId] ?? [],
       }),
       partial<RunnersPort>({ provision, release, egressRefused }),
       partial<SandboxesPort>({
@@ -1336,6 +1339,120 @@ describe('ProvisionWork', () => {
 
     expect(reached.ticks).toBeLessThanOrEqual(10);
     expect(reached.mostReads).toBeLessThanOrEqual(2);
+  });
+
+  describe('when a pool is not ready for an image', () => {
+    const GEARS = RunnerImage.of('ghcr.io/acme/gears:1');
+    const withImage = (id: string, image: RunnerImage | null) =>
+      waiting(id, [], 'ws_1', image);
+    const pooled = (
+      queue: readonly Run[],
+      imageRooms: Record<string, readonly ImageRoomAtWork[]>,
+      pools = [aPool('burst')],
+      checks: readonly WaitingReviewWork[] = [],
+    ) =>
+      provisioning(
+        queue,
+        pools,
+        {},
+        NOON,
+        0,
+        { awaiting: checks },
+        [],
+        [],
+        imageRooms,
+      );
+    const started = (
+      provision: ReturnType<typeof provisioning>['provision'],
+    ): readonly string[] =>
+      provision.mock.calls.map(([request]) => request.work.id);
+
+    it('starts the work behind 30 held runs in the same tick, and says why they wait', async () => {
+      const { provisioner, provision, waits } = pooled(
+        [
+          ...Array.from({ length: 30 }, (_, index) =>
+            withImage(`held_${index}`, WIDGETS),
+          ),
+          withImage('gears_1', GEARS),
+          withImage('plain_1', null),
+        ],
+        { pool_burst: [{ image: WIDGETS, left: 0 }] },
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['gears_1', 'plain_1']);
+      expect(waits.note.mock.calls[0]?.[0]).toHaveLength(30);
+      expect(waits.note.mock.calls[0]?.[0][0]).toMatchObject({
+        reason: 'no-pool-has-room',
+      });
+    });
+
+    it('asks for one piece of work once the hold is over, a check before a run, and starts the others', async () => {
+      const { provisioner, provision } = pooled(
+        [
+          ...Array.from({ length: 30 }, (_, index) =>
+            withImage(`held_${index}`, WIDGETS),
+          ),
+          withImage('gears_1', GEARS),
+        ],
+        { pool_burst: [{ image: WIDGETS, left: 1 }] },
+        [aPool('burst')],
+        [aWaitingCheck('check_1', [], WIDGETS)],
+      );
+
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['check_1', 'gears_1']);
+    });
+
+    it('gives the held work to another pool that fits it', async () => {
+      const { provisioner, provision } = pooled(
+        [withImage('run_1', WIDGETS)],
+        { pool_a: [{ image: WIDGETS, left: 0 }] },
+        [aPool('a'), aPool('b')],
+      );
+
+      await provisioner.due();
+
+      expect(provision.mock.calls.map(([request]) => request.poolId)).toEqual([
+        'pool_b',
+      ]);
+    });
+
+    it('keeps the run queued, and counts no failed attempt', async () => {
+      const { provisioner, run } = provisioning(
+        [withImage('run_1', WIDGETS)],
+        [aPool('burst')],
+        { pool_burst: { outcome: 'not-ready' } },
+      );
+
+      await provisioner.due();
+
+      expect(run('run_1').state).toBe('queued');
+      expect(run('run_1').reservation).toBeNull();
+      expect(run('run_1').provisioning.attempts).toBe(0);
+    });
+
+    it('reads the queue again once the hold is over', async () => {
+      const imageRooms: Record<string, readonly ImageRoomAtWork[]> = {
+        pool_burst: [{ image: WIDGETS, left: 0 }],
+      };
+      const { provisioner, provision, awaitingProvision } = pooled(
+        [withImage('run_1', WIDGETS)],
+        imageRooms,
+      );
+
+      await provisioner.due();
+      await provisioner.due();
+
+      expect(awaitingProvision).toHaveBeenCalledTimes(1);
+
+      imageRooms.pool_burst = [{ image: WIDGETS, left: 1 }];
+      await provisioner.due();
+
+      expect(started(provision)).toEqual(['run_1']);
+    });
   });
 
   it('sweeps one page further each tick, and starts at the head again after a short page', async () => {
