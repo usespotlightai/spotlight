@@ -91,6 +91,7 @@ import {
 import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import { EDITOR_SESSIONS } from '@runners/application/ports/editor-sessions.port';
+import { ENDED_PLATFORM_RUNNERS } from '@runners/application/ports/ended-platform-runners.port';
 import { FORWARD_SESSIONS } from '@runners/application/ports/forward-sessions.port';
 import {
   HOST_OUTAGE_LOCKS,
@@ -157,6 +158,7 @@ import { ImportRunnerPoolHandler } from '@runners/application/queries/handlers/i
 import { ImportRunnerTrustHandler } from '@runners/application/queries/handlers/import-runner-trust.handler';
 import { ImportWorkspaceRunnersHandler } from '@runners/application/queries/handlers/import-workspace-runners.handler';
 import { ListEgressResourcesHandler } from '@runners/application/queries/handlers/list-egress-resources.handler';
+import { ListEndedPlatformRunnersHandler } from '@runners/application/queries/handlers/list-ended-platform-runners.handler';
 import { ListRunnerPoolResourcesHandler } from '@runners/application/queries/handlers/list-runner-pool-resources.handler';
 import { ListRunnerTrustResourcesHandler } from '@runners/application/queries/handlers/list-runner-trust-resources.handler';
 import { ListRunnersHandler } from '@runners/application/queries/handlers/list-runners.handler';
@@ -166,6 +168,7 @@ import { ReadEgressHandler } from '@runners/application/queries/handlers/read-eg
 import { ReadRunnerPoolHandler } from '@runners/application/queries/handlers/read-runner-pool.handler';
 import { ReadRunnerTrustHandler } from '@runners/application/queries/handlers/read-runner-trust.handler';
 import { ReadWorkspaceRunnersHandler } from '@runners/application/queries/handlers/read-workspace-runners.handler';
+import { ListEndedPlatformRunnersQuery } from '@runners/application/queries/list-ended-platform-runners.query';
 import { ListRunnersQuery } from '@runners/application/queries/list-runners.query';
 import {
   ImportEgressQuery,
@@ -225,6 +228,7 @@ import { InstallerAssets } from '@runners/infrastructure/installer/installer-ass
 import { DrizzleHostOutageLocks } from '@runners/infrastructure/persistence/drizzle/host-outage-locks';
 import { DrizzleHostSlotLocks } from '@runners/infrastructure/persistence/drizzle/host-slot-locks';
 import { DrizzleUsedTokens } from '@runners/infrastructure/persistence/drizzle/ledgers/used-tokens.ledger';
+import { DrizzleEndedPlatformRunners } from '@runners/infrastructure/persistence/drizzle/readers/ended-platform-runners.reader';
 import { DrizzleRunnerResources } from '@runners/infrastructure/persistence/drizzle/readers/runner-resources.reader';
 import { DrizzleRunnerReader } from '@runners/infrastructure/persistence/drizzle/readers/runner.reader';
 import { DrizzleSandboxPlacements } from '@runners/infrastructure/persistence/drizzle/readers/sandbox-placements.reader';
@@ -246,6 +250,7 @@ import {
   HostSandboxTunnels,
 } from '@runners/infrastructure/tunnels/host-sandbox-tunnels';
 import { runnersSubscribers } from '@runners/presentation/events/runners.subscribers';
+import { AdminEndedPlatformRunnersController } from '@runners/presentation/http/controllers/admin-ended-platform-runners.controller';
 import { AdminPlatformPoolController } from '@runners/presentation/http/controllers/admin-platform-pool.controller';
 import { EgressResourceController } from '@runners/presentation/http/controllers/egress-resource.controller';
 import { HostController } from '@runners/presentation/http/controllers/host.controller';
@@ -344,6 +349,7 @@ export const RUNNERS_CONTROLLERS: readonly Type[] = [
   EgressResourceController,
   WorkspaceRunnersResourceController,
   AdminPlatformPoolController,
+  AdminEndedPlatformRunnersController,
   SandboxPortsController,
   SandboxServersController,
 ];
@@ -1068,6 +1074,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   },
   { provide: IDLE_WORKING_COPIES, useExisting: RUNNER_READER },
   { provide: RUNNER_RESOURCES, useClass: DrizzleRunnerResources },
+  { provide: ENDED_PLATFORM_RUNNERS, useClass: DrizzleEndedPlatformRunners },
   { provide: RUNNER_DEFINITIONS, useClass: RunnerDefinitions },
 
   {
@@ -1079,6 +1086,12 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
     ) => new RunnerTokens(runners, tokens, clock),
   },
+
+  ...bindQueryHandler(
+    ListEndedPlatformRunnersQuery,
+    ListEndedPlatformRunnersHandler,
+    [ENDED_PLATFORM_RUNNERS],
+  ),
 
   ...bindQueryHandler(ListRunnersQuery, ListRunnersHandler, [
     WORKSPACE_ACCESS,
