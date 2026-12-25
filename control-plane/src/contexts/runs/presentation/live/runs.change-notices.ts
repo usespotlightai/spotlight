@@ -17,6 +17,7 @@ import type { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunReserved } from '@runs/domain/events/run-reserved.event';
 import type { RunResumed } from '@runs/domain/events/run-resumed.event';
+import type { RunSecretsNotAllowed } from '@runs/domain/events/run-secrets-not-allowed.event';
 import type { RunStarted } from '@runs/domain/events/run-started.event';
 import type { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point-recorded.event';
 import type { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
@@ -47,6 +48,7 @@ type RunEvent =
   | RunUnfetched
   | RunUsageLimited
   | RunCredentialRejected
+  | RunSecretsNotAllowed
   | RunUsageRecorded;
 
 const RUN_KINDS = [
@@ -70,6 +72,7 @@ const RUN_KINDS = [
   'run.unfetched',
   'run.usage-limited',
   'run.credential-rejected',
+  'run.secrets-not-allowed',
   'run.usage-recorded',
 ];
 
