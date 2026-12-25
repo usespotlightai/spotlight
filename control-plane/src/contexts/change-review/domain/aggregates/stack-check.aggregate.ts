@@ -1,6 +1,7 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckRedrafted } from '@change-review/domain/events/stack-check-redrafted.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
@@ -362,6 +363,13 @@ export class StackCheck extends EventRecorder {
       claimed.recordReservationDropped(stage.assignment.reservation);
     }
 
+    // The lease it had before ran out. A runner that takes the work again works on.
+    const { claimedBy } = stage.assignment.claim;
+
+    if (claimedBy && !claimedBy.equals(runner)) {
+      claimed.record(new StackCheckLeaseReleased(this.id, claimedBy));
+    }
+
     return claimed;
   }
 
@@ -461,7 +469,7 @@ export class StackCheck extends EventRecorder {
 
     return failed.skipped(
       'skip',
-      null,
+      assignment.claim.claimedBy,
       {
         status: 'skipped',
         skip: provisionFailed(failure, provisioning.attempts),
@@ -489,7 +497,7 @@ export class StackCheck extends EventRecorder {
 
     return this.droppingReservation(stage).skipped(
       'expire',
-      null,
+      stage.assignment.claim.claimedBy,
       {
         status: 'skipped',
         skip: queueTimeout(),
@@ -502,7 +510,7 @@ export class StackCheck extends EventRecorder {
     );
   }
 
-  delete(now: Date): StackCheck {
+  delete(): StackCheck {
     const { stage } = this;
 
     if (stage.kind !== 'waiting') {
@@ -510,8 +518,9 @@ export class StackCheck extends EventRecorder {
     }
 
     const deleted = this.droppingReservation(stage);
+    const { claimedBy } = stage.assignment.claim;
 
-    if (!stage.assignment.isLeasedAt(now)) {
+    if (!claimedBy) {
       return deleted;
     }
 
@@ -521,9 +530,7 @@ export class StackCheck extends EventRecorder {
         assignment: stage.assignment.withoutReservation().released(),
       },
     });
-    released.record(
-      new LeasedStackCheckDeleted(this.id, stage.assignment.claim.claimedBy),
-    );
+    released.record(new LeasedStackCheckDeleted(this.id, claimedBy));
 
     return released;
   }

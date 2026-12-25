@@ -223,7 +223,12 @@ export class PushDiff extends EventRecorder {
       claimed.recordReservationDropped(stage.assignment.reservation);
     }
 
-    return claimed;
+    // The lease it had before ran out. A runner that takes the work again works on.
+    const { claimedBy } = stage.assignment.claim;
+
+    return claimedBy?.equals(runner) === true
+      ? claimed
+      : this.leaseReleased(claimedBy, claimed);
   }
 
   beingDiffedBy(runner: RunnerId, now: Date): boolean {
@@ -325,7 +330,7 @@ export class PushDiff extends EventRecorder {
     });
     superseded.recordReservationDropped(stage.assignment.reservation);
 
-    return superseded;
+    return this.leaseReleased(stage.assignment.claim.claimedBy, superseded);
   }
 
   waitExpiredAt(now: Date): boolean {
@@ -354,10 +359,10 @@ export class PushDiff extends EventRecorder {
     });
     expired.recordReservationDropped(stage.assignment.reservation);
 
-    return expired;
+    return this.leaseReleased(stage.assignment.claim.claimedBy, expired);
   }
 
-  delete(now: Date): PushDiff {
+  delete(): PushDiff {
     const { stage } = this;
 
     if (stage.kind !== 'waiting') {
@@ -365,22 +370,18 @@ export class PushDiff extends EventRecorder {
     }
 
     const { assignment } = stage;
-    const leased = assignment.isLeasedAt(now);
 
-    if (!assignment.reservation && !leased) {
+    if (!assignment.holdsRunner) {
       return this;
     }
 
-    const kept = assignment.withoutReservation();
     const deleted = this.with({
       ...stage,
-      assignment: leased ? kept.released() : kept,
+      assignment: assignment.withoutReservation().released(),
     });
     deleted.recordReservationDropped(assignment.reservation);
 
-    return leased
-      ? this.leaseReleased(assignment.claim.claimedBy, deleted)
-      : deleted;
+    return this.leaseReleased(assignment.claim.claimedBy, deleted);
   }
 
   isReservedAt(now: Date): boolean {
@@ -456,7 +457,9 @@ export class PushDiff extends EventRecorder {
       : this.with({ ...stage, assignment });
     failed.recordReservationDropped(stage.assignment.reservation);
 
-    return failed;
+    return assignment.provisioning.exhausted
+      ? this.leaseReleased(stage.assignment.claim.claimedBy, failed)
+      : failed;
   }
 
   private recordReservationDropped(
@@ -473,8 +476,11 @@ export class PushDiff extends EventRecorder {
     }
   }
 
+  // Names the runner whose lease ended, also when it ran out unseen: nobody else tells that runner.
   private leaseReleased(runner: RunnerId | null, next: PushDiff): PushDiff {
-    next.record(new PushDiffLeaseReleased(this.id, runner));
+    if (runner) {
+      next.record(new PushDiffLeaseReleased(this.id, runner));
+    }
 
     return next;
   }

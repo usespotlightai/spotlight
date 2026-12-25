@@ -1023,23 +1023,16 @@ describe('Runners', () => {
     const existing = aRunner().claim(RunnerWork.run('run_1'), STARTED_AT);
     const { service, saved } = running(aPullPool(), { existing });
 
-    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT);
+    await service.workEnded({ kind: 'run', id: 'run_1' }, STARTED_AT, null);
 
     expect(saved[0]?.hasEnded).toBe(true);
   });
 
-  it('ends the runner that is done with its work and those that claimed it before, and lets the one that claimed it after work on', async () => {
+  it('ends only the runner of the work whose lease ended, and every runner of it where none is named', async () => {
     const work = RunnerWork.of('diff', 'diff_1');
-    const claimedBy = (id: string, seconds: number) =>
-      aRunner({ id }).claim(
-        work,
-        new Date(STARTED_AT.getTime() + seconds * 1_000),
-      );
-    const all = [
-      claimedBy('silent', 0),
-      claimedBy('done', 1),
-      claimedBy('next', 2),
-    ];
+    const all = ['before', 'done', 'next'].map((id) =>
+      aRunner({ id }).claim(work, STARTED_AT),
+    );
     const at = new Date(STARTED_AT.getTime() + 3_000);
     const endedAtWord = async (by: string | null) => {
       const { service, saved } = running(aPullPool(), { working: all });
@@ -1053,9 +1046,9 @@ describe('Runners', () => {
       return saved.map((each) => each.id.value);
     };
 
-    expect(await endedAtWord('done')).toEqual(['silent', 'done']);
+    expect(await endedAtWord('done')).toEqual(['done']);
     expect(await endedAtWord('gone')).toEqual([]);
-    expect(await endedAtWord(null)).toEqual(['silent', 'done', 'next']);
+    expect(await endedAtWord(null)).toEqual(['before', 'done', 'next']);
   });
 
   it('records the work a runner claimed', async () => {

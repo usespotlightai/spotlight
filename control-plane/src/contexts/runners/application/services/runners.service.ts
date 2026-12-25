@@ -357,15 +357,14 @@ export class Runners implements RunnersPort {
   async workEnded(
     work: LeasedWork,
     at: Date,
-    by: RunnerId | null = null,
+    by: RunnerId | null,
   ): Promise<void> {
     const leasing = await this.runners.findByWork(
       RunnerWork.of(work.kind, work.id),
     );
-    const last = by && (await this.runners.find(by));
 
     for (const each of leasing) {
-      if (by && !each.id.equals(by) && !(last && each.claimedBefore(last))) {
+      if (by && !each.id.equals(by)) {
         continue;
       }
 

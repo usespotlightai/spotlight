@@ -149,7 +149,6 @@ const deleting = (found: {
       partial<ChangeStackRepository>(stacks.repository),
       partial<DecisionSetRepository>(sets.repository),
       partial<PushDiffRepository>(diffs),
-      { now: () => NOW, sleep: async () => {} },
     ),
   };
 };

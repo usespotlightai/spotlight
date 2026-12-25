@@ -1,6 +1,7 @@
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
+import { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
@@ -511,7 +512,7 @@ describe('StackCheck', () => {
     expect(kinds(checked)).toEqual(['stack-check.checked']);
   });
 
-  it('names the runner that checked it or gave it up, and none where nobody finished', () => {
+  it('names the runner that had it last, and none where nobody did', () => {
     const passed = checking().recordResult(
       RUNNER,
       planned(),
@@ -523,9 +524,9 @@ describe('StackCheck', () => {
       skipOf('setup-failed', null),
       LATER,
     );
-    const expired = waiting().expireWait(
-      new Date(LATER.getTime() + WAITING_LIMIT_MS + 1),
-    );
+    const tooLate = new Date(LATER.getTime() + 2 * WAITING_LIMIT_MS);
+    const expired = waiting().expireWait(tooLate);
+    const lapsed = checking().expireWait(tooLate);
 
     expect(passed.pullEvents()).toMatchObject([
       { kind: 'stack-check.checked', runner: RUNNER },
@@ -535,6 +536,26 @@ describe('StackCheck', () => {
     ]);
     expect(expired.pullEvents()).toMatchObject([
       { kind: 'stack-check.checked', runner: null },
+    ]);
+    expect(lapsed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.checked', runner: RUNNER },
+    ]);
+  });
+
+  it('names the runner whose lease ran out where no other could be provisioned', () => {
+    const lapsed = checking();
+    const at = new Date((lapsed.claim.leaseExpiresAt?.getTime() ?? 0) + 1000);
+    const failed = lapsed
+      .reservedFor(OTHER, PoolId.of('pool_burst'), at)
+      .provisionFailed(
+        OTHER,
+        ProvisionFailure.of('not-allowed', 'the pool refused'),
+        at,
+      );
+
+    expect(failed.pullEvents()).toMatchObject([
+      { kind: 'stack-check.reservation-dropped', runner: OTHER },
+      { kind: 'stack-check.checked', runner: RUNNER },
     ]);
   });
 
@@ -638,6 +659,18 @@ describe('StackCheck', () => {
       expect(leased.claimedFor(OTHER, ANY, expired).claim.claimedBy).toEqual(
         OTHER,
       );
+    });
+
+    it('lets go of the runner whose lease ran out once another claims it', () => {
+      const leased = checking();
+      const expired = new Date(
+        (leased.claim.leaseExpiresAt?.getTime() ?? 0) + 1000,
+      );
+
+      expect(leased.claimedFor(OTHER, ANY, expired).pullEvents()).toEqual([
+        new StackCheckLeaseReleased(leased.id, RUNNER),
+      ]);
+      expect(leased.claimedFor(RUNNER, ANY, expired).pullEvents()).toEqual([]);
     });
 
     it('counts every claim and stops handing it out', () => {
@@ -1296,7 +1329,7 @@ describe('StackCheck', () => {
     it('releases the runner reserved for it', () => {
       const deleted = waiting()
         .reservedFor(RUNNER, PoolId.of('pool_burst'), LATER)
-        .delete(LATER);
+        .delete();
 
       expect(deleted.reservation).toBeNull();
       expect(deleted.pullEvents()).toEqual([
@@ -1309,11 +1342,11 @@ describe('StackCheck', () => {
     });
 
     it('releases nobody where no runner was reserved for it', () => {
-      expect(kinds(waiting().delete(LATER))).toEqual([]);
+      expect(kinds(waiting().delete())).toEqual([]);
     });
 
-    it('releases the runner still checking it', () => {
-      const deleted = checking().delete(LATER);
+    it('releases the runner that was checking it, also when its lease ran out', () => {
+      const deleted = checking().delete();
 
       expect(deleted.claim.claimedBy).toBeNull();
       expect(deleted.pullEvents()).toEqual([
@@ -1322,15 +1355,6 @@ describe('StackCheck', () => {
           RUNNER,
         ),
       ]);
-    });
-
-    it('releases nobody once the checking runner’s lease ran out', () => {
-      const check = checking();
-      const expired = new Date(
-        (check.claim.leaseExpiresAt?.getTime() ?? 0) + 1000,
-      );
-
-      expect(kinds(check.delete(expired))).toEqual([]);
     });
   });
 });

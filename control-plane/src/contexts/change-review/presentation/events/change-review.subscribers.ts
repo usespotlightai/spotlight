@@ -31,6 +31,7 @@ import type { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/re
 import type { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import type { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import type { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import type { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import type { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import {
@@ -130,6 +131,12 @@ export const changeReviewSubscribers = (
     ['stack-check.leased-check-deleted'],
     (event) =>
       runners.checkReleased(event.checkId.stackId, event.runner ?? null),
+    { callsOut: true },
+  ),
+  subscribing<StackCheckLeaseReleased>(
+    'change-review.release-runner-of-lapsed-check',
+    ['stack-check.lease-released'],
+    (event) => runners.checkReleased(event.checkId.stackId, event.runner),
     { callsOut: true },
   ),
   subscribing<PushDiffLeaseReleased>(

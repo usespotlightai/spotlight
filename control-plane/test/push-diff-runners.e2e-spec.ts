@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
+import { TaskDeletionReactions } from '@change-review/application/events/handlers/task-deletion-reactions.handler';
 import { PushDiff } from '@change-review/domain/aggregates/push-diff.aggregate';
 import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
+import { WAITING_LIMIT_MS } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { DrizzlePushDiffRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/push-diff.repository';
 import { pushDiff } from '@change-review/infrastructure/persistence/drizzle/schemas/push-diff.schema';
 import type { INestApplication } from '@nestjs/common';
@@ -14,7 +16,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -192,18 +194,13 @@ const failedOnceAndClaimedAgain = async () => {
 };
 
 describe('the runner of a push diff', () => {
-  it('works on when it claimed the diff before word came that the runner before it failed', async () => {
+  it('works on when word that the runner before it failed comes after it claimed the diff', async () => {
     const { diffId, first, second } = await failedOnceAndClaimedAgain();
 
-    expect((await renewedBy(first, diffId)).status).toBe(401);
-    expect((await renewedBy(second, diffId)).status).toBe(200);
-  });
-
-  it('works on when that word comes twice', async () => {
-    const { diffId, second } = await failedOnceAndClaimedAgain();
-
+    // The first word may have come before the claim. This one comes after it.
     await wordCameAgain(diffId);
 
+    expect((await renewedBy(first, diffId)).status).toBe(401);
     expect((await renewedBy(second, diffId)).status).toBe(200);
   });
 
@@ -219,27 +216,62 @@ describe('the runner of a push diff', () => {
     expect((await renewedBy(second, diffId)).status).toBe(401);
   });
 
-  it('ends once the next runner is done, when its own lease ran out and it never said so', async () => {
-    const diffId = await aWaitingDiff();
-    const silent = await eventually(claim);
+  const diffs = () => app.get(DrizzlePushDiffRepository, { strict: false });
 
-    await db
-      .update(pushDiff)
-      .set({ leaseExpiresAt: new Date(Date.now() - 1_000) })
-      .where(eq(pushDiff.id, diffId));
+  const stored = async (diffId: string): Promise<PushDiff> => {
+    const diff = await diffs().find(PushDiffId.of(diffId));
 
-    const next = await eventually(claim);
+    if (!diff) {
+      throw new Error(`No push diff ${diffId} is stored.`);
+    }
 
-    await failedBy(next, diffId);
-    await wordCame(diffId);
+    return diff;
+  };
 
-    const live = await db
-      .select({ id: schema.runner.id })
-      .from(schema.runner)
-      .where(
-        and(eq(schema.runner.workId, diffId), isNull(schema.runner.endedAt)),
-      );
+  const passedOn: Readonly<Record<string, (diffId: string) => Promise<void>>> =
+    {
+      'another runner claims the diff': async () => {
+        await eventually(claim);
+      },
+      'the diff fails after its wait': async (diffId) => {
+        const tooLate = new Date(Date.now() + 2 * WAITING_LIMIT_MS);
 
-    expect(live.map((each) => each.id)).not.toContain(silent.runnerId);
-  });
+        await diffs().save((await stored(diffId)).expireWait(tooLate));
+      },
+      'a newer push replaces the diff': async (diffId) => {
+        await diffs().save((await stored(diffId)).supersededAt(new Date()));
+      },
+      'the diff is deleted with its task': async (diffId) => {
+        await app
+          .get(TaskDeletionReactions, { strict: false })
+          .removePushDiffs((await stored(diffId)).taskId);
+      },
+    };
+
+  it.each(Object.keys(passedOn))(
+    'ends when its lease ran out, it never said so, and %s',
+    async (how) => {
+      const diffId = await aWaitingDiff();
+      const silent = await eventually(claim);
+
+      await db
+        .update(pushDiff)
+        .set({ leaseExpiresAt: new Date(Date.now() - 1_000) })
+        .where(eq(pushDiff.id, diffId));
+      await passedOn[how](diffId);
+      await wordCame(diffId);
+
+      const ended = await db
+        .select({ id: schema.runner.id })
+        .from(schema.runner)
+        .where(
+          and(
+            eq(schema.runner.workId, diffId),
+            isNotNull(schema.runner.endedAt),
+          ),
+        );
+
+      expect(ended.map((each) => each.id)).toEqual([silent.runnerId]);
+    },
+  );
 });

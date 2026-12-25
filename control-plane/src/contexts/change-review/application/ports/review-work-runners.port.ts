@@ -5,7 +5,7 @@ import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo'
 export const REVIEW_WORK_RUNNERS = Symbol('REVIEW_WORK_RUNNERS');
 
 export interface ReviewWorkRunnersPort {
-  // By: the runner whose lease ended. A runner that claimed the same work after it works on. Without it, every runner of the work ends.
+  // By: the runner whose lease ended, and only that one ends. Null ends every runner of the work: an earlier Spotlight did not name it, or the work is over and nobody had a lease.
   // At: when the check ended, where its event says. Without it, the runner ends now.
   checkReleased(
     stackId: ChangeStackId,

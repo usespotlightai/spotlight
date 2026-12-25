@@ -8,6 +8,6 @@ export class LeasedStackCheckDeleted implements DomainEvent {
   constructor(
     readonly checkId: StackCheckId,
     // The runner whose lease ended. Absent on an event recorded before it was kept.
-    readonly runner?: RunnerId | null,
+    readonly runner?: RunnerId,
   ) {}
 }

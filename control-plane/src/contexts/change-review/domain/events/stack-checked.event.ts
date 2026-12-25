@@ -18,7 +18,7 @@ export class StackChecked implements DomainEvent {
     readonly trial: boolean,
     readonly stack: RepositoryStack,
     readonly at: Date,
-    // The runner whose lease ended; null where none held one. Absent on an event recorded before it was kept.
+    // The runner whose lease ended; null where nobody had one, and then every runner of the work ends, since none can still be at it. Absent on an event recorded before it was kept.
     readonly runner?: RunnerId | null,
   ) {}
 }

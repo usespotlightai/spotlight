@@ -134,7 +134,7 @@ const applied = (diff: PushDiff, step: Step, now: Date): PushDiff => {
     case 'a newer push':
       return diff.supersededAt(now);
     case 'deleted':
-      return diff.delete(now);
+      return diff.delete();
     case '5 seconds':
     case '4 minutes 55':
     case '5 minutes':
@@ -214,7 +214,14 @@ const owed = ({ start, steps }: History) => {
       work = { ...work, reserved: null };
     }
   };
+  // Whoever had it last is let go, also when that lease ran out before.
+  const letHolderGo = () => {
+    if (work.held) {
+      told.push(`let go ${work.held.by}`);
+    }
+  };
   const end = (as: 'diffed' | 'superseded' | 'failed') => {
+    letHolderGo();
     drop();
     status = as;
     work = letGo(work);
@@ -241,6 +248,9 @@ const owed = ({ start, steps }: History) => {
         if (work.reserved?.by !== by) {
           drop();
         }
+        if (work.held?.by !== by) {
+          letHolderGo();
+        }
         work = takenBy(work, by, now);
       }
     } else if (step === 'reserved for a' || step === 'reserved for b') {
@@ -263,11 +273,10 @@ const owed = ({ start, steps }: History) => {
       taken = byA || !waiting;
 
       if (byA) {
-        told.push(`let go ${holderAt(work, now)}`);
-
         if (usedUp(work)) {
           end('failed');
         } else {
+          letHolderGo();
           work = letGo(work);
           told.push('queued again');
         }
@@ -276,7 +285,6 @@ const owed = ({ start, steps }: History) => {
       taken = byA || !waiting;
 
       if (byA) {
-        told.push(`let go ${holderAt(work, now)}`);
         end(SETTLED[step]);
       }
     } else if (step === 'reservation of a dropped') {
@@ -306,12 +314,9 @@ const owed = ({ start, steps }: History) => {
         end('superseded');
       }
     } else if (waiting) {
+      letHolderGo();
       drop();
-
-      if (held) {
-        told.push(`let go ${holderAt(work, now)}`);
-        work = letGo(work);
-      }
+      work = letGo(work);
     }
   }
 
@@ -353,11 +358,11 @@ oracleProperty({
   id: 'change-review-push-diffs',
   law: {
     statement:
-      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs, and then says why. A reservation still there when it ends is dropped, also after the hour. What a runner has settled stays, a newer push replaces only what no runner is making, and it is told which runner is let go.',
+      'One runner at a time makes the diff of a push: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It fails once no attempt is left, no runner can be had, or it has waited for more than an hour and no lease runs, and then says why. A reservation still there when it ends is dropped, also after the hour. What a runner has settled stays, a newer push replaces only what no runner is making, and it tells which runner it lets go: the one that is done, or the one whose lease ran out once the work goes to another runner or ends.',
     authority:
-      "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. push-diff.aggregate.spec.ts: 'fails with the reason trimmed and cut short once no attempt is left', 'fails, and lets go of the runner whose lease expired' and 'drops a reservation that is still there past the hour'. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
+      "push-diff.aggregate.spec.ts and runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; runner-assignment.vo.ts: WAITING_LIMIT_MS is an hour; provision-failure.vo.ts: 5 tries, from 5 seconds apart. push-diff.aggregate.spec.ts: 'fails with the reason trimmed and cut short once no attempt is left', 'fails, and lets go of the runner whose lease expired', 'lets go of the runner whose lease expired once another claims it' and 'drops a reservation that is still there past the hour'. The unit test it replaces: 'a push diff under any order of runner, provisioner, sweeper and newer pushes'.",
     limits:
-      'Three steps while it waits or is claimed and two from every other start, with two runners that fit. Which runners fit, and the wording of a failure, are in push-diff.aggregate.spec.ts; two writers at once in the database tests.',
+      'Three steps while it waits or is claimed and two from every other start, with two runners that fit. Which runners fit, and the wording of a failure, are in push-diff.aggregate.spec.ts; two writers at once in the database tests. A runner that takes the work again after its own lease ran out is not let go; a real runner takes work only once.',
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/push-diff.aggregate.ts#PushDiff.claimedFor',

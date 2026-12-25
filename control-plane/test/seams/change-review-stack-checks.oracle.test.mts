@@ -180,7 +180,7 @@ const applied = (check: StackCheck, step: Step, now: Date): StackCheck => {
     case 'checked again':
       return check.rechecking(now);
     case 'deleted':
-      return check.delete(now);
+      return check.delete();
     case '5 seconds':
     case '5 minutes':
     case 'an hour':
@@ -280,7 +280,9 @@ const owed = ({ start, trial, steps }: History) => {
       work = { ...work, reserved: null };
     }
   };
-  const skip = (skippedFor: string, by: Runner | null = null) => {
+  // Names whoever had it last, also when that lease ran out before.
+  const skip = (skippedFor: string) => {
+    const by: Runner | null = work.held?.by ?? null;
     drop();
     status = 'skipped';
     ended = {
@@ -316,6 +318,9 @@ const owed = ({ start, trial, steps }: History) => {
           if (work.reserved?.by !== by) {
             drop();
           }
+          if (work.held && work.held.by !== by) {
+            told.push(`lapsed ${work.held.by}`);
+          }
           work = takenBy(work, by, now);
         }
         break;
@@ -343,7 +348,7 @@ const owed = ({ start, trial, steps }: History) => {
         taken = byA;
 
         if (taken) {
-          skip('checkout-failed', 'a');
+          skip('checkout-failed');
         }
         break;
       case 'passes':
@@ -437,12 +442,12 @@ const owed = ({ start, trial, steps }: History) => {
         break;
       case 'deleted':
         if (waiting) {
-          const held = holderAt(work, now);
+          const { held } = work;
           drop();
 
           if (held) {
             work = letGo(work);
-            told.push(`let go ${held}`);
+            told.push(`let go ${held.by}`);
           }
         }
         break;
@@ -483,6 +488,7 @@ const owed = ({ start, trial, steps }: History) => {
 
 const TOLD: Readonly<Record<string, string>> = {
   LeasedStackCheckDeleted: 'let go',
+  StackCheckLeaseReleased: 'lapsed',
   StackCheckUnclaimed: 'unclaimed',
   StackCheckQueued: 'queued',
   StackCheckRedrafted: 'queued after a redraft',
@@ -499,9 +505,9 @@ oracleProperty({
   id: 'change-review-stack-checks',
   law: {
     statement:
-      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and which runner is done with it, and shows when, and why where it was skipped. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
+      'One runner at a time checks a stack: for 10 minutes at a time and 65 in all, at most 3 times, and first the runner it is reserved for, for 5 minutes. It is skipped once no runner can be had, or it has waited for more than an hour and no lease runs. Past that hour, a runner that cannot be had only drops its reservation. It shows what the check found: of the whole, and of every layer only where the whole passed. Outside a trial, it is redrafted at most once, when only a layer fails, and then has a new hour and new attempts. A trial is checked once more, from the start, when asked. It tells that it ended once, and shows when, and why where it was skipped. It tells which runner it lets go, where one held it: the one that is done, or the one whose lease ran out once the check goes to another runner, ends or is deleted. It shows as skipped as soon as it has waited too long, and as waiting while its layers are redrawn.',
     authority:
-      "stack-check.aggregate.spec.ts: 'records what each layer’s check found', 'judges no layer where the finished change itself fails', 'takes the redrafted layers and waits to be checked afresh', 'starts provisioning afresh once its layers are redrafted', 'waits for a runner once the stack completes, and gives up after a while', 'redrafts at most once' and 'only drops the reservation when the pool fails it past the hour'; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
+      "stack-check.aggregate.spec.ts: 'records what each layer’s check found', 'judges no layer where the finished change itself fails', 'takes the redrafted layers and waits to be checked afresh', 'starts provisioning afresh once its layers are redrafted', 'waits for a runner once the stack completes, and gives up after a while', 'redrafts at most once', 'names the runner that had it last, and none where nobody did', 'lets go of the runner whose lease ran out once another claims it' and 'only drops the reservation when the pool fails it past the hour'; runner-claim.vo.ts: LEASE_MS is 10 minutes, MAX_LEASE_MS 65 and MAX_ATTEMPTS 3; runner-reservation.vo.ts: CLAIM_WITHIN_MS is 5 minutes; stack-check.aggregate.ts: MAX_REDRAFTS is 1. The unit test it replaces: 'a change stack check under any order of runner, provisioner, sweeper and stack actions'.",
     limits:
       'Two or three steps from each start, with two layers and runners that fit. Which reports are refused, and what is kept of the output and time of a step, are in stack-check.aggregate.spec.ts.',
   },

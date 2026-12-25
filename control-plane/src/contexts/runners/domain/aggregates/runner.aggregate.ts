@@ -269,18 +269,6 @@ export class Runner extends EventRecorder {
     return this.claimed?.at ?? null;
   }
 
-  /** Whether this runner took its work before the other took the same work. A lease ends before the next begins, so this one is done with it, also when it never said so. */
-  claimedBefore(other: Runner): boolean {
-    return (
-      this.work !== null &&
-      other.work !== null &&
-      this.work.equals(other.work) &&
-      this.claimedAt !== null &&
-      other.claimedAt !== null &&
-      this.claimedAt.getTime() < other.claimedAt.getTime()
-    );
-  }
-
   get lastHeartbeatAt(): Date | null {
     return this.state.lastHeartbeatAt;
   }
