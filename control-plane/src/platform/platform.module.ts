@@ -6,6 +6,7 @@ import {
   HttpAdapterHost,
 } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
+import { AccessRechecks } from '@platform/access/access-rechecks';
 import { Instance } from '@platform/cluster/instance';
 import { CollabServer } from '@platform/collab/collab-server';
 import { ENV } from '@platform/config/config.constants';
@@ -163,6 +164,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: APP_FILTER, useClass: SentryGlobalFilter },
     { provide: APP_FILTER, useClass: InternalErrorFilter },
     { provide: APP_FILTER, useClass: ApplicationErrorFilter },
+    AccessRechecks,
     CollabServer,
     OutboundCalls,
     {
@@ -336,6 +338,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     RedisConnection,
     Instance,
     Leadership,
+    AccessRechecks,
     CollabServer,
     ERROR_REPORTS,
     TELEMETRY,
@@ -357,6 +360,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     LIVE_NOTICE_LOG,
     WorkSignalMappers,
     WORK_SIGNALS,
+    LIVE_RANDOM,
     LiveStreams,
     EventOutbox,
     ApiConventions,
