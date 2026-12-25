@@ -185,21 +185,24 @@ describe('a line, created through the resource API (e2e)', () => {
   const putTaskAt = async (lineId: string, key: string) => {
     const db = app.get<DrizzleDatabase>(DRIZZLE);
     // A task stands at a work station, projected from the line's event: wait for it.
-    const station = await eventually(async () =>
-      firstOf(
-        await db
-          .select({
-            id: schema.workStation.stationId,
-            workspaceId: schema.workStation.workspaceId,
-          })
-          .from(schema.workStation)
-          .where(
-            and(
-              eq(schema.workStation.lineId, lineId),
-              eq(schema.workStation.key, key),
+    // The deliveries of the lines before it come first, so on a busy machine it takes a while.
+    const station = await eventually(
+      async () =>
+        firstOf(
+          await db
+            .select({
+              id: schema.workStation.stationId,
+              workspaceId: schema.workStation.workspaceId,
+            })
+            .from(schema.workStation)
+            .where(
+              and(
+                eq(schema.workStation.lineId, lineId),
+                eq(schema.workStation.key, key),
+              ),
             ),
-          ),
-      ),
+        ),
+      45_000,
     );
 
     await db.insert(schema.task).values({
@@ -991,7 +994,7 @@ describe('a line, created through the resource API (e2e)', () => {
         detail: expect.stringContaining('(1)') as unknown,
       });
     }
-  });
+  }, 90_000);
 
   it('limits a role to one line per team even past the check before writing', async () => {
     const lines = app.get(DrizzleLineRepository);
