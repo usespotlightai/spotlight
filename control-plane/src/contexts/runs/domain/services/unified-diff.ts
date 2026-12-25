@@ -52,7 +52,7 @@ const unquoted = (name: string): string => {
 };
 
 const nameIn = (line: string, side: 'a/' | 'b/'): string | null => {
-  const name = unquoted(line.slice(4).replace(/\t.*$/, ''));
+  const name = unquoted(line.slice(4).split('\t', 1)[0]);
 
   if (name === NO_FILE) {
     return null;

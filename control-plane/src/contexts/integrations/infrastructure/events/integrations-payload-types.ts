@@ -53,6 +53,7 @@ import { OfferedTools } from '@integrations/domain/value-objects/offered-tools.v
 import { Opening } from '@integrations/domain/value-objects/opening.vo';
 import { OperationFilter } from '@integrations/domain/value-objects/operation-filter.vo';
 import { OutputShape } from '@integrations/domain/value-objects/output-shape.vo';
+import { PathPattern } from '@integrations/domain/value-objects/path-pattern.vo';
 import { PersonToolRule } from '@integrations/domain/value-objects/person-tool-rule.vo';
 import { Poll } from '@integrations/domain/value-objects/poll.vo';
 import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.vo';
@@ -112,6 +113,7 @@ export const INTEGRATIONS_PAYLOAD_TYPES = [
   OperationFilter,
   Opening,
   OutputShape,
+  PathPattern,
   PersonToolRule,
   Poll,
   RaisedHappening,

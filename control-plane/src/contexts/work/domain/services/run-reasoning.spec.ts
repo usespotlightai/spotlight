@@ -1,3 +1,7 @@
+import {
+  cpuMsOf,
+  LINEAR_WITHIN_MS,
+} from '@shared-kernel/domain/cpu-time.fake-spec';
 import { reasoningIn } from '@work/domain/services/run-reasoning';
 import { describe, expect, it } from 'vitest';
 
@@ -88,5 +92,21 @@ describe('reasoning in a run’s journal', () => {
     ).toBeNull();
     expect(kindOf({ kind: 'hook', text: 'lint passed' })).toBeNull();
     expect(kindOf({ kind: 'message', text: '   ' })).toBeNull();
+  });
+
+  it('is read quickly from a command among many blanks', () => {
+    const blanks = ' '.repeat(65_000);
+
+    expect(
+      cpuMsOf(() => {
+        expect(kindOf({ kind: 'tool', text: `${blanks}npm test` })).toBeNull();
+        expect(
+          kindOf({ kind: 'tool', text: `a${'\n'.repeat(65_000)}npm test` }),
+        ).toBeNull();
+        expect(
+          kindOf({ kind: 'tool', text: `a &&\n${blanks}spotlight remember` }),
+        ).toBe('remember');
+      }),
+    ).toBeLessThan(LINEAR_WITHIN_MS);
   });
 });
