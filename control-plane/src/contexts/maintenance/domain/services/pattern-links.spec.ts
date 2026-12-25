@@ -21,6 +21,7 @@ import {
 } from '@maintenance/domain/services/pattern-links';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
@@ -330,6 +331,51 @@ describe('linking patterns that go to a station search (R9)', () => {
       'One task, since each cause is in the code',
     );
     expect(linkRouteOf(failing('pattern_alone'), [])).toBeNull();
+  });
+
+  it('files a linked pattern on its own once its lead is done, or is searched at another station', () => {
+    const promptLoopAt = (id: string, station: string) =>
+      aToolCallPattern({
+        id,
+        detector: 'retry-loop',
+        command: 'bash',
+        tasks: GLOSSARY_TASKS,
+        at: NOW,
+        station,
+        promptAsks: PROMPT,
+      });
+    const linked = promptLoopAt('pattern_linked', 'station_build').linkedTo(
+      promptLoopAt('pattern_lead', 'station_build'),
+      'Same command',
+      LATER,
+    );
+    const askerUnder = (lead: ReturnType<typeof promptLoopAt>) =>
+      searchAskerOf(linked, [lead, linked]).id.value;
+
+    expect(askerUnder(promptLoopAt('pattern_lead', 'station_build'))).toBe(
+      'pattern_lead',
+    );
+    expect(
+      askerUnder(
+        promptLoopAt('pattern_lead', 'station_build').dismissed(
+          UserId.of('user_ada'),
+          LATER,
+        ),
+      ),
+    ).toBe('pattern_linked');
+    expect(askerUnder(promptLoopAt('pattern_lead', 'station_terms'))).toBe(
+      'pattern_linked',
+    );
+
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+
+    expect(
+      filingLeadOf(follower, [
+        lead.dismissed(UserId.of('user_ada'), LATER),
+        follower,
+      ]),
+    ).toBe(follower);
   });
 
   it('links two station patterns of one station into one search, and not those of two stations', () => {

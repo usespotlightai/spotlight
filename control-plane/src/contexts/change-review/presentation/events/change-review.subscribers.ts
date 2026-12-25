@@ -31,6 +31,7 @@ import type { ReviewCommentKnownOnGitHub } from '@change-review/domain/events/re
 import type { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import type { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import type { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import type { StackCheckLeaseReleased } from '@change-review/domain/events/stack-check-lease-released.event';
 import type { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import type { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import {
@@ -120,6 +121,7 @@ export const changeReviewSubscribers = (
     (event) =>
       runners.checkReleased(
         event.checkId.stackId,
+        event.runner ?? null,
         'at' in event ? event.at : undefined,
       ),
     { callsOut: true },
@@ -127,13 +129,20 @@ export const changeReviewSubscribers = (
   subscribing<LeasedStackCheckDeleted>(
     'change-review.release-runner-of-deleted-check',
     ['stack-check.leased-check-deleted'],
-    (event) => runners.checkReleased(event.checkId.stackId),
+    (event) =>
+      runners.checkReleased(event.checkId.stackId, event.runner ?? null),
+    { callsOut: true },
+  ),
+  subscribing<StackCheckLeaseReleased>(
+    'change-review.release-runner-of-lapsed-check',
+    ['stack-check.lease-released'],
+    (event) => runners.checkReleased(event.checkId.stackId, event.runner),
     { callsOut: true },
   ),
   subscribing<PushDiffLeaseReleased>(
     'change-review.release-runner-of-push-diff',
     ['push-diff.lease-released'],
-    (event) => runners.diffReleased(event.diffId),
+    (event) => runners.diffReleased(event.diffId, event.runner ?? null),
     { callsOut: true },
   ),
   subscribing<PushDiffRecorded>(
