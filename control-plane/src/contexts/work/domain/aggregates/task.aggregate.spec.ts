@@ -1212,7 +1212,7 @@ describe('Task, what it is doing', () => {
     });
 
     it('stays with its assignee when another member answers it from outside', () => {
-      expect(
+      const answered = present(
         unowned()
           .assign(ANA, MEMBERS)
           .reactTo(
@@ -1231,8 +1231,16 @@ describe('Task, what it is doing', () => {
               ranksAtDestination: [],
               members: MEMBERS,
             },
-          )?.assignee,
-      ).toEqual(ANA);
+          ),
+      );
+
+      expect(answered.assignee).toEqual(ANA);
+      expect(answered.awaitingReview).toBe(false);
+      // No turn waited for it, so none has to start again.
+      expect(answered.answeredTurnAt).toBeNull();
+      expect(actsOf(answered).map((each) => each.action)).not.toContain(
+        'answered',
+      );
     });
 
     const SEES_ONLY = TeamStanding.of({
