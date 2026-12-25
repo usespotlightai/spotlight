@@ -11,7 +11,7 @@
     "start": "node --enable-source-maps --import ./scripts/register.mjs src/main.ts",
     "start:dev": "node --enable-source-maps --watch-path=src --import ./scripts/register.mjs src/main.ts",
     "start:debug": "node --enable-source-maps --inspect --watch-path=src --import ./scripts/register.mjs src/main.ts",
-    "start:prod": "node dist/main",
+    "start:prod": "node --no-wasm-code-gc dist/main",
     "lint": "oxlint --fix",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "vitest run --project unit && npm run test:oracles",
