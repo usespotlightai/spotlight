@@ -102,7 +102,7 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
       {failed(canaries) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationCanary.membersOnly')}
+            membersOnly={t('stations.stationCanary.membersOnlyTitle')}
             what={t('stations.stationCanary.loadErrorSubject')}
             query={canaries}
           />

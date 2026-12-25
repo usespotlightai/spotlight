@@ -47,7 +47,7 @@ export function Runners() {
       {failed(fleet) ? (
         <Notice>
           <CouldNotLoad
-            what={t('pages.runners.title')}
+            what={t('pages.runners.loadErrorSubject')}
             retrying={fleet.isFetching}
             onRetry={() => void fleet.refetch()}
           />

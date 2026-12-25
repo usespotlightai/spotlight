@@ -39,7 +39,7 @@ export const stateNote = (
   stoppedBecause: ReplayStopCause | null = null,
 ): string | null =>
   state === 'stopped' && stoppedBecause === 'judge-changed'
-    ? t('stations.replayWords.stateDescription.judgeChanged')
+    ? t('stations.replayWords.stoppedJudgeChanged')
     : (STATE_NOTES[state] ?? null);
 
 const taskCount = (count: number): string =>

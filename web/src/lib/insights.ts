@@ -173,7 +173,7 @@ export const stationAnchor = (stationId: string): string =>
 
 export const INSIGHTS_TABS = [
   { id: 'overview', label: t('insights.insights.tab.overview') },
-  { id: 'cost', label: t('insights.insights.cost') },
+  { id: 'cost', label: t('insights.insights.tab.cost') },
   { id: 'people', label: t('insights.insights.tab.people') },
   { id: 'productivity', label: t('insights.insights.tab.productivity') },
   { id: 'stations', label: t('insights.insights.tab.stations') },
@@ -534,7 +534,7 @@ export type PurposeSlice = PurposeSliceResponseDto;
 
 export const SPEND_PURPOSE_LABELS: Record<PurposeSlice['purpose'], string> = {
   'task-runs': t('insights.insights.purpose.taskRuns'),
-  'agent-chats': t('insights.insights.agentChats'),
+  'agent-chats': t('insights.insights.purpose.agentChats'),
   'change-review': t('insights.insights.purpose.changeReview'),
   judging: t('insights.insights.purpose.judging'),
   replays: t('insights.insights.purpose.replays'),
@@ -617,9 +617,9 @@ export const headlineTiles = (
   },
   {
     id: 'cost-per-merge',
-    label: t('insights.insights.costPerMerge'),
+    label: t('insights.insights.costPerMergedPr'),
     value: formatSpend(now.costPerMerge),
-    tooltip: t('insights.insights.costPerMergeTooltip'),
+    tooltip: t('insights.insights.mergedPrCostTooltip'),
     delta: shownDeltaOf(changes.costPerMerge),
     drill: { tab: 'cost' },
   },
@@ -744,7 +744,7 @@ const formatRepository = (repository: string | null): string =>
 export const dayOf = (at: string): string => at.slice(0, 10);
 
 const SIGNALS: Record<SignalReading['signal'], string> = {
-  'sent-back': t('insights.insights.sentBack'),
+  'sent-back': t('insights.insights.signalName.sentBack'),
   'checks-failed': t('insights.insights.signalName.checksFailed'),
   'run-failures': t('insights.insights.signalName.runFailures'),
   'task-failures': t('insights.insights.signalName.taskFailures'),
@@ -1103,7 +1103,7 @@ const STAGE_NAMES: Record<CostFlowNode['kind'], string> = {
   'tool-models': t('insights.insights.flowStage.model'),
   station: t('insights.insights.flowStage.station'),
   'agent-chats': t('insights.insights.flowStage.agentChats'),
-  repository: t('insights.insights.repository'),
+  repository: t('insights.insights.flowStage.repository'),
 };
 
 const nodeAt = (
@@ -1150,19 +1150,19 @@ export const lastPageOf = (paged: Paged): number =>
 
 const FILTER_LABELS: Record<RunFilterKey, string> = {
   lineId: t('insights.insights.filter.lineId'),
-  stationId: t('insights.insights.station'),
+  stationId: t('insights.insights.filter.stationId'),
   outcome: t('insights.insights.filter.outcome'),
   pullRequestState: t('insights.insights.filter.pullRequestState'),
   humanAction: t('insights.insights.filter.humanAction'),
   resolution: t('insights.insights.filter.resolution'),
   asked: t('insights.insights.filter.asked'),
-  harness: t('insights.insights.harness'),
-  model: t('insights.insights.model'),
-  repository: t('insights.insights.repository'),
+  harness: t('insights.insights.filter.harness'),
+  model: t('insights.insights.filter.model'),
+  repository: t('insights.insights.filter.repository'),
   fingerprint: t('insights.insights.filter.fingerprint'),
   taskId: t('insights.insights.filter.taskId'),
   taskIds: t('insights.insights.filter.taskIds'),
-  personId: t('insights.insights.person'),
+  personId: t('insights.insights.filter.personId'),
   day: t('insights.insights.filter.day'),
   week: t('insights.insights.filter.week'),
   skillEnabled: t('insights.insights.filter.skillEnabled'),
@@ -1214,7 +1214,7 @@ const PULL_REQUEST_STATES: Record<RunPullRequestState, string> = {
 const HUMAN_ACTIONS: Record<RunHumanAction, string> = {
   started: t('insights.insights.humanAction.started'),
   parked: t('insights.insights.humanAction.parked'),
-  accepted: t('insights.insights.accepted'),
+  accepted: t('insights.insights.humanAction.accepted'),
   answered: t('insights.insights.humanAction.answered'),
   'sent-back': t('insights.insights.humanAction.sentBack'),
   'held-as-wrong': t('insights.insights.humanAction.heldAsWrong'),
@@ -1230,11 +1230,11 @@ export const humanActionLabelOf = (action: RunHumanAction): string =>
   HUMAN_ACTIONS[action];
 
 const RESOLUTIONS: Record<RunResolution, string> = {
-  accepted: t('insights.insights.accepted'),
-  'sent-back': t('insights.insights.sentBack'),
-  'moved-on': t('insights.insights.movedOn'),
-  failed: t('insights.insights.failed'),
-  other: t('insights.insights.otherResolution'),
+  accepted: t('insights.insights.resolution.accepted'),
+  'sent-back': t('insights.insights.resolution.sentBack'),
+  'moved-on': t('insights.insights.resolution.movedOn'),
+  failed: t('insights.insights.resolution.failed'),
+  other: t('insights.insights.resolution.other'),
 };
 
 export const RUN_RESOLUTIONS: readonly RunResolution[] = keysOf(RESOLUTIONS);

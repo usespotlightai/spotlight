@@ -28,12 +28,12 @@ export type StationRunOutcomes = StationInsightsResponseDto;
 type Ending = StationRunOutcome['ending'];
 
 const ENDINGS: Record<Ending, string> = {
-  completed: t('stations.stationInsights.completed'),
-  failed: t('stations.stationInsights.failed'),
-  stopped: t('stations.stationInsights.stopped'),
-  exhausted: t('stations.stationInsights.exhausted'),
-  cancelled: t('stations.stationInsights.cancelled'),
-  superseded: t('stations.stationInsights.superseded'),
+  completed: t('stations.stationInsights.ending.completed'),
+  failed: t('stations.stationInsights.ending.failed'),
+  stopped: t('stations.stationInsights.ending.stopped'),
+  exhausted: t('stations.stationInsights.ending.exhausted'),
+  cancelled: t('stations.stationInsights.ending.cancelled'),
+  superseded: t('stations.stationInsights.ending.superseded'),
 };
 
 export const formatEnding = (ending: Ending): string => ENDINGS[ending];
@@ -57,9 +57,9 @@ export const resolutionLabel = (run: StationRunOutcome): string =>
     : resolutionLabelOf(run.resolution);
 
 const CHECKS: Record<NonNullable<StationRunOutcome['checks']>, string> = {
-  passed: t('stations.stationInsights.checksPassed'),
-  failed: t('stations.stationInsights.checksFailed'),
-  skipped: t('stations.stationInsights.checksSkipped'),
+  passed: t('stations.stationInsights.checksResult.passed'),
+  failed: t('stations.stationInsights.checksResult.failed'),
+  skipped: t('stations.stationInsights.checksResult.skipped'),
 };
 
 export const formatChecks = (checks: StationRunOutcome['checks']): string =>
@@ -322,14 +322,14 @@ const OUTCOME_HEADINGS: readonly NestedHeading[] = [
   },
   {
     label: RUN_ON_TASK,
-    tooltip: t('stations.stationInsights.runOnTaskHint'),
+    tooltip: t('stations.stationInsights.runOnTaskTooltip'),
     size: SPREAD,
   },
   { label: t('stations.stationInsights.checks'), size: SPREAD },
   { label: t('stations.stationInsights.humanAction'), size: SPREAD },
   {
     label: TASK_PULL_REQUESTS,
-    tooltip: t('stations.stationInsights.taskPullRequestsHint'),
+    tooltip: t('stations.stationInsights.taskPullRequestsTooltip'),
     size: SPREAD,
   },
   {

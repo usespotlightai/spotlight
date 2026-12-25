@@ -81,7 +81,7 @@
     "you": "You"
   },
   "savedInboxWrites": {
-    "movedOn": "Something new came in before it could be sent.",
+    "conversationChanged": "Something new came in before it could be sent.",
     "notResolved": "An inbox entry was not resolved"
   },
   "settings": {

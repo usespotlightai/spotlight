@@ -308,9 +308,9 @@
       "queued": "The replay waits for a runner.",
       "stopped": "Spotlight stopped the replay. No more runs start.",
       "ceilingReached": "The replay reached its ceiling. No more runs start.",
-      "paused": "The calibration paused at its ceiling. It resumes once its budget allows.",
-      "judgeChanged": "The team's judge changed. No more runs start."
+      "paused": "The calibration paused at its ceiling. It resumes once its budget allows."
     },
+    "stoppedJudgeChanged": "The team's judge changed. No more runs start.",
     "significance": {
       "better": "Better",
       "worse": "Worse",
@@ -460,7 +460,7 @@
     "title": "Canary",
     "description": "An approved config pull request runs on a share of this station’s tasks before it merges, and is compared with live. A person starts it by approving the pull request on GitHub, or through the API.",
     "loading": "Loading the station’s canary",
-    "membersOnly": "Only team members can see this station’s canary",
+    "membersOnlyTitle": "Only team members can see this station’s canary",
     "loadErrorSubject": "The station’s canary",
     "guard": "Guard",
     "newConfig": "New config",
@@ -517,15 +517,24 @@
   },
   "stationInsights": {
     "runsInPeriod": "Runs in the {{label}}",
-    "completed": "Completed",
+    "ending": {
+      "completed": "Completed",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "exhausted": "Exhausted",
+      "cancelled": "Cancelled",
+      "superseded": "Superseded"
+    },
     "failed": "Failed",
     "stopped": "Stopped",
-    "exhausted": "Exhausted",
     "cancelled": "Cancelled",
-    "superseded": "Superseded",
     "checksPassed": "Checks passed",
+    "checksResult": {
+      "passed": "Checks passed",
+      "failed": "Checks failed",
+      "skipped": "Checks skipped"
+    },
     "checksFailed": "Checks failed",
-    "checksSkipped": "Checks skipped",
     "pullRequestState": {
       "open": "Open",
       "merged": "All merged",
@@ -550,10 +559,10 @@
     "runOnTask": "Run on task",
     "taskPullRequests": "Task’s pull requests",
     "run": "Run",
-    "runOnTaskHint": "Which run of the task at this station this is. 1 is the first run of the task here.",
+    "runOnTaskTooltip": "Which run of the task at this station this is. 1 is the first run of the task here.",
     "checks": "Checks",
     "humanAction": "Human action",
-    "taskPullRequestsHint": "What became of the pull requests of the task. They can come from a different station. A dash shows that the task has no pull request.",
+    "taskPullRequestsTooltip": "What became of the pull requests of the task. They can come from a different station. A dash shows that the task has no pull request.",
     "duration": "Duration",
     "ended": "Ended",
     "station": "Station",
@@ -660,7 +669,7 @@
   "stationRecentRuns": {
     "allRuns": "All runs",
     "liveConfig": "Live config",
-    "membersOnly": "Only team members can see this station’s runs",
+    "membersOnlyTitle": "Only team members can see this station’s runs",
     "loadErrorSubject": "The station’s runs",
     "emptyTitle": "No runs on this config yet",
     "emptyDescription": "Runs on earlier configs are under All runs."
@@ -675,7 +684,7 @@
     "run": "Run",
     "ended": "Ended",
     "loading": "Loading the station’s replay set",
-    "membersOnly": "Only team members can see this station’s replay set",
+    "membersOnlyTitle": "Only team members can see this station’s replay set",
     "loadErrorSubject": "The station’s replay set",
     "drop": "Drop",
     "dropPending": "Dropping…",

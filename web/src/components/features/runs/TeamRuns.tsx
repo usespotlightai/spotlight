@@ -73,7 +73,7 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
     />
   ) : runs.more.failed ? (
     <CouldNotLoad
-      what={t('runs.teamRuns.olderRuns')}
+      what={t('runs.teamRuns.olderLoadErrorSubject')}
       retrying={runs.more.loading}
       onRetry={runs.more.load}
       className="py-4"

@@ -217,10 +217,10 @@ export const poolHarnesses = (
   );
 
 export const RUNNER_FILTERS = [
-  { id: 'all', label: t('runners.runner.all') },
-  { id: 'running', label: t('runners.runner.running') },
-  { id: 'idle', label: t('runners.runner.idle') },
-  { id: 'offline', label: t('runners.runner.offline') },
+  { id: 'all', label: t('runners.runner.filter.all') },
+  { id: 'running', label: t('runners.runner.filter.running') },
+  { id: 'idle', label: t('runners.runner.filter.idle') },
+  { id: 'offline', label: t('runners.runner.filter.offline') },
 ] as const;
 
 export type RunnerFilter = (typeof RUNNER_FILTERS)[number]['id'];
@@ -254,17 +254,17 @@ export const poolName = (source: CredentialSourceResponseDto): string =>
 
 export const PUSH_POOL = t('runners.runner.pushPool');
 
-export const PLATFORM_POOL = t('runners.runner.spotlightPool');
+export const PLATFORM_POOL = t('runners.runner.platformPool');
 
 export const PLATFORM_POOL_WITH_EGRESS = t(
-  'runners.runner.spotlightPoolWithEgress',
+  'runners.runner.platformPoolWithEgress',
 );
 
-const PLATFORM_POOL_TIP = t('runners.runner.spotlightPoolTooltip');
+const PLATFORM_POOL_TIP = t('runners.runner.platformPoolTooltip');
 
-export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.spotlightEgressTooltip');
+export const SPOTLIGHT_EGRESS_TIP = t('runners.runner.platformEgressTooltip');
 
-const THROUGH_SPOTLIGHT_EGRESS = t('runners.runner.throughSpotlightEgress');
+const THROUGH_SPOTLIGHT_EGRESS = t('runners.runner.throughPlatformEgress');
 
 const NO_SECRETS_TIP = t('runners.runner.takesNoSecrets');
 

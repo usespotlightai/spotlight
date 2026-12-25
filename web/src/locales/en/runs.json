@@ -1,6 +1,6 @@
 {
   "briefedMemory": {
-    "reportWrong": "This was wrong"
+    "deleteMemory": "This was wrong"
   },
   "changeDetail": {
     "resize": "Resize the diff",
@@ -247,6 +247,7 @@
     "loadErrorSubject": "Runs",
     "emptyTitle": "No runs yet",
     "olderRuns": "Older runs",
+    "olderLoadErrorSubject": "Older runs",
     "waitingEmptyTitle": "Nothing is waiting for you"
   },
   "teamRunsSkeleton": {

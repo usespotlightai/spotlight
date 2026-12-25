@@ -9,7 +9,7 @@ export type OidcTrust = OidcTrustSummaryResponseDto;
 
 export const describeIssued = (lastIssuedAt: string | null): string =>
   nonEmpty(lastIssuedAt)
-    ? t('secrets.oidcTrust.issuedSince', {
+    ? t('secrets.oidcTrust.issuedAgo', {
         lastIssuedAt: since(lastIssuedAt),
       })
     : t('secrets.oidcTrust.neverIssued');

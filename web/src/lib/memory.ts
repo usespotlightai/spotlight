@@ -68,7 +68,7 @@ export const writing = (memory: ProposedMemory): boolean =>
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
-  agent = t('memory.memory.agent'),
+  agent = t('memory.memory.unnamedAgent'),
 ): string => {
   const open = memories.filter(undecided).length;
   const proposed = t('memory.memory.proposedCount', {
@@ -113,7 +113,7 @@ export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
   proposed: t('memory.memory.proposalState.proposed'),
-  accepted: t('memory.memory.remembering'),
+  accepted: t('memory.memory.proposalState.accepted'),
   opened: t('memory.memory.proposalState.opened'),
   merged: t('memory.memory.proposalState.merged'),
   closed: t('memory.memory.proposalState.closed'),

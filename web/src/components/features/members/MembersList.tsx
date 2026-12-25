@@ -55,7 +55,7 @@ export function MembersList({
       {failed(members) && (
         <li>
           <CouldNotLoad
-            what={t('members.membersList.title')}
+            what={t('members.membersList.loadErrorSubject')}
             retrying={members.isFetching}
             onRetry={() => void members.refetch()}
             className="px-4 py-6 text-center"

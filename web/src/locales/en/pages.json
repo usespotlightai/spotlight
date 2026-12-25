@@ -92,6 +92,7 @@
     "logOutPending": "Logging out…",
     "logOut": "Log out",
     "create": "Create workspace",
+    "workspaceTitle": "Create workspace",
     "teamTitle": "Name your first team",
     "aboutTitle": "Tell us about you",
     "teamNamePlaceholder": "Product",
@@ -179,10 +180,12 @@
     "backToRun": "Back to the run"
   },
   "runners": {
-    "title": "Runners"
+    "title": "Runners",
+    "loadErrorSubject": "Runners"
   },
   "secrets": {
     "title": "Secrets",
+    "loadErrorSubject": "Secrets",
     "description": "Egress sends each secret to its hosts. A run sees a value only where the secret can enter sandboxes. Terraform defines the secrets.",
     "loading": "Loading the secrets",
     "empty": "No secrets. Define them in Terraform with <resource/>."
@@ -222,11 +225,13 @@
   },
   "teamIntegrations": {
     "title": "Integrations",
+    "loadErrorSubject": "Integrations",
     "description": "The services this team works with, and the accounts agents use in each.",
     "loading": "Loading the integrations"
   },
   "teamSkills": {
     "title": "Skills",
+    "loadErrorSubject": "Skills",
     "description": "Skill: reusable instructions and context for agents. Any station can reference one.",
     "loading": "Loading the skills",
     "empty": "No skills. Define them in Terraform with <resource/>."

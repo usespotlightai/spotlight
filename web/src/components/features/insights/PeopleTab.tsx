@@ -86,7 +86,7 @@ export function PeopleTab({ slug, teamId, period }: PeopleTabProps) {
           <InsightsTile
             label={t('insights.peopleTab.conversationsPerTask')}
             value={formatPer(load.asksPerTask)}
-            detail={t('insights.peopleTab.taskCount', {
+            detail={t('insights.peopleTab.overTasks', {
               count: load.tasks,
               tasks: formatCount(load.tasks),
             })}

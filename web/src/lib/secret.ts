@@ -21,7 +21,7 @@ const ORIGIN_NOTES: Record<SecretValueOrigin, string> = {
 
 export const describeValue = (secret: WorkspaceSecret): string =>
   nonEmpty(secret.valueSetAt) && secret.valueOrigin === 'spotlight'
-    ? t('secrets.secret.setSince', {
+    ? t('secrets.secret.setAgo', {
         since: since(secret.valueSetAt),
       })
     : ORIGIN_LABELS[secret.valueOrigin];

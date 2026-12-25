@@ -51,7 +51,7 @@ export function TeamMembers({ slug, teamId, admin, teams }: TeamMembersProps) {
 
         {failed(members) && (
           <CouldNotLoad
-            what={t('settings.teamMembers.title')}
+            what={t('settings.teamMembers.loadErrorSubject')}
             retrying={members.isFetching}
             onRetry={() => void members.refetch()}
             className="items-start px-4 py-3"

@@ -51,7 +51,7 @@ export function TeamIntegrations() {
       {unread.length > 0 ? (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.teamIntegrations.title')}
+            what={t('pages.teamIntegrations.loadErrorSubject')}
             retrying={unread.some((query) => query.isFetching)}
             onRetry={() => {
               for (const query of unread) {

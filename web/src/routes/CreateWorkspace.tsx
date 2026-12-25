@@ -128,7 +128,7 @@ export function CreateWorkspace() {
 
       <AuthScreen logo={false} className="w-72">
         {step === 'workspace' && (
-          <AuthTitle title={t('pages.createWorkspace.create')} large>
+          <AuthTitle title={t('pages.createWorkspace.workspaceTitle')} large>
             {t('pages.createWorkspace.workspaceDescription')}
           </AuthTitle>
         )}

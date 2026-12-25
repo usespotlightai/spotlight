@@ -40,7 +40,8 @@ t('runs.runChanges.filesChanged', { count }); // …_one and …_other
   its words: `title`, `emptyDescription`, `saveError`, `retry`. The name must
   still fit when somebody rewords the text. Use at most four words.
 - Group three or more messages that an id chooses: `runs.run.waitReason.hostsPull`.
-- Share a key only for the plain buttons in `common.action`. The same English
+- Share a key only for the plain buttons and their states in `common.action`,
+  and for formatted units and counts, such as `common.duration`. The same English
   word can need different translations in other places.
 - Write one message for one sentence. Do not join parts of a sentence, because
   the order of the words is different in other languages.

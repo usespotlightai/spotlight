@@ -288,7 +288,8 @@
       "stations": "Stations",
       "tools": "Tools and skills",
       "patterns": "Patterns",
-      "traces": "Traces"
+      "traces": "Traces",
+      "cost": "Cost"
     },
     "cost": "Cost",
     "noPricedRuns": "No priced runs",
@@ -303,7 +304,8 @@
       "replays": "Replays",
       "searches": "Replay searches",
       "maintenance": "Maintenance",
-      "other": "Other runs"
+      "other": "Other runs",
+      "agentChats": "Agent chats"
     },
     "agentChats": "Agent chats",
     "purposeTitle": "What the spend paid for",
@@ -316,8 +318,8 @@
     "spendTooltip": "Everything Spotlight ran for the team: task runs, Agent chats, change stacks, judging, replays and searches",
     "prsMerged": "PRs merged",
     "mergeRate": "Merge rate",
-    "costPerMerge": "Cost per merged PR",
-    "costPerMergeTooltip": "All spend, change stacks and judging included, over the pull requests merged",
+    "costPerMergedPr": "Cost per merged PR",
+    "mergedPrCostTooltip": "All spend, change stacks and judging included, over the pull requests merged",
     "taskToMerge": "Task to merge",
     "actionsPerTask": "Actions per task",
     "activePeople": "Active people",
@@ -327,25 +329,27 @@
     "formerMember": "A former member",
     "harnessDefault": "Harness default",
     "noRepository": "No repository",
-    "sentBack": "Sent back by a person",
     "signalName": {
+      "sentBack": "Sent back by a person",
       "checksFailed": "Checks failed",
       "runFailures": "Run failures",
       "taskFailures": "Task failures per run",
       "cost": "Cost per run"
     },
+    "resolution": {
+      "sentBack": "Sent back by a person",
+      "accepted": "Accepted",
+      "movedOn": "Moved on",
+      "failed": "Failed",
+      "other": "Other"
+    },
     "noReasonGiven": "No reason given",
     "harness": "Harness",
-    "model": "Model",
-    "station": "Station",
-    "repository": "Repository",
-    "noServer": "No server",
-    "flowStage": {
-      "model": "Model to station",
-      "station": "Station to repository",
-      "agentChats": "Agent chats to repository"
-    },
     "filter": {
+      "harness": "Harness",
+      "model": "Model",
+      "stationId": "Station",
+      "repository": "Repository",
       "lineId": "Line",
       "outcome": "Outcome",
       "pullRequestState": "Pull request",
@@ -363,8 +367,19 @@
       "serverFailed": "A call failed on",
       "failedAfter": "Last call failed on",
       "dismissedTool": "Dismissed",
-      "dismissedServer": "Dismissed on"
+      "dismissedServer": "Dismissed on",
+      "personId": "Person"
     },
+    "model": "Model",
+    "station": "Station",
+    "repository": "Repository",
+    "flowStage": {
+      "repository": "Repository",
+      "model": "Model to station",
+      "station": "Station to repository",
+      "agentChats": "Agent chats to repository"
+    },
+    "noServer": "No server",
     "person": "Person",
     "pullRequestState": {
       "merged": "All merged",
@@ -376,12 +391,10 @@
       "parked": "Parked",
       "answered": "Answered",
       "sentBack": "Sent back",
-      "heldAsWrong": "Held as wrong"
+      "heldAsWrong": "Held as wrong",
+      "accepted": "Accepted"
     },
-    "accepted": "Accepted",
-    "movedOn": "Moved on",
     "failed": "Failed",
-    "otherResolution": "Other",
     "yes": "Yes",
     "stationSuccess": "Station success",
     "stationSuccessTooltip": "A run succeeds when it is accepted or hands its work on, and the work does not come back through its own fault.",
@@ -530,7 +543,7 @@
     "judgeSideAtLeast": "{{side}} {{before}} → {{after}} (at least {{bar}})"
   },
   "insightsFailed": {
-    "membersOnly": "Only team members can see Insights"
+    "membersOnlyTitle": "Only team members can see Insights"
   },
   "insightsMemory": {
     "standingDetail": "In the team’s memory sets",
@@ -846,8 +859,8 @@
   },
   "peopleTab": {
     "emptyDescription": "Load on people shows here once they open tasks, answer the inbox or chat with the agent.",
-    "taskCount_one": "Over {{tasks}} task",
-    "taskCount_other": "Over {{tasks}} tasks",
+    "overTasks_one": "Over {{tasks}} task",
+    "overTasks_other": "Over {{tasks}} tasks",
     "conversationsTooltip_one": "{{asks}} conversation in all: each time a station put a task to a person",
     "conversationsTooltip_other": "{{asks}} conversations in all: each time a station put a task to a person",
     "changeFromPreviousPeriod": "Against the period before",
@@ -984,9 +997,9 @@
     "allMergedDescription": "In the team’s repositories",
     "madeBySpotlight": "Made by Spotlight",
     "reviewedBySpotlight": "Reviewed by Spotlight",
-    "reviewedDescription": "Others’ pull requests with a Spotlight review task",
+    "reviewedDetail": "Others’ pull requests with a Spotlight review task",
     "spotlightShare": "Spotlight’s share",
-    "spotlightShareDescription": "Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count.",
+    "spotlightShareDetail": "Share of all merged pull requests that Spotlight made or reviewed. Bots’ pull requests count.",
     "spotlight": "Spotlight",
     "people": "People",
     "loading": "Loading the pull requests",
@@ -1048,7 +1061,7 @@
     "spanOf90Days": "past 90 days"
   },
   "replayedAgentConfigRow": {
-    "baseline": "Live config, replayed",
+    "liveReplayed": "Live config, replayed",
     "source": "Source",
     "runsScored": "Runs scored",
     "costPerRun": "Cost per run",
@@ -1171,7 +1184,8 @@
     "humanReviewsTitle": "Human reviews"
   },
   "shippingTab": {
-    "shippedTitle": "What the agents ship"
+    "shippedTitle": "What the agents ship",
+    "loadErrorSubject": "What the agents ship"
   },
   "signalRow": {
     "thisPeriod": "This period",

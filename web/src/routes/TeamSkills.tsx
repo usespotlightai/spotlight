@@ -46,7 +46,7 @@ export function TeamSkills() {
       {failed(skills) && (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.teamSkills.title')}
+            what={t('pages.teamSkills.loadErrorSubject')}
             retrying={skills.isFetching}
             onRetry={() => void skills.refetch()}
             className="items-start px-4 py-3"

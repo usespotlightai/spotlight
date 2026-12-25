@@ -76,7 +76,7 @@ export function StationRecentRuns({
       {failed(outcomes) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationRecentRuns.membersOnly')}
+            membersOnly={t('stations.stationRecentRuns.membersOnlyTitle')}
             what={t('stations.stationRecentRuns.loadErrorSubject')}
             query={outcomes}
           />

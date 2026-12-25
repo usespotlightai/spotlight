@@ -44,7 +44,7 @@ export function PendingInvites({
       {failed(invites) && (
         <li>
           <CouldNotLoad
-            what={t('members.pendingInvites.title')}
+            what={t('members.pendingInvites.loadErrorSubject')}
             retrying={invites.isFetching}
             onRetry={() => void invites.refetch()}
             className="px-4 py-6 text-center"

@@ -71,7 +71,7 @@ export function StationReplaySet({
       ) : failed(set) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationReplaySet.membersOnly')}
+            membersOnly={t('stations.stationReplaySet.membersOnlyTitle')}
             what={t('stations.stationReplaySet.loadErrorSubject')}
             query={set}
           />

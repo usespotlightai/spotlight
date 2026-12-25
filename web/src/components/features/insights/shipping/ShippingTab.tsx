@@ -29,7 +29,7 @@ export function ShippingTab({ slug, teamId, period, names }: ShippingTabProps) {
     return (
       <InsightsSection title={FIRST_SECTION}>
         <InsightsFailed
-          what={t('insights.shippingTab.shippedTitle')}
+          what={t('insights.shippingTab.loadErrorSubject')}
           query={insights}
         />
       </InsightsSection>

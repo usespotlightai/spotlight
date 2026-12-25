@@ -31,7 +31,7 @@ export function OidcTrustsSection({ slug }: OidcTrustsSectionProps) {
 
       {failed(trusts) && (
         <CouldNotLoad
-          what={t('oidcTrusts.oidcTrustsSection.title')}
+          what={t('oidcTrusts.oidcTrustsSection.loadErrorSubject')}
           retrying={trusts.isFetching}
           onRetry={() => void trusts.refetch()}
           className="px-4 py-6 text-center"

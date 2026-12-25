@@ -102,6 +102,7 @@
   },
   "membersList": {
     "title": "Members",
+    "loadErrorSubject": "Members",
     "loading": "Loading the members",
     "empty": "No members yet.",
     "noMatch": {
@@ -113,6 +114,7 @@
   "pendingInvites": {
     "empty": "No pending invites.",
     "title": "Pending invites",
+    "loadErrorSubject": "Pending invites",
     "loading": "Loading the pending invites"
   },
   "peopleList": {

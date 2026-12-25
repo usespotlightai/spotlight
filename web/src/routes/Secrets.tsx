@@ -51,7 +51,7 @@ export function Secrets() {
           {failed(secrets) && (
             <li>
               <CouldNotLoad
-                what={t('pages.secrets.title')}
+                what={t('pages.secrets.loadErrorSubject')}
                 retrying={secrets.isFetching}
                 onRetry={() => void secrets.refetch()}
                 className="px-4 py-6 text-center"

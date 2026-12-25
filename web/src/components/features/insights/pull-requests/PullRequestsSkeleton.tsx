@@ -33,11 +33,11 @@ const TILES: readonly TileBones[] = [
   { label: t('insights.pullRequestsSkeleton.madeBySpotlight') },
   {
     label: t('insights.pullRequestsSkeleton.reviewedBySpotlight'),
-    detail: t('insights.pullRequestsSkeleton.reviewedDescription'),
+    detail: t('insights.pullRequestsSkeleton.reviewedDetail'),
   },
   {
     label: t('insights.pullRequestsSkeleton.spotlightShare'),
-    detail: t('insights.pullRequestsSkeleton.spotlightShareDescription'),
+    detail: t('insights.pullRequestsSkeleton.spotlightShareDetail'),
   },
 ];
 
