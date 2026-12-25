@@ -297,7 +297,8 @@ export class RunnerController {
   @ApiOkResponse({ type: SandboxEnvResponseDto })
   @ApiNotFoundResponse({ description: 'No such run' })
   @ApiConflictResponse({
-    description: 'The run is not leased by this runner on that attempt',
+    description:
+      'The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt.',
   })
   @ApiUnprocessableEntityResponse({
     description: 'An attempt that is not a whole number from 1',

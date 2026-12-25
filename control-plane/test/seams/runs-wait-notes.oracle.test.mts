@@ -213,6 +213,7 @@ const walked = async ({
                 tags: run.tags,
                 placement: run.placement,
                 harness: run.harness,
+                usesSecrets: run.usesSecrets,
                 injectsSecrets: run.injectsSecrets,
                 exclusive: run.policy.exclusive,
                 requester: run.requester,

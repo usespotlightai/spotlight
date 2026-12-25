@@ -5,10 +5,13 @@ import {
   aHost,
   aPlatformPool,
   aPushPool,
+  aTrust,
   STARTED_AT,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
+import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +24,7 @@ const readiness = (
   input: {
     pools?: RunnerPool[];
     hosts?: RunnerHost[];
+    trusts?: RunnerTrust[];
     now?: Date;
     platformPoolSet?: boolean;
     platformPoolStartsDisabled?: boolean;
@@ -39,6 +43,9 @@ const readiness = (
     readiness: new RunnerReadiness(
       pools,
       hosts,
+      partial<RunnerTrustRepository>({
+        inWorkspace: async () => input.trusts ?? [],
+      }),
       { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
       {
         platformPoolSet: input.platformPoolSet ?? false,
@@ -83,6 +90,24 @@ describe('RunnerReadiness', () => {
     await ready.readyToRun(WORKSPACE);
 
     expect(hosts.inWorkspace).toHaveBeenCalledOnce();
+  });
+
+  it('says that runs that use secrets wait for the operator while the workspace has only the platform pool', async () => {
+    const pools = [aPlatformPool()];
+
+    await expect(
+      readiness({
+        pools,
+        platformPoolSet: true,
+      }).readiness.secretsWaitForTheOperator(WORKSPACE),
+    ).resolves.toBe(true);
+    await expect(
+      readiness({
+        pools,
+        trusts: [aTrust()],
+        platformPoolSet: true,
+      }).readiness.secretsWaitForTheOperator(WORKSPACE),
+    ).resolves.toBe(false);
   });
 
   it('judges a host by the time now', async () => {

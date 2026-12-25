@@ -11,7 +11,7 @@ export class WorkspacePlatformPoolResponseDto {
   @ApiProperty({
     example: false,
     description:
-      'The platform pool takes runs that inject secrets or a Spotlight token',
+      'The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress',
   })
   readonly allowsSecrets: boolean;
 

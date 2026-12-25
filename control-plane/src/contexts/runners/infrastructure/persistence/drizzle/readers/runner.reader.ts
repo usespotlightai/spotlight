@@ -35,6 +35,7 @@ interface SourceRow {
   readonly poolKey: string | null;
   readonly poolPlatform: boolean | null;
   readonly poolEgress: string | null;
+  readonly poolAllowsSecrets: boolean | null;
   readonly trustKey: string | null;
 }
 
@@ -65,6 +66,7 @@ export class DrizzleRunnerReader
             egress:
               row.poolEgress !== null &&
               EgressReference.of(row.poolEgress).usableWith(this.platform),
+            allowsSecrets: row.poolAllowsSecrets ?? false,
           }
         : null,
     };
@@ -135,6 +137,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
         hostId: runner.hostId,
         image: runner.image,
@@ -169,6 +172,7 @@ export class DrizzleRunnerReader
         poolKey: runnerPool.key,
         poolPlatform: runnerPool.platform,
         poolEgress: runnerPool.provisionEgress,
+        poolAllowsSecrets: runnerPool.allowsSecrets,
         trustKey: runnerTrust.key,
       })
       .from(runnerHost)

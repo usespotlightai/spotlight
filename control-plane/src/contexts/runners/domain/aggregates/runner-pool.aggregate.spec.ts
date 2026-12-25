@@ -507,7 +507,7 @@ describe('RunnerPool for the platform', () => {
     ]);
   });
 
-  it('takes no runs that inject secrets and no review work until the operator allows them, while a pool of the workspace takes both', () => {
+  it('takes no runs that use secrets and no review work until the operator allows them, while a pool of the workspace takes both', () => {
     const pool = aPlatformPool();
 
     expect(pool.allowsSecrets).toBe(false);
@@ -526,17 +526,17 @@ describe('RunnerPool for the platform', () => {
     expect(allowed.disable(BY).enable(BY).allowsReviewWork).toBe(true);
   });
 
-  it('takes runs that inject secrets, and checks and diffs, only while the operator allows them', () => {
+  it('takes runs that use secrets, and checks and diffs, only while the operator allows them', () => {
     const refusing = aPlatformPool();
     const allowing = aPlatformPool({
       allows: { allowsSecrets: true, allowsReviewWork: true },
     });
 
-    expect(refusing.takes({ kind: 'run', needsEgress: false })).toBe(true);
-    expect(refusing.takes({ kind: 'run', needsEgress: true })).toBe(false);
-    expect(refusing.takes({ kind: 'check', needsEgress: false })).toBe(false);
-    expect(allowing.takes({ kind: 'diff', needsEgress: false })).toBe(true);
-    expect(aPushPool().takes({ kind: 'check', needsEgress: true })).toBe(true);
+    expect(refusing.takes({ kind: 'run', usesSecrets: false })).toBe(true);
+    expect(refusing.takes({ kind: 'run', usesSecrets: true })).toBe(false);
+    expect(refusing.takes({ kind: 'check', usesSecrets: false })).toBe(false);
+    expect(allowing.takes({ kind: 'diff', usesSecrets: false })).toBe(true);
+    expect(aPushPool().takes({ kind: 'check', usesSecrets: true })).toBe(true);
   });
 
   it('records the work a new platform pool takes from the start', () => {

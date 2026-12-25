@@ -41,7 +41,10 @@ import {
   poolChoiceFor,
   waitReasonFor,
 } from '@runs/domain/services/pool-choice';
-import type { WorkNeeds } from '@runs/domain/services/pool-fit';
+import {
+  allowsSecretsOf,
+  type WorkNeeds,
+} from '@runs/domain/services/pool-fit';
 import { ProvisionPlan } from '@runs/domain/services/provision-plan';
 import type { WaitReason } from '@runs/domain/value-objects/run-waiting';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
@@ -541,7 +544,8 @@ export class ProvisionWork {
       },
       placement: queued.placement,
       needs: {
-        secrets: queued.injectsSecrets,
+        secrets: queued.usesSecrets,
+        egress: queued.injectsSecrets,
         reviewWork: false,
         harness: queued.harness,
       },
@@ -559,7 +563,12 @@ export class ProvisionWork {
         workId: waiting.work.id.value,
       },
       placement: waiting.placement,
-      needs: { secrets: false, reviewWork: true, harness: null },
+      needs: {
+        secrets: false,
+        egress: false,
+        reviewWork: true,
+        harness: null,
+      },
       on: (pool, last) => this.reviewWorkOn(waiting, pool, last),
       run: null,
     };
@@ -585,6 +594,12 @@ export class ProvisionWork {
       if (current !== found) {
         await this.savedUnlessChanged(current);
       }
+      return 'done';
+    }
+
+    // Its row said that it uses no secrets, as an earlier Spotlight writes it during a deploy, or it took a harness key now. Saving it corrects the row, and the next tick offers it only to pools that may take it.
+    if (!allowsSecretsOf(pool, current)) {
+      await this.savedUnlessChanged(current);
       return 'done';
     }
 
@@ -617,6 +632,7 @@ export class ProvisionWork {
           work: { kind: 'run', id: reserved.id.value },
           tags: reserved.tags.value,
           placement: reserved.placement,
+          usesSecrets: reserved.usesSecrets,
           needsEgress: reserved.injectsSecrets,
           claimBy: reservation.until,
         }),
@@ -664,6 +680,7 @@ export class ProvisionWork {
               : { kind: 'diff', id: waiting.work.id.value },
           tags: {},
           placement: waiting.placement,
+          usesSecrets: false,
           needsEgress: false,
           claimBy: until,
         }),
@@ -688,6 +705,7 @@ export class ProvisionWork {
       readonly work: WorkToProvision;
       readonly tags: Readonly<Record<string, string>>;
       readonly placement: RunnerPlacement;
+      readonly usesSecrets: boolean;
       readonly needsEgress: boolean;
       readonly claimBy: Date;
     },
@@ -700,6 +718,7 @@ export class ProvisionWork {
         tags: reserved.tags,
         labels: reserved.placement.requiredLabels,
         image: reserved.placement.image?.value ?? null,
+        usesSecrets: reserved.usesSecrets,
         needsEgress: reserved.needsEgress,
         claimBy: reserved.claimBy,
       },

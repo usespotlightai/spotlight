@@ -90,7 +90,7 @@ export class PlatformPools {
     }
   }
 
-  // The operator of the deployment enables or disables the platform pool of the workspace, sets its run limit, and allows it runs that inject secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
+  // The operator of the deployment enables or disables the platform pool of the workspace, sets its run limit, and allows it runs that use secrets, or checks and diffs. A disabled platform pool stays disabled across restarts, until it is enabled again. The change shows as made by Spotlight.
   set(
     workspaceId: WorkspaceId,
     change: PlatformPoolChange,

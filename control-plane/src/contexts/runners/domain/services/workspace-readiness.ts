@@ -1,5 +1,6 @@
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
+import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 
 // What the deployment sets up for every workspace: the provisioner of the platform pool, and the platform egress.
 export interface PlatformProvisioning {
@@ -30,6 +31,24 @@ export const WorkspaceReadiness = {
     return (
       facts.pools.some((pool) => pool.provisionsWithEgress(facts.platform)) ||
       facts.hosts.some((host) => host.servesAHarnessAt(facts.now))
+    );
+  },
+
+  // Runs that use secrets wait for the operator: the workspace has no pool or trust of its own, whose runners take them, and the operator does not let the platform pool take them. What a run needs besides, such as labels, does not count.
+  secretsWaitForTheOperator(facts: {
+    readonly pools: readonly RunnerPool[];
+    readonly trusts: readonly RunnerTrust[];
+    readonly platform: Pick<PlatformProvisioning, 'poolSet'>;
+  }): boolean {
+    const provisioning = facts.pools.filter((pool) =>
+      pool.canProvision(facts.platform.poolSet),
+    );
+
+    return (
+      provisioning.length > 0 &&
+      provisioning.every((pool) => !pool.allowsSecrets) &&
+      !facts.pools.some((pool) => pool.acceptsPullToken) &&
+      !facts.trusts.some((trust) => trust.injectsSecrets)
     );
   },
 

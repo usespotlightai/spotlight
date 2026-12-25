@@ -101,6 +101,7 @@ export const run = pgTable(
     exclusive: boolean('exclusive').notNull(),
     // The columns keep their first names, which the control plane still running during a deploy writes (R11-P3-14).
     waitsOutHolds: boolean('waits_out_usage_limits').notNull().default(false),
+    usesSecrets: boolean('uses_secrets').notNull().default(false),
     injectsSecrets: boolean('injects_secrets').notNull().default(false),
     workingCopyKey: text('working_copy_key'),
     workingCopyRejoinable: boolean('working_copy_rejoinable'),

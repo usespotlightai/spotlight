@@ -117,6 +117,7 @@ const clockAt = (at: number): ClockPort => ({
 
 const claimants: RunnerClaimantsPort = {
   registeredClaimantOf: async () => null,
+  mayUseSecrets: async () => true,
   claimantOf: async () =>
     partial<RegisteredClaimant>({
       harnesses: [],

@@ -1,6 +1,8 @@
 import type { RunnerClaimantsPort } from '@runners/application/ports/runner-claimants.port';
 import type { RevealSandboxEnvCommand } from '@runs/application/commands/runner.commands';
 import type { SandboxEnvDto } from '@runs/application/dto/sandbox-env.dto';
+import type { ClaimsTaken } from '@runs/application/services/claims-taken.service';
+import { SecretsNotAllowedError } from '@runs/domain/exceptions/secrets-not-allowed.error';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
 import { UnknownRunnerError } from '@runs/domain/exceptions/unknown-runner.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -20,6 +22,7 @@ export class RevealSandboxEnvHandler implements CommandHandlerPort<
     private readonly runs: RunRepository,
     private readonly claimants: RunnerClaimantsPort,
     private readonly reveals: SandboxEnvRevealsPort,
+    private readonly taken: ClaimsTaken,
     private readonly clock: ClockPort,
   ) {}
 
@@ -43,6 +46,15 @@ export class RevealSandboxEnvHandler implements CommandHandlerPort<
 
       if (sandboxEnv.length === 0) {
         return { variables: [], denied: [] };
+      }
+
+      // The pool may have started this runner without looking, as an earlier Spotlight does during a deploy, or the operator took the permission away since.
+      if (!(await this.claimants.mayUseSecrets(runner))) {
+        const refusal = new SecretsNotAllowedError(run.id.value);
+
+        await this.taken.putBack(run, runner, refusal.message);
+
+        throw refusal;
       }
 
       const revealed = await this.reveals.reveal({

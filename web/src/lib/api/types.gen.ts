@@ -2424,6 +2424,10 @@ export type PlatformPoolSourceResponseDto = {
    * The runs of the pool go out through the platform egress of this deployment
    */
   egress: boolean;
+  /**
+   * The operator of this deployment lets the pool take runs that use secrets
+   */
+  allowsSecrets: boolean;
 };
 
 export type CredentialSourceResponseDto = {
@@ -2813,7 +2817,7 @@ export type SetWorkspacePlatformPoolRequestDto = {
    */
   enabled?: boolean;
   /**
-   * True to let the platform pool take runs that inject secrets or a Spotlight token. Their traffic goes through the egress of the deployment. False by default
+   * True to let the platform pool take runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress. False by default
    */
   allowsSecrets?: boolean;
   /**
@@ -2832,7 +2836,7 @@ export type WorkspacePlatformPoolResponseDto = {
    */
   enabled: boolean;
   /**
-   * The platform pool takes runs that inject secrets or a Spotlight token
+   * The platform pool takes runs that use secrets: those that egress injects, a Spotlight token, and real values that a harness profile puts in the sandbox. Only the first two need egress
    */
   allowsSecrets: boolean;
   /**
@@ -16926,7 +16930,7 @@ export type RevealSandboxEnvErrors = {
    */
   404: unknown;
   /**
-   * The run is not leased by this runner on that attempt
+   * The run is not leased by this runner on that attempt. Or the operator does not allow the platform pool runs that use secrets: Spotlight then puts the run back in the queue, on the same attempt.
    */
   409: unknown;
   /**

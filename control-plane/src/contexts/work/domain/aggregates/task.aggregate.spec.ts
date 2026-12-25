@@ -276,6 +276,18 @@ describe('Task, the agent commands its description has the agent run', () => {
     expect(added().openedFrom.kind).toBe('person');
   });
 
+  it('lets a person move it to another work station only from the one maintenance filed it at', () => {
+    const moved = (task: Task, to: string) =>
+      task.moveTo(LINE, StationId.of(to), TaskRank.of('m'), ownersNote, {
+        mover: OWNER.person,
+      });
+    const rerouted = moved(filed(), 'station_2');
+
+    expect(rerouted.stationId).toEqual(StationId.of('station_2'));
+    expect(() => moved(rerouted, 'station_1')).toThrow(MoveDeniedError);
+    expect(() => moved(added(), 'station_2')).toThrow(MoveDeniedError);
+  });
+
   it('has none unless it is filed with some, whatever its origin', () => {
     expect(filed().agentCommands).toEqual([]);
     expect(added().agentCommands).toEqual([]);

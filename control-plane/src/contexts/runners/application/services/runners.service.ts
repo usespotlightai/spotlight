@@ -314,7 +314,7 @@ export class Runners implements RunnersPort {
         // The operator withdrew the allowance after the pool was chosen. Another pool can still take the work.
         return pool.takes({
           kind: request.work.kind,
-          needsEgress: request.needsEgress,
+          usesSecrets: request.usesSecrets,
         })
           ? null
           : ({ outcome: 'gone' } as const);

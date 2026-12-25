@@ -29,7 +29,10 @@ import type {
   AwaitingRun,
   ClaimCursor,
 } from '@runs/domain/services/claim-order';
-import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import {
+  type RunSandboxVariable,
+  RunSpec,
+} from '@runs/domain/value-objects/run-spec.vo';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -60,6 +63,7 @@ const waiting = (
   workspace = 'ws_1',
   image: RunnerImage | null = null,
   injectedSecrets: string[] = [],
+  sandboxEnv: readonly RunSandboxVariable[] = [],
 ) =>
   Run.enqueue({
     id: RunId.of(id),
@@ -73,9 +77,20 @@ const waiting = (
       handover: { options: [], noteLimit: 4_000 },
       resume: {},
       ...(injectedSecrets.length > 0 ? { injectedSecrets } : {}),
+      sandboxEnv,
     }),
     placement: RunnerPlacement.of(placement).in(image),
   });
+
+const withASandboxSecret = (id: string) =>
+  waiting(
+    id,
+    [],
+    'ws_1',
+    null,
+    [],
+    [{ variable: 'APP_KEY', secret: 'DEV_APP_KEY' }],
+  );
 
 const checkWork = (id: string): ReviewWork => ({
   kind: 'check',
@@ -176,6 +191,7 @@ const awaitingOf = (run: Run): AwaitingRun => ({
   provisioning: run.provisioning,
   tags: run.tags,
   placement: run.placement,
+  usesSecrets: run.usesSecrets,
   injectsSecrets: run.injectsSecrets,
   harness: run.harness,
   exclusive: run.policy.exclusive,
@@ -570,6 +586,60 @@ describe('ProvisionWork', () => {
     ).toEqual(['platform-pool-not-allowed']);
   });
 
+  it('keeps a run with a real value in its sandbox off the platform pool that the operator does not allow secrets, and says so', async () => {
+    const { provisioner, provision, waits } = provisioning(
+      [withASandboxSecret('run_1')],
+      [aPlatformPool()],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      ),
+    ).toEqual(['platform-pool-not-allowed']);
+  });
+
+  it('starts a run with a real value in its sandbox through a pool of the workspace that names no egress', async () => {
+    const { provisioner, provision } = provisioning(
+      [withASandboxSecret('run_1')],
+      [aPool('burst')],
+    );
+
+    await provisioner.due();
+
+    expect(provision).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ usesSecrets: true, needsEgress: false }),
+      NOON,
+    );
+  });
+
+  it('reserves nothing for a run whose row does not say that it uses secrets, and stores it so that the row says it', async () => {
+    const { provisioner, provision, waits, run, awaitingProvision } =
+      provisioning([withASandboxSecret('run_1')], [aPlatformPool()]);
+    // As the row that an earlier Spotlight writes during a deploy.
+    awaitingProvision.mockResolvedValueOnce({
+      waiting: [{ ...awaitingOf(run('run_1')), usesSecrets: false }],
+      leasedRequesters: [],
+    });
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(run('run_1').reservation).toBeNull();
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => each.reason),
+      ),
+    ).toEqual(['platform-pool-not-allowed']);
+  });
+
   it('keeps why a run waits for a full pool or for hosts', async () => {
     const { provisioner, waits } = provisioning(
       [waiting('run_1', ['gpu']), waiting('run_2', ['on-premises'])],
@@ -781,6 +851,7 @@ describe('ProvisionWork', () => {
         tags: { taskId: 'task_1' },
         labels: ['gpu'],
         image: null,
+        usesSecrets: false,
         needsEgress: false,
         claimBy: LATER,
       },
@@ -1652,6 +1723,7 @@ describe('ProvisionWork', () => {
           tags: {},
           labels: ['gpu'],
           image: null,
+          usesSecrets: false,
           needsEgress: false,
           claimBy: LATER,
         },

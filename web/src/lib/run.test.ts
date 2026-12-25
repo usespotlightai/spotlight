@@ -292,7 +292,9 @@ describe('waitReason', () => {
         state: 'queued',
         waiting: { ...waiting, reason: 'platform-pool-not-allowed' },
       }),
-    ).toMatch(/operator of this deployment/);
+    ).toBe(
+      'Only the platform pool can take this run, and the operator of this deployment does not let it take runs that use secrets. Add a runner pool or a host, or ask the operator to allow it.',
+    );
   });
 
   it('says a run waits for a pool or trust that keeps its working copies', () => {

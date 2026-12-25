@@ -45,6 +45,25 @@ export class ClaimsTaken {
     await this.runUnclaimed(claimed, runner);
   }
 
+  // The runner may not get what the run needs. The run waits in the queue again, on the same attempt, and the runner claims nothing more.
+  async putBack(
+    claimed: Run,
+    runner: RunnerId,
+    because: string,
+  ): Promise<void> {
+    await this.runUnclaimed(claimed, runner);
+    await this.runners.release(runner, this.clock.now());
+    this.logger.info(
+      {
+        workspaceId: claimed.workspaceId.value,
+        runId: claimed.id.value,
+        runnerId: runner.value,
+        because,
+      },
+      'Put a run back in the queue',
+    );
+  }
+
   async reviewWork(
     claimed: ClaimedReviewWork,
     runner: RunnerId,

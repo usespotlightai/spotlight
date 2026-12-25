@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +14,12 @@ const refetchMembers = vi.fn();
 const requestedMembers = vi.fn();
 const changeRole = vi.fn();
 const changing = vi.fn<(...args: unknown[]) => string>();
-const suspend = vi.fn();
+const endAccess = vi.fn();
+const ending = vi.fn<(...args: unknown[]) => string>();
+const tokens = vi.fn();
+const trusts = vi.fn();
+const listFailing = vi.fn<(...args: unknown[]) => boolean>();
+const refetchTokens = vi.fn();
 const unsuspend = vi.fn();
 const leave = vi.fn();
 const resend = vi.fn();
@@ -58,8 +64,23 @@ vi.mock('@/hooks/api/useChangeMemberRole', () => ({
   useChangeMemberRole: () => mutation(changeRole, changing()),
 }));
 
-vi.mock('@/hooks/api/useSuspendMember', () => ({
-  useSuspendMember: () => mutation(suspend, 'idle'),
+vi.mock('@/hooks/api/useEndMemberAccess', () => ({
+  useEndMemberAccess: () => {
+    const [state, setState] = useState('idle');
+
+    return mutation((...args) => {
+      setState(ending());
+      endAccess(...args);
+    }, state);
+  },
+}));
+
+vi.mock('@/hooks/api/useWorkspaceTokens', () => ({
+  useWorkspaceTokens: () => query(tokens(), listFailing(), refetchTokens),
+}));
+
+vi.mock('@/hooks/api/useOidcTrusts', () => ({
+  useOidcTrusts: () => query(trusts()),
 }));
 
 vi.mock('@/hooks/api/useUnsuspendMember', () => ({
@@ -138,11 +159,63 @@ const showing = (at = '/w/acme/settings/members') =>
     </MemoryRouter>,
   );
 
+const answering = (left: Record<string, unknown>) =>
+  endAccess.mockImplementation(
+    (_: unknown, { onSuccess }: { onSuccess: (left: unknown) => void }) =>
+      onSuccess({
+        tokens: [],
+        trusts: [],
+        unread: { tokens: false, trusts: false },
+        ...left,
+      }),
+  );
+
 const membersList = () => screen.getByRole('list', { name: 'Members' });
 
 const suspendedList = () => screen.getByRole('list', { name: 'Suspended' });
 
 const invitesList = () => screen.getByRole('list', { name: 'Pending invites' });
+
+const token = (name: string, over: Record<string, unknown> = {}) => ({
+  id: `token_${name}`,
+  version: 1,
+  name,
+  description: '',
+  scopes: ['read'],
+  issuedBy: 'user_3',
+  issuedAt: '2026-05-01T09:00:00.000Z',
+  expiresAt: null,
+  ...over,
+});
+
+const trust = (key: string, by = 'user_3') => ({
+  id: `trust_${key}`,
+  key,
+  subject: 'repo:acme/platform:ref:refs/heads/main',
+  createdBy: { id: by, name: 'Maya Chen' },
+});
+
+const askToSuspendMaya = async () => {
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Actions for Maya Chen' }),
+  );
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Suspend' }),
+  );
+  return within(await screen.findByRole('dialog'));
+};
+
+const makeMember = async (name: string) => {
+  await userEvent.click(
+    screen.getByRole('button', { name: `Actions for ${name}` }),
+  );
+  await userEvent.click(
+    await screen.findByRole('menuitem', { name: 'Change role' }),
+  );
+  await userEvent.click(
+    await screen.findByRole('menuitemradio', { name: 'Member' }),
+  );
+};
 
 const actOnInvite = async (action: string) => {
   await userEvent.click(
@@ -187,15 +260,20 @@ beforeEach(() => {
     }),
   ]);
   invites.mockReturnValue([pendingInvite()]);
+  tokens.mockReturnValue([]);
+  trusts.mockReturnValue([]);
+  listFailing.mockReturnValue(false);
   membersFailing.mockReturnValue(false);
   changing.mockReturnValue('idle');
+  ending.mockReturnValue('idle');
   resending.mockReturnValue('idle');
   revoking.mockReturnValue('idle');
   for (const each of [
     refetchMembers,
+    refetchTokens,
     requestedMembers,
     changeRole,
-    suspend,
+    endAccess,
     unsuspend,
     leave,
     resend,
@@ -375,13 +453,277 @@ describe('WorkspaceMembers', () => {
     expect(
       within(dialog).getByRole('heading', { name: 'Suspend Maya Chen?' }),
     ).toBeInTheDocument();
-    expect(suspend).not.toHaveBeenCalled();
+    expect(endAccess).not.toHaveBeenCalled();
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
 
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Suspend' }),
     );
 
-    expect(suspend).toHaveBeenCalledWith('user_3', expect.anything());
+    expect(endAccess).toHaveBeenCalledWith(
+      {
+        userId: 'user_3',
+        name: 'Maya Chen',
+        change: 'suspend',
+        changed: false,
+        revoke: [],
+        unrevoked: [],
+        keep: new Set(),
+      },
+      expect.anything(),
+    );
+  });
+
+  it('lists the tokens and trusts the member created that still work, with the tokens ticked', async () => {
+    tokens.mockReturnValue([
+      token('terraform', {
+        description: 'Applies acme/infra from CI',
+        scopes: ['configure', 'secrets'],
+      }),
+      token('reports'),
+      token('run-out', { expiresAt: '2026-05-02T09:00:00.000Z' }),
+      token('someone-elses', { issuedBy: 'user_1' }),
+    ]);
+    trusts.mockReturnValue([trust('github-main'), trust('other', 'user_1')]);
+    showing();
+    const dialog = await askToSuspendMaya();
+
+    expect(
+      dialog.getByRole('list', {
+        name: 'Maya Chen created 2 tokens that still work',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getByRole('checkbox', { name: 'Revoke terraform' }),
+    ).toHaveAccessibleDescription(
+      /^Applies acme\/infra from CI Configure, Secrets · Created May 1.* · No expiry$/,
+    );
+    expect(
+      dialog.getByText(
+        /If you revoke one that your CI uses, the CI stops until you give it a new token\. You can’t undo revoking\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getAllByRole('checkbox').map((each) => each.ariaChecked),
+    ).toEqual(['true', 'true']);
+    expect(
+      within(
+        dialog.getByRole('list', { name: 'Maya Chen created 1 OIDC trust' }),
+      ).getByText('github-main'),
+    ).toBeInTheDocument();
+    expect(dialog.queryByText('run-out')).not.toBeInTheDocument();
+    expect(dialog.queryByText('someone-elses')).not.toBeInTheDocument();
+
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Revoke reports' }),
+    );
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 token' }),
+    );
+
+    expect(endAccess).toHaveBeenCalledWith(
+      {
+        userId: 'user_3',
+        name: 'Maya Chen',
+        change: 'suspend',
+        changed: false,
+        revoke: [expect.objectContaining({ id: 'token_terraform' })],
+        unrevoked: [],
+        keep: new Set(['token_reports', 'trust_github-main']),
+      },
+      expect.anything(),
+    );
+  });
+
+  it('says which token still works once the member is suspended, and tries it again', async () => {
+    tokens.mockReturnValue([token('terraform')]);
+    answering({ tokens: [token('terraform', { version: 2 })] });
+    showing();
+    const dialog = await askToSuspendMaya();
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 token' }),
+    );
+
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      'Maya Chen is suspended, but terraform still works. Try again.',
+    );
+    expect(dialog.getByRole('alert')).toHaveFocus();
+    expect(
+      dialog.getByRole('heading', { name: 'Maya Chen is suspended' }),
+    ).toBeInTheDocument();
+
+    answering({});
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Revoke 1 token' }),
+    );
+
+    expect(endAccess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changed: true,
+        revoke: [expect.objectContaining({ version: 2 })],
+      }),
+      expect.anything(),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('counts the trusts seen in an earlier round as known', async () => {
+    tokens.mockReturnValue([token('terraform')]);
+    trusts.mockReturnValue([trust('github-main')]);
+    answering({
+      tokens: [token('terraform', { version: 2 })],
+      trusts: [trust('made-meanwhile')],
+    });
+    showing();
+    const dialog = await askToSuspendMaya();
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 token' }),
+    );
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      'a new OIDC trust was created: made-meanwhile. Check it.',
+    );
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Revoke 1 token' }),
+    );
+
+    expect(endAccess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        keep: new Set(['trust_github-main', 'trust_made-meanwhile']),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('cannot be closed while it works, so a token that stays is told', async () => {
+    tokens.mockReturnValue([token('terraform')]);
+    ending.mockReturnValue('pending');
+    showing();
+    const dialog = await askToSuspendMaya();
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 token' }),
+    );
+
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(
+      dialog.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('still suspends when the tokens cannot be listed, and checks them again when asked', async () => {
+    tokens.mockReturnValue(undefined);
+    listFailing.mockReturnValue(true);
+    showing();
+    const dialog = await askToSuspendMaya();
+
+    expect(
+      dialog.getByText('Sorry, the tokens couldn’t be checked.'),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Suspend' })).toBeEnabled();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Check again' }));
+    expect(refetchTokens).toHaveBeenCalledTimes(1);
+    expect(endAccess).not.toHaveBeenCalled();
+  });
+
+  it('checks again after the change without revoking anything', async () => {
+    tokens.mockReturnValue([token('terraform')]);
+    answering({
+      tokens: [token('terraform')],
+      unread: { tokens: true, trusts: false },
+    });
+    showing();
+    const dialog = await askToSuspendMaya();
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Suspend and revoke 1 token' }),
+    );
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      'terraform may still work',
+    );
+    expect(
+      dialog.getByRole('list', {
+        name: 'Maya Chen created 1 token that may still work',
+      }),
+    ).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Check again' }));
+
+    expect(endAccess).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changed: true,
+        revoke: [],
+        unrevoked: [expect.objectContaining({ id: 'token_terraform' })],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('asks about the tokens of an admin before making them a member', async () => {
+    tokens.mockReturnValue([token('terraform', { issuedBy: 'user_2' })]);
+    showing();
+    await makeMember('Priya Nair');
+    const dialog = within(await screen.findByRole('dialog'));
+
+    expect(
+      dialog.getByRole('heading', { name: 'Make Priya Nair a member?' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Change role and revoke 1 token' }),
+    );
+
+    expect(changeRole).not.toHaveBeenCalled();
+    expect(endAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user_2', change: 'make-member' }),
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['owner', 'only another owner can give you your role back.'],
+    ['admin', 'only another admin or an owner can give you your role back.'],
+  ])('tells an %s who lowers their own role that %s', async (role, back) => {
+    members.mockReturnValue([
+      member({ role, assignableRoles: ['member'], mayLeave: true }),
+    ]);
+    showing();
+    await makeMember('Sam Rivera');
+    const dialog = await screen.findByRole('dialog');
+
+    expect(dialog).toHaveTextContent(
+      `You can no longer change the workspace’s configuration, and ${back} Tokens and OIDC trusts you created keep working, and invitations you sent stop.`,
+    );
+    expect(changeRole).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Change role' }),
+    );
+
+    expect(changeRole).toHaveBeenCalledWith(
+      { userId: 'user_1', role: 'member' },
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['owner', 'another owner can let you back in. Tokens and OIDC trusts'],
+    [
+      'admin',
+      'an admin or an owner can let you back in. Tokens and OIDC trusts',
+    ],
+    ['member', 'an admin or an owner can let you back in.Cancel'],
+  ])('tells a leaving %s that %s', async (role, told) => {
+    members.mockReturnValue([member({ role, mayLeave: true })]);
+    showing();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for Sam Rivera' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Leave workspace' }),
+    );
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent(told);
   });
 
   it('suspends nobody when the owner cancels', async () => {
@@ -399,7 +741,7 @@ describe('WorkspaceMembers', () => {
       }),
     );
 
-    expect(suspend).not.toHaveBeenCalled();
+    expect(endAccess).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
