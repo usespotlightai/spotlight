@@ -271,6 +271,11 @@ describe('Task, the agent commands its description has the agent run', () => {
     ).toEqual([check]);
   });
 
+  it('keeps that maintenance filed it', () => {
+    expect(filed().openedFrom.kind).toBe('maintenance');
+    expect(added().openedFrom.kind).toBe('person');
+  });
+
   it('has none unless it is filed with some, whatever its origin', () => {
     expect(filed().agentCommands).toEqual([]);
     expect(added().agentCommands).toEqual([]);
@@ -465,6 +470,18 @@ describe('Task, sending a shared draft', () => {
 
     expect(sent.draftGeneration).toEqual(DraftGeneration.of(1));
     expect(sent.sendDraft(null)).toBe(sent);
+  });
+
+  it('tells that a draft was sent, and which', () => {
+    const task = added();
+    task.pullEvents();
+
+    expect(task.sendDraft(DraftGeneration.of(0)).pullEvents()).toEqual([
+      expect.objectContaining({
+        kind: 'task.draft-sent',
+        generation: DraftGeneration.of(0),
+      }),
+    ]);
   });
 
   it('refuses a second send of the same generation', () => {
@@ -1620,6 +1637,30 @@ describe('Task, what it is doing', () => {
       expect(actsOf(received)).toEqual([
         { action: 'sent-back', by: 'user_1', after: 'run_1' },
       ]);
+    });
+
+    it('does not count a message to a task on hold as sending it back', () => {
+      const held = added()
+        .assignRun(RUN, LINE)
+        .heldOnMessage(
+          RUN,
+          {
+            id: HoldId.of('hold_1'),
+            members: TeamMembers.of([OWNER.person]),
+            line: LINE,
+            currentRunStarted: true,
+            at: NOW,
+          },
+          { ...ownersNote, line: LINE },
+          HERE,
+          OWNER,
+        );
+      held.pullEvents();
+
+      const received = held.receiveMessage(null, aloud, null, OWNER);
+
+      expect(received.notes).toHaveLength(held.notes.length + 1);
+      expect(actsOf(received)).toEqual([]);
     });
 
     it('names the message that sent a finished task back (DOP-31)', () => {
@@ -4154,6 +4195,17 @@ describe('Task started over on the line’s current configuration', () => {
     ).toEqual([waiting.id]);
   });
 
+  it('no longer says that no run started', () => {
+    const waiting = added()
+      .assignRun(RUN, LINE)
+      .recordSession(RUN, HarnessSession.of('session_1'), RunnerId.of('r_1'))
+      .leaveRun(RUN, NOW)
+      .notStartedOn(LINE);
+
+    expect(waiting.runNotStarted).not.toBeNull();
+    expect(waiting.startOver(LINE, startNote).runNotStarted).toBeNull();
+  });
+
   it('has nothing to start over before any run worked it', () => {
     expect(added().startsOver).toBe(false);
     expect(() => added().startOver(LINE, startNote)).toThrow(
@@ -4406,6 +4458,35 @@ describe('Task, given a run', () => {
     expect(() => working().assignRun(OTHER, LINE)).toThrow(
       'already has a run in progress',
     );
+  });
+
+  it('tells that none started, only at a station where an agent runs', () => {
+    const task = added();
+    task.pullEvents();
+    const waiting = task.notStartedOn(LINE);
+    const kinds = (of: Task) => of.pullEvents().map((each) => each.kind);
+
+    expect(kinds(waiting)).toEqual(['task.run-not-started']);
+
+    const elsewhere = StationId.of('station_0');
+    const parked = Task.rehydrate({ ...task, stationId: elsewhere });
+    const dropped = Task.rehydrate({
+      ...waiting,
+      stationId: elsewhere,
+    }).notStartedOn(LINE);
+
+    expect(parked.notStartedOn(LINE)).toBe(parked);
+    expect(dropped.runNotStarted).toBeNull();
+    expect(kinds(dropped)).toEqual(['task.run-start-dropped']);
+  });
+
+  it('says nothing of a run that did not start where its station is gone', () => {
+    const task = Task.rehydrate({
+      ...added(),
+      stationId: StationId.of('station_gone'),
+    });
+
+    expect(task.notStartedOn(LINE)).toBe(task);
   });
 
   it('no longer says that none started', () => {
