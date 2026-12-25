@@ -63,7 +63,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TaskRunAssigned } from '@work/domain/events/task-run-assigned.event';
 import { and, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
@@ -234,6 +234,22 @@ const anOpenPullRequest = async (prompt: string) => {
   return { id, number, proposing: validated.fingerprint.value };
 };
 
+const agentPromptAtBuild = async (): Promise<string | null> =>
+  firstOf(
+    await db
+      .select({ agentPrompt: schema.station.agentPrompt })
+      .from(schema.station)
+      .where(eq(schema.station.id, BUILD)),
+  )?.agentPrompt ?? null;
+
+// A change to the live config that no line event tells of.
+const setAgentPrompt = async (agentPrompt: string | null): Promise<void> => {
+  await db
+    .update(schema.station)
+    .set({ agentPrompt })
+    .where(eq(schema.station.id, BUILD));
+};
+
 const started = async (pullRequestId: string): Promise<CanaryRead> => {
   const response = await owner().post(
     `${teamPath()}/config-pull-requests/${pullRequestId}/canary`,
@@ -305,6 +321,14 @@ const readerSettling = (
     app.get<LoggerPort>(LOGGER),
   );
 };
+
+// Runs enough for a comparison to decide.
+const decidingRunsOf = (canaryId: string) =>
+  Array.from({ length: 3_000 }, (_, at) => ({
+    runId: `run_${canaryId}_${at}`,
+    taskId: `task_${at}`,
+    arm: at % 10 < 3 ? ('variant' as const) : ('live' as const),
+  }));
 
 const settledAs = (sentBackOrHeld: boolean): RunSettlement => ({
   settled: true,
@@ -409,11 +433,7 @@ describe('a canary', () => {
     await canaryOn({ share: 0.3, onPass: 'merge' });
     const pullRequest = await anOpenPullRequest('Build it, and test it.');
     const canary = await started(pullRequest.id);
-    const many = Array.from({ length: 3_000 }, (_, at) => ({
-      runId: `run_${canary.canaryId}_${at}`,
-      taskId: `task_${at}`,
-      arm: at % 10 < 3 ? ('variant' as const) : ('live' as const),
-    }));
+    const many = decidingRunsOf(canary.canaryId);
 
     const read = await readNow(
       app,
@@ -438,15 +458,66 @@ describe('a canary', () => {
     expect((await canaryRead(canary.canaryId)).decision).toBe('pass');
   });
 
+  it('merges nothing once the live config changed after the pass, and closes the pull request it made stale (R11-P2-95)', async () => {
+    await canaryOn({ share: 0.3, onPass: 'merge' });
+    const pullRequest = await anOpenPullRequest('Build it, and test it all.');
+    const canary = await started(pullRequest.id);
+    const before = await agentPromptAtBuild();
+    const stations = app.get<CanaryStationsPort>(CANARY_STATIONS);
+    const close = stations.close.bind(stations);
+    // The first thing that follows from the pass.
+    const changing = vi
+      .spyOn(stations, 'close')
+      .mockImplementation(async (...closed) => {
+        await setAgentPrompt('Build it, as the team says since.');
+        await close(...closed);
+      });
+
+    try {
+      const read = await readNow(
+        app,
+        readerSettling(() => settledAs(false), {
+          of: async () => decidingRunsOf(canary.canaryId),
+          liveAt: async () => [],
+        }),
+        canary.canaryId,
+      );
+
+      expect([read.current, read.end?.because]).toEqual(['passed', 'no-worse']);
+      await eventually(
+        async () =>
+          (await teamNotices()).some(
+            (each) =>
+              each.headline ===
+              "The canary passed, but the station's live config changed since, so Spotlight closes the config pull request",
+          ),
+        WITHIN,
+      );
+      expect(
+        github.merged.some((each) => each.number === pullRequest.number),
+      ).toBe(false);
+      expect((await pullRequestRow(pullRequest.id))?.closedBecause).toBe(
+        'stale',
+      );
+      await eventually(async () => {
+        await app.get(CloseStaleConfigPullRequests).processDue();
+        return (await pullRequestRow(pullRequest.id))?.state === 'closed';
+      }, WITHIN);
+      expect(await canaryRead(canary.canaryId)).toMatchObject({
+        state: 'passed',
+        ending: 'no-worse',
+      });
+    } finally {
+      changing.mockRestore();
+      await setAgentPrompt(before);
+    }
+  });
+
   it('suggests the merge by default, and only says so', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, test it first.');
     const canary = await started(pullRequest.id);
-    const many = Array.from({ length: 3_000 }, (_, at) => ({
-      runId: `run_${canary.canaryId}_${at}`,
-      taskId: `task_${at}`,
-      arm: at % 10 < 3 ? ('variant' as const) : ('live' as const),
-    }));
+    const many = decidingRunsOf(canary.canaryId);
 
     await readNow(
       app,
@@ -577,51 +648,78 @@ describe('a canary', () => {
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
     await canaryOn({ share: 0.3 });
+    // The next canary at the station starts once this one's variant is closed. While the canary is off, no variant shows, closed or not.
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
   });
 
-  it('stops at once when the station’s live config changes while its pull request stays open, says so, and refuses to start on the new live config (R11-P2-95)', async () => {
+  it('stops at once when the station’s live config changes in what its pull request writes, says that Spotlight closes it, and starts no other for it (R11-P2-95)', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, then rest.');
     const canary = await started(pullRequest.id);
-    const agentPrompt =
-      firstOf(
-        await db
-          .select({ agentPrompt: schema.station.agentPrompt })
-          .from(schema.station)
-          .where(eq(schema.station.id, BUILD)),
-      )?.agentPrompt ?? null;
+    const agentPrompt = await agentPromptAtBuild();
 
     expect((await variantAtBuild())?.id).toBe(canary.canaryId);
 
-    await db
-      .update(schema.station)
-      .set({ agentPrompt: 'Build it, as the team now says.' })
-      .where(eq(schema.station.id, BUILD));
+    await setAgentPrompt('Build it, as the team now says.');
     await app.get(ReadCanaries).lineChanged(LineId.of(DELIVERY));
 
     expect(await canaryRead(canary.canaryId)).toMatchObject({
       state: 'stopped',
       ending: 'live-changed',
     });
-    expect((await pullRequestRow(pullRequest.id))?.state).toBe('opened');
     await eventually(async () => (await variantAtBuild()) === null, WITHIN);
     await eventually(
       async () =>
-        (await teamNotices()).some(
-          (each) =>
-            each.headline ===
-            "The canary stopped because the station's live config changed: merge or close the pull request",
+        (await teamNotices()).some((each) =>
+          // Spotlight closes it now, or closed it just before.
+          each.headline.startsWith(
+            "The canary stopped because the station's live config changed, so Spotlight close",
+          ),
         ),
       WITHIN,
     );
+    expect((await pullRequestRow(pullRequest.id))?.closedBecause).toBe('stale');
     await owner()
       .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
       .expect(409);
 
-    await db
-      .update(schema.station)
-      .set({ agentPrompt })
-      .where(eq(schema.station.id, BUILD));
+    // Closed for good, so that the station has room for the next pull request.
+    await eventually(async () => {
+      await app.get(CloseStaleConfigPullRequests).processDue();
+      return (await pullRequestRow(pullRequest.id))?.state === 'closed';
+    }, WITHIN);
+    await setAgentPrompt(agentPrompt);
+  });
+
+  it('stops a canary whose station’s live config changed while it started, once it hears of the start (R11-P2-95)', async () => {
+    await canaryOn({ share: 0.3 });
+    const pullRequest = await anOpenPullRequest('Build it, then look again.');
+    const stations = app.get<CanaryStationsPort>(CANARY_STATIONS);
+    const open = stations.open.bind(stations);
+    const changing = vi
+      .spyOn(stations, 'open')
+      .mockImplementationOnce(async (variant) => {
+        const opened = await open(variant);
+
+        await setAgentPrompt('Build it, as the team says meanwhile.');
+        return opened;
+      });
+    const before = await agentPromptAtBuild();
+
+    try {
+      const canary = await started(pullRequest.id);
+
+      await eventually(
+        async () =>
+          (await canaryRead(canary.canaryId)).ending === 'live-changed',
+        WITHIN,
+      );
+      expect((await canaryRead(canary.canaryId)).state).toBe('stopped');
+      await eventually(async () => (await variantAtBuild()) === null, WITHIN);
+    } finally {
+      changing.mockRestore();
+      await setAgentPrompt(before);
+    }
   });
 
   it('refuses to start where the station’s own volume cannot decide within the window, and says how long it would need', async () => {

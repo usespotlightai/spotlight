@@ -2449,6 +2449,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       VariantLines,
       EFFECTS,
       GONE_ARCHIVE_HOLDERS,
+      TEAM_DIRECTORY,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2492,6 +2493,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       variantLines: VariantLines,
       effects: EffectsPort,
       goneArchiveHolders: GoneArchiveHoldersPort,
+      teams: TeamDirectoryPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2531,6 +2533,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             readings,
           ),
           welcoming: new WelcomeTeam(
+            teams,
             lines,
             tasks,
             welcomes,

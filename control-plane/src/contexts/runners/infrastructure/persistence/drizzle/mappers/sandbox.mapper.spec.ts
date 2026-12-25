@@ -45,6 +45,23 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
 });
 
 describe('toSandbox', () => {
+  it('keeps the attempt that holds it apart from that of an archive, where a server that does not know it reads past it', () => {
+    const lease = {
+      kind: 'run',
+      holder: 'run_1',
+      renewedAt: STARTED_AT.toISOString(),
+    };
+    const read = toSandbox(
+      aRow({ leases: [{ ...lease, runAttempt: 2 }], idleSince: null }),
+    );
+
+    expect(read.leases[0]?.attempt).toBe(2);
+    expect(toSandboxRow(read).leases).toEqual([{ ...lease, runAttempt: 2 }]);
+    expect(
+      toSandbox(aRow({ leases: [lease], idleSince: null })).leases[0]?.attempt,
+    ).toBeNull();
+  });
+
   it('reads an open sandbox placed on a host', () => {
     const read = toSandbox(aRow());
 
