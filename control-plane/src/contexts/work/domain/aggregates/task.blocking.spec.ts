@@ -249,9 +249,10 @@ describe('Task blocked by other tasks', () => {
     const blocked = blockedBy(second, [first]);
 
     expect(ids(blocked)).toEqual(['task_1']);
-    expect(itemAt(blocked.notes, blocked.notes.length - 1)?.voice).toEqual(
-      Voice.person(LEON),
-    );
+    expect(itemAt(blocked.notes, blocked.notes.length - 1)).toMatchObject({
+      voice: Voice.person(LEON),
+      at: NOW,
+    });
     expect(lastNote(blocked)).toBe(
       'Blocked by 1 task. It waits in Backlog and starts when it is completed.',
     );
