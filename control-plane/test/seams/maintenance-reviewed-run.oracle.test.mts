@@ -189,7 +189,7 @@ oracleProperty({
   id: 'maintenance-reviewed-run',
   law: {
     statement:
-      'A review on GitHub counts against the last run that changed the file it names, and when none did, or it names none, against the last run that committed to that repository. Only the runs up to the last one that ended at the commit it was on are looked at, whatever the clocks say; for a review without a commit, or on one no run ended at, those ordered before it was said. A run that committed nothing, or only in another repository, never takes it. When no run takes it, Spotlight says whether the commit was unknown or no run came before.',
+      'A review on GitHub counts against the last run that changed the file it names, and when none did, or it names none, against the last run that committed to that repository. Only the runs up to the last one that ended at the commit it was on are looked at, whatever the clocks say; for a review without a commit, or on one no run ended at, those ordered before it was said. A run that committed nothing, or only in another repository, never takes it. When no run takes it, Spotlight says whether the commit was unknown or no run came before; it says neither of words on the task, which are about no commit.',
     authority:
       "producing-run.spec.ts: 'is the last run that changed the file, not the review run it was said during', 'stops at the commit the person reviewed', 'is the last run that committed when the correction is about the whole pull request or a file no run changed', 'leaves out runs ordered after the correction and runs in other repositories', 'takes a run that recorded no start as starting where the run before it ended', 'is none when no run committed', 'is the run that made the reviewed commit even when the review is stamped before every run (R11-P3-3)', 'goes by the runs’ own order when a later run ends on the reviewed commit too', 'goes by time only for a commit no run made' and 'names an unknown commit only when no run ended at it'.",
     limits:
@@ -215,12 +215,14 @@ oracleProperty({
       repository: API,
       path: PATHS[about],
       head: headOf(runs, on),
-      at: minutesOn(ordered * 10 - 5),
+      // The next run is ordered at that very moment, so it is not one before.
+      at: minutesOn(ordered * 10),
     };
     const run = producingRunOf(candidates, work);
 
     observe('run', run && candidates.indexOf(run));
     observe('reason', withoutRunReasonOf(candidates, work));
+    observe('said on the task', withoutRunReasonOf(candidates, null));
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
@@ -235,6 +237,12 @@ oracleProperty({
       'why no run takes it',
       seen(observations, 'reason'),
       expected.reason,
+    ) ??
+    differs(
+      'said on the task',
+      'words on the task wait for a run',
+      seen(observations, 'said on the task'),
+      null,
     ) ??
     pass,
   calibrations: [

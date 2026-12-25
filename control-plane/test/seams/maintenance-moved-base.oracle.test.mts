@@ -1,4 +1,3 @@
-import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 // When a send-back is no fault of the run: the base branch took other work under what the run had pushed.
 //
 //   the base moved under the head that the run pushed        // → the base’s
@@ -6,6 +5,7 @@ import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.
 //   it moved in one of two repositories                      // → the base’s
 //   GitHub refuses one of the two repositories               // → not known yet: read again later
 //   GitHub no longer has the pull request in one of them     // → the other decides
+import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import type {
   ProducingRun,
   WorkPort,
@@ -61,6 +61,11 @@ const HISTORIES: readonly History[] = WORK.flatMap((work) =>
   ),
 );
 
+const PULL_REQUESTS = [
+  'https://github.com/acme/api/pull/7',
+  'https://github.com/acme/web/pull/7',
+] as const;
+
 // ---- The model ----
 
 interface Expected {
@@ -69,7 +74,8 @@ interface Expected {
   readonly refused: number;
   // What GitHub is asked, null when it is not asked.
   readonly asked: {
-    readonly about: 'the pull requests' | 'the branch';
+    // The pull requests, or the branch.
+    readonly about: readonly string[];
     readonly heads: number;
     // On the clock of GitHub, or in minutes after the run was ordered.
     readonly when: 'on GitHub' | number | null;
@@ -109,7 +115,8 @@ const expectedOf = ({ work, run, by, answers }: History): Expected => {
     read: answers.length - refused - gone,
     refused,
     asked: {
-      about: work === 'two pull requests' ? 'the pull requests' : 'the branch',
+      about:
+        work === 'two pull requests' ? PULL_REQUESTS : ['spotlight/task-1'],
       heads: pushed ? 1 : 0,
       when: by === 'a review on GitHub' ? 'on GitHub' : onOwnClock,
     },
@@ -164,7 +171,7 @@ const readOf = async (history: History): Promise<Expected> => {
     return at.afterRunStartMs === null ? null : at.afterRunStartMs / 60_000;
   };
   const answered = (
-    about: 'the pull requests' | 'the branch',
+    about: readonly string[],
     heads: readonly string[],
     at: CorrectedAt,
   ): RepositoryPushes[] => {
@@ -204,10 +211,10 @@ const readOf = async (history: History): Promise<Expected> => {
             ],
     }),
     {
-      of: async (_workspace, _pullRequests, heads, at) =>
-        answered('the pull requests', heads, at),
-      onBranch: async (_workspace, _branch, heads, at) =>
-        answered('the branch', heads, at),
+      of: async (_workspace, pullRequests, heads, at) =>
+        answered(pullRequests, heads, at),
+      onBranch: async (_workspace, branch, heads, at) =>
+        answered([branch.name], heads, at),
     },
   );
   const read = await causes.of(
@@ -219,8 +226,8 @@ const readOf = async (history: History): Promise<Expected> => {
       title: 'Write the README',
       pullRequests:
         work === 'two pull requests'
-          ? ['api', 'web'].map((name) => ({
-              url: `https://github.com/acme/${name}/pull/7`,
+          ? PULL_REQUESTS.map((url) => ({
+              url,
               merged: false,
               closed: false,
             }))
@@ -239,7 +246,7 @@ const readOf = async (history: History): Promise<Expected> => {
       case 'unpermitted':
         return 'refused';
       case 'read':
-        return read.cause === 'base-moved' ? 'the base’s' : 'the run’s';
+        return read.cause === null ? 'the run’s' : 'the base’s';
     }
   };
 
