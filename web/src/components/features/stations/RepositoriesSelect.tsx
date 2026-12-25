@@ -17,7 +17,7 @@ export function RepositoriesSelect({
   slug,
   value,
   onChange,
-  none = t('stations.repositoriesSelect.noRepositories'),
+  none = t('stations.repositoriesSelect.none'),
   readOnlyBecause,
   className,
 }: RepositoriesSelectProps) {
@@ -29,7 +29,7 @@ export function RepositoriesSelect({
 
   return (
     <CheckboxSelect
-      label={t('stations.repositoriesSelect.repositories')}
+      label={t('stations.repositoriesSelect.label')}
       icon={GitBranch}
       options={names}
       value={value}
@@ -38,7 +38,7 @@ export function RepositoriesSelect({
       many={(count) =>
         t('stations.repositoriesSelect.repositoryCount', { count })
       }
-      empty={t('stations.repositoriesSelect.noRepositoriesToChooseFrom')}
+      empty={t('stations.repositoriesSelect.empty')}
       readOnlyBecause={readOnlyBecause}
       className={className}
     />

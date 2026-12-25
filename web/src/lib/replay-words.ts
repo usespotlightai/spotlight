@@ -13,19 +13,19 @@ export type ReplayState = NonNullable<
 export type GainSignificanceCode = GainEstimateResponseDto['significance'];
 
 const STATES: Record<ReplayState, string> = {
-  queued: t('stations.replayWords.queued'),
-  running: t('stations.replayWords.running'),
-  finished: t('stations.replayWords.finished'),
-  stopped: t('stations.replayWords.stopped'),
-  'ceiling-reached': t('stations.replayWords.ceilingReached'),
-  paused: t('stations.replayWords.paused'),
+  queued: t('stations.replayWords.state.queued'),
+  running: t('stations.replayWords.state.running'),
+  finished: t('stations.replayWords.state.finished'),
+  stopped: t('stations.replayWords.state.stopped'),
+  'ceiling-reached': t('stations.replayWords.state.ceilingReached'),
+  paused: t('stations.replayWords.state.paused'),
 };
 
 const STATE_NOTES: Partial<Record<ReplayState, string>> = {
-  queued: t('stations.replayWords.theReplayWaitsForA'),
-  stopped: t('stations.replayWords.spotlightStoppedTheReplayNo'),
-  'ceiling-reached': t('stations.replayWords.theReplayReachedItsCeiling'),
-  paused: t('stations.replayWords.theCalibrationPausedAtIts'),
+  queued: t('stations.replayWords.stateDescription.queued'),
+  stopped: t('stations.replayWords.stateDescription.stopped'),
+  'ceiling-reached': t('stations.replayWords.stateDescription.ceilingReached'),
+  paused: t('stations.replayWords.stateDescription.paused'),
 };
 
 export const formatState = (state: ReplayState): string => STATES[state];
@@ -39,7 +39,7 @@ export const stateNote = (
   stoppedBecause: ReplayStopCause | null = null,
 ): string | null =>
   state === 'stopped' && stoppedBecause === 'judge-changed'
-    ? t('stations.replayWords.theTeamsJudgeChangedNo')
+    ? t('stations.replayWords.stoppedJudgeChanged')
     : (STATE_NOTES[state] ?? null);
 
 const taskCount = (count: number): string =>
@@ -57,17 +57,17 @@ const signedPoints = (share: number): string => {
 };
 
 const formatPoints = (share: number): string =>
-  t('stations.replayWords.pts', { points: Math.round(share * POINTS) });
+  t('stations.replayWords.points', { points: Math.round(share * POINTS) });
 
 export const formatGain = (
   gain: Pick<GainEstimateResponseDto, 'gain'>,
 ): string =>
-  t('stations.replayWords.gainPts', { gain: signedPoints(gain.gain) });
+  t('stations.replayWords.gainPoints', { gain: signedPoints(gain.gain) });
 
 const GAIN_SIGNIFICANCES: Record<GainSignificanceCode, string> = {
-  better: t('stations.replayWords.better'),
-  worse: t('stations.replayWords.worse'),
-  'within-noise': t('stations.replayWords.withinNoiseShort'),
+  better: t('stations.replayWords.significance.better'),
+  worse: t('stations.replayWords.significance.worse'),
+  'within-noise': t('stations.replayWords.significance.withinNoise'),
 };
 
 export const formatGainSignificance = (
@@ -75,7 +75,7 @@ export const formatGainSignificance = (
 ): string => GAIN_SIGNIFICANCES[significance];
 
 const formatMinGain = (minGain: number): string =>
-  t('stations.replayWords.minimumGainPts', {
+  t('stations.replayWords.minimumGainPoints', {
     points: Math.round(minGain * POINTS),
   });
 
@@ -83,13 +83,13 @@ const MIN_GAIN_LABEL = t('stations.replayWords.minimumRealGain');
 
 const noiseReason = (gain: GainEstimateResponseDto): string =>
   gain.low < 0 && gain.high > 0
-    ? t('stations.replayWords.itCouldBeChanceIts')
-    : t('stations.replayWords.itCouldBeChanceIt');
+    ? t('stations.replayWords.significanceDescription.spansZero')
+    : t('stations.replayWords.significanceDescription.belowMinimum');
 
 const GAIN_TITLES: Record<GainSignificanceCode, string> = {
-  better: t('stations.replayWords.betterThanLive'),
-  worse: t('stations.replayWords.worseThanLive'),
-  'within-noise': t('stations.replayWords.withinNoise'),
+  better: t('stations.replayWords.significanceTitle.better'),
+  worse: t('stations.replayWords.significanceTitle.worse'),
+  'within-noise': t('stations.replayWords.significanceTitle.withinNoise'),
 };
 
 export const gainSignificanceNote = (
@@ -98,15 +98,15 @@ export const gainSignificanceNote = (
   title: GAIN_TITLES[gain.significance],
   body:
     gain.significance === 'better'
-      ? t('stations.replayWords.theGainIsLikelyReal')
+      ? t('stations.replayWords.significanceDescription.better')
       : gain.significance === 'worse'
-        ? t('stations.replayWords.theLossIsLikelyReal')
+        ? t('stations.replayWords.significanceDescription.worse')
         : noiseReason(gain),
   rows: [
     [t('stations.replayWords.gain'), formatGain(gain)],
     [
       t('stations.replayWords.likelyRange'),
-      t('stations.replayWords.lowToHighPts', {
+      t('stations.replayWords.rangePoints', {
         low: signedPoints(gain.low),
         high: signedPoints(gain.high),
       }),
@@ -121,7 +121,7 @@ const NOISE_UNMEASURED = t('stations.replayWords.notMeasured');
 const NOISE_LABEL = t('stations.replayWords.noise');
 
 export const formatHeldOutRuns = (runs: number): string =>
-  t('stations.replayWords.ofHeldOutRuns', {
+  t('stations.replayWords.heldOutRunCount', {
     count: runs,
     runs: runs.toLocaleString(),
   });
@@ -158,13 +158,13 @@ const noiseReading = (
       ...base,
       text: NOISE_UNMEASURED,
       tone: 'unknown',
-      advice: t('stations.replayWords.theFirstBaselineOfThe'),
+      advice: t('stations.replayWords.noiseNotMeasuredHint'),
     };
   }
 
   const spread = formatPoints(noise.spread);
   const minimum = formatMinGain(minGain);
-  const measured = t('stations.replayWords.theLiveConfigReplayedEach', {
+  const measured = t('stations.replayWords.noiseMeasured', {
     count: noise.repeats,
     spread,
   });
@@ -180,28 +180,26 @@ const noiseReading = (
         noise.perRepeat.map(formatPercent).join(', '),
       ],
       [
-        t('stations.replayWords.tasksThatFlipped'),
+        t('stations.replayWords.flippedTasks'),
         taskCount(noise.flippedTasks.length),
       ],
       [MIN_GAIN_LABEL, minimum],
     ],
     advice: noise.noisyInOneRepeat
-      ? t('stations.replayWords.measuredIfASearchReplays', {
+      ? t('stations.replayWords.noiseHidesGain', {
           measured,
           minimum,
         })
-      : t('stations.replayWords.measuredIfASearchReplaysEach', {
+      : t('stations.replayWords.noiseAllowsGain', {
           measured,
           minimum,
         }),
   };
 };
 
-const MEASURED_WITH_ANSWER = t('stations.replayWords.ifTheSetsRunsWere');
+const MEASURED_WITH_ANSWER = t('stations.replayWords.measuredWithAnswerHint');
 
-const ANSWER_DEFINITION = t(
-  'stations.replayWords.answerTheChangePeopleAccepted',
-);
+const ANSWER_DEFINITION = t('stations.replayWords.answerDefinition');
 
 type OracleReading = NonNullable<SetHealth['oracle']>;
 
@@ -229,7 +227,7 @@ const liveRoomReading = (
     return {
       text: NOISE_UNMEASURED,
       tone: 'unknown',
-      advice: t('stations.replayWords.spotlightReplaysTheLiveConfigOver'),
+      advice: t('stations.replayWords.roomNotMeasuredHint'),
     };
   }
 
@@ -237,16 +235,16 @@ const liveRoomReading = (
 
   return saturation.saturated
     ? {
-        text: t('stations.replayWords.almostNone', { rate }),
+        text: t('stations.replayWords.roomAlmostNone', { rate }),
         tone: 'bad',
-        advice: t('stations.replayWords.theSetHasNoRoom', {
+        advice: t('stations.replayWords.roomAlmostNoneHint', {
           measuredWithAnswer: MEASURED_WITH_ANSWER,
         }),
       }
     : {
-        text: t('stations.replayWords.theLiveConfigSucceedsOn', { rate }),
+        text: t('stations.replayWords.liveSuccessRate', { rate }),
         tone: 'good',
-        advice: t('stations.replayWords.theSetHasRoomFor', {
+        advice: t('stations.replayWords.liveSuccessRateHint', {
           measuredWithAnswer: MEASURED_WITH_ANSWER,
         }),
       };
@@ -267,9 +265,9 @@ const roomReading = (
   if (oracle.state === 'queued' || oracle.state === 'running') {
     return {
       ...base,
-      text: t('stations.replayWords.measuringWithTheAnswer'),
+      text: t('stations.replayWords.measuringWithAnswer'),
       tone: 'pending',
-      advice: t('stations.replayWords.spotlightReplaysTheLiveConfig', {
+      advice: t('stations.replayWords.measuringWithAnswerHint', {
         answerDefinition: ANSWER_DEFINITION,
       }),
     };
@@ -277,9 +275,9 @@ const roomReading = (
   if (oracleLost(oracle)) {
     return {
       ...base,
-      text: t('stations.replayWords.couldntMeasureWithTheAnswer'),
+      text: t('stations.replayWords.answerMeasureError'),
       tone: 'unknown',
-      advice: t('stations.replayWords.theReplayWithTheAnswer', {
+      advice: t('stations.replayWords.answerMeasureErrorHint', {
         measuredWithAnswer: MEASURED_WITH_ANSWER,
       }),
     };
@@ -291,18 +289,18 @@ const roomReading = (
   if (oracle.roomToImprove === null) {
     return {
       ...base,
-      text: t('stations.replayWords.tooFewRunsToTell', {
+      text: t('stations.replayWords.tooFewAnswers', {
         count: oracle.answered,
         runs: oracle.answered.toLocaleString(),
       }),
       tone: 'unknown',
-      advice: t('stations.replayWords.spotlightNeeds5RunsThat', {
+      advice: t('stations.replayWords.tooFewAnswersHint', {
         answerDefinition: ANSWER_DEFINITION,
       }),
     };
   }
 
-  const rates = t('stations.replayWords.liveAndWithTheAnswer', {
+  const rates = t('stations.replayWords.liveAndAnswerRates', {
     live: formatPercent(oracle.live),
     count: oracle.answered,
     runs: oracle.answered.toLocaleString(),
@@ -312,22 +310,22 @@ const roomReading = (
   return oracle.roomToImprove
     ? {
         ...base,
-        text: t('stations.replayWords.upToGainWithThe', {
+        text: t('stations.replayWords.roomLarge', {
           gain: formatGain(oracle.gain),
         }),
         tone: 'good',
-        advice: t('stations.replayWords.ratesABetterConfigCan', {
+        advice: t('stations.replayWords.roomLargeHint', {
           rates,
           answerDefinition: ANSWER_DEFINITION,
         }),
       }
     : {
         ...base,
-        text: t('stations.replayWords.littleGainWithTheAnswer', {
+        text: t('stations.replayWords.roomSmall', {
           gain: formatGain(oracle.gain),
         }),
         tone: 'bad',
-        advice: t('stations.replayWords.ratesEvenTheAnswerBarely', {
+        advice: t('stations.replayWords.roomSmallHint', {
           rates,
           answerDefinition: ANSWER_DEFINITION,
         }),
@@ -337,7 +335,7 @@ const roomReading = (
 const judgeReading = (judge: SetHealth['judge']): HealthReading => {
   const base = {
     key: 'judge',
-    label: t('stations.replayWords.judgeAgreeingWithItself'),
+    label: t('stations.replayWords.judgeAgreement'),
   } as const;
 
   if (!judge) {
@@ -345,14 +343,14 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
       ...base,
       text: NOT_CHECKED,
       tone: 'unknown',
-      advice: t('stations.replayWords.theFirstBaselineOfTheLive'),
+      advice: t('stations.replayWords.judgeNotCheckedHint'),
     };
   }
 
   const pending =
     judge.pending === 0
       ? null
-      : t('stations.replayWords.secondJudgingsToCome', {
+      : t('stations.replayWords.secondJudgingsPending', {
           count: judge.pending,
           judgings: judge.pending.toLocaleString(),
         });
@@ -362,14 +360,11 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
       ...base,
       text: t('stations.replayWords.judgingAgain'),
       tone: 'pending',
-      advice: withPending(
-        t('stations.replayWords.theJudgeIsJudgingEach'),
-        pending,
-      ),
+      advice: withPending(t('stations.replayWords.judgingAgainHint'), pending),
     };
   }
 
-  const text = t('stations.replayWords.sameVerdictOn', {
+  const text = t('stations.replayWords.judgeAgreementRate', {
     agreement: formatPercent(judge.agreement),
     count: judge.compared,
     changes: judge.compared.toLocaleString(),
@@ -381,7 +376,7 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
         text,
         tone: 'bad',
         advice: withPending(
-          t('stations.replayWords.theVerdictsArePartlyChance'),
+          t('stations.replayWords.verdictsUnstableHint'),
           pending,
         ),
       }
@@ -390,7 +385,7 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
         text,
         tone: 'good',
         advice: withPending(
-          t('stations.replayWords.theVerdictsStayTheSame'),
+          t('stations.replayWords.verdictsStableHint'),
           pending,
         ),
       };
@@ -407,14 +402,14 @@ const checksReading = (checks: SetHealth['checks']): HealthReading => {
       ...base,
       text: NOT_CHECKED,
       tone: 'unknown',
-      advice: t('stations.replayWords.theFirstBaselineOfTheLiveConfig'),
+      advice: t('stations.replayWords.checksNotCheckedHint'),
     };
   }
 
   const pending =
     checks.pending === 0
       ? null
-      : t('stations.replayWords.secondChecksToCome', {
+      : t('stations.replayWords.secondChecksPending', {
           count: checks.pending,
           checks: checks.pending.toLocaleString(),
         });
@@ -424,10 +419,7 @@ const checksReading = (checks: SetHealth['checks']): HealthReading => {
       ...base,
       text: t('stations.replayWords.checkingAgain'),
       tone: 'pending',
-      advice: withPending(
-        t('stations.replayWords.spotlightIsCheckingEachChange'),
-        pending,
-      ),
+      advice: withPending(t('stations.replayWords.checkingAgainHint'), pending),
     };
   }
 
@@ -444,19 +436,13 @@ const checksReading = (checks: SetHealth['checks']): HealthReading => {
           ...rechecked,
         }),
         tone: 'bad',
-        advice: withPending(
-          t('stations.replayWords.theCheckPassedOnceAnd'),
-          pending,
-        ),
+        advice: withPending(t('stations.replayWords.someFlippedHint'), pending),
       }
     : {
         ...base,
         text: t('stations.replayWords.noneFlipped', rechecked),
         tone: 'good',
-        advice: withPending(
-          t('stations.replayWords.theCheckGaveTheSame'),
-          pending,
-        ),
+        advice: withPending(t('stations.replayWords.noneFlippedHint'), pending),
       };
 };
 

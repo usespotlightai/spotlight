@@ -12,7 +12,7 @@ export function InboxWork({ journals }: { journals: readonly RunJournal[] }) {
   }
 
   const attempts = journals.length;
-  const counts = t('inbox.stepsWork.steps', { count: steps.length });
+  const counts = t('inbox.stepsWork.stepCount', { count: steps.length });
   const ms = journals.reduce((all, each) => all + (each.ms ?? 0), 0);
   const spent = journals.map((each) => each.spent).filter(Boolean)[0];
 
@@ -23,7 +23,7 @@ export function InboxWork({ journals }: { journals: readonly RunJournal[] }) {
         <span className="flex flex-wrap items-center gap-x-3">
           <span className="whitespace-nowrap">
             {ms > 0
-              ? t('inbox.inboxWork.workedForMs', {
+              ? t('inbox.inboxWork.workedFor', {
                   ms: formatShortDuration(ms),
                 })
               : t('inbox.inboxWork.worked')}
@@ -39,7 +39,7 @@ export function InboxWork({ journals }: { journals: readonly RunJournal[] }) {
           {spent && (
             <span
               className="flex items-center gap-1"
-              title={t('inbox.inboxWork.tokensInContextUsedOf', {
+              title={t('inbox.inboxWork.contextTokens', {
                 used: counted(spent.used),
                 size: counted(spent.size),
               })}

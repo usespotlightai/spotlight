@@ -48,7 +48,7 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
       <ScrollArea className="min-h-16 flex-1" contentClassName="min-h-full">
         <div className={cn(THREAD_COLUMN, 'flex flex-col')}>
           {loading(chats) && (
-            <LoadingStatus label={t('agent.agentChats.loadingTheChats')}>
+            <LoadingStatus label={t('agent.agentChats.loading')}>
               <ol className={LIST}>
                 <ChatRowSkeleton />
               </ol>
@@ -57,7 +57,7 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
 
           {failed(chats) && (
             <CouldNotLoad
-              what={t('agent.agentChats.chats')}
+              what={t('agent.agentChats.loadErrorSubject')}
               retrying={chats.isFetching}
               onRetry={() => void chats.refetch()}
               className="py-16 [@media(max-height:520px)]:py-4"
@@ -67,10 +67,10 @@ export function AgentChats({ slug, teamId }: AgentChatsProps) {
           {chats.data?.length === 0 && (
             <EmptyState
               icon={MousePointer2}
-              title={t('agent.agentChats.noChatsYet')}
+              title={t('agent.agentChats.emptyTitle')}
               className="self-center py-16 [@media(max-height:520px)]:py-4"
             >
-              {t('agent.agentChats.sayWhatYouWantTo')}
+              {t('agent.agentChats.emptyDescription')}
             </EmptyState>
           )}
 

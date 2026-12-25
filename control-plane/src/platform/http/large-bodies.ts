@@ -1,14 +1,14 @@
+import type { IncomingMessage } from 'node:http';
+
 import type { INestApplication } from '@nestjs/common';
 import {
   type ControllerRoute,
   controllerRoutesOf,
 } from '@platform/http/controller-routes';
 import { ACCEPTS_LARGE_BODY } from '@platform/http/decorators/accepts-large-body.decorator';
+import { isJson } from '@platform/http/json-content';
 import { API_PREFIX } from '@platform/http/routes';
 import type { NextFunction, Request, Response } from 'express';
-import { json } from 'express';
-
-const LARGE_BODY_LIMIT = '64mb';
 
 export type LargeBodyRoute = Pick<ControllerRoute, 'method' | 'segments'>;
 
@@ -33,23 +33,24 @@ export const takingLargeBodies = (
     method === 'POST' && patterns.some((route) => route.test(path));
 };
 
-const parseLarge = json({
-  limit: LARGE_BODY_LIMIT,
-  verify: (request: Request & { rawBody?: Buffer }, _response, buffer) => {
-    request.rawBody = buffer;
-  },
-});
+const left = new WeakSet<IncomingMessage>();
 
-export const largeBodiesOf = (
+/** The JSON that is read before anybody knows who sends it. What a route accepts a large body for is left to the route. */
+export const isReadAtOnce = (request: IncomingMessage): boolean =>
+  !left.has(request) && isJson(request);
+
+export const leavingLargeBodies = (
   app: INestApplication,
 ): ((request: Request, response: Response, next: NextFunction) => void) => {
   let takesLargeBody: ((method: string, path: string) => boolean) | null = null;
 
-  return (request: Request, response: Response, next: NextFunction) => {
+  return (request: Request, _response: Response, next: NextFunction) => {
     takesLargeBody ??= takingLargeBodies(largeBodyRoutesOf(app));
 
-    return takesLargeBody(request.method, request.path)
-      ? parseLarge(request, response, next)
-      : next();
+    if (takesLargeBody(request.method, request.path)) {
+      left.add(request);
+    }
+
+    next();
   };
 };

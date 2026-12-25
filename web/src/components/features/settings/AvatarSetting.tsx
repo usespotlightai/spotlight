@@ -72,16 +72,12 @@ export function AvatarSetting({
     </>
   );
 
-  const label = t('settings.avatarSetting.changeTheAvatarOfName', { name });
+  const label = t('settings.avatarSetting.change', { name });
 
   return (
     <SettingsRow
-      label={t('settings.avatarSetting.avatar')}
-      description={
-        editable
-          ? t('settings.avatarSetting.recommendedSizeIs256256')
-          : undefined
-      }
+      label={t('settings.avatarSetting.label')}
+      description={editable ? t('settings.avatarSetting.hint') : undefined}
     >
       {editable ? (
         <>
@@ -101,7 +97,7 @@ export function AvatarSetting({
                 className="min-w-44"
               >
                 <DropdownMenuItem onClick={() => picker.current?.click()}>
-                  {t('settings.avatarSetting.uploadANewImage')}
+                  {t('settings.avatarSetting.upload')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => send(null)}>
                   {t('settings.avatarSetting.remove')}
@@ -125,7 +121,7 @@ export function AvatarSetting({
             type="file"
             accept={ACCEPTED}
             hidden
-            aria-label={t('settings.avatarSetting.avatarImageForName', {
+            aria-label={t('settings.avatarSetting.fileLabel', {
               name,
             })}
             onChange={(event) => {

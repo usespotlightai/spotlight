@@ -1205,6 +1205,10 @@ describe('a replay set of runs dispatched before briefed memories were named by 
   }, 120_000);
 
   it('refreshes once its runs are named by key, and forgets its failures', async () => {
+    // The migration ran when the payload was still a jsonb.
+    await db.execute(
+      sql`alter table ${schema.eventOutbox} alter column payload set data type jsonb`,
+    );
     await db.execute(sql.raw(MIGRATION));
     const sets = app.get(DrizzleReplaySetRepository);
     const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));

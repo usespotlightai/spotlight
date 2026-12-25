@@ -66,7 +66,7 @@ export function Station() {
     return (
       <PageNotice>
         <CouldNotLoad
-          what={t('pages.station.theStation')}
+          what={t('pages.station.loadErrorSubject')}
           retrying={lines.isFetching}
           onRetry={() => void lines.refetch()}
         />
@@ -76,9 +76,9 @@ export function Station() {
 
   if (!line || !station || !nonEmpty(slug) || !nonEmpty(teamId) || !tab) {
     return (
-      <PageNotice title={t('pages.station.stationNotFound')}>
+      <PageNotice title={t('pages.station.notFoundTitle')}>
         <p className="text-muted-foreground text-sm">
-          {t('pages.station.thisLineHasNoStation')}
+          {t('pages.station.notFoundDescription')}
         </p>
       </PageNotice>
     );

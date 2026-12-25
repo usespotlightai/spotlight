@@ -42,7 +42,7 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
     return (
       <Notice>
         <CouldNotLoad
-          what={t('runs.teamRuns.runs')}
+          what={t('runs.teamRuns.loadErrorSubject')}
           retrying={runs.isFetching}
           onRetry={() => void runs.refetch()}
         />
@@ -55,10 +55,10 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
       <Notice>
         <EmptyState
           icon={Play}
-          title={t('runs.teamRuns.noRunsYet')}
+          title={t('runs.teamRuns.emptyTitle')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          {t('runs.teamRuns.aRunStartsWhenA')}
+          {t('runs.teamRuns.emptyDescription')}
         </EmptyState>
       </Notice>
     );
@@ -73,7 +73,7 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
     />
   ) : runs.more.failed ? (
     <CouldNotLoad
-      what={t('runs.teamRuns.olderRuns')}
+      what={t('runs.teamRuns.olderLoadErrorSubject')}
       retrying={runs.more.loading}
       onRetry={runs.more.load}
       className="py-4"
@@ -91,14 +91,14 @@ export function TeamRuns({ slug, teamId }: { slug: string; teamId: string }) {
           <div className="flex flex-col items-center gap-3">
             <EmptyState
               icon={Play}
-              title={t('runs.teamRuns.nothingIsWaitingForYou')}
+              title={t('runs.teamRuns.waitingEmptyTitle')}
               action={
                 <Button variant="outline" onClick={() => store(ALL_RUNS)}>
-                  {t('runs.teamRuns.showAllRuns')}
+                  {t('runs.teamRuns.showAll')}
                 </Button>
               }
             >
-              {t('runs.teamRuns.runsWithAReviewFor')}
+              {t('runs.teamRuns.waitingEmptyDescription')}
             </EmptyState>
             {older}
           </div>

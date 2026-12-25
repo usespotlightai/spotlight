@@ -9,6 +9,7 @@ import { AcceptDeliveryCommand } from '@integrations/application/commands/accept
 import { AcceptDeliveryHandler } from '@integrations/application/commands/handlers/accept-delivery.handler';
 import { ReadDeliveryHandler } from '@integrations/application/commands/handlers/read-delivery.handler';
 import { causationInMemory } from '@integrations/application/ports/causation.fake-spec';
+import { unverified } from '@integrations/application/ports/webhook-provider.fake-spec';
 import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
@@ -28,6 +29,7 @@ import { ThreadedGitHubMarkdown } from '@integrations/infrastructure/webhooks/th
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -102,9 +104,12 @@ class InboundDeliveriesInMemory implements InboundDeliveryRepository {
   async claimCandidates(
     now: Date,
     max: number,
+    except: readonly DeliveryKey[],
   ): Promise<readonly DeliveryKey[]> {
+    const left = new Set(except.map(keyOf));
+
     return [...this.#stored.values()]
-      .filter((each) => each.isClaimableAt(now))
+      .filter((each) => each.isClaimableAt(now) && !left.has(keyOf(each.key)))
       .slice(0, max)
       .map((each) => each.key);
   }
@@ -488,6 +493,7 @@ export class SpotlightHearing {
       clock,
       QUIET_LOGGER,
       telemetryInMemory(),
+      entriesApart(clock.now).apart,
     );
     this.#reconciled = new ReconciledCloseReactions(
       provider,
@@ -510,7 +516,12 @@ export class SpotlightHearing {
 
   async arrive(id: string, webhook: Webhook): Promise<void> {
     await this.#accepting.execute(
-      new AcceptDeliveryCommand('github', null, deliveredAs(id, webhook), null),
+      new AcceptDeliveryCommand(
+        'github',
+        null,
+        unverified(deliveredAs(id, webhook)),
+        null,
+      ),
     );
   }
 

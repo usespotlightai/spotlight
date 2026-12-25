@@ -242,4 +242,4 @@ export const draftedTask = (input: {
 };
 
 export const unsentWords = (unsent: number): string =>
-  t('board.taskWrites.countChangesNotSentYet', { count: unsent });
+  t('board.taskWrites.unsentChanges', { count: unsent });

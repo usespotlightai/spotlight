@@ -17,10 +17,10 @@ function PullRequestNumber({ url }: { url: string }) {
       href={url}
       target="_blank"
       rel="noreferrer"
-      aria-label={t(
-        'maintenance.addressedWarning.pullRequestNumberInRepository',
-        { number, repository },
-      )}
+      aria-label={t('maintenance.addressedWarning.pullRequestLabel', {
+        number,
+        repository,
+      })}
       className="text-foreground underline underline-offset-2 hover:text-foreground/80"
     >
       #{number}
@@ -47,11 +47,11 @@ export function AddressedWarning({ addressed }: AddressedWarningProps) {
           parts={{ pullRequest }}
           values={{ count: addressed.corrections }}
         />{' '}
-        {t('maintenance.addressedWarning.noOneHasCorrectedItSince', {
+        {t('maintenance.addressedWarning.notCorrectedSince', {
           count: addressed.tasksSince,
         })}{' '}
         <Translated
-          message="maintenance.addressedWarning.checkWhetherItRemovedTheCause"
+          message="maintenance.addressedWarning.checkBeforeFiling"
           parts={{ pullRequest }}
         />
       </p>

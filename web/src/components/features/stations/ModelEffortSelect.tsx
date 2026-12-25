@@ -42,7 +42,7 @@ export function ModelEffortSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={t('stations.modelEffortSelect.modelAndEffort')}
+        aria-label={t('stations.modelEffortSelect.label')}
         disabled={readOnly || (models.length === 0 && efforts.length === 0)}
         className={cn(
           'flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-accent data-[popup-open]:bg-accent disabled:pointer-events-none disabled:opacity-50',

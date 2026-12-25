@@ -37,10 +37,10 @@ export function StationNoRuns({
       <EmptyFrame>
         <EmptyState
           icon={Play}
-          title={t('stations.stationNoRuns.noRunsYet')}
+          title={t('stations.stationNoRuns.title')}
           action={<CreateTaskLink slug={slug} teamId={teamId} />}
         >
-          {t('stations.stationNoRuns.thisStationRunsWhenA')}
+          {t('stations.stationNoRuns.description')}
         </EmptyState>
       </EmptyFrame>
 

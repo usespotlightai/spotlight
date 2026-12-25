@@ -13,7 +13,7 @@ export function DecisionPill({ label, current, onShow }: DecisionPillProps) {
       data-slot="decision-pill"
       data-current={current || undefined}
       variant="outline"
-      aria-label={t('shared.decisionPill.showLabel', { label })}
+      aria-label={t('shared.decisionPill.show', { label })}
       className="max-w-64 gap-2"
       onClick={onShow}
     >

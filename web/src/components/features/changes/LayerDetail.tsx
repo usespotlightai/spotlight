@@ -111,7 +111,7 @@ export function LayerDetail({ stack, located, onPick }: LayerDetailProps) {
       </header>
 
       <section
-        aria-label={t('changes.layerDetail.filesInThisLayer')}
+        aria-label={t('changes.layerDetail.files')}
         className="flex flex-col gap-3"
       >
         {files.length > 1 && (

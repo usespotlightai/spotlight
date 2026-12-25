@@ -29,11 +29,11 @@ export function ForgottenMemories({ forgotten }: ForgottenMemoriesProps) {
     >
       {forgotten.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          {t('insights.forgottenMemories.noMemoryForgottenInThis')}
+          {t('insights.forgottenMemories.empty')}
         </p>
       ) : (
         <MemoryList
-          label={t('insights.forgottenMemories.memoriesForgotten')}
+          label={t('insights.forgottenMemories.listLabel')}
           columns={FORGOTTEN_MEMORY_COLUMNS}
           details={FORGOTTEN_DETAILS}
         >

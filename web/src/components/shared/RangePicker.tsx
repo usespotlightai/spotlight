@@ -13,7 +13,7 @@ export function RangePicker({
 }) {
   return (
     <MenuPicker
-      label={t('shared.rangePicker.timeRange')}
+      label={t('shared.rangePicker.label')}
       value={value}
       options={ranges}
       selected={ranges.find((range) => range.id === value) ?? rangeOf(value)}

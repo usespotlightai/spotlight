@@ -75,7 +75,7 @@ export function ReplayedScatter({ points, currency }: ReplayedScatterProps) {
         <div {...cursor.area}>
           <ResponsiveChart height={HEIGHT}>
             <ScatterChart
-              title={t('insights.replayedScatter.replaySuccessAgainstCostPer')}
+              title={t('insights.replayedScatter.title')}
               margin={{ top: 20, right: 4, bottom: 4, left: 0 }}
             >
               <XAxis

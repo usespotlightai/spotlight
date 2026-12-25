@@ -60,7 +60,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
   const pickers = (
     <>
       <Segmented
-        label={t('insights.pipelineFlow.showCodingAs')}
+        label={t('insights.pipelineFlow.codingViewLabel')}
         segments={FLOW_LAYOUTS}
         value={layout}
         onChange={setLayout}
@@ -75,7 +75,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
         <InsightsCard
           flat
           tableOnly
-          title={t('insights.pipelineFlow.flowThroughThePipeline')}
+          title={t('insights.pipelineFlow.title')}
           description={PIPELINE_NOTE}
           actions={<div className="flex items-center gap-1.5">{pickers}</div>}
         >
@@ -89,7 +89,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
     <div ref={frame}>
       <InsightsCard
         flat
-        title={t('insights.pipelineFlow.flowThroughThePipeline')}
+        title={t('insights.pipelineFlow.title')}
         description={PIPELINE_NOTE}
         table={<PipelineFlowTable stages={stages} />}
         actions={
@@ -130,7 +130,7 @@ export function PipelineFlow({ flow }: { flow: Flow }) {
           label={
             worst === undefined
               ? timesSaid
-              : `${timesSaid} ${t('insights.pipelineFlow.theSlowestStageIs', { stage: worst.label })}`
+              : `${timesSaid} ${t('insights.pipelineFlow.slowestStage', { stage: worst.label })}`
           }
         />
         <PipelineFlowLegend

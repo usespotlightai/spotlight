@@ -10,12 +10,12 @@ export function OutputLegend({ priced, changed }: OutputLegendProps) {
       {priced && (
         <span className="flex items-center gap-1">
           <span aria-hidden className="h-0.5 w-3 bg-chart-line" />
-          {t('insights.outputLegend.spendRightAxis')}
+          {t('insights.outputLegend.spend')}
         </span>
       )}
       <span className="flex items-center gap-1">
         <span aria-hidden className="size-2 rounded-sm bg-chart-bar-quiet" />
-        {t('insights.outputLegend.pRsMergedLeftAxis')}
+        {t('insights.outputLegend.prsMerged')}
       </span>
       {changed && (
         <span className="flex items-center gap-1">
@@ -23,7 +23,7 @@ export function OutputLegend({ priced, changed }: OutputLegendProps) {
             aria-hidden
             className="mx-0.5 size-2 rotate-45 rounded-[1px] bg-foreground/70"
           />
-          {t('insights.outputLegend.configChangeBelowTheChart')}
+          {t('insights.outputLegend.configChange')}
         </span>
       )}
     </figcaption>

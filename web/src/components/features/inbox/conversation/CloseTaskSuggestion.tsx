@@ -37,7 +37,7 @@ export function CloseTaskSuggestion({
 
       <Sentence>
         <Translated
-          message="inbox.closeTaskSuggestion.thinksDone"
+          message="inbox.closeTaskSuggestion.description"
           parts={{
             station: <Mention>{station}</Mention>,
             completed: <Mention>{completed.name}</Mention>,
@@ -62,7 +62,7 @@ export function CloseTaskSuggestion({
           }
         >
           {close.isPending
-            ? t('inbox.closeTaskSuggestion.closing')
+            ? t('inbox.closeTaskSuggestion.pending')
             : t('inbox.closeTaskSuggestion.close')}
         </DecisionButton>
       </DecisionControls>

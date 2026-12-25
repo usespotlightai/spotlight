@@ -30,7 +30,7 @@ const TILES: readonly TileBones[] = [
 export function MemorySkeleton() {
   return (
     <LoadingStatus
-      label={t('insights.memorySkeleton.loadingTheMemory')}
+      label={t('insights.memorySkeleton.loading')}
       className={OVERVIEW_LAYOUT}
     >
       <InsightsTilesSkeleton
@@ -45,7 +45,7 @@ export function MemorySkeleton() {
         description={MEMORY_COMPARISON_NOTE}
       >
         <NestedTableSkeleton
-          label={t('insights.memorySkeleton.loadingRunsWithMemoriesAnd')}
+          label={t('insights.memorySkeleton.comparisonLoading')}
           headings={MEMORY_COMPARISON_HEADINGS}
           rows={7}
           rowClassName="py-2"
@@ -59,7 +59,7 @@ export function MemorySkeleton() {
         description={FORGOTTEN_NOTE}
       >
         <MemoryList
-          label={t('insights.memorySkeleton.loadingTheMemoriesForgotten')}
+          label={t('insights.memorySkeleton.forgottenLoading')}
           columns={FORGOTTEN_MEMORY_COLUMNS}
           details={FORGOTTEN_DETAILS}
         >

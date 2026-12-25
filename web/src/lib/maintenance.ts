@@ -109,36 +109,36 @@ export const seenOf = (pattern: Pattern): string =>
   });
 
 const DETECTORS: Record<UsageDetector, string> = {
-  'cost-outlier': t('maintenance.maintenance.costOutlier'),
-  'unused-skill': t('maintenance.maintenance.unusedSkillOrTool'),
-  'context-pressure': t('maintenance.maintenance.contextPressure'),
-  'hand-off-bounce': t('maintenance.maintenance.handOffBounce'),
+  'cost-outlier': t('maintenance.maintenance.detector.costOutlier'),
+  'unused-skill': t('maintenance.maintenance.detector.unusedSkill'),
+  'context-pressure': t('maintenance.maintenance.detector.contextPressure'),
+  'hand-off-bounce': t('maintenance.maintenance.detector.handOffBounce'),
   'checks-after-hand-over': t(
-    'maintenance.maintenance.checksFailAfterHandOver',
+    'maintenance.maintenance.detector.checksAfterHandOver',
   ),
-  'needless-ask': t('maintenance.maintenance.needlessAsk'),
-  'failing-tool-call': t('maintenance.maintenance.failingToolCall'),
-  'ineffective-memory': t('maintenance.maintenance.memoryWithNoEffect'),
-  'retry-loop': t('maintenance.maintenance.retryLoop'),
-  'slow-setup': t('maintenance.maintenance.slowSetup'),
-  rediscovery: t('maintenance.maintenance.rediscovery'),
-  'wasted-order': t('maintenance.maintenance.wastedOrder'),
+  'needless-ask': t('maintenance.maintenance.detector.needlessAsk'),
+  'failing-tool-call': t('maintenance.maintenance.detector.failingToolCall'),
+  'ineffective-memory': t('maintenance.maintenance.detector.ineffectiveMemory'),
+  'retry-loop': t('maintenance.maintenance.detector.retryLoop'),
+  'slow-setup': t('maintenance.maintenance.detector.slowSetup'),
+  rediscovery: t('maintenance.maintenance.detector.rediscovery'),
+  'wasted-order': t('maintenance.maintenance.detector.wastedOrder'),
 };
 
 export const foundByOf = (pattern: Pattern): string =>
   pattern.source === 'usage'
-    ? t('maintenance.maintenance.detectorsInTheRuns', {
+    ? t('maintenance.maintenance.foundByDetector', {
         detector: DETECTORS[pattern.detector],
       })
-    : t('maintenance.maintenance.corrections');
+    : t('maintenance.maintenance.foundByCorrections');
 
 const STATES: Record<Pattern['state'], string> = {
-  watching: t('maintenance.maintenance.watching'),
-  surfaced: t('maintenance.maintenance.waitingForTheTeam'),
-  filed: t('maintenance.maintenance.filed'),
-  fixing: t('maintenance.maintenance.fixedWatchingForNewCorrections'),
-  resolved: t('maintenance.maintenance.resolved'),
-  dismissed: t('maintenance.maintenance.dismissed'),
+  watching: t('maintenance.maintenance.state.watching'),
+  surfaced: t('maintenance.maintenance.state.surfaced'),
+  filed: t('maintenance.maintenance.state.filed'),
+  fixing: t('maintenance.maintenance.state.fixing'),
+  resolved: t('maintenance.maintenance.state.resolved'),
+  dismissed: t('maintenance.maintenance.state.dismissed'),
 };
 
 const dayOf = (at: string): string =>
@@ -146,21 +146,21 @@ const dayOf = (at: string): string =>
 
 const fixedOf = (pattern: Pattern): string =>
   pattern.route?.kind === 'team'
-    ? t('maintenance.maintenance.shownToTheTeam')
+    ? t('maintenance.maintenance.shownToTeam')
     : t('maintenance.maintenance.fixed');
 
 const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
   const fixed = fixedOf(pattern);
 
   if (settling.window === 'time') {
-    const settles = t('maintenance.maintenance.fixedSettlesOnSettlesAt', {
+    const settles = t('maintenance.maintenance.settling.settlesOn', {
       fixed,
       settlesAt: dayOf(settling.settlesAt),
     });
 
     return settling.runs === 0
       ? settles
-      : t('maintenance.maintenance.settlesSeenAgainInRuns', {
+      : t('maintenance.maintenance.settling.seenAgain', {
           settles,
           runs: runCount(settling.runs),
           tasks: taskCount(settling.tasks),
@@ -175,32 +175,32 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
       settling.waitingFor === 'runs-on-new-config')
   ) {
     return settling.runs === 0
-      ? t('maintenance.maintenance.fixedWaitingForRuns', { fixed })
-      : t('maintenance.maintenance.fixedRunsSinceThen', ran);
+      ? t('maintenance.maintenance.settling.waitingForRuns', { fixed })
+      : t('maintenance.maintenance.settling.runsSinceThen', ran);
   }
 
   switch (settling.waitingFor) {
     case 'runs-on-new-config':
       return settling.runs === 0
-        ? t('maintenance.maintenance.fixedWaitingForRunsOn', { fixed })
-        : t('maintenance.maintenance.fixedRunsOnNewConfig', ran);
+        ? t('maintenance.maintenance.settling.waitingForNewConfig', { fixed })
+        : t('maintenance.maintenance.settling.runsOnNewConfig', ran);
     case 'runs':
-      return t('maintenance.maintenance.fixedRunsSinceTheFix', ran);
+      return t('maintenance.maintenance.settling.runsSinceFix', ran);
     case 'another-task':
-      return t('maintenance.maintenance.fixedWaitingForRunsOnAnother', {
+      return t('maintenance.maintenance.settling.waitingForAnotherTask', {
         fixed,
       });
     case 'time':
-      return t(
-        'maintenance.maintenance.fixedCountingRunsFromEveryRunCountsAt',
-        { fixed, everyRunCountsAt: dayOf(settling.everyRunCountsAt) },
-      );
+      return t('maintenance.maintenance.settling.countingRunsFrom', {
+        fixed,
+        everyRunCountsAt: dayOf(settling.everyRunCountsAt),
+      });
   }
 };
 
-const IN_MEMORY_REVIEW = t('maintenance.maintenance.filedWaitingForTheTeam');
+const IN_MEMORY_REVIEW = t('maintenance.maintenance.inMemoryReview');
 
-const IN_STATION_SEARCH = t('maintenance.maintenance.sentToAStationSearch');
+const IN_STATION_SEARCH = t('maintenance.maintenance.inStationSearch');
 
 // A station search has it and has changed no config yet: nothing is fixed, so only then has a fixing pattern no date of its fix.
 export const isSearched = (pattern: Pattern): boolean =>
@@ -212,9 +212,7 @@ export const searchProposalOf = (
 ): Pattern['searchPullRequest'] => pattern.searchPullRequest;
 
 // The fix changed the station config: until the runs take the new config, the pattern is not fixed.
-const CHECKING_CONFIG_FIX = t(
-  'maintenance.maintenance.fixMergedIntoTheStation',
-);
+const CHECKING_CONFIG_FIX = t('maintenance.maintenance.configFixMerged');
 
 export const filesNow = (pattern: Pattern): boolean =>
   pattern.source === 'corrections' && pattern.state === 'watching';
@@ -236,8 +234,8 @@ export const stateOf = (pattern: Pattern): string => {
 
   if (proposal !== null) {
     return proposal.number === null
-      ? t('maintenance.maintenance.configChangeProposedInItsPullRequest')
-      : t('maintenance.maintenance.configChangeProposedInNumber', {
+      ? t('maintenance.maintenance.changeProposed')
+      : t('maintenance.maintenance.changeProposedInNumber', {
           number: proposal.number,
         });
   }
@@ -299,18 +297,18 @@ export const exampleRunAt = (beganAt: string): string =>
 
 export const fixesOf = (pattern: Pattern): string =>
   pattern.source === 'usage'
-    ? t('maintenance.maintenance.fixesAUsagePatternPattern', {
+    ? t('maintenance.maintenance.fixesUsagePattern', {
         pattern: seenOf(pattern),
       })
-    : t('maintenance.maintenance.fixesAMistakePeopleCorrected', {
+    : t('maintenance.maintenance.fixesCorrectedMistake', {
         pattern: seenOf(pattern),
       });
 
 const CAUSES: Record<Pattern['type'], string> = {
-  codebase: t('maintenance.maintenance.inTheCode'),
-  station: t('maintenance.maintenance.inTheStationConfig'),
-  process: t('maintenance.maintenance.inHowTheRunWorked'),
-  memory: t('maintenance.maintenance.inWhatTheTeamRemembers'),
+  codebase: t('maintenance.maintenance.cause.codebase'),
+  station: t('maintenance.maintenance.cause.station'),
+  process: t('maintenance.maintenance.cause.process'),
+  memory: t('maintenance.maintenance.cause.memory'),
 };
 
 // A fix that changed the station config shows where the cause was, whatever type the pattern was found as.
@@ -320,10 +318,10 @@ export const causeOf = (pattern: Pattern): string =>
 type FiledTo = Exclude<Pattern['filesTo'], 'team'>;
 
 const FILE_LABELS: Record<FiledTo, string> = {
-  task: t('maintenance.maintenance.fileATask'),
-  search: t('maintenance.maintenance.searchTheStation'),
-  memory: t('maintenance.maintenance.proposeAMemory'),
-  'memory-change': t('maintenance.maintenance.proposeForgettingTheMemory'),
+  task: t('maintenance.maintenance.file.task'),
+  search: t('maintenance.maintenance.file.search'),
+  memory: t('maintenance.maintenance.file.memory'),
+  'memory-change': t('maintenance.maintenance.file.memoryChange'),
 };
 
 // Null for a pattern about how the team works, which is never filed.
@@ -335,16 +333,16 @@ export const fileLabelOf = (pattern: Pattern): string | null => {
   }
 
   if (searchEndedOf(pattern) !== null) {
-    return t('maintenance.maintenance.searchTheStationAgain');
+    return t('maintenance.maintenance.file.searchAgain');
   }
 
   return fixRevertedOf(pattern) === null
     ? FILE_LABELS[filesTo]
-    : t('maintenance.maintenance.fileANewTask');
+    : t('maintenance.maintenance.file.newTask');
 };
 
 // Why a pattern about a station's config goes to a station search and not to a maintenance task, while it waits for the team to send it there.
-const SEARCH_ROUTE = t('maintenance.maintenance.theCauseIsInThe');
+const SEARCH_ROUTE = t('maintenance.maintenance.searchRoute');
 
 // A linked pattern says where its link goes instead.
 export const searchRouteOf = (pattern: Pattern): string | null =>
@@ -365,23 +363,23 @@ export const searchEndedOf = (pattern: Pattern): string | null => {
   }
 
   if (end.waitsFor === 'apply') {
-    return t('maintenance.maintenance.reasonApplyTheTerraformOf', {
+    return t('maintenance.maintenance.searchEnd.apply', {
       reason: end.reason,
     });
   }
 
   if (end.waitsFor === 'applied') {
-    return t('maintenance.maintenance.reasonTheStationHasTaken', {
+    return t('maintenance.maintenance.searchEnd.applied', {
       reason: end.reason,
     });
   }
 
-  const said = t('maintenance.maintenance.theLastSearchOfThe', {
+  const said = t('maintenance.maintenance.searchEnd.noConfigChange', {
     reason: end.reason,
   });
 
   return end.waitsFor === 'team'
-    ? t('maintenance.maintenance.saidChangeTheStationConfig', { said })
+    ? t('maintenance.maintenance.searchEnd.team', { said })
     : said;
 };
 
@@ -401,22 +399,24 @@ const configFixPartOf = (part: ConfigFixPart): string => {
   switch (part.kind) {
     case 'skill':
       return part.key === null
-        ? t('maintenance.maintenance.theChangedSkill')
-        : t('maintenance.maintenance.theNamedSkill', { name: part.key });
+        ? t('maintenance.maintenance.configFixPart.changedSkill')
+        : t('maintenance.maintenance.configFixPart.namedSkill', {
+            name: part.key,
+          });
     case 'prompt':
-      return t('maintenance.maintenance.theStationsPrompt');
+      return t('maintenance.maintenance.configFixPart.prompt');
     case 'settings':
-      return t('maintenance.maintenance.theStationsSettings');
+      return t('maintenance.maintenance.configFixPart.settings');
   }
 };
 
 // What the runs still use from before the fix: the parts of the config it changed, or, for a fix merged before Spotlight kept its files, the config as a whole.
 const stillUsedOf = (parts: readonly ConfigFixPart[] | null): string =>
   parts !== null && parts.length > 0
-    ? t('maintenance.maintenance.partsFromBeforeTheFix', {
+    ? t('maintenance.maintenance.partsBeforeFix', {
         parts: listOf(parts.map(configFixPartOf)),
       })
-    : t('maintenance.maintenance.theConfigFromBeforeTheFix');
+    : t('maintenance.maintenance.configBeforeFix');
 
 // Why a waiting pattern came back after its fix merged: the fix changed the station config files, but the runs of the station did not take the new config. Or null.
 export const configFixUnappliedOf = (pattern: Pattern): string | null => {
@@ -425,7 +425,7 @@ export const configFixUnappliedOf = (pattern: Pattern): string | null => {
   return pattern.state === 'surfaced' &&
     fix !== null &&
     fix.unappliedAt !== null
-    ? t('maintenance.maintenance.theFixMergedOnMergedAt', {
+    ? t('maintenance.maintenance.configFixUnapplied', {
         mergedAt: dayOf(fix.mergedAt),
         unappliedParts: stillUsedOf(fix.unappliedParts),
       })
@@ -441,8 +441,8 @@ export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
 // The words after the links of a reverted fix ("The fix in #155 was reverted in #162."): why, and what the team can do. A new task must not make the reverted change again.
 export const fixRevertTailOf = (revert: FixRevert): string =>
   revert.reason === null
-    ? t('maintenance.maintenance.theRevertDoesNotSayWhy')
-    : t('maintenance.maintenance.theReasonOfTheRevert', {
+    ? t('maintenance.maintenance.revertReasonUnknown')
+    : t('maintenance.maintenance.revertReason', {
         reason: revert.reason,
       });
 
@@ -460,13 +460,13 @@ export const settlesByItself = (pattern: Pattern): boolean =>
   pattern.state === 'fixing' && pattern.route?.kind === 'team';
 
 const SOURCES: Record<Correction['source'], string> = {
-  message: t('maintenance.maintenance.message'),
-  'sent-back': t('maintenance.maintenance.sentBack'),
-  held: t('maintenance.maintenance.heldAsWrong'),
-  'review-comment': t('maintenance.maintenance.reviewComment'),
-  push: t('maintenance.maintenance.push'),
-  revert: t('maintenance.maintenance.revert'),
-  'agent-review': t('maintenance.maintenance.agentReview'),
+  message: t('maintenance.maintenance.source.message'),
+  'sent-back': t('maintenance.maintenance.source.sentBack'),
+  held: t('maintenance.maintenance.source.held'),
+  'review-comment': t('maintenance.maintenance.source.reviewComment'),
+  push: t('maintenance.maintenance.source.push'),
+  revert: t('maintenance.maintenance.source.revert'),
+  'agent-review': t('maintenance.maintenance.source.agentReview'),
 };
 
 export const sourceOf = (correction: Pick<Correction, 'source'>): string =>
@@ -489,10 +489,10 @@ export const placeOf = (correction: Correction): string | null =>
     : `${correction.path}${linesOf(correction)}`;
 
 const CHECKS: Record<NonNullable<Correction['checked']>, string> = {
-  caught: t('maintenance.maintenance.caughtByTheNewCheck'),
-  missed: t('maintenance.maintenance.missedByTheNewCheck'),
-  'too-wide': t('maintenance.maintenance.theNewCheckAlsoFails'),
-  'not-checkable': t('maintenance.maintenance.notCheckable'),
+  caught: t('maintenance.maintenance.check.caught'),
+  missed: t('maintenance.maintenance.check.missed'),
+  'too-wide': t('maintenance.maintenance.check.tooWide'),
+  'not-checkable': t('maintenance.maintenance.check.notCheckable'),
 };
 
 export const checkOf = (correction: Correction): string | null =>
@@ -502,13 +502,13 @@ export const correctedOn = dayOf;
 
 type CorrectionRateChange = CorrectionRateChangeResponseDto;
 
-const NOTHING_BEFORE = t('maintenance.maintenance.noRunsBeforeToCompare');
+const NOTHING_BEFORE = t('maintenance.maintenance.noEarlierRuns');
 
 // Only the rates: whether a change made the station better or worse is Insights' verdict.
 const comparedWithBefore = ({ before }: CorrectionRateChange): string =>
   before === null
     ? NOTHING_BEFORE
-    : t('maintenance.maintenance.beforePerRunBefore', {
+    : t('maintenance.maintenance.perRunBefore', {
         before: before.toFixed(2),
       });
 
@@ -530,11 +530,11 @@ export const fixOf = (pattern: Pattern): string | null => {
   const since =
     pattern.fix.after === null
       ? t('maintenance.maintenance.noRunsYet')
-      : t('maintenance.maintenance.afterPerRun', {
+      : t('maintenance.maintenance.perRunSince', {
           after: pattern.fix.after.toFixed(2),
         });
 
-  return t('maintenance.maintenance.rateSinceTheFix', {
+  return t('maintenance.maintenance.rateSinceFix', {
     since,
     before: comparedWithBefore(pattern.fix),
   });
@@ -545,7 +545,7 @@ export const changeVerdictOf = (pattern: Pattern): string | null => {
   const ended = pattern.changeVerdict;
 
   if (ended !== null) {
-    return t('maintenance.maintenance.saysEndedEndedAt', {
+    return t('maintenance.maintenance.verdictEnded', {
       says: ended.says,
       endedAt: dayOf(ended.endedAt),
     });
@@ -555,7 +555,7 @@ export const changeVerdictOf = (pattern: Pattern): string | null => {
 
   return wait === null
     ? null
-    : t('maintenance.maintenance.saysDueByVerdictBy', {
+    : t('maintenance.maintenance.verdictDueBy', {
         says: wait.says,
         verdictBy: dayOf(wait.verdictBy),
       });
@@ -570,13 +570,13 @@ export const historyCheckOf = (pattern: Pattern): string | null => {
 
   if (caught + missed + tooWide === 0) {
     return notCheckable === 0
-      ? t('maintenance.maintenance.noCorrectionCouldBeChecked')
-      : t('maintenance.maintenance.noCorrectionCouldBeCheckedOf', {
+      ? t('maintenance.maintenance.noneChecked')
+      : t('maintenance.maintenance.noneCheckedNotCheckable', {
           notCheckable,
         });
   }
 
-  const checked = t('maintenance.maintenance.caughtCaughtMissedMissedTooWide', {
+  const checked = t('maintenance.maintenance.checkResult', {
     caught,
     missed,
     tooWide,
@@ -584,7 +584,7 @@ export const historyCheckOf = (pattern: Pattern): string | null => {
 
   return notCheckable === 0
     ? checked
-    : t('maintenance.maintenance.checkedNotCheckableNotCheckable', {
+    : t('maintenance.maintenance.checkResultNotCheckable', {
         checked,
         notCheckable,
       });
@@ -596,12 +596,12 @@ export const withoutRunOf = (
 ): string | null =>
   line.withoutRun === 0
     ? null
-    : t('maintenance.maintenance.withoutRunNotLinkedToA', {
+    : t('maintenance.maintenance.notLinkedToRun', {
         withoutRun: line.withoutRun,
       });
 
 export const closedOf = (line: LineMaintenance): string =>
-  t('maintenance.maintenance.closedClosedWithoutAMerge', {
+  t('maintenance.maintenance.closedUnmerged', {
     closed: line.measures.closed,
   });
 
@@ -613,16 +613,12 @@ export const spendOf = (spend: GroupingSpend): string =>
 export const capOf = (spend: GroupingSpend): string =>
   `$${spend.capUsd.toFixed(2)}`;
 
-export const NO_PATTERNS = t(
-  'maintenance.maintenance.noRepeatedCorrectionAndNo',
-);
+export const NO_PATTERNS = t('maintenance.maintenance.noPatterns');
 
-const NEEDS_STATION = t(
-  'maintenance.maintenance.lineSettingRequiredMaintenanceStation',
-);
+const NEEDS_STATION = t('maintenance.maintenance.filingBlock.noStation');
 
 export const MAINTENANCE_STATION_SETTING = t(
-  'maintenance.maintenance.lineSettingMaintenanceStation',
+  'maintenance.maintenance.stationSetting',
 );
 
 // A refused search is not offered: the pattern's waiting reason says why.
@@ -632,10 +628,10 @@ type FilingBlock = Exclude<
 >;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
-  'not-waiting': t('maintenance.maintenance.thisPatternNoLongerWaits'),
-  'search-asked': t('maintenance.maintenance.aStationSearchIsAlready'),
+  'not-waiting': t('maintenance.maintenance.filingBlock.notWaiting'),
+  'search-asked': t('maintenance.maintenance.filingBlock.searchAsked'),
   'no-station': NEEDS_STATION,
-  'slots-full': t('maintenance.maintenance.eachMaintenanceSlotOnThis'),
+  'slots-full': t('maintenance.maintenance.filingBlock.slotsFull'),
 };
 
 export const filingBlockOf = (detail: PatternDetail): string | null =>
@@ -646,29 +642,30 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
 export const filingOffered = (detail: PatternDetail): boolean =>
   detail.filingBlock !== 'search-refused';
 
-export const PATTERNS_NOTE = t(
-  'maintenance.maintenance.mistakesThatPeopleKeepCorrecting',
-);
+export const PATTERNS_NOTE = t('maintenance.maintenance.patternsNote');
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   {
-    label: t('maintenance.maintenance.pattern'),
+    label: t('maintenance.maintenance.heading.pattern'),
     indent: 'edge',
     size: 'minmax(16rem,3fr)',
   },
   {
-    label: t('maintenance.maintenance.seen'),
+    label: t('maintenance.maintenance.heading.seen'),
     size: 'minmax(10rem,max-content)',
   },
   {
-    label: t('maintenance.maintenance.foundBy'),
+    label: t('maintenance.maintenance.heading.foundBy'),
     size: 'minmax(9rem,max-content)',
   },
   {
-    label: t('maintenance.maintenance.cause'),
+    label: t('maintenance.maintenance.heading.cause'),
     size: 'minmax(9rem,max-content)',
   },
-  { label: t('maintenance.maintenance.state'), size: 'minmax(12rem,1fr)' },
+  {
+    label: t('maintenance.maintenance.heading.state'),
+    size: 'minmax(12rem,1fr)',
+  },
 ];
 
 export const unpricedOf = (spend: GroupingSpend): string | undefined =>
@@ -700,9 +697,9 @@ export type FixProofView = {
 };
 
 const PROOF_TONE_WORDS: Record<FixProofTone, string> = {
-  success: t('maintenance.maintenance.shownToRemoveTheCause'),
-  failure: t('maintenance.maintenance.notShownToRemoveThe'),
-  neutral: t('maintenance.maintenance.notShownEitherWay'),
+  success: t('maintenance.maintenance.proof.success'),
+  failure: t('maintenance.maintenance.proof.failure'),
+  neutral: t('maintenance.maintenance.proof.neutral'),
 };
 
 export const fixProofToneOf = (tone: FixProofTone): string =>
@@ -751,7 +748,7 @@ export const patternRowsOf = (
 };
 
 export const linkedLineOf = (reason: string): string =>
-  t('maintenance.maintenance.linkedBecause', { reason });
+  t('maintenance.maintenance.linkedReason', { reason });
 
 const REFUSED_PREFIXES = [
   'The pattern cannot be filed: ',
@@ -773,11 +770,9 @@ export const refusalOf = (message: string): string => {
 export type TaskCorrection = TaskCorrectionResponseDto;
 
 // What a retracted correction says, in place of counting against the agent.
-export const RETRACTED = t('maintenance.maintenance.notCountedAgainstTheAgent');
+export const RETRACTED = t('maintenance.maintenance.retracted');
 
-export const RETRACT = t('maintenance.maintenance.notTheAgentsFault');
+export const RETRACT = t('maintenance.maintenance.retract');
 
 // What a correction says when GitHub never told whether its base moved under the run.
-export const CAUSE_UNKNOWN = t(
-  'maintenance.maintenance.gitHubNeverSaidWhetherMain',
-);
+export const CAUSE_UNKNOWN = t('maintenance.maintenance.causeUnknown');

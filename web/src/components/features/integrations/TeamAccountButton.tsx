@@ -26,19 +26,16 @@ export function TeamAccountButton({
         variant="default"
         aria-label={
           again
-            ? t(
-                'integrations.teamAccountButton.connectTeamAccountAgainForName',
-                { name },
-              )
-            : t('integrations.teamAccountButton.connectTeamAccountForName', {
+            ? t('integrations.teamAccountButton.connectAgainLabel', { name })
+            : t('integrations.teamAccountButton.connectLabel', {
                 name,
               })
         }
         onClick={() => setOpen(true)}
       >
         {again
-          ? t('integrations.teamAccountButton.connectTeamAccountAgain')
-          : t('integrations.teamAccountButton.connectTeamAccount')}
+          ? t('integrations.teamAccountButton.connectAgain')
+          : t('integrations.teamAccountButton.connect')}
       </Button>
 
       <ConnectDialog

@@ -20,10 +20,10 @@ export type Percentile = (typeof PERCENTILES)[number];
 export const DEFAULT_PERCENTILE: Percentile = 'p50';
 
 const PERCENTILE_NAMES: Record<Percentile, string> = {
-  p50: t('insights.insightsShipping.median'),
-  p75: t('insights.insightsShipping.slowest25'),
-  p90: t('insights.insightsShipping.slowest10'),
-  p95: t('insights.insightsShipping.slowest5'),
+  p50: t('insights.insightsShipping.percentile.p50'),
+  p75: t('insights.insightsShipping.percentile.p75'),
+  p90: t('insights.insightsShipping.percentile.p90'),
+  p95: t('insights.insightsShipping.percentile.p95'),
 };
 
 export const percentileName = (percentile: Percentile): string =>
@@ -126,10 +126,10 @@ export const slowestFirst = (
   );
 
 const ROUNDS_TEXT: Record<Rounds, string> = {
-  '0': t('insights.insightsShipping.noReview'),
-  '1': t('insights.insightsShipping.oneRound'),
-  '2': t('insights.insightsShipping.twoRounds'),
-  '3+': t('insights.insightsShipping.threeOrMore'),
+  '0': t('insights.insightsShipping.rounds.none'),
+  '1': t('insights.insightsShipping.rounds.one'),
+  '2': t('insights.insightsShipping.rounds.two'),
+  '3+': t('insights.insightsShipping.rounds.threeOrMore'),
 };
 
 export const formatRounds = (rounds: Rounds): string => ROUNDS_TEXT[rounds];
@@ -186,25 +186,25 @@ export const STATION_STAGES = ['queued', 'running', 'inbox'] as const;
 export type StationStage = (typeof STATION_STAGES)[number];
 
 const PARTS_TEXT: Record<StationStage, string> = {
-  queued: t('insights.insightsShipping.queued'),
-  running: t('insights.insightsShipping.running'),
-  inbox: t('insights.insightsShipping.inTheInbox'),
+  queued: t('insights.insightsShipping.part.queued'),
+  running: t('insights.insightsShipping.part.running'),
+  inbox: t('insights.insightsShipping.part.inbox'),
 };
 
 export const formatPart = (part: StationStage): string => PARTS_TEXT[part];
 
 const PART_HEADINGS: Record<StationStage, string> = {
-  queued: t('insights.insightsShipping.queuedHeading'),
-  running: t('insights.insightsShipping.runningHeading'),
-  inbox: t('insights.insightsShipping.inTheInboxHeading'),
+  queued: t('insights.insightsShipping.partHeading.queued'),
+  running: t('insights.insightsShipping.partHeading.running'),
+  inbox: t('insights.insightsShipping.partHeading.inbox'),
 };
 
 export const partHeading = (part: StationStage): string => PART_HEADINGS[part];
 
 const MOSTLY_TEXT: Record<StationStage, string> = {
-  queued: t('insights.insightsShipping.mostlyQueued'),
-  running: t('insights.insightsShipping.mostlyRunning'),
-  inbox: t('insights.insightsShipping.mostlyInTheInbox'),
+  queued: t('insights.insightsShipping.mostly.queued'),
+  running: t('insights.insightsShipping.mostly.running'),
+  inbox: t('insights.insightsShipping.mostly.inbox'),
 };
 
 export const formatMostly = (part: StationStage): string => MOSTLY_TEXT[part];
@@ -250,11 +250,11 @@ export type PipelineFlow = {
 type StageKind = FlowStageResponseDto['kind'];
 
 const STAGES_TEXT: Record<StageKind, string> = {
-  coding: t('insights.insightsShipping.coding'),
-  station: t('insights.insightsShipping.station'),
-  awaitingReview: t('insights.insightsShipping.awaitingReview'),
-  inReview: t('insights.insightsShipping.inReview'),
-  awaitingMerge: t('insights.insightsShipping.awaitingMerge'),
+  coding: t('insights.insightsShipping.stage.coding'),
+  station: t('insights.insightsShipping.stage.station'),
+  awaitingReview: t('insights.insightsShipping.stage.awaitingReview'),
+  inReview: t('insights.insightsShipping.stage.inReview'),
+  awaitingMerge: t('insights.insightsShipping.stage.awaitingMerge'),
 };
 
 export type FlowStage = {
@@ -400,30 +400,28 @@ export const shippingOf = (
   },
 });
 
-export const PIPELINE_NOTE = t(
-  'insights.insightsShipping.timeThatSpotlightsMergedPull',
-);
+export const PIPELINE_NOTE = t('insights.insightsShipping.pipelineDescription');
 
 export const SPOTLIGHT_AND_PEOPLE = t(
-  'insights.insightsShipping.spotlightsAndPeoplesPRs',
+  'insights.insightsShipping.spotlightAndPeople',
 );
 
 export const DEPTH_OVER_TIME_NOTE = t(
-  'insights.insightsShipping.mergedPullRequestsPerWeek',
+  'insights.insightsShipping.reviewDepthDescription',
 );
 
 export const FIRST_REVIEW_NOTE = t(
-  'insights.insightsShipping.timeFromWhenAPull',
+  'insights.insightsShipping.firstReviewDescription',
 );
 
 export const REVIEW_BOTS_NOTE = t(
-  'insights.insightsShipping.botsThatReviewedPullRequests',
+  'insights.insightsShipping.reviewBotsDescription',
 );
 
 export const AWAITING_REVIEW_NOTE = t(
-  'insights.insightsShipping.openPullRequestsInThe',
+  'insights.insightsShipping.awaitingReviewDescription',
 );
 
 export const HUMAN_REVIEWS_NOTE = t(
-  'insights.insightsShipping.humanReviewsOnPullRequests',
+  'insights.insightsShipping.humanReviewsDescription',
 );

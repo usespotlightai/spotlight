@@ -14,7 +14,7 @@ export function TraceErrorCount({
     return null;
   }
 
-  const label = t('trace.traceErrorCount.errors', { count: errors });
+  const label = t('trace.traceErrorCount.errorCount', { count: errors });
 
   return (
     <span

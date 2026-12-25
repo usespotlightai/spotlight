@@ -47,7 +47,7 @@ export function PendingAttachmentChip({
       }
       trailing={
         <ChipRemoveButton
-          label={t('shared.pendingAttachmentChip.removeName', {
+          label={t('shared.pendingAttachmentChip.remove', {
             name: attachment.name,
           })}
           onRemove={onRemove}

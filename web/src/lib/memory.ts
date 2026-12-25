@@ -43,9 +43,9 @@ export const hasNoMemories = (memories: RunMemoriesData): boolean =>
 export type SourceRun = { readonly path: string; readonly title: string };
 
 const SCOPE_LABELS: Record<ProposedMemory['scope'], string> = {
-  team: t('memory.memory.wholeTeamScope'),
-  line: t('memory.memory.lineScope'),
-  station: t('memory.memory.stationScope'),
+  team: t('memory.memory.scope.team'),
+  line: t('memory.memory.scope.line'),
+  station: t('memory.memory.scope.station'),
 };
 
 type Scoped = Pick<ProposedMemory, 'scope'>;
@@ -68,16 +68,16 @@ export const writing = (memory: ProposedMemory): boolean =>
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
-  agent = t('memory.memory.theAgent'),
+  agent = t('memory.memory.unnamedAgent'),
 ): string => {
   const open = memories.filter(undecided).length;
-  const proposed = t('memory.memory.agentProposedCountMemories', {
+  const proposed = t('memory.memory.proposedCount', {
     count: memories.length,
     agent,
   });
 
   return open > 0
-    ? t('memory.memory.proposedOpenToReview', { proposed, open })
+    ? t('memory.memory.proposedToReview', { proposed, open })
     : t('memory.memory.proposedAllDecided', { proposed });
 };
 
@@ -100,7 +100,7 @@ export const proposalTitleOf = (memory: ProposedMemory): string => {
 
   return memory.forgets
     ? t('memory.memory.forgetKey', { key: memory.forgets.key })
-    : t('memory.memory.rememberThis');
+    : t('memory.memory.remember');
 };
 
 export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
@@ -112,11 +112,11 @@ export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
 };
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
-  proposed: t('memory.memory.waitingForYou'),
-  accepted: t('memory.memory.remembering'),
-  opened: t('memory.memory.pullRequestOpen'),
-  merged: t('memory.memory.merged'),
-  closed: t('memory.memory.dismissed'),
+  proposed: t('memory.memory.proposalState.proposed'),
+  accepted: t('memory.memory.proposalState.accepted'),
+  opened: t('memory.memory.proposalState.opened'),
+  merged: t('memory.memory.proposalState.merged'),
+  closed: t('memory.memory.proposalState.closed'),
 };
 
 export const proposalStateOf = (proposal: ProposedMemory): string =>
@@ -138,7 +138,7 @@ export const draftFailureOf = (
 };
 
 export const draftFailureText = (failure: MemoryDraftFailure): string =>
-  t('memory.memory.spotlightCouldNotWriteTo', {
+  t('memory.memory.draftError', {
     repository: failure.repository,
     reason: failure.reason,
   });
@@ -273,7 +273,7 @@ export const placeTreeOf = (
 
   return {
     kind: 'team',
-    label: t('memory.memory.theWholeTeam'),
+    label: t('memory.memory.wholeTeam'),
     joinedBy: null,
     children: repository,
   };

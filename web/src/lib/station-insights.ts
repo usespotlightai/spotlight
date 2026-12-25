@@ -28,12 +28,12 @@ export type StationRunOutcomes = StationInsightsResponseDto;
 type Ending = StationRunOutcome['ending'];
 
 const ENDINGS: Record<Ending, string> = {
-  completed: t('stations.stationInsights.completed'),
-  failed: t('stations.stationInsights.failed'),
-  stopped: t('stations.stationInsights.stopped'),
-  exhausted: t('stations.stationInsights.exhausted'),
-  cancelled: t('stations.stationInsights.cancelled'),
-  superseded: t('stations.stationInsights.superseded'),
+  completed: t('stations.stationInsights.ending.completed'),
+  failed: t('stations.stationInsights.ending.failed'),
+  stopped: t('stations.stationInsights.ending.stopped'),
+  exhausted: t('stations.stationInsights.ending.exhausted'),
+  cancelled: t('stations.stationInsights.ending.cancelled'),
+  superseded: t('stations.stationInsights.ending.superseded'),
 };
 
 export const formatEnding = (ending: Ending): string => ENDINGS[ending];
@@ -57,9 +57,9 @@ export const resolutionLabel = (run: StationRunOutcome): string =>
     : resolutionLabelOf(run.resolution);
 
 const CHECKS: Record<NonNullable<StationRunOutcome['checks']>, string> = {
-  passed: t('stations.stationInsights.checksPassed'),
-  failed: t('stations.stationInsights.checksFailed'),
-  skipped: t('stations.stationInsights.checksSkipped'),
+  passed: t('stations.stationInsights.checksResult.passed'),
+  failed: t('stations.stationInsights.checksResult.failed'),
+  skipped: t('stations.stationInsights.checksResult.skipped'),
 };
 
 export const formatChecks = (checks: StationRunOutcome['checks']): string =>
@@ -73,9 +73,9 @@ const PULL_REQUEST_STATES: Record<
   NonNullable<StationRunOutcome['pullRequestState']>,
   string
 > = {
-  open: t('stations.stationInsights.open'),
-  merged: t('stations.stationInsights.allMerged'),
-  closed: t('stations.stationInsights.notAllMerged'),
+  open: t('stations.stationInsights.pullRequestState.open'),
+  merged: t('stations.stationInsights.pullRequestState.merged'),
+  closed: t('stations.stationInsights.pullRequestState.closed'),
 };
 
 export const formatPullRequestState = (
@@ -152,7 +152,7 @@ const TALLY_COLUMNS: readonly TallyColumn[] = [
   },
   {
     id: 'cameBack',
-    label: t('stations.stationInsights.workCameBack'),
+    label: t('stations.stationInsights.cameBack'),
     render: (tally) => `${tally.stationOutcomes.cameBack}`,
   },
   countColumn(t('stations.stationInsights.accepted'), 'accepted'),
@@ -201,15 +201,11 @@ export const cellOf = (
     ? ACCEPTED_ONLY_WHERE_TASKS_FINISH
     : column.render(tally);
 
-export const SUMMARY_TITLE = t(
-  'stations.stationInsights.latestRunsOnThisConfig',
-);
+export const SUMMARY_TITLE = t('stations.stationInsights.latestConfigRuns');
 
 export const PREVIOUS_CONFIG = t('stations.stationInsights.previousConfig');
 
-export const LIVE_CONFIG_UNRUN = t(
-  'stations.stationInsights.theLiveConfigHasNo',
-);
+export const LIVE_CONFIG_UNRUN = t('stations.stationInsights.liveConfigUnrun');
 
 export const onPreviousConfig = (
   outcomes: StationRunOutcomes | undefined,
@@ -218,7 +214,7 @@ export const onPreviousConfig = (
 export const summaryTitleOf = (period: ActivityPeriod): string =>
   period === LIVE_CONFIG
     ? SUMMARY_TITLE
-    : t('stations.stationInsights.runsInTheLabel', {
+    : t('stations.stationInsights.runsInPeriod', {
         label: rangeOf(period).span,
       });
 
@@ -257,7 +253,7 @@ export type OutcomePart = {
 
 type OutcomeTally = Pick<StationTally, 'resolutions' | 'resolutionShares'>;
 
-const OUTCOME_NOTE = t('stations.stationInsights.theDecidingActionIsThe');
+const OUTCOME_NOTE = t('stations.stationInsights.outcomesHint');
 
 const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
   { key: 'accepted', label: resolutionLabelOf('accepted'), tone: 'done' },
@@ -267,7 +263,7 @@ const OUTCOME_PARTS: readonly Omit<OutcomePart, 'count' | 'share'>[] = [
   { key: 'other', label: resolutionLabelOf('other'), tone: 'quiet' },
 ];
 
-const MID_LINE_NOTE = t('stations.stationInsights.thisStationIsBeforeThe');
+const MID_LINE_NOTE = t('stations.stationInsights.outcomesMidLineHint');
 
 type OutcomeLead = {
   readonly lead: OutcomePart['key'];
@@ -315,7 +311,7 @@ export const neverRan = (outcomes: StationRunOutcomes | undefined): boolean =>
 export const RUN_ON_TASK = t('stations.stationInsights.runOnTask');
 
 export const TASK_PULL_REQUESTS = t(
-  'stations.stationInsights.tasksPullRequests',
+  'stations.stationInsights.taskPullRequests',
 );
 
 const OUTCOME_HEADINGS: readonly NestedHeading[] = [
@@ -326,14 +322,14 @@ const OUTCOME_HEADINGS: readonly NestedHeading[] = [
   },
   {
     label: RUN_ON_TASK,
-    tooltip: t('stations.stationInsights.whichRunOfTheTask'),
+    tooltip: t('stations.stationInsights.runOnTaskTooltip'),
     size: SPREAD,
   },
   { label: t('stations.stationInsights.checks'), size: SPREAD },
   { label: t('stations.stationInsights.humanAction'), size: SPREAD },
   {
     label: TASK_PULL_REQUESTS,
-    tooltip: t('stations.stationInsights.whatBecameOfThePull'),
+    tooltip: t('stations.stationInsights.taskPullRequestsTooltip'),
     size: SPREAD,
   },
   {

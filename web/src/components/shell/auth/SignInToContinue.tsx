@@ -17,7 +17,7 @@ export function SignInToContinue({ callbackURL }: SignInToContinueProps) {
       />
       {signIn.data === 'browser' && (
         <p className="text-center text-muted-foreground text-sm">
-          {t('shell.signInToContinue.finishLoggingInInYour')}
+          {t('shell.signInToContinue.finishInBrowser')}
         </p>
       )}
     </div>

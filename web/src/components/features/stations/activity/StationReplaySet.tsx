@@ -23,15 +23,11 @@ import { failed, loading } from '@/lib/query';
 import { runPath } from '@/lib/run';
 import { cn } from '@/lib/utils';
 
-const REPLAY_SET_TITLE = t('stations.stationReplaySet.replaySet');
+const REPLAY_SET_TITLE = t('stations.stationReplaySet.title');
 
-const REPLAY_SET_NOTE = t(
-  'stations.stationReplaySet.theAcceptedRunsThatSearches',
-);
+const REPLAY_SET_NOTE = t('stations.stationReplaySet.description');
 
-const REFRESH_FAILING = t(
-  'stations.stationReplaySet.spotlightCouldntRefreshTheReplay',
-);
+const REFRESH_FAILING = t('stations.stationReplaySet.refreshError');
 
 const HEADINGS: readonly NestedHeading[] = [
   {
@@ -66,7 +62,7 @@ export function StationReplaySet({
     <TabSection title={REPLAY_SET_TITLE} description={REPLAY_SET_NOTE}>
       {loading(set) ? (
         <LoadingStatus
-          label={t('stations.stationReplaySet.loadingTheStationsReplaySet')}
+          label={t('stations.stationReplaySet.loading')}
           className="flex flex-col gap-2 text-sm"
         >
           <SkeletonLine className="w-2/5" />
@@ -75,8 +71,8 @@ export function StationReplaySet({
       ) : failed(set) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationReplaySet.onlyTeamMembersCanSee')}
-            what={t('stations.stationReplaySet.theStationsReplaySet')}
+            membersOnly={t('stations.stationReplaySet.membersOnlyTitle')}
+            what={t('stations.stationReplaySet.loadErrorSubject')}
             query={set}
           />
         </div>
@@ -109,7 +105,7 @@ function ReplaySetRuns({
 }) {
   return entries.length === 0 ? (
     <p className="text-muted-foreground text-sm">
-      {t('stations.stationReplaySet.theReplaySetHasNo')}
+      {t('stations.stationReplaySet.empty')}
     </p>
   ) : (
     <div className="-mx-2">
@@ -159,21 +155,21 @@ function DropEntry({
   return (
     <ConfirmPopover
       label={t('stations.stationReplaySet.drop')}
-      pendingLabel={t('stations.stationReplaySet.dropping')}
+      pendingLabel={t('stations.stationReplaySet.dropPending')}
       pending={dropping.isPending}
       triggerVariant="ghost"
-      triggerAriaLabel={t('stations.stationReplaySet.dropValueFromTheReplay', {
+      triggerAriaLabel={t('stations.stationReplaySet.dropLabel', {
         run: entry.title ?? entry.runId,
       })}
-      title={t('stations.stationReplaySet.dropThisRunFromThe')}
-      body={t('stations.stationReplaySet.theSetNeverTakesIt')}
-      confirmLabel={t('stations.stationReplaySet.dropRun')}
+      title={t('stations.stationReplaySet.dropTitle')}
+      body={t('stations.stationReplaySet.dropDescription')}
+      confirmLabel={t('stations.stationReplaySet.dropConfirm')}
       onConfirm={() =>
         dropping.mutate({ teamId, stationId, runId: entry.runId })
       }
       failure={
         dropping.isError
-          ? t('stations.stationReplaySet.couldNotDropTheRun', {
+          ? t('stations.stationReplaySet.dropError', {
               error: messageOf(dropping.error),
             })
           : null

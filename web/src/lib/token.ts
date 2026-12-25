@@ -26,36 +26,36 @@ type ScopeOption<T extends TokenScope> = {
 export const TOKEN_LEVELS: readonly ScopeOption<TokenLevel>[] = [
   {
     id: 'read',
-    label: t('tokens.token.read'),
-    description: t('tokens.token.readsTheWorkspacesConfiguration'),
+    label: t('tokens.token.level.read'),
+    description: t('tokens.token.levelDescription.read'),
   },
   {
     id: 'plan',
-    label: t('tokens.token.plan'),
-    description: t('tokens.token.readsAndChecksExpressions'),
+    label: t('tokens.token.level.plan'),
+    description: t('tokens.token.levelDescription.plan'),
   },
   {
     id: 'configure',
-    label: t('tokens.token.configure'),
-    description: t('tokens.token.alsoChangesConfigurationLikeA'),
+    label: t('tokens.token.level.configure'),
+    description: t('tokens.token.levelDescription.configure'),
   },
 ];
 
 export const GRANTS: readonly ScopeOption<TokenGrant>[] = [
   {
     id: 'secrets',
-    label: t('tokens.token.secrets'),
-    description: t('tokens.token.alsoManagesSecrets'),
+    label: t('tokens.token.grant.secrets'),
+    description: t('tokens.token.grantDescription.secrets'),
   },
   {
     id: 'runners',
-    label: t('tokens.token.runners'),
-    description: t('tokens.token.alsoManagesRunnerPoolsAnd'),
+    label: t('tokens.token.grant.runners'),
+    description: t('tokens.token.grantDescription.runners'),
   },
   {
     id: 'trusts',
-    label: t('tokens.token.oidcTrusts'),
-    description: t('tokens.token.alsoManagesWorkspaceOIDCTrusts'),
+    label: t('tokens.token.grant.trusts'),
+    description: t('tokens.token.grantDescription.trusts'),
   },
 ];
 
@@ -103,7 +103,7 @@ const dayOf = (at: Date, now: number): string =>
   });
 
 export const describeCreated = (issuedAt: string, now = Date.now()): string =>
-  t('tokens.token.createdDayOf', { date: dayOf(new Date(issuedAt), now) });
+  t('tokens.token.created', { date: dayOf(new Date(issuedAt), now) });
 
 export const describeExpiry = (
   expiresAt: string | null,
@@ -117,5 +117,5 @@ export const describeExpiry = (
 
   return expires.getTime() <= now
     ? t('tokens.token.expired')
-    : t('tokens.token.expiresExpires', { expires: dayOf(expires, now) });
+    : t('tokens.token.expires', { expires: dayOf(expires, now) });
 };

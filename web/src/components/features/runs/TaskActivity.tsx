@@ -132,7 +132,7 @@ export function TaskActivity({
   return (
     <section className="flex flex-col gap-3 border-border border-t pt-6">
       <h2 className="font-semibold text-foreground text-sm">
-        {t('runs.taskActivity.activity')}
+        {t('runs.taskActivity.title')}
       </h2>
 
       <ul className="flex flex-col gap-0.5">

@@ -30,7 +30,9 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
+import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -628,5 +630,51 @@ describe('ReplayCheck, stopped', () => {
     expect(running.baselinesAmong([earlier, later])).toEqual([earlier, later]);
     expect(stopped.baselinesAmong([earlier, later])).toEqual([earlier]);
     expect(stopped.wantsBaselineFor(own())).toBe(false);
+  });
+
+  it('ends once a later check replaces it before its replay exists, without a person’s stop, and only once', () => {
+    const check = started();
+    check.pullEvents();
+    const superseded = check.superseded(NOW);
+
+    expect(superseded.endedEarly).toBe(true);
+    expect(superseded.supersededAt).toEqual(NOW);
+    expect(superseded.stoppedAt).toBeNull();
+    expect(superseded.baseline).toBe('unavailable');
+    expect(superseded.wantsBaselineFor(own())).toBe(false);
+    expect(superseded.mayKeepRunning(baseline())).toBe(false);
+    expect(superseded.superseded(NOW)).toBe(superseded);
+    expect(() =>
+      superseded.stop(
+        stopping({ result: 'undecided', replay: null, baseline: null }),
+        BY,
+        NOW,
+      ),
+    ).toThrow(/has already ended/);
+    expect(
+      instanceOf(ReplayCheckStopRequested, superseded.pullEvents()[0]).change,
+    ).toMatchObject({
+      resource: 'replay-check',
+      action: 'updated',
+      by: ChangeActor.spotlight(check.workspaceId),
+    });
+
+    const stopped = started().stop(stopping(), BY, NOW).check;
+
+    expect(stopped.superseded(NOW)).toBe(stopped);
+  });
+
+  it('is no reason to keep a baseline running that is scored otherwise', () => {
+    const shared = baseline();
+
+    expect(started().mayKeepRunning(shared)).toBe(true);
+    expect(
+      started({
+        liveHashes: StationHashes.of({
+          behaviour: '7'.repeat(64),
+          scoring: '9'.repeat(64),
+        }),
+      }).mayKeepRunning(shared),
+    ).toBe(false);
   });
 });

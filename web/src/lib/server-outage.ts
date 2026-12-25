@@ -6,7 +6,7 @@ import { isGatewayStatus, sentRequestOf } from '@/lib/request-failure';
 
 export class ServerUnreachable extends Error {
   constructor() {
-    super(t('common.serverOutage.cannotReachServer'));
+    super(t('common.serverOutage.unreachable'));
     this.name = 'ServerUnreachable';
   }
 }

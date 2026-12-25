@@ -18,7 +18,7 @@ export function NoCandidates({ slug, teamId, lineId }: NoCandidatesProps) {
     <EmptyFrame>
       <EmptyState
         icon={FlaskConical}
-        title={t('insights.noCandidates.noCandidatesReplayedInThis')}
+        title={t('insights.noCandidates.title')}
         action={
           <ButtonLink
             to={
@@ -29,12 +29,12 @@ export function NoCandidates({ slug, teamId, lineId }: NoCandidatesProps) {
             variant="outline"
           >
             {nonEmpty(lineId)
-              ? t('insights.noCandidates.openTheLine')
-              : t('insights.noCandidates.openTheTeamsLines')}
+              ? t('insights.noCandidates.openLine')
+              : t('insights.noCandidates.openTeamLines')}
           </ButtonLink>
         }
       >
-        {t('insights.noCandidates.spotlightReplaysTheCandidatesOf')}
+        {t('insights.noCandidates.description')}
       </EmptyState>
     </EmptyFrame>
   );

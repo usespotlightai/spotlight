@@ -11,37 +11,37 @@ type PatternSource = NonNullable<CanaryResponseDto['patternFrom']>;
 export type Standing = 'no-worse' | 'worse' | 'open';
 
 const GUARDS: Readonly<Record<Guard, string>> = {
-  'sent-back-or-held': t('stations.canary.sentBackHeldOrFailed'),
-  'check-failed': t('stations.canary.failedChecks'),
-  pattern: t('stations.canary.showedThePattern'),
+  'sent-back-or-held': t('stations.canary.guard.sentBackOrHeld'),
+  'check-failed': t('stations.canary.guard.checkFailed'),
+  pattern: t('stations.canary.guard.pattern'),
 };
 
 const PATTERN_GUARDS: Readonly<Record<PatternSource, string>> = {
-  signal: t('stations.canary.showedThePatternByItsSignal'),
-  corrections: t('stations.canary.showedThePatternByCorrections'),
+  signal: t('stations.canary.patternBySignal'),
+  corrections: t('stations.canary.patternByCorrections'),
 };
 
 const STATES: Readonly<Record<State, string>> = {
-  running: t('stations.canary.running'),
-  passed: t('stations.canary.passed'),
-  failed: t('stations.canary.failed'),
-  inconclusive: t('stations.canary.endedWithoutAnAnswer'),
-  stopped: t('stations.canary.stopped'),
+  running: t('stations.canary.state.running'),
+  passed: t('stations.canary.state.passed'),
+  failed: t('stations.canary.state.failed'),
+  inconclusive: t('stations.canary.state.inconclusive'),
+  stopped: t('stations.canary.state.stopped'),
 };
 
 const ENDINGS: Readonly<Record<Ending, string>> = {
-  'no-worse': t('stations.canary.theNewConfigDidNo'),
-  improved: t('stations.canary.thePatternWentDownOn'),
-  'likely-improved': t('stations.canary.thePatternWentDownOnThe'),
-  'pattern-unclear': t('stations.canary.theWindowEndedBeforeThe'),
-  worse: t('stations.canary.theNewConfigDidWorse'),
-  costlier: t('stations.canary.theNewConfigCostMore'),
-  'window-ended': t('stations.canary.theWindowRanOutBefore'),
-  'stopped-by-person': t('stations.canary.aPersonStoppedIt'),
-  'pull-request-merged': t('stations.canary.itsPullRequestMerged'),
-  'pull-request-closed': t('stations.canary.itsPullRequestClosed'),
-  'live-changed': t('stations.canary.theStationsLiveConfigChanged'),
-  'canary-off': t('stations.canary.theLinesCanaryWasSwitched'),
+  'no-worse': t('stations.canary.ending.noWorse'),
+  improved: t('stations.canary.ending.improved'),
+  'likely-improved': t('stations.canary.ending.likelyImproved'),
+  'pattern-unclear': t('stations.canary.ending.patternUnclear'),
+  worse: t('stations.canary.ending.worse'),
+  costlier: t('stations.canary.ending.costlier'),
+  'window-ended': t('stations.canary.ending.windowEnded'),
+  'stopped-by-person': t('stations.canary.ending.stoppedByPerson'),
+  'pull-request-merged': t('stations.canary.ending.pullRequestMerged'),
+  'pull-request-closed': t('stations.canary.ending.pullRequestClosed'),
+  'live-changed': t('stations.canary.ending.liveChanged'),
+  'canary-off': t('stations.canary.ending.canaryOff'),
 };
 
 const SAYS_CONFIDENCE: readonly Ending[] = ['improved', 'likely-improved'];
@@ -49,24 +49,24 @@ const SAYS_CONFIDENCE: readonly Ending[] = ['improved', 'likely-improved'];
 const CONFIDENCE: Readonly<
   Record<NonNullable<CanaryResponseDto['confidence']>, string>
 > = {
-  high: t('stations.canary.confidenceIsHigh'),
-  medium: t('stations.canary.confidenceIsMedium'),
+  high: t('stations.canary.confidenceHigh'),
+  medium: t('stations.canary.confidenceMedium'),
 };
 
 const AIMS: Readonly<Record<CanaryResponseDto['aim'], string>> = {
-  pattern: t('stations.canary.toPassThePatternMust'),
-  'no-worse': t('stations.canary.toPassEveryGuardMust'),
+  pattern: t('stations.canary.aimPattern'),
+  'no-worse': t('stations.canary.aimNoWorse'),
 };
 
 const ON_PASS: Readonly<Record<CanaryResponseDto['onPass'], string>> = {
-  suggest: t('stations.canary.onAPassSpotlightSuggests'),
-  merge: t('stations.canary.onAPassSpotlightMerges'),
+  suggest: t('stations.canary.onPassSuggest'),
+  merge: t('stations.canary.onPassMerge'),
 };
 
 const STANDINGS: Readonly<Record<Standing, string>> = {
-  'no-worse': t('stations.canary.noWorse'),
-  worse: t('stations.canary.worse'),
-  open: t('stations.canary.notClearYet'),
+  'no-worse': t('stations.canary.standing.noWorse'),
+  worse: t('stations.canary.standing.worse'),
+  open: t('stations.canary.standing.open'),
 };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -102,7 +102,7 @@ const percent = (share: number): string => `${Math.round(share * 100)}%`;
 export const rateOf = (count: { count: number; of: number }): string =>
   count.of === 0
     ? '–'
-    : t('stations.canary.percentOfOf', {
+    : t('stations.canary.percentOfTotal', {
         percent: percent(count.count / count.of),
         total: count.of,
       });
@@ -140,16 +140,16 @@ export const signedPoints = (difference: number): string => {
   const points = pointsOf(difference);
 
   if (points < 0) {
-    return t('stations.canary.minusPoints', { points: Math.abs(points) });
+    return t('stations.canary.pointsDown', { points: Math.abs(points) });
   }
 
   return points > 0
-    ? t('stations.canary.plusPoints', { points })
-    : t('stations.canary.noPoints', { points });
+    ? t('stations.canary.pointsUp', { points })
+    : t('stations.canary.pointsUnchanged', { points });
 };
 
 export const changeNote = (canary: CanaryResponseDto): string =>
-  t('stations.canary.theNewConfigsRateMinus', {
+  t('stations.canary.changeHint', {
     margin: pointsOf(canary.margin),
   });
 
@@ -159,15 +159,15 @@ const soFarOf = (canary: CanaryResponseDto): string => {
   );
 
   if (standings.length === 0) {
-    return t('stations.canary.noRunsHaveSettledYet');
+    return t('stations.canary.noSettledRuns');
   }
   if (standings.includes('worse')) {
-    return t('stations.canary.aGuardIsWorseThan');
+    return t('stations.canary.someGuardWorse');
   }
 
   return standings.every((standing) => standing === 'no-worse')
-    ? t('stations.canary.everyGuardIsNoWorse')
-    : t('stations.canary.noGuardIsWorseThan');
+    ? t('stations.canary.everyGuardNoWorse')
+    : t('stations.canary.noGuardWorse');
 };
 
 const daysBetween = (from: string, to: string): number =>
@@ -187,8 +187,8 @@ export const canaryVerdict = (canary: CanaryResponseDto): CanaryVerdict => {
 
   if (canary.state === 'running' || canary.endedAt === null) {
     return {
-      headline: t('stations.canary.stateOnShareOfTasks', { state, share }),
-      detail: t('stations.canary.canaryItShouldDecideBy', {
+      headline: t('stations.canary.stateOnShare', { state, share }),
+      detail: t('stations.canary.progressDecidableBy', {
         progress: soFarOf(canary),
         decidableBy: dayOf(canary.decidableBy),
       }),
@@ -225,7 +225,7 @@ export const spendLine = (canary: CanaryResponseDto): string | null => {
   };
 
   return canary.extraCostAtLeast === null
-    ? t('stations.canary.extraSpendOnTheNew', spend)
+    ? t('stations.canary.extraSpend', spend)
     : t('stations.canary.extraSpendAtLeast', {
         ...spend,
         atLeast: money(canary.extraCostAtLeast),
@@ -234,14 +234,14 @@ export const spendLine = (canary: CanaryResponseDto): string | null => {
 
 const approverOf = (approvedBy: string): string => {
   if (approvedBy === 'spotlight') {
-    return t('stations.canary.spotlightStartedItBecauseNo');
+    return t('stations.canary.startedBySpotlight');
   }
 
   return approvedBy.startsWith('review:')
-    ? t('stations.canary.approvedByValueOnGitHub', {
+    ? t('stations.canary.approvedOnGithub', {
         reviewer: approvedBy.slice('review:'.length),
       })
-    : t('stations.canary.approvedByAPersonIn');
+    : t('stations.canary.approvedInSpotlight');
 };
 
 export const canaryTerms = (canary: CanaryResponseDto): string =>

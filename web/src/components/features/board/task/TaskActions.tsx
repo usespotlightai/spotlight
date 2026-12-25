@@ -96,14 +96,14 @@ export function TaskActions({
             </DialogTitle>
             <DialogDescription>
               {running
-                ? t('board.taskActions.deleteRunningNote')
-                : t('board.taskActions.deleteNote')}
+                ? t('board.taskActions.deleteDescriptionRunning')
+                : t('board.taskActions.deleteDescription')}
             </DialogDescription>
           </DialogHeader>
 
           <DialogFooter className="sm:justify-end">
             <Button variant="outline" onClick={() => setConfirming(false)}>
-              {t('board.taskActions.keepIt')}
+              {t('board.taskActions.keep')}
             </Button>
             <Button variant="destructive" onClick={onDelete}>
               {running

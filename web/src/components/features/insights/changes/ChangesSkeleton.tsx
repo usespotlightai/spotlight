@@ -19,16 +19,16 @@ import { ignore } from '@/lib/utils';
 export function ChangesSkeleton({ names }: { names: StationNames }) {
   return (
     <LoadingStatus
-      label={t('insights.changesSkeleton.loadingTheChanges')}
+      label={t('insights.changesSkeleton.loading')}
       className="flex flex-col gap-10"
     >
       <InsightsCardSkeleton
         flat
-        title={t('insights.changesSkeleton.changesThisPeriod')}
+        title={t('insights.changesSkeleton.changesTitle')}
         description={CHANGES_NOTE}
       >
         <NestedTableSkeleton
-          label={t('insights.changesSkeleton.loadingTheConfigChanges')}
+          label={t('insights.changesSkeleton.changesLoading')}
           headings={CHANGE_HEADINGS}
           rows={4}
           trailing
@@ -39,8 +39,8 @@ export function ChangesSkeleton({ names }: { names: StationNames }) {
       <InsightsCardSkeleton
         flat
         switchable
-        title={t('insights.changesSkeleton.harnessModelEffortAndProfile')}
-        description={t('insights.changesSkeleton.measureAgainstCostPerRun', {
+        title={t('insights.changesSkeleton.agentConfigsTitle')}
+        description={t('insights.changesSkeleton.agentConfigsDescription', {
           measure: outcomeLabel(DEFAULT_OUTCOME),
         })}
         actions={

@@ -28,10 +28,10 @@ import {
 import { cn } from '@/lib/utils';
 
 const SPEND_BY: Record<CostDimension, string> = {
-  harness: t('insights.costSlices.spendByHarness'),
-  model: t('insights.costSlices.spendByModel'),
-  station: t('insights.costSlices.spendByStation'),
-  repository: t('insights.costSlices.spendByRepository'),
+  harness: t('insights.costSlices.spendBy.harness'),
+  model: t('insights.costSlices.spendBy.model'),
+  station: t('insights.costSlices.spendBy.station'),
+  repository: t('insights.costSlices.spendBy.repository'),
 };
 
 type CostSlicesProps = {
@@ -53,7 +53,7 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
       description={RUN_SLICES_NOTE}
       actions={
         <Segmented
-          label={t('insights.costSlices.splitTheSpendBy')}
+          label={t('insights.costSlices.splitBy')}
           segments={COST_DIMENSIONS}
           value={dimension}
           onChange={setDimension}
@@ -62,7 +62,7 @@ export function CostSlices({ slicesOf, currency, named }: CostSlicesProps) {
     >
       {slices.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          {t('insights.costSlices.nothingPriced')}
+          {t('insights.costSlices.empty')}
         </p>
       ) : (
         <NestedTable

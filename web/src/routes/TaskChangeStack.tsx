@@ -38,7 +38,7 @@ export function TaskChangeStack() {
       (segment, index, all) =>
         index === all.length - 1 ? { ...segment, to: toTask } : segment,
     ),
-    { label: t('pages.taskChangeStack.changeStack') },
+    { label: t('pages.taskChangeStack.title') },
   ]);
 
   if (!nonEmpty(slug) || !nonEmpty(teamId) || !nonEmpty(taskId)) {
@@ -57,7 +57,7 @@ export function TaskChangeStack() {
     return (
       <PageNotice title={<Breadcrumbs segments={trail} />}>
         <CouldNotLoad
-          what={t('pages.taskChangeStack.theChangeStack')}
+          what={t('pages.taskChangeStack.loadErrorSubject')}
           retrying={stacks.isFetching}
           onRetry={() => void stacks.refetch()}
         />
@@ -74,7 +74,7 @@ export function TaskChangeStack() {
         stacks={stacks.data?.stacks ?? []}
         review={review.data}
         trail={trail}
-        back={{ to: toTask, label: t('pages.taskChangeStack.backToTheTask') }}
+        back={{ to: toTask, label: t('pages.taskChangeStack.backToTask') }}
       />
     </TrailContext>
   );

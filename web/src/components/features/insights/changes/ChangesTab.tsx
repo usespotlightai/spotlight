@@ -40,7 +40,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
   if (failed(changes) || !changes.data) {
     return (
       <InsightsFailed
-        what={t('insights.changesTab.theChanges')}
+        what={t('insights.changesTab.changesLoadErrorSubject')}
         query={changes}
       />
     );
@@ -49,7 +49,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
   if (failed(agentConfigs) || !agentConfigs.data) {
     return (
       <InsightsFailed
-        what={t('insights.changesTab.theAgentConfigs')}
+        what={t('insights.changesTab.configsLoadErrorSubject')}
         query={agentConfigs}
       />
     );
@@ -65,7 +65,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
   ) {
     return (
       <NoRunsInPeriod slug={slug} teamId={teamId}>
-        {t('insights.changesTab.configChangesAndResultsBy')}
+        {t('insights.changesTab.empty')}
       </NoRunsInPeriod>
     );
   }

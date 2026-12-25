@@ -34,7 +34,10 @@ export function MemoryTab({ slug, teamId, period }: MemoryTabProps) {
 
   if (failed(memory) || !memory.data) {
     return (
-      <InsightsFailed what={t('insights.memoryTab.theMemory')} query={memory} />
+      <InsightsFailed
+        what={t('insights.memoryTab.loadErrorSubject')}
+        query={memory}
+      />
     );
   }
 

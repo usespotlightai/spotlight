@@ -14,7 +14,7 @@ const firstLineOf = (body: string): string =>
 
 const withReason = (move: NonNullable<Note['move']>): string =>
   nonEmpty(move.why)
-    ? t('board.taskMove.movedBecause', { move: movedTo(move), why: move.why })
+    ? t('board.taskMove.moveWithReason', { move: movedTo(move), why: move.why })
     : movedTo(move);
 
 const previewOfNote = (note: Note): string =>

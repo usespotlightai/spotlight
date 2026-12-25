@@ -15,11 +15,11 @@ export function WorkspacePageNotFound() {
 
   return (
     <NotFound
-      title={t('pages.workspacePageNotFound.pageNotFound')}
+      title={t('pages.workspacePageNotFound.title')}
       to={inboxPath(slug)}
-      action={t('pages.workspacePageNotFound.openTheInbox')}
+      action={t('pages.workspacePageNotFound.openInbox')}
     >
-      {t('pages.workspacePageNotFound.spotlightHasNoPageAt')}
+      {t('pages.workspacePageNotFound.description')}
     </NotFound>
   );
 }

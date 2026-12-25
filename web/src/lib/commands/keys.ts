@@ -137,4 +137,4 @@ export const spokenOf = (keys: Keys, mac: boolean): string =>
         .map((part) => nameOf(part, mac))
         .join(' '),
     )
-    .reduce((first, next) => t('shell.keys.chordThen', { first, next }));
+    .reduce((first, next) => t('shell.keys.chordSequence', { first, next }));

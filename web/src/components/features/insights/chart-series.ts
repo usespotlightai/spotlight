@@ -4,17 +4,17 @@ import type { Rounds } from '@/lib/insights-shipping';
 export const WAIT_SERIES = [
   {
     key: 'queued',
-    label: t('insights.chartSeries.queued'),
+    label: t('insights.chartSeries.wait.queued'),
     fill: 'var(--chart-1)',
   },
   {
     key: 'running',
-    label: t('insights.chartSeries.running'),
+    label: t('insights.chartSeries.wait.running'),
     fill: 'var(--chart-3)',
   },
   {
     key: 'inbox',
-    label: t('insights.chartSeries.inTheInbox'),
+    label: t('insights.chartSeries.wait.inbox'),
     fill: 'color-mix(in oklab, var(--chart-primary) 70%, var(--chart-ramp-floor))',
   },
 ] as const;
@@ -35,22 +35,22 @@ export const AUTHOR_SERIES = [
 export const SPOTLIGHT_SHARE_SERIES = [
   {
     key: 'authored',
-    label: t('insights.chartSeries.madeBySpotlight'),
+    label: t('insights.chartSeries.share.authored'),
     fill: 'var(--chart-primary)',
   },
   {
     key: 'reviewed',
-    label: t('insights.chartSeries.reviewedBySpotlight'),
+    label: t('insights.chartSeries.share.reviewed'),
     fill: 'var(--chart-4)',
   },
   {
     key: 'people',
-    label: t('insights.chartSeries.peopleAlone'),
+    label: t('insights.chartSeries.share.people'),
     fill: 'var(--chart-1)',
   },
   {
     key: 'bots',
-    label: t('insights.chartSeries.botsAlone'),
+    label: t('insights.chartSeries.share.bots'),
     fill: 'var(--chart-2)',
   },
 ] as const;

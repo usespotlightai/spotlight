@@ -10,7 +10,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export const INBOUND_DELIVERIES = Symbol('INBOUND_DELIVERIES');
 
 export interface InboundDeliveryRepository {
-  // Throws an InboundDeliveryTooLargeError for one that would be too large to load again.
+  // Throws an InboundDeliveryTooLargeError or an InboundDeliveryTooDeepError for one that cannot be stored.
   add(delivery: InboundDelivery): Promise<boolean>;
 
   // The ones of the ids that a delivery of the integration was received under.
@@ -20,9 +20,12 @@ export interface InboundDeliveryRepository {
   ): Promise<ReadonlySet<string>>;
 
   // The first ones to claim, in the order they are due. A delivery can be large, so only the one that is claimed is loaded.
-  claimCandidates(now: Date, max: number): Promise<readonly DeliveryKey[]>;
+  claimCandidates(
+    now: Date,
+    max: number,
+    except: readonly DeliveryKey[],
+  ): Promise<readonly DeliveryKey[]>;
 
-  // Throws an InboundDeliveryTooLargeError for a stored one that is too large to load.
   current(delivery: DeliveryKey): Promise<InboundDelivery | null>;
 
   addressedTo(teamId: TeamId, max: number): Promise<readonly DeliveryVersion[]>;

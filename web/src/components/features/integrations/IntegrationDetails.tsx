@@ -76,7 +76,7 @@ export function IntegrationDetails({
               linkedAccount={mine?.linkedAccount ?? null}
               connected={Boolean(mine)}
               waits={formatYourNewHosts(integration, mine)}
-              purpose={t('integrations.integrationDetails.itsToolsActAsYou')}
+              purpose={t('integrations.integrationDetails.yourAccountPurpose')}
               action={
                 <YourAccountControls
                   integration={integration}

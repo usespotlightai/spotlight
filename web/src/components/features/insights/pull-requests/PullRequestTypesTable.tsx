@@ -63,7 +63,7 @@ export function PullRequestTypesTable({
 
   return (
     <InsightsTable
-      label={t('insights.pullRequestTypesTable.mergedPullRequestsByType')}
+      label={t('insights.pullRequestTypesTable.label')}
       columns={columns}
       rows={types}
       rowKey={(share) => share.type}

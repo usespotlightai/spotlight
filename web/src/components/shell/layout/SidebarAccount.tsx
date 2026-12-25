@@ -99,7 +99,7 @@ export function SidebarAccount({
           }}
         >
           {updating
-            ? t('shell.sidebarAccount.updating')
+            ? t('shell.sidebarAccount.pending')
             : t('shell.sidebarAccount.update')}
         </Button>
       )}

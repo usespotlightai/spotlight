@@ -4,7 +4,7 @@ import type { CustomSettingsPageDto } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import type { Role } from '@/lib/role';
 
-export const SETTINGS_TITLE = t('common.settings.settings');
+export const SETTINGS_TITLE = t('common.settings.title');
 
 export const settingsPath = (slug: string): string => `/w/${slug}/settings`;
 

@@ -89,7 +89,7 @@ export function useAttachments(
             dispatch({
               type: 'failed',
               key: pending.key,
-              problem: t('common.useAttachments.uploadFailed'),
+              problem: t('common.useAttachments.uploadError'),
             });
           }
         },

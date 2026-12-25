@@ -13,7 +13,7 @@ export function AgentProperties({ station }: { station: StationResponseDto }) {
   const agent = useStationAgent(station);
 
   return (
-    <TabSection level={3} title={t('stations.agentProperties.agent')}>
+    <TabSection level={3} title={t('stations.agentProperties.title')}>
       {agent ? (
         <PropertyList>
           <Property
@@ -39,7 +39,7 @@ export function AgentProperties({ station }: { station: StationResponseDto }) {
         </PropertyList>
       ) : (
         <p data-slot="station-agent" className="text-muted-foreground text-sm">
-          {t('stations.agentProperties.noAgentPleasePickA')}
+          {t('stations.agentProperties.empty')}
         </p>
       )}
     </TabSection>

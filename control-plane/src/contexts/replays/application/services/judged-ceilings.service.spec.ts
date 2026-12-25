@@ -46,7 +46,7 @@ const ceilingsFor = (
         }),
     }),
     partial<PairJudgePort>({ roundOf: () => null }),
-    memory.replayRepository,
+    memory.whileRunsStart(),
     memory.searchRepository,
     memory.replaySpendRepository,
     CLOCK,

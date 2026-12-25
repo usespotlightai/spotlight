@@ -42,9 +42,9 @@ import { FIGURE, type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { failed, loading } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
-const CANARY_TITLE = t('stations.stationCanary.canary');
+const CANARY_TITLE = t('stations.stationCanary.title');
 
-const CANARY_NOTE = t('stations.stationCanary.anApprovedConfigPullRequest');
+const CANARY_NOTE = t('stations.stationCanary.description');
 
 const STATE_ICONS = {
   running: { icon: CircleDashed, ink: TONE_INK.quiet },
@@ -66,7 +66,7 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
     return (
       <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
         <LoadingStatus
-          label={t('stations.stationCanary.loadingTheStationsCanary')}
+          label={t('stations.stationCanary.loading')}
           className="flex flex-col gap-2 text-sm"
         >
           <SkeletonLine className="w-2/5" />
@@ -102,8 +102,8 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
       {failed(canaries) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad
-            membersOnly={t('stations.stationCanary.onlyTeamMembersCanSee')}
-            what={t('stations.stationCanary.theStationsCanary')}
+            membersOnly={t('stations.stationCanary.membersOnlyTitle')}
+            what={t('stations.stationCanary.loadErrorSubject')}
             query={canaries}
           />
         </div>
@@ -111,7 +111,7 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
         <CanaryReading teamId={teamId} canary={latest} />
       ) : (
         <p className="text-muted-foreground text-sm">
-          {t('stations.stationCanary.noCanaryHasRunHere')}
+          {t('stations.stationCanary.empty')}
         </p>
       )}
     </TabSection>
@@ -194,7 +194,7 @@ function GuardTable({ canary }: { canary: CanaryResponseDto }) {
   return (
     <div className="-mx-2">
       <NestedTable
-        label={t('stations.stationCanary.guards')}
+        label={t('stations.stationCanary.guardsLabel')}
         headings={headings}
         compact
       >
@@ -234,15 +234,15 @@ function StopCanary({
   return (
     <ConfirmPopover
       label={t('stations.stationCanary.stop')}
-      pendingLabel={t('stations.stationCanary.stopping')}
+      pendingLabel={t('stations.stationCanary.stopPending')}
       pending={stopping.isPending}
-      title={t('stations.stationCanary.stopTheCanary')}
-      body={t('stations.stationCanary.itsTasksGoBackTo')}
-      confirmLabel={t('stations.stationCanary.stopCanary')}
+      title={t('stations.stationCanary.stopTitle')}
+      body={t('stations.stationCanary.stopDescription')}
+      confirmLabel={t('stations.stationCanary.stopConfirm')}
       onConfirm={() => stopping.mutate({ teamId, canaryId })}
       failure={
         stopping.isError
-          ? t('stations.stationCanary.couldNotStopTheCanary', {
+          ? t('stations.stationCanary.stopError', {
               error: messageOf(stopping.error),
             })
           : null

@@ -35,7 +35,7 @@ export function ConnectionSentence({
   const integration = <Mention>{connection.integrationName}</Mention>;
   const person = (
     <Mention>
-      {connection.personName || t('inbox.connectionSentence.whoStartedTheTask')}
+      {connection.personName || t('inbox.connectionSentence.unnamedPerson')}
     </Mention>
   );
   const pending = status === 'pending' || status === 'working';
@@ -50,8 +50,8 @@ export function ConnectionSentence({
         <Translated
           message={
             theirs
-              ? 'inbox.connectionSentence.newHostIfYouConnect'
-              : 'inbox.connectionSentence.newHostWaitsForPerson'
+              ? 'inbox.connectionSentence.newHostYouConnect'
+              : 'inbox.connectionSentence.newHostAwaitsPerson'
           }
           parts={{ integration, host, person }}
         />

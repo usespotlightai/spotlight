@@ -73,23 +73,23 @@ export const parseEmails = (text: string): ParsedEmails => {
 };
 
 export const OUTCOME_LABELS: Record<InviteOutcome['outcome'], string> = {
-  invited: t('members.members.invited'),
-  resent: t('members.members.resent'),
-  'already-a-member': t('members.members.alreadyAMember'),
-  'not-sent': t('members.members.notSentPleaseResendIt'),
+  invited: t('members.members.outcome.invited'),
+  resent: t('members.members.outcome.resent'),
+  'already-a-member': t('members.members.outcome.alreadyMember'),
+  'not-sent': t('members.members.outcome.notSent'),
 };
 
 const OUTCOME_COUNTS: readonly [
   InviteOutcome['outcome'],
   (count: number) => string,
 ][] = [
-  ['invited', (count) => t('members.members.invitedCount', { count })],
-  ['resent', (count) => t('members.members.resentCount', { count })],
+  ['invited', (count) => t('members.members.outcomeCount.invited', { count })],
+  ['resent', (count) => t('members.members.outcomeCount.resent', { count })],
   [
     'already-a-member',
-    (count) => t('members.members.alreadyMembersCount', { count }),
+    (count) => t('members.members.outcomeCount.alreadyMember', { count }),
   ],
-  ['not-sent', (count) => t('members.members.notSentCount', { count })],
+  ['not-sent', (count) => t('members.members.outcomeCount.notSent', { count })],
 ];
 
 export const describeOutcomes = (outcomes: readonly InviteOutcome[]): string =>
@@ -106,11 +106,11 @@ export const describeTeams = (
     : teams.map((each) => each.name).join(', ');
 
 export const inviterNamed = (name: string | null | undefined): string =>
-  name ?? t('members.members.someoneWhoHasLeft');
+  name ?? t('members.members.unknownInviter');
 
 export const describeInviter = (name: string | null | undefined): string =>
   name === null || name === undefined
-    ? t('members.members.invitedBySomeoneWhoHasLeft')
+    ? t('members.members.invitedByUnknown')
     : t('members.members.invitedBy', { name });
 
 export const sameAddress = (one: string, other: string): boolean =>
@@ -119,10 +119,10 @@ export const sameAddress = (one: string, other: string): boolean =>
 export type MemberChange = 'unsuspend' | 'leave' | 'lower-own-role';
 
 export const MEMBER_SHOWS = [
-  { value: 'owner', label: t('members.members.owners') },
-  { value: 'admin', label: t('members.members.admins') },
-  { value: 'member', label: t('members.members.members') },
-  { value: 'invited', label: t('members.members.pendingInvites') },
+  { value: 'owner', label: t('members.members.show.owner') },
+  { value: 'admin', label: t('members.members.show.admin') },
+  { value: 'member', label: t('members.members.show.member') },
+  { value: 'invited', label: t('members.members.show.invited') },
 ] as const;
 
 export type MemberShow = (typeof MEMBER_SHOWS)[number]['value'];
@@ -167,7 +167,7 @@ export const expiryOfInvite = (expiresAt: string, now = Date.now()): string => {
   const days = Math.ceil(left / DAY);
 
   return days <= 1
-    ? t('members.members.expiresWithinADay')
+    ? t('members.members.expiresWithinDay')
     : t('members.members.expiresInDays', { count: days });
 };
 
@@ -184,13 +184,13 @@ export const joiningAs = (
 ): string => {
   if (teamNames.length === 0) {
     return role === 'admin'
-      ? t('members.members.adminOfTheWorkspace')
-      : t('members.members.memberOfTheWorkspace');
+      ? t('members.members.joinAsAdmin')
+      : t('members.members.joinAsMember');
   }
 
   const on = { count: teamNames.length, teams: listOf(teamNames) };
 
   return role === 'admin'
-    ? t('members.members.adminOnTeams', on)
-    : t('members.members.memberOnTeams', on);
+    ? t('members.members.joinTeamsAsAdmin', on)
+    : t('members.members.joinTeamsAsMember', on);
 };

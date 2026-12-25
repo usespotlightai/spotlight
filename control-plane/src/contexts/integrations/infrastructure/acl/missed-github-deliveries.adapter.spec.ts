@@ -34,7 +34,9 @@ describe('MissedGitHubDeliveries', () => {
     );
     const [, second] = deliveries.missed();
 
-    expect(await deliveries.read(second)).toEqual(request);
+    const { headers, raw, read } = await deliveries.read(second);
+
+    expect({ headers, raw, body: read() }).toEqual(request);
     expect(requestOf).toHaveBeenCalledWith({
       guid: 'delivery-2',
       attemptId: '9',

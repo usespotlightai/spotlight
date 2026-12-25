@@ -18,7 +18,7 @@ export function OnHoldPill({ hold, to }: OnHoldPillProps) {
   const me = useMe();
   const pill = (
     <Tag lead={<Hand className="size-3.5 shrink-0" aria-hidden />}>
-      {t('hold.onHoldPill.onHold')}
+      {t('hold.onHoldPill.label')}
     </Tag>
   );
 

@@ -18,7 +18,7 @@ export function ReplayedAgentConfigTable({
   return (
     <div className="mt-4">
       <NestedTable
-        label={t('insights.replayedAgentConfigTable.replayedConfigs')}
+        label={t('insights.replayedAgentConfigTable.label')}
         headings={REPLAYED_HEADINGS}
       >
         {points.map((point) => (

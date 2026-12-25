@@ -30,8 +30,8 @@ const STARTS = {
 
 const STARTS_AT_DELETED_STATION = {
   open: 'agent.proposedTaskFacts.startsAtDeletedStation',
-  dismissed: 'agent.proposedTaskFacts.wouldStartAtDeletedStation',
-  replaced: 'agent.proposedTaskFacts.wouldStartAtDeletedStation',
+  dismissed: 'agent.proposedTaskFacts.wouldStartDeletedStation',
+  replaced: 'agent.proposedTaskFacts.wouldStartDeletedStation',
   accepted: 'agent.proposedTaskFacts.startsAtDeletedStation',
   created: 'agent.proposedTaskFacts.startedAtDeletedStation',
 } as const satisfies Record<Proposal['state'], MessageKey>;
@@ -110,7 +110,7 @@ export function ProposedTaskFacts({
           readOnly
           initialValue={proposal.description}
           placeholder={''}
-          ariaLabel={t('agent.proposedTaskFacts.whatTitleIsAbout', {
+          ariaLabel={t('agent.proposedTaskFacts.descriptionLabel', {
             title: proposal.title,
           })}
           className="border-none bg-transparent p-0 text-muted-foreground text-sm"

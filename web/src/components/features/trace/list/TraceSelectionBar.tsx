@@ -27,7 +27,7 @@ export function TraceSelectionBar({
 
       <Button variant="outline" onClick={onDiscuss}>
         <MousePointer2 className="size-3.5 text-muted-foreground" aria-hidden />
-        {t('trace.traceSelectionBar.discussWithTheAgent')}
+        {t('trace.traceSelectionBar.discussWithAgent')}
       </Button>
 
       <ClearSelection onClear={onClear} />

@@ -38,7 +38,7 @@ const rowOf = (week: DepthWeek): StackedRow => ({
     />
   ),
   tooltip: {
-    title: t('insights.reviewDepthOverTime.weekOf', {
+    title: t('insights.reviewDepthOverTime.week', {
       week: formatDay(week.week),
     }),
     rows: [
@@ -61,7 +61,7 @@ export function ReviewDepthOverTime({
   return (
     <InsightsCard
       flat
-      title={t('insights.reviewDepthOverTime.reviewDepthByWeek')}
+      title={t('insights.reviewDepthOverTime.title')}
       description={DEPTH_OVER_TIME_NOTE}
       actions={
         <span className="text-muted-foreground text-xs">
@@ -70,7 +70,7 @@ export function ReviewDepthOverTime({
       }
     >
       <figure
-        aria-label={t('insights.reviewDepthOverTime.reviewDepthWeekByWeek')}
+        aria-label={t('insights.reviewDepthOverTime.figureLabel')}
         className="flex flex-col gap-2"
       >
         <figcaption>
@@ -78,7 +78,7 @@ export function ReviewDepthOverTime({
             {totals.map((total) => (
               <WithTooltip
                 key={total.rounds}
-                tooltip={t('insights.reviewDepthOverTime.mergedInThePeriod', {
+                tooltip={t('insights.reviewDepthOverTime.mergedInPeriod', {
                   merged: total.merged,
                 })}
               >
@@ -100,7 +100,7 @@ export function ReviewDepthOverTime({
           </dl>
         </figcaption>
         <StackedRows
-          label={t('insights.reviewDepthOverTime.mergedPullRequestsByReview')}
+          label={t('insights.reviewDepthOverTime.chartLabel')}
           rows={weeks.map(rowOf)}
         />
       </figure>

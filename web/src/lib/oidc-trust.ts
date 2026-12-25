@@ -9,10 +9,10 @@ export type OidcTrust = OidcTrustSummaryResponseDto;
 
 export const describeIssued = (lastIssuedAt: string | null): string =>
   nonEmpty(lastIssuedAt)
-    ? t('secrets.oidcTrust.issuedLastIssuedAt', {
+    ? t('secrets.oidcTrust.issuedAgo', {
         lastIssuedAt: since(lastIssuedAt),
       })
-    : t('secrets.oidcTrust.neverIssuedAToken');
+    : t('secrets.oidcTrust.neverIssued');
 
 const exactly = (at: string): string =>
   formatDate(new Date(at), {
@@ -25,11 +25,11 @@ const exactly = (at: string): string =>
 
 export const trustNote = (trust: OidcTrust): TooltipNote => ({
   title: nonEmpty(trust.createdBy.name)
-    ? t('secrets.oidcTrust.createdByName', { name: trust.createdBy.name })
-    : t('secrets.oidcTrust.createdByADeletedAccount'),
+    ? t('secrets.oidcTrust.createdBy', { name: trust.createdBy.name })
+    : t('secrets.oidcTrust.createdByDeletedAccount'),
   body: nonEmpty(trust.createdBy.name)
-    ? t('secrets.oidcTrust.itKeepsWorking')
-    : t('secrets.oidcTrust.itsTokensActForThat'),
+    ? t('secrets.oidcTrust.createdByHint')
+    : t('secrets.oidcTrust.deletedAccountHint'),
   rows: [
     [t('secrets.oidcTrust.created'), exactly(trust.createdAt)],
     ...(nonEmpty(trust.lastIssuedAt)
@@ -44,11 +44,11 @@ export const trustNote = (trust: OidcTrust): TooltipNote => ({
     [t('secrets.oidcTrust.subject'), trust.subject],
     ...Object.entries(trust.claims).map(
       ([name, value]) =>
-        [t('secrets.oidcTrust.claimName', { name }), value] as const,
+        [t('secrets.oidcTrust.claim', { name }), value] as const,
     ),
     [
       t('secrets.oidcTrust.tokenLifetime'),
-      t('secrets.oidcTrust.minutes', { count: trust.lifetimeMinutes }),
+      t('secrets.oidcTrust.lifetimeMinutes', { count: trust.lifetimeMinutes }),
     ],
   ],
 });

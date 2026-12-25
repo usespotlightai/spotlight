@@ -83,7 +83,7 @@ export function Composer({
         {aside}
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel}>
-            {t('shared.composer.cancel')}
+            {t('common.action.cancel')}
           </Button>
         )}
         <Button type="submit" disabled={!ready}>

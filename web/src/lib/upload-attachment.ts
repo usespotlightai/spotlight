@@ -33,9 +33,7 @@ export const uploadAttachment = async ({
   const put = await send(url, { method: 'PUT', headers, body: file, signal });
 
   if (!put.ok) {
-    throw new Error(
-      t('common.uploadAttachment.failed', { status: put.status }),
-    );
+    throw new Error(t('common.uploadAttachment.error', { status: put.status }));
   }
 
   return { id };

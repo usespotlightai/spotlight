@@ -47,7 +47,7 @@ export const approvedOnlyBy = (
   viewerId: string | null,
 ): string | null =>
   approval.askedOf && approval.askedOf.id !== viewerId
-    ? approval.askedOf.name || t('inbox.approval.thePersonAsked')
+    ? approval.askedOf.name || t('inbox.approval.unnamedApprover')
     : null;
 
 export const editable = (approval: Approval): boolean =>
@@ -122,8 +122,8 @@ export const statusOf = (
 export const titleOf = (approval: Approval, outdated = false): string => {
   if (approval.status === 'approved') {
     return approval.edited
-      ? t('inbox.approval.requestApprovedWithChanges')
-      : t('inbox.approval.requestApproved');
+      ? t('inbox.approval.approvedWithChanges')
+      : t('inbox.approval.approved');
   }
 
   if (approval.status === 'dismissed') {
@@ -136,7 +136,7 @@ export const titleOf = (approval: Approval, outdated = false): string => {
 
   return nonEmpty(approval.intent)
     ? questionOf(approval.intent)
-    : t('inbox.approval.approveThisRequest');
+    : t('inbox.approval.approveQuestion');
 };
 
 export const whyAsked = (approval: Approval): string | null =>

@@ -13,7 +13,7 @@ export function DefaultWorkspace() {
     return (
       <main className="flex min-h-svh items-center justify-center px-4">
         <CouldNotLoad
-          what={t('pages.defaultWorkspace.yourWorkspaces')}
+          what={t('pages.defaultWorkspace.loadErrorSubject')}
           retrying={workspaces.isFetching}
           onRetry={() => void workspaces.refetch()}
         />

@@ -11,10 +11,10 @@ export type QuietHosts = QuietHostsResponseDto;
 export type WaitingWork = 'chat' | 'run' | 'judging run' | 'replay run';
 
 const WORK_NAMES: Record<WaitingWork, string> = {
-  chat: t('runs.runWaiting.chat'),
-  run: t('runs.runWaiting.run'),
-  'judging run': t('runs.runWaiting.judgingRun'),
-  'replay run': t('runs.runWaiting.replayRun'),
+  chat: t('runs.runWaiting.work.chat'),
+  run: t('runs.runWaiting.work.run'),
+  'judging run': t('runs.runWaiting.work.judgingRun'),
+  'replay run': t('runs.runWaiting.work.replayRun'),
 };
 
 export const workName = (work: WaitingWork): string => WORK_NAMES[work];
@@ -54,11 +54,11 @@ export const pausedWordsOf = (
   waiting: RunWaiting | null | undefined,
 ): string | null => {
   if (waiting?.reason === 'rejected-credential') {
-    return t('runs.runWaiting.pausedTheModelProviderRejected');
+    return t('runs.runWaiting.pausedCredentialRejected');
   }
 
   return waiting?.reason === 'usage-limit' && waiting.until !== null
-    ? t('runs.runWaiting.pausedUsageLimitUntilUntil', {
+    ? t('runs.runWaiting.pausedUsageLimit', {
         until: resetAt(waiting.until),
       })
     : null;
@@ -93,22 +93,22 @@ export const offlineWordsOf = (
   const only = quiet.hosts.at(0);
 
   if (only === undefined) {
-    return t('runs.runWaiting.queuedNoHostThatCan', { what });
+    return t('runs.runWaiting.noHostOnline', { what });
   }
 
   if (quiet.since === null) {
     return count === 1
-      ? t('runs.runWaiting.queuedOnlyHostOffline', { host: only, what })
-      : t('runs.runWaiting.queuedHostsOffline', { count, what });
+      ? t('runs.runWaiting.onlyHostOffline', { host: only, what })
+      : t('runs.runWaiting.hostsOffline', { count, what });
   }
 
   const since = offlineAt(quiet.since);
 
   return count === 1
-    ? t('runs.runWaiting.queuedOnlyHostOfflineSince', {
+    ? t('runs.runWaiting.onlyHostOfflineSince', {
         host: only,
         what,
         since,
       })
-    : t('runs.runWaiting.queuedHostsOfflineSince', { count, what, since });
+    : t('runs.runWaiting.hostsOfflineSince', { count, what, since });
 };

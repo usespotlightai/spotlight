@@ -23,7 +23,7 @@ export function HoldRetry({ slug, harness, describedBy }: HoldRetryProps) {
       onClick={() => retry.mutate()}
     >
       {retry.isSuccess
-        ? t('runs.holdRetry.retrying')
+        ? t('runs.holdRetry.pending')
         : conflicts(retry.error)
           ? t('runs.holdRetry.retryLater')
           : t('runs.holdRetry.retry')}

@@ -20,7 +20,7 @@ export function ConfigPlan({ entries, firstLine = false }: ConfigPlanProps) {
   if (firstLine) {
     return (
       <ul
-        aria-label={t('insights.configPlan.whatChanged')}
+        aria-label={t('insights.configPlan.label')}
         data-slot="config-plan"
         className="min-w-0 font-mono text-xs text-foreground leading-4"
       >
@@ -32,7 +32,7 @@ export function ConfigPlan({ entries, firstLine = false }: ConfigPlanProps) {
 
   return (
     <ul
-      aria-label={t('insights.configPlan.whatChanged')}
+      aria-label={t('insights.configPlan.label')}
       data-slot="config-plan"
       className="min-w-0 font-mono text-xs text-foreground leading-4"
     >

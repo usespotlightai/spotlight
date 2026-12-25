@@ -21,15 +21,15 @@ export type TrendRule = TrendRuleResponseDto;
 export type SkillTrend = NonNullable<SkillReport['trend']>;
 
 const TRENDS: Record<SkillTrend, string> = {
-  rising: t('insights.insightsTools.rising'),
-  falling: t('insights.insightsTools.falling'),
-  flat: t('insights.insightsTools.flat'),
+  rising: t('insights.insightsTools.trend.rising'),
+  falling: t('insights.insightsTools.trend.falling'),
+  flat: t('insights.insightsTools.trend.flat'),
 };
 
 export const formatTrend = (trend: SkillTrend): string => TRENDS[trend];
 
 export const formatTrendRule = (rule: TrendRule): string =>
-  t('insights.insightsTools.risingOrFallingTheShare', {
+  t('insights.insightsTools.trendRule', {
     shiftPoints: rule.shiftPoints,
     count: rule.recentWeeks,
     minRuns: rule.minRuns,
@@ -88,7 +88,7 @@ export const readShareMax = (skills: readonly SkillReport[]): number =>
   );
 
 const shareReadNote = (max: number): string =>
-  t('insights.insightsTools.shareReadNote', { max: Math.round(max * 100) });
+  t('insights.insightsTools.shareReadTooltip', { max: Math.round(max * 100) });
 
 export const skillHeadings = (
   rule: TrendRule | null,
@@ -103,19 +103,19 @@ export const skillHeadings = (
     label: t('insights.insightsTools.runs'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.runsThatEndedInThe'),
+    tooltip: t('insights.insightsTools.runsTooltip'),
   },
   {
     label: t('insights.insightsTools.runsGiven'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.runsWhoseStationConfigGave'),
+    tooltip: t('insights.insightsTools.runsGivenTooltip'),
   },
   {
     label: t('insights.insightsTools.runsRead'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.runsThatReadTheSkill'),
+    tooltip: t('insights.insightsTools.runsReadTooltip'),
   },
   {
     label: t('insights.insightsTools.shareRead'),
@@ -134,11 +134,9 @@ type SkillCounts = { readonly enabled: number; readonly used: number };
 export const readButNotGiven = (counts: SkillCounts): boolean =>
   counts.enabled === 0 && counts.used > 0;
 
-export const NOT_GIVEN_NOTE = t(
-  'insights.insightsTools.runsReadTheSkillThough',
-);
+export const NOT_GIVEN_NOTE = t('insights.insightsTools.notGivenTooltip');
 
-export const UNUSED_TITLE = t('insights.insightsTools.notReadInThisPeriod');
+export const UNUSED_TITLE = t('insights.insightsTools.unusedTitle');
 
 export const SERVER_HEADINGS: readonly NestedHeading[] = [
   {
@@ -156,43 +154,43 @@ export const SERVER_HEADINGS: readonly NestedHeading[] = [
     label: t('insights.insightsTools.medianCall'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.halfOfTheCallsTook'),
+    tooltip: t('insights.insightsTools.medianCallTooltip'),
   },
   {
-    label: t('insights.insightsTools.slowest5'),
+    label: t('insights.insightsTools.slowestCalls'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.mostCallsWereFaster'),
+    tooltip: t('insights.insightsTools.slowestCallsTooltip'),
   },
   {
     label: t('insights.insightsTools.errorRate'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.theShareOfCallsThat'),
+    tooltip: t('insights.insightsTools.errorRateTooltip'),
   },
   {
     label: t('insights.insightsTools.failingRuns'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.failedRunsWhoseLastCall'),
+    tooltip: t('insights.insightsTools.failingRunsTooltip'),
   },
   {
     label: t('insights.insightsTools.dismissed'),
     numeric: true,
     size: FIGURE,
-    tooltip: t('insights.insightsTools.runsWhereAPersonDismissed'),
+    tooltip: t('insights.insightsTools.dismissedTooltip'),
   },
 ];
 
 export const OTHER_TOOLS = t('insights.insightsTools.otherTools');
 
-export const SKILLS_NOTE = t('insights.insightsTools.eachSkillTheTeamsRuns');
+export const SKILLS_NOTE = t('insights.insightsTools.skillsTooltip');
 
 export const UNUSED_SKILLS_NOTE = t(
-  'insights.insightsTools.teamSkillsThatNoRun',
+  'insights.insightsTools.unusedSkillsTooltip',
 );
 
-export const SERVERS_NOTE = t('insights.insightsTools.eachMCPServerTheTeams');
+export const SERVERS_NOTE = t('insights.insightsTools.serversTooltip');
 
 export const SKILL_WEEK_BAR = 14;
 

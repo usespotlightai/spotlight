@@ -51,7 +51,7 @@ export function ThemeToggle({ theme, onChange }: ThemeToggleProps) {
 
   return (
     <div className="flex items-center justify-between gap-4 px-2 py-1 text-sm">
-      <span id="theme-toggle-label">{t('shell.themeToggle.theme')}</span>
+      <span id="theme-toggle-label">{t('shell.themeToggle.label')}</span>
 
       <DropdownMenuRadioGroup
         aria-labelledby="theme-toggle-label"

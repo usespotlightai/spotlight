@@ -47,7 +47,7 @@ export function RunProposedTasks({
   if (failed(query)) {
     return (
       <CouldNotLoad
-        what={t('inbox.runProposedTasks.theTasksThisRunProposed')}
+        what={t('inbox.runProposedTasks.loadErrorSubject')}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
         className="items-start"

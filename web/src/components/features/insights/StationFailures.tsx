@@ -38,7 +38,7 @@ export function StationFailures({
           <FailureSlices
             label={t('insights.stationFailures.runFailures')}
             tooltipOf={(share) =>
-              t('insights.stationFailures.shareOfTheFailedRuns', { share })
+              t('insights.stationFailures.shareOfFailedRuns', { share })
             }
             slices={report.runFailures.map((failure) => {
               const [only] = failure.runIds;
@@ -83,7 +83,7 @@ export function StationFailures({
           <FailureSlices
             label={t('insights.stationFailures.taskFailures')}
             tooltipOf={(share) =>
-              t('insights.stationFailures.shareOfTheTaskFailures', { share })
+              t('insights.stationFailures.shareOfTaskFailures', { share })
             }
             slices={report.taskFailures.map((failure) => {
               const [only] = failure.taskIds;

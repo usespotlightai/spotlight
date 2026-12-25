@@ -47,16 +47,14 @@ export function useSignOut(): UseMutationResult<void, Error, void> {
         }
 
         throw new Error(
-          t('common.useSignOut.unsent', { count: unsent.length }),
+          t('common.useSignOut.unsentChanges', { count: unsent.length }),
         );
       }
 
       await withoutPush().catch(() => undefined);
       const { error } = await authClient.signOut();
       if (error) {
-        throw new Error(
-          error.message ?? t('common.useSignOut.sorrySignOutFailedPlease'),
-        );
+        throw new Error(error.message ?? t('common.useSignOut.error'));
       }
       await Promise.all([tasks.forget(), inbox.forget()]);
     },

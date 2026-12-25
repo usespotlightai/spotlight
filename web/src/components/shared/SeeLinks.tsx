@@ -21,7 +21,7 @@ export function SeeLinks({ links }: { links: readonly SeeLink[] }) {
       data-slot="see-links"
       className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-sm leading-5"
     >
-      <span>{t('shared.seeLinks.see')}</span>
+      <span>{t('shared.seeLinks.label')}</span>
       {links.map((link) =>
         link.unavailable !== undefined ? (
           <DisabledReasonTooltip key={link.key} reason={link.unavailable}>

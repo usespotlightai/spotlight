@@ -34,10 +34,7 @@ export function ConfigMarkers({
   const panel = useBeforeAfterPanel();
 
   return (
-    <ul
-      aria-label={t('insights.configMarkers.configChanges')}
-      className="relative h-5"
-    >
+    <ul aria-label={t('insights.configMarkers.label')} className="relative h-5">
       {days.map((day, at) =>
         day.changes.length === 0 ? null : (
           <li
@@ -50,7 +47,7 @@ export function ConfigMarkers({
             <Popover>
               <PopoverTrigger
                 openOnHover
-                aria-label={t('insights.configMarkers.configChangedOnDayAt', {
+                aria-label={t('insights.configMarkers.markerLabel', {
                   day: formatDay(day.day),
                   stations: day.changes
                     .map((change) => formatStation(names, change.stationId))
@@ -65,7 +62,7 @@ export function ConfigMarkers({
               </PopoverTrigger>
               <PopoverContent className="flex min-w-48 flex-col gap-1 p-2 text-xs">
                 <p className="text-muted-foreground">
-                  {t('insights.configMarkers.configChangedOnDay', {
+                  {t('insights.configMarkers.changedOn', {
                     day: formatDay(day.day),
                   })}
                 </p>
@@ -103,7 +100,7 @@ export function ConfigMarkers({
                         }}
                         className="text-muted-foreground"
                       >
-                        {t('insights.configMarkers.runsWithConfigFingerprint', {
+                        {t('insights.configMarkers.runsWithConfig', {
                           fingerprint: change.fingerprint.slice(0, 8),
                         })}
                       </InsightsLink>

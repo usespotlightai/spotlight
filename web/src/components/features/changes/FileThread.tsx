@@ -32,7 +32,7 @@ export function FileThread({
   return (
     <div className="border-border border-b-[0.5px] px-3 py-2">
       <section
-        aria-label={t('changes.fileThread.commentsOnPath', { path })}
+        aria-label={t('changes.fileThread.commentsLabel', { path })}
         className="flex flex-col gap-3 rounded-lg border-[0.5px] border-border bg-card p-3 font-sans shadow-xs"
       >
         {(nonEmpty(note) || comments.length > 0) && (
@@ -59,8 +59,8 @@ export function FileThread({
           <ReplyBox
             label={
               nonEmpty(note)
-                ? t('changes.fileThread.replyToTheSummary')
-                : t('changes.fileThread.commentOnPath', { path })
+                ? t('changes.fileThread.replyToSummary')
+                : t('changes.fileThread.commentLabel', { path })
             }
             open={replying}
             onOpenChange={onReplying}

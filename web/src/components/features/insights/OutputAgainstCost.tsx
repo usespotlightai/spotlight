@@ -59,7 +59,7 @@ export const TipContent = ({
               : '–',
           ],
           [t('insights.outputAgainstCost.runs'), `${day.runs}`],
-          [t('insights.outputAgainstCost.pRsMerged'), `${day.merged}`],
+          [t('insights.outputAgainstCost.prsMerged'), `${day.merged}`],
         ],
       }}
     />
@@ -95,11 +95,11 @@ export function OutputAgainstCost({
   return (
     <InsightsCard
       flat
-      title={t('insights.outputAgainstCost.outputAgainstCost')}
+      title={t('insights.outputAgainstCost.title')}
       description={
         priced
           ? OUTPUT_NOTE
-          : t('insights.outputAgainstCost.mergedPullRequestsPerDay', {
+          : t('insights.outputAgainstCost.descriptionWithoutSpend', {
               noSpend,
             })
       }
@@ -123,7 +123,7 @@ export function OutputAgainstCost({
           <div {...cursor.area}>
             <ResponsiveChart height={OUTPUT_CHART_HEIGHT}>
               <ComposedChart
-                title={t('insights.outputAgainstCost.outputAgainstCost')}
+                title={t('insights.outputAgainstCost.title')}
                 data={data}
                 margin={priced ? PRICED_MARGIN : UNPRICED_MARGIN}
               >
@@ -168,7 +168,7 @@ export function OutputAgainstCost({
                 <Bar
                   yAxisId="merged"
                   dataKey="merged"
-                  name={t('insights.outputAgainstCost.pRsMerged')}
+                  name={t('insights.outputAgainstCost.prsMerged')}
                   fill="var(--chart-bar-quiet)"
                   radius={[2, 2, 0, 0]}
                   isAnimationActive={false}

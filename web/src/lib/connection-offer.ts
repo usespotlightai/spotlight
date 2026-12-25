@@ -44,8 +44,8 @@ export const formatServerCount = ({
   const count = servers.length;
 
   return added > 0
-    ? t('shared.connectionOffer.addressesWithNew', { count, added })
-    : t('shared.connectionOffer.addresses', { count });
+    ? t('shared.connectionOffer.addressCountWithNew', { count, added })
+    : t('shared.connectionOffer.addressCount', { count });
 };
 
 // Plain http stays visible, as it is another server than the same host over https.
@@ -71,7 +71,7 @@ export const formatChangedBy = ({
     year: 'numeric',
   });
 
-  return t('shared.connectionOffer.whoAndDay', {
+  return t('shared.connectionOffer.lastChangedBy', {
     who: changedBy ?? t('shared.connectionOffer.someoneWhoLeft'),
     day,
   });

@@ -24,7 +24,7 @@ export function InviteEmailsField({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={fieldId} className="font-medium text-foreground text-xs">
-        {t('members.inviteEmailsField.emailAddresses')}
+        {t('members.inviteEmailsField.label')}
       </label>
 
       <textarea
@@ -52,10 +52,10 @@ export function InviteEmailsField({
         )}
       >
         {invalid.length > 0
-          ? t('members.inviteEmailsField.notAddresses', {
+          ? t('members.inviteEmailsField.invalidAddresses', {
               addresses: invalid.join(', '),
             })
-          : t('members.inviteEmailsField.separateAddressesWithCommasOr')}
+          : t('members.inviteEmailsField.hint')}
       </p>
     </div>
   );

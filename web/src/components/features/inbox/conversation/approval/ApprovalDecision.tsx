@@ -27,7 +27,7 @@ export function ApprovalDecision({
       <DecisionButton
         disabled={pending || !onDismiss}
         onClick={onDismiss}
-        aria-label={t('inbox.approvalDecision.dismissName', {
+        aria-label={t('inbox.approvalDecision.dismissLabel', {
           name: approval.name,
         })}
       >
@@ -38,7 +38,7 @@ export function ApprovalDecision({
         disabled={pending || !onApprove}
         disabledBecause={
           nonEmpty(onlyFor)
-            ? t('inbox.approvalDecision.onlyOnlyForCanApproveThis', { onlyFor })
+            ? t('inbox.approvalDecision.approverOnly', { onlyFor })
             : null
         }
         keyed={keyed}

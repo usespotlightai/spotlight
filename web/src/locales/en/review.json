@@ -1,46 +1,50 @@
 {
   "newReviewComment": {
-    "commentOnSpot": "Comment on {{lines}}",
-    "addToReview": "Add to review",
-    "leaveAComment": "Leave a comment"
+    "label": "Comment on {{lines}}",
+    "submit": "Add to review",
+    "placeholder": "Leave a comment"
   },
   "replyBox": {
     "placeholder": "Reply…",
-    "reply": "Reply"
+    "submit": "Reply"
   },
   "reviewCommentItem": {
     "edit": "Edit",
     "delete": "Delete",
-    "editTheComment": "Edit the comment",
+    "editLabel": "Edit the comment",
     "save": "Save",
-    "leaveAComment": "Leave a comment",
-    "createdAndEdited": "{{createdAt}} · edited"
+    "placeholder": "Leave a comment",
+    "createdEdited": "{{createdAt}} · edited"
   },
   "reviewCommentState": {
-    "draft": "Draft",
-    "sendingToGitHub": "Sending to GitHub",
-    "onGitHub": "On GitHub",
-    "notPostedToGitHub": "Not posted to GitHub",
-    "postsWhenThePullRequest": "Posts when the pull request opens",
-    "namesNoRepository": "Names no repository",
-    "theTaskHasMoreThan": "The task has more than one pull request. The comment names no repository."
+    "state": {
+      "draft": "Draft",
+      "sending": "Sending to GitHub",
+      "posted": "On GitHub",
+      "failed": "Not posted to GitHub"
+    },
+    "waitingForPullRequest": "Posts when the pull request opens",
+    "noRepository": "Names no repository",
+    "noRepositoryHint": "The task has more than one pull request. The comment names no repository."
   },
   "reviewThreadCard": {
-    "onRoot": "On {{lines}}",
-    "commentsOnRoot": "Comments on {{lines}}",
-    "reply": "Reply"
+    "lines": "On {{lines}}",
+    "label": "Comments on {{lines}}",
+    "replyLabel": "Reply"
   },
   "submitReviewButton": {
-    "finishYourReview": "Finish your review",
+    "title": "Finish your review",
     "verdict": "Verdict",
-    "submitReview": "Submit review",
-    "theTaskHasMoreThan": "The task has more than one pull request. The review names no repository.",
-    "reviewSummary": "Review summary",
-    "leaveASummaryOptional": "Leave a summary (optional)",
-    "finish": "Finish <review>review</review>",
-    "postsComments_one": "Spotlight posts {{count}} comment to the pull request.",
-    "postsComments_other": "Spotlight posts {{count}} comments to the pull request.",
-    "postsCommentsLater_one": "When the task opens its pull request, Spotlight posts {{count}} comment.",
-    "postsCommentsLater_other": "When the task opens its pull request, Spotlight posts {{count}} comments."
+    "submit": "Submit review",
+    "destination": {
+      "ambiguous": "The task has more than one pull request. The review names no repository.",
+      "routed_one": "Spotlight posts {{count}} comment to the pull request.",
+      "routed_other": "Spotlight posts {{count}} comments to the pull request.",
+      "waiting_one": "When the task opens its pull request, Spotlight posts {{count}} comment.",
+      "waiting_other": "When the task opens its pull request, Spotlight posts {{count}} comments."
+    },
+    "summaryLabel": "Review summary",
+    "summaryPlaceholder": "Leave a summary (optional)",
+    "open": "Finish <review>review</review>"
   }
 }

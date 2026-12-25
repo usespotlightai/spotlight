@@ -15,7 +15,7 @@ type PageErrorBoundaryProps = {
 };
 
 export function PageErrorBoundary({
-  what = t('shell.pageErrorBoundary.thisPage'),
+  what = t('shell.pageErrorBoundary.page'),
   centered = false,
   children,
 }: PageErrorBoundaryProps) {

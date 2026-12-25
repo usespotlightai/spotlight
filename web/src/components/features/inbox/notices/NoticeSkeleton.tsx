@@ -7,7 +7,7 @@ import { t } from '@/lib/i18n';
 export function NoticeSkeleton() {
   return (
     <LoadingStatus
-      label={t('inbox.noticeSkeleton.loadingTheNotice')}
+      label={t('inbox.noticeSkeleton.loading')}
       slot="notice-skeleton"
       className="flex min-h-0 flex-1 flex-col"
     >

@@ -49,7 +49,7 @@ export function PoolEgress({
       <TooltipContent className="max-w-80">
         {egress === PLATFORM
           ? SPOTLIGHT_EGRESS_TIP
-          : t('runners.poolEgress.theRunsOfThisPool')}
+          : t('runners.poolEgress.teamEgressTooltip')}
       </TooltipContent>
     </Tooltip>
   );

@@ -23,7 +23,7 @@ export function StationTabs({
 }: StationTabsProps) {
   return (
     <TabLinks
-      label={t('stations.stationTabs.station')}
+      label={t('stations.stationTabs.label')}
       current={current}
       className={cn('-ml-2', className)}
       tabs={STATION_TABS.map((tab) => ({

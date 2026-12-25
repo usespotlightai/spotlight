@@ -31,25 +31,25 @@ export function QueuedForOfflineHosts({
       {offlineWordsOf(quiet, what)}{' '}
       {admin && none && (
         <TrailLink to={addHostPath(slug)} className={LINK}>
-          {t('runners.queuedForOfflineHosts.addAHost')}
+          {t('runners.queuedForOfflineHosts.addHost')}
         </TrailLink>
       )}
       {admin && !none && (
         <Translated
           message={
             only
-              ? 'runners.queuedForOfflineHosts.startItOrAddAnother'
-              : 'runners.queuedForOfflineHosts.startOneOrAddAnother'
+              ? 'runners.queuedForOfflineHosts.startOrAdd'
+              : 'runners.queuedForOfflineHosts.startOneOrAdd'
           }
           parts={{ add }}
         />
       )}
       {!admin &&
         (none
-          ? t('runners.queuedForOfflineHosts.askAnAdminToAdd')
+          ? t('runners.queuedForOfflineHosts.askToAdd')
           : only
-            ? t('runners.queuedForOfflineHosts.askAnAdminToStartIt')
-            : t('runners.queuedForOfflineHosts.askAnAdminToStartOne'))}
+            ? t('runners.queuedForOfflineHosts.askToStart')
+            : t('runners.queuedForOfflineHosts.askToStartOne'))}
     </span>
   );
 }

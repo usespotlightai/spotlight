@@ -36,7 +36,7 @@ export function CandidatesTable({
   return (
     <GainScale value={extent}>
       <NestedTable
-        label={t('insights.candidatesTable.replayedCandidates')}
+        label={t('insights.candidatesTable.label')}
         headings={candidateHeadings(heldOut, extent)}
         trailing
         compact

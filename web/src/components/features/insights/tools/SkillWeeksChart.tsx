@@ -14,16 +14,16 @@ const HEIGHT = 20;
 const FLOOR = 1;
 
 const runsOf = (count: number): string =>
-  t('insights.skillWeeksChart.runs', { count });
+  t('insights.skillWeeksChart.runCount', { count });
 
 const noteOf = (week: SkillWeek): TooltipNote => ({
   title: week.partial
-    ? t('insights.skillWeeksChart.weekPartlyInThePeriod', {
+    ? t('insights.skillWeeksChart.weekOfPartial', {
         week: formatDay(week.week),
       })
-    : t('insights.skillWeeksChart.weekOf', { week: formatDay(week.week) }),
+    : t('insights.skillWeeksChart.week', { week: formatDay(week.week) }),
   ...(week.runs === 0
-    ? { body: t('insights.skillWeeksChart.noRunsEndedThisWeek') }
+    ? { body: t('insights.skillWeeksChart.emptyWeek') }
     : {
         rows: [
           [t('insights.skillWeeksChart.shareRead'), formatShare(week.usedRate)],

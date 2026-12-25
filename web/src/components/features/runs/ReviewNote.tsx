@@ -41,7 +41,7 @@ export function ReviewNote({
         keepLineBreaks
         initialValue={note.body}
         placeholder=""
-        ariaLabel={t('runs.reviewNote.whatStationSaid', {
+        ariaLabel={t('runs.reviewNote.bodyLabel', {
           station: note.station,
         })}
         className="border-none bg-transparent p-0"

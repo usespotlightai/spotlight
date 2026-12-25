@@ -48,7 +48,7 @@ export function PatternReview({
     return (
       <>
         <CouldNotLoad
-          what={t('maintenance.patternReview.thePattern')}
+          what={t('maintenance.patternReview.loadErrorSubject')}
           retrying={found.isFetching}
           onRetry={() => void found.refetch()}
         />
@@ -62,10 +62,10 @@ export function PatternReview({
       fallback ?? (
         <EmptyState
           icon={SearchX}
-          title={t('maintenance.patternReview.thisPatternIsGone')}
+          title={t('maintenance.patternReview.goneTitle')}
           className="mx-auto mt-16"
         >
-          {t('maintenance.patternReview.theTeamOrTheLine')}
+          {t('maintenance.patternReview.goneDescription')}
         </EmptyState>
       )
     );

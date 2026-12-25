@@ -63,7 +63,7 @@ export const ChangeMarkerRow = memo(function ChangeMarkerRow({
           type="button"
           data-pick
           aria-pressed={shown}
-          aria-label={t('insights.changeMarkerRow.impactOfTheStationChange', {
+          aria-label={t('insights.changeMarkerRow.showImpact', {
             station,
             day,
           })}

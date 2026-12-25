@@ -23,7 +23,7 @@ export function CouldNotLoad({
       className={cn('flex flex-col items-center gap-2', className)}
     >
       <p className="text-muted-foreground text-sm">
-        {t('shared.couldNotLoad.whatCouldNotBeLoaded', { what })}
+        {t('shared.couldNotLoad.loadError', { what })}
       </p>
 
       <Button
@@ -32,12 +32,12 @@ export function CouldNotLoad({
         onClick={onRetry}
         disabled={retrying}
       >
-        {t('shared.couldNotLoad.tryAgain')}
+        {t('common.action.tryAgain')}
       </Button>
 
       {onStartOver && (
         <Button type="button" variant="ghost" size="sm" onClick={onStartOver}>
-          {t('shared.couldNotLoad.clearSavedDataAndReload')}
+          {t('shared.couldNotLoad.clearAndReload')}
         </Button>
       )}
     </div>

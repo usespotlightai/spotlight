@@ -35,7 +35,7 @@ export function SkillUse({
 
   return (
     <NestedTable
-      label={t('insights.skillUse.skillUse')}
+      label={t('insights.skillUse.label')}
       headings={skillHeadings(rule, max)}
     >
       {skills.map((skill) => (

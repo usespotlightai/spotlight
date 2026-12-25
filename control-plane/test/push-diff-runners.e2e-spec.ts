@@ -209,7 +209,9 @@ describe('the runner of a push diff', () => {
 
     await db
       .update(schema.eventOutbox)
-      .set({ payload: sql`${schema.eventOutbox.payload} - 'runner'` })
+      .set({
+        payload: sql`(${schema.eventOutbox.payload}::jsonb - 'runner')::json`,
+      })
       .where(wordOf(diffId));
     await wordCameAgain(diffId);
 

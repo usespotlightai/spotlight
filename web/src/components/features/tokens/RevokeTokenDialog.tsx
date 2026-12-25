@@ -39,20 +39,18 @@ export function RevokeTokenDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t('tokens.revokeTokenDialog.revokeName', {
+            {t('tokens.revokeTokenDialog.title', {
               name: shown?.name ?? '',
             })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'tokens.revokeTokenDialog.spotlightImmediatelyStopsAcceptingThis',
-            )}
+            {t('tokens.revokeTokenDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>
-            {t('tokens.revokeTokenDialog.keepIt')}
+            {t('tokens.revokeTokenDialog.keep')}
           </DialogClose>
           <Button
             variant="destructive"
@@ -62,8 +60,8 @@ export function RevokeTokenDialog({
             }
           >
             {revoking
-              ? t('tokens.revokeTokenDialog.revoking')
-              : t('tokens.revokeTokenDialog.revokeToken')}
+              ? t('tokens.revokeTokenDialog.pending')
+              : t('tokens.revokeTokenDialog.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -20,7 +20,7 @@ export function TeamAccountActions({
   return (
     <>
       <RowActions
-        label={t('integrations.teamAccountActions.actionsForTheTeamsName', {
+        label={t('integrations.teamAccountActions.label', {
           name: integration.name,
         })}
         actions={[

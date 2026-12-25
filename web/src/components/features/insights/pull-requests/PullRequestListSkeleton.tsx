@@ -4,12 +4,12 @@ import { t } from '@/lib/i18n';
 const HEADERS = [
   t('insights.pullRequestListSkeleton.pullRequest'),
   t('insights.pullRequestListSkeleton.repository'),
-  t('insights.pullRequestListSkeleton.writtenBy'),
+  t('insights.pullRequestListSkeleton.author'),
   t('insights.pullRequestListSkeleton.type'),
   t('insights.pullRequestListSkeleton.state'),
   t('insights.pullRequestListSkeleton.opened'),
-  t('insights.pullRequestListSkeleton.toMerge'),
-  t('insights.pullRequestListSkeleton.inReview'),
+  t('insights.pullRequestListSkeleton.timeToMerge'),
+  t('insights.pullRequestListSkeleton.timeInReview'),
   t('insights.pullRequestListSkeleton.rounds'),
   t('insights.pullRequestListSkeleton.comments'),
   t('insights.pullRequestListSkeleton.size'),
@@ -19,7 +19,7 @@ const HEADERS = [
 export function PullRequestListSkeleton() {
   return (
     <InsightsTableSkeleton
-      label={t('insights.pullRequestListSkeleton.loadingThePullRequestList')}
+      label={t('insights.pullRequestListSkeleton.loading')}
       headers={HEADERS}
       rows={8}
     />

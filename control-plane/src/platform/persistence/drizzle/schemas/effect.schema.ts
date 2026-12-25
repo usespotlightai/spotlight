@@ -1,5 +1,5 @@
 import {
-  jsonb,
+  json,
   literals,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
@@ -15,7 +15,7 @@ export const effect = pgTable(
     key: text('key').notNull(),
     fingerprint: text('fingerprint').notNull(),
     state: text('state', { enum: EFFECT_STATES }).notNull(),
-    result: jsonb('result'),
+    result: json('result'),
     startedAt: timestamptz('started_at').defaultNow().notNull(),
     settledAt: timestamptz('settled_at'),
   },

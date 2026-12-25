@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 export function ProposedMemoriesSkeleton() {
   return (
     <LoadingStatus
-      label={t('inbox.proposedMemoriesSkeleton.loadingTheMemoriesThisRun')}
+      label={t('inbox.proposedMemoriesSkeleton.loading')}
       className="flex flex-col gap-3"
     >
       <SkeletonLine className="w-64 py-0.5 text-xs" />

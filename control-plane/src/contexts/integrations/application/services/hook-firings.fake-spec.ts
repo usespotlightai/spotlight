@@ -168,10 +168,10 @@ interface FiringsInMemory {
 }
 
 export const firingsInMemory = (
-  stored: HookFiring | null = null,
+  ...stored: readonly HookFiring[]
 ): FiringsInMemory => {
   const byId = new Map<string, HookFiring>(
-    stored ? [[stored.id.value, stored]] : [],
+    stored.map((each) => [each.id.value, each]),
   );
   const saved: HookFiring[] = [];
   const firings = {
@@ -182,12 +182,16 @@ export const firingsInMemory = (
       async (id: HookFiringId) => byId.get(id.value) ?? null,
     ),
     claimCandidates: vi.fn<HookFiringRepository['claimCandidates']>(
-      async (now: Date) =>
-        [...byId.values()].filter(
-          (each) =>
-            each.progress.kind === 'pending' &&
-            each.progress.dueAt.getTime() <= now.getTime(),
-        ),
+      async (now, max, except) =>
+        [...byId.values()]
+          .filter(
+            (each) =>
+              each.progress.kind === 'pending' &&
+              each.progress.dueAt.getTime() <= now.getTime() &&
+              !except.some((id) => id.equals(each.id)),
+          )
+          .slice(0, max)
+          .map(({ id, workspaceId }) => ({ id, workspaceId })),
     ),
     save: vi.fn<HookFiringRepository['save']>(async (firing: HookFiring) => {
       if (byId.get(firing.id.value)?.version !== firing.version) {
@@ -210,8 +214,9 @@ export const firingsInMemory = (
       );
     }),
     finishedBefore: vi.fn<HookFiringRepository['finishedBefore']>(
-      async (_at: Date, _most: number): Promise<readonly HookFiring[]> => [],
+      async () => [],
     ),
+    remove: vi.fn<HookFiringRepository['remove']>(async () => {}),
   } satisfies HookFiringRepository;
 
   return {

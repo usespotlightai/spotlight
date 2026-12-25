@@ -19,7 +19,7 @@ export function ClearSelection({ onClear }: { onClear: () => void }) {
             variant="ghost"
             size="icon-md"
             onClick={onClear}
-            aria-label={t('shared.clearSelection.clearSelection')}
+            aria-label={t('shared.clearSelection.label')}
           />
         }
       >
@@ -27,7 +27,7 @@ export function ClearSelection({ onClear }: { onClear: () => void }) {
       </TooltipTrigger>
       <TooltipContent side="top">
         <ShortcutHint id="list.clear">
-          {t('shared.clearSelection.clearTheSelection')}
+          {t('shared.clearSelection.tooltip')}
         </ShortcutHint>
       </TooltipContent>
     </Tooltip>

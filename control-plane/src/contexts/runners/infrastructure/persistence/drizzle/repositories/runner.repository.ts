@@ -4,6 +4,7 @@ import { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import { RunnerVersionConflictError } from '@runners/domain/exceptions/runner-version-conflict.error';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import type { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
+import { silentSince } from '@runners/infrastructure/persistence/drizzle/last-heard';
 import { toRunner } from '@runners/infrastructure/persistence/drizzle/mappers/runner.mapper';
 import { runner } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import {
@@ -12,7 +13,7 @@ import {
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
-import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
@@ -184,6 +185,27 @@ export class DrizzleRunnerRepository implements RunnerRepository {
       .where(and(eq(runner.workspaceId, workspaceId.value), mayBeAlive(now)));
 
     return rows.map(toRunner).filter((each) => each.isAlive(now));
+  }
+
+  async silentIds(
+    cutoff: Date,
+    after: RunnerId | null,
+    max: number,
+  ): Promise<readonly RunnerId[]> {
+    const rows = await this.context.db
+      .select({ id: runner.id })
+      .from(runner)
+      .where(
+        and(
+          isNull(runner.endedAt),
+          silentSince(cutoff),
+          after === null ? undefined : gt(runner.id, after.value),
+        ),
+      )
+      .orderBy(runner.id)
+      .limit(max);
+
+    return rows.map((each) => RunnerId.of(each.id));
   }
 
   async findByWork(work: RunnerWork): Promise<readonly Runner[]> {

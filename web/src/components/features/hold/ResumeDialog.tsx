@@ -90,7 +90,7 @@ export function ResumeDialog({
           onOpenChange(false);
           toast.add({
             type: 'success',
-            title: t('hold.resumeDialog.lineResumed'),
+            title: t('hold.resumeDialog.success'),
             description: resumedTo(next, station, target, held),
           });
         },
@@ -102,9 +102,9 @@ export function ResumeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('hold.resumeDialog.resumeTheLine')}</DialogTitle>
+          <DialogTitle>{t('hold.resumeDialog.title')}</DialogTitle>
           <DialogDescription>
-            {t('hold.resumeDialog.yourChangesStayInThe', {
+            {t('hold.resumeDialog.description', {
               name: station.name,
             })}
           </DialogDescription>
@@ -147,7 +147,7 @@ export function ResumeDialog({
                 id={`${id}-to`}
                 className="px-2 pb-1 text-muted-foreground text-xs"
               >
-                {t('hold.resumeDialog.to')}
+                {t('hold.resumeDialog.destination')}
               </p>
               {moveOn.map((each) => (
                 <RadioRow
@@ -175,7 +175,7 @@ export function ResumeDialog({
                 id={`${id}-why`}
                 className="px-2 pb-1 text-muted-foreground text-xs"
               >
-                {t('hold.resumeDialog.whyYouPutItOn')}
+                {t('hold.resumeDialog.reason')}
               </p>
               {HOLD_VERDICTS.map((each) => (
                 <RadioRow
@@ -199,7 +199,7 @@ export function ResumeDialog({
                 onClick={() => setChangingWhy(true)}
                 className="underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline"
               >
-                {t('hold.resumeDialog.change')}
+                {t('hold.resumeDialog.changeReason')}
               </button>
             </p>
           )}
@@ -213,7 +213,7 @@ export function ResumeDialog({
               }
             }}
             placeholder={resumeNotePrompt(next, station, target, held)}
-            aria-label={t('hold.resumeDialog.note')}
+            aria-label={t('hold.resumeDialog.noteLabel')}
             className="max-h-60 min-h-16 rounded-md border border-border px-3 py-2 text-foreground text-sm leading-5"
           />
 
@@ -222,7 +222,7 @@ export function ResumeDialog({
               role="status"
               className="flex items-center justify-between gap-3 text-muted-foreground text-sm"
             >
-              <p>{t('hold.resumeDialog.aTurnIsInProgress')}</p>
+              <p>{t('hold.resumeDialog.turnInProgress')}</p>
               {nonEmpty(turn) && (
                 <Button
                   type="button"
@@ -230,7 +230,7 @@ export function ResumeDialog({
                   disabled={stop.isPending}
                   onClick={() => stop.mutate({ teamId, runId: turn })}
                 >
-                  {t('hold.resumeDialog.stopTheTurn')}
+                  {t('hold.resumeDialog.stopTurn')}
                 </Button>
               )}
             </div>
@@ -238,10 +238,7 @@ export function ResumeDialog({
 
           {resume.isError && (
             <p role="alert" className="text-destructive text-sm">
-              {messageOf(
-                resume.error,
-                t('hold.resumeDialog.sorrySpotlightCouldNotResume'),
-              )}
+              {messageOf(resume.error, t('hold.resumeDialog.error'))}
             </p>
           )}
 
@@ -251,7 +248,7 @@ export function ResumeDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              {t('hold.resumeDialog.cancel')}
+              {t('common.action.cancel')}
             </Button>
             <Button type="submit" disabled={!ready}>
               {resumeAction(next)}

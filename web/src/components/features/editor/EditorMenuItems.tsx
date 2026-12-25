@@ -15,7 +15,7 @@ export function EditorMenuItems({
   return EDITOR_APPS.map((app) => (
     <DropdownMenuItem key={app} closeOnClick onClick={() => onChoose(app)}>
       <EditorLogo app={app} />
-      {t('editor.editorMenuItems.openInEditorNames', {
+      {t('editor.editorMenuItems.open', {
         editor: EDITOR_NAMES[app],
       })}
     </DropdownMenuItem>

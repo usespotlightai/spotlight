@@ -73,7 +73,7 @@ export function ChangeStackView({
           )}
         >
           <nav
-            aria-label={t('changes.changeStackView.changeStack')}
+            aria-label={t('changes.changeStackView.navLabel')}
             className="min-h-full flex flex-col gap-8 px-3 pt-1 pb-5 @2xl/pane:py-5"
           >
             {stack.cohorts.map((cohort) => (

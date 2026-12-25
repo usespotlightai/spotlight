@@ -19,13 +19,11 @@ const DESCRIPTIONS: Record<
   Exclude<BrowserNotificationState, 'desktop'>,
   string
 > = {
-  unsupported: t(
-    'pages.accountNotifications.thisBrowserCannotShowNotifications',
-  ),
-  blocked: t('pages.accountNotifications.theBrowserBlocksNotificationsFrom'),
-  off: t('pages.accountNotifications.off'),
-  'on-while-open': t('pages.accountNotifications.onThisBrowserShowsNew'),
-  on: t('pages.accountNotifications.onThisBrowserShowsNewItems'),
+  unsupported: t('pages.accountNotifications.browserState.unsupported'),
+  blocked: t('pages.accountNotifications.browserState.blocked'),
+  off: t('pages.accountNotifications.browserState.off'),
+  'on-while-open': t('pages.accountNotifications.browserState.onWhileOpen'),
+  on: t('pages.accountNotifications.browserState.on'),
 };
 
 const FIXED: ReadonlySet<BrowserNotificationState> = new Set([
@@ -47,13 +45,13 @@ export function AccountNotifications() {
 
   return (
     <SettingsPage
-      title={t('pages.accountNotifications.notifications')}
-      description={t('pages.accountNotifications.spotlightTellsYouWhenA')}
+      title={t('pages.accountNotifications.title')}
+      description={t('pages.accountNotifications.description')}
     >
       {state !== 'desktop' && notifications.key.isError && (
         <SettingsSection>
           <CouldNotLoad
-            what={t('pages.accountNotifications.yourNotificationSettings')}
+            what={t('pages.accountNotifications.loadErrorSubject')}
             retrying={notifications.key.isFetching}
             onRetry={() => void notifications.key.refetch()}
             className="px-4 py-6 text-center"
@@ -64,10 +62,12 @@ export function AccountNotifications() {
       {!desktopApp() && (
         <SettingsSection title={t('pages.accountNotifications.links')}>
           <SettingsRow
-            label={t('pages.accountNotifications.openLinksInTheDesktop')}
+            label={t('pages.accountNotifications.openInDesktopLabel')}
             htmlFor="opens-in-desktop"
             leading={<RowIcon icon={AppWindow} />}
-            description={t('pages.accountNotifications.aSpotlightLinkOpenedIn')}
+            description={t(
+              'pages.accountNotifications.openInDesktopDescription',
+            )}
           >
             <Switch
               id="opens-in-desktop"
@@ -89,11 +89,7 @@ export function AccountNotifications() {
               : t('pages.accountNotifications.thisBrowser')
           }
         >
-          <LoadingStatus
-            label={t(
-              'pages.accountNotifications.loadingYourNotificationSettings',
-            )}
-          >
+          <LoadingStatus label={t('pages.accountNotifications.loading')}>
             <IconRowSkeleton nameWidth="w-32" aboutWidth="w-64" />
           </LoadingStatus>
         </SettingsSection>
@@ -109,7 +105,7 @@ export function AccountNotifications() {
               variant="outline"
               onClick={() => desktopApp()?.openNotificationSettings?.()}
             >
-              {t('pages.accountNotifications.openMacOSSettings')}
+              {t('pages.accountNotifications.openMacosSettings')}
             </Button>
           </SettingsRow>
         </SettingsSection>

@@ -31,7 +31,7 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
           onClick={() => decide.mutate('approve')}
         >
           {decide.isPending && decide.variables === 'approve'
-            ? t('devices.decideDevice.approving')
+            ? t('devices.decideDevice.pending')
             : t('devices.decideDevice.approve')}
         </Button>
       </div>

@@ -1364,6 +1364,42 @@ describe('Sandboxes', () => {
       expect(stored.get('sandbox_e')?.current).toBe('draining');
     });
 
+    it('lets go of a holder that left, and of no other, while others keep changing the sandbox', async () => {
+      const { stored, sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      await service.holdAttached('sandbox_e', editor('stays'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      const save = sandboxes.save.getMockImplementation();
+      sandboxes.save.mockImplementation(async (sandbox) => {
+        if (sandboxes.save.mock.calls.length <= saves + 10) {
+          throw new SandboxVersionConflictError('sandbox_e');
+        }
+        await save?.(sandbox);
+      });
+
+      await service.releaseAttached('sandbox_e', editor('left'), later(2_000));
+
+      expect(
+        stored.get('sandbox_e')?.leases.map((each) => each.holder.id),
+      ).toEqual(['stays']);
+    });
+
+    it('does not try for ever to let go of a holder that left', async () => {
+      const { sandboxes, service } = serving({ known: [idleReady()] });
+      await service.holdAttached('sandbox_e', editor('left'), later(1_000));
+      const saves = sandboxes.save.mock.calls.length;
+      sandboxes.save.mockImplementation(async () => {
+        if (sandboxes.save.mock.calls.length > saves + 100) {
+          throw new Error('it tried more than 100 times');
+        }
+        throw new SandboxVersionConflictError('sandbox_e');
+      });
+
+      await expect(
+        service.releaseAttached('sandbox_e', editor('left'), later(2_000)),
+      ).rejects.toThrow(SandboxVersionConflictError);
+    });
+
     it('names the host of a ready sandbox only, so an editor joins its stream there', async () => {
       const { service } = serving({
         known: [

@@ -137,8 +137,8 @@ export function NewTaskDialog({
                 setTitle(event.target.value);
                 dispatch({ type: 'edited' });
               }}
-              placeholder={t('board.newTaskDialog.taskTitle')}
-              aria-label={t('board.newTaskDialog.taskTitle')}
+              placeholder={t('board.newTaskDialog.titleLabel')}
+              aria-label={t('board.newTaskDialog.titleLabel')}
               maxLength={200}
               className="font-medium text-base text-foreground leading-6"
             />
@@ -155,8 +155,8 @@ export function NewTaskDialog({
               onChange={(written) => {
                 description.current = written;
               }}
-              placeholder={t('board.newTaskDialog.addDescription')}
-              ariaLabel={t('board.newTaskDialog.taskDescription')}
+              placeholder={t('board.newTaskDialog.descriptionPlaceholder')}
+              ariaLabel={t('board.newTaskDialog.descriptionLabel')}
               className="min-h-24 border-none bg-transparent p-0"
               placeholderClassName="top-0 left-0"
             />

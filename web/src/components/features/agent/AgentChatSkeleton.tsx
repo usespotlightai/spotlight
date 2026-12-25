@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 export function AgentChatSkeleton() {
   return (
     <LoadingStatus
-      label={t('agent.agentChatSkeleton.loadingTheChat')}
+      label={t('agent.agentChatSkeleton.loading')}
       className="flex min-h-0 flex-1 flex-col"
     >
       <PageHeader
@@ -54,7 +54,7 @@ export function AgentChatSkeleton() {
           <div className="sticky bottom-0 z-20">
             <ComposerFooter>
               <ChatInputSkeleton
-                placeholder={t('agent.agentChatSkeleton.reply')}
+                placeholder={t('agent.agentChatSkeleton.placeholder')}
               />
             </ComposerFooter>
           </div>
