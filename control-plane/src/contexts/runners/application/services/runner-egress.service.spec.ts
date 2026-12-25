@@ -373,5 +373,38 @@ describe('RunnerEgress', () => {
         }).authorizeRunner(egress, 'proxy-credential', later(1)),
       ).resolves.toBeNull();
     });
+
+    it('accepts a runner through the platform egress only with a pool of its own workspace', async () => {
+      const platformPoolOf = (workspaceId?: WorkspaceId) =>
+        aPlatformPool({ egress: EgressReference.platform(), workspaceId });
+      const runner = proxied(platformPoolOf()).claim(
+        RunnerWork.run('run_1'),
+        later(1),
+      );
+      const answersWith = (pool: RunnerPool) => {
+        const egress = egressOf(runner, { pool });
+        const asked = [
+          { egressId: 'spotlight' },
+          'proxy-credential',
+          later(2),
+        ] as const;
+
+        return Promise.all([
+          egress.authorizeRunner(...asked),
+          egress.runnerForConnectionRecords(...asked),
+        ]);
+      };
+      const accepted: unknown = expect.objectContaining({
+        runnerId: runner.id.value,
+      });
+
+      await expect(answersWith(platformPoolOf())).resolves.toEqual([
+        accepted,
+        accepted,
+      ]);
+      await expect(
+        answersWith(platformPoolOf(WorkspaceId.of('ws_other'))),
+      ).resolves.toEqual([null, null]);
+    });
   });
 });
