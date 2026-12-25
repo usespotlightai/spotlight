@@ -129,7 +129,8 @@ const answerOn = (
       ? null
       : causes.includes('the base moved')
         ? 'base-moved'
-        : causes[0] === 'a stop outside the station'
+        : // The first one read.
+          causes[0] === 'a stop outside the station'
           ? 'infrastructure-stop'
           : 'retracted',
     atFaultAfter: faultsAt.length === 0 ? null : Math.min(...faultsAt),
@@ -243,9 +244,9 @@ oracleProperty({
   id: 'maintenance-excused-send-backs',
   law: {
     statement:
-      'Work that came back to its station is no failure of its run when every send-back, hold and review of that run has a cause outside its work: the base moved, the run was stopped outside the station, or the team took the correction back. When the base moved for one of them, that is the cause it names. A run is at fault from the first correction that shows a mistake: an act of a person does so by itself, unless its cause lies outside; words, and what has a cause outside, only once a mistake was found in them. What is said of one run changes nothing for another.',
+      'Work that came back to its station is no failure of its run when every send-back, hold and review of that run has a cause outside its work: the base moved, the run was stopped outside the station, or the team took the correction back. When the base moved for one of them, that is the cause it names, else that of the first one read. A run is at fault from the first correction that shows a mistake: an act of a person does so by itself, unless its cause lies outside; words, and what has a cause outside, only once a mistake was found in them. What is said of one run changes nothing for another.',
     authority:
-      "send-back-causes.spec.ts: 'excuses a run whose every send-back the base moved under, the team retracted, or a stop outside the station caused', 'keeps a run failed when a send-back of it has a finding of its own, and leaves out runs no send-back corrected' and 'names each run a review or send-back faults, by its earliest such correction, and no run whose only correction had an outside cause or named no mistake'.",
+      "send-back-causes.spec.ts: 'excuses a run whose every send-back the base moved under, the team retracted, or a stop outside the station caused', 'keeps a run failed when a send-back of it has a finding of its own, and leaves out runs no send-back corrected' and 'names each run a review or send-back faults, by its earliest such correction, and no run whose only correction had an outside cause or named no mistake'. That the first one read gives the cause when the base moved for none is the code’s own.",
     limits:
       'At most two corrections of a run. How a cause outside is found is in the oracle maintenance-moved-base and in outside-cause.spec.ts.',
   },

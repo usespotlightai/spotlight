@@ -5,6 +5,7 @@
 //   spotlight reply refused an option                      // → the config: it says how to call it
 //   spotlight reply got a 502                              // → not the config
 //   npm test failed                                        // → the code
+import { spotlightToolFaultOf } from '@maintenance/domain/services/spotlight-tool-faults';
 import {
   namedConfigElementOf,
   usagePatternTypeOf,
@@ -148,6 +149,8 @@ const HISTORIES: readonly History[] = DETECTORS.flatMap((detector) =>
 // ---- The model ----
 
 interface Expected {
+  // The tool of Spotlight that does what the call tried, whatever the detector.
+  readonly spotlightDoes: 'pull-request' | 'github' | null;
   readonly names: string | null;
   readonly about: string;
 }
@@ -185,11 +188,23 @@ const namedIn = ({ detector, call, cause }: History): string | null => {
       : null;
 };
 
+const spotlightDoes = (call: Call | null): Expected['spotlightDoes'] => {
+  if (
+    call?.names?.startsWith('spotlight-tool gh pr') ||
+    call?.error === 'the task has no pull request'
+  ) {
+    return 'pull-request';
+  }
+
+  return call?.names?.startsWith('spotlight-tool') ? 'github' : null;
+};
+
 const expectedOf = (history: History): Expected => {
   const names = namedIn(history);
   const usually = USUALLY[history.detector];
 
   return {
+    spotlightDoes: spotlightDoes(history.call),
     names,
     about: usually === 'codebase' && names !== null ? 'station' : usually,
   };
@@ -223,6 +238,8 @@ const found = ({ detector, call, cause, wrapped }: History): Expected => {
   const named = namedConfigElementOf(finding);
 
   return {
+    spotlightDoes:
+      call && spotlightToolFaultOf({ ...call, error: said ?? null }),
     names: named && `${named.kind} ${named.name}`,
     about: usagePatternTypeOf(finding),
   };
@@ -232,7 +249,7 @@ oracleProperty({
   id: 'maintenance-config-or-code',
   law: {
     statement:
-      'A usage pattern whose detector usually finds faults in the code is about the station config when the config is known to cause it, or when the failing call names a part of it: a tool the harness does not have, a skill, a command of Spotlight that was refused for how it was called, or a call of gh that Spotlight has a tool for. A command of Spotlight that failed or could not reach it, and every other failing call, leave it in the code. The tags of the harness change nothing. A pattern of any other detector keeps its type.',
+      'A usage pattern whose detector usually finds faults in the code is about the station config when the config is known to cause it, or when the failing call names a part of it: a tool the harness does not have, a skill, a command of Spotlight that was refused for how it was called, or a call of gh that Spotlight has a tool for. A command of Spotlight that failed or could not reach it, and every other failing call, leave it in the code. Of the calls Spotlight has a tool for, opening or changing a pull request is one kind, a handover refused for the missing pull request is of that kind too, and every other call of gh is the second. The tags of the harness change nothing. A pattern of any other detector keeps its type.',
     authority:
       "usage-pattern-type.spec.ts: 'is about the station when a failing call names a tool the harness does not provide', 'is about the station when a failing or repeated call uses the skill tool of the harness', 'is about the station when Spotlight refuses how its own CLI is called', 'stays about the code when Spotlight fails, or cannot be reached, on a call of its CLI', 'reads only Spotlight’s own CLI that way, not a program or call that merely mentions it', 'is about the station when its cause is in the station config, whatever its evidence names', 'keeps the type its detector finds for the other detectors' and 'stays about the code when the call fails for its own reasons'.",
     limits:
@@ -272,7 +289,11 @@ oracleProperty({
       name: 'an expensive station is a fault in the code',
       law: 'the config when it names a part of it, else what its detector finds',
       history: { enumerated: 0 },
-      corrupt: saying('about', { names: null, about: 'codebase' }),
+      corrupt: saying('about', {
+        spotlightDoes: null,
+        names: null,
+        about: 'codebase',
+      }),
     },
   ],
 });

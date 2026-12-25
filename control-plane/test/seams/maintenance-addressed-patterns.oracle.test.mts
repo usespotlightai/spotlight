@@ -36,18 +36,36 @@ interface History {
   readonly events: readonly Event[];
   // The place of the event that comes at the very moment of the one before it, if any.
   readonly atOnce: number | null;
+  // Where task D ran. All others ran at the station of the first correction.
+  readonly d: 'at that station' | 'elsewhere' | 'where A is corrected later';
 }
 
-const HISTORIES: readonly History[] = sequences(EVENTS, 5).flatMap((later) =>
-  [null, 1, 2].flatMap((atOnce): History[] =>
+const HISTORIES: readonly History[] = sequences(EVENTS, 5).flatMap((later) => [
+  ...[null, 1, 2].flatMap((atOnce): History[] =>
     atOnce !== null &&
     (atOnce > later.length ||
       // Of two merges of A at one moment, either may be the one it names.
       (later[atOnce - 1] === 'A merges' && later[atOnce - 2] === 'A merges'))
       ? []
-      : [{ events: ['A is corrected', ...later], atOnce }],
+      : [
+          {
+            events: ['A is corrected', ...later],
+            atOnce,
+            d: 'at that station',
+          },
+        ],
   ),
-);
+  // Only with all three tasks can the station of D decide.
+  ...((['C merges', 'D merges', 'E merges'] as const).every((each) =>
+    later.includes(each),
+  )
+    ? (['elsewhere', 'where A is corrected later'] as const).map((d) => ({
+        events: ['A is corrected' as const, ...later],
+        atOnce: null,
+        d,
+      }))
+    : []),
+]);
 
 interface Addressed {
   readonly corrections: number;
@@ -73,10 +91,15 @@ const expectedOf = (history: History): Addressed | null => {
     return null;
   }
 
+  const ranThere =
+    history.d === 'at that station' ||
+    (history.d === 'where A is corrected later' && corrected > 0);
+
   const since = new Set(
     events.filter(
       (each, at) =>
         ['C merges', 'D merges', 'E merges'].includes(each) &&
+        (each !== 'D merges' || ranThere) &&
         minutes[at] > minutes[by],
     ),
   );
@@ -121,7 +144,11 @@ const addressed = async (history: History): Promise<Addressed | null> => {
           {
             correctionId: CorrectionId.of(`correction_${at}`),
             taskId: taskOf(event),
-            stationId: StationId.of('station_build'),
+            stationId: StationId.of(
+              history.d === 'where A is corrected later' && at > 0
+                ? 'station_review'
+                : 'station_build',
+            ),
             at: timeOf(at),
             by: 'person' as const,
           },
@@ -142,14 +169,27 @@ const addressed = async (history: History): Promise<Addressed | null> => {
       surfaces: false,
     }),
   );
+  const ranAt = (taskId: TaskId): string =>
+    taskId.value === 'task_D' && history.d !== 'at that station'
+      ? 'station_review'
+      : 'station_build';
   const found = await addressedOf(
     partial<WorkPort>({
       mergedPullRequests: async (taskIds) =>
         merged.filter((each) => taskIds.some((id) => id.equals(each.taskId))),
-      tasksMergedAt: async (stationIds) =>
-        stationIds.map((each) => each.value).join() === 'station_build'
-          ? merged
-          : [],
+      // Each task once, at its first merge after that time.
+      tasksMergedAt: async (stationIds, since) =>
+        merged.filter(
+          ({ taskId, mergedAt }) =>
+            stationIds.some((each) => each.value === ranAt(taskId)) &&
+            mergedAt.getTime() > since.getTime() &&
+            !merged.some(
+              (other) =>
+                other.taskId.equals(taskId) &&
+                other.mergedAt.getTime() > since.getTime() &&
+                other.mergedAt.getTime() < mergedAt.getTime(),
+            ),
+        ),
     }),
     pattern,
   );
@@ -169,7 +209,7 @@ oracleProperty({
   id: 'maintenance-addressed-patterns',
   law: {
     statement:
-      'Spotlight calls a pattern possibly addressed only when all its corrections are on one task, a pull request of that task merged after the last of them, and at least three other tasks merged at the stations of the pattern after that. It names the first such pull request, how many corrections it may have fixed and how many tasks merged since. A task that merges twice counts once, and what merges at the very moment of the correction or of the fix does not count as after it.',
+      'Spotlight calls a pattern possibly addressed only when all its corrections are on one task, a pull request of that task merged after the last of them, and at least three other tasks that ran at any station where it was corrected merged after that. It names the first such pull request, how many corrections it may have fixed and how many tasks merged since. A task that merges twice counts once, and what merges at the very moment of the correction or of the fix does not count as after it.',
     authority:
       "ADDRESSED_AFTER_TASKS: 'Three clean tasks are the same bar in the other direction'. addressed-corrections.spec.ts: 'counts only tasks that merged after the fix, each once', 'is not addressed while its task has not merged after the last correction' and 'is never addressed when two tasks made the same mistake, however much merged since'.",
     limits:
@@ -184,10 +224,8 @@ oracleProperty({
     'src/contexts/maintenance/application/services/addressed-patterns.ts#addressedOfEach',
   ],
   histories: HISTORIES,
-  label: ({ events, atOnce }) =>
-    events
-      .map((each, at) => (at === atOnce ? `at once ${each}` : each))
-      .join('; '),
+  label: ({ events, atOnce, d }) =>
+    `${events.map((each, at) => (at === atOnce ? `at once ${each}` : each)).join('; ')}; D ran ${d}`,
   model: expectedOf,
   driver: noting(async (history, observe) => {
     observe('addressed', await addressed(history));

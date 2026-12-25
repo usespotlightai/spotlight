@@ -4,7 +4,10 @@
 //   one already waits for the team, or is being fixed  // → that one
 //   both are being fixed                               // → both stay
 //   they are on two lines, or are one and the same     // → both stay
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  Pattern,
+  RESOLVED_AFTER_MS,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFiledPattern,
   aFixingPattern,
@@ -16,6 +19,7 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -29,6 +33,8 @@ const KINDS = [
   'waits for the answer of a station to its search',
   'has a task that fixes it',
   'has a fix that merged',
+  'the team dismissed',
+  'was resolved',
   'watched on another line',
   'watched, about the text of the pull request',
   'found in how runs work',
@@ -56,6 +62,8 @@ const STAYS: ReadonlySet<string> = new Set([
   'waits for the answer of a station to its search',
   'has a task that fixes it',
   'has a fix that merged',
+  'the team dismissed',
+  'was resolved',
 ]);
 
 const expectedOf = ({ named, into }: History): string => {
@@ -122,6 +130,15 @@ const patternOf = (kind: Kind, id: string): Pattern => {
       return aFiledPattern(id, NOW);
     case 'has a fix that merged':
       return aFixingPattern(id, NOW);
+    case 'the team dismissed':
+      return correctionPattern(id, { corrections: 3 }).dismissed(
+        UserId.of('user_ada'),
+        NOW,
+      );
+    case 'was resolved':
+      return aFixingPattern(id, NOW).quiet(
+        new Date(NOW.getTime() + RESOLVED_AFTER_MS),
+      );
     case 'watched on another line':
       return correctionPattern(id, { line: 'line_2' });
     case 'watched, about the text of the pull request':
@@ -179,9 +196,9 @@ oracleProperty({
   id: 'maintenance-absorption',
   law: {
     statement:
-      'When grouping names one pattern as the same mistake as another, one of them goes into the other. One that is searched for or being fixed always stays, and when both are, neither goes. Of two others the one that waits for the team stays before one that is only watched, else the one grouping named to keep. Nothing goes into itself, or between two lines, between a pattern about the change and one about the text of the pull request, or into or out of a pattern found in how runs work.',
+      'When grouping names one pattern as the same mistake as another, one of them goes into the other. One that is searched for, being fixed, dismissed or resolved always stays, and when both are, neither goes. Of two others the one that waits for the team stays before one that is only watched, else the one grouping named to keep. Nothing goes into itself, or between two lines, between a pattern about the change and one about the text of the pull request, or into or out of a pattern found in how runs work.',
     authority:
-      "pattern-absorption.spec.ts: 'keeps the one the grouping named to keep when both are still watching', 'keeps the one already filed, whichever way the grouping named them', 'keeps the one the grouping named to keep when both are surfaced', 'absorbs nothing when both already went past waiting for the team', 'absorbs nothing across lines, or a pattern into itself' and 'absorbs nothing between a pattern about the change and one about the pull request’s text (R8-22b)'.",
+      "pattern-absorption.spec.ts: 'keeps the one the grouping named to keep when both are still watching', 'keeps the one already filed, whichever way the grouping named them', 'keeps the one the grouping named to keep when both are surfaced', 'absorbs nothing when both already went past waiting for the team', 'absorbs nothing across lines, or a pattern into itself' and 'absorbs nothing between a pattern about the change and one about the pull request’s text (R8-22b)'. That one waiting for the team stays before a watched one is the code’s own.",
     limits:
       'What the pattern that stays takes over from the other one is in the unit tests of the pattern.',
   },

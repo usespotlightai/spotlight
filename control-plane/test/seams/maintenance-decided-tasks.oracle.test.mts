@@ -38,6 +38,7 @@ const HAPPENINGS = [
   'a member writes a message',
   'a member answers the agent',
   'a member holds the task as wrong',
+  'a member sends the task back',
   'somebody outside the team writes a message',
   'the world writes a message',
   'an agent writes a note',
@@ -79,6 +80,7 @@ const CORRECTS: Readonly<Partial<Record<Happening, string>>> = {
   'a member writes a message': 'message',
   'a member answers the agent': 'message',
   'a member holds the task as wrong': 'held',
+  'a member sends the task back': 'sent-back',
 };
 
 const expectedOf = ({ happenings, deleted }: History): Expected => {
@@ -134,6 +136,7 @@ const OUTSIDER = UserId.of('user_outside');
 
 const ACTIONS: Readonly<Partial<Record<Happening, string>>> = {
   'a member holds the task as wrong': 'held-as-wrong',
+  'a member sends the task back': 'sent-back',
   'a member accepts the task': 'accepted',
   'a member dismisses the task': 'dismissed',
   'a member renames the task': 'renamed',
@@ -257,11 +260,11 @@ oracleProperty({
   id: 'maintenance-decided-tasks',
   law: {
     statement:
-      'What a member of the team writes on a task, answers its agent, or says when they hold it as wrong is a correction. What an agent, the world, or somebody outside the team writes is none. The corrections of a task are sorted into patterns once a member accepts or dismisses it, and in a new round each time it is decided again or another correction comes after they were sorted. As long as a round waits, nothing starts another one. On a task that is gone nothing is recorded or sorted.',
+      'What a member of the team writes on a task, answers its agent, or says when they send it back or hold it as wrong is a correction. What an agent, the world, or somebody outside the team writes is none. The corrections of a task are sorted into patterns once a member accepts or dismisses it, and in a new round each time it is decided again or another correction comes after they were sorted. As long as a round waits, nothing starts another one. On a task that is gone nothing is recorded or sorted.',
     authority:
-      "maintenance-corrections.e2e-spec.ts: 'leaves out what a person outside the workspace said'. record-corrections.service.spec.ts: 'leaves out a note of any other kind' and 'records nothing for an approval or a plain answer, whatever note it wrote (R8-9)'. task-grouping.aggregate.spec.ts: 'is due as soon as the task is decided' and 'groups in a new round when the task is decided again'.",
+      "maintenance-corrections.e2e-spec.ts: 'leaves out what a person outside the workspace said'; the code asks whether they belong to the team of the task. record-corrections.service.spec.ts: 'records a %s, so the classifier decides whether it corrects the agent (R8-7)' and 'leaves out a note of any other kind'. task-grouping.aggregate.spec.ts: 'is due as soon as the task is decided' and 'groups in a new round when the task is decided again'.",
     limits:
-      'At most four happenings on one task, whose agent run is known. A message that only asks to try again, and words that Spotlight hears of twice, are in the oracle maintenance-corrections-count.',
+      'At most four happenings on one task, whose agent run is known. Who accepts or dismisses the task is not looked at. The run a send-back goes to is in record-corrections.service.spec.ts. A message that only asks to try again, and words that Spotlight hears of twice, are in the oracle maintenance-corrections-count.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.noted',

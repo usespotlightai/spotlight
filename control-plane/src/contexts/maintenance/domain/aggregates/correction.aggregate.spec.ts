@@ -97,7 +97,7 @@ describe('a correction', () => {
       ).toEqual([RunId.of('run_1'), RunId.of('run_2')]);
     });
 
-    it('also when it moves before it is saved: what it said until then is still said', () => {
+    it('still tells of the first run when it moves before it is saved', () => {
       expect(
         faultChanges(
           noted({ source: 'held', key: 'note:9' }).attributedTo({

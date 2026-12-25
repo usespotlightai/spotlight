@@ -169,7 +169,7 @@ oracleProperty({
   id: 'maintenance-filing-allowed',
   law: {
     statement:
-      'A maintenance task goes to the station the person chose, else to the maintenance station of the line, and only to a station of that line from which a pull request can open, there or at a station it hands to. Only a pattern whose cause is in the code goes to a task, and only then may a person change the title or the text first. A changed title or text is never blank.',
+      'A maintenance task goes to the station the person chose, else to the maintenance station of the line, and only to a station of that line from which a pull request can open, there or at a station it hands to. Only a pattern that goes to a task may be filed as one, and only then may a person change the title or the text first. A changed title or text is never blank.',
     authority:
       "filing-station.spec.ts: 'is the maintenance station of the line when nobody chose one', 'is the work station a person chose on the line', 'is never a station off the line, nor missing', 'refuses a station from which no pull request can open, chosen or named by the line', 'takes a station that passes its tasks on to one that opens pull requests', 'is only for a pattern that goes to a task' and 'refuses a blank title or description, and takes none as no change'.",
     limits:

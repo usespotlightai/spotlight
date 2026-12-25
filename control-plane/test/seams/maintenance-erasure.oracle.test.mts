@@ -93,9 +93,9 @@ interface Left {
   readonly corrections: readonly string[];
   readonly withoutRun: readonly string[];
   readonly groupings: readonly string[];
-  readonly digests: readonly string[];
   readonly patterns: readonly string[];
-  // Only those of lines that are still there: see the limits.
+  // The digests and the lessons only of lines that are still there: see the limits.
+  readonly digests: readonly string[];
   readonly lessons: readonly string[];
   readonly refusals: readonly string[];
   readonly spends: readonly string[];
@@ -115,10 +115,6 @@ const expectedOf = ({ deleted, filedTo, reserved }: History): Left => {
   const gone = (places: readonly string[]): boolean =>
     deleted.some((each) => places.includes(each));
   const tasks = ALL_TASKS.filter((task) => !gone(placesOf(task)));
-  // A line's own deletion says nothing of its runs: their digests go with their tasks.
-  const digests = ALL_TASKS.filter(
-    (task) => !gone([task, TASKS[task].team, TASKS[task].workspace]),
-  );
   const teams = TEAMS.filter((team) => !gone([team, workspaceOf(team)]));
   const lines = [
     { line: 'line 1', on: ['task 1', 'task 2'] },
@@ -143,7 +139,7 @@ const expectedOf = ({ deleted, filedTo, reserved }: History): Left => {
     corrections: tasks,
     withoutRun: tasks,
     groupings: tasks,
-    digests,
+    digests: tasks,
     patterns,
     lessons: ALL_TASKS.filter((task) => !gone(placesOf(task).slice(1))),
     refusals: teams,
@@ -344,22 +340,23 @@ const leftOf = async (history: History): Promise<Left> => {
     }
   }
 
+  const onLinesLeft = <T extends Kept>(rows: readonly T[]): readonly T[] =>
+    rows.filter(
+      (each) => !history.deleted.some((gone) => gone === each.lineId?.value),
+    );
+
   return {
     corrections: tasksOf(corrections.rows),
     withoutRun: tasksOf(withoutRun.rows),
     groupings: tasksOf(groupings.rows),
-    digests: tasksOf(digests.rows),
+    digests: tasksOf(onLinesLeft(digests.rows)),
     patterns: patterns.map((each) => {
       const tasks =
         each.evidence.source === 'corrections' ? each.evidence.members : [];
 
       return `${each.id.value} ${each.state}: ${tasksOf(tasks).join(', ')}`;
     }),
-    lessons: tasksOf(
-      lessons.rows.filter(
-        (each) => !history.deleted.some((gone) => gone === each.lineId.value),
-      ),
-    ),
+    lessons: tasksOf(onLinesLeft(lessons.rows)),
     refusals: refusals.rows.map((each) => each.teamId.value),
     spends: spends.rows.map(
       (each) =>
@@ -372,11 +369,11 @@ oracleProperty({
   id: 'maintenance-erasure',
   law: {
     statement:
-      'When a task, a line, a team or a workspace is deleted, Maintenance keeps none of its corrections, of those no run could take, of its groupings and of its patterns, and leaves those of every other place as they were. A pattern loses its corrections on a deleted task and goes with the last of them; one filed to that task is dismissed, as no fix is on its way. Digests go with their task, team or workspace, and lessons, refused repositories and spends with their team or workspace. Money put aside to group a deleted task is counted at the estimate in the month of its team.',
+      'When a task, a line, a team or a workspace is deleted, Maintenance keeps none of its corrections, of those no run could take, of its groupings and of its patterns, and leaves those of every other place as they were. A pattern loses its corrections on a deleted task and goes with the last of them; one filed to that task is dismissed, as no fix is on its way. Digests go with their task, team or workspace, and lessons, refused repositories and spends with their team or workspace. Money put aside to group a task is counted at the estimate in the month of its team once the task or its line is deleted.',
     authority:
       "The service EraseMaintenance is what the events of a deleted task, line, team and workspace call, under the names 'maintenance.erase-…' in maintenance.subscribers.ts. erase-maintenance.service.spec.ts: 'withdraws its patterns as read under their lock, so a pattern saved meanwhile does not fail the erasure'.",
     limits:
-      'The stores are in memory, so the queries of the repositories are not checked here. The lessons and the digests that a deleted line leaves are not judged: Maintenance keeps them until the task, the team or the workspace goes. Patterns are of corrections; one of usage only forgets its example.',
+      'The stores are in memory, so the queries of the repositories are not checked here. The lessons and the digests that a deleted line leaves are not judged: today they stay until the task, the team or the workspace goes, and whether they should is not decided. That a pattern dismissed because its task was closed can come back once that task is deleted (closedTaskLeft) is in the unit tests of the pattern. A transaction only passes through here, so nothing is said of a deletion that stops halfway. Patterns are of corrections; one of usage only forgets its example.',
   },
   owns: [
     'src/contexts/maintenance/application/services/erase-maintenance.service.ts#removedAll',

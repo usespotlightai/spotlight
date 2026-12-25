@@ -153,6 +153,7 @@ oracleProperty({
   },
   owns: [
     'src/contexts/maintenance/domain/services/config-change-verdict.ts#harmVerdictOf',
+    'src/contexts/maintenance/domain/services/config-change-verdict.ts#changeOutcomeOf',
   ],
   histories: HISTORIES,
   label: ({ said, ended, ranAfter }) =>

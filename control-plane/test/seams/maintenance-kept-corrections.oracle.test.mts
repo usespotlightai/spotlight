@@ -218,7 +218,7 @@ const kept = ({ said, events }: History): Expected => {
 };
 
 oracleProperty({
-  id: 'maintenance-comment-pairs',
+  id: 'maintenance-kept-corrections',
   law: {
     statement:
       'A review comment on a commit pairs that commit with the first other one the agent pushes to the same repository, and keeps that pair. Until then Spotlight says why a history check cannot check it. A correction that moves to another run stops counting against the first and counts against the second, and both are judged again; one that does not count makes neither judged. The team sees every correction that counts, and a review that grouping has yet to read, but a message only once grouping found a mistake in it.',

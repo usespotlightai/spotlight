@@ -76,7 +76,7 @@ const atLeast = (count: number, runs: number, rate: number): number => {
   return sum;
 };
 
-// How far the rate of these runs may be from the true one at any look, by the time-uniform central limit theory of Waudby-Smith and others, narrowest at 200 runs.
+// How far the rate of these runs may be from the true one at any look, by the time-uniform central limit theory of Waudby-Smith and others, as confidence-sequence.ts uses it. That it is narrowest at 200 runs, and counts one run with and one without the pattern more before it takes the spread, is the code's own choice.
 const doubtOf = (count: number, runs: number): number => {
   const rate = (count + 1) / (runs + 2);
   const surprise = 2 * Math.log(1 / BOUND);
@@ -150,7 +150,7 @@ oracleProperty({
     statement:
       'Before the four weeks after a merged config change are over, Spotlight says that it helped, or made its pattern worse, only once at least 20 runs since tell. It helped when the highest rate that the runs after allow is still below the lowest that the runs before allow, and it is worse the other way round; each of the two bounds is wrong at most one time in eighty. For helped it counts only the runs that had the time to be corrected, for worse also those that a correction since the change can come from. In every other case it says nothing yet, also when there is no count, no run before, or a pattern seen more often than there were runs.',
     authority:
-      "earlyChangeVerdictOf: 'The rate before is a fixed sample with exact bounds; the rate after grows, with always-valid bounds, so it may be looked at on every sweep'. config-change-verdict.spec.ts: 'says helped as soon as a pattern on every run before is gone from enough runs after', 'waits on few runs after, or on a drop the runs cannot yet tell from noise', 'counts only runs old enough to have been corrected towards helped', 'counts the runs a correction since the merge can come from towards worse', 'bounds nothing for a pattern seen more often than there were runs, or with no runs before' and 'reads a run as a day at least'.",
+      "earlyChangeVerdictOf: 'The rate before is a fixed sample with exact bounds; the rate after grows, with always-valid bounds, so it may be looked at on every sweep'. config-change-verdict.spec.ts: 'says helped as soon as a pattern on every run before is gone from enough runs after', 'waits on few runs after, or on a drop the runs cannot yet tell from noise', 'counts only runs old enough to have been corrected towards helped', 'counts the runs a correction since the merge can come from towards worse', 'bounds nothing for a pattern seen more often than there were runs, or with no runs before' and 'reads a run as a day at least'. confidence-sequence.ts: 'Always-valid confidence sequences (Waudby-Smith et al., time-uniform central limit theory)'. That the bounds are narrowest at 200 runs and the rate is smoothed by one run of each kind is the code’s own.",
     limits:
       'One look, at most 60 runs before and 212 after. That all looks together are wrong as seldom as said is in config-change-verdict.spec.ts: this law checks each look against the published formula. Counts that lie on a bound to the last digit are not among the histories.',
   },
@@ -158,6 +158,8 @@ oracleProperty({
     'src/contexts/maintenance/domain/services/config-change-verdict.ts#earlyChangeVerdictOf',
     'src/contexts/maintenance/domain/services/config-change-verdict.ts#rateBoundsOf',
     'src/contexts/maintenance/domain/services/config-change-verdict.ts#rateSequenceOf',
+    'src/shared-kernel/domain/services/confidence-sequence.ts#halfWidthOf',
+    'src/shared-kernel/domain/services/confidence-sequence.ts#smoothed',
   ],
   histories: HISTORIES,
   label: ({ before, after, hours }) =>

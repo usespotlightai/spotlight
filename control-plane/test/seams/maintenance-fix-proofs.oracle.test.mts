@@ -195,6 +195,7 @@ oracleProperty({
       'At most two corrections checked, and a check on one repository. An earlier verdict has at most one. The words of the verdict are in fix-proof.spec.ts, and when Spotlight posts it in fix-proofs.service.spec.ts.',
   },
   owns: [
+    'src/contexts/maintenance/domain/services/fix-proof.ts#conclusionOf',
     'src/contexts/maintenance/domain/services/fix-proof.ts#fixProofOf',
     'src/contexts/maintenance/domain/services/fix-proof.ts#fromCheck',
     'src/contexts/maintenance/domain/services/fix-proof.ts#sameFixProof',
