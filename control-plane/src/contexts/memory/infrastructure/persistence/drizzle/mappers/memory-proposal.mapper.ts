@@ -123,7 +123,7 @@ export const toProposal = (row: ProposalRow): MemoryProposal =>
       repository: nonEmpty(row.repository)
         ? Repository.of(row.repository)
         : null,
-      paths: row.paths.map(MemoryPath.of),
+      paths: row.paths.flatMap((each) => MemoryPath.parsed(each) ?? []),
     }),
     provenance: MemoryProvenance.of({
       taskId: TaskId.of(row.taskId),

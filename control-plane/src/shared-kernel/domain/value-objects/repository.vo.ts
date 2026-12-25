@@ -1,9 +1,11 @@
 import { InvalidRepositoryError } from '@shared-kernel/domain/exceptions/invalid-repository.error';
 import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
+import { withoutEnding } from '@shared-kernel/domain/without-end';
 
 const SEPARATOR = '/';
 const MAX_LENGTH = 100;
 const SHAPE = /^[A-Za-z0-9._-]+$/;
+const CLONE_ENDING = '.git';
 
 export const REPOSITORY_HOSTS = ['github'] as const;
 
@@ -20,8 +22,20 @@ export class Repository {
     readonly name: string,
   ) {}
 
+  /** Null for a text that names no repository. */
+  static parsed(raw: string): Repository | null {
+    try {
+      return Repository.of(raw);
+    } catch (error) {
+      if (error instanceof InvalidRepositoryError) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   static of(raw: string): Repository {
-    const parts = raw.trim().split(SEPARATOR);
+    const parts = withoutEnding(raw.trim(), CLONE_ENDING).split(SEPARATOR);
 
     if (parts.length !== 2) {
       throw new InvalidRepositoryError('must be named owner/name');
@@ -42,7 +56,7 @@ export class Repository {
       }
     }
 
-    return new Repository('github', owner, name.replace(/\.git$/, ''));
+    return new Repository('github', owner, name);
   }
 
   get value(): string {

@@ -33,7 +33,7 @@ export class UpdateLineHandler implements CommandHandlerPort<
     const id = LineId.of(command.lineId);
 
     try {
-      const existing = await this.lines.find(id);
+      const existing = await this.lines.findToReplace(id);
       const permissions = existing
         ? await this.access.permissionsInWorkspaceOfTeam(
             existing.teamId,
@@ -84,7 +84,7 @@ export class UpdateLineHandler implements CommandHandlerPort<
       return { outcome: 'updated', id: id.value };
     } catch (error) {
       if (error instanceof LineVersionConflictError) {
-        const current = await this.lines.find(id);
+        const current = await this.lines.findToReplace(id);
 
         return current
           ? { outcome: 'version-conflict', currentVersion: current.version }
