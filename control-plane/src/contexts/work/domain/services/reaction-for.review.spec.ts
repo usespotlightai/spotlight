@@ -47,7 +47,7 @@ const lineOf = (
     teamId: TeamId.of('team_1'),
     newId: fresh,
     harness: HarnessId.of('dev'),
-    ...(key ? { key } : {}),
+    ...(key === undefined ? {} : { key }),
     repositories: repositories.map((each) => repositoryOf(Repository.of(each))),
     ...(role.equals(LineRole.REVIEW)
       ? { reviews: reviewsOf({ start: 'opened' }) }
