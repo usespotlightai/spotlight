@@ -1,6 +1,9 @@
 import type { ReadDeliveryCommand } from '@integrations/application/commands/read-delivery.command';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
-import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import {
+  type DeliveryKey,
+  InboundDelivery,
+} from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import { DELIVERING } from '@integrations/domain/services/delivery-retry';
@@ -48,7 +51,10 @@ const working = (
   react: (
     command: ReadDeliveryCommand,
   ) => Promise<DeliveryFailure | null> = async () => null,
-  { reclaimedMeanwhile = false } = {},
+  {
+    reclaimedMeanwhile = false,
+    takenMeanwhile = [],
+  }: { reclaimedMeanwhile?: boolean; takenMeanwhile?: string[] } = {},
 ) => {
   const pending = [...queued];
   const done: string[] = [];
@@ -62,14 +68,19 @@ const working = (
   };
 
   const claimed = new Map<string, InboundDelivery>();
+  const taken = new Set(takenMeanwhile);
 
   const deliveries = {
     add: vi.fn(async () => true),
     receivedAmong: vi.fn(async () => new Set<string>()),
-    claimCandidates: vi.fn(async (_now: Date, _max: number) => [...pending]),
+    claimCandidates: vi.fn(async (_now: Date, _max: number) =>
+      pending.map((each) => each.key),
+    ),
     current: vi.fn(
-      async (delivery: InboundDelivery) =>
-        claimed.get(delivery.id.value) ?? null,
+      async ({ id }: DeliveryKey) =>
+        claimed.get(id.value) ??
+        pending.find((each) => each.id.equals(id)) ??
+        null,
     ),
     addressedTo: vi.fn(async () => []),
     finishedBefore: vi.fn(async () => []),
@@ -79,6 +90,10 @@ const working = (
       const { progress } = delivery;
 
       if (progress.kind === 'working') {
+        if (taken.has(delivery.id.value)) {
+          throw new InboundDeliveryVersionConflictError(delivery.id.value);
+        }
+
         pending.splice(
           pending.findIndex((each) => each.id.equals(delivery.id)),
           1,
@@ -150,6 +165,37 @@ describe('ProcessDueDeliveries', () => {
 
     expect(await service.processDue()).toBe(3);
     expect(done).toEqual(['d_1', 'd_2', 'd_3']);
+  });
+
+  it('loads only the delivery that it claims, of all that wait', async () => {
+    const { service, deliveries, done } = working([
+      waiting('d_1'),
+      waiting('d_2'),
+      waiting('d_3'),
+    ]);
+
+    await service.workOne();
+
+    expect(
+      new Set(deliveries.current.mock.calls.map(([key]) => key.id.value)),
+    ).toEqual(new Set(['d_1']));
+    expect(done).toEqual(['d_1']);
+  });
+
+  it('goes on to the next delivery where another server claims the first, or has finished with it', async () => {
+    const { service, deliveries, done } = working(
+      [waiting('d_1'), waiting('d_2'), waiting('d_3')],
+      undefined,
+      { takenMeanwhile: ['d_1'] },
+    );
+    const { current } = deliveries;
+    const found = current.getMockImplementation();
+    current.mockImplementation(async (key) =>
+      key.id.value === 'd_2' ? null : (found?.(key) ?? null),
+    );
+
+    expect(await service.workOne()).toBe(true);
+    expect(done).toEqual(['d_3']);
   });
 
   it('stops at the limit it was given, leaving the rest waiting', async () => {
