@@ -838,6 +838,30 @@ describe('Task, what it is doing', () => {
       expect(recorded.claimedBy).toEqual(runner);
     });
 
+    it('is told once, and again only when the session or its runner changes', () => {
+      const keptBy = (by: RunnerId | null) => {
+        const task = workedBy().recordSession(WORKING, session, by);
+        task.pullEvents();
+        return task;
+      };
+      const leased = keptBy(runner);
+      const free = keptBy(null);
+      const other = HarnessSession.of('session_2');
+
+      expect(leased.recordSession(WORKING, session, runner)).toBe(leased);
+      expect(free.recordSession(WORKING, session, null)).toBe(free);
+      for (const changed of [
+        leased.recordSession(WORKING, session, null),
+        leased.recordSession(WORKING, session, RunnerId.of('runner_2')),
+        free.recordSession(WORKING, session, runner),
+        leased.recordSession(WORKING, other, runner),
+      ]) {
+        expect(changed.pullEvents().map((each) => each.kind)).toEqual([
+          'task.session-kept',
+        ]);
+      }
+    });
+
     it('survives being put to a person', () => {
       const asked = sessionRecorded().askedAbout(newNote, null);
 
@@ -4497,13 +4521,23 @@ describe('Task, given a run', () => {
     expect(kinds(dropped)).toEqual(['task.run-start-dropped']);
   });
 
-  it('says nothing of a run that did not start where its station is gone', () => {
-    const task = Task.rehydrate({
-      ...added(),
-      stationId: StationId.of('station_gone'),
-    });
+  it('wants no run, and says nothing of one that did not start, where its station is gone', () => {
+    const gone = { stationId: StationId.of('station_gone') };
+    const task = Task.rehydrate({ ...added(), ...gone });
+    const waiting = Task.rehydrate({ ...added().notStartedOn(LINE), ...gone });
 
     expect(task.notStartedOn(LINE)).toBe(task);
+    expect(task.wantsRun(LINE)).toBe(false);
+    expect(waiting.withoutAgentOn(LINE).runNotStarted).toBeNull();
+  });
+
+  it('tells that its run left it', () => {
+    const task = working();
+    task.pullEvents();
+
+    expect(task.leaveRun(RUN, NOW).pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'task.run-ended', runId: RUN }),
+    );
   });
 
   it('no longer says that none started', () => {
