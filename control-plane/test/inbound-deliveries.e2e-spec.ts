@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
@@ -19,11 +19,13 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { eq } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { openApp } from './support/app';
+import { openApp, served } from './support/app';
 import * as schema from './support/schema';
+
+const WEBHOOK_SECRET = 'e2e-webhook-secret';
 
 describe('inbound deliveries, stored in the database (e2e)', () => {
   let app: INestApplication;
@@ -80,7 +82,9 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
   };
 
   beforeAll(async () => {
-    app = await openApp();
+    app = await openApp(undefined, {
+      env: { GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET },
+    });
     deliveries = app.get<InboundDeliveryRepository>(INBOUND_DELIVERIES);
     db = app.get<DrizzleDatabase>(DRIZZLE);
   });
@@ -291,6 +295,70 @@ describe('inbound deliveries, stored in the database (e2e)', () => {
     expect(read).toHaveLength(ids.length);
     expect(new Set(read)).toEqual(new Set(ids));
   });
+
+  it('refuses a signed body whose text would be too large to read back, though it is small when it is sent', async () => {
+    const send = (id: string, body: string) =>
+      served(app)
+        .post('/api/webhooks/github')
+        .set('content-type', 'application/json')
+        .set('x-github-event', 'ping')
+        .set('x-github-delivery', id)
+        .set(
+          'x-hub-signature-256',
+          `sha256=${createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex')}`,
+        )
+        .send(body);
+    const numbers = (count: number) =>
+      `{"numbers":[${Array.from({ length: count }, () => '1e308').join()}]}`;
+    const [large, small] = [randomUUID(), randomUUID()];
+
+    try {
+      // 3 MB.
+      const refused = await send(large, numbers(500_000));
+
+      expect(refused.status).toBe(413);
+      expect(refused.text).toContain('128 MB');
+      await send(small, numbers(1_000)).expect(204);
+      await expect(
+        deliveries.receivedAmong(IntegrationKey.of('github'), [large, small]),
+      ).resolves.toEqual(new Set([small]));
+    } finally {
+      await db
+        .delete(schema.inboundDelivery)
+        .where(inArray(schema.inboundDelivery.id, [large, small]));
+    }
+  });
+
+  it('fails to load a stored delivery that is too large, with an error that can be caught', async () => {
+    const id = randomUUID();
+    const key = {
+      integration: IntegrationKey.of('github'),
+      teamId: null,
+      id: InboundDeliveryId.of(id),
+    };
+    await deliveries.add(received(id));
+
+    try {
+      // More than Node can hold in one text, and then more than Postgres can write.
+      for (const [count, refusal] of [
+        [1_760_000, 'takes more than 128 MB'],
+        [3_600_000, 'Failed query'],
+      ] as const) {
+        await db
+          .update(schema.inboundDelivery)
+          .set({
+            body: sql`(select jsonb_agg(1e308) from generate_series(1, ${count}::int))`,
+          })
+          .where(eq(schema.inboundDelivery.id, id));
+
+        await expect(deliveries.current(key)).rejects.toThrow(refusal);
+      }
+    } finally {
+      await db
+        .delete(schema.inboundDelivery)
+        .where(eq(schema.inboundDelivery.id, id));
+    }
+  }, 60_000);
 
   it('names what it cleans up and what it queues again without its text', async () => {
     const team = {

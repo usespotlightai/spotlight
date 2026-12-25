@@ -9,6 +9,7 @@ import type {
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { WebhookProviders } from '@integrations/application/services/webhook-providers.service';
 import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import { InboundDeliveryTooLargeError } from '@integrations/domain/exceptions/inbound-delivery-too-large.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -285,6 +286,34 @@ describe('AcceptDeliveryHandler', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).toContain('"too-large"');
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
       'bad-signature',
+    );
+  });
+
+  it('tells the sender of a signed delivery that it is too large to store', async () => {
+    const { handler, deliveries, logger } = accepting();
+    deliveries.add.mockRejectedValueOnce(
+      new InboundDeliveryTooLargeError('d_1', 1024),
+    );
+
+    expect(await handler.execute(accept())).toEqual({
+      kind: 'too-large',
+      mostBytes: 1024,
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        integration: 'github',
+        reason: 'too-large-to-store',
+      }),
+      'Refused a webhook delivery',
+    );
+  });
+
+  it('does not take a delivery that could not be stored', async () => {
+    const { handler, deliveries } = accepting();
+    deliveries.add.mockRejectedValueOnce(new Error('the row is refused'));
+
+    await expect(handler.execute(accept())).rejects.toThrow(
+      'the row is refused',
     );
   });
 
