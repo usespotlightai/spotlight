@@ -6,11 +6,18 @@ import type {
 import { NetworkCall } from '@runs/domain/aggregates/network-call.aggregate';
 import { NetworkCallVersionConflictError } from '@runs/domain/exceptions/network-call-version-conflict.error';
 import { UnknownNetworkCallError } from '@runs/domain/exceptions/unknown-network-call.error';
-import type { NetworkCallRepository } from '@runs/domain/repositories/network-call.repository';
+import type {
+  NetworkCallPlace,
+  NetworkCallRepository,
+} from '@runs/domain/repositories/network-call.repository';
 import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type {
+  EntriesApart,
+  EntriesApartOf,
+} from '@shared-kernel/application/services/entries-apart';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -20,11 +27,19 @@ const POLL_INTERVAL_MS = 250;
 const MAX_AT_ONCE = 50;
 
 export class NetworkCalls implements NetworkCallsPort {
+  readonly #expiring: EntriesApart;
+
+  readonly #purging: EntriesApart;
+
   constructor(
     private readonly calls: NetworkCallRepository,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
-  ) {}
+    apart: EntriesApartOf,
+  ) {
+    this.#expiring = apart.job('Expiring network calls');
+    this.#purging = apart.job('Purging network calls');
+  }
 
   async queue(
     workspaceId: string,
@@ -74,34 +89,51 @@ export class NetworkCalls implements NetworkCallsPort {
 
   async expireDue(): Promise<number> {
     const now = this.clock.now();
-    let expired = 0;
 
-    for (const call of await this.calls.expiringBy(now, MAX_AT_ONCE)) {
-      if (await this.saveIfChanged(call, call.expire(now))) {
-        expired += 1;
-      }
-    }
-
-    return expired;
+    return this.changedEach(
+      this.#expiring,
+      await this.calls.expiringBy(now, MAX_AT_ONCE, this.#expiring.resting()),
+      (call) => call.expire(now),
+    );
   }
 
   async purgeCompleted(): Promise<number> {
     const now = this.clock.now();
-    let purged = 0;
 
-    for (const call of await this.calls.completedBy(
-      NetworkCall.retentionCutoff(now),
-      MAX_AT_ONCE,
-    )) {
-      if (
-        call.isPastRetention(now) &&
-        (await this.saveIfChanged(call, call.purge(now)))
-      ) {
-        purged += 1;
-      }
+    return this.changedEach(
+      this.#purging,
+      await this.calls.completedBy(
+        NetworkCall.retentionCutoff(now),
+        MAX_AT_ONCE,
+        this.#purging.resting(),
+      ),
+      (call) => (call.isPastRetention(now) ? call.purge(now) : call),
+    );
+  }
+
+  private async changedEach(
+    entries: EntriesApart,
+    places: readonly NetworkCallPlace[],
+    change: (call: NetworkCall) => NetworkCall,
+  ): Promise<number> {
+    let changed = 0;
+
+    for (const { id, workspaceId } of places) {
+      const worked = await entries.work(
+        { key: id.value, about: { workspaceId: workspaceId.value } },
+        async () => {
+          const call = await this.calls.find(id);
+
+          return (
+            call !== null && (await this.saveIfChanged(call, change(call)))
+          );
+        },
+      );
+
+      changed += worked.kind === 'done' && worked.value ? 1 : 0;
     }
 
-    return purged;
+    return changed;
   }
 
   private async found(callId: string): Promise<NetworkCall> {

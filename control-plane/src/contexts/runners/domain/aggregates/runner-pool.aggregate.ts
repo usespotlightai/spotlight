@@ -279,11 +279,6 @@ export class RunnerPool extends EventRecorder {
     return this.access.kind === 'platform' && this.access.disabled;
   }
 
-  // The operator holds this platform pool back: it is disabled, or it has a run limit. Spotlight keeps such a pool while the deployment sets no platform provisioner, so that the workspace does not come back with more than the operator gave it.
-  get isHeldBack(): boolean {
-    return this.isPlatform && (this.isDisabled || this.maxRuns !== null);
-  }
-
   get tokenHash(): TokenHash | null {
     return this.access.kind === 'pull' ? this.access.tokenHash : null;
   }
@@ -306,13 +301,17 @@ export class RunnerPool extends EventRecorder {
     return this.access.kind !== 'platform' || this.access.allowsReviewWork;
   }
 
-  // The deployment gives the provisioner of the platform pool. With no provisioner set, the platform pool provisions nothing.
+  // The deployment sets no platform provisioner, which only the platform pool needs. Spotlight keeps the pool with the choices of the operator, but the pool provisions nothing, its live runners get no secrets, and the shared egress opens no new connection for them.
+  lacksProvisioner(platformPoolSet: boolean): boolean {
+    return this.isPlatform && !platformPoolSet;
+  }
+
   canProvision(platformPoolSet: boolean): boolean {
     return (
       !this.isDeleted &&
       this.mode === 'push' &&
       !this.isDisabled &&
-      (platformPoolSet || !this.isPlatform)
+      !this.lacksProvisioner(platformPoolSet)
     );
   }
 
@@ -546,7 +545,7 @@ export class RunnerPool extends EventRecorder {
     return this.updatePlatform({ access: next, maxRuns }, by, moved);
   }
 
-  // Only Spotlight deletes the platform pool: when its workspace is deleted, or when the deployment sets no platform provisioner.
+  // Only Spotlight deletes the platform pool, and only when its workspace is deleted.
   delete(by: ChangeActor): RunnerPool {
     this.assertNotDeleted();
 

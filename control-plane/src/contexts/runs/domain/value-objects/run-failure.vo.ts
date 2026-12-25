@@ -19,7 +19,7 @@ export const RUN_FAILURES = {
     initialDelayMs: 0,
     maxDelayMs: 0,
   }),
-  // The operator took away the permission to use secrets while the run was going on. It waits on the queue for a runner that may use them, with no hold, as often as one whose credential was rejected.
+  // The operator took away the permission to use secrets, or the platform provisioner, while the run was going on. It waits on the queue for a runner that may use them, with no hold, as often as one whose credential was rejected.
   'secrets-not-allowed': Retry.backoff({
     maxAttempts: 6,
     initialDelayMs: 0,

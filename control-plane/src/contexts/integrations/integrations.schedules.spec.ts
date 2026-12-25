@@ -34,6 +34,10 @@ import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -80,8 +84,8 @@ const READS_A_SECRET = `      auth:
         secrets: [secret.LINEAR_TOKEN]
 `;
 
-const config = (file: string): TeamDefinedIntegrations => ({
-  teamId: TEAM,
+const config = (file: string, teamId = TEAM): TeamDefinedIntegrations => ({
+  teamId,
   integrations: [defined(file)],
 });
 
@@ -99,18 +103,22 @@ const scheduling = (
   now: Date = NOW,
   file = schedule(),
   injection: SecretInjectionPort = injecting().injection,
+  teams: readonly TeamId[] = [TEAM],
+  apart = entriesApart(() => now).apart,
+  auth = callAuthFor(injection),
   warn: LoggerPort['warn'] = vi.fn(),
 ) =>
   new RunSchedules(
     partial<DefinedIntegrationsPort>({
-      everywhere: async () => [config(file)],
+      everywhere: async () => teams.map((each) => config(file, each)),
     }),
     runtimeWith({ run }),
-    callAuthFor(injection),
+    auth,
     cursors,
     cronCalendar,
     partial<ClockPort>({ now: () => now }),
     { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    apart,
   );
 
 const working = (
@@ -164,6 +172,9 @@ describe('RunSchedules', () => {
       NOW,
       schedule(),
       injecting().injection,
+      undefined,
+      undefined,
+      undefined,
       warn,
     );
 
@@ -260,5 +271,64 @@ describe('RunSchedules', () => {
     ]);
 
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the pass, and keeps the turn of the schedule, when the database is gone as its connection is read', async () => {
+    const { apart, logged } = entriesApart(() => NOW);
+    const auth = callAuthFor(injecting().injection);
+    vi.spyOn(auth, 'of').mockRejectedValueOnce(new FakeOutage());
+    const run = vi.fn(async (_request: unknown) => OK);
+    const cursors = new FakeScheduleCursors();
+    cursors.setState(TEAM, KEY, {
+      ranAt: new Date('2026-09-07T08:00:00.000Z'),
+    });
+    const schedules = scheduling(
+      cursors,
+      run,
+      NOW,
+      schedule(),
+      injecting().injection,
+      [TEAM],
+      apart,
+      auth,
+    );
+
+    await expect(schedules.runDue()).rejects.toBeInstanceOf(FakeOutage);
+    expect(run).not.toHaveBeenCalled();
+    await schedules.runDue();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(logged).toEqual([]);
+  });
+
+  it('runs the schedules of the other teams when the cursor of one cannot be read', async () => {
+    const other = TeamId.of('team_2');
+    const run = vi.fn(async (_request: unknown) => OK);
+    const cursors = new FakeScheduleCursors();
+    const { apart, logged } = entriesApart(() => NOW);
+    const read = cursors.of.bind(cursors);
+    vi.spyOn(cursors, 'of').mockImplementation((teamId, integration) =>
+      teamId.equals(TEAM)
+        ? Promise.reject(new Error('unreadable'))
+        : read(teamId, integration),
+    );
+    cursors.setState(other, KEY, {
+      ranAt: new Date('2026-09-07T08:00:00.000Z'),
+    });
+    const schedules = scheduling(
+      cursors,
+      run,
+      NOW,
+      schedule(),
+      injecting().injection,
+      [TEAM, other],
+      apart,
+    );
+
+    await schedules.runDue();
+    await schedules.runDue();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(logged).toMatchObject([{ team: 'team_1', integration: KEY }]);
   });
 });

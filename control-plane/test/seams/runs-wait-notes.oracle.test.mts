@@ -18,6 +18,7 @@ import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-ho
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -278,8 +279,7 @@ const walked = async ({
       },
     },
     partial<HeldHarnessKeys>({ of: async () => [] }),
-    { report: () => undefined },
-    { isOutage: () => false },
+    entriesApart(() => clock.now()).apart,
   );
   const readModel = new RunReadModel(
     partial<RunFactsReaderPort>({

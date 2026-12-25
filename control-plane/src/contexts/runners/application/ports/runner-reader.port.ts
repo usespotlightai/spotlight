@@ -5,6 +5,8 @@ interface PlatformPoolSummary {
   readonly egress: boolean;
   // The operator lets it take runs that use secrets.
   readonly allowsSecrets: boolean;
+  // The deployment sets the platform provisioner. While it sets none, the pool takes no new work.
+  readonly hasProvisioner: boolean;
 }
 
 export type CredentialSourceSummary =

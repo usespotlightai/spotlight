@@ -45,8 +45,8 @@ describe('a replay whose model provider rejected the runner’s credential (R11-
   });
 });
 
-describe('a replay whose operator took away the permission to use secrets', () => {
-  it('blames no candidate, runs again later and counts as one that did not reach the agent', () => {
+describe('a replay whose operator stopped letting the platform pool use secrets', () => {
+  it('blames no candidate, runs again later and counts as one whose agent had started', () => {
     const end = failedWith('secrets-not-allowed');
 
     expect(blamesTheCandidate(end)).toBe(false);
@@ -58,6 +58,6 @@ describe('a replay whose operator took away the permission to use secrets', () =
         succeeded: null,
         reasons: [reasonOf('run-failed', 'secrets-not-allowed')],
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 });

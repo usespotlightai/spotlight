@@ -247,10 +247,17 @@ export const SPOTLIGHT_EGRESS_TIP = `${THROUGH_SPOTLIGHT_EGRESS} Runs whose secr
 const NO_SECRETS_TIP =
   'It takes no runs that use secrets. The operator of this deployment can allow them.';
 
+const NO_PROVISIONER_TIP =
+  'This deployment has no platform provisioner now, so this pool takes no new work.';
+
 export const platformPoolTip = (
   platform: PlatformPoolSourceResponseDto,
-): string =>
-  [
+): string => {
+  if (!platform.hasProvisioner) {
+    return NO_PROVISIONER_TIP;
+  }
+
+  return [
     PLATFORM_POOL_TIP,
     ...(platform.allowsSecrets
       ? platform.egress
@@ -261,6 +268,7 @@ export const platformPoolTip = (
           NO_SECRETS_TIP,
         ]),
   ].join(' ');
+};
 
 export const poolStatus = (pool: PushPool): string => {
   const running = pool.runners.filter(

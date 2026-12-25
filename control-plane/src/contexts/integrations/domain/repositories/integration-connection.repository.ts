@@ -21,6 +21,14 @@ export interface UndecidedConnection extends ConnectionPlace {
   readonly version: number;
 }
 
+export interface ExpiringConnection {
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly integration: IntegrationKey;
+  readonly owner: ConnectionOwner;
+  readonly expiresAt: Date | null;
+}
+
 export interface IntegrationConnectionRepository {
   of(
     teamId: TeamId,
@@ -32,9 +40,13 @@ export interface IntegrationConnectionRepository {
 
   remove(connection: IntegrationConnection): Promise<void>;
 
-  expiringBefore(horizon: Date): Promise<readonly IntegrationConnection[]>;
+  // Where they are, not what they hold: each is read on its own, as one whose tokens cannot be decrypted must not hide the others.
+  expiringBefore(horizon: Date): Promise<readonly ExpiringConnection[]>;
 
-  ofTeam(teamId: TeamId): Promise<readonly IntegrationConnection[]>;
+  // Both also remove a connection whose tokens can no longer be decrypted, as once its workspace's data key is deleted.
+  removeOfTeam(teamId: TeamId): Promise<void>;
+
+  removeOfPerson(workspaceId: WorkspaceId, person: UserId): Promise<void>;
 
   undecided(): Promise<readonly UndecidedConnection[]>;
 
@@ -48,9 +60,4 @@ export interface IntegrationConnectionRepository {
     connection: UndecidedConnection,
     agreed: TokenDestinations,
   ): Promise<boolean>;
-
-  ofPerson(
-    workspaceId: WorkspaceId,
-    person: UserId,
-  ): Promise<readonly IntegrationConnection[]>;
 }

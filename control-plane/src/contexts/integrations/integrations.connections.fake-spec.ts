@@ -149,10 +149,8 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
     );
   }
 
-  async ofTeam(teamId: TeamId): Promise<readonly IntegrationConnection[]> {
-    return [...this.#stored.values()].filter((each) =>
-      each.teamId.equals(teamId),
-    );
+  async removeOfTeam(teamId: TeamId): Promise<void> {
+    this.removeWhere((each) => each.teamId.equals(teamId));
   }
 
   async undecided(): Promise<readonly UndecidedConnection[]> {
@@ -195,14 +193,22 @@ export class InMemoryIntegrationConnections implements IntegrationConnectionRepo
     return true;
   }
 
-  async ofPerson(
+  async removeOfPerson(
     workspaceId: WorkspaceId,
     person: UserId,
-  ): Promise<readonly IntegrationConnection[]> {
-    return [...this.#stored.values()].filter(
+  ): Promise<void> {
+    this.removeWhere(
       (each) =>
         each.workspaceId.equals(workspaceId) &&
         each.owner.personId?.equals(person) === true,
     );
+  }
+
+  private removeWhere(gone: (each: IntegrationConnection) => boolean): void {
+    for (const [key, each] of this.#stored) {
+      if (gone(each)) {
+        this.#stored.delete(key);
+      }
+    }
   }
 }

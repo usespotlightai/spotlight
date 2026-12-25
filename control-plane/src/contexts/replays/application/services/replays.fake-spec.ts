@@ -108,7 +108,10 @@ import {
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
-import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type {
+  ConfigPullRequestPlace,
+  ConfigPullRequestRepository,
+} from '@replays/domain/repositories/config-pull-request.repository';
 import type {
   JudgeProposalRepository,
   JudgeProposalSpend,
@@ -145,6 +148,7 @@ import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -1949,13 +1953,15 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   async dueForCheck(
     checkedBefore: Date,
     limit: number,
-  ): Promise<ConfigPullRequest[]> {
+    except: readonly ConfigPullRequestId[],
+  ): Promise<readonly ConfigPullRequestPlace[]> {
     return [...this.stored.values()]
       .filter(
         (each) =>
           each.current === 'opened' &&
           each.checkedAt !== null &&
-          each.checkedAt < checkedBefore,
+          each.checkedAt < checkedBefore &&
+          !except.some((one) => one.equals(each.id)),
       )
       .slice(0, limit);
   }

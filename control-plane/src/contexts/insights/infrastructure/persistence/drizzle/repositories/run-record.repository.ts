@@ -1,6 +1,7 @@
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { RunRecordVersionConflictError } from '@insights/domain/exceptions/run-record-version-conflict.error';
 import type {
+  EndedRun,
   RecordsOwner,
   RunRecordRepository,
 } from '@insights/domain/repositories/run-record.repository';
@@ -32,7 +33,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gt, gte, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull } from 'drizzle-orm';
 
 type RecordRow = typeof runRecord.$inferSelect;
 
@@ -204,9 +205,13 @@ export class DrizzleRunRecordRepository implements RunRecordRepository {
     since: Date,
     after: RunId | null,
     max: number,
-  ): Promise<readonly RunRecord[]> {
+  ): Promise<readonly EndedRun[]> {
     const rows = await this.context.db
-      .select()
+      .select({
+        runId: runRecord.runId,
+        taskId: runRecord.taskId,
+        workspaceId: runRecord.workspaceId,
+      })
       .from(runRecord)
       .where(
         and(
@@ -217,7 +222,32 @@ export class DrizzleRunRecordRepository implements RunRecordRepository {
       .orderBy(asc(runRecord.runId))
       .limit(max);
 
-    return rows.map(toRecord);
+    return rows.map((row) => ({
+      runId: RunId.of(row.runId),
+      taskId: nonEmpty(row.taskId) ? TaskId.of(row.taskId) : null,
+      workspaceId: WorkspaceId.of(row.workspaceId),
+    }));
+  }
+
+  async endedAmong(runIds: readonly RunId[]): Promise<readonly RunId[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({ runId: runRecord.runId })
+      .from(runRecord)
+      .where(
+        and(
+          isNotNull(runRecord.endedAt),
+          inList(
+            runRecord.runId,
+            runIds.map((each) => each.value),
+          ),
+        ),
+      );
+
+    return rows.map((row) => RunId.of(row.runId));
   }
 
   private async removed(removed: RunRecord): Promise<void> {

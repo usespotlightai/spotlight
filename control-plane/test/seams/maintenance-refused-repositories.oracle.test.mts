@@ -15,6 +15,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { GroupingNotices } from '@maintenance/infrastructure/acl/grouping-notices.adapter';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -174,6 +175,7 @@ oracleProperty({
     let now = START;
     let answers: Reading = {};
     const due: Correction[] = [];
+    const recorded = new Map<string, Correction>();
     const memory: {
       notice: Notice | null;
       raised: number;
@@ -214,11 +216,13 @@ oracleProperty({
     const job = new ReadOutsideCauses(
       partial<CorrectionRepository>({
         causeUnread: async () =>
-          due.splice(0).map((correction) => ({
-            correction,
-            found: null,
-            unknownReads: 0,
-          })),
+          due.splice(0).map((correction) => {
+            recorded.set(correction.id.value, correction);
+
+            return { correction, found: null, unknownReads: 0 };
+          }),
+        find: async (ids) =>
+          ids.flatMap((each) => recorded.get(each.value) ?? []),
         causeUnreadUntil: async () => undefined,
         causeUnknownUntil: async () => undefined,
         causeRead: async () => undefined,
@@ -302,6 +306,7 @@ oracleProperty({
         warn: () => undefined,
         error: () => undefined,
       },
+      entriesApart(clock.now).apart,
     );
 
     for (const [index, name] of names.entries()) {

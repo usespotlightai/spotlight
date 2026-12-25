@@ -19,7 +19,10 @@ import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewDeliveryId } from '@change-review/domain/value-objects/review-delivery-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { GitHubReviewPosting } from '@change-review/infrastructure/acl/review-posting.adapter';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
+import { GitHubTokenUnansweredError } from '@github/application/errors/github-token-unanswered.error';
+import type { PullRequestReviewsPort } from '@github/application/ports/pull-request-reviews.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -505,6 +508,32 @@ describe('DeliverReviews', () => {
     expect(delivered.reviews.get('review_1')?.failure).toEqual(
       DeliveryFailure.of('not-recorded'),
     );
+  });
+
+  it('tries a review again when GitHub gave no answer for the token, as it was never sent', async () => {
+    const { review, comments } = submitted();
+    const posting = new GitHubReviewPosting(
+      partial<PullRequestReviewsPort>({
+        submit: () =>
+          Promise.reject(
+            new GitHubTokenUnansweredError(
+              'POST /app/installations/42/access_tokens',
+              new TypeError('fetch failed'),
+            ),
+          ),
+      }),
+    );
+    const unsent = delivering({
+      delivery: { kind: 'review', subjectId: 'review_1', attempts: 0 },
+      reviews: [review],
+      comments,
+      github: { submit: (input) => posting.submit(input) },
+    });
+
+    await unsent.service.deliverDue();
+
+    expect(unsent.recorded).toMatchObject([{ how: 'retry' }]);
+    expect(unsent.reviews.get('review_1')?.failure).toBeNull();
   });
 
   it('settles a delivery whose review no longer exists, with nothing to mark', async () => {

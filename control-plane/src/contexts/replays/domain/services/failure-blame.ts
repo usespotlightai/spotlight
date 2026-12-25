@@ -39,7 +39,7 @@ const PAST_THE_LIMIT = Retry.backoff({
   maxDelayMs: 2 * 60 * 60_000,
 });
 
-// A run whose harness's provider rejected the runner's credential never reached its agent: it runs again on the same backoff, once its harness's hold lets it (R11-P3-14). So does one whose operator took away the permission to use secrets: the new run waits on the queue until the permission is back.
+// A run whose harness's provider rejected the runner's credential never reached its agent: it runs again on the same backoff, once its harness's hold lets it (R11-P3-14). So does one whose operator took away the permission to use secrets, or the platform provisioner, while it ran: the new run waits on the queue until both are there.
 const RUNS_AGAIN: ReadonlySet<string> = new Set<RunFailureCode>([
   'usage-limited',
   'credential-rejected',
@@ -51,10 +51,9 @@ export const runAgainAfter = (end: RunEnd): Retry =>
     ? PAST_THE_LIMIT
     : Retry.never();
 
-// Failures that stop a run before its agent takes a turn: the provider rejected the runner's credential, the operator took away the permission to use secrets, or the runner never got ready or never started.
+// Failures that stop a run before its agent takes a turn: the provider rejected the runner's credential, or the runner never got ready or never started.
 const BEFORE_THE_AGENT: ReadonlySet<string> = new Set<RunFailureCode>([
   'credential-rejected',
-  'secrets-not-allowed',
   'unprepared',
   'unfetched',
   'unprovisioned',

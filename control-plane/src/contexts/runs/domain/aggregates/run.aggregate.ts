@@ -1223,7 +1223,7 @@ export class Run extends EventRecorder {
       : this.fetchedAgainAt(at, by, now);
   }
 
-  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. One whose operator took away the permission to use secrets waits there for a runner that may use them, with no hold. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
+  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. One whose operator took away the permission to use secrets, or the platform provisioner, waits there for a runner that may use them, with no hold. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
   private afterTheHold(
     code: keyof typeof LEFT_TO_WAIT,
     by: RunnerId,

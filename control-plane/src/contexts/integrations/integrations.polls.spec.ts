@@ -65,6 +65,10 @@ import type { SecretInjectionPort } from '@secrets/application/ports/secret-inje
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
+import {
+  entriesApart,
+  FakeOutage,
+} from '@shared-kernel/application/services/entries-apart.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -124,8 +128,8 @@ const READS_A_SECRET = `    auth:
       secrets: [secret.LINEAR_TOKEN]
 `;
 
-const config = (file: string): TeamDefinedIntegrations => ({
-  teamId: TEAM,
+const config = (file: string, teamId = TEAM): TeamDefinedIntegrations => ({
+  teamId,
   integrations: [defined(file)],
 });
 
@@ -154,11 +158,13 @@ const polling = (
   injection: SecretInjectionPort = injecting().injection,
   lookups: LookupCallsPort = noLookups,
   now: () => Date = () => NOW,
+  teams: readonly TeamId[] = [TEAM],
+  apart = entriesApart(now).apart,
   warn: LoggerPort['warn'] = vi.fn(),
 ) =>
   new ProcessDuePolls(
     partial<DefinedIntegrationsPort>({
-      everywhere: async () => [config(file)],
+      everywhere: async () => teams.map((each) => config(file, each)),
     }),
     runtimeWith({ run }),
     partial<TeamDirectoryPort>({
@@ -176,6 +182,7 @@ const polling = (
     lookups,
     partial<ClockPort>({ now }),
     { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    apart,
   );
 
 const working = (
@@ -1020,6 +1027,8 @@ describe('what a poll logs of the events it did not read', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+      undefined,
       warn,
     ).processDue();
 
@@ -1054,6 +1063,89 @@ describe('what a poll logs of the events it did not read', () => {
     const { raised, logged } = await loggedFor(EVENTS, '');
 
     expect(raised).toEqual(['DUE-1']);
+    expect(logged).toEqual([]);
+  });
+});
+
+describe('polls of several teams', () => {
+  const OTHER = TeamId.of('team_2');
+
+  const pollingBoth = (
+    cursors: FakePollCursors,
+    run: Parameters<typeof polling>[1],
+    react: Parameters<typeof polling>[2],
+    apart = entriesApart(() => NOW).apart,
+  ) =>
+    polling(
+      cursors,
+      run,
+      react,
+      poll(),
+      injecting().injection,
+      noLookups,
+      () => NOW,
+      [TEAM, OTHER],
+      apart,
+    );
+
+  it('polls for the other teams when the cursor of one cannot be read', async () => {
+    const { run, react, cursors } = working();
+    const { apart, logged } = entriesApart(() => NOW);
+    const read = cursors.of.bind(cursors);
+    vi.spyOn(cursors, 'of').mockImplementation((teamId, integration) =>
+      teamId.equals(TEAM)
+        ? Promise.reject(new Error('unreadable'))
+        : read(teamId, integration),
+    );
+    const polls = pollingBoth(cursors, run, react, apart);
+
+    await polls.processDue();
+    await polls.processDue();
+
+    expect(react.mock.calls.map(([, teamId]) => teamId)).toEqual([OTHER]);
+    expect(logged).toMatchObject([{ team: 'team_1', integration: 'linear' }]);
+  });
+
+  it('polls for the other teams while the service of one takes long to answer', async () => {
+    const { react, cursors } = working();
+    let answer = (): void => undefined;
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let calls = 0;
+    const done = pollingBoth(
+      cursors,
+      async () => {
+        calls += 1;
+        if (calls === 1) {
+          await slow;
+        }
+        return REPLY;
+      },
+      react,
+    ).processDue();
+
+    await vi.waitFor(() => {
+      expect(react).toHaveBeenCalledTimes(1);
+    });
+    answer();
+    await done;
+    expect(react).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends the pass, and blames no poll, when the database is gone as a cursor is stored', async () => {
+    const { run, react, cursors } = working();
+    const { apart, logged } = entriesApart(() => NOW);
+    const save = cursors.save.bind(cursors);
+    vi.spyOn(cursors, 'save').mockImplementation((cursor) =>
+      cursor.cursor === null
+        ? save(cursor)
+        : Promise.reject(new FakeOutage('gone')),
+    );
+
+    await expect(
+      pollingBoth(cursors, run, react, apart).processDue(),
+    ).rejects.toBeInstanceOf(FakeOutage);
     expect(logged).toEqual([]);
   });
 });
