@@ -14,6 +14,7 @@ import type {
 } from '@runners/application/ports/ended-platform-runners.port';
 import { runner } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import type { Page } from '@shared-kernel/application/dto/page.dto';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 
 @Injectable()
@@ -52,7 +53,10 @@ export class DrizzleEndedPlatformRunners implements EndedPlatformRunnersPort {
     return {
       items: page.items.map(({ endedKey: _, endedAt, ...each }) => {
         if (endedAt === null) {
-          throw new Error(`Runner ${each.runnerId} is listed without an end`);
+          throw new InconsistentStateError(
+            'runner',
+            `with id ${each.runnerId} is listed without an end`,
+          );
         }
 
         return { ...each, endedAt };

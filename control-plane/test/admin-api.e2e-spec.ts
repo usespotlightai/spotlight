@@ -215,6 +215,21 @@ describe('admin API (e2e)', () => {
         until: minute(10).toISOString(),
       })
       .expect(400);
+    await admin()
+      .get('/api/admin/ended-platform-runners')
+      .query({
+        since: minute(10).toISOString(),
+        until: minute(10).toISOString(),
+      })
+      .expect(400);
+    await admin()
+      .get('/api/admin/ended-platform-runners')
+      .query({
+        since: minute(10).toISOString(),
+        until: minute(40).toISOString(),
+        after: 'not-a-cursor',
+      })
+      .expect(422);
   });
 
   it('never takes the admin token on a route that is not an admin route', async () => {
