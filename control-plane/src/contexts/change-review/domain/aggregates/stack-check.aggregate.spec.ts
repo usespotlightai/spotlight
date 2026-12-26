@@ -169,7 +169,11 @@ const checking = () => {
 
 const planned = () => {
   const ready = stack();
-  return { steps: ready.checkSteps(ready.entries()), layers: ready.layers() };
+  return {
+    steps: ready.checkSteps(ready.entries()),
+    layers: ready.layers(),
+    leftOut: [],
+  };
 };
 
 const step = (id: string, passes: boolean, output = ''): CheckedStep => ({
@@ -331,14 +335,16 @@ describe('StackCheck', () => {
       throw new Error('the ready stack began no check');
     }
 
-    const checked = begun
-      .claimedFor(RUNNER, ANY, LATER)
-      .recordResult(
-        RUNNER,
-        { steps: ready.checkSteps(ready.entries()), layers: ready.layers() },
-        [step(WHOLE_STEP, true)],
-        LATER,
-      );
+    const checked = begun.claimedFor(RUNNER, ANY, LATER).recordResult(
+      RUNNER,
+      {
+        steps: ready.checkSteps(ready.entries()),
+        layers: ready.layers(),
+        leftOut: [],
+      },
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
     const event = checked
       .pullEvents()
       .find((each): each is StackChecked => each instanceof StackChecked);
@@ -358,6 +364,68 @@ describe('StackCheck', () => {
     expect(checked.outcome).toMatchObject({ status: 'checked', layers: [] });
     expect(checked.wholeFailed).toBe(true);
     expect(checked.skippedAt(LATER)).toBeNull();
+  });
+
+  it('does not blame a change that fails without the binary files the runner left out', () => {
+    const left = { ...planned(), leftOut: ['key.bin', 'video.mp4'] };
+    const failed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, false, 'ENOENT: key.bin')],
+      LATER,
+    );
+    const passed = checking().recordResult(
+      RUNNER,
+      left,
+      [step(WHOLE_STEP, true)],
+      LATER,
+    );
+
+    expect(failed.wholeFailed).toBe(false);
+    expect(failed.skippedAt(LATER)).toEqual({
+      code: 'content-left-out',
+      detail: 'key.bin\nvideo.mp4',
+    });
+    expect(passed.outcome?.status).toBe('checked');
+  });
+
+  it('knows which binary files of its stack the runner left out', () => {
+    const binary = (path: string, more: Partial<DiffFile>): DiffFile => ({
+      ...changed(path, 0),
+      binary: true,
+      ...more,
+    });
+    const check = waiting();
+    const plannedOf = (files: DiffFile[]) =>
+      check.plannedFrom(
+        ChangeStack.startGeneration({
+          id: check.stackId,
+          origin: StackOrigin.run(RunId.of('run-1')),
+          taskId: null,
+          teamOfRun: TeamId.of('team_1'),
+          trial: false,
+          checkouts: 1,
+          workspaceId: WorkspaceId.of('workspace-1'),
+          owner: 'acme',
+          repository: null,
+          base: null,
+          diff: Diff.of(files),
+          facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
+          request: null,
+          now: NOW,
+        }),
+      ).leftOut;
+
+    expect(
+      plannedOf([
+        changed('app.ts', 1),
+        binary('key.bin', {}),
+        {
+          ...binary('logo.png', { binaryPatch: 'GIT binary patch\n' }),
+          hunks: changed('logo.png', 2).hunks,
+        },
+      ]),
+    ).toEqual(['key.bin']);
   });
 
   it('rejects steps the stack does not have, a missing whole, and a second report', () => {
@@ -403,7 +471,7 @@ describe('StackCheck', () => {
     const whole = planned().steps.filter((each) => each.id === WHOLE_STEP);
     const checked = checking().recordResult(
       RUNNER,
-      { steps: whole, layers: [only] },
+      { steps: whole, layers: [only], leftOut: [] },
       [step(WHOLE_STEP, true, 'fine')],
       LATER,
     );
@@ -1009,6 +1077,16 @@ describe('StackCheck', () => {
         detail: 'disk full',
       });
       expect(() => parseStoredSkip('made-up', null, null)).toThrow(
+        InvalidStackCheckError,
+      );
+    });
+
+    it('takes back a skip for content the runner left out, which no runner may report', () => {
+      expect(parseStoredSkip('content-left-out', 'key.bin', null)).toEqual({
+        code: 'content-left-out',
+        detail: 'key.bin',
+      });
+      expect(() => skipOf('content-left-out', null)).toThrow(
         InvalidStackCheckError,
       );
     });

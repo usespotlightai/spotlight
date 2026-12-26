@@ -116,6 +116,7 @@ const PLANNED: PlannedCheck = {
     runsSetup: false,
   })),
   layers: [FIRST, SECOND],
+  leftOut: [],
 };
 
 const went = (step: StepId, passed: boolean): CheckedStep => ({
