@@ -195,8 +195,9 @@ describe('unbackedClaims', () => {
     const lost = (command: string, output: string | null = null) =>
       unbackedClaims('Tests pass.', [ran(command, output, 'in_progress')]);
 
+    // A package script may run more suites after the one whose summary it shows.
     for (const command of ['npm test', 'npm test | tail -8']) {
-      expect(lost(command, ' RUN  v5.1.2 /workspace/api')).toEqual([
+      expect(lost(command, '  Tests  3 passed (3)')).toEqual([
         {
           claim: 'tests',
           why: 'end-unseen',
@@ -263,7 +264,8 @@ describe('unbackedClaims', () => {
     ]) {
       expect(why(command, output), output).toEqual([]);
     }
-    expect(why('npx pyright', '10 errors, 0 warnings')).not.toEqual([]);
+    expect(why('npx pyright', '10 errors, 0 warnings')).toEqual(['failed']);
+    expect(why('npx pyright', '10 errors, and more')).toEqual(['end-unseen']);
     // Each line speaks only for its own kind of check.
     expect(why('npx tsc --noEmit', '  Tests  3 passed (3)')).toEqual([
       'end-unseen',
@@ -670,7 +672,7 @@ describe('unbackedClaims', () => {
       'bash -euo pipefail -c "npm test | tee t.log | tail -8"',
     ]) {
       expect(
-        unbackedClaims('Tests pass.', [ran(command, 'Tests  462 passed')]),
+        unbackedClaims('Tests pass.', [ran(command, CUT_NPM_TEST)]),
         command,
       ).toEqual([]);
     }
@@ -708,6 +710,7 @@ describe('unbackedClaims', () => {
     expect(hiddenBy('npm test || :')).toEqual(['|| :']);
     expect(hiddenBy('bash -c "npm test" || true')).toEqual(['|| true']);
     expect(hiddenBy('npm test; true')).toEqual([]);
+    expect(hiddenBy('npm test || exit 1')).toEqual([]);
   });
 
   it.each([

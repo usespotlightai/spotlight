@@ -621,11 +621,13 @@ oracleProperty({
       }
 
       const latest = ran.reverse();
-      const last = latest.find(() => true);
 
-      if (!last) {
+      if (latest.length === 0) {
         return [{ claim, why: 'not-run' }];
       }
+
+      const last = latest[0];
+
       if (last.changedSince) {
         const command = last.tool.check?.[claim] ?? last.tool.command;
 
