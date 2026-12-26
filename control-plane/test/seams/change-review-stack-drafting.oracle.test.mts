@@ -212,7 +212,13 @@ const taken = (now: Stood, found: 'open' | Settling): Stood => {
             session: 'none',
             broke:
               found === 'the session breaks the rules'
-                ? ['leaves h1 out']
+                ? [
+                    'leaves h1 out',
+                    // A layer that failed is mended, never joined with another.
+                    ...(now.phase === 'mending'
+                      ? ['joins layers, leaving 1 where there were 2']
+                      : []),
+                  ]
                 : now.broke,
           }
         : givenUp(
