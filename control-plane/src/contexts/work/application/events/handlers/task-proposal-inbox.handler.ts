@@ -34,10 +34,14 @@ export class TaskProposalInbox {
 
     return this.transaction.inTransaction(async () => {
       const set = await this.proposalSets.findLocked(event.taskId);
-      const open = set?.openOf(event.runId) ?? 0;
+      const newestAt = set?.newestOpenOf(event.runId) ?? null;
 
-      if (open > 0) {
-        await this.inboxRequests.askAgain({ ...request, asks: open });
+      if (set && newestAt) {
+        await this.inboxRequests.askAgain({
+          ...request,
+          asks: set.openOf(event.runId),
+          newestAt,
+        });
         return;
       }
 

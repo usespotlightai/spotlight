@@ -337,6 +337,26 @@ describe('Dispatch', () => {
     );
   });
 
+  it('is withdrawn when its task went on before its run exists, and stays with its run otherwise', () => {
+    const withdrawn = ordered().noLongerHeld(false);
+    const left = ordered(TASK, MEMORIES).noLongerHeld(true);
+
+    expect(withdrawn.refusedBecause).toBe('withdrawn');
+    expect(kinds(withdrawn)).toEqual(['dispatch.ordered', 'dispatch.refused']);
+    expect(left.enqueued).toBe(true);
+    expect(kinds(left)).toEqual(['dispatch.ordered', 'dispatch.briefed']);
+  });
+
+  it('is not superseded when it failed and its task only took that up', () => {
+    const failed = ordered()
+      .noLongerHeld(true)
+      .ended(ending('failed', 'timed-out'), false);
+
+    expect(failed.detachedAt).toBeNull();
+    expect(failed.superseded).toBe(false);
+    expect(failed.detached(LATER).superseded).toBe(true);
+  });
+
   it('ends once, whether or not its enqueueing was marked first', () => {
     const ended = ordered().ended(ending('completed'), true);
     ended.pullEvents();

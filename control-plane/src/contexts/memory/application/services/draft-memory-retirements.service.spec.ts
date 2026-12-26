@@ -166,6 +166,7 @@ describe('drafting memory retirement pull requests', () => {
       run.stored.pullRequestSettled({
         url: PullRequestUrl.of(URL),
         merged: true,
+        set: STANDING,
         at: new Date(),
       }).stage.kind,
     ).toBe('merged');
@@ -273,14 +274,18 @@ describe('drafting memory retirement pull requests', () => {
   it.each([
     ['an apply removed the file', setSaying(null)],
     ['its memory set was deleted', null],
-  ])('settles once %s while its pull request was drafted', async (_, after) => {
-    const run = drafting(
-      { kind: 'drafted', number: 4, url: URL },
-      { now: STANDING, afterDrafting: after },
-    );
+  ])(
+    'leaves its pull request to the hourly check when %s while it was drafted',
+    async (_, after) => {
+      const run = drafting(
+        { kind: 'drafted', number: 4, url: URL },
+        { now: STANDING, afterDrafting: after },
+      );
 
-    await run.settle();
+      await run.settle();
 
-    expect(run.stored.stage.kind).toBe('merged');
-  });
+      expect(run.stored.stage.kind).toBe('opened');
+      expect(run.stored.pullRequest?.number).toBe(4);
+    },
+  );
 });
