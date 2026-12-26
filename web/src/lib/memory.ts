@@ -81,13 +81,9 @@ export const proposedSummary = (
     : t('memory.memory.proposedAllDecided', { proposed });
 };
 
-/** Accepted to be forgotten, but Spotlight let it go: the team changed or removed the memory before it could. */
+/** Accepted to be forgotten, but Spotlight let it go: the team changed the memory before it could. */
 export const leftAsItIs = (memory: ProposedMemory): boolean =>
-  memory.state === 'closed' &&
-  memory.forgets !== null &&
-  memory.acceptedBy !== null &&
-  memory.closedBy === null &&
-  memory.pullRequest === null;
+  memory.ending === 'changed_by_team';
 
 export const leftAsItIsText = (memory: ProposedMemory): string => {
   const name = memory.acceptedBy?.name;
@@ -339,7 +335,12 @@ export const rejectedMemory = <Review extends { memories: ProposedMemory[] }>(
   ...review,
   memories: review.memories.map((memory) =>
     memory.id === id
-      ? { ...memory, state: 'closed', closedBy: THE_VIEWER }
+      ? {
+          ...memory,
+          state: 'closed',
+          closedBy: THE_VIEWER,
+          ending: 'dismissed',
+        }
       : memory,
   ),
 });

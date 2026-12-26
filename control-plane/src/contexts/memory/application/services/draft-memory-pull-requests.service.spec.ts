@@ -1310,24 +1310,9 @@ describe('drafting memory pull requests', () => {
       return run;
     };
     const wishIn = (set: MemoryProposalSet | null) => {
-      const stage = set?.proposals.find(
-        (each) => each.id.value === 'wish_1',
-      )?.stage;
+      const wish = set?.proposals.find((each) => each.id.value === 'wish_1');
 
-      return stage?.kind === 'closed'
-        ? {
-            kind: 'closed',
-            by: stage.by,
-            written: stage.written,
-            accepted: stage.acceptance !== null,
-          }
-        : stage?.kind;
-    };
-    const LEFT_AS_IT_IS = {
-      kind: 'closed',
-      by: null,
-      written: null,
-      accepted: true,
+      return wish?.ending ?? wish?.state;
     };
 
     it('deletes its file in the pull request of the task', async () => {
@@ -1362,37 +1347,57 @@ describe('drafting memory pull requests', () => {
         await settle();
 
         expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
-        expect(wishIn(sets.current)).toEqual(LEFT_AS_IT_IS);
+        expect(wishIn(sets.current)).toBe('changed_by_team');
         expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
       },
     );
 
-    it.each([
-      ['accepted', 'Queues drain oldest first.\n'],
-      ['accepted', null],
-      ['opened', 'Queues drain oldest first.\n'],
-      ['opened', null],
-    ] as const)(
-      'is let go while %s once the team merged a change that no apply brought in yet: %j',
-      async (state, text) => {
+    it.each(['accepted', 'opened'] as const)(
+      'is let go while %s once the team merged a rewrite that no apply brought in yet',
+      async (state) => {
         const { host, sets, settle } = await wished(state);
-        host.changedOnMain('memory/queues.md', text);
+        host.changedOnMain('memory/queues.md', 'Queues drain oldest first.\n');
 
         await settle();
 
         expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
-        expect(wishIn(sets.current)).toEqual(LEFT_AS_IT_IS);
+        expect(wishIn(sets.current)).toBe('changed_by_team');
         expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
       },
     );
 
-    it('is let go once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
+    it.each(['accepted', 'opened'] as const)(
+      'waits while %s for the apply that tells what became of a file gone from the default branch, and is then forgotten',
+      async (state) => {
+        const { host, sets, folder, settle } = await wished(state);
+        host.changedOnMain('memory/queues.md', null);
+
+        await settle();
+
+        expect(host.changedOn(BRANCH)).not.toContain('memory/queues.md');
+        expect(wishIn(sets.current)).toBe('accepted');
+        expect(statesOf(sets.current)[0]).toEqual(['proposal_1', 'opened']);
+        expect(sets.current?.failures).toEqual([]);
+        expect(sets.current?.hasPendingJob).toBe(false);
+
+        folder.holds = 'pipelines';
+        const heard = sets.current?.foldersChangedIn(TEAM);
+        if (heard) {
+          sets.put(heard);
+        }
+        await settle();
+
+        expect(wishIn(sets.current)).toBe('removed_by_team');
+      },
+    );
+
+    it('is forgotten once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
       const { sets, folder, settle } = await wished('accepted');
       folder.holds = 'pipelines';
 
       await settle();
 
-      expect(wishIn(sets.current)).toEqual(LEFT_AS_IT_IS);
+      expect(wishIn(sets.current)).toBe('removed_by_team');
     });
 
     it('waits while Spotlight may not write to the folder of a memory that stands as it was', async () => {
@@ -1433,7 +1438,7 @@ describe('drafting memory pull requests', () => {
       await settle();
 
       expect(host.pulls[0]?.state).toBe('closed');
-      expect(wishIn(sets.current)).toEqual(LEFT_AS_IT_IS);
+      expect(wishIn(sets.current)).toBe('changed_by_team');
     });
 
     it.each(['rewrote it', 'merged a rewrite'] as const)(

@@ -46,12 +46,14 @@ export interface MemoryHost {
   readonly pushedTo: (pull: HostedPull) => void;
   // Whether its newest commit is a person's.
   readonly isPushedTo: (pull: HostedPull) => boolean;
-  // A person merges it. The host refuses when the main branch changed a file it changes too.
+  // A person merges it. The host refuses when the main branch changed or moved a file it changes too.
   readonly merged: (pull: HostedPull) => boolean;
 }
 
 // The commit message of a person.
 const PERSONS = 'Fix a typo elsewhere';
+
+const nameIn = (path: string): string => path.split('/').pop() ?? path;
 
 const without = (files: Files, path: string): Files =>
   Object.fromEntries(Object.entries(files).filter(([each]) => each !== path));
@@ -276,12 +278,19 @@ export const memoryHost = (
     merged: (pull) => {
       const { on } = headOf(pull);
       const changes = Object.entries(changesOf(pull));
+      // Git follows a file that moved, and does not delete it where it is now.
+      const moved = (path: string): boolean =>
+        !(path in main()) &&
+        Object.keys(main()).some(
+          (each) => !(each in on) && nameIn(each) === nameIn(path),
+        );
 
       if (
         pull.state !== 'open' ||
         changes.some(
           ([path, text]) =>
-            main()[path] !== on[path] && (main()[path] ?? null) !== text,
+            main()[path] !== on[path] &&
+            ((main()[path] ?? null) !== text || moved(path)),
         )
       ) {
         return false;

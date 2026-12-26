@@ -70,6 +70,7 @@ const proposed = (
     acceptedBy: null,
     closedBy: null,
     settledAt: null,
+    ending: null,
     harness: 'claude-code',
     steps: [],
     notes: [],
@@ -90,6 +91,7 @@ export const seedMemoryReviews = (): Record<
         id: 'memory_billing',
         key: 'drain-webhook-retries-first',
         state: 'merged',
+        ending: 'merged',
         body: 'Leave billing-retries alone while billing is being reconciled; drain webhook-retries first.',
         pullRequest: {
           url: `${HANDBOOK_PULL}41`,
@@ -110,6 +112,7 @@ export const seedMemoryReviews = (): Record<
         id: 'memory_gone',
         key: 'delivery/implementation/gone-is-permanent',
         state: 'merged',
+        ending: 'merged',
         pullRequest: {
           url: `${HANDBOOK_PULL}41`,
           state: 'merged',
@@ -152,6 +155,7 @@ export const seedMemoryReviews = (): Record<
         id: 'memory_crash_dumps',
         key: 'incidents/investigate/clear-crash-dumps',
         state: 'merged',
+        ending: 'merged',
         pullRequest: {
           url: `${HANDBOOK_PULL}44`,
           state: 'merged',
@@ -171,6 +175,7 @@ export const seedMemoryReviews = (): Record<
         scope: 'line',
         repository: 'acme/infra',
         body: 'Size eu-west-1 worker disks at 200 GB, double the other regions.',
+        ending: 'dismissed',
         closedBy: { id: TOM.id, name: TOM.name, image: TOM.image },
         settledAt: minutesAfter(runEnded(DISK_RUN_ID), 72),
       }),

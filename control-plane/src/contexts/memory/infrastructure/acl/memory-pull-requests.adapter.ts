@@ -52,7 +52,7 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     const head = await this.contents.headOf(workspaceId, repository);
     const changed = await this.changed(draft, head.commit);
 
-    if (changed.length > 0) {
+    if (changed.paths.length > 0) {
       return (await this.heldByAPerson(
         workspaceId,
         repository,
@@ -60,7 +60,7 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
         draft.mark,
       ))
         ? { kind: 'held', pullRequest: open }
-        : { kind: 'changed', paths: changed };
+        : { kind: 'changed', ...changed };
     }
 
     try {
@@ -129,8 +129,9 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
   private async changed(
     { workspaceId, repository, files }: MemoryPullRequestDraft,
     commit: string,
-  ): Promise<string[]> {
-    const changed: string[] = [];
+  ): Promise<{ paths: string[]; gone: string[] }> {
+    const paths: string[] = [];
+    const gone: string[] = [];
 
     for (const file of files) {
       if (file.content !== null) {
@@ -144,12 +145,15 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
         commit,
       );
 
+      if (!found) {
+        gone.push(file.path);
+      }
       if (!found || !sameText(found.content, file.holding)) {
-        changed.push(file.path);
+        paths.push(file.path);
       }
     }
 
-    return changed;
+    return { paths, gone };
   }
 
   /** The files of the draft the pull request's last commit held as the draft writes them. */

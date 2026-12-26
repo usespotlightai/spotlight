@@ -2,6 +2,7 @@
 //
 //   draft; merge; apply       // → a pull request that deletes the file, and the memory forgotten
 //   rewrite; draft            // → no pull request: nobody agreed to forget the new text, applied or not
+//   move; draft; apply; draft // → waits for the apply, then deletes the file where it is now
 import { createHash } from 'node:crypto';
 
 import { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
@@ -46,7 +47,8 @@ import {
 const HOUR_MS = 60 * 60_000;
 // How often Spotlight looks for what is due in one step, an hour apart.
 const ROUNDS = 6;
-const PATH = 'memory/queues.md';
+// The folder the team's memories go in, and the one it moves them to.
+const FOLDERS = ['memory', 'notes'] as const;
 // What the person saw when they agreed to forget it.
 const AGREED = 'text 1';
 
@@ -56,6 +58,7 @@ const STEPS = [
   // The team merges a change of the file, which an apply brings in later. Rewriting it again takes that back.
   'rewrite',
   'remove',
+  'move',
   'apply',
   // A person at the code host, on the newest pull request.
   'merge',
@@ -67,14 +70,16 @@ const STEPS = [
 
 type Step = (typeof STEPS)[number];
 type History = readonly Step[];
+type Folder = (typeof FOLDERS)[number];
 
 type Wish =
   | 'accepted'
   | 'in a pull request'
   | 'forgotten'
+  | 'removed by the team'
   // The team closed its pull request.
   | 'dismissed'
-  // Spotlight let it go, and names no pull request for it.
+  // The team changed the memory first, so Spotlight let it go.
   | 'left as it is';
 
 interface Told {
@@ -90,6 +95,9 @@ interface State extends Told {
   // The file on the main branch, and as the last apply left it.
   readonly main: string | null;
   readonly stands: string | null;
+  // The folder of each.
+  readonly folder: Folder;
+  readonly sent: Folder;
   // A person pushed to the newest pull request.
   readonly pushed: boolean;
 }
@@ -99,8 +107,12 @@ const FIRST: State = {
   pulls: [],
   main: AGREED,
   stands: AGREED,
+  folder: 'memory',
+  sent: 'memory',
   pushed: false,
 };
+
+const pathIn = (folder: string): string => `${folder}/queues.md`;
 
 const rewritten = (text: string | null): string =>
   text === AGREED ? 'text 2' : AGREED;
@@ -116,6 +128,9 @@ const newestIs = (
 const isOpen = (state: State): boolean =>
   itemAt(state.pulls, state.pulls.length - 1)?.state === 'open';
 
+const deletedBy = (state: State): string | undefined =>
+  itemAt(state.pulls, state.pulls.length - 1)?.deletes;
+
 const drafted = (state: State): State => {
   if (isOpen(state) && state.pushed) {
     return state;
@@ -123,29 +138,40 @@ const drafted = (state: State): State => {
 
   const wanted =
     state.wish === 'accepted' || state.wish === 'in a pull request';
+  // No file where the last apply left it: only the next apply tells whether the team removed or moved it.
+  const isGone = state.main === null || state.folder !== state.sent;
 
-  if (wanted && state.stands === AGREED && state.main === AGREED) {
+  if (wanted && state.stands === AGREED && state.main === AGREED && !isGone) {
     return {
       ...state,
       wish: 'in a pull request',
-      pulls: isOpen(state)
-        ? state.pulls
-        : [...state.pulls, { deletes: PATH, text: AGREED, state: 'open' }],
+      pulls: [
+        ...(isOpen(state) ? state.pulls.slice(0, -1) : state.pulls),
+        { deletes: pathIn(state.sent), text: AGREED, state: 'open' },
+      ],
     };
   }
 
   return {
     ...state,
-    wish: wanted ? 'left as it is' : state.wish,
+    wish: !wanted
+      ? state.wish
+      : state.stands === null
+        ? 'removed by the team'
+        : state.stands === AGREED && isGone
+          ? 'accepted'
+          : 'left as it is',
     pulls: isOpen(state) ? newestIs(state, 'closed') : state.pulls,
   };
 };
 
 const settled = (state: State, how: 'merged' | 'closed'): State => {
-  // The host does not merge the deletion of a file that changed since.
+  // The host does not merge the deletion of a file that changed or moved since.
   if (
     !isOpen(state) ||
-    (how === 'merged' && state.main !== null && state.main !== AGREED)
+    (how === 'merged' &&
+      state.main !== null &&
+      (state.main !== AGREED || deletedBy(state) !== pathIn(state.folder)))
   ) {
     return state;
   }
@@ -171,12 +197,23 @@ const after = (state: State, step: Step): State => {
       return { ...state, main: rewritten(state.main) };
     case 'remove':
       return { ...state, main: null };
+    case 'move':
+      return state.main === null
+        ? state
+        : {
+            ...state,
+            folder: state.folder === 'memory' ? 'notes' : 'memory',
+          };
     case 'apply':
       return {
         ...state,
         stands: state.main,
+        sent: state.folder,
         wish:
-          state.main === null && state.wish === 'in a pull request'
+          state.main === null &&
+          state.wish === 'in a pull request' &&
+          // Elsewhere it is for the next drafting to find out.
+          deletedBy(state) === pathIn(state.folder)
             ? 'forgotten'
             : state.wish,
       };
@@ -269,11 +306,11 @@ const wishOf = (proposal: MemoryProposal | undefined): Wish | 'none' => {
     case 'opened':
       return 'in a pull request';
     case 'merged':
-      return 'forgotten';
+      return proposal.ending === 'removed_by_team'
+        ? 'removed by the team'
+        : 'forgotten';
     case 'closed':
-      return proposal.written === null &&
-        proposal.stage.by === null &&
-        proposal.acceptance?.by.equals(PERSON) === true
+      return proposal.ending === 'changed_by_team'
         ? 'left as it is'
         : 'dismissed';
     case 'proposed':
@@ -291,15 +328,17 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     sleep: async () => undefined,
   };
   const transaction = { inTransaction: <T,>(work: () => Promise<T>) => work() };
-  const host = memoryHost({ [PATH]: AGREED });
+  let folder: Folder = 'memory';
+  const host = memoryHost({ [pathIn(folder)]: AGREED });
+  const text = (): string | null => host.main[pathIn(folder)] ?? null;
   const proposals = storedProposals(agreed());
   const input = () => {
-    const text = host.main[PATH];
+    const now = text();
 
     return {
       keys: { line: null, station: null },
-      source: MemorySetSource.of({ repository: HANDBOOK, path: 'memory' }),
-      files: PATH in host.main ? [{ name: NAME, file: fileOf(text) }] : [],
+      source: MemorySetSource.of({ repository: HANDBOOK, path: folder }),
+      files: now === null ? [] : [{ name: NAME, file: fileOf(now) }],
       writable: true,
       lines: [],
       revisions: () => {
@@ -349,8 +388,8 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     telemetryInMemory(),
   );
   const newest = () => itemAt(host.pulls, host.pulls.length - 1);
-  const changes = (text: string | null): void => {
-    host.committed(text === null ? {} : { [PATH]: text });
+  const changes = (to: string | null): void => {
+    host.committed(to === null ? {} : { [pathIn(folder)]: to });
   };
   const settles = async (merged: boolean): Promise<void> => {
     const pull = newest();
@@ -381,11 +420,20 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
         }
         return;
       case 'rewrite':
-        changes(rewritten(host.main[PATH] ?? null));
+        changes(rewritten(text()));
         return;
       case 'remove':
         changes(null);
         return;
+      case 'move': {
+        const now = text();
+
+        if (now !== null) {
+          folder = folder === 'memory' ? 'notes' : 'memory';
+          changes(now);
+        }
+        return;
+      }
       case 'apply': {
         set = set.update(input());
         const [event] = set.pullEvents();
@@ -445,16 +493,16 @@ oracleProperty({
   id: 'memory-wishes',
   law: {
     statement:
-      'A memory a person agreed to forget gets one pull request, which deletes its file, only while the text that person saw still stands: as the last apply left it, and on the main branch. Otherwise the next drafting lets the wish go, says that nobody dismissed it, names no pull request for it, and closes the one it had. It is forgotten once that pull request merged or an apply removed the file, and dismissed once the team closed it. A pull request a person pushed to stays as it is, and so does the wish in it. A text the team brought back is the text the person saw. Hearing again of an old apply changes nothing.',
+      'A memory a person agreed to forget gets one pull request, which deletes its file, only while the text that person saw still stands: as the last apply left it, and on the main branch. Otherwise the next drafting closes the pull request it had. When the team changed the memory it lets the wish go and says so; when an apply removed the memory, the wish is fulfilled by the team. While the file is gone from the main branch and no apply has told whether it was removed or moved, the wish waits; once moved, the file is deleted where it is now. It is forgotten once its pull request merged or an apply removed the file it deletes, and dismissed once the team closed it. A pull request a person pushed to stays as it is, and so does the wish in it. A text the team brought back is the text the person saw. Hearing again of an old apply changes nothing.',
     authority:
-      "MemoryProposalSet.outdated in memory-proposal-set.aggregate.ts: 'Closes accepted proposals to forget a memory the team changed or removed first, taking them out of their pull request before: nobody decided to forget the new text.' MemoryPullRequestsPort.draft: 'never deletes another text than the one decided on'. MemoryPullRequest in memory-pull-request.vo.ts: 'It is held once a person pushed to its branch: Spotlight then leaves it as it is'.",
+      "MemoryProposalSet.outdated in memory-proposal-set.aggregate.ts: 'A changed one closes, as nobody decided to forget the new text; a removed one is forgotten.' MemoryPullRequestsPort.draft: 'never deletes another text than the one decided on'. MemoryPullRequest in memory-pull-request.vo.ts: 'It is held once a person pushed to its branch: Spotlight then leaves it as it is'.",
     limits:
-      'One wish of one task, in a folder Spotlight may write to: one it may not write to, other memories in the same pull request, and lines that end another way are in plain tests. An open pull request is looked at again only when something of its task is drafted, which each draft step here says is so. A code host that does not answer, and a change merged between the look at the main branch and the merge of the pull request, are not here: the host refuses that merge.',
+      'One wish of one task, in a folder Spotlight may write to: one it may not write to, other memories in the same pull request, lines that end another way, and that the apply itself asks for the next drafting, are in plain tests. An open pull request is looked at again only when something of its task is drafted, which each draft step here says is so. A code host that does not answer, and a change merged between the look at the main branch and the merge of the pull request, are not here: the host refuses that merge.',
   },
   owns: [
     'src/contexts/memory/application/services/draft-memory-pull-requests.service.ts#DraftMemoryPullRequests.withoutOutdated',
     'src/contexts/memory/domain/aggregates/memory-proposal-set.aggregate.ts#MemoryProposalSet.outdated',
-    'src/contexts/memory/domain/services/memory-drafting.ts#isOutdated',
+    'src/contexts/memory/domain/services/memory-drafting.ts#teamFirst',
   ],
   histories: lives(FIRST, 6),
   label: (history) => history.join('; '),

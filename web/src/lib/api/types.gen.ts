@@ -6985,6 +6985,10 @@ export type ProposedMemoryResponseDto = {
    */
   closedBy: MemoryPersonResponseDto | null;
   settledAt: string | null;
+  /**
+   * Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging
+   */
+  ending: 'merged' | 'removed_by_team' | 'changed_by_team' | 'dismissed' | 'closed';
   harness: string | null;
   steps: Array<MemoryProvenanceStepResponseDto>;
   notes: Array<MemoryProvenanceNoteResponseDto>;

@@ -1,5 +1,6 @@
 import {
   MEMORY_PULL_REQUEST_STATE_NAMES,
+  MEMORY_ENDING_NAMES,
   MEMORY_STATE_NAMES,
   type ForgettingDto,
   type MemoryDraftDto,
@@ -249,6 +250,15 @@ export class ProposedMemoryResponseDto {
   @ApiProperty({ nullable: true, type: String, example: null })
   readonly settledAt: string | null;
 
+  @ApiProperty({
+    enum: MEMORY_ENDING_NAMES,
+    nullable: true,
+    example: null,
+    description:
+      'Why it is settled, null while it is not. merged: its pull request merged; removed_by_team: the team removed the memory it forgets first; changed_by_team: the team changed that memory first, so it was left as it is; dismissed: a person dismissed it in Spotlight; closed: its pull request closed without merging',
+  })
+  readonly ending: string | null;
+
   @ApiProperty({ nullable: true, type: String, example: 'claude-code' })
   readonly harness: string | null;
 
@@ -279,6 +289,7 @@ export class ProposedMemoryResponseDto {
       ? new MemoryPersonResponseDto(memory.closedBy)
       : null;
     this.settledAt = memory.settledAt;
+    this.ending = memory.ending;
     this.harness = memory.harness;
     this.steps = memory.steps.map(
       (each) => new MemoryProvenanceStepResponseDto(each),

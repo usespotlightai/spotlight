@@ -255,7 +255,11 @@ describe('drafting memory retirement pull requests', () => {
   });
 
   it('ends with no pull request when the team merged a change of the file that no apply brought in yet', async () => {
-    const run = drafting({ kind: 'changed', paths: ['memory/queues.md'] });
+    const run = drafting({
+      kind: 'changed',
+      paths: ['memory/queues.md'],
+      gone: [],
+    });
 
     await run.settle();
 

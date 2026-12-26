@@ -371,21 +371,17 @@ const settled = (state: State, how: 'merged' | 'closed'): State => {
 
   if (
     pull?.state !== 'open' ||
-    // The host does not merge the deletion of a file that changed since.
+    // The host does not merge the deletion of a file that changed or moved since.
     (how === 'merged' &&
       state.text !== null &&
-      pathIn(state.folder) === pull.deletes &&
-      state.text !== pull.text)
+      (pathIn(state.folder) !== pull.deletes || state.text !== pull.text))
   ) {
     return state;
   }
 
   return {
     ...state,
-    text:
-      how === 'merged' && pathIn(state.folder) === pull.deletes
-        ? null
-        : state.text,
+    text: how === 'merged' ? null : state.text,
     pulls: [...state.pulls.slice(0, -1), { ...pull, state: how }],
     retirements: state.retirements.map((each) =>
       each.is === 'in a pull request' && each.pull === number

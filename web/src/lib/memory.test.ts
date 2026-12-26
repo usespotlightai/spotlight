@@ -53,6 +53,7 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   acceptedBy: null,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -128,31 +129,35 @@ describe('proposalTitleOf', () => {
       forgets: FORGETTING,
       state: 'closed',
       acceptedBy: ada,
+      ending: 'changed_by_team',
     });
     const titled = (over: Partial<ProposedMemory>) =>
       proposalTitleOf({ ...kept, ...over });
 
     expect(proposalTitleOf(kept)).toBe('Kept delivery/retries');
     expect(leftAsItIsText(kept)).toBe(
-      'Ada chose to forget it, but the team changed or removed it first. Spotlight left it as it is.',
+      'Ada chose to forget it, but the team changed it first. Spotlight left it as it is.',
     );
     expect(
       leftAsItIsText({ ...kept, acceptedBy: { ...ada, name: null } }),
     ).toBe(
-      'Chosen to forget, but the team changed or removed it first. Spotlight left it as it is.',
+      'Chosen to forget, but the team changed it first. Spotlight left it as it is.',
     );
-    expect(titled({ closedBy: ada })).toBe('Dismissed');
-    expect(titled({ acceptedBy: null })).toBe('Dismissed');
-    expect(titled({ forgets: null })).toBe('Dismissed');
+    expect(titled({ closedBy: ada, ending: 'dismissed' })).toBe('Dismissed');
+    expect(titled({ ending: 'closed' })).toBe('Dismissed');
+  });
+
+  it('says a memory the team removed first is forgotten, though no pull request of Spotlight did it', () => {
     expect(
-      titled({
-        pullRequest: {
-          url: 'https://github.com/acme/handbook/pull/7',
-          state: 'closed',
-          held: false,
-        },
-      }),
-    ).toBe('Dismissed');
+      proposalTitleOf(
+        memory({
+          forgets: FORGETTING,
+          state: 'merged',
+          acceptedBy: { id: 'user_ada', name: 'Ada', image: null },
+          ending: 'removed_by_team',
+        }),
+      ),
+    ).toBe('Forgot delivery/retries');
   });
 
   it('says dismissed at once for one that was to be forgotten, before the server answers', () => {

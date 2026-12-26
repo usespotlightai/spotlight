@@ -88,7 +88,11 @@ const stageOf = (row: ProposalRow): MemoryProposalStage => {
       }
       return { kind: 'opened', written, acceptance };
     case 'merged':
-      if (!written || !row.settledAt || !acceptance) {
+      if (
+        !row.settledAt ||
+        !acceptance ||
+        (!written && (row.forgets === null || !row.applied))
+      ) {
         throw malformed();
       }
       return {

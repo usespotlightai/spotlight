@@ -76,6 +76,24 @@ const remembering = () =>
     recordedAt: AT,
   });
 
+const forgetting = () =>
+  MemoryProposal.forgetting({
+    id: MemoryProposalId.of('proposal_2'),
+    forgotten: {
+      key: MemoryKey.parse('delivery/queues'),
+      body: MemoryBody.of('Queues drain oldest first.'),
+      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+    },
+    reason: 'It is wrong now.',
+    provenance: MemoryProvenance.of({
+      taskId: TaskId.of('task_1'),
+      runId: RunId.of('run_1'),
+      steps: [3],
+      notes: [],
+    }),
+    recordedAt: AT,
+  });
+
 const accepted = () => remembering().accepted(UserId.of('user_2'), AT);
 
 describe('a stored memory proposal', () => {
@@ -105,25 +123,14 @@ describe('a stored memory proposal', () => {
       'closed on the code host',
       () => accepted().opened(WRITTEN).closed(AT, null),
     ],
+    ['forgetting a memory', () => forgetting()],
     [
-      'forgetting a memory',
-      () =>
-        MemoryProposal.forgetting({
-          id: MemoryProposalId.of('proposal_2'),
-          forgotten: {
-            key: MemoryKey.parse('delivery/queues'),
-            body: MemoryBody.of('Queues drain oldest first.'),
-            scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
-          },
-          reason: 'It is wrong now.',
-          provenance: MemoryProvenance.of({
-            taskId: TaskId.of('task_1'),
-            runId: RunId.of('run_1'),
-            steps: [3],
-            notes: [],
-          }),
-          recordedAt: AT,
-        }),
+      'forgetting a memory the team removed first',
+      () => forgetting().accepted(UserId.of('user_2'), AT).removedByTeam(AT),
+    ],
+    [
+      'forgetting a memory the team changed first',
+      () => forgetting().accepted(UserId.of('user_2'), AT).closed(AT, null),
     ],
   ])('reads back as it was saved when %s', (_, made) => {
     const proposal = made();
@@ -139,6 +146,14 @@ describe('a stored memory proposal', () => {
     );
     expect(() =>
       toProposal({ ...opened, state: 'merged', settledAt: null }),
+    ).toThrow('is merged without what that state needs');
+    expect(() =>
+      toProposal({
+        ...storedRow(accepted()),
+        state: 'merged',
+        settledAt: AT,
+        applied: true,
+      }),
     ).toThrow('is merged without what that state needs');
     expect(() => toProposal({ ...opened, state: 'closed' })).toThrow(
       'is closed without what that state needs',

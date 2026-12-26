@@ -42,7 +42,12 @@ export type DraftedPullRequest =
   /** A person pushed to the branch: Spotlight leaves it, and the pull request open from it, as they are. */
   | { readonly kind: 'held'; readonly pullRequest: HostedPullRequest | null }
   /** The default branch no longer holds the text to delete at these paths, so nothing was written. */
-  | { readonly kind: 'changed'; readonly paths: readonly string[] }
+  | {
+      readonly kind: 'changed';
+      readonly paths: readonly string[];
+      /** Those of the paths where it holds no file at all: removed, or moved. */
+      readonly gone: readonly string[];
+    }
   /** The pull request from the branch merged or closed before Spotlight wrote to it, so nothing was written. */
   | ({
       readonly kind: 'settled';

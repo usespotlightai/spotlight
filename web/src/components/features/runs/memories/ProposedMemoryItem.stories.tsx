@@ -28,6 +28,7 @@ const KEPT: ProposedMemory = {
   acceptedBy: { id: 'user_ada', name: 'Ada Lovelace', image: null },
   closedBy: null,
   settledAt: '2026-12-10T09:00:00.000Z',
+  ending: 'changed_by_team',
   harness: null,
   steps: [],
   notes: [],
@@ -59,7 +60,7 @@ export const KeptSinceTheTeamChangedIt: Story = {
     ).toBeVisible();
     await expect(
       canvas.getByText(
-        'Ada Lovelace chose to forget it, but the team changed or removed it first. Spotlight left it as it is.',
+        'Ada Lovelace chose to forget it, but the team changed it first. Spotlight left it as it is.',
       ),
     ).toBeVisible();
     await expect(canvas.queryByText('Dismissed')).toBeNull();

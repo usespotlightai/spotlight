@@ -46,6 +46,19 @@ const proposed = () =>
 
 const accepted = () => proposed().accepted(ACCEPTER, AT);
 
+const forgetting = () =>
+  MemoryProposal.forgetting({
+    id: MemoryProposalId.of('proposal_2'),
+    forgotten: {
+      key: MemoryKey.parse('queues'),
+      body: MemoryBody.of('Queues drain oldest first.'),
+      scope: SCOPE,
+    },
+    reason: 'The queue was removed.',
+    provenance: PROVENANCE,
+    recordedAt: AT,
+  }).accepted(ACCEPTER, AT);
+
 describe('a memory proposal', () => {
   it('waits for a person, with no acceptance and nothing to write', () => {
     const waiting = proposed();
@@ -107,23 +120,40 @@ describe('a memory proposal', () => {
   });
 
   it('keeps no name once merged when it forgets, though it waits for its apply', () => {
-    const merged = MemoryProposal.forgetting({
-      id: MemoryProposalId.of('proposal_2'),
-      forgotten: {
-        key: MemoryKey.parse('queues'),
-        body: MemoryBody.of('Queues drain oldest first.'),
-        scope: SCOPE,
-      },
-      reason: 'The queue was removed.',
-      provenance: PROVENANCE,
-      recordedAt: AT,
-    })
-      .accepted(ACCEPTER, AT)
-      .opened(WRITTEN)
-      .merged(AT);
+    const merged = forgetting().opened(WRITTEN).merged(AT);
 
     expect(merged.awaitsApply).toBe(true);
     expect(merged.reservesName).toBe(false);
+  });
+
+  it('is forgotten with nothing left to write or apply once the team removed the memory first', () => {
+    const removed = forgetting().removedByTeam(AT);
+
+    expect(removed.state).toBe('merged');
+    expect(removed.settledAt).toEqual(AT);
+    expect(removed.acceptance).toEqual(ACCEPTANCE);
+    expect(removed.written).toBeNull();
+    expect(removed.awaitsApply).toBe(false);
+    expect(() => accepted().removedByTeam(AT)).toThrow(
+      MemoryAlreadyDecidedError,
+    );
+    expect(() => forgetting().opened(WRITTEN).removedByTeam(AT)).toThrow(
+      MemoryAlreadyDecidedError,
+    );
+  });
+
+  it('says why it is settled', () => {
+    expect(proposed().ending).toBeNull();
+    expect(accepted().ending).toBeNull();
+    expect(accepted().opened(WRITTEN).ending).toBeNull();
+    expect(accepted().opened(WRITTEN).merged(AT).ending).toBe('merged');
+    expect(forgetting().removedByTeam(AT).ending).toBe('removed_by_team');
+    expect(forgetting().closed(AT, null).ending).toBe('changed_by_team');
+    expect(forgetting().closed(AT, ACCEPTER).ending).toBe('dismissed');
+    expect(proposed().closed(AT, ACCEPTER).ending).toBe('dismissed');
+    expect(forgetting().opened(WRITTEN).closed(AT, null).ending).toBe('closed');
+    expect(proposed().closed(AT, null).ending).toBe('closed');
+    expect(accepted().closed(AT, null).ending).toBe('closed');
   });
 
   it('is written in any memory set that sends its folder, and in no other', () => {
@@ -195,7 +225,7 @@ describe('a memory proposal', () => {
   });
 
   it('forgets a memory only for a reason of at most 500 characters', () => {
-    const forgetting = (reason: string) =>
+    const forgettingFor = (reason: string) =>
       MemoryProposal.forgetting({
         id: MemoryProposalId.of('proposal_2'),
         forgotten: {
@@ -208,10 +238,10 @@ describe('a memory proposal', () => {
         recordedAt: AT,
       });
 
-    expect(forgetting('  It is wrong now.  ').forgets?.reason).toBe(
+    expect(forgettingFor('  It is wrong now.  ').forgets?.reason).toBe(
       'It is wrong now.',
     );
-    expect(() => forgetting('   ')).toThrow('says why to forget');
-    expect(() => forgetting('x'.repeat(501))).toThrow('says why to forget');
+    expect(() => forgettingFor('   ')).toThrow('says why to forget');
+    expect(() => forgettingFor('x'.repeat(501))).toThrow('says why to forget');
   });
 });

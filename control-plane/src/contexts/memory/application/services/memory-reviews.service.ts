@@ -103,6 +103,7 @@ export class MemoryReviews {
           closedBy:
             stage.kind === 'closed' && stage.by ? await person(stage.by) : null,
           settledAt: proposal.settledAt?.toISOString() ?? null,
+          ending: proposal.ending,
           harness,
           steps: (steps ?? []).filter((each) =>
             proposal.provenance.steps.includes(each.index),

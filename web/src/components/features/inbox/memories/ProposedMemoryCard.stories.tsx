@@ -33,6 +33,7 @@ const PROPOSED: ProposedMemory = {
   acceptedBy: ADA,
   closedBy: null,
   settledAt: null,
+  ending: null,
   harness: null,
   steps: [],
   notes: [],
@@ -190,6 +191,7 @@ const KEPT: ProposedMemory = {
   forgets: FORGETS,
   draft: { ...PROPOSED.draft, text: '' },
   pullRequest: null,
+  ending: 'changed_by_team',
 };
 
 const keptSaying =
@@ -209,15 +211,20 @@ const keptSaying =
 export const KeptSinceTheTeamChangedIt: Story = {
   args: { memory: KEPT },
   play: keptSaying(
-    'Ada Lovelace chose to forget it, but the team changed or removed it first. Spotlight left it as it is.',
+    'Ada Lovelace chose to forget it, but the team changed it first. Spotlight left it as it is.',
   ),
 };
 
 export const KeptWithNobodyNamed: Story = {
   args: { memory: { ...KEPT, acceptedBy: { ...ADA, name: null } } },
   play: keptSaying(
-    'Chosen to forget, but the team changed or removed it first. Spotlight left it as it is.',
+    'Chosen to forget, but the team changed it first. Spotlight left it as it is.',
   ),
+};
+
+export const ForgottenSinceTheTeamRemovedIt: Story = {
+  args: { memory: { ...KEPT, state: 'merged', ending: 'removed_by_team' } },
+  play: headed('Forgot delivery/staging-restart', 'merged'),
 };
 
 export const Dismissed: Story = {
