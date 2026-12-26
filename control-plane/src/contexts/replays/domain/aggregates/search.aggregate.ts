@@ -782,12 +782,17 @@ export class Search extends EventRecorder {
     return this.state.asks;
   }
 
-  askedAs(requester: UserId | null, name: CandidateName): SearchAsk | null {
-    return (
-      this.state.asks.find(
-        (each) => each.isAskedBy(requester) && each.isNamed(name),
-      ) ?? null
-    );
+  // The same ask, sent earlier: by the same person, under the same name, and for the same pattern or for none.
+  earlierAsk(
+    requester: UserId | null,
+    name: CandidateName,
+    pattern: PatternAim | null,
+  ): SearchAsk | null {
+    return this.isFor(pattern)
+      ? (this.state.asks.find(
+          (each) => each.isAskedBy(requester) && each.isNamed(name),
+        ) ?? null)
+      : null;
   }
 
   briefed(ask: SearchAsk): boolean {
@@ -816,7 +821,16 @@ export class Search extends EventRecorder {
       );
   }
 
-  requestedAs(requester: UserId, name: CandidateName): readonly CandidateId[] {
+  // What the same person requested earlier under the same name, and for the same pattern or for none.
+  earlierRequests(
+    requester: UserId,
+    name: CandidateName,
+    pattern: PatternAim | null,
+  ): readonly CandidateId[] {
+    if (!this.isFor(pattern)) {
+      return [];
+    }
+
     return this.requested
       .filter(
         (each) => each.requestedBy.equals(requester) && each.name.equals(name),
@@ -859,6 +873,13 @@ export class Search extends EventRecorder {
           firstOf(this.state.asks)?.id ??
           null)
       : null;
+  }
+
+  // The code is the pattern's signal; its tasks may grow while the search runs.
+  private isFor(pattern: PatternAim | null): boolean {
+    const { aim } = this.state;
+
+    return aim?.code === pattern?.code && aim?.claim === pattern?.claim;
   }
 
   // Spotlight asked for it by itself, for a pattern it found, and no person did.

@@ -56,7 +56,7 @@ class Item implements HasPendingJob<Item> {
 
 const looping = (
   start: Item,
-  processed: (item: Item, save: (item: Item) => void) => Promise<Item>,
+  processed: (item: Item, save: (item: Item) => void) => Promise<Item | null>,
   leased: () => Promise<void> = async () => {},
 ) => {
   let stored = start;
@@ -124,6 +124,19 @@ describe('JobLoop', () => {
     await loop.processOnce();
 
     expect(loop.stored()).toMatchObject({ state: 'pending', spent: 5 });
+  });
+
+  it('leaves the job as it is when the process saved it itself', async () => {
+    const loop = looping(new Item(0, 'pending', false), async (item, save) => {
+      save(item.spending(5));
+
+      return null;
+    });
+
+    await loop.processOnce();
+
+    expect(loop.stored()).toMatchObject({ state: 'leased', spent: 5 });
+    expect(loop.error).not.toHaveBeenCalled();
   });
 
   it('waits until idle for a job another caller is still leasing', async () => {
