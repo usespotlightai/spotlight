@@ -9,7 +9,11 @@ import type {
 } from '@github/application/ports/pull-request-reviews.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { withByline } from '@github/infrastructure/github/byline';
-import { answered, call } from '@github/infrastructure/github/github.rest';
+import {
+  answered,
+  call,
+  callRetrying,
+} from '@github/infrastructure/github/github.rest';
 import {
   type ChangedFile,
   PullRequestLines,
@@ -226,14 +230,10 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
         };
       }
 
-      const listed = await userAnswered<ListedComment[]>(
-        await call(
-          `/repos/${repo}/pulls/${number}/reviews/${review.id}/comments?per_page=100`,
-          actor.token,
-        ),
-        'read the review’s comments',
+      const unmatched = await this.commentsOfPosted(
+        `/repos/${repo}/pulls/${number}/reviews/${review.id}`,
+        actor.token,
       );
-      const unmatched = [...listed];
 
       return {
         githubId: review.id,
@@ -257,6 +257,23 @@ export class GitHubPullRequestReviews implements PullRequestReviewsPort {
         }),
       };
     });
+  }
+
+  // The review is on GitHub by now. An error here would have it posted again, so without the list its comments are posted with no links.
+  private async commentsOfPosted(
+    review: string,
+    token: string,
+  ): Promise<ListedComment[]> {
+    try {
+      const listed = await answered<ListedComment[]>(
+        await callRetrying(`${review}/comments?per_page=100`, token),
+        'read the review’s comments',
+      );
+
+      return [...listed];
+    } catch {
+      return [];
+    }
   }
 
   private async changedFiles(
