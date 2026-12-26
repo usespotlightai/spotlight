@@ -47,6 +47,7 @@ export const JUDGE_PROPOSAL_ORIGINS = ['proof', 'draft'] as const;
 
 export type JudgeProposalOrigin = (typeof JUDGE_PROPOSAL_ORIGINS)[number];
 
+// unjudged: too few of its marks came in to say, or the station's live config is no longer the one it was proved against.
 // kept: the team enforces every claim the judge is stricter on.
 export const JUDGE_PROPOSAL_DECLINES = [
   'no-better',

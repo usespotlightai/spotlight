@@ -1219,7 +1219,18 @@ export class JudgeProposals implements PendingJobsPort {
 
     // What its marks say is about a judge the station no longer has: nothing is held, opened or told.
     if (!replay || !(await this.isForLive(proposal))) {
-      return this.saved(proposal.declinedAs('unjudged', null, now));
+      const declined = await this.saved(
+        proposal.declinedAs('unjudged', null, now),
+      );
+
+      this.logger.info(
+        {
+          stationId: proposal.station.stationId.value,
+          proposalId: proposal.id.value,
+        },
+        'Declined a judge proposal, as what it was proved against is no longer live',
+      );
+      return declined;
     }
     if (!proposal.changesClaims) {
       const declined = await this.saved(proposal.declinedAs('kept', null, now));

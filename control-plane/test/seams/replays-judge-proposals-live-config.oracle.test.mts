@@ -291,7 +291,7 @@ oracleProperty({
     authority:
       "judge-proposals.service.spec.ts: 'releases every hold once a later reading reads work people sent back, and then tells the team none is held'. config-pull-requests.spec.ts: 'stops when the live config moved on from the one the proposal was proved against'. That a hold is refused and a late proof declined is the code's own rule.",
     limits:
-      'Steps come one after another here; two at once: replays-held-judge-proposals. A hold for a config that is gone for good stays, and so does the notice about it, until the next hold or a reading of sent-back work. What a stop between a change and its notice leaves behind is not here, nor is what GitHub makes of the pull request.',
+      'Steps come one after another, and the live config never changes in the middle of one: a config that goes live between the look and the store, or after a hold was sent and before its pull request opens, is not stopped, and no oracle covers it. A hold for a config that is gone for good stays, and so does the notice about it, until the next hold or a reading of sent-back work. What a stop between a change and its notice leaves behind is not here, nor is what GitHub makes of the pull request.',
   },
   owns: [
     'src/contexts/replays/application/services/judge-proposals.service.ts#JudgeProposals.conclusionOf',
