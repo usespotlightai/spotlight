@@ -174,7 +174,7 @@ const tasksText = (count: number): string =>
   `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
 const gateShortOf = (short: GateShortfall): string =>
-  `Inconclusive: the search waited ${short.days} days for ${tasksText(short.needed)} the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only ${short.found} came. It is not known whether a candidate fixes the pattern.`;
+  `Inconclusive: the search waited ${short.days} days for ${tasksText(short.needed)} the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only ${short.found} came that it could replay. It is not known whether a candidate fixes the pattern.`;
 
 const inconclusiveOn = (compared: number, cutByCeiling = false): string =>
   cutByCeiling

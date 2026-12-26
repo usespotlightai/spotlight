@@ -114,7 +114,7 @@
     },
     "verdictDescription": {
       "comment": "Feedback without a verdict",
-      "approve": "Good to merge",
+      "approve": "Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.",
       "requestChanges": "Needs another pass before merging"
     },
     "you": "You"

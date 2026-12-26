@@ -273,8 +273,9 @@ export class SearchGate {
     );
   }
 
-  close(): SearchGate {
-    return this.with({ closed: true });
+  // Closed short of the tasks it needs, with those it could replay; the others are dropped.
+  closedWith(replayable: readonly GateTask[]): SearchGate {
+    return this.with({ closed: true, tasks: [...replayable] });
   }
 
   // Closed while it waits for its tasks or replays them.
@@ -310,20 +311,28 @@ export class SearchGate {
   }
 
   get hasEnough(): boolean {
-    return this.missing === 0;
+    return this.isEnough(this.state.tasks);
+  }
+
+  // Whether it can decide on these tasks.
+  isEnough(tasks: readonly GateTask[]): boolean {
+    return tasks.length >= this.needed;
   }
 
   get replaysEnded(): boolean {
     return this.allReplays.every((each) => each.hasEnded);
   }
 
-  // Its wait ran out before enough tasks came; one with enough waits on for its station, and one whose probe is still to be read, for how many it needs.
-  timedOut(at: Date): boolean {
+  // Its wait ran out before enough tasks came that can be replayed; one with enough waits on for its station, and one whose probe is still to be read, for how many it needs.
+  timedOut(
+    at: Date,
+    replayable: readonly GateTask[] = this.state.tasks,
+  ): boolean {
     const { until } = this;
 
     return (
       this.collects &&
-      !this.hasEnough &&
+      !this.isEnough(replayable) &&
       !this.probing &&
       !this.probeUnread &&
       until !== null &&

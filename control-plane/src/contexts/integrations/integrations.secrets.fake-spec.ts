@@ -69,7 +69,7 @@ export const injecting = (
         injectedSecretsOf(
           request.secrets.map((name) => {
             const secret = bound[name];
-            const host = new URL(request.url).hostname;
+            const { hostname: host, port } = new URL(request.url);
 
             if (secret === undefined) {
               throw Object.assign(
@@ -80,6 +80,12 @@ export const injecting = (
 
             if (secret.host !== host) {
               throw denied(`The ${name} secret is not bound to ${host}`);
+            }
+
+            if (port !== '') {
+              throw denied(
+                `The ${name} secret goes only to port 443 of ${host}`,
+              );
             }
 
             if (run !== null && !granted.has(`${run}:${name}`)) {

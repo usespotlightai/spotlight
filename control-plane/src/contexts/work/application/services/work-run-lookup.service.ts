@@ -29,6 +29,7 @@ import type {
   RunLocation,
   RunLookup,
   RunReasoning,
+  RunTurnLookup,
   WorkRunLookupPort,
 } from '@work/application/ports/work-run-lookup.port';
 import { reasoningTextOf } from '@work/application/rendering/reasoning-text';
@@ -128,6 +129,25 @@ export class WorkRunLookup implements WorkRunLookupPort {
       isolated: !run.policy.actsBeyondItself,
       checkouts: run.checkouts.length,
     };
+  }
+
+  // A run keeps where its first turn began and where the last turn that said so ended. Neither may speak for a turn that did not say.
+  async latestTurnOf(runId: RunId): Promise<RunTurnLookup | null> {
+    const run = firstOf(await this.facts.of([runId]));
+
+    return run === undefined
+      ? null
+      : {
+          startedAt: run.startedAt,
+          began:
+            run.startedFrom?.attempt === run.attempt
+              ? run.startedFrom.checkouts
+              : [],
+          ended:
+            run.working || run.failed || run.endHeadsAttempt !== run.attempt
+              ? []
+              : run.endHeads,
+        };
   }
 
   async locationOf(runId: RunId): Promise<RunLocation | null> {

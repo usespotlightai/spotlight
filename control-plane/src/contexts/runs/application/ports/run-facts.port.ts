@@ -112,6 +112,8 @@ export interface RunFacts {
     readonly path: string;
     readonly commit: string;
   }[];
+  /** The attempt that reported the end heads; none where nobody noted it. A later attempt that reports none keeps them. */
+  readonly endHeadsAttempt: number | null;
 }
 
 interface RunTimeSpentFact {
@@ -123,6 +125,8 @@ interface RunTimeSpentFact {
 interface RunStartedFromFact {
   readonly archiveId: string | null;
   readonly archiveRestoredFrom: WorkingCopyRequirement | null;
+  /** The attempt that reported it: a run keeps its first starting point. */
+  readonly attempt: number;
   readonly at: Date;
   readonly checkouts: readonly {
     readonly path: string;

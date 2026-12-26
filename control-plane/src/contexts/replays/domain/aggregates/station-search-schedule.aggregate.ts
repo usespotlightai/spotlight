@@ -42,6 +42,7 @@ interface ReplacedSchedule {
   readonly lastSkip: SearchSkip | null;
   readonly alertPendingSince: Date | null;
   readonly checkAfter: Date;
+  // No longer read; kept so that the release before can still read a pending start.
   readonly startedCheckAfter: Date;
 }
 
@@ -73,8 +74,10 @@ const includes = (tasks: readonly TaskId[], task: TaskId): boolean =>
 const sameTime = (one: Date | null, other: Date | null): boolean =>
   one?.getTime() === other?.getTime();
 
+const earlierOf = (one: Date, other: Date): Date => (one < other ? one : other);
+
 const earlier = (one: Date | null, other: Date | null): Date | null =>
-  one && other ? (one < other ? one : other) : (one ?? other);
+  one && other ? earlierOf(one, other) : (one ?? other);
 
 interface State {
   readonly station: ReplayedStation;
@@ -584,11 +587,9 @@ export class StationSearchSchedule extends EventRecorder {
             this.state.alertPendingSince,
             replaced.alertPendingSince,
           ),
-          checkAfter: sameTime(
-            this.state.checkAfter,
-            replaced.startedCheckAfter,
-          )
-            ? replaced.checkAfter
+          // A look since may have made it wait for the period of the start it takes back.
+          checkAfter: sameTime(this.state.lastStartedAt, step.at)
+            ? earlierOf(this.state.checkAfter, replaced.checkAfter)
             : this.state.checkAfter,
         })
       : withdrawn;

@@ -42,6 +42,7 @@ const outputs = (runs: readonly AgentRun[]) =>
         partial<RunFacts>({
           runId: RunId.of('run_build'),
           startedFrom: {
+            attempt: 1,
             archiveId: null,
             archiveRestoredFrom: null,
             at: AT,

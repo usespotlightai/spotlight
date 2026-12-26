@@ -4,6 +4,7 @@
 //   the same two, while the first awaits a value                // → neither goes out, each with its own reason
 //   one secret in ?key and one in ?KEY for one host             // → both go out, since a query parameter tells capitals apart
 //   a host written API.Example.com                              // → a request to api.example.com gets the secret, one to eu.api.example.com not
+//   a request to port 8443 of a bound host                   // → it gets no secret, and the reason names port 443
 //   a secret bound to no host that allows the sandbox           // → the sandbox gets it, no request does
 import type { InjectedSecrets } from '@secrets/application/contracts/injected-secrets.contract';
 import type { FetchedSecrets } from '@secrets/application/contracts/run-secret-fetch.contract';
@@ -111,21 +112,45 @@ const HISTORIES: readonly History[] = SECRETS.flatMap((first) => [
   ]),
 ]);
 
-// The address of a request, and the host of a binding that it goes to.
-const ADDRESSES: Readonly<Record<string, Place['host'] | null>> = {
-  'https://api.example.com/v1?key=1': API,
-  'https://API.Example.COM:443/v1': API,
-  'https://mcp.example.com/': MCP,
+// The host of a binding that a request goes to, and whether it goes to another port than 443 there.
+interface Goal {
+  readonly host: Place['host'];
+  readonly isOtherPort: boolean;
+}
+
+const on443 = (host: Place['host']): Goal => ({ host, isOtherPort: false });
+
+const onAnotherPort = (host: Place['host']): Goal => ({
+  host,
+  isOtherPort: true,
+});
+
+const ADDRESSES: Readonly<Record<string, Goal | null>> = {
+  'https://api.example.com/v1?key=1': on443(API),
+  'https://API.Example.COM:443/v1': on443(API),
+  'https://mcp.example.com/': on443(MCP),
+  'https://api.example.com:8443/v1': onAnotherPort(API),
+  'https://api.example.com:80/v1': onAnotherPort(API),
+  'https://MCP.example.com:4430/': onAnotherPort(MCP),
   'http://api.example.com/v1': null,
+  'http://api.example.com:443/v1': null,
+  'https://eu.api.example.com:8443/': null,
   'https://example.com/': null,
   'https://eu.api.example.com/': null,
   'https://api.example.com.example.net/': null,
   'https://api.example.com@example.net/': null,
 };
 
+const TOOL_CALLS: Readonly<Record<string, Goal>> = {
+  'https://api.example.com/': on443(API),
+  'https://mcp.example.com/': on443(MCP),
+  'https://api.example.com:8443/': onAnotherPort(API),
+};
+
 const REASONS = [
   ['not found', /^Secret (\w+) not found\./],
   ['not bound', /^Secret (\w+) is not bound to /],
+  ['only on port 443', /^Secret (\w+) is bound to \S+, but only on port 443\./],
   ['only one of them', /^Secrets (\w+) and \w+ are both injected in /],
   ['no value', /^Secret (\w+) has no value\./],
   ['more than one line', /^Secret (\w+) contains more than one line\./],
@@ -148,7 +173,7 @@ interface Handed {
   // Per address: what is injected, or the secret that keeps the request back and why.
   readonly requests: Readonly<Record<string, readonly string[]>>;
   readonly standIns: Readonly<Record<string, readonly string[]>>;
-  // Per secret and host, for a tool call of the run whose egress fetched them.
+  // Per secret and address, for a tool call of the run whose egress fetched them.
   readonly toolCalls: Readonly<Record<string, readonly string[]>>;
   readonly sandbox: Answers;
 }
@@ -201,7 +226,7 @@ const toEgress = (asked: History): Answers => {
 };
 
 const requestTo = (
-  host: Place['host'] | null,
+  goal: Goal | null,
   asked: History,
   standIn: boolean,
 ): readonly string[] => {
@@ -215,10 +240,13 @@ const requestTo = (
   const injected: string[] = [];
 
   for (const each of once(asked)) {
-    const at = each.places.find((one) => one.host === host);
+    const at = each.places.find((one) => one.host === goal?.host);
 
     if (!at) {
       return [each.name, 'not bound'];
+    }
+    if (goal?.isOtherPort) {
+      return [each.name, 'only on port 443'];
     }
     if (taken.some((other) => clash(at, other))) {
       return [each.name, 'only one of them'];
@@ -254,10 +282,10 @@ const toSandbox = (each: Settings): Answer => {
 };
 
 const overAddresses = <T,>(
-  of: (host: Place['host'] | null) => T,
+  of: (goal: Goal | null) => T,
 ): Readonly<Record<string, T>> =>
   Object.fromEntries(
-    Object.entries(ADDRESSES).map(([url, host]) => [url, of(host)]),
+    Object.entries(ADDRESSES).map(([url, goal]) => [url, of(goal)]),
   );
 
 const expectedOf = (asked: History): Handed => {
@@ -267,17 +295,19 @@ const expectedOf = (asked: History): Handed => {
     run: egress,
     host: egress,
     call: egress,
-    requests: overAddresses((host) => requestTo(host, asked, false)),
-    standIns: overAddresses((host) => requestTo(host, asked, true)),
+    requests: overAddresses((goal) => requestTo(goal, asked, false)),
+    standIns: overAddresses((goal) => requestTo(goal, asked, true)),
     toolCalls: Object.fromEntries(
       once(asked).flatMap((each) =>
-        [API, MCP].map((host) => {
-          const alone = requestTo(host === API ? API : MCP, [each], false);
-          const isBound = each.places.some((at) => at.host === host);
+        Object.entries(TOOL_CALLS).map(([url, goal]) => {
+          const alone = requestTo(goal, [each], false);
+          const isServed =
+            !goal.isOtherPort &&
+            each.places.some((at) => at.host === goal.host);
 
           return [
-            `${each.name} to ${host}`,
-            isHere(each) && isBound && egress[each.name] === 'only one of them'
+            `${each.name} to ${url}`,
+            isHere(each) && isServed && egress[each.name] === 'only one of them'
               ? [each.name, 'no grant']
               : alone,
           ];
@@ -441,9 +471,9 @@ const handed = async (asked: History): Promise<Handed> => {
   }
 
   for (const name of new Set(names)) {
-    for (const host of [API, MCP]) {
-      toolCalls[`${name} to ${host}`] = await sentBy(
-        injection.forRun({ ...run, secrets: [name], url: `https://${host}/` }),
+    for (const url of Object.keys(TOOL_CALLS)) {
+      toolCalls[`${name} to ${url}`] = await sentBy(
+        injection.forRun({ ...run, secrets: [name], url }),
       );
     }
   }
@@ -518,11 +548,11 @@ oracleProperty({
   id: 'secrets-that-each-way-hands-out',
   law: {
     statement:
-      'For the same secrets of a workspace, the egress of a run, a host and the egress of a network call get the same ones, for the same hosts, in the same header or query parameter, and the same reason for each of the others. A secret goes to exactly the hosts it is bound to, over https, whatever the case the host was written in, and never to a host above, below or beside one of them. Of two secrets in the same place of a request to the same host only the first goes out, also when that one has no value yet. A header is the same in any case, a query parameter is not. A secret that is not in the workspace is not found, one with no host is not bound, one with no value says so, and one of more than one line is not sent. A request of Spotlight itself has all the secrets it asks for or none, and names the first that keeps it back; the stand-ins go to the same places. A tool call of a run gets what the egress of that run got, for that host. The sandbox of a run gets the value of a secret that allows it, whatever hosts the secret is bound to, when the value has at least 8 characters.',
+      'For the same secrets of a workspace, the egress of a run, a host and the egress of a network call get the same ones, for the same hosts, in the same header or query parameter, and the same reason for each of the others. A secret goes to exactly the hosts it is bound to, over https on port 443, whatever the case the host was written in, and never to a host above, below or beside one of them. For another port of a bound host the reason names port 443. Of two secrets in the same place of a request to the same host only the first goes out, also when that one has no value yet. A header is the same in any case, a query parameter is not. A secret that is not in the workspace is not found, one with no host is not bound, one with no value says so, and one of more than one line is not sent. A request of Spotlight itself has all the secrets it asks for or none, and names the first that keeps it back; the stand-ins go to the same places. A tool call of a run gets what the egress of that run got, for that host. The sandbox of a run gets the value of a secret that allows it, whatever hosts the secret is bound to, when the value has at least 8 characters.',
     authority:
-      "secret.aggregate.spec.ts: 'is granted for each host it is bound to, for that run alone', 'is granted for no host when bound to no host', 'is never injected over plain http, even to its host' and 'gives a sandbox a value only when the secret allows it and the value fits the sandbox'. run-secret-fetches.service.spec.ts: 'denies what it cannot grant, a secret that awaits a value too, says why, and grants the rest' and 'denies, and grants nothing of, a secret injected in the same header for the same host as one before it'. call-secret-fetches.service.spec.ts: 'says why it seals no secret that is missing, bound nowhere, more than one line, or awaiting a value'. secret-injection.service.spec.ts: 'rejects two secrets injected in one header for one host', 'injects nothing of another workspace' and 'injects a secret granted to the run for a host it is bound to'. sandbox-env-reveals.service.spec.ts: 'denies a secret that does not allow the sandbox, one without a value and one the workspace does not have'. That a secret with no value keeps its place, and that the three ways agree, is written nowhere: it is what the code does.",
+      "secret.aggregate.spec.ts: 'is granted for each host it is bound to, for that run alone', 'is granted for no host when bound to no host', 'is never injected over plain http, even to its host', 'is injected over https with port 443 written out', 'is never injected on another port of its host, and says what to do' and 'gives a sandbox a value only when the secret allows it and the value fits the sandbox'. run-secret-fetches.service.spec.ts: 'denies what it cannot grant, a secret that awaits a value too, says why, and grants the rest' and 'denies, and grants nothing of, a secret injected in the same header for the same host as one before it'. call-secret-fetches.service.spec.ts: 'says why it seals no secret that is missing, bound nowhere, more than one line, or awaiting a value'. secret-injection.service.spec.ts: 'rejects two secrets injected in one header for one host', 'injects nothing of another workspace' and 'injects a secret granted to the run for a host it is bound to'. sandbox-env-reveals.service.spec.ts: 'denies a secret that does not allow the sandbox, one without a value and one the workspace does not have'. That a secret with no value keeps its place, and that the three ways agree, is written nowhere: it is what the code does.",
     limits:
-      'Up to three of fourteen secrets, asked for in every order, also the same one again. The secrets do not change meanwhile. The addresses are eight, and none has a port other than 443: Spotlight injects a secret in its own request to any port of a bound host, while egress sends one only to port 443, and which of the two is right is open. The value that a host has itself (a harness key) is not here, and neither is what egress does with what it gets, the permission of the operator (pools-that-take-secrets), which runner asks (runner-that-gets-the-secrets), a value that cannot be decrypted, or the row lock and encryption of the database. The repositories are in memory.',
+      'Up to three of fourteen secrets, asked for in every order, also the same one again. The secrets do not change meanwhile. The addresses are thirteen, and those of a tool call three. Egress gets hosts and no port, and that it sends a secret only to port 443 is not checked here. The value that a host has itself (a harness key) is not here, and neither is what egress does with what it gets, the permission of the operator (pools-that-take-secrets), which runner asks (runner-that-gets-the-secrets), a value that cannot be decrypted, or the row lock and encryption of the database. The repositories are in memory.',
   },
   owns: [
     'src/contexts/secrets/application/services/run-secret-fetches.service.ts#RunSecretFetches.fetchSecrets',

@@ -177,7 +177,10 @@ export const run = pgTable(
     startedFromAttempt: integer('started_from_attempt'),
     startedFromAt: timestamptz('started_from_at'),
     endHeads: jsonb('end_heads')
-      .$type<readonly CheckoutHeadParts[]>()
+      .$type<
+        // The attempt that reported it; none on a row an older server wrote.
+        readonly (CheckoutHeadParts & { readonly attempt?: number })[]
+      >()
       .notNull()
       .default([]),
     askedAPerson: boolean('asked_a_person').notNull().default(false),
