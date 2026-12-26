@@ -40,12 +40,14 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { itemAt } from '@shared-kernel/domain/item-at';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
 import type { Subscription } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy } from './support/laws.mjs';
+import { and, eq, inArray, sql } from './support/sql';
 
 const TOUCHED = 'live-race.touched';
 const READY_WAIT_MS = 10_000;
@@ -162,22 +164,16 @@ const writer: fc.Arbitrary<Writer> = fc.record({
   ),
 });
 
-const race: fc.Arbitrary<Race> = fc
-  .record({
-    before: fc.integer({ min: 0, max: 4 }),
-    back: fc.nat({ max: 4 }),
-    writers: fc.array(writer, { minLength: 2, maxLength: 5 }),
-    opensAfterMs: fc.integer({ min: 0, max: 6 }),
-    trimsAfterMs: fc.oneof(
-      { weight: 3, arbitrary: fc.constant(null) },
-      { weight: 2, arbitrary: fc.integer({ min: 0, max: 6 }) },
-    ),
-  })
-  .map(({ before, back, ...rest }) => ({
-    before,
-    resumeBack: Math.min(back, before),
-    ...rest,
-  }));
+const race: fc.Arbitrary<Race> = fc.record({
+  before: fc.integer({ min: 0, max: 4 }),
+  resumeBack: fc.nat({ max: 4 }),
+  writers: fc.array(writer, { minLength: 2, maxLength: 5 }),
+  opensAfterMs: fc.integer({ min: 0, max: 6 }),
+  trimsAfterMs: fc.oneof(
+    { weight: 3, arbitrary: fc.constant(null) },
+    { weight: 2, arbitrary: fc.integer({ min: 0, max: 6 }) },
+  ),
+});
 
 interface Written {
   readonly marker: string;
@@ -302,7 +298,7 @@ const raced = async (input: Race): Promise<Raced> => {
 
   feed.published.length = 0;
   const since = new Map<LiveChannel, number>([
-    [channels[0], input.before - input.resumeBack],
+    [channels[0], Math.max(0, input.before - input.resumeBack)],
     [channels[1], 0],
   ]);
   const heard: MessageEvent[] = [];
@@ -374,21 +370,54 @@ const raced = async (input: Race): Promise<Raced> => {
   }
 };
 
-const RUNS = { numRuns: 60 };
-
-const racing = (holds: (result: Raced) => boolean) =>
-  fc.asyncProperty(race, async (input) => holds(await raced(input)));
-
 const raceSequences = (result: Raced, channel: LiveChannel) =>
   result.done
     .flatMap((each) => each.sequenced.flat())
     .filter((notice) => notice.channel === channel)
     .map((notice) => notice.sequence);
 
-describe('writers publishing live changes at the same moment', () => {
-  it('gives every committed notice its own sequence, so a channel counts up by one with no gap', async () => {
-    await fc.assert(
-      racing((result) =>
+const TWO_WRITERS = {
+  name: 'two writers on two channels, one with a savepoint that rolls back',
+  history: {
+    before: 2,
+    resumeBack: 1,
+    writers: [
+      { on: [0, 1], ending: 'commit' },
+      { on: [0], ending: 'savepoint' },
+    ],
+    opensAfterMs: 0,
+    trimsAfterMs: null,
+  },
+} as const;
+
+oracleProperty({
+  id: 'live-sequence-races',
+  law: {
+    statement:
+      'Writers that publish live changes at the same moment number them so that each channel counts up by one with no gap, and the notices of one write stay together. A notice of a rolled-back transaction gets no number and is not sent; a committed one is stored and sent once. Each write is told the last sequence of its own notices. A stream that opens in the middle comes up to every head, by a full replay or by a reload that it is told of.',
+    authority:
+      "The race tests this replaces (#754): 'gives every committed notice its own sequence, so a channel counts up by one with no gap', 'gives the notices of one write on one channel a block of sequences no other write breaks into', 'never numbers or sends a notice of a rolled-back transaction, and sends each committed one once', 'stores a notice for every sequence it hands out, unless retention trimmed it', 'tells each write the last sequence of its own notices on each channel, and nothing of the others', 'brings a stream opened during the race up to every head, after a full replay or a told reload'.",
+    limits:
+      'Two channels, two to five writers, one stream and at most one trim. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/platform/live/drizzle-live-notice-log.ts#DrizzleLiveNoticeLog',
+    'src/platform/live/live-notices.ts#LiveNotices',
+    'src/platform/live/live-streams.ts#LiveStreams.open',
+    'src/platform/live/live-writes.ts#LiveWrites.headerOf',
+  ],
+  histories: {
+    arbitrary: race,
+    // The six tests before it had 60 each. The other 21 are what the oracle runs to check itself.
+    runs: 339,
+    fixedSeeds: [],
+    fixed: [TWO_WRITERS],
+  },
+  timeout: 180_000,
+  ...judgedBy<Race, Raced>(raced, [
+    {
+      law: 'a channel counts its committed notices up by one, with no gap',
+      holds: (result) =>
         result.channels.every((channel, at) => {
           const before = at === 0 ? result.input.before : 0;
           const sequences = raceSequences(result, channel);
@@ -401,14 +430,22 @@ describe('writers publishing live changes at the same moment', () => {
             sequences.every((sequence) => sequence > before && sequence <= head)
           );
         }),
-      ),
-      RUNS,
-    );
-  }, 180_000);
-
-  it('gives the notices of one write on one channel a block of sequences no other write breaks into', async () => {
-    await fc.assert(
-      racing((result) =>
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({
+          ...outcome,
+          done: outcome.done.map((each) => ({
+            ...each,
+            sequenced: each.sequenced.map((notices) =>
+              notices.map((notice) => ({ ...notice, sequence: null })),
+            ),
+          })),
+        }),
+      },
+    },
+    {
+      law: 'no other write breaks into the block of sequences of one write',
+      holds: (result) =>
         result.done.every((each) =>
           each.sequenced.every((notices) =>
             result.channels.every((channel) => {
@@ -422,14 +459,22 @@ describe('writers publishing live changes at the same moment', () => {
             }),
           ),
         ),
-      ),
-      RUNS,
-    );
-  }, 180_000);
-
-  it('never numbers or sends a notice of a rolled-back transaction, and sends each committed one once', async () => {
-    await fc.assert(
-      racing((result) => {
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({
+          ...outcome,
+          done: outcome.done.map((each) => ({
+            ...each,
+            sequenced: each.sequenced.map((notices) =>
+              notices.flatMap((notice) => [notice, notice]),
+            ),
+          })),
+        }),
+      },
+    },
+    {
+      law: 'each committed notice is numbered and sent once, and none of a rolled-back transaction',
+      holds: (result) => {
         const sent = result.feed.published.map((each) =>
           markerOf(each.message.data),
         );
@@ -451,35 +496,41 @@ describe('writers publishing live changes at the same moment', () => {
             );
           }),
         );
-      }),
-      RUNS,
-    );
-  }, 180_000);
+      },
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({
+          ...outcome,
+          done: outcome.done.map((each) => ({
+            ...each,
+            written: each.written.map((one) => ({ ...one, kept: false })),
+          })),
+        }),
+      },
+    },
+    {
+      law: 'a notice is stored for every sequence, unless retention trimmed it',
+      holds: (result) =>
+        result.input.trimsAfterMs !== null ||
+        result.channels.every((channel) => {
+          const stored = result.stored
+            .filter((row) => row.channel === channel)
+            .map((row) => row.sequence)
+            .sort((one, other) => one - other);
 
-  it('stores a notice for every sequence it hands out, unless retention trimmed it', async () => {
-    await fc.assert(
-      racing(
-        (result) =>
-          result.input.trimsAfterMs !== null ||
-          result.channels.every((channel) => {
-            const stored = result.stored
-              .filter((row) => row.channel === channel)
-              .map((row) => row.sequence)
-              .sort((one, other) => one - other);
-
-            return (
-              stored.length === (result.heads.get(channel) ?? 0) &&
-              stored.every((sequence, at) => sequence === at + 1)
-            );
-          }),
-      ),
-      RUNS,
-    );
-  }, 180_000);
-
-  it('tells each write the last sequence of its own notices on each channel, and nothing of the others', async () => {
-    await fc.assert(
-      racing((result) =>
+          return (
+            stored.length === (result.heads.get(channel) ?? 0) &&
+            stored.every((sequence, at) => sequence === at + 1)
+          );
+        }),
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({ ...outcome, stored: outcome.stored.slice(1) }),
+      },
+    },
+    {
+      law: 'each write is told the last sequence of its own notices, and nothing of the others',
+      holds: (result) =>
         result.done.every((each) => {
           const last = new Map<string, number>();
 
@@ -502,14 +553,17 @@ describe('writers publishing live changes at the same moment', () => {
             (each.header?.split(',').sort().join(',') ?? null) === expected
           );
         }),
-      ),
-      RUNS,
-    );
-  }, 180_000);
-
-  it('brings a stream opened during the race up to every head, after a full replay or a told reload', async () => {
-    await fc.assert(
-      racing((result) => {
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({
+          ...outcome,
+          done: outcome.done.map((each) => ({ ...each, header: null })),
+        }),
+      },
+    },
+    {
+      law: 'a stream opened during the race comes up to every head, after a full replay or a told reload',
+      holds: (result) => {
         const at = result.heard.findIndex((event) => event.type === 'ready');
         const ready = itemAt(result.heard, at);
         const data =
@@ -549,76 +603,115 @@ describe('writers publishing live changes at the same moment', () => {
             ).every((sequence) => known.has(`${channel}@${sequence}`));
           })
         );
-      }),
-      RUNS,
+      },
+      broken: {
+        history: { fixed: TWO_WRITERS.name },
+        shows: (outcome) => ({ ...outcome, heard: [] }),
+      },
+    },
+  ]),
+});
+
+interface Left {
+  readonly left: number;
+  readonly writers: number;
+  readonly sweeps: number;
+}
+
+interface Swept {
+  readonly expected: number;
+  readonly waiting: number;
+  readonly sequences: readonly number[];
+  readonly markers: number;
+  readonly sent: number;
+}
+
+const swept = async ({ left, writers, sweeps }: Left): Promise<Swept> => {
+  const workspaceIds = [`ws_${randomUUID()}`, `ws_${randomUUID()}`] as const;
+  const channel = workspaceChannel(workspaceIds[0]);
+  const feed = new RecordingFeed();
+  const outbox = wiredTo(feed);
+  const notices = new LiveNotices(feed, log, logger);
+  const markers = Array.from({ length: left }, () => randomUUID());
+
+  for (const marker of markers) {
+    await context.inTransaction(() =>
+      log.hold([changedIn(workspaceIds[0], 'race', { marker })]),
     );
-  }, 180_000);
+  }
+
+  const soon = new Date(Date.now() + 60_000);
+  const done = await Promise.all([
+    ...Array.from({ length: writers }, () =>
+      writing(outbox, workspaceIds, { on: [0], ending: 'commit' }),
+    ),
+    ...Array.from({ length: sweeps }, async () => {
+      await notices.publishLeft(soon, 100);
+      return null;
+    }),
+  ]);
+  const stored = await db
+    .select({ sequence: liveNotice.sequence, ids: liveNotice.ids })
+    .from(liveNotice)
+    .where(inArray(liveNotice.channel, [channel]));
+  const waiting = await db
+    .select({ id: livePendingNotice.id })
+    .from(livePendingNotice)
+    .where(inArray(livePendingNotice.channel, [channel]));
+  const expected = [
+    ...markers,
+    ...done.flatMap((each) =>
+      each === null ? [] : each.written.map((one) => one.marker),
+    ),
+  ];
+
+  return {
+    expected: expected.length,
+    waiting: waiting.length,
+    sequences: stored.map((row) => row.sequence),
+    markers: new Set(stored.map((row) => row.ids.marker)).size,
+    sent: feed.published.length,
+  };
+};
+
+const LEFT_BY_SWEEPS: readonly Left[] = [1, 2, 3, 4, 5].flatMap((left) =>
+  [0, 1, 2, 3, 4].flatMap((writers) =>
+    [1, 2, 3].map((sweeps) => ({ left, writers, sweeps })),
+  ),
+);
+
+oracleProperty({
+  id: 'live-sequence-sweep',
+  law: {
+    statement:
+      'The notices of a process that stopped after the commit and before the numbering wait for a sweep, which numbers and sends each of them once, beside live writers and other sweeps.',
+    authority:
+      "The race test this replaces (#754): 'leaves its notices for the sweep, which numbers each of them once beside live writers'.",
+    limits:
+      'One channel. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: ['src/platform/live/live-notices.ts#LiveNotices.publishLeft'],
+  histories: { enumerated: LEFT_BY_SWEEPS },
+  label: ({ left, writers, sweeps }) =>
+    `${left} left, ${writers} writers, ${sweeps} sweeps`,
+  ...judgedBy<Left, Swept>(swept, [
+    {
+      law: 'each left notice is numbered and sent once',
+      holds: ({ expected, waiting, sequences, markers, sent }) =>
+        waiting === 0 &&
+        sequences.length === expected &&
+        markers === expected &&
+        Math.max(...sequences) === expected &&
+        sent === expected,
+      broken: {
+        history: { enumerated: '1 left, 0 writers, 1 sweeps' },
+        shows: (outcome) => ({ ...outcome, sent: outcome.sent + 1 }),
+      },
+    },
+  ]),
 });
 
 describe('a process that stops after the commit and before the numbering', () => {
-  it('leaves its notices for the sweep, which numbers each of them once beside live writers', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.integer({ min: 1, max: 5 }),
-        fc.integer({ min: 0, max: 4 }),
-        fc.integer({ min: 1, max: 3 }),
-        async (left, writers, sweeps) => {
-          const workspaceIds = [
-            `ws_${randomUUID()}`,
-            `ws_${randomUUID()}`,
-          ] as const;
-          const channel = workspaceChannel(workspaceIds[0]);
-          const feed = new RecordingFeed();
-          const outbox = wiredTo(feed);
-          const notices = new LiveNotices(feed, log, logger);
-          const markers = Array.from({ length: left }, () => randomUUID());
-
-          for (const marker of markers) {
-            await context.inTransaction(() =>
-              log.hold([changedIn(workspaceIds[0], 'race', { marker })]),
-            );
-          }
-
-          const soon = new Date(Date.now() + 60_000);
-          const done = await Promise.all([
-            ...Array.from({ length: writers }, () =>
-              writing(outbox, workspaceIds, { on: [0], ending: 'commit' }),
-            ),
-            ...Array.from({ length: sweeps }, async () => {
-              await notices.publishLeft(soon, 100);
-              return null;
-            }),
-          ]);
-          const stored = await db
-            .select({ sequence: liveNotice.sequence, ids: liveNotice.ids })
-            .from(liveNotice)
-            .where(inArray(liveNotice.channel, [channel]));
-          const waiting = await db
-            .select({ id: livePendingNotice.id })
-            .from(livePendingNotice)
-            .where(inArray(livePendingNotice.channel, [channel]));
-          const expected = [
-            ...markers,
-            ...done.flatMap((each) =>
-              each === null ? [] : each.written.map((one) => one.marker),
-            ),
-          ];
-
-          return (
-            waiting.length === 0 &&
-            stored.length === expected.length &&
-            new Set(stored.map((row) => row.ids.marker)).size ===
-              expected.length &&
-            Math.max(...stored.map((row) => row.sequence)) ===
-              expected.length &&
-            feed.published.length === expected.length
-          );
-        },
-      ),
-      { numRuns: 30 },
-    );
-  }, 120_000);
-
   it('tells the browsers of a left notice also when it cannot be numbered, and keeps it for the next sweep', async () => {
     const [full, open] = [`ws_${randomUUID()}`, `ws_${randomUUID()}`];
     const channel = workspaceChannel(full);

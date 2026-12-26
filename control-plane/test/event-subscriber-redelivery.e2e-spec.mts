@@ -30,6 +30,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
 import { CancelDetachedRun } from '@work/application/events/handlers/cancel-detached-run.handler';
 import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-run-endings.handler';
 import {
@@ -44,19 +45,20 @@ import { TaskRunDetached } from '@work/domain/events/task-run-detached.event';
 import { runOrderOf } from '@work/domain/value-objects/dispatch-order.fake-spec';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
-import { eq } from 'drizzle-orm';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
+import { judgedBy } from './support/laws.mjs';
 import { requestedBySpec } from './support/runs';
 import * as schema from './support/schema';
+import { eq } from './support/sql';
 
 const START = new Date('2026-11-01T09:00:00.000Z').getTime();
 const REDELIVERED_AFTER_MS = LEASE_MS + 1_000;
 const HOLDER = 'runner_holder';
-const RUNS = { numRuns: 60 };
+const RUNS = 60;
 
 interface Step {
   readonly event: number;
@@ -119,8 +121,54 @@ const about = (event: DomainEvent, runId: string): boolean =>
   event.runId instanceof RunId &&
   event.runId.value === runId;
 
-const sameJson = (one: unknown, other: unknown): boolean =>
-  JSON.stringify(one) === JSON.stringify(other);
+// What the subscriber left behind where it heard each event once, and where it heard them as delivered.
+interface Heard {
+  readonly once: unknown;
+  readonly asDelivered: unknown;
+}
+
+const heard = async <Subject,>(
+  steps: readonly Step[],
+  made: () => Promise<Subject>,
+  handling: (subject: Subject) => (event: number, at: number) => Promise<void>,
+  left: (subject: Subject) => Promise<unknown>,
+): Promise<Heard> => {
+  const deliveries = timed(steps);
+  const leftAfter = async (each: readonly Delivery[]): Promise<unknown> => {
+    const subject = await made();
+
+    await delivered(each, handling(subject));
+
+    return left(subject);
+  };
+  const [once, asDelivered] = await Promise.all([
+    leftAfter(firstOf(deliveries)),
+    leftAfter(deliveries),
+  ]);
+
+  return { once, asDelivered };
+};
+
+const AGAIN_AND_AT_ONCE = [
+  { event: 0, atOnce: false },
+  { event: 0, atOnce: true },
+];
+
+const judged = <History extends { readonly steps: readonly Step[] }>(
+  law: string,
+  cameTo: (history: History) => Promise<Heard>,
+) =>
+  judgedBy<History, Heard>(cameTo, [
+    {
+      law,
+      holds: ({ once, asDelivered }) =>
+        JSON.stringify(once) === JSON.stringify(asDelivered),
+      broken: {
+        history: { fixed: 'again and at once' },
+        shows: ({ once }) => ({ once, asDelivered: { heard: 'twice' } }),
+      },
+    },
+  ]);
 
 let database: TestDatabase;
 let context: DrizzleContext;
@@ -210,14 +258,6 @@ const completedRun = async (runId: string, failed: boolean): Promise<void> => {
 };
 
 type RunBefore = 'queued' | 'claimed' | 'completed' | 'failed' | 'cancelled';
-
-const runBefore = fc.constantFrom<RunBefore>(
-  'queued',
-  'claimed',
-  'completed',
-  'failed',
-  'cancelled',
-);
 
 const runIn = async (before: RunBefore): Promise<string> => {
   const runId = await claimedRun();
@@ -446,73 +486,155 @@ const usageState = async (runId: RunId): Promise<unknown> => {
   };
 };
 
-describe('a subscriber handed the same event again, later or at once', () => {
-  it('ends or detaches a dispatch as if it heard each event once', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.constantFrom<DispatchBefore>('ordered', 'enqueued', 'refused'),
-        fc.constantFrom<EndedAs>(
-          'completed',
-          'failed',
-          'exhausted',
-          'cancelled',
-        ),
-        stepsOver(2),
-        async (before, as, steps) => {
-          const deliveries = timed(steps);
-          const once = await dispatchIn(before);
-          const again = await dispatchIn(before);
+interface EndingHistory {
+  readonly before: DispatchBefore;
+  readonly as: EndedAs;
+  readonly steps: readonly Step[];
+}
 
-          await delivered(firstOf(deliveries), endingsOf(once, as));
-          await delivered(deliveries, endingsOf(again, as));
-
-          return sameJson(
-            await dispatchState(once),
-            await dispatchState(again),
-          );
-        },
+oracleProperty({
+  id: 'event-subscriber-redelivery-endings',
+  law: {
+    statement:
+      'However often a subscriber hears that a run ended or was detached, later or at once, its dispatch ends or detaches as if it heard each event once.',
+    authority:
+      "The redelivery test this replaces (#756): 'ends or detaches a dispatch as if it heard each event once'.",
+    limits:
+      'One dispatch, up to five deliveries of two events. A delivery that fails is tried once more.',
+  },
+  owns: [
+    'src/contexts/work/application/events/handlers/dispatch-run-endings.handler.ts#DispatchRunEndings.onRunEnded',
+    'src/contexts/work/application/events/handlers/dispatch-run-endings.handler.ts#DispatchRunEndings.onTaskRunDetached',
+  ],
+  histories: {
+    arbitrary: fc.record<EndingHistory>({
+      before: fc.constantFrom<DispatchBefore>('ordered', 'enqueued', 'refused'),
+      as: fc.constantFrom<EndedAs>(
+        'completed',
+        'failed',
+        'exhausted',
+        'cancelled',
       ),
-      RUNS,
-    );
-  }, 120_000);
+      steps: stepsOver(2),
+    }),
+    runs: RUNS,
+    fixedSeeds: [],
+    fixed: [
+      {
+        name: 'again and at once',
+        history: {
+          before: 'enqueued',
+          as: 'completed',
+          steps: AGAIN_AND_AT_ONCE,
+        },
+      },
+    ],
+  },
+  ...judged<EndingHistory>(
+    'a dispatch ends or detaches as if each event was heard once',
+    ({ before, as, steps }) =>
+      heard(
+        steps,
+        () => dispatchIn(before),
+        (runId) => endingsOf(runId, as),
+        dispatchState,
+      ),
+  ),
+});
 
-  it('cancels a detached run as if it heard the detachment once', async () => {
-    await fc.assert(
-      fc.asyncProperty(runBefore, stepsOver(1), async (before, steps) => {
-        const deliveries = timed(steps);
-        const once = await runIn(before);
-        const again = await runIn(before);
+interface CancellingHistory {
+  readonly before: RunBefore;
+  readonly steps: readonly Step[];
+}
 
-        await delivered(firstOf(deliveries), cancellingOf(once));
-        await delivered(deliveries, cancellingOf(again));
+oracleProperty({
+  id: 'event-subscriber-redelivery-cancelling',
+  law: {
+    statement:
+      'However often a subscriber hears that a run was detached, later or at once, the run is cancelled as if it heard it once.',
+    authority:
+      "The redelivery test this replaces (#756): 'cancels a detached run as if it heard the detachment once'.",
+    limits:
+      'One run, up to five deliveries of one event. A delivery that fails is tried once more.',
+  },
+  owns: [
+    'src/contexts/work/application/events/handlers/cancel-detached-run.handler.ts#CancelDetachedRun.on',
+  ],
+  histories: {
+    arbitrary: fc.record<CancellingHistory>({
+      before: fc.constantFrom<RunBefore>(
+        'queued',
+        'claimed',
+        'completed',
+        'failed',
+        'cancelled',
+      ),
+      steps: stepsOver(1),
+    }),
+    runs: RUNS,
+    fixedSeeds: [],
+    fixed: [
+      {
+        name: 'again and at once',
+        history: { before: 'claimed', steps: AGAIN_AND_AT_ONCE },
+      },
+    ],
+  },
+  ...judged<CancellingHistory>(
+    'a run is cancelled as if its detachment was heard once',
+    ({ before, steps }) =>
+      heard(steps, () => runIn(before), cancellingOf, runState),
+  ),
+});
 
-        return sameJson(await runState(once), await runState(again));
+interface UsageHistory {
+  readonly ran: readonly string[];
+  readonly failed: boolean;
+  readonly steps: readonly Step[];
+}
+
+oracleProperty({
+  id: 'event-subscriber-redelivery-usage',
+  law: {
+    statement:
+      'However often a subscriber hears that a run ended, later or at once, the usage of the run is recorded once.',
+    authority:
+      "The redelivery test this replaces (#756): 'records the usage of an ended run once, however often it hears the run ended'.",
+    limits:
+      'One run of up to three steps, up to five deliveries of one event. A delivery that fails is tried once more.',
+  },
+  owns: [
+    'src/contexts/runs/application/events/handlers/record-run-usage.handler.ts#RecordRunUsage.onRunEnded',
+  ],
+  histories: {
+    arbitrary: fc.record<UsageHistory>({
+      ran: fc.array(fc.constantFrom('build', 'test', 'lint'), {
+        maxLength: 3,
       }),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('records the usage of an ended run once, however often it hears the run ended', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(fc.constantFrom('build', 'test', 'lint'), { maxLength: 3 }),
-        fc.boolean(),
-        stepsOver(1),
-        async (steps, failed, redeliveries) => {
-          const deliveries = timed(redeliveries);
-          const once = await endedRunWith(steps, failed);
-          const again = await endedRunWith(steps, failed);
-
-          await delivered(firstOf(deliveries), recordingOf(once));
-          await delivered(deliveries, recordingOf(again));
-
-          return sameJson(
-            await usageState(once.runId),
-            await usageState(again.runId),
-          );
+      failed: fc.boolean(),
+      steps: stepsOver(1),
+    }),
+    runs: RUNS,
+    fixedSeeds: [],
+    fixed: [
+      {
+        name: 'again and at once',
+        history: {
+          ran: ['build', 'test'],
+          failed: false,
+          steps: AGAIN_AND_AT_ONCE,
         },
+      },
+    ],
+  },
+  ...judged<UsageHistory>(
+    'the usage of a run is recorded once',
+    ({ ran, failed, steps }) =>
+      heard(
+        steps,
+        () => endedRunWith(ran, failed),
+        recordingOf,
+        ({ runId }) => usageState(runId),
       ),
-      RUNS,
-    );
-  }, 120_000);
+  ),
 });

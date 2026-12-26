@@ -35,11 +35,13 @@ import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-re
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
-import { and, eq, isNull } from 'drizzle-orm';
+import { oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy } from './support/laws.mjs';
+import { and, eq, isNull } from './support/sql';
 
 const START = new Date('2026-11-01T09:00:00.000Z').getTime();
 const SETTLE_MS = 2 * 60 * 60 * 1000;
@@ -167,19 +169,23 @@ const sweep: fc.Arbitrary<Action> = fc.record({
   afterMs,
 });
 
-const round: fc.Arbitrary<readonly Action[]> = fc
-  .tuple(
-    fc.array(work, { minLength: 2, maxLength: 4 }),
-    fc.array(
-      fc.oneof(
-        { arbitrary: commit, weight: 4 },
-        { arbitrary: jump, weight: 3 },
-        { arbitrary: sweep, weight: 2 },
-      ),
-      { minLength: 1, maxLength: 4, size: 'max' },
+// What happens at once: the workers, and what comes in between them.
+interface Round {
+  readonly workers: readonly Action[];
+  readonly others: readonly Action[];
+}
+
+const round: fc.Arbitrary<Round> = fc.record({
+  workers: fc.array(work, { minLength: 2, maxLength: 4 }),
+  others: fc.array(
+    fc.oneof(
+      { arbitrary: commit, weight: 4 },
+      { arbitrary: jump, weight: 3 },
+      { arbitrary: sweep, weight: 2 },
     ),
-  )
-  .map(([workers, others]) => [...others, ...workers]);
+    { minLength: 1, maxLength: 4, size: 'max' },
+  ),
+});
 
 const rounds = fc.array(round, { minLength: 1, maxLength: 4, size: 'max' });
 
@@ -594,15 +600,21 @@ const settled = async (paced: readonly number[]): Promise<void> => {
   }
 };
 
-const raced = async (
-  all: readonly (readonly Action[])[],
-  paced: readonly number[],
-): Promise<Raced> => {
+interface History {
+  readonly rounds: readonly Round[];
+  readonly paces: readonly number[];
+}
+
+const raced = async ({
+  rounds: all,
+  paces: paced,
+}: History): Promise<Raced> => {
   await database.db.delete(eventOutbox);
   now = START;
   seen = seeing();
 
-  for (const [at, actions] of all.entries()) {
+  for (const [at, { workers, others }] of all.entries()) {
+    const actions = [...others, ...workers];
     const outcomes = await Promise.allSettled(
       actions.map((action, index) => performed(`m${at}.${index}`, action)),
     );
@@ -657,13 +669,6 @@ const answers = (result: Raced, by: string, marker: string): number =>
 const backoffMs = (attempts: number): number =>
   Math.min(2 ** attempts * 1000, 60 * 60 * 1000);
 
-const RUNS = { numRuns: 30 };
-
-const race = (holds: (result: Raced) => boolean) =>
-  fc.asyncProperty(rounds, paces, async (all, paced) =>
-    holds(await raced(all, paced)),
-  );
-
 beforeAll(async () => {
   database = await openDatabase('event_delivery_races');
   context = new DrizzleContext(database.db);
@@ -710,81 +715,148 @@ afterAll(async () => {
   await database.close();
 });
 
-describe('domain events raced by delivery workers, failing subscribers, lost leases and the clock', () => {
-  it('delivers every committed event to each subscriber, unless it gave the delivery up', async () => {
-    await fc.assert(
-      race(
-        (result) =>
-          result.pending === 0 &&
-          result.rows.every((each) => !(each.delivered && each.deadLettered)) &&
-          result.seen.committed.every((marker) =>
-            HEARING_RANG.every(
-              (subscriber) =>
-                gaveUp(result, subscriber, marker) ||
-                (heard(result, subscriber, marker) > 0 &&
-                  (rowOf(result, subscriber, marker)?.delivered ?? true)),
-            ),
-          ),
-      ),
-      RUNS,
-    );
-  }, 300_000);
+const TRIED_AGAIN = {
+  name: 'one subscriber fails once, and then hears it',
+  history: {
+    rounds: [
+      {
+        workers: [
+          { kind: 'work', afterMs: 5 },
+          { kind: 'work', afterMs: 5 },
+        ],
+        others: [
+          {
+            kind: 'commit',
+            plans: [
+              {
+                flaky: 1,
+                callOut: 0,
+                style: 'quick',
+                failure: 'error',
+                slowMs: 0,
+              },
+            ],
+            ending: 'commit',
+            holdMs: 0,
+            afterMs: 0,
+          },
+        ],
+      },
+    ],
+    paces: [],
+  },
+} as const;
 
-  it('gives a delivery up exactly once, after its last attempt', async () => {
-    await fc.assert(
-      race(
-        (result) =>
-          result.rows.every(
-            (each) =>
-              each.attempts <= DEFAULT_RETRY.maxAttempts &&
-              (!each.deadLettered ||
-                each.attempts === DEFAULT_RETRY.maxAttempts),
-          ) &&
-          result.seen.committed.every((marker) =>
-            HEARING_RANG.every(
-              (subscriber) =>
-                result.seen.reports.filter(
-                  (each) => each === keyOf(subscriber, `ws_${marker}`),
-                ).length === (gaveUp(result, subscriber, marker) ? 1 : 0),
-            ),
-          ) &&
+oracleProperty({
+  id: 'event-delivery-races',
+  law: {
+    statement:
+      'Whatever workers, failing subscribers, lost leases and the clock do at once, each committed event reaches each of its subscribers and is settled once, and what a subscriber raised is recorded once. A subscriber that fails is tried again after a longer wait each time, and is given up once, after its last attempt. One worker at a time holds a delivery while its lease lasts. An event that rolled back is never delivered, and one is kept past a week only while a subscriber gave it up.',
+    authority:
+      "The race tests this replaces (#754): 'delivers every committed event to each subscriber, unless it gave the delivery up', 'gives a delivery up exactly once, after its last attempt', 'lets no two workers hold the same delivery while its lease lasts', 'never delivers an event whose transaction rolled back', 'settles each delivery once, and records what its subscriber raised once', 'tries a subscriber in the claiming transaction once per attempt, each after the backoff of the last', 'keeps an event a week on only while a subscriber gave its delivery up'.",
+    limits:
+      'Four subscribers of a test, in one process, up to four rounds of eight actions. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/platform/events/event-delivery.ts#EventDelivery.processDue',
+    'src/platform/events/event-outbox.ts#EventOutbox.record',
+    'src/platform/events/outbox-retention.ts#OutboxRetention.sweep',
+  ],
+  histories: {
+    arbitrary: fc.record<History>({ rounds, paces }),
+    // The seven tests before it had 30 each. The other 23 are what the oracle runs to check itself.
+    runs: 187,
+    fixedSeeds: [],
+    fixed: [TRIED_AGAIN],
+  },
+  timeout: 300_000,
+  ...judgedBy<History, Raced>(raced, [
+    {
+      law: 'every committed event reaches each subscriber, unless it gave the delivery up',
+      holds: (result) =>
+        result.pending === 0 &&
+        result.rows.every((each) => !(each.delivered && each.deadLettered)) &&
+        result.seen.committed.every((marker) =>
           HEARING_RANG.every(
             (subscriber) =>
-              (result.seen.outcomes.get(keyOf(subscriber, 'dead_lettered')) ??
-                0) ===
-              result.rows.filter(
-                (each) => each.subscriber === subscriber && each.deadLettered,
-              ).length,
+              gaveUp(result, subscriber, marker) ||
+              (heard(result, subscriber, marker) > 0 &&
+                (rowOf(result, subscriber, marker)?.delivered ?? true)),
           ),
-      ),
-      RUNS,
-    );
-  }, 300_000);
-
-  it('lets no two workers hold the same delivery while its lease lasts', async () => {
-    await fc.assert(
-      race((result) => result.seen.overlaps.length === 0),
-      RUNS,
-    );
-  }, 300_000);
-
-  it('never delivers an event whose transaction rolled back', async () => {
-    await fc.assert(
-      race((result) =>
+        ),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({ ...outcome, pending: 1 }),
+      },
+    },
+    {
+      law: 'a delivery is given up exactly once, after its last attempt',
+      holds: (result) =>
+        result.rows.every(
+          (each) =>
+            each.attempts <= DEFAULT_RETRY.maxAttempts &&
+            (!each.deadLettered || each.attempts === DEFAULT_RETRY.maxAttempts),
+        ) &&
+        result.seen.committed.every((marker) =>
+          HEARING_RANG.every(
+            (subscriber) =>
+              result.seen.reports.filter(
+                (each) => each === keyOf(subscriber, `ws_${marker}`),
+              ).length === (gaveUp(result, subscriber, marker) ? 1 : 0),
+          ),
+        ) &&
+        HEARING_RANG.every(
+          (subscriber) =>
+            (result.seen.outcomes.get(keyOf(subscriber, 'dead_lettered')) ??
+              0) ===
+            result.rows.filter(
+              (each) => each.subscriber === subscriber && each.deadLettered,
+            ).length,
+        ),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: {
+            ...outcome.seen,
+            reports: outcome.seen.committed.map((marker) =>
+              keyOf(STEADY, `ws_${marker}`),
+            ),
+          },
+        }),
+      },
+    },
+    {
+      law: 'no two workers hold the same delivery while its lease lasts',
+      holds: (result) => result.seen.overlaps.length === 0,
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: { ...outcome.seen, overlaps: [STEADY] },
+        }),
+      },
+    },
+    {
+      law: 'an event whose transaction rolled back is never delivered',
+      holds: (result) =>
         result.seen.rolledBack.every(
           (marker) =>
             [...HEARING_RANG].every(
               (subscriber) => !result.seen.calls.has(keyOf(subscriber, marker)),
             ) && result.rows.every((each) => each.marker !== marker),
         ),
-      ),
-      RUNS,
-    );
-  }, 300_000);
-
-  it('settles each delivery once, and records what its subscriber raised once', async () => {
-    await fc.assert(
-      race((result) =>
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: { ...outcome.seen, rolledBack: outcome.seen.committed },
+        }),
+      },
+    },
+    {
+      law: 'each delivery is settled once, and what its subscriber raised is recorded once',
+      holds: (result) =>
         result.seen.committed.every(
           (marker) =>
             [STEADY, FLAKY].every(
@@ -806,14 +878,25 @@ describe('domain events raced by delivery workers, failing subscribers, lost lea
                 ).length,
             ),
         ),
-      ),
-      RUNS,
-    );
-  }, 300_000);
-
-  it('tries a subscriber in the claiming transaction once per attempt, each after the backoff of the last', async () => {
-    await fc.assert(
-      race((result) =>
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: {
+            ...outcome.seen,
+            heard: new Map(
+              outcome.seen.committed.map((marker) => [
+                keyOf(STEADY, marker),
+                2,
+              ]),
+            ),
+          },
+        }),
+      },
+    },
+    {
+      law: 'a subscriber in the claiming transaction is tried once per attempt, each after the backoff of the last',
+      holds: (result) =>
         result.seen.committed.every((marker) => {
           const failing = result.seen.plans.get(marker)?.flaky ?? 0;
           const calls = result.seen.calls.get(keyOf(FLAKY, marker)) ?? [];
@@ -829,26 +912,33 @@ describe('domain events raced by delivery workers, failing subscribers, lost lea
             )
           );
         }),
-      ),
-      RUNS,
-    );
-  }, 300_000);
-
-  it('keeps an event a week on only while a subscriber gave its delivery up', async () => {
-    await fc.assert(
-      race(
-        (result) =>
-          [...new Set(result.keptAfterAWeek)].sort().join() ===
-          result.seen.committed
-            .filter((marker) =>
-              HEARING_RANG.some((subscriber) =>
-                gaveUp(result, subscriber, marker),
-              ),
-            )
-            .sort()
-            .join(),
-      ),
-      RUNS,
-    );
-  }, 300_000);
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          seen: { ...outcome.seen, calls: new Map() },
+        }),
+      },
+    },
+    {
+      law: 'an event is kept a week on only while a subscriber gave its delivery up',
+      holds: (result) =>
+        [...new Set(result.keptAfterAWeek)].sort().join() ===
+        result.seen.committed
+          .filter((marker) =>
+            HEARING_RANG.some((subscriber) =>
+              gaveUp(result, subscriber, marker),
+            ),
+          )
+          .sort()
+          .join(),
+      broken: {
+        history: { fixed: TRIED_AGAIN.name },
+        shows: (outcome) => ({
+          ...outcome,
+          keptAfterAWeek: outcome.seen.committed,
+        }),
+      },
+    },
+  ]),
 });
