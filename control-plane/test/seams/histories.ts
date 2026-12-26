@@ -43,6 +43,31 @@ export const sequences = <T>(
         ),
       ];
 
+// Every sequence of up to three steps, and those of four in which each of the first three changes what the model says.
+export const upToFourSteps = <Step, State>(
+  steps: readonly Step[],
+  begun: State,
+  after: (state: State, step: Step) => State,
+): (readonly Step[])[] => {
+  const changing = (from: State, most: number): (readonly Step[])[] =>
+    most === 0
+      ? [[]]
+      : steps.flatMap((step) => {
+          const to = after(from, step);
+
+          return JSON.stringify(to) === JSON.stringify(from)
+            ? []
+            : changing(to, most - 1).map((rest) => [step, ...rest]);
+        });
+
+  return [
+    ...sequences(steps, 3),
+    ...changing(begun, 3).flatMap((first) =>
+      steps.map((last) => [...first, last]),
+    ),
+  ];
+};
+
 export type Observe = (checkpoint: string, value: unknown) => void;
 
 // A failure is something the driver saw, not one of the oracle: the check compares it with none.
