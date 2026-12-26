@@ -43,9 +43,11 @@ import { HookFiringVersionConflictError } from '@integrations/domain/exceptions/
 import type { HookFiringRepository } from '@integrations/domain/repositories/hook-firing.repository';
 import { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
+import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
 import { HookOccurrenceKey } from '@integrations/domain/value-objects/hook-occurrence-key.vo';
 import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
+import type { HookStepOutcome } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import { Hook } from '@integrations/domain/value-objects/hook.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
@@ -90,6 +92,7 @@ const STEPS = [
   '3 s pass',
   '11 min pass',
   'n is put first',
+  'n is put first and b reads it',
   'b is taken out',
   'turned around',
   'deleted',
@@ -123,8 +126,8 @@ interface Seen {
 }
 
 const changed = (text: readonly Name[], step: Step): readonly Name[] => {
-  if (step === 'n is put first' && !text.includes('n')) {
-    return ['n', ...text];
+  if (step.startsWith('n is put first')) {
+    return text.includes('n') ? text : ['n', ...text];
   }
 
   if (step === 'b is taken out') {
@@ -148,6 +151,8 @@ type Went = 'goes on' | 'stops';
 class Rule {
   now = 0;
   text: readonly Name[] = ['a', 'b', 'c'];
+  // The text of b names the output of n.
+  reads = false;
   deleted = false;
   status: Status = 'pending';
   out = '';
@@ -243,6 +248,14 @@ class Rule {
   }
 
   #asks(dies: boolean): 'stops' {
+    const before = this.text.slice(0, this.text.indexOf('b'));
+
+    // What n answered can be read only after n.
+    if (this.reads && !(before.includes('n') && this.#done.has('n'))) {
+      this.status = 'failed';
+      return 'stops';
+    }
+
     this.out += 'b';
     this.asked = { until: this.now + HOST_WITHIN_MS, answer: null };
 
@@ -299,6 +312,7 @@ const byRule = (steps: readonly Step[]): readonly Seen[] => {
   return steps.map((step) => {
     rule.now += PASSES[step] ?? 0;
     rule.text = changed(rule.text, step);
+    rule.reads ||= step === 'n is put first and b reads it';
 
     if (step === 'deleted') {
       rule.deleted = true;
@@ -345,8 +359,24 @@ const hookOf = (text: readonly Name[]): ListeningHook => ({
   }),
 });
 
-const writtenAs = (name: HookStepName): WrittenStep =>
-  name.value === 'c'
+const writtenAs = (
+  name: HookStepName,
+  reads: boolean,
+  earlier: readonly HookStepOutcome[],
+): WrittenStep => {
+  if (
+    name.value === 'b' &&
+    reads &&
+    !earlier.some((each) => each.name.value === 'n')
+  ) {
+    return {
+      kind: 'unwritable',
+      name,
+      failure: HookFailure.unwritable('No such key: n'),
+    };
+  }
+
+  return name.value === 'c'
     ? { kind: 'call', name, tool: TOOL, with: {} }
     : {
         kind: 'request',
@@ -358,6 +388,7 @@ const writtenAs = (name: HookStepName): WrittenStep =>
         placement: ELSEWHERE,
         signing: { kind: 'hmac' },
       };
+};
 
 const never = <T,>(): Promise<T> => new Promise(() => {});
 
@@ -378,6 +409,7 @@ const doneAs = (name: HookStepName): StepResult => ({
 
 class Spotlight {
   text: readonly Name[] = ['a', 'b', 'c'];
+  reads = false;
   deleted = false;
   now = NOW.getTime();
   out = '';
@@ -530,7 +562,8 @@ class Spotlight {
     };
     const runtime = partial<HookRuntimePort>({
       hook: async () => (this.deleted ? null : hookOf(this.text)),
-      written: (_hook, step) => writtenAs(step),
+      written: (_hook, step, _instance, earlier) =>
+        writtenAs(step, this.reads, earlier),
     });
     const resolved = partial<ResolvedTool>({
       integration: Integration.of({
@@ -592,6 +625,7 @@ const lived = async (steps: readonly Step[]): Promise<readonly object[]> => {
   for (const step of steps) {
     spotlight.now += PASSES[step] ?? 0;
     spotlight.text = changed(spotlight.text, step);
+    spotlight.reads ||= step === 'n is put first and b reads it';
 
     if (step === 'deleted') {
       spotlight.deleted = true;
@@ -625,11 +659,11 @@ oracleProperty({
   id: 'hook-firing-steps',
   law: {
     statement:
-      'A firing takes the steps of its hook one after another, in the order they have in the hook when it takes them, and takes none that it has stored as done again, whatever becomes of the order. A step that waits for a host of the team is resumed first, wherever the hook has it now, and what it sent does not go out a second time. It goes out again only after an error, after two minutes without an answer, or where its worker died before it stored that it waits. A request is sent again after a refusal, no answer or the death of its worker. A tool that writes is called again only after it refused the call. If nobody learned how the call ended, the firing fails and does not call it again. A worker that dies holds the firing for ten minutes. Between two tries it waits two seconds, then twice as long each time. A firing whose hook is deleted takes no more steps. Every firing ends.',
+      'A firing takes the steps of its hook one after another, in the order they have in the hook when it takes them, and takes none that it has stored as done again, whatever becomes of the order. A step that waits for a host of the team is resumed first, wherever the hook has it now, also where its text now names the output of a step that has not run yet, and what it sent does not go out a second time. It goes out again only after an error, after two minutes without an answer, or where its worker died before it stored that it waits. A request is sent again after a refusal, no answer or the death of its worker. A tool that writes is called again only after it refused the call. If nobody learned how the call ended, the firing fails and does not call it again. A worker that dies holds the firing for ten minutes. Between two tries it waits two seconds, then twice as long each time. A step that has to go out, and names the output of a step that is not done before it, fails the firing. A firing whose hook is deleted takes no more steps. Every firing ends.',
     authority:
       "hook-firing.aggregate.spec.ts: 'takes the steps of its hook in order, never one done', 'takes a failed step again on its next attempt, and nothing after it', 'waits on one call at its last step, and resumes that call', 'is not claimed from a worker that still has the lease, only once its lease expires' and 'is retried later after a failure that allows a retry'; work-hook-firings.service.spec.ts: 'keeps steps done under their names when the hook changes between attempts', 'waits on a host without spending an attempt' and 'lets a firing of a deleted hook go'; hook-steps.service.spec.ts: 'answers a step taken again with what its call answered, and calls nothing', 'does not call again after a call that timed out, and says it may already have taken effect', 'calls again after the service refused the call' and 'gives up on a call no host answered by the time it waited until'. That a step which waits is resumed first after a change of the hook is the rule of this oracle.",
     limits:
-      'One firing that matches, of a hook with up to four steps, whose texts name no output of another step. A step that was taken out does not come back. Nothing loops, the task stays where it is, and one server at a time works. Up to three steps after each beginning, and then time enough and answers for the firing to end.',
+      'One firing that matches, of a hook with up to four steps, of which only the text of b may name the output of another one, that of n. A step that was taken out does not come back. Nothing loops, the task stays where it is, and one server at a time works. Up to three steps after each beginning, and then time enough and answers for the firing to end.',
   },
   owns: [
     'src/contexts/integrations/domain/aggregates/hook-firing.aggregate.ts#HookFiring.nextStepOf',
