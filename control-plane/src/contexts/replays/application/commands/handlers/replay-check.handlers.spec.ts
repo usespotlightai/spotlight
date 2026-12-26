@@ -2119,6 +2119,71 @@ describe('StopSupersededChecks', () => {
       });
     });
 
+    describe('or two plans of one commit are checked at the same station', () => {
+      const plan = (change: 'A' | 'B') => {
+        head = { commit: COMMITS.A, merged: null };
+
+        return job(change, `plan-${change}`, 42, COMMITS.A);
+      };
+
+      it('answers each its own check when their jobs run again, and starts nothing', async () => {
+        const one = idOf(await plan('A'));
+        await stoppingSuperseded();
+        const other = idOf(await plan('B'));
+        await stoppingSuperseded();
+        expect((await read(one)).result).toBe('undecided');
+
+        for (let again = 1; again <= 3; again += 1) {
+          expect(await plan('A')).toMatchObject({ id: one });
+          expect(await plan('B')).toMatchObject({ id: other });
+          await stoppingSuperseded();
+        }
+
+        expect((await read(other)).result).toBe('running');
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it.each([
+        ['is about to stop', false],
+        ['stopped', true],
+      ])(
+        'checks a later push anew that shared a check which another plan of the old commit %s',
+        async (_, isHeard) => {
+          const one = idOf(await plan('A'));
+          const later = () => {
+            head = { commit: COMMITS.B, merged: null };
+
+            return job('A', 'later', 42, COMMITS.B);
+          };
+
+          if (isHeard) {
+            await later();
+          }
+          await plan('B');
+          if (isHeard) {
+            await stoppingSuperseded();
+          }
+
+          const newest = idOf(await later());
+          await stoppingSuperseded();
+
+          expect(newest).not.toBe(one);
+          expect((await read(newest)).result).toBe('running');
+          expect(checks.stored.size).toBe(3);
+        },
+      );
+
+      it('leaves the check of the other plan alone when one that passed answers again', async () => {
+        const one = idOf(await plan('A'));
+        await passed(one);
+        const other = idOf(await plan('B'));
+        await stoppingSuperseded();
+
+        expect(await plan('A')).toMatchObject({ id: one });
+        expect((await read(other)).result).toBe('running');
+      });
+    });
+
     it('checks a commit of the base branch, which some CI jobs name, as before', async () => {
       const newest = idOf(await push('A'));
       const other = idOf(await job('B', 'comment-1', 42, COMMITS.base));

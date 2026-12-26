@@ -371,9 +371,15 @@ export class ReplayCheck extends EventRecorder {
     );
   }
 
-  // Whether a later push took its place, or will as soon as the start of that push's check is heard. It then answers no push of its change any more. What a person stopped stays the answer.
+  // Two plans of one commit can change the same station, each with a check of its own.
+  isOfCommit({ commit }: PlannedRef): boolean {
+    return commit !== null && this.state.ref.commit === commit;
+  }
+
+  // Whether, for the push that asks, a later push took its place, or will as soon as the start of that push's check is heard. It then answers no push of its change any more. What a person stopped stays the answer, and so does what only another plan of the asking commit replaced: else the two would replace each other each time their jobs run again.
   wasReplacedAmong(
     ofPullRequest: readonly ReplayCheck[],
+    asking: PlannedRef,
     standing: CheckStanding,
   ): boolean {
     const { result, replay } = standing;
@@ -381,18 +387,21 @@ export class ReplayCheck extends EventRecorder {
     if (this.wasStopped) {
       return false;
     }
+
+    const later = ofPullRequest.filter((each) => each.supersedes(this));
+    const isOfOtherPush = later.some((each) => !each.isOfCommit(asking));
+
     if (result === 'undecided') {
-      return replay
+      const wasSuperseded = replay
         ? replay.stoppedBecause === 'superseded' ||
-            this.wasReplacedAfter(replay)
+          this.wasReplacedAfter(replay)
         : this.wasSuperseded;
+
+      // An earlier check that answered a later push again leaves none that started later.
+      return wasSuperseded && (later.length === 0 || isOfOtherPush);
     }
 
-    return (
-      this.givesWay(standing) &&
-      result === 'running' &&
-      ofPullRequest.some((each) => each.supersedes(this))
-    );
+    return this.givesWay(standing) && result === 'running' && isOfOtherPush;
   }
 
   get baseline(): BaselineStatus {

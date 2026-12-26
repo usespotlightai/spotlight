@@ -691,6 +691,47 @@ describe('ReplayCheck, stopped', () => {
     ).toEqual([its, later]);
   });
 
+  it('stays the answer when only another plan of its own commit replaced it', () => {
+    const commit = 'c'.repeat(40);
+    const checkAt = (minute: number, of: string | null) =>
+      started({
+        candidateHashes: StationHashes.of({
+          behaviour: String(minute).repeat(64),
+          scoring: '9'.repeat(64),
+        }),
+        createdAt: new Date(NOW.getTime() + minute * 60_000),
+        ref: PlannedRef.of({ commit: of, pullRequest: 42 }),
+      });
+    const check = checkAt(1, commit);
+    const beside = checkAt(2, commit);
+    const later = checkAt(3, 'd'.repeat(40));
+    const running = {
+      result: 'running' as const,
+      replay: own(),
+      baseline: null,
+    };
+    const stopped = {
+      ...running,
+      result: 'undecided' as const,
+      replay: own().stop(NOW, BY, 'superseded'),
+    };
+
+    for (const standing of [running, stopped]) {
+      expect(check.wasReplacedAmong([check, beside], check.ref, standing)).toBe(
+        false,
+      );
+      expect(
+        check.wasReplacedAmong([check, beside, later], check.ref, standing),
+      ).toBe(true);
+      expect(check.wasReplacedAmong([check, beside], later.ref, standing)).toBe(
+        true,
+      );
+    }
+    expect(
+      checkAt(1, null).wasReplacedAmong([checkAt(2, null)], check.ref, stopped),
+    ).toBe(true);
+  });
+
   it('gives way to a later push while something of it is yet to be paid for', () => {
     const at = new Date(NOW.getTime() + 60_000);
     const check = started();
@@ -744,15 +785,24 @@ describe('ReplayCheck, stopped', () => {
       replay: own().stop(NOW, BY, 'superseded'),
     };
 
-    expect(check.wasReplacedAmong([check, elsewhere], running)).toBe(false);
-    expect(check.wasReplacedAmong([check, next], running)).toBe(true);
-    expect(next.wasReplacedAmong([check, next], running)).toBe(false);
+    expect(check.wasReplacedAmong([check, elsewhere], check.ref, running)).toBe(
+      false,
+    );
+    expect(check.wasReplacedAmong([check, next], check.ref, running)).toBe(
+      true,
+    );
+    expect(next.wasReplacedAmong([check, next], check.ref, running)).toBe(
+      false,
+    );
     expect(
-      check.wasReplacedAmong([check, next], { ...running, result: 'passed' }),
+      check.wasReplacedAmong([check, next], check.ref, {
+        ...running,
+        result: 'passed',
+      }),
     ).toBe(false);
-    expect(check.wasReplacedAmong([check], halted)).toBe(true);
+    expect(check.wasReplacedAmong([check], check.ref, halted)).toBe(true);
     expect(
-      check.wasReplacedAmong([check], {
+      check.wasReplacedAmong([check], check.ref, {
         ...halted,
         replay: own().stop(NOW, BY, 'requested'),
       }),
@@ -760,7 +810,7 @@ describe('ReplayCheck, stopped', () => {
     expect(
       check
         .stop(stopping(), BY, NOW)
-        .check.wasReplacedAmong([check, next], halted),
+        .check.wasReplacedAmong([check, next], check.ref, halted),
     ).toBe(false);
   });
 

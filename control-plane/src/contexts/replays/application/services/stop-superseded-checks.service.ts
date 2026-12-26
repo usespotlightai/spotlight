@@ -62,7 +62,7 @@ export class StopSupersededChecks {
     const { ref } = push;
 
     await this.transaction.inTransaction(async () => {
-      const check = await this.standing(id);
+      const check = await this.standing(id, push.ref);
 
       if (!check) {
         return;
@@ -76,7 +76,10 @@ export class StopSupersededChecks {
         if (each.id.equals(id)) {
           await this.answered(id, push);
         }
-        if (check.takesPlaceOf(each, ref.pullRequest)) {
+        if (
+          check.takesPlaceOf(each, ref.pullRequest) &&
+          !each.isOfCommit(ref)
+        ) {
           await this.stop(each.id, push);
         }
       }
@@ -92,7 +95,7 @@ export class StopSupersededChecks {
     });
   }
 
-  // Whether a check of this change would stop another of the pull request.
+  // Whether an answer with a check of this change would stop another of the pull request.
   async stopsOthers(
     change: CheckedChange,
     at: Pick<ReplayCheck, 'station'>,
@@ -101,6 +104,7 @@ export class StopSupersededChecks {
     for (const other of await this.ofPullRequest(at, ref)) {
       if (
         !other.checks(change) &&
+        !other.isOfCommit(ref) &&
         other.givesWay(standingOf(await this.evaluations.toStop(other)))
       ) {
         return true;
@@ -113,9 +117,11 @@ export class StopSupersededChecks {
   async wasReplaced(
     check: ReplayCheck,
     evaluated: EvaluatedCheck,
+    asking: PlannedRef,
   ): Promise<boolean> {
     return check.wasReplacedAmong(
       await this.ofPullRequest(check, check.ref),
+      asking,
       standingOf(evaluated),
     );
   }
@@ -148,12 +154,19 @@ export class StopSupersededChecks {
     }
   }
 
-  private async standing(id: ReplayCheckId): Promise<ReplayCheck | null> {
+  private async standing(
+    id: ReplayCheckId,
+    asking: PlannedRef,
+  ): Promise<ReplayCheck | null> {
     const check = await this.checks.find(id);
 
     if (
       check &&
-      (await this.wasReplaced(check, await this.evaluations.toStop(check)))
+      (await this.wasReplaced(
+        check,
+        await this.evaluations.toStop(check),
+        asking,
+      ))
     ) {
       throw new ReplayCheckReplacedError(id.value);
     }

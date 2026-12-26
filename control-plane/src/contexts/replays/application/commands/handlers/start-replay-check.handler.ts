@@ -340,7 +340,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     let earlier = await lookupIdempotentCreate(this.lookups, create);
 
     while (earlier?.outcome === 'created') {
-      const replaced = await this.replaced(earlier.id);
+      const replaced = await this.replaced(earlier.id, push.ref);
 
       if (!replaced && !(await this.outgrown(earlier.id, station))) {
         break;
@@ -369,13 +369,14 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     return { create, earlier };
   }
 
-  private async replaced(id: string): Promise<boolean> {
+  private async replaced(id: string, asking: PlannedRef): Promise<boolean> {
     const check = await this.checks.find(ReplayCheckId.of(id));
 
     return check
       ? this.superseding.wasReplaced(
           check,
           await this.evaluations.toStop(check),
+          asking,
         )
       : false;
   }
@@ -830,7 +831,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           planned.ref,
           reused,
         ) &&
-        (push.isUnknown || !(await this.superseding.wasReplaced(each, found)))
+        (push.isUnknown ||
+          !(await this.superseding.wasReplaced(each, found, planned.ref)))
       ) {
         return each.id;
       }
