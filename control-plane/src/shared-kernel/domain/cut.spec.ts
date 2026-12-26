@@ -34,6 +34,17 @@ describe('startOf', () => {
     expect(startOf(`e${'\u0301'.repeat(50)}`, 10)).toHaveLength(10);
   });
 
+  it('loses at most 64 units to a character that does not fit', () => {
+    const marks = '\u0301'.repeat(3000);
+
+    expect(startOf(`Error: e${marks}`, 1000)).toHaveLength(1000);
+    expect(startOf(`Error: e${marks}`, 7 + 64)).toBe('Error: ');
+    expect(startOf(`Error: e${marks}`, 7 + 65)).toHaveLength(72);
+    expect(startOf(`Error: ${'😀\u200d'.repeat(400)}`, 7 + 100)).toHaveLength(
+      7 + 100 - 1,
+    );
+  });
+
   it('cuts within a run of a million family emojis without holding everything else up', () => {
     const families = '👨‍👩‍👧‍👦'.repeat(100_000);
 
