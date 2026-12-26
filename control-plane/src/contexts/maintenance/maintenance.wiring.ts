@@ -1333,6 +1333,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       ENTRIES_APART,
+      PULL_REQUEST_MERGES,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -1350,6 +1351,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       apart: EntriesApartOf,
+      merges: PullRequestMergesPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -1367,6 +1369,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         apart,
+        merges,
       ),
   },
   {

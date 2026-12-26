@@ -446,7 +446,6 @@ export const maintenanceSubscribers = (
         pullRequest: event.pullRequest,
         revertedBy: event.revertedBy,
         reason: event.revertedBecause,
-        heardAt: new Date(event.updatedAt),
         recordedAt: record.recordedAt,
       });
     },

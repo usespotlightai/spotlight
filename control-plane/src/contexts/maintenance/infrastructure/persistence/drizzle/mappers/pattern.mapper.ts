@@ -223,6 +223,11 @@ const stageOf = (row: Row): PatternStage => {
     row.fixRevertedAt !== null
       ? {
           at: row.fixRevertedAt,
+          // A pattern sent back while the time of the revert was not known, as every one before Spotlight kept that, has the time it went back in both columns.
+          madeAt:
+            row.fixRevertedAt.getTime() === row.surfacedAt?.getTime()
+              ? null
+              : row.fixRevertedAt,
           by: nonEmpty(row.fixRevertedBy)
             ? PullRequestUrl.of(row.fixRevertedBy)
             : null,

@@ -596,6 +596,23 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     };
   }
 
+  async dismissals(taskId: TaskId): Promise<readonly Date[]> {
+    const rows = await this.context.db
+      .select({ approval: taskNote.approval })
+      .from(taskNote)
+      .where(
+        and(
+          eq(taskNote.taskId, taskId.value),
+          sql`${taskNote.approval} ->> 'status' = 'dismissed'`,
+        ),
+      )
+      .orderBy(asc(taskNote.position));
+
+    return rows.flatMap(({ approval }) =>
+      nonEmpty(approval?.decidedAt) ? [new Date(approval.decidedAt)] : [],
+    );
+  }
+
   async mergedPullRequests(
     taskIds: readonly TaskId[],
   ): Promise<HistoryMergedPullRequest[]> {

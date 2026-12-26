@@ -1,13 +1,14 @@
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 // What becomes of a pattern filed to a task, whatever order Spotlight hears of the task's pull requests in.
 //
 //   a merged, b closed; each heard before the task has the other's end  // → fixing since a merged, at the next sweep
 //   a closed, opened again and merged                                   // → dismissed, then fixing since it merged
 //   a merged and reverted; the revert is heard first                    // → waits for the team
 //   a merged, corrected, b closed; Spotlight hears of the merge last    // → waits for the team
-import type {
-  LinesPort,
-  MaintainedLine,
-} from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { RunConfigsPort } from '@maintenance/application/ports/run-configs.port';
 import type { StationRunsPort } from '@maintenance/application/ports/station-runs.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -474,7 +475,6 @@ oracleProperty({
       partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({
         decided: async () => {},
-        revertsMadeAt: async () => new Map(),
       }),
       partial<WorkPort>({
         taskWithPullRequest: async (_workspace, url) =>
@@ -507,6 +507,7 @@ oracleProperty({
                   }))
               : [],
           ),
+        dismissals: async () => [],
         handBackAwaited: async () => null,
       }),
       partial({}),
@@ -524,6 +525,10 @@ oracleProperty({
         },
       }),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({
+        mergedAt: async () =>
+          new Map([['https://github.com/acme/api/pull/9', REVERTED_AT]]),
+      }),
     );
 
     // The first sweep after the last word is what the law is about; the second checks the config of the fix, once the station had its time to take it.
@@ -573,7 +578,6 @@ oracleProperty({
           pullRequest: URLS.a,
           revertedBy: 'https://github.com/acme/api/pull/9',
           reason: null,
-          heardAt: REVERTED_AT,
           recordedAt: now,
         });
       } else if (step === 'the task is dismissed') {

@@ -1,9 +1,10 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 // What becomes of a pattern whose merged config change its station takes late or never, over the sweeps that look at it.
 //
 //   never taken, looked at on days 28 and 32, first run on day 30     // → judged on day 28, back with the team to apply it on day 32
 //   the same, taken on day 36, looked at on day 38                    // → with the team, which no longer has to apply it
 //   the same, a person reverted it on day 40, looked at on day 42     // → with the team, which knows that
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
@@ -196,6 +197,7 @@ oracleProperty({
       { inTransaction: (work) => work() },
       partial({}),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     for (const each of looked) {

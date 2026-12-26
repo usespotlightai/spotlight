@@ -160,6 +160,9 @@ export interface WorkPort {
 
   mergedPullRequests(taskIds: readonly TaskId[]): Promise<MergedPullRequest[]>;
 
+  // When a person dismissed what the task asked of them, which counts as dismissing the task.
+  dismissals(taskId: TaskId): Promise<readonly Date[]>;
+
   // The tasks with a run at one of these stations that merged a pull request after `since`, each once, at its first such merge.
   tasksMergedAt(
     stationIds: readonly StationId[],

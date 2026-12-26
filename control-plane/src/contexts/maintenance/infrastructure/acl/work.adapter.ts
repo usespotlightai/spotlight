@@ -279,6 +279,10 @@ export class Work implements WorkPort {
     return (await this.history.mergedPullRequests(taskIds)).map(mergedOf);
   }
 
+  dismissals(taskId: TaskId): Promise<readonly Date[]> {
+    return this.history.dismissals(taskId);
+  }
+
   async tasksMergedAt(
     stationIds: readonly StationId[],
     since: Date,

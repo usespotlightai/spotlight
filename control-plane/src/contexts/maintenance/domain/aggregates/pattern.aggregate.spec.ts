@@ -646,7 +646,12 @@ describe('a pattern from corrections', () => {
     expect(reverted.route).toBeNull();
     expect(reverted.fixingSince).toBeNull();
     expect(reverted.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
-    expect(reverted.fixRevert).toEqual({ at: at(1), fix: null, ...REVERT });
+    expect(reverted.fixRevert).toEqual({
+      at: at(1),
+      madeAt: null,
+      fix: null,
+      ...REVERT,
+    });
     expect(reverted.pullEvents()).toEqual([
       expect.objectContaining({ kind: 'pattern.surfaced' }),
       expect.objectContaining({
@@ -736,7 +741,13 @@ describe('a pattern from corrections', () => {
         ...fieldsOf(reverted),
         stage: {
           ...waitingOf(reverted),
-          fixRevert: { at: NOW, by: null, reason: null, fix: null },
+          fixRevert: {
+            at: NOW,
+            madeAt: null,
+            by: null,
+            reason: null,
+            fix: null,
+          },
         },
       }),
     ).toThrow(InconsistentStateError);
@@ -764,8 +775,12 @@ describe('a pattern from corrections', () => {
     PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`);
 
   // The task of the fix, with when each of its pull requests merged; null while it is open.
-  const taskWith = (merges: Readonly<Record<number, Date | null>>) => ({
+  const taskWith = (
+    merges: Readonly<Record<number, Date | null>>,
+    dismissals: readonly Date[] = [],
+  ) => ({
     id: TaskId.of('task_fix'),
+    dismissals,
     pullRequests: Object.entries(merges).map(([number, mergedAt]) => ({
       url: urlOf(Number(number)),
       merged: mergedAt !== null,
@@ -775,7 +790,7 @@ describe('a pattern from corrections', () => {
   });
 
   // The fix in #155 merged at the start, and #162 reverted it a day later. Heard half a day after that.
-  const TASK_REVERT = { ...REVERT, fix: urlOf(155), at: at(1) };
+  const TASK_REVERT = { ...REVERT, fix: urlOf(155), madeAt: at(1) };
   const fixedByTask = () => surfaced().filed(TASK_ROUTE, NOW).merged(NOW);
   const sentBack = () => fixedByTask().fixReverted(TASK_REVERT, at(1.5));
 
@@ -823,14 +838,17 @@ describe('a pattern from corrections', () => {
       ).toBe(waiting);
     }
 
-    const { id, pullRequests } = taskWith({ 155: NOW, 170: at(2) });
+    const { pullRequests, ...task } = taskWith({ 155: NOW, 170: at(2) });
     const undated = pullRequests.map((each) => ({ ...each, mergedAt: null }));
 
-    expect(waiting.landedAgain({ id, pullRequests: undated }, at(3))).toBe(
+    expect(waiting.landedAgain({ ...task, pullRequests: undated }, at(3))).toBe(
       waiting,
     );
     expect(
-      waiting.landedAgain({ id, pullRequests: pullRequests.slice(1) }, at(3)),
+      waiting.landedAgain(
+        { ...task, pullRequests: pullRequests.slice(1) },
+        at(3),
+      ),
     ).toBe(waiting);
   });
 
@@ -872,17 +890,17 @@ describe('a pattern from corrections', () => {
       by: urlOf(171),
       reason: null,
       fix: urlOf(170),
-      at: at(3),
+      madeAt: at(3),
     };
     const again = sentBack().landedAgain(task, at(2.5));
     const twice = again.taskFixReverted(second, task, at(3));
 
     expect(twice.state).toBe('surfaced');
-    expect(twice.fixRevert).toEqual(second);
+    expect(twice.fixRevert).toEqual({ ...second, at: at(3) });
     expect(twice.history).toMatchObject({ filed: 1, merged: 0, closed: 1 });
     expect(twice.taskFixReverted(TASK_REVERT, task, at(4))).toBe(twice);
     expect(
-      again.taskFixReverted({ ...second, at: at(2) }, task, at(3)).state,
+      again.taskFixReverted({ ...second, madeAt: at(2) }, task, at(3)).state,
     ).toBe('surfaced');
     expect(
       twice.landedAgain(taskWith({ 155: NOW, 170: at(2), 180: at(5) }), at(6))
@@ -894,13 +912,91 @@ describe('a pattern from corrections', () => {
     early.pullEvents();
     const known = early.taskFixReverted(second, task, at(3));
 
-    expect(known.fixRevert).toEqual(second);
+    expect(known.fixRevert).toEqual({ ...second, at: at(3) });
     expect(known.history).toEqual(twice.history);
     expect(kinds(known)).toEqual([
       'pattern.revert-over',
       'pattern.fix-reverted',
     ]);
     expect(known.landedAgain(task, at(4))).toBe(known);
+  });
+
+  it('stays with the team, whatever merges later, once a person dismissed the task after the revert', () => {
+    const left = taskWith({ 155: NOW, 170: at(3) }, [at(2)]);
+    const waiting = sentBack();
+
+    expect(waiting.landedAgain(left, at(4))).toBe(waiting);
+
+    for (const late of [
+      surfaced().filed(TASK_ROUTE, NOW),
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .followed([{ merged: false, closed: true }], at(0.1)),
+      fixedByTask(),
+    ]) {
+      const heard = late.taskFixReverted(TASK_REVERT, left, at(4));
+      expect(heard.state).toBe('surfaced');
+      expect(heard.fixRevert).toEqual(waiting.fixRevert);
+    }
+
+    // Nor does a revert of what merged later start the wait anew.
+    const second = {
+      by: urlOf(171),
+      reason: null,
+      fix: urlOf(170),
+      madeAt: at(5),
+    };
+    expect(waiting.taskFixReverted(second, left, at(6))).toBe(waiting);
+
+    // Dismissed before the revert, or once the fix had landed again: no decision about the reverted fix.
+    for (const dismissal of [at(0.5), at(4)]) {
+      expect(
+        waiting.landedAgain(
+          taskWith({ 155: NOW, 170: at(3) }, [dismissal]),
+          at(5),
+        ).state,
+      ).toBe('fixing');
+    }
+  });
+
+  it('leaves the files of the reverted fix out of the config it checks, also when it hears the revert after the new fix', () => {
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const both = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed(landed.pullRequests, at(3), ['old.md', 'new.md']);
+    const heard = both.taskFixReverted(TASK_REVERT, landed, at(4), ['new.md']);
+
+    expect(heard.fixingSince).toEqual(at(2));
+    expect(heard.configFix).toEqual({ ...both.configFix, files: ['new.md'] });
+    expect(heard.taskFixReverted(TASK_REVERT, landed, at(5), ['new.md'])).toBe(
+      heard,
+    );
+    expect(
+      both.taskFixReverted(TASK_REVERT, landed, at(4), []).configFix,
+    ).toBeNull();
+  });
+
+  it('stays with the team when nothing says when the fix was reverted, until something does', () => {
+    const undated = { ...TASK_REVERT, madeAt: null };
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const waiting = fixedByTask().taskFixReverted(undated, landed, at(3));
+
+    expect(waiting.state).toBe('surfaced');
+    expect(waiting.fixRevert).toMatchObject({ at: at(3), madeAt: null });
+    expect(waiting.landedAgain(landed, at(4))).toBe(waiting);
+    expect(waiting.taskFixReverted(TASK_REVERT, landed, at(4))).toBe(waiting);
+    expect(waiting.landedAgain(landed, at(4), [], at(1)).fixingSince).toEqual(
+      at(2),
+    );
+
+    // One heard at no known time counts as the last.
+    const second = sentBack().taskFixReverted(
+      { ...undated, by: urlOf(171), fix: urlOf(170) },
+      landed,
+      at(4),
+    );
+    expect(second.fixRevert).toMatchObject({ by: urlOf(171), madeAt: null });
+    expect(second.fixRevert?.at).toEqual(second.surfacedAt);
   });
 
   it('goes back to the team at the revert of a late merge, also when it hears the revert first', () => {

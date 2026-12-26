@@ -157,6 +157,10 @@ class FakeWork implements WorkPort {
 
   async note(): Promise<void> {}
 
+  async dismissals(): Promise<readonly Date[]> {
+    return [];
+  }
+
   async mergedPullRequests() {
     return [];
   }

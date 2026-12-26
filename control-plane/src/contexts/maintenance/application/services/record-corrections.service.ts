@@ -357,14 +357,6 @@ export class RecordCorrections {
     }
   }
 
-  // When each pull request that reverted a change merged, by its link. One whose time is not known is left out.
-  revertsMadeAt(
-    workspaceId: WorkspaceId,
-    reverts: readonly PullRequestUrl[],
-  ): Promise<ReadonlyMap<string, Date>> {
-    return this.merges.mergedAt(workspaceId, reverts);
-  }
-
   async reverted(revert: PullRequestRevert): Promise<void> {
     const task = await this.taskOf(
       revert.workspaceId,
@@ -381,7 +373,7 @@ export class RecordCorrections {
       reason: revert.reason,
     };
     const madeAt = (
-      await this.revertsMadeAt(revert.workspaceId, [said.by])
+      await this.merges.mergedAt(revert.workspaceId, [said.by])
     ).get(said.by.value);
 
     await this.recorded(task, {
@@ -396,7 +388,7 @@ export class RecordCorrections {
       reviewedHead: null,
       notePosition: null,
       author: null,
-      // Every later update of the pull request names its revert too, so the correction is never younger than the revert itself: it would open a fix again that landed since.
+      // Every later update of the pull request names its revert too, so that time may lie after the revert: the correction is never younger than the revert itself, or it would open a fix again that landed since.
       at: madeAt && madeAt.getTime() < revert.at.getTime() ? madeAt : revert.at,
     });
   }

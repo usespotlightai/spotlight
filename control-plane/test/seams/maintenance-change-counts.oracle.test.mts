@@ -1,9 +1,10 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 // What the before and after verdict on a pattern's merged config change counts.
 //
 //   merged on day 10, taken on day 13, corrected on days 11 and 14, judged on day 40 // → 1 correction in the runs of days 13 to 38
 //   the same, looked at on day 25                                                    // → 1 in the runs of days 13 to 18
 //   merged on day 10, taken on day 41 or never, judged on day 45                     // → nothing compared
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   RoutesPort,
   SearchProgress,
@@ -234,6 +235,7 @@ oracleProperty({
       { inTransaction: (work) => work() },
       partial({}),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();

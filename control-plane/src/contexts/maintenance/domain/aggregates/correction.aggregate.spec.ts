@@ -242,7 +242,7 @@ describe('a correction', () => {
       ),
     ).toMatchObject({
       by: PullRequestUrl.of('https://github.com/acme/api/pull/150'),
-      at: later,
+      madeAt: later,
     });
     expect(lastRevertOf([noted()], new Map())).toBeNull();
   });

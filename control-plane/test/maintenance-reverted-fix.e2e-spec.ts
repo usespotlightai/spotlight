@@ -100,6 +100,7 @@ class FakeWork implements WorkPort {
   readonly filedIds: TaskId[] = [];
   readonly pullRequests = new Map<string, TaskId>();
   readonly merges = new Map<string, Date>();
+  readonly dismissed = new Map<string, readonly Date[]>();
   stationId = StationId.of('none');
   lineId = LineId.of('none');
 
@@ -203,6 +204,10 @@ class FakeWork implements WorkPort {
   }
 
   async note(): Promise<void> {}
+
+  async dismissals(taskId: TaskId): Promise<readonly Date[]> {
+    return this.dismissed.get(taskId.value) ?? [];
+  }
 
   async mergedPullRequests(taskIds: readonly TaskId[]) {
     return taskIds.flatMap((taskId) =>
@@ -732,6 +737,26 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     expect(kept).toEqual({ state: 'dismissed' });
   });
 
+  it('leaves a pattern with the team once a person dismissed its task after the revert, though the task lands a fix later', async () => {
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    await revertLanded(162, 155, ago(0.8));
+    await drained(() => patternIn(surfaced.id, 'surfaced'));
+    work.dismissed.set(fixTask.value, [new Date(ago(0.6))]);
+
+    taskMerged(fixTask, { 155: ago(1), 170: ago(0.5) });
+    await app.get(FollowThrough).closed({
+      workspaceId: team.workspaceId,
+      pullRequest: urlOf(170),
+      merged: true,
+      closedAt: new Date(ago(0.5)),
+      recordedAt: new Date(),
+    });
+
+    expect(await patternIn(surfaced.id, 'surfaced')).toMatchObject({
+      fixRevert: { number: 162, fixNumber: 155 },
+    });
+  });
+
   it('names the fix, counts the revert once and raises one notice, when the sweep finds the recorded revert before the event is followed', async () => {
     const { surfaced } = await patternWithMergedFix();
     await app.get(RecordCorrections).reverted({
@@ -760,7 +785,6 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
         pullRequest: urlOf(155),
         revertedBy: urlOf(162),
         reason: REASON,
-        heardAt: new Date(),
         recordedAt: new Date(),
       });
 

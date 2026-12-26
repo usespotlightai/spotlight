@@ -87,7 +87,8 @@ export function PatternReview({
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 
-      {detail.fixLandedAgain !== null && (
+      {/* A server from before this sends no such field. */}
+      {detail.fixLandedAgain && (
         <FixLandedAgainNote landed={detail.fixLandedAgain} />
       )}
 

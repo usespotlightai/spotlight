@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1492,6 +1498,20 @@ describe('PatternReview', () => {
       ).toHaveAttribute('href', 'https://github.com/acme/api/pull/170');
     },
   );
+
+  it('shows a pattern from a server that does not tell of a fix that landed again', () => {
+    showing(pattern({ state: 'fixing' }), 'not-waiting');
+    cleanup();
+    Reflect.deleteProperty(found.data ?? {}, 'fixLandedAgain');
+    render(
+      <MemoryRouter>
+        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Corrections')).toBeInTheDocument();
+    expect(screen.queryByText(/landed a fix again/)).toBeNull();
+  });
 
   it('shows the state of a pattern that no longer waits for the team', () => {
     showing(pattern({ state: 'dismissed' }));
