@@ -46,7 +46,7 @@ export type UnbackedClaim =
   | { readonly claim: ClaimedCheck; readonly why: 'not-run' }
   | {
       readonly claim: ClaimedCheck;
-      readonly why: 'changed-after' | 'failed' | 'step-failed';
+      readonly why: 'changed-after' | 'failed' | 'step-failed' | 'never-ended';
       readonly command: string;
     }
   | {
@@ -453,6 +453,31 @@ const stagesAfter = (
   return stages;
 };
 
+/** What kept the exit status of the check at `at` from the run, if anything did. */
+const hiddenStatusOf = (
+  statements: readonly ShellStatement[],
+  at: number,
+  pipefail: boolean,
+): HiddenStatus | null => {
+  const stages = stagesAfter(statements, at);
+  const hiding = stages
+    .map((each) => itemAt(each, 0))
+    .find((each) => each !== undefined && !PASS_THROUGH.has(each));
+
+  if (hiding !== undefined && !pipefail) {
+    return { by: 'pipe', command: hiding };
+  }
+
+  const end = at + stages.length;
+  const next = itemAt(itemAt(statements, end + 1)?.words ?? [], 0);
+
+  return itemAt(statements, end)?.link === 'or' &&
+    next !== undefined &&
+    MASKING.has(next)
+    ? { by: 'or', command: `|| ${next}` }
+    : null;
+};
+
 const ranChecksIn = (step: RanStep, claim: ClaimedCheck): RanCheck[] => {
   const statements = statementsIn(scriptIn(step));
   const found: RanCheck[] = [];
@@ -465,22 +490,11 @@ const ranChecksIn = (step: RanStep, claim: ClaimedCheck): RanCheck[] => {
       return;
     }
 
-    const following = itemAt(statements, at + 1);
-    const next = following ? itemAt(following.words, 0) : undefined;
-    const hiddenBy: HiddenStatus | null =
-      next === undefined
-        ? null
-        : statement.link === 'pipe' && !pipefail && !PASS_THROUGH.has(next)
-          ? { by: 'pipe', command: next }
-          : statement.link === 'or' && MASKING.has(next)
-            ? { by: 'or', command: `|| ${next}` }
-            : null;
-
     found.push({
       step,
       command: cut(statement.words.join(' '), MAX_COMMAND),
       program: programOf(statement.words),
-      hiddenBy,
+      hiddenBy: hiddenStatusOf(statements, at, pipefail),
       pipedInto: stagesAfter(statements, at).filter(
         (each) => !PASS_THROUGH.has(programOf(each)[0] ?? ''),
       ),
@@ -929,6 +943,9 @@ export const unopenedClaim = (at: {
     ? [{ claim: 'complete', why: 'no-pull-request' }]
     : [];
 
+// A command whose end was never told, as when its runner was lost.
+const UNENDED = new Set(['pending', 'in_progress']);
+
 const unbackedOf = (
   claim: ClaimedCheck,
   steps: readonly RanStep[],
@@ -956,6 +973,14 @@ const unbackedOf = (
   if (step.status === 'failed' && endsStep) {
     return { claim, why: 'step-failed', command };
   }
+  if (
+    endsStep &&
+    step.status !== null &&
+    UNENDED.has(step.status) &&
+    !(summaryReached(last) && passShownIn(step.output ?? ''))
+  ) {
+    return { claim, why: 'never-ended', command };
+  }
 
   return hiddenBy === null || shownAnyway(claim, last)
     ? null
@@ -964,7 +989,7 @@ const unbackedOf = (
 
 /**
  * The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files
- * after the last, the last failed, or its status went into a pipe that hides a failure.
+ * after the last, the last failed or never ended, or its status went into a pipe that hides a failure.
  */
 export const unbackedClaims = (
   note: string,
@@ -1004,6 +1029,8 @@ const reasonOf = (gap: CheckGap): string => {
       return `the output of the step that last ran its ${named}, \`${gap.command}\`, shows failures`;
     case 'step-failed':
       return `its last ${named}, \`${gap.command}\`, failed`;
+    case 'never-ended':
+      return `the result of its last ${named}, \`${gap.command}\`, was never shown`;
     case 'unseen':
       return gap.hiddenBy.by === 'pipe'
         ? `the run piped its last ${named}, \`${gap.command}\`, into \`${gap.hiddenBy.command}\`, which hides whether it failed`

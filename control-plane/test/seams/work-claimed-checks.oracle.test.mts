@@ -23,7 +23,7 @@ type Check = (typeof CHECKS)[number];
 type Shown =
   | 'passing'
   | {
-      readonly why: 'failed' | 'step-failed';
+      readonly why: 'failed' | 'step-failed' | 'never-ended';
       readonly command: string;
     }
   | {
@@ -39,7 +39,10 @@ interface Tool {
   readonly does: 'execute' | 'edit' | 'delete' | 'read';
   readonly command?: string;
   readonly prints?: string;
-  readonly ends: 'completed' | 'failed';
+  // One without never tells that it ended, as when its runner is lost.
+  readonly ends?: 'completed' | 'failed';
+  // Nothing says that it is under way.
+  readonly waits?: true;
   readonly file?: string;
   // What it shows of each check it runs, and whether it leaves other files behind.
   readonly shows?: Partial<Readonly<Record<Check, Shown>>>;
@@ -86,6 +89,73 @@ const TOOLS = {
         why: 'unseen',
         command: 'npm test',
         hiddenBy: { by: 'pipe', command: 'tail' },
+      },
+    },
+  },
+  'npm test never ends': {
+    does: 'execute',
+    command: 'npm test',
+    prints: ' RUN  v5.1.2 /workspace/api',
+    shows: { tests: { why: 'never-ended', command: 'npm test' } },
+  },
+  'npm test goes into tail and never ends': {
+    does: 'execute',
+    command: 'npm test 2>&1 | tail -2',
+    prints: '      Tests  3 passed (3)',
+    check: { tests: 'npm test' },
+    shows: { tests: { why: 'never-ended', command: 'npm test' } },
+  },
+  'vitest shows its summary and never ends': {
+    does: 'execute',
+    command: 'npx vitest run',
+    prints: '      Tests  3 passed (3)',
+    shows: { tests: 'passing' },
+  },
+  // It went on to the hand-over, so the tests passed.
+  'npm test and then a hand-over never end': {
+    does: 'execute',
+    command: 'npm test && spotlight handover --next review',
+    check: { tests: 'npm test' },
+    shows: { tests: 'passing' },
+  },
+  'npm test passes, or the step exits': {
+    does: 'execute',
+    command: 'npm test || exit 1',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: { tests: 'passing' },
+  },
+  'tsc never ends': {
+    does: 'execute',
+    waits: true,
+    command: 'npx tsc --noEmit',
+    shows: { typecheck: { why: 'never-ended', command: 'npx tsc --noEmit' } },
+  },
+  'npm test goes into tee, and that into tail': {
+    does: 'execute',
+    command: 'npm test 2>&1 | tee t.log | tail -3',
+    prints: ' Test Files  1 passed (1)\n      Tests  3 passed (3)',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: {
+      tests: {
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'pipe', command: 'tail' },
+      },
+    },
+  },
+  'npm test under pipefail has its status swallowed': {
+    does: 'execute',
+    command: 'set -o pipefail; npm test | tail -2 || true',
+    prints: ' Test Files  1 passed (1)\n      Tests  3 passed (3)',
+    check: { tests: 'npm test' },
+    ends: 'completed',
+    shows: {
+      tests: {
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'or', command: '|| true' },
       },
     },
   },
@@ -185,6 +255,14 @@ const NAMES: readonly Name[] = [
   'npm test shows a failure',
   'npm test fails and says nothing',
   'npm test goes into tail',
+  'npm test never ends',
+  'npm test goes into tail and never ends',
+  'vitest shows its summary and never ends',
+  'npm test and then a hand-over never end',
+  'npm test passes, or the step exits',
+  'tsc never ends',
+  'npm test goes into tee, and that into tail',
+  'npm test under pipefail has its status swallowed',
   'npm test goes into tee',
   'vitest in colour goes into tail',
   'mocha fails in colour, into tail',
@@ -340,17 +418,24 @@ const eventsOf = (tool: Tool, id: string, told: Told): readonly Event[] => {
             },
           },
         ];
-  const ended = changed(
-    tool.ends,
-    tool.file === undefined
-      ? {}
-      : { files: [{ path: tool.file, operation: 'update', after: 'b' }] },
-  );
+  const ended =
+    tool.ends === undefined
+      ? []
+      : [
+          changed(
+            tool.ends,
+            tool.file === undefined
+              ? {}
+              : {
+                  files: [{ path: tool.file, operation: 'update', after: 'b' }],
+                },
+          ),
+        ];
 
   return [
     changed('pending'),
-    changed('in_progress'),
-    ...(output === 'before' ? [...printed, ended] : [ended, ...printed]),
+    ...(tool.waits ? [] : [changed('in_progress')]),
+    ...(output === 'before' ? [...printed, ...ended] : [...ended, ...printed]),
   ];
 };
 
@@ -388,16 +473,17 @@ const journalsOf = (names: readonly Name[], told: Told): RunJournal[] => {
 };
 
 const TASK = opened('implementation');
+const RUN = RunId.of('run_1');
 
 oracleProperty({
   id: 'work-claimed-checks',
   law: {
     statement:
-      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, or that a pipe hid its status while the output cannot show the result either. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none, and one that hopes for something else beside its claim still says it.',
+      'Under a hand-over note that says its tests or its typecheck pass, Spotlight says what the run’s own commands do not show: that it ran no such command, changed files after the last one, that the last one failed, that it never ended and showed no result, or that a pipe or `|| true` hid its status while the output cannot show the result either. An edit that failed changed no file. The same steps give the same answer whichever harness told them, however often, and from however many runners. A note that only hopes for a pass or asks for one says none, and one that hopes for something else beside its claim still says it.',
     authority:
-      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' 'claims nothing from words that only look like a pass, or from checks run elsewhere' and 'reads a claim beside a hope for something else'. journal-builder.ts keeps the change of an edit only once it completed.",
+      "claimed-checks.ts, at unbackedClaims: 'The checks a note claims pass that the run's own commands do not show passing: it never ran one, changed files after the last, the last failed or never ended, or its status went into a pipe that hides a failure', and at shownAnyway: 'either everything that names a failure reached it, or a runner that ends with one summary showed that summary'. claimed-checks.spec.ts: 'finds a pass the run’s commands back', 'takes only the last run, so a later pass backs the claim', 'does not take a command quoted in the hand-over itself', 'says where a pipe or `|| true` hid whether the last run failed', 'trusts a pipe into a command that passes the whole output on', 'recognises tests run through package runners, wrappers and an inline shell' 'claims nothing from words that only look like a pass, or from checks run elsewhere' and 'reads a claim beside a hope for something else'. journal-builder.ts keeps the change of an edit only once it completed.",
     limits:
-      'At most two steps with three notes and every way they are told, or with the notes that hope as ACP 2 tells them, or three with a note that claims both. A hope at a list with commas, as in “once lint, the typecheck and the tests pass”, is read as a claim. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there today though the result was not shown: a check that never ended or went on in the background, one whose output went through `tee` into another command or into a file, `|| true` behind a pipe under pipefail, an output the journal cut, and a failure in an output that the harness gave as an object. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
+      'At most two steps with three notes and every way they are told, or with the notes that hope as ACP 2 tells them, or three with a note that claims both. A hope at a list with commas, as in “once lint, the typecheck and the tests pass”, is read as a claim. Which commands are checks, which lines name a failure and which status a run printed are in claimed-checks.spec.ts. Not judged, because Spotlight says nothing there though the result was not shown: a check that went on in the background, one that sent its output to a file, an output the journal cut, and a failure in an output that the harness gave as an object. Not judged either: an edit that never ended, what a shell command or a subagent did, and steps that ran side by side.',
   },
   owns: [
     'src/contexts/work/domain/services/claimed-checks.ts#unbackedClaims',
@@ -414,7 +500,10 @@ oracleProperty({
     ...sequences(NAMES, 2).flatMap((names) =>
       HOPING_NOTES.map((note) => ({ names, note, told: 'by ACP 2' as const })),
     ),
-    ...sequences(NAMES, 3)
+    ...sequences(
+      NAMES.filter((name) => !name.includes('in colour')),
+      3,
+    )
       .filter((names) => names.length === 3)
       .map((names) => ({
         names,
@@ -453,7 +542,8 @@ oracleProperty({
   driver: noting(async ({ names, note, told }, observe) => {
     const evidence = new ClaimEvidence(
       partial<RunJournalReaderPort>({
-        attemptsOfRun: async () => journalsOf(names, told),
+        attemptsOfRun: async (id) =>
+          id.equals(RUN) ? journalsOf(names, told) : [],
       }),
       runJournalReadings(),
     );
@@ -461,7 +551,7 @@ oracleProperty({
     observe(
       'unbacked',
       await evidence.unbackedIn(
-        RunId.of('run_1'),
+        RUN,
         Handover.of({ next: 'code-review', note: NOTES[note].says }),
         TASK,
         null,
