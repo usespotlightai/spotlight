@@ -60,7 +60,11 @@ describe('TaskProposalInbox', () => {
 
     await handler.on(new TaskProposedByRun(TASK, WORKSPACE, RUN, 2));
 
-    expect(port.askAgain).toHaveBeenCalledWith({ ...ABOUT, asks: 2 });
+    expect(port.askAgain).toHaveBeenCalledWith({
+      ...ABOUT,
+      asks: 2,
+      newestAt: NOW,
+    });
     expect(port.settle).not.toHaveBeenCalled();
   });
 
@@ -71,7 +75,11 @@ describe('TaskProposalInbox', () => {
 
     await handler.on(new TaskProposedByRun(TASK, WORKSPACE, RUN, 2));
 
-    expect(port.askAgain).toHaveBeenCalledWith({ ...ABOUT, asks: 1 });
+    expect(port.askAgain).toHaveBeenCalledWith({
+      ...ABOUT,
+      asks: 1,
+      newestAt: NOW,
+    });
   });
 
   it('settles the request when an older event arrives after every proposal was decided', async () => {

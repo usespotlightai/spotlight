@@ -7,11 +7,13 @@
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { ToolReconciliation } from '@work/application/ports/integration-tools.port';
 import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 
 import { noting, saying, seen, sequences } from './histories';
 import {
   COMMENT,
+  commentTool,
   runWithTool,
   type Served,
   servedAs,
@@ -36,6 +38,8 @@ type Step =
       readonly body: 'Fixed.' | 'Tested.';
       readonly served: Served;
     }
+  // Asked for as "Fixed.", and approved as "Tested.".
+  | { readonly kind: 'calls, changed by a person'; readonly served: Served }
   | { readonly kind: '9 minutes pass' }
   | { readonly kind: '11 minutes pass' }
   | { readonly kind: 'the runner is lost' }
@@ -58,6 +62,11 @@ const ASKED_AGO = {
   'a person answers what it asked 11 minutes ago': 11,
 } as const;
 
+const CHANGED: readonly Step[] = SERVED.map((served) => ({
+  kind: 'calls, changed by a person',
+  served,
+}));
+
 // What the tool can find out of an earlier call, and whether each of its calls has a key of its own.
 const TOOLS = [
   'looks it up',
@@ -72,7 +81,12 @@ interface History {
 }
 
 const HISTORIES: readonly History[] = TOOLS.flatMap((tool) =>
-  sequences(STEPS, 4).map((steps) => ({ tool, steps })),
+  [
+    ...sequences(STEPS, 4),
+    ...sequences([...STEPS, ...CHANGED], 3).filter((steps) =>
+      steps.some((each) => each.kind === 'calls, changed by a person'),
+    ),
+  ].map((steps) => ({ tool, steps })),
 );
 
 interface Expected {
@@ -94,11 +108,11 @@ oracleProperty({
   id: 'work-tool-effects',
   law: {
     statement:
-      'A call that was answered is not sent again: the same call gets the same answer, and one with other inputs under the same key is refused with it. A call that the service refused may be sent again. A call that got no answer is not, as it may have taken effect, until the tool finds that it did not, or a person who answers the run clears it, if it began before the run asked. Both wait until such a call has ended, ten minutes after it began. A tool that finds that it took effect gives that as the answer from then on. A run that no longer holds its runner looks nothing up and sends nothing. Each call that was sent is recorded once, and so is an effect that was found later.',
+      'A call that was answered is not sent again: the same call gets the same answer, and one with other inputs under the same key is refused with it. A call that the service refused may be sent again. A call that got no answer is not, as it may have taken effect, until the tool finds that it did not, or a person who answers the run clears it, if it began before the run asked. Both wait until such a call has ended, ten minutes after it began. A tool that finds that it took effect gives that as the answer from then on. A run that no longer holds its runner looks nothing up and sends nothing. A call that a person changed before approving it counts both as what the run asked for and as what was sent, unless one key stands for both. Each call that was sent is recorded once, and so is an effect that was found later.',
     authority:
       "use-tool.handler.spec.ts: 'happens once in a run: the same call again answers what the first one did', 'happens again for other inputs, where the inputs tell one effect from another', 'refuses other inputs under a key the tool already used, and tells what it answered', 'may happen again after the service answered with an error', 'never happens again after a call that got no answer, and says it may already have', 'does not look up a call that may still be running, and tells when it will', 'keeps the claim for a person who answers while the call may still run, and tells when Spotlight checks' and 'opens it once a person cleared the unknown outcome of the run'.",
     limits:
-      'One run and one tool with two inputs, up to four steps, one call at a time (work-tool-calls-at-once has two), with no approval. The reason that a failed call is recorded with is not compared. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database. What a person clears may take effect twice: they were told to look first.',
+      'One run and one tool with two inputs, up to four steps, or three where a person changes a call before approving it, one call at a time (work-tool-calls-at-once has two). The reason that a failed call is recorded with is not compared. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database. What a person clears may take effect twice: they were told to look first.',
   },
   owns: [
     'src/contexts/work/application/commands/handlers/use-tool.handler.ts#UseToolHandler.execute',
@@ -106,6 +120,7 @@ oracleProperty({
     'src/contexts/work/domain/services/unknown-outcomes.ts#reconcilable',
     'src/contexts/work/domain/services/unknown-outcomes.ts#releaseCutoff',
     'src/shared-kernel/application/services/perform-once.ts#performOnce',
+    'src/shared-kernel/application/services/perform-once.ts#performOnceAs',
   ],
   histories: HISTORIES,
   label: ({ tool, steps }) =>
@@ -114,7 +129,9 @@ oracleProperty({
       ...steps.map((step) =>
         step.kind === 'calls'
           ? `calls "${step.body}", the service ${step.served}`
-          : step.kind,
+          : step.kind === 'calls, changed by a person'
+            ? `calls "Fixed.", approved as "Tested.", the service ${step.served}`
+            : step.kind,
       ),
     ].join('; '),
   model: ({ tool, steps }): Expected => {
@@ -131,7 +148,7 @@ oracleProperty({
     let lost = false;
 
     for (const step of steps) {
-      if (step.kind !== 'calls') {
+      if (step.kind !== 'calls' && step.kind !== 'calls, changed by a person') {
         if (step.kind === '9 minutes pass' || step.kind === '11 minutes pass') {
           minute += PASSING[step.kind];
           continue;
@@ -153,35 +170,46 @@ oracleProperty({
         }
         continue;
       }
-      const { body, served } = step;
-      const key = tool === 'cannot look it up, one key' ? 'one' : body;
-      const earlier = known.get(key);
+      const { served } = step;
+      const asked = step.kind === 'calls' ? step.body : 'Fixed.';
+      const body = step.kind === 'calls' ? step.body : 'Tested.';
+      const keyOf = (each: string) =>
+        tool === 'cannot look it up, one key' ? 'one' : each;
+      // What it hears of an earlier call, if that keeps it from being sent. It is known by what the run asked for, and by what was sent.
+      const heardOf = (each: string): string | null => {
+        const key = keyOf(each);
+        const earlier = known.get(key);
 
-      if (earlier?.is === 'answered') {
-        outcomes.push(
-          earlier.body === body ? 'answered' : 'used with other inputs',
-        );
+        if (!earlier) {
+          return null;
+        }
+        if (earlier.is === 'answered') {
+          return earlier.body === each ? 'answered' : 'used with other inputs';
+        }
+        if (!tool.startsWith('looks') || minute - earlier.since < 10) {
+          return 'may have taken effect';
+        }
+        if (lost) {
+          return 'lost its runner';
+        }
+        lookedUp.push(earlier.since);
+        if (tool === 'looks it up in vain') {
+          return 'may have taken effect';
+        }
+        if (!onService.has(each)) {
+          known.delete(key);
+          return null;
+        }
+        known.set(key, { is: 'answered', body: each });
+        recorded.push(`answered, ${each}, with the answer`);
+
+        return 'answered';
+      };
+      const heard = heardOf(asked) ?? heardOf(body);
+
+      if (heard !== null) {
+        outcomes.push(heard);
         continue;
-      }
-      if (earlier) {
-        if (tool.startsWith('looks') && minute - earlier.since >= 10) {
-          if (lost) {
-            outcomes.push('lost its runner');
-            continue;
-          }
-          lookedUp.push(earlier.since);
-        }
-        if (tool !== 'looks it up' || minute - earlier.since < 10) {
-          outcomes.push('may have taken effect');
-          continue;
-        }
-        if (onService.has(body)) {
-          known.set(key, { is: 'answered', body });
-          recorded.push(`answered, ${body}, with the answer`);
-          outcomes.push('answered');
-          continue;
-        }
-        known.delete(key);
       }
       if (lost) {
         outcomes.push('lost its runner');
@@ -196,10 +224,16 @@ oracleProperty({
       if (did(served)) {
         onService.add(body);
       }
-      if (served === 'answers') {
-        known.set(key, { is: 'answered', body });
-      } else if (served !== 'refuses') {
-        known.set(key, { is: 'unknown', since: minute });
+      for (const each of new Map(
+        [body, asked].map((one) => [keyOf(one), one]),
+      )) {
+        const [key, by] = each;
+
+        if (served === 'answers') {
+          known.set(key, { is: 'answered', body: by });
+        } else if (served !== 'refuses') {
+          known.set(key, { is: 'unknown', since: minute });
+        }
       }
       outcomes.push(served === 'answers' ? 'answered' : 'failed');
     }
@@ -210,6 +244,7 @@ oracleProperty({
     let now = new Date(START);
     let served: Served = 'answers';
     let lost = false;
+    let asksFirst = false;
     const outcomes: string[] = [];
     const sent: string[] = [];
     const lookedUp: number[] = [];
@@ -218,6 +253,12 @@ oracleProperty({
       now: () => now,
       holds: () => !lost,
       tool: () => ({
+        declared: commentTool(
+          false,
+          asksFirst
+            ? ApprovalNeeded.of(COMMENT.value, 'It posts publicly.')
+            : null,
+        ),
         effectKey: () => (tool === 'cannot look it up, one key' ? 'one' : null),
         call: async (inputs) => {
           const body = bodyOf(inputs);
@@ -250,6 +291,20 @@ oracleProperty({
           ({ served } = step);
           outcomes.push(await run.call(step.body));
           break;
+        case 'calls, changed by a person': {
+          ({ served } = step);
+          asksFirst = true;
+          const heard = await run.call('Fixed.');
+
+          if (heard === 'waits for approval') {
+            run.answer('approved', { body: 'Tested.' });
+            outcomes.push(await run.call('Fixed.'));
+          } else {
+            outcomes.push(heard);
+          }
+          asksFirst = false;
+          break;
+        }
         case '9 minutes pass':
         case '11 minutes pass':
           now = new Date(now.getTime() + PASSING[step.kind] * MINUTE_MS);
