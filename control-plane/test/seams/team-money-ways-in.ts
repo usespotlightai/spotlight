@@ -30,6 +30,7 @@ import { People as FilingPeople } from '@maintenance/infrastructure/acl/people.a
 import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -117,7 +118,7 @@ export type Answer = 'goes' | 'told who can' | 'not found';
 
 export interface Outcome {
   readonly answer: Answer;
-  // The searches that run, the changes asked of them and the patterns filed because of the request.
+  // The searches, the changes asked of them and the patterns filed that the request added.
   readonly spent: number;
 }
 
@@ -231,11 +232,15 @@ class Station {
     return this;
   }
 
-  get spent(): number {
-    return [...this.memory.searches.values()].reduce(
-      (sum, each) => sum + 1 + each.requests.length + each.asks.length,
-      0,
-    );
+  // The searches, and the changes and fixes asked of them.
+  get started(): readonly string[] {
+    return [...this.memory.searches.values()].flatMap((each) => [
+      each.id.value,
+      ...each.requests.map(
+        (asked) => `${each.id.value} ${asked.candidateId.value}`,
+      ),
+      ...each.asks.map((asked) => `${each.id.value} ${asked.id.value}`),
+    ]);
   }
 
   get running(): string | null {
@@ -274,9 +279,11 @@ class Station {
 
   tool(): TestStationChangeExtension {
     return new TestStationChangeExtension(
-      new TestStationChange(this.tests(), this.suppliers.lines, {
-        ofPattern: async () => ({ kind: 'unknown' }),
-      }),
+      new TestStationChange(
+        this.tests(),
+        this.suppliers.lines,
+        partial<PatternAimsPort>({}),
+      ),
     );
   }
 
@@ -557,7 +564,18 @@ export class TeamMoney {
 
     this.searchers = new SearchPeople(
       access,
-      partial<TeamDirectoryPort>({ find: async () => null }),
+      partial<TeamDirectoryPort>({
+        find: async (id) =>
+          id.equals(STATION.teamId)
+            ? {
+                id,
+                workspaceId: STATION.workspaceId,
+                key: 'core',
+                name: 'Core',
+                members: [],
+              }
+            : null,
+      }),
     );
     this.filers = new MaintenanceAccess(new FilingPeople(access));
   }
@@ -579,7 +597,7 @@ export class TeamMoney {
       await calling(station, ANN, 'search', 'of-ann');
     }
 
-    const before = station.spent;
+    const before = new Set(station.started);
     let answer: Answer;
 
     try {
@@ -588,6 +606,8 @@ export class TeamMoney {
       answer = refusalOf(error);
     }
 
-    return { answer, spent: station.spent - before + filed.length };
+    const added = station.started.filter((each) => !before.has(each));
+
+    return { answer, spent: added.length + filed.length };
   }
 }
