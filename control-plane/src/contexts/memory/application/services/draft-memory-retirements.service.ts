@@ -4,6 +4,7 @@ import { memoryRetirementMark } from '@memory/application/rendering/memory-commi
 import type { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
 import { MemoryRetirementVersionConflictError } from '@memory/domain/exceptions/memory-retirement-version-conflict.error';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import type { MemoryRetirementId } from '@memory/domain/value-objects/memory-retirement-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -27,6 +28,9 @@ const bodyOf = (retirement: MemoryRetirement): string =>
     '',
   ].join('\n');
 
+const branchOf = (retirement: MemoryRetirement): string =>
+  `spotlight/forget-${retirement.id.value.slice(0, 8)}`;
+
 export class DraftMemoryRetirements implements PendingJobsPort {
   readonly name = 'Drafting memory retirement pull requests';
 
@@ -34,6 +38,7 @@ export class DraftMemoryRetirements implements PendingJobsPort {
 
   constructor(
     private readonly retirements: MemoryRetirementRepository,
+    private readonly sets: MemorySetRepository,
     private readonly pullRequests: MemoryPullRequestsPort,
     private readonly clock: ClockPort,
     transaction: TransactionPort,
@@ -76,10 +81,14 @@ export class DraftMemoryRetirements implements PendingJobsPort {
   private async drafted(
     retirement: MemoryRetirement,
   ): Promise<MemoryRetirement> {
+    if (!retirement.standsIn(await this.sets.withId(retirement.setId))) {
+      return this.leftAlone(retirement);
+    }
+
     const pullRequest = await this.pullRequests.draft({
       workspaceId: retirement.workspaceId,
       repository: retirement.repository,
-      branch: `spotlight/forget-${retirement.id.value.slice(0, 8)}`,
+      branch: branchOf(retirement),
       title: `Forget: ${retirement.key.value}`,
       body: bodyOf(retirement),
       files: [{ path: retirement.path, content: null }],
@@ -99,12 +108,40 @@ export class DraftMemoryRetirements implements PendingJobsPort {
     const url = PullRequestUrl.of(hosted.url);
     const opened = retirement.opened({ number: hosted.number, url });
 
-    return pullRequest.kind === 'settled'
-      ? opened.pullRequestSettled({
-          url,
-          merged: pullRequest.merged,
-          at: this.clock.now(),
-        })
-      : opened;
+    if (pullRequest.kind === 'settled') {
+      return opened.pullRequestSettled({
+        url,
+        merged: pullRequest.merged,
+        at: this.clock.now(),
+      });
+    }
+
+    // An apply that removed the file while its pull request was drafted found nothing open to settle.
+    const { setId, name } = retirement;
+    const set = await this.sets.withId(setId);
+
+    return set?.standing(name)
+      ? opened
+      : opened.gone(setId, [name], this.clock.now());
+  }
+
+  /** The team changed, moved or removed the memory first: opens nothing, and closes what an earlier try opened. */
+  private async leftAlone(
+    retirement: MemoryRetirement,
+  ): Promise<MemoryRetirement> {
+    const { workspaceId, repository } = retirement;
+    const branch = branchOf(retirement);
+    const held = await this.pullRequests.heldByAPerson(
+      workspaceId,
+      repository,
+      branch,
+      memoryRetirementMark(retirement.id),
+    );
+
+    if (!held) {
+      await this.pullRequests.closeOpenFrom(workspaceId, repository, branch);
+    }
+
+    return retirement.closed(this.clock.now());
   }
 }

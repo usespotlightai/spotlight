@@ -26,13 +26,13 @@ const REVISION = MemoryRevisionId.of('revision_1');
 const URL = PullRequestUrl.of('https://github.com/acme/handbook/pull/4');
 const PULL_REQUEST = { number: 4, url: URL };
 
-const setOf = (writable: boolean) =>
+const setOf = (writable: boolean, path = 'memory', revision = REVISION) =>
   MemorySet.create({
     id: MemorySetId.of('set_1'),
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     keys: { line: null, station: null },
-    source: MemorySetSource.of({ repository: 'acme/handbook', path: 'memory' }),
+    source: MemorySetSource.of({ repository: 'acme/handbook', path }),
     writable,
     files: [
       {
@@ -47,7 +47,7 @@ const setOf = (writable: boolean) =>
       },
     ],
     lines: [],
-    revisions: () => REVISION,
+    revisions: () => revision,
     at: AT,
     by: ChangeActor.spotlight(WORKSPACE),
   });
@@ -182,5 +182,17 @@ describe('retiring a memory', () => {
 
     expect(() => merged.opened(PULL_REQUEST)).toThrow(InconsistentStateError);
     expect(() => merged.closed(AT)).toThrow(InconsistentStateError);
+  });
+
+  it('finds its memory only as it was found, in the same folder, while Spotlight may write there', () => {
+    expect(proposed().standsIn(setOf(true))).toBe(true);
+    expect(proposed().standsIn(setOf(false))).toBe(false);
+    expect(proposed().standsIn(setOf(true, 'moved'))).toBe(false);
+    expect(
+      proposed().standsIn(
+        setOf(true, 'memory', MemoryRevisionId.of('revision_2')),
+      ),
+    ).toBe(false);
+    expect(proposed().standsIn(null)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { DraftMemoryRetirements } from '@memory/application/services/draft-memor
 import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
@@ -34,45 +35,58 @@ const QUIET = partial<LoggerPort>({
   debug: () => undefined,
 });
 
+const setSaying = (text: string | null, revision = REVISION): MemorySet =>
+  MemorySet.create({
+    id: MemorySetId.of('set_1'),
+    workspaceId: WORKSPACE,
+    teamId: TeamId.of('team_1'),
+    keys: { line: null, station: null },
+    source: MemorySetSource.of({
+      repository: 'acme/handbook',
+      path: 'memory',
+    }),
+    writable: true,
+    files:
+      text === null
+        ? []
+        : [
+            {
+              name: MemoryName.of('queues'),
+              file: MemoryFile.of({
+                content: `${text}\n`,
+                digest: createHash('sha256').update(`${text}\n`).digest('hex'),
+                body: MemoryBody.of(text),
+                repository: null,
+                paths: [],
+              }),
+            },
+          ],
+    lines: [],
+    revisions: () => revision,
+    at: new Date('2026-12-01T00:00:00Z'),
+    by: ChangeActor.spotlight(WORKSPACE),
+  });
+
+const STANDING = setSaying('Queues drain.');
+
 const retirementOf = () =>
   MemoryRetirement.propose({
     id: MemoryRetirementId.of('retirement_1'),
-    set: MemorySet.create({
-      id: MemorySetId.of('set_1'),
-      workspaceId: WORKSPACE,
-      teamId: TeamId.of('team_1'),
-      keys: { line: null, station: null },
-      source: MemorySetSource.of({
-        repository: 'acme/handbook',
-        path: 'memory',
-      }),
-      writable: true,
-      files: [
-        {
-          name: MemoryName.of('queues'),
-          file: MemoryFile.of({
-            content: 'Queues drain.\n',
-            digest: createHash('sha256')
-              .update('Queues drain.\n')
-              .digest('hex'),
-            body: MemoryBody.of('Queues drain.'),
-            repository: null,
-            paths: [],
-          }),
-        },
-      ],
-      lines: [],
-      revisions: () => REVISION,
-      at: new Date('2026-12-01T00:00:00Z'),
-      by: ChangeActor.spotlight(WORKSPACE),
-    }),
+    set: STANDING,
     revisionId: REVISION,
     reason: 'It kept not helping.',
     at: new Date('2026-12-01T00:00:00Z'),
     latest: null,
   });
 
-const drafting = (outcome: DraftedPullRequest) => {
+const drafting = (
+  outcome: DraftedPullRequest,
+  sets: { now: MemorySet; readonly afterDrafting?: MemorySet } = {
+    now: STANDING,
+  },
+) => {
+  const drafted: string[] = [];
+  const closed: string[] = [];
   let now = new Date('2026-12-10T09:00:00Z');
   let stored = retirementOf();
   const service = new DraftMemoryRetirements(
@@ -83,7 +97,19 @@ const drafting = (outcome: DraftedPullRequest) => {
         stored = retirement;
       },
     }),
-    partial<MemoryPullRequestsPort>({ draft: async () => outcome }),
+    partial<MemorySetRepository>({ withId: async () => sets.now }),
+    partial<MemoryPullRequestsPort>({
+      draft: async ({ branch }) => {
+        drafted.push(branch);
+        sets.now = sets.afterDrafting ?? sets.now;
+
+        return outcome;
+      },
+      heldByAPerson: async () => false,
+      closeOpenFrom: async (_workspace, _repository, branch) => {
+        closed.push(branch);
+      },
+    }),
     { now: () => now, sleep: async () => undefined },
     { inTransaction: <T>(work: () => Promise<T>) => work() },
     QUIET,
@@ -92,6 +118,8 @@ const drafting = (outcome: DraftedPullRequest) => {
   );
 
   return {
+    drafted,
+    closed,
     get stored() {
       return stored;
     },
@@ -146,5 +174,35 @@ describe('drafting memory retirement pull requests', () => {
 
     expect(run.stored.stage.kind).toBe('closed');
     expect(run.stored.pullRequest).toBeNull();
+  });
+
+  it('opens nothing to delete a memory the team rewrote first, and closes what an earlier try opened', async () => {
+    const run = drafting(
+      { kind: 'drafted', number: 4, url: URL },
+      {
+        now: setSaying(
+          'Queues drain oldest first.',
+          MemoryRevisionId.of('revision_2'),
+        ),
+      },
+    );
+
+    await run.settle();
+
+    expect(run.drafted).toEqual([]);
+    expect(run.closed).toEqual(['spotlight/forget-retireme']);
+    expect(run.stored.stage.kind).toBe('closed');
+    expect(run.stored.pullRequest).toBeNull();
+  });
+
+  it('settles once an apply removed the file while its pull request was drafted', async () => {
+    const run = drafting(
+      { kind: 'drafted', number: 4, url: URL },
+      { now: STANDING, afterDrafting: setSaying(null) },
+    );
+
+    await run.settle();
+
+    expect(run.stored.stage.kind).toBe('merged');
   });
 });

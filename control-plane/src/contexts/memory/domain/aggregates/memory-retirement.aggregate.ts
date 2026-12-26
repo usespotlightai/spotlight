@@ -242,6 +242,22 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     return stage.kind === 'proposed' ? null : stage.pullRequest;
   }
 
+  /**
+   * Its memory still stands as it was found, in the same file of a folder Spotlight may write to. One the team changed
+   * since has a new revision, which nothing was found about.
+   */
+  standsIn(set: MemorySet | null): boolean {
+    const { source, writable } = set ?? { source: null, writable: false };
+
+    return (
+      writable &&
+      source !== null &&
+      source.repository.equals(this.repository) &&
+      source.fileOf(this.name.value) === this.path &&
+      (set?.standing(this.name)?.revisionId.equals(this.revisionId) ?? false)
+    );
+  }
+
   opened(pullRequest: RetirementPullRequest): MemoryRetirement {
     return this.with({
       kind: MEMORY_RETIREMENT_LIFECYCLE.next('open', this.state.stage.kind),
@@ -292,7 +308,7 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     });
   }
 
-  /** Closes: the team closed its pull request, or Spotlight gave up opening one. */
+  /** Closes: the team closed its pull request, or Spotlight opens none. */
   closed(at: Date): MemoryRetirement {
     return this.with({
       kind: MEMORY_RETIREMENT_LIFECYCLE.next('close', this.state.stage.kind),
