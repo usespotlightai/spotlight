@@ -327,7 +327,7 @@ describe('storing a task’s memory proposal set', () => {
     ]);
   });
 
-  it('counts a memory the team removed before Spotlight could as forgotten, and one it changed as standing', async () => {
+  it('counts a memory the team removed before Spotlight could as forgotten once, also when two tasks wished it gone, and one it changed as standing', async () => {
     const context = new DrizzleContext(database.db);
     const memorySets = new DrizzleMemorySets(context, {
       dispatch: async () => {},
@@ -407,6 +407,21 @@ describe('storing a task’s memory proposal set', () => {
             .outdated(MemoryProposalId.of(`${set.id.value}_${key}`), hour(2)),
         read,
       ),
+    );
+
+    const other = newSet();
+    await sets.add(other);
+    const second = await stored(other);
+    await sets.save(
+      second
+        .remember(wish(second, 'removed'))
+        .accept({
+          runId: FIRST,
+          id: MemoryProposalId.of(`${other.id.value}_removed`),
+          by: UserId.of('user_2'),
+          at: hour(2),
+        })
+        .outdated(MemoryProposalId.of(`${other.id.value}_removed`), hour(2.5)),
     );
 
     const known = async (from: Date, to: Date) =>

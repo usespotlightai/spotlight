@@ -44,7 +44,10 @@ export class MemoryReactions {
     return this.reviewed(event.taskId, event.runId);
   }
 
-  /** A memory set of the team was created or changed: drafts again what may now have a folder to go in. */
+  /**
+   * A memory set of the team was created, changed or deleted: drafts again what may now have a folder to go in, or
+   * waited to learn what became of the memory it forgets.
+   */
   async onFoldersChanged(teamId: TeamId): Promise<void> {
     for (const set of await this.sets.waitingForFolderIn(teamId)) {
       await this.transaction.inTransaction(async () => {

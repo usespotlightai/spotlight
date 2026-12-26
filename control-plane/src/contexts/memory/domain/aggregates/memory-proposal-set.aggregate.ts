@@ -526,6 +526,9 @@ export class MemoryProposalSet
   /**
    * Settles what a pull request held once it merged or closed on the code host. What one marked closing held goes
    * back to wait when it closes, since Spotlight closed it for having nothing left to write.
+   *
+   * What still waits is drafted again. One the last drafting could not write, as when its file was gone, is only once
+   * no other pull request is open: that drafting would push to it anew.
    */
   pullRequestSettled(input: {
     url: PullRequestUrl;
@@ -558,7 +561,13 @@ export class MemoryProposalSet
       ),
     }).decided(settled);
 
-    return next.proposals.some((each) => each.unwritten)
+    const wasLast =
+      this.pullRequests.isCurrent(input.url) &&
+      next.pullRequests.current.length === 0;
+
+    return next.proposals.some(
+      (each) => each.unwritten || (wasLast && each.waitsForFolder),
+    )
       ? next.redrafting()
       : next;
   }

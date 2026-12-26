@@ -211,30 +211,36 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
       }),
     );
 
+    const all = [
+      ...retired.flatMap((row) =>
+        row.at
+          ? [
+              {
+                revisionId: row.id,
+                key: keyOf(row),
+                body: row.body,
+                reason: row.reason,
+                at: row.at,
+              },
+            ]
+          : [],
+      ),
+      ...forgotten.flat().map(({ revision, reason, at }) => ({
+        revisionId: revision.id,
+        key: keyOf(revision),
+        body: revision.body,
+        reason,
+        at,
+      })),
+    ].sort((one, other) => other.at.getTime() - one.at.getTime());
+
     return {
       standingCount: standing?.memories ?? 0,
-      forgotten: [
-        ...retired.flatMap((row) =>
-          row.at
-            ? [
-                {
-                  revisionId: row.id,
-                  key: keyOf(row),
-                  body: row.body,
-                  reason: row.reason,
-                  at: row.at,
-                },
-              ]
-            : [],
-        ),
-        ...forgotten.flat().map(({ revision, reason, at }) => ({
-          revisionId: revision.id,
-          key: keyOf(revision),
-          body: revision.body,
-          reason,
-          at,
-        })),
-      ].sort((one, other) => other.at.getTime() - one.at.getTime()),
+      // Two tasks can have wished the same memory gone: it went with the first.
+      forgotten: all.filter(
+        (each, at) =>
+          !all.slice(at + 1).some((one) => one.revisionId === each.revisionId),
+      ),
     };
   }
 }

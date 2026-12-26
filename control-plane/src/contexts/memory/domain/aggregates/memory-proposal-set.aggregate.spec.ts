@@ -517,6 +517,43 @@ describe('a task’s memory proposal set', () => {
     expect(merged.pullEvents()).toEqual([]);
   });
 
+  it('drafts one it could not write again once, when the last open pull request of the task settles', () => {
+    const second = PullRequestUrl.of('https://github.com/acme/api/pull/2');
+    const drafted = stored(
+      accepted('proposal_1', 'proposal_2', 'proposal_3').drafted({
+        ...NOTHING,
+        opened: [
+          { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
+          {
+            pullRequest: {
+              ...pullRequestOf(2),
+              repository: Repository.of('acme/api'),
+              url: second,
+            },
+            written: writtenOf('proposal_2'),
+          },
+        ],
+        unwritable: [MemoryProposalId.of('proposal_3')],
+      }),
+    );
+    const closes = (set: MemoryProposalSet, url: PullRequestUrl) =>
+      stored(set.pullRequestSettled({ url, merged: false, at: AT }));
+
+    const one = closes(drafted, FIRST);
+    const both = closes(one, second);
+    const drained = stored(
+      both.drafted({
+        ...NOTHING,
+        unwritable: [MemoryProposalId.of('proposal_3')],
+      }),
+    );
+
+    expect(one.hasPendingJob).toBe(false);
+    expect(both.hasPendingJob).toBe(true);
+    expect(drained.hasPendingJob).toBe(false);
+    expect(closes(drained, second).hasPendingJob).toBe(false);
+  });
+
   it('drafts again what a person closed a pull request on, when an accepted proposal of the task still waits to be written', () => {
     const opened = openedIn(accepted('proposal_1', 'proposal_2'), [
       'proposal_1',

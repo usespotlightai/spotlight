@@ -10,6 +10,7 @@ import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import { MemoryPullRequests } from '@memory/domain/value-objects/memory-pull-request.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -54,7 +55,7 @@ const endingsOf = async (
       notesOf: async () => [],
       harnessOf: async () => null,
     }),
-    partial<PeoplePort>({}),
+    partial<PeoplePort>({ find: async () => null }),
     partial<MemoryDrafts>({
       teamOf: async (teamId) => ({ teamId, key: 'core', sets: [], lines: [] }),
       placementsOf: async () => [],
@@ -74,14 +75,17 @@ const endingsOf = async (
           : [],
     }),
   );
-  const set = proposals.reduce(
-    (all, each) => all.remember(each),
-    MemoryProposalSet.create({
-      id: MemoryProposalSetId.of('proposals_1'),
-      taskId: TASK,
-      workspaceId: WorkspaceId.of('ws_1'),
-    }),
-  );
+  const set = MemoryProposalSet.rehydrate({
+    id: MemoryProposalSetId.of('proposals_1'),
+    taskId: TASK,
+    workspaceId: WorkspaceId.of('ws_1'),
+    proposals,
+    pullRequests: MemoryPullRequests.of([]),
+    job: null,
+    version: 1,
+    discarded: false,
+    failures: [],
+  });
 
   return (await reviews.proposals(set, set.proposals, RUN)).map((each) => [
     each.id,

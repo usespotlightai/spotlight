@@ -1433,6 +1433,34 @@ describe('drafting memory pull requests', () => {
       expect(sets.current?.stalled).toBe(false);
     });
 
+    it('deletes the file the team brought back before any apply, in one new pull request, once the shared one closed', async () => {
+      const { host, sets, settle } = await wished('accepted');
+      host.changedOnMain('memory/queues.md', null);
+      await settle();
+      expect(host.pulls.map((each) => each.state)).toEqual(['open']);
+
+      host.changedOnMain('memory/queues.md', 'Queues drain.\n');
+      for (const pull of host.pulls) {
+        pull.state = 'closed';
+      }
+      const current = sets.current;
+      for (const { url } of current?.pullRequests.open ?? []) {
+        const closed = current?.pullRequestSettled({
+          url,
+          merged: false,
+          at: new Date(),
+        });
+        if (closed) {
+          sets.put(closed);
+        }
+      }
+      await settle();
+
+      expect(host.pulls.map((each) => each.state)).toEqual(['closed', 'open']);
+      expect(host.changedOn(`${BRANCH}-2`)).toEqual(['memory/queues.md']);
+      expect(wishIn(sets.current)).toBe('opened');
+    });
+
     it('is let go once no memory set holds the memory, instead of waiting until a person rejects it', async () => {
       const { sets, folder, settle } = await wished('accepted');
       folder.holds = 'pipelines';
