@@ -12,6 +12,7 @@ import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-chan
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -159,8 +160,9 @@ export class PatternReactions {
     });
   }
 
-  onFixReverted(event: PatternFixReverted): Promise<void> {
-    return this.notices.fixReverted({
+  // The task may have landed a fix again before its notice was made, as in onSurfaced.
+  async onFixReverted(event: PatternFixReverted): Promise<void> {
+    await this.notices.fixReverted({
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
@@ -168,6 +170,20 @@ export class PatternReactions {
       reason: event.reason,
       at: event.at,
     });
+
+    const pattern = await this.patterns.find(event.patternId);
+
+    if (pattern?.isPastRevertAt(event.at)) {
+      await this.notices.revertPassed(event.patternId, event.teamId, event.at);
+    }
+  }
+
+  onRevertOver(event: PatternRevertOver): Promise<void> {
+    return this.notices.revertPassed(
+      event.patternId,
+      event.teamId,
+      event.revertedAt,
+    );
   }
 
   onChangeWorse(event: PatternChangeWorse): Promise<void> {

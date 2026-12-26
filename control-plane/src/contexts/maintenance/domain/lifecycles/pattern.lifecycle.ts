@@ -35,7 +35,11 @@ export const PATTERN_LIFECYCLE = lifecycle(
       findUnapplied: { from: ['fixing'], to: 'surfaced' },
       resolve: { from: ['fixing'], to: 'resolved' },
       reopen: { from: ['fixing', 'resolved'], to: 'surfaced' },
-      revert: { from: ['filed', 'fixing', 'resolved'], to: 'surfaced' },
+      revert: {
+        from: ['filed', 'fixing', 'resolved', 'dismissed'],
+        to: 'surfaced',
+      },
+      landAgain: { from: ['surfaced', 'fixing', 'resolved'], to: 'fixing' },
       handBack: { from: ['filed'], to: 'surfaced' },
     },
   },

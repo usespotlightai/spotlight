@@ -237,6 +237,7 @@ const correction: Correction = {
 const showing = (
   shown: Pattern,
   filingBlock: PatternDetail['filingBlock'] = null,
+  fixLandedAgain: PatternDetail['fixLandedAgain'] = null,
 ) => {
   found.data =
     shown.source === 'corrections'
@@ -245,8 +246,9 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
+          fixLandedAgain,
         }
-      : { source: 'usage', pattern: shown, filingBlock };
+      : { source: 'usage', pattern: shown, filingBlock, fixLandedAgain };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -1461,6 +1463,35 @@ describe('PatternReview', () => {
       'The fix was reverted in #162. The revert does not say why. File a new task that removes the cause another way, or dismiss the pattern.',
     );
   });
+
+  it.each([
+    [
+      'https://github.com/acme/api/pull/155',
+      'The fix in #155 was reverted in #162. The same task landed a fix again in #170.',
+    ],
+    [
+      null,
+      'An earlier fix was reverted in #162. The same task landed a fix again in #170.',
+    ],
+  ])(
+    'tells of the revert and of the fix that landed again while it is checked (reverted: %s)',
+    (reverted, says) => {
+      showing(pattern({ state: 'fixing' }), 'not-waiting', {
+        pullRequest: 'https://github.com/acme/api/pull/170',
+        number: 170,
+        revertedBy: 'https://github.com/acme/api/pull/162',
+        reason: null,
+        reverted,
+      });
+
+      expect(
+        screen.getByText(/landed a fix again/, { selector: 'p' }),
+      ).toHaveTextContent(says);
+      expect(
+        screen.getByRole('link', { name: 'Pull request 170 in acme/api' }),
+      ).toHaveAttribute('href', 'https://github.com/acme/api/pull/170');
+    },
+  );
 
   it('shows the state of a pattern that no longer waits for the team', () => {
     showing(pattern({ state: 'dismissed' }));

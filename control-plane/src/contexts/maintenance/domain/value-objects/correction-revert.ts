@@ -12,6 +12,11 @@ export interface CorrectionRevert extends SaidRevert {
   readonly fix: PullRequestUrl | null;
 }
 
+// A revert with when it was made: when the pull request that reverted the change merged. When that is not known, when Spotlight heard of it, as the last update of the reverted pull request says.
+export interface TimedRevert extends CorrectionRevert {
+  readonly at: Date;
+}
+
 const KEY = 'revert:';
 
 const SAYS = 'The change was reverted by ';

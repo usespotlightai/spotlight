@@ -3,6 +3,7 @@ import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/c
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { SaidReview } from '@maintenance/application/ports/missed-reviews.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   CorrectedRun,
   CorrectedTask,
@@ -172,6 +173,7 @@ export class RecordCorrections {
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
     private readonly clock: ClockPort,
+    private readonly merges: PullRequestMergesPort,
   ) {}
 
   async noted(
@@ -355,6 +357,14 @@ export class RecordCorrections {
     }
   }
 
+  // When each pull request that reverted a change merged, by its link. One whose time is not known is left out.
+  revertsMadeAt(
+    workspaceId: WorkspaceId,
+    reverts: readonly PullRequestUrl[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    return this.merges.mergedAt(workspaceId, reverts);
+  }
+
   async reverted(revert: PullRequestRevert): Promise<void> {
     const task = await this.taskOf(
       revert.workspaceId,
@@ -370,6 +380,9 @@ export class RecordCorrections {
       by: PullRequestUrl.of(revert.revertedBy),
       reason: revert.reason,
     };
+    const madeAt = (
+      await this.revertsMadeAt(revert.workspaceId, [said.by])
+    ).get(said.by.value);
 
     await this.recorded(task, {
       source: 'revert',
@@ -383,7 +396,8 @@ export class RecordCorrections {
       reviewedHead: null,
       notePosition: null,
       author: null,
-      at: revert.at,
+      // Every later update of the pull request names its revert too, so the correction is never younger than the revert itself: it would open a fix again that landed since.
+      at: madeAt && madeAt.getTime() < revert.at.getTime() ? madeAt : revert.at,
     });
   }
 

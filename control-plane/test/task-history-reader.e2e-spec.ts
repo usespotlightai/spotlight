@@ -304,6 +304,7 @@ const recordingOver = (
     { inTransaction: (unit) => unit() },
     silentLogger,
     { now: () => new Date(), sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
 
   return { service, added };

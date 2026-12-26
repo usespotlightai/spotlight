@@ -22,6 +22,7 @@ import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import type { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -435,7 +436,7 @@ export const maintenanceSubscribers = (
   subscribing<PullRequestUpdatedIntegrationEvent>(
     'maintenance.follow-through-on-reverted-pull-request',
     [PULL_REQUEST_UPDATED],
-    async (event) => {
+    async (event, record) => {
       if (!nonEmpty(event.revertedBy)) {
         return;
       }
@@ -445,8 +446,11 @@ export const maintenanceSubscribers = (
         pullRequest: event.pullRequest,
         revertedBy: event.revertedBy,
         reason: event.revertedBecause,
+        heardAt: new Date(event.updatedAt),
+        recordedAt: record.recordedAt,
       });
     },
+    { callsOut: true },
   ),
   subscribing<PullRequestClosedIntegrationEvent>(
     'maintenance.follow-through-on-closed-pull-request',
@@ -559,6 +563,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-reverted-pattern-fix',
     ['pattern.fix-reverted'],
     (event) => reactions.onFixReverted(event),
+  ),
+  subscribing<PatternRevertOver>(
+    'maintenance.resolve-notice-of-passed-revert',
+    ['pattern.revert-over'],
+    (event) => reactions.onRevertOver(event),
   ),
   subscribing<PatternChangeWorse>(
     'maintenance.suggest-reverting-worse-change',

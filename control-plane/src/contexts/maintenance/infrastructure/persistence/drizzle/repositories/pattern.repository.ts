@@ -30,6 +30,7 @@ import {
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -296,6 +297,32 @@ export class DrizzlePatternRepository implements PatternRepository {
         eq(pattern.state, 'dismissed'),
         eq(pattern.routeTaskId, taskId.value),
       ),
+    );
+  }
+
+  revertedIn(
+    workspaceId: WorkspaceId,
+    pullRequests: readonly PullRequestUrl[],
+  ): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.workspaceId, workspaceId.value),
+        eq(pattern.state, 'surfaced'),
+        inArray(
+          pattern.fixRevertedPullRequest,
+          pullRequests.map((each) => each.value),
+        ),
+      ),
+    );
+  }
+
+  waitingAfterReverts(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'surfaced'),
+        isNotNull(pattern.fixRevertedPullRequest),
+      ),
+      'skip',
     );
   }
 

@@ -1,0 +1,468 @@
+// What becomes of a pattern when a person reverts the fix of its task and the task lands one again, whatever order Spotlight hears of it in.
+//
+//   a merged, reverted, b merged; heard in that order                 // → fixing since b merged
+//   the same, the revert heard last, or never and found by the sweep  // → fixing since b merged
+//   a merged, reverted, b merged, b reverted                          // → waits for the team, because of the second revert
+//   the same as the first, but a person dismissed it before b         // → stays dismissed
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  revertKeyOf,
+  revertTextOf,
+} from '@maintenance/domain/value-objects/correction-revert';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { entriesApart } from '@shared-kernel/application/services/entries-apart.fake-spec';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, orders, saying, seen } from './histories';
+
+const FILED_AT = new Date('2026-11-01T10:00:00.000Z');
+const HOUR_MS = 60 * 60_000;
+const HEARD_FROM = new Date(FILED_AT.getTime() + 20 * HOUR_MS);
+const TASK = TaskId.of('fix_pattern_1');
+const WORKSPACE = WorkspaceId.of('ws_1');
+
+const hour = (hours: number): Date =>
+  new Date(FILED_AT.getTime() + hours * HOUR_MS);
+
+type Name = 'a' | 'b' | 'c';
+type Fact =
+  | { readonly kind: 'merge'; readonly of: Name; readonly hours: number }
+  | { readonly kind: 'revert'; readonly of: Name; readonly hours: number };
+
+const merge = (of: Name, hours: number): Fact => ({
+  kind: 'merge',
+  of,
+  hours,
+});
+const revert = (of: Name, hours: number): Fact => ({
+  kind: 'revert',
+  of,
+  hours,
+});
+
+// What happened on GitHub, with when.
+const TIMELINES: readonly (readonly Fact[])[] = [
+  [merge('a', 1), revert('a', 2)],
+  [merge('a', 1), revert('a', 2), merge('b', 3)],
+  // In the same moment: nothing shows that b came after.
+  [merge('a', 1), revert('a', 2), merge('b', 2)],
+  // Both are parts of one fix, and the revert undid one of them.
+  [merge('a', 1), merge('b', 2), revert('a', 3)],
+  [merge('a', 1), revert('a', 2), merge('b', 3), revert('b', 4)],
+  [merge('a', 1), revert('a', 2), merge('b', 3), revert('b', 4), merge('c', 5)],
+];
+
+const DECISIONS = [
+  'a person dismisses it',
+  'a person files it to another task',
+] as const;
+
+type Decision = (typeof DECISIONS)[number];
+// What reaches Spotlight: a fact, by its place in the timeline, followed or only recorded as its event ran out of retries.
+type Step = number | Decision | 'a sweep';
+
+interface History {
+  readonly facts: readonly Fact[];
+  // Whether the task had every pull request open from the start, or opened each only after the one before ended.
+  readonly together: boolean;
+  // Whether the task already knows how each ended before Spotlight follows any, as when the events come late.
+  readonly late: boolean;
+  // The fact whose event is never followed.
+  readonly lost: number | null;
+  readonly steps: readonly Step[];
+}
+
+const insertedAnywhere = (
+  steps: readonly Step[],
+  more: Step,
+): readonly (readonly Step[])[] =>
+  Array.from({ length: steps.length + 1 }, (_, at) => [
+    ...steps.slice(0, at),
+    more,
+    ...steps.slice(at),
+  ]);
+
+const HISTORIES: readonly History[] = TIMELINES.flatMap((facts) => {
+  const all = facts.map((_, at) => at);
+  const heard = orders(all).filter((each) => each.length === all.length);
+
+  return [true, false].flatMap((together) =>
+    [true, false].flatMap((late) => {
+      const place = { facts, together, late };
+
+      return heard.flatMap((steps): readonly History[] => [
+        { ...place, lost: null, steps },
+        ...all.map((lost) => ({ ...place, lost, steps })),
+        // Every later update of a reverted pull request names its revert again.
+        ...all
+          .filter((at) => facts[at]?.kind === 'revert')
+          .map((at) => ({ ...place, lost: null, steps: [...steps, at] })),
+        ...(facts.length > 4
+          ? []
+          : [...DECISIONS, 'a sweep' as const].flatMap((more) =>
+              insertedAnywhere(steps, more).map((each) => ({
+                ...place,
+                lost: null,
+                steps: each,
+              })),
+            )),
+      ]);
+    }),
+  );
+});
+
+const urlOf = (name: Name): string =>
+  `https://github.com/acme/api/pull/${{ a: 1, b: 2, c: 3 }[name]}`;
+const revertUrlOf = (name: Name): string =>
+  `https://github.com/acme/api/pull/${{ a: 11, b: 12, c: 13 }[name]}`;
+
+const latest = (facts: readonly Fact[], kind: Fact['kind']): Fact | null =>
+  facts
+    .filter((each) => each.kind === kind)
+    .reduce<Fact | null>(
+      (last, each) => (last !== null && last.hours >= each.hours ? last : each),
+      null,
+    );
+
+const recordedRevert = (name: Name): Correction =>
+  Correction.rehydrate({
+    id: CorrectionId.of(`corr_${name}`),
+    workspaceId: WORKSPACE,
+    teamId: aFiledPattern('pattern_1', FILED_AT).teamId,
+    lineId: aFiledPattern('pattern_1', FILED_AT).lineId,
+    stationId: StationId.of('station_build'),
+    taskId: TASK,
+    runId: RunId.of('run_1'),
+    source: 'revert',
+    key: revertKeyOf(PullRequestUrl.of(revertUrlOf(name))),
+    text: revertTextOf({
+      by: PullRequestUrl.of(revertUrlOf(name)),
+      reason: null,
+    }),
+    reverted: PullRequestUrl.of(urlOf(name)),
+    place: null,
+    pair: null,
+    reviewedHead: null,
+    notePosition: null,
+    author: null,
+    // The last update of the reverted pull request, long before its revert.
+    at: FILED_AT,
+    classification: null,
+    outside: null,
+    retraction: null,
+    restoration: null,
+    version: 1,
+  });
+
+oracleProperty({
+  id: 'maintenance-relanded-fixes',
+  law: {
+    statement:
+      'Once a person reverted the fix of a pattern’s task, the pattern waits for the team because of the last revert, unless the same task merged another pull request after it: then the pattern is being checked since that merge, never solved by it alone. A merge in the same moment as the revert does not count, and neither does one before it. The order in which Spotlight hears of the merges and reverts changes nothing, nor does hearing one again or never following one, once it swept twice. The filing counts once: as merged while the fix is checked, as closed while the pattern waits. A notice of a revert is open exactly while the pattern waits because of it. Once a person dismissed the pattern after a revert, or filed it to another task, that stands whatever is heard later.',
+    authority:
+      "The owner's rule of 2026-12-26: a reverted fix that the same task lands again counts as fix merged, being checked. pattern.aggregate.spec.ts: 'counts as fix merged, being checked, once its task lands the reverted fix again with another pull request', 'stays with the team when nothing shows that the other pull request merged after the revert', 'moves no more once a person decided about it after the revert' and 'goes back to the team at the revert of the fix that landed again, as at the first, and at one in the same moment as the merge'.",
+    limits:
+      'One task, at most three pull requests and two reverts, each pull request reverted once, and at most one merge after the last revert: with more, a revert heard late counts the fix from the last merge, and one heard in time from the first. GitHub always says when a pull request merged. No correction is made after a fix: maintenance-filed-fixes is about those. A pattern that a correction had already sent back to the team stays there. The notices are those the pattern asks for, not the ones in the inbox.',
+  },
+  owns: [
+    'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.landedAgainFollowed',
+    'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.fixRevertedEarlier',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.taskFixReverted',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.landedAgain',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.revertedAgain',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixedAgain',
+    'src/contexts/maintenance/domain/value-objects/fix-pull-request.ts#landedAgainAt',
+  ],
+  histories: HISTORIES,
+  label: ({ facts, together, late, lost, steps }) =>
+    `${facts.map((each) => `${each.of} ${each.kind}d at ${each.hours}h`).join(', ')}; ${together ? 'opened together' : 'opened one by one'}${late ? ', heard late' : ''}${lost === null ? '' : `, never followed: ${lost}`}; heard: ${steps.join(', ')}`,
+  resolve: (history: History) => history,
+  model: ({ facts }) => {
+    const reverted = latest(facts, 'revert');
+    const landed = latest(facts, 'merge');
+
+    return reverted &&
+      landed &&
+      landed.of !== reverted.of &&
+      landed.hours > reverted.hours
+      ? {
+          state: 'fixing',
+          fixedAt: hour(landed.hours).toISOString(),
+          revertOf: null,
+          merged: 1,
+          closed: 0,
+          notices: [],
+        }
+      : {
+          state: 'surfaced',
+          fixedAt: null,
+          revertOf: reverted && urlOf(reverted.of),
+          merged: 0,
+          closed: 1,
+          notices: reverted ? [hour(reverted.hours).toISOString()] : [],
+        };
+  },
+  driver: noting(async ({ facts, together, late, lost, steps }, observe) => {
+    let now = HEARD_FROM;
+    let pattern: Pattern = aFiledPattern('pattern_1', FILED_AT);
+    let decided: { state: Pattern['state']; task: string | null } | null = null;
+    const task = new Map<Name, 'open' | 'merged'>();
+    const corrections = new Map<Name, Correction>();
+    const notices = new Set<string>();
+
+    pattern.pullEvents();
+
+    for (const each of facts) {
+      if (each.kind === 'merge' && (late || together)) {
+        task.set(each.of, late ? 'merged' : 'open');
+      }
+    }
+
+    const mergedAt = (name: Name): Date | null => {
+      const fact = facts.find(
+        (each) => each.kind === 'merge' && each.of === name,
+      );
+
+      return fact ? hour(fact.hours) : null;
+    };
+    const pullRequests = () =>
+      [...task].map(([name, end]) => ({
+        url: urlOf(name),
+        merged: end === 'merged',
+        closed: end === 'merged',
+      }));
+    const kept = (saved: Pattern) => {
+      pattern = saved;
+
+      for (const event of saved.pullEvents()) {
+        if (event.kind === 'pattern.fix-reverted' && 'at' in event) {
+          notices.add(new Date(String(event.at)).toISOString());
+        } else if (
+          event.kind === 'pattern.revert-over' &&
+          'revertedAt' in event
+        ) {
+          notices.delete(new Date(String(event.revertedAt)).toISOString());
+        }
+      }
+    };
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => (pattern.state === 'fixing' ? [pattern] : []),
+        filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
+        fixedIn: async (taskId) =>
+          pattern.fixedIn?.equals(taskId) ? pattern : null,
+        allFixedIn: async (taskId) =>
+          pattern.fixedIn?.equals(taskId) ? [pattern] : [],
+        allClosedIn: async () => [],
+        closedInTasks: async () => [],
+        revertedIn: async (_workspace, urls) => {
+          const fix = pattern.fixRevert?.fix;
+
+          return fix && urls.some((each) => each.equals(fix)) ? [pattern] : [];
+        },
+        waitingAfterReverts: async () =>
+          pattern.fixRevert === null ? [] : [pattern],
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        afterEndedSearches: async () => [],
+        awaitingChangeVerdict: async () => [],
+        save: async (saved) => kept(saved),
+      }),
+      partial<CorrectionRepository>({
+        ofTask: async (taskId) =>
+          taskId.equals(TASK) ? [...corrections.values()] : [],
+      }),
+      partial<RecordCorrections>({
+        decided: async () => {},
+        revertsMadeAt: async () =>
+          new Map(
+            facts.flatMap((each) =>
+              each.kind === 'revert'
+                ? [[revertUrlOf(each.of), hour(each.hours)] as const]
+                : [],
+            ),
+          ),
+      }),
+      partial<WorkPort>({
+        taskWithPullRequest: async (_workspace, url) =>
+          [...task.keys()].some((name) => urlOf(name) === url) ? TASK : null,
+        task: async (id) =>
+          id.equals(TASK)
+            ? {
+                id,
+                workspaceId: pattern.workspaceId,
+                teamId: pattern.teamId,
+                lineId: pattern.lineId,
+                title: 'Fix the null checks',
+                pullRequests: pullRequests(),
+              }
+            : null,
+        completedTask: async () => null,
+        mergedPullRequests: async () =>
+          [...task].flatMap(([name, end]) => {
+            const at = mergedAt(name);
+
+            return end === 'merged' && at
+              ? [{ taskId: TASK, url: urlOf(name), mergedAt: at }]
+              : [];
+          }),
+        handBackAwaited: async () => null,
+      }),
+      partial({}),
+      partial<StationConfigChecks>({ configFilesOf: async () => [] }),
+      partial<LinesPort>({ all: async () => [] }),
+      partial({}),
+      partial({}),
+      partial({}),
+      partial({}),
+      { now: () => now, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({
+        warn: (context) => {
+          throw new Error(JSON.stringify(context));
+        },
+      }),
+      entriesApart(() => new Date()).apart,
+    );
+
+    const hear = async (fact: Fact, followed: boolean) => {
+      // GitHub names a merge or a revert only of a pull request that merged, which the task keeps before Spotlight follows it.
+      task.set(fact.of, 'merged');
+
+      if (fact.kind === 'revert') {
+        corrections.set(fact.of, recordedRevert(fact.of));
+      }
+
+      if (!followed) {
+        return;
+      }
+
+      if (fact.kind === 'merge') {
+        await following.closed({
+          workspaceId: WORKSPACE,
+          pullRequest: urlOf(fact.of),
+          merged: true,
+          closedAt: hour(fact.hours),
+          recordedAt: now,
+        });
+      } else {
+        await following.reverted({
+          workspaceId: WORKSPACE,
+          pullRequest: urlOf(fact.of),
+          revertedBy: revertUrlOf(fact.of),
+          reason: null,
+          heardAt: now,
+          recordedAt: now,
+        });
+      }
+    };
+
+    for (const step of [...steps, 'a sweep' as const, 'a sweep' as const]) {
+      now = new Date(now.getTime() + HOUR_MS);
+
+      if (step === 'a sweep') {
+        await following.processDue();
+      } else if (typeof step === 'number') {
+        const fact = itemAt(facts, step);
+
+        if (fact) {
+          await hear(fact, step !== lost);
+        }
+      } else if (pattern.state === 'surfaced') {
+        kept(
+          step === 'a person dismisses it'
+            ? pattern.dismissed(UserId.of('user_1'), now)
+            : pattern.filed(
+                { kind: 'task', taskId: TaskId.of('another_task') },
+                now,
+              ),
+        );
+        decided = {
+          state: pattern.state,
+          task: pattern.fixedIn?.value ?? null,
+        };
+      }
+    }
+
+    observe('decided', decided);
+    observe('standing', {
+      state: pattern.state,
+      task: pattern.fixedIn?.value ?? null,
+    });
+    observe('pattern', {
+      state: pattern.state,
+      fixedAt: pattern.fixingSince?.toISOString() ?? null,
+      revertOf: pattern.fixRevert?.fix?.value ?? null,
+      merged: pattern.history.merged,
+      closed: pattern.history.closed,
+      notices: [...notices],
+    });
+  }),
+  check: (_history, observations, expected): Verdict => {
+    const decided = seen(observations, 'decided');
+
+    return (
+      differs('error', 'no errors', seen(observations, 'error'), null) ??
+      (decided === null
+        ? differs(
+            'pattern',
+            'where the last revert and merge leave it',
+            seen(observations, 'pattern'),
+            expected,
+          )
+        : differs(
+            'standing',
+            'where a person put it',
+            seen(observations, 'standing'),
+            decided,
+          )) ??
+      pass
+    );
+  },
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'it is solved by the merge alone',
+      law: 'where the last revert and merge leave it',
+      history: { enumerated: 0 },
+      corrupt: saying('pattern', {
+        state: 'resolved',
+        fixedAt: null,
+        revertOf: null,
+        merged: 1,
+        closed: 0,
+        notices: [],
+      }),
+    },
+    {
+      name: 'a person’s decision does not stand',
+      law: 'where a person put it',
+      history: { enumerated: 0 },
+      corrupt: (trace) =>
+        saying('decided', { state: 'dismissed', task: null })(trace),
+    },
+  ],
+});

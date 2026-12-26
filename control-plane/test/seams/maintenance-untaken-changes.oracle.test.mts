@@ -145,6 +145,7 @@ oracleProperty({
         awaitingChangeVerdict: async () =>
           only(pattern.searchFix?.verdict === null),
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (saved) => {
           needless += saved === pattern ? 1 : 0;

@@ -434,6 +434,8 @@ export const configFixUnappliedOf = (pattern: Pattern): string | null => {
 
 export type FixRevert = NonNullable<Pattern['fixRevert']>;
 
+export type FixLandedAgain = NonNullable<PatternDetail['fixLandedAgain']>;
+
 // How a person reverted the merged fix of a waiting pattern's task, or null. The fix failed, so the team decides what to do now.
 export const fixRevertedOf = (pattern: Pattern): FixRevert | null =>
   pattern.state === 'surfaced' ? pattern.fixRevert : null;

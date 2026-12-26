@@ -5,6 +5,7 @@ import type {
   PatternChangeVerdictDto,
   PatternDetailDto,
   PatternDto,
+  PatternFixLandedAgainDto,
   PatternFromCorrectionsDto,
   PatternFromUsageDto,
   PatternRouteDto,
@@ -53,6 +54,7 @@ import {
 import { correctionRatesOf } from '@maintenance/domain/services/correction-rate';
 import { filingBlockOf } from '@maintenance/domain/services/filing-block';
 import { takesMaintenanceTasks } from '@maintenance/domain/services/filing-station';
+import { fixLandedAgainOf } from '@maintenance/domain/services/fix-landed-again';
 import {
   conclusionOf,
   fixProofReport,
@@ -85,6 +87,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
@@ -445,6 +448,8 @@ export class PatternViews {
       now,
     );
 
+    const fixLandedAgain = await this.fixLandedAgainOf(pattern);
+
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
@@ -458,6 +463,7 @@ export class PatternViews {
           await this.lookupOf([pattern]),
         ),
         filingBlock,
+        fixLandedAgain,
       };
     }
 
@@ -482,6 +488,7 @@ export class PatternViews {
         routing,
       ),
       filingBlock,
+      fixLandedAgain,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -498,6 +505,39 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  private async fixLandedAgainOf(
+    pattern: Pattern,
+  ): Promise<PatternFixLandedAgainDto | null> {
+    const taskId = pattern.fixingSince && pattern.fixedIn;
+    const corrections = taskId ? await this.corrections.ofTask(taskId) : [];
+
+    if (!taskId || !corrections.some((each) => each.revert !== null)) {
+      return null;
+    }
+
+    const merges = await this.work.mergedPullRequests([taskId]);
+    const landed = fixLandedAgainOf(
+      pattern,
+      corrections,
+      merges.map((each) => ({
+        url: PullRequestUrl.of(each.url),
+        mergedAt: each.mergedAt,
+        merged: true,
+        closed: true,
+      })),
+    );
+
+    return (
+      landed && {
+        pullRequest: landed.pullRequest.value,
+        number: landed.pullRequest.number,
+        revertedBy: landed.revert.by.value,
+        reason: landed.revert.reason,
+        reverted: landed.revert.fix?.value ?? null,
+      }
+    );
   }
 
   // The corrections on the line in the last 30 days that no run could take.

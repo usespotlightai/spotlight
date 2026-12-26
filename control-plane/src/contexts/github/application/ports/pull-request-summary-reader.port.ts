@@ -17,6 +17,7 @@ export interface StoredPullRequestSummary extends NumberedPullRequest {
   readonly deletions: number | null;
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
+  readonly closedAt: Date | null;
   readonly headChecks: PullRequestChecks | null;
 }
 

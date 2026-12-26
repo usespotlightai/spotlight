@@ -16,6 +16,10 @@
     "loading": "Loading the task",
     "loadErrorSubject": "The task"
   },
+  "fixLandedAgainNote": {
+    "landedAgain": "An earlier fix was reverted in <revert/>. The same task landed a fix again in <landed/>.",
+    "landedAgainWithFix": "The fix in <fix/> was reverted in <revert/>. The same task landed a fix again in <landed/>."
+  },
   "fixRevertedNote": {
     "reverted": "The fix was reverted in <revert/>.",
     "revertedWithFix": "The fix in <fix/> was reverted in <revert/>."

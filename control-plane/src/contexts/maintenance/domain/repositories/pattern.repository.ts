@@ -2,6 +2,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -30,12 +31,19 @@ export interface PatternRepository {
   allFixedIn(taskId: TaskId): Promise<Pattern[]>;
   // Every pattern dismissed because the pull requests of the task all closed: one of them can still merge.
   allClosedIn(taskId: TaskId): Promise<Pattern[]>;
+  // Every pattern that waits for the team because the fix in one of these pull requests was reverted: the task of the fix can land one again.
+  revertedIn(
+    workspaceId: WorkspaceId,
+    pullRequests: readonly PullRequestUrl[],
+  ): Promise<Pattern[]>;
   withTask(taskId: TaskId): Promise<Pattern[]>;
   // The sweeps below act on each pattern they get, so they skip one that does not load.
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;
   // Patterns dismissed because the pull requests of their task all closed, until their dismissal ends: a merge heard later still fixes the pattern, but one Spotlight missed is no longer looked for.
   closedInTasks(now: Date): Promise<Pattern[]>;
+  // Patterns that wait for the team because a fix that Spotlight can name was reverted.
+  waitingAfterReverts(): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
   followingSearches(
     mergedSince: Date,

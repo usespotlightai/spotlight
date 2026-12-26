@@ -288,6 +288,7 @@ const leftOf = async (history: History): Promise<Left> => {
       ofTeam: (id) => patternsWhere((each) => each.teamId.equals(id)),
       ofWorkspace: (id) => patternsWhere((each) => each.workspaceId.equals(id)),
       allFixedIn: (id) => patternsWhere((each) => each.fixedIn?.equals(id)),
+      revertedIn: async () => [],
       allClosedIn: (id) => patternsWhere((each) => each.closedTask?.equals(id)),
       withTask: (id) =>
         patternsWhere(
