@@ -41,6 +41,7 @@ import {
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { HeldJudgeProposalOutdatedError } from '@replays/domain/exceptions/held-judge-proposal-outdated.error';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
@@ -388,6 +389,10 @@ export class JudgeProposals implements PendingJobsPort {
     }
     if (await this.pullRequests.openAtStation(stationId)) {
       throw new PullRequestOpenAtStationError(stationId);
+    }
+    // Its pull request could only fail, and the hold would be gone with it.
+    if (!(await this.isForLive(held))) {
+      throw new HeldJudgeProposalOutdatedError(held.stationKey);
     }
 
     const now = this.clock.now();
@@ -1190,6 +1195,12 @@ export class JudgeProposals implements PendingJobsPort {
     return marked;
   }
 
+  private async isForLive(proposal: JudgeProposal): Promise<boolean> {
+    const { lineId, stationId } = proposal.station;
+
+    return proposal.isFor(await this.configs.live(lineId, stationId));
+  }
+
   // Two last marks can both conclude; the one that saves second finds it concluded.
   private async concluded(proposal: JudgeProposal): Promise<JudgeProposal> {
     try {
@@ -1206,7 +1217,8 @@ export class JudgeProposals implements PendingJobsPort {
     const replay = await this.replays.find(proposal.replayId);
     const now = this.clock.now();
 
-    if (!replay) {
+    // What its marks say is about a judge the station no longer has: nothing is held, opened or told.
+    if (!replay || !(await this.isForLive(proposal))) {
       return this.saved(proposal.declinedAs('unjudged', null, now));
     }
     if (!proposal.changesClaims) {

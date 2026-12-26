@@ -689,6 +689,20 @@ export class JudgeProposal {
       : null;
   }
 
+  // The judge it was proved or drafted against is live only while the station runs that config, scored by that rubric.
+  isFor(
+    live: {
+      readonly fingerprint: StationFingerprint;
+      readonly scoring: { readonly rubricVersion: string | null };
+    } | null,
+  ): boolean {
+    return (
+      live !== null &&
+      live.fingerprint.equals(this.state.fingerprint) &&
+      live.scoring.rubricVersion === this.state.rubricVersion
+    );
+  }
+
   // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).
   holdsWith(reading: Reading, effects: readonly ClaimEffect[]): boolean {
     return BlindLooseningHold.holds(

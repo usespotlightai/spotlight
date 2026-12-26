@@ -25,6 +25,7 @@ import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggrega
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { HeldJudgeProposalOutdatedError } from '@replays/domain/exceptions/held-judge-proposal-outdated.error';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
@@ -54,6 +55,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -869,6 +871,47 @@ describe('JudgeProposals holds one looser judge at a station', () => {
 
     expect(stages()).toMatchObject({ newest: 'proposed', meanwhile: 'held' });
     expect(adviceEnded).toBe(0);
+  });
+
+  it('refuses to send a hold for a config that is not live any more, keeps it, and sends it once that config is live again', async () => {
+    await threeHeld();
+
+    const { live } = suppliers.candidates;
+
+    suppliers.candidates.live = async () => ({
+      ...present(await live()),
+      fingerprint: StationFingerprint.of('9'.repeat(64)),
+    });
+
+    await expect(
+      inTransactions().sentByAPerson(STATION.stationId, BY),
+    ).rejects.toThrow(HeldJudgeProposalOutdatedError);
+
+    expect(stages()).toEqual({ oldest: 'held', older: 'held', newest: 'held' });
+    expect(pullRequests.stored.size).toBe(0);
+    expect(adviceEnded).toBe(0);
+
+    suppliers.candidates.live = live;
+    await inTransactions().sentByAPerson(STATION.stationId, BY);
+
+    expect(stages()).toMatchObject({ newest: 'proposed' });
+  });
+
+  it('declines one that was proved against a config that is not live any more, and keeps the hold it would replace', async () => {
+    await memory.proposalRepository.add(
+      held(aLooserJudge('older', hoursAgo(1)), NOW),
+    );
+    await memory.proposalRepository.add(aLooserJudge('newer', NOW));
+
+    const { live } = suppliers.candidates;
+
+    suppliers.candidates.live = async () => ({
+      ...present(await live()),
+      fingerprint: StationFingerprint.of('9'.repeat(64)),
+    });
+    await looked();
+
+    expect(stages()).toEqual({ older: 'held', newer: 'declined' });
   });
 
   it('still holds the newer one when a person sends the earlier one meanwhile', async () => {
