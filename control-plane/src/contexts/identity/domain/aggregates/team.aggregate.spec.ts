@@ -27,14 +27,14 @@ const OWNER = UserId.of('user_1');
 const BY = changeActorIn(WORKSPACE);
 const SECOND = UserId.of('user_2');
 
-const acme = (id = WORKSPACE) =>
+const acme = (id = WORKSPACE, suspendedAt: Date | null = null) =>
   Workspace.rehydrate({
     id,
     name: WorkspaceName.of('Acme'),
     slug: WorkspaceSlug.of('acme'),
     members: [
       { userId: OWNER, role: WorkspaceRole.owner, suspendedAt: null },
-      { userId: SECOND, role: WorkspaceRole.member, suspendedAt: null },
+      { userId: SECOND, role: WorkspaceRole.member, suspendedAt },
     ],
     version: 0,
   });
@@ -138,6 +138,17 @@ describe('Team', () => {
     expect(() =>
       createdAtSignUp().join(SECOND, acme(WorkspaceId.of('ws_2'))),
     ).toThrow(TeamOutsideWorkspaceError);
+  });
+
+  it('takes on somebody suspended who had already accepted, but nobody adds them while they are', () => {
+    const suspended = acme(WORKSPACE, new Date('2026-09-12T09:00:00.000Z'));
+
+    expect(createdAtSignUp().join(SECOND, suspended).hasMember(SECOND)).toBe(
+      true,
+    );
+    expect(() => createdAtSignUp().addMember(SECOND, suspended)).toThrow(
+      NotInTheWorkspaceError,
+    );
   });
 
   it('does not add somebody already on it', () => {

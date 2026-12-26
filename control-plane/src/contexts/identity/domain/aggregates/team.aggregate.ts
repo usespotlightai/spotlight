@@ -128,7 +128,7 @@ export class Team extends EventRecorder {
     if (!workspace.id.equals(this.workspaceId)) {
       throw new TeamOutsideWorkspaceError(this.id.value);
     }
-    if (!workspace.hasMember(userId)) {
+    if (!workspace.isListed(userId)) {
       throw new NotInTheWorkspaceError();
     }
     if (this.hasMember(userId)) {
@@ -147,7 +147,13 @@ export class Team extends EventRecorder {
       throw new AlreadyOnTheTeamError(this.name.value);
     }
 
-    return this.join(userId, workspace);
+    const joined = this.join(userId, workspace);
+
+    if (!workspace.hasMember(userId)) {
+      throw new NotInTheWorkspaceError();
+    }
+
+    return joined;
   }
 
   assertVersion(version: number): void {
