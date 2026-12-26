@@ -630,6 +630,7 @@ type FilingBlock = Exclude<
 >;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
+  'may-not-file': t('maintenance.maintenance.filingBlock.mayNotFile'),
   'not-waiting': t('maintenance.maintenance.filingBlock.notWaiting'),
   'search-asked': t('maintenance.maintenance.filingBlock.searchAsked'),
   'no-station': NEEDS_STATION,

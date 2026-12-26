@@ -56,16 +56,22 @@ describe('filingBlockOf', () => {
   it('lets a surfaced code pattern be filed while a maintenance slot is free', () => {
     const pattern = surfaced('pattern_1');
 
-    expect(filingBlockOf(pattern, LINE, [pattern], NOW)).toBeNull();
+    expect(filingBlockOf(pattern, LINE, [pattern], NOW, true)).toBeNull();
   });
 
   it('says every slot is taken once the open maintenance tasks fill the line', () => {
     const pattern = surfaced('pattern_1');
     const onLine = [pattern, filedToTask('pattern_2')];
 
-    expect(filingBlockOf(pattern, LINE, onLine, NOW)).toBe('slots-full');
+    expect(filingBlockOf(pattern, LINE, onLine, NOW, true)).toBe('slots-full');
     expect(
-      filingBlockOf(pattern, { hasStation: true, maxOpen: 2 }, onLine, NOW),
+      filingBlockOf(
+        pattern,
+        { hasStation: true, maxOpen: 2 },
+        onLine,
+        NOW,
+        true,
+      ),
     ).toBeNull();
   });
 
@@ -73,7 +79,13 @@ describe('filingBlockOf', () => {
     const pattern = surfaced('pattern_1');
 
     expect(
-      filingBlockOf(pattern, { hasStation: false, maxOpen: 1 }, [pattern], NOW),
+      filingBlockOf(
+        pattern,
+        { hasStation: false, maxOpen: 1 },
+        [pattern],
+        NOW,
+        true,
+      ),
     ).toBe('no-station');
   });
 
@@ -82,7 +94,13 @@ describe('filingBlockOf', () => {
     const onLine = [pattern, filedToTask('pattern_2')];
 
     expect(
-      filingBlockOf(pattern, { hasStation: false, maxOpen: 1 }, onLine, NOW),
+      filingBlockOf(
+        pattern,
+        { hasStation: false, maxOpen: 1 },
+        onLine,
+        NOW,
+        true,
+      ),
     ).toBeNull();
   });
 
@@ -95,29 +113,50 @@ describe('filingBlockOf', () => {
     );
     const onLine = [lead, linked, filedToTask('pattern_3')];
 
-    expect(filingBlockOf(linked, LINE, onLine, NOW)).toBeNull();
+    expect(filingBlockOf(linked, LINE, onLine, NOW, true)).toBeNull();
     expect(
-      filingBlockOf(linked, { hasStation: false, maxOpen: 1 }, onLine, NOW),
+      filingBlockOf(
+        linked,
+        { hasStation: false, maxOpen: 1 },
+        onLine,
+        NOW,
+        true,
+      ),
     ).toBeNull();
   });
 
   it('says a pattern that no longer waits for the team cannot be filed', () => {
     const filed = filedToTask('pattern_1');
 
-    expect(filingBlockOf(filed, LINE, [filed], NOW)).toBe('not-waiting');
+    expect(filingBlockOf(filed, LINE, [filed], NOW, true)).toBe('not-waiting');
   });
 
   it('says a station search is being asked for until the claim runs out', () => {
     const claimed = surfaced('pattern_1', 'station').claimedForSearch(NOW);
 
-    expect(filingBlockOf(claimed, LINE, [claimed], NOW)).toBe('search-asked');
+    expect(filingBlockOf(claimed, LINE, [claimed], NOW, true)).toBe(
+      'search-asked',
+    );
     expect(
       filingBlockOf(
         claimed,
         LINE,
         [claimed],
         new Date(NOW.getTime() + SEARCH_CLAIM_MS),
+        true,
       ),
     ).toBeNull();
+  });
+
+  it('says a person who may not spend the team’s money cannot file, whatever else keeps the pattern from it', () => {
+    const waiting = surfaced('pattern_1');
+    const filed = filedToTask('pattern_2');
+
+    expect(filingBlockOf(waiting, LINE, [waiting], NOW, false)).toBe(
+      'may-not-file',
+    );
+    expect(filingBlockOf(filed, LINE, [filed], NOW, false)).toBe(
+      'may-not-file',
+    );
   });
 });

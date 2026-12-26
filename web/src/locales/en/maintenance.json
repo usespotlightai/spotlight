@@ -163,6 +163,7 @@
     "noPatterns": "No repeated correction and no usage pattern in the runs.",
     "filingBlock": {
       "noStation": "Line setting required: maintenance.station",
+      "mayNotFile": "Only members of the team and workspace admins can file its patterns.",
       "notWaiting": "This pattern no longer waits for the team.",
       "searchAsked": "A station search is already asked for. Filing opens again if the search does not start.",
       "slotsFull": "Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes."

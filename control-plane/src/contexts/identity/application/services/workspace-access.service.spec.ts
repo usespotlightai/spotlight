@@ -221,3 +221,43 @@ describe('WorkspaceAccess.accessOnTeam', () => {
     });
   });
 });
+
+describe('who may spend a team’s money', () => {
+  const spender = (person: string, teamId = platform.id) =>
+    accessIn(acme).access.spenderOnTeam(
+      teamId,
+      PersonPrincipal.of(UserId.of(person)),
+    );
+
+  it.each(['member_1', 'admin_1', 'owner_1'])(
+    'is %s: on the team, or an admin or owner of its workspace',
+    async (person) => {
+      expect(await spender(person)).toEqual({
+        workspaceId: acme.id,
+        maySpend: true,
+      });
+    },
+  );
+
+  it('is neither a member of another team nor a stranger', async () => {
+    expect(await spender('member_1', billing.id)).toBeNull();
+    expect(await spender('stranger_1')).toBeNull();
+  });
+
+  it.each([
+    [['read'], false],
+    [['read', 'plan'], true],
+  ] as const)('is a token with the scopes %j: %s', async (scopes, maySpend) => {
+    expect(
+      await accessIn(acme).access.spenderOnTeam(
+        platform.id,
+        IssuedTokenGrant.principal({
+          tokenId: WorkspaceTokenId.of('token_1'),
+          workspaceId: acme.id,
+          scopes: TokenScopes.named(scopes),
+          issuedBy: UserId.of('member_1'),
+        }),
+      ),
+    ).toEqual({ workspaceId: acme.id, maySpend });
+  });
+});

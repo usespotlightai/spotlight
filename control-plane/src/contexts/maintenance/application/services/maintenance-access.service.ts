@@ -18,4 +18,8 @@ export class MaintenanceAccess {
 
     return viewer;
   }
+
+  mayFile(teamId: TeamId, viewerId: UserId): Promise<boolean> {
+    return this.people.maySpend(teamId, viewerId);
+  }
 }
