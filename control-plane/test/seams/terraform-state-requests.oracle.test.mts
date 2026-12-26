@@ -122,8 +122,8 @@ const TROUBLES: readonly Trouble[] = [
 interface History {
   readonly before: readonly Asked[];
   readonly asked: Asked;
-  // Comes when the request has read the state, and is through before the request goes on.
-  readonly meanwhile?: Asked;
+  // Come when the request has read the state, and are through before the request goes on.
+  readonly meanwhile?: readonly Asked[];
   // Then Terraform sends the same request again.
   readonly trouble?: Trouble;
 }
@@ -243,6 +243,7 @@ const answered = (kept: Kept, asked: Asked): Answered => {
 };
 
 const BROKE_OFF = 'broke off';
+const CHANGED_MEANWHILE = 'changed meanwhile';
 
 interface Expected {
   readonly answers: readonly string[];
@@ -264,13 +265,27 @@ const expectedOf = ({
 
   if (meanwhile) {
     // One that changes nothing is through with what it read. One that does is as though it came after the other.
-    const other = answered(start, meanwhile);
-    const last = changes ? answered(other.kept, asked) : alone;
+    const others = meanwhile.reduce<Expected>(
+      ({ answers, kept }, each) => {
+        const other = answered(kept, each);
 
-    return {
-      answers: [other.answer, last.answer],
-      kept: changes ? last.kept : other.kept,
-    };
+        return { answers: [...answers, other.answer], kept: other.kept };
+      },
+      { answers: [], kept: start },
+    );
+    const { lock } = others.kept;
+    // Force ends the lock that it met, and no other.
+    const isAnothers =
+      REQUESTS[asked].does === 'force' &&
+      lock !== null &&
+      (lock.id !== start.lock?.id || lock.by !== start.lock.by);
+    const last = !changes
+      ? { answer: alone.answer, kept: others.kept }
+      : isAnothers
+        ? { answer: CHANGED_MEANWHILE, kept: others.kept }
+        : answered(others.kept, asked);
+
+    return { answers: [...others.answers, last.answer], kept: last.kept };
   }
 
   if (!trouble) {
@@ -302,10 +317,21 @@ const STARTS = walksFrom<Kept, Asked>({
   apart: ({ lock, texts }) => [lock, texts[texts.length - 1]],
 }).map((each) => each.steps);
 
+// A run ends, or is ended, and the next one takes the state.
+const ENDS_THEN_LOCKS: readonly (readonly Asked[])[] = ASKED.filter((each) =>
+  ['unlock', 'force'].includes(REQUESTS[each].does),
+).flatMap((ends) =>
+  ASKED.filter((each) => REQUESTS[each].does === 'lock').map((locks) => [
+    ends,
+    locks,
+  ]),
+);
+
 const HISTORIES: readonly History[] = STARTS.flatMap((before) =>
   ASKED.flatMap((asked): History[] => [
     { before, asked },
-    ...ASKED.map((meanwhile) => ({ before, asked, meanwhile })),
+    ...ASKED.map((each) => ({ before, asked, meanwhile: [each] })),
+    ...ENDS_THEN_LOCKS.map((meanwhile) => ({ before, asked, meanwhile })),
     ...TROUBLES.map((trouble) => ({ before, asked, trouble })),
   ]),
 );
@@ -331,6 +357,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   TerraformStateLineageMismatchError: 'another lineage',
   TerraformStateSerialBehindError: 'behind the serial',
   TerraformStateDivergedError: 'other content at the serial',
+  TerraformStateVersionConflictError: CHANGED_MEANWHILE,
 };
 
 const spoken = async (
@@ -488,11 +515,11 @@ oracleProperty({
   id: 'terraform-state-requests',
   law: {
     statement:
-      "A free state takes a lock, and the same lock again. While it is locked, any other lock, and any write or unlock that does not name the lock's ID, is answered with the info of the lock that is held. A write that names a lock no longer held is refused, and so is one of another lineage, with a lower serial, or with other content at the same serial. A lock ends for who took it, or for who may configure, by its ID or by force. To unlock what is free is done. Who may only plan takes and ends their own lock, and writes nothing. Of two requests at once, each is answered, and the state is kept, as though one came wholly after the other. A request that breaks off is kept whole or not at all, and Terraform may send it again. The state that is read is the last one written. Each write, and each release of a lock by another or by force, is told once with who made it. A version that is kept has its text, and a text that no version has is left only by a save that broke off.",
+      "A free state takes a lock, and the same lock again. While it is locked, any other lock, and any write or unlock that does not name the lock's ID, is answered with the info of the lock that is held. A write that names a lock no longer held is refused, and so is one of another lineage, with a lower serial, or with other content at the same serial. A lock ends for who took it, or for who may configure, by its ID or by force. To unlock what is free is done. Who may only plan takes and ends their own lock, and writes nothing. Of two requests at once, each is answered, and the state is kept, as though one came wholly after the other. Force ends only the lock that it met: when another run took the state meanwhile, that run keeps its lock, and the answer says that the state changed. A request that breaks off is kept whole or not at all, and Terraform may send it again. The state that is read is the last one written. Each write, and each release of a lock by another or by force, is told once with who made it. A version that is kept has its text, and a text that no version has is left only by a save that broke off.",
     authority:
-      "Terraform's page on the http backend: 'The endpoint should return a 423: Locked or 409: Conflict with the holding lock info when it's already taken', 'The ID of the holding lock info will be added as a query parameter to state updates requests', and 'retry_max: The number of HTTP request retries. Defaults to 2'. terraform-state.aggregate.spec.ts: 'keeps a lock the same holder takes again', 'refuses the same lock ID from another principal', 'lets only the principal that took the lock release it, unless it may force', 'treats releasing a free lock as done', 'refuses a write that names a lock no one holds any more', 'refuses a write from another lineage', 'refuses a write behind the latest serial, and takes the same serial again', 'refuses other content at the same serial, as another run wrote it', and 'records a forced unlock and a release of another principal’s lock, but not the holder’s own release'. write-terraform-state.handler.spec.ts: 'keeps the body when the save breaks off, as the version may be saved'. That two requests at once end as one after the other is a rule of this oracle.",
+      "Terraform's page on the http backend: 'The endpoint should return a 423: Locked or 409: Conflict with the holding lock info when it's already taken', 'The ID of the holding lock info will be added as a query parameter to state updates requests', and 'retry_max: The number of HTTP request retries. Defaults to 2'. terraform-state.aggregate.spec.ts: 'keeps a lock the same holder takes again', 'refuses the same lock ID from another principal', 'lets only the principal that took the lock release it, unless it may force', 'treats releasing a free lock as done', 'refuses a write that names a lock no one holds any more', 'refuses a write from another lineage', 'refuses a write behind the latest serial, and takes the same serial again', 'refuses other content at the same serial, as another run wrote it', and 'records a forced unlock and a release of another principal’s lock, but not the holder’s own release'. write-terraform-state.handler.spec.ts: 'keeps the body when the save breaks off, as the version may be saved'. That two requests at once end as one after the other, and that force ends only the lock that it met, are rules of this oracle.",
     limits:
-      'One state of one workspace. A write that could be refused for its lock and for what it holds is refused for its lock. The second request comes when the first has read the state, and is through before the first goes on; no third comes, and no trouble comes with it. The 100 versions that are kept, the deletion with the workspace, the MD5 that Terraform sends, and the status codes are in plain and database tests. A lock that arrives again after its run ended is taken: nothing tells it from a new one.',
+      'One state of one workspace. A write that could be refused for its lock and for what it holds is refused for its lock. The second request comes when the first has read the state, and is through before the first goes on. A third comes only as a lock after an unlock, and nothing comes between later reads. No trouble comes with them. The 100 versions that are kept, the deletion with the workspace, the MD5 that Terraform sends, and the status codes are in plain and database tests. A lock that arrives again after its run ended is taken: nothing tells it from a new one.',
   },
   owns: [
     'src/contexts/configuration/domain/aggregates/terraform-state.aggregate.ts#TerraformState.lockAs',
@@ -509,7 +536,7 @@ oracleProperty({
   label: ({ before, asked, meanwhile, trouble }) =>
     [
       ...before,
-      `${asked}${meanwhile ? `, while ${meanwhile}` : ''}${trouble ? `, but ${trouble}; again` : ''}`,
+      `${asked}${meanwhile ? `, while ${meanwhile.join(' and ')}` : ''}${trouble ? `, but ${trouble}; again` : ''}`,
     ].join('; '),
   resolve: (history: History) => history,
   model: expectedOf,
@@ -523,7 +550,9 @@ oracleProperty({
 
     if (meanwhile) {
       states.meanwhile = async () => {
-        answers.push(await ask(meanwhile));
+        for (const each of meanwhile) {
+          answers.push(await ask(each));
+        }
       };
     }
 

@@ -6,6 +6,7 @@ import { TerraformStateLockNotYoursError } from '@configuration/domain/exception
 import { TerraformStateLockedError } from '@configuration/domain/exceptions/terraform-state-locked.error';
 import type { TerraformStateRepository } from '@configuration/domain/repositories/terraform-state.repository';
 import { PrincipalRef } from '@configuration/domain/value-objects/principal-ref.vo';
+import type { StateLock } from '@configuration/domain/value-objects/state-lock.vo';
 import { StateName } from '@configuration/domain/value-objects/state-name.vo';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
@@ -23,8 +24,12 @@ export class UnlockTerraformStateHandler implements CommandHandlerPort<
   ) {}
 
   async execute(command: UnlockTerraformStateCommand): Promise<StateChanged> {
+    let met: StateLock | null = null;
+
     try {
-      return await rereadingStateOnConflict(() => this.unlock(command));
+      return await rereadingStateOnConflict(() =>
+        this.unlock(command, (held) => (met ??= held)),
+      );
     } catch (error) {
       if (error instanceof TerraformStateLockedError) {
         return { outcome: 'locked', holder: error.holder.asWritten };
@@ -40,6 +45,7 @@ export class UnlockTerraformStateHandler implements CommandHandlerPort<
 
   private async unlock(
     command: UnlockTerraformStateCommand,
+    firstMet: (held: StateLock | null) => StateLock | null,
   ): Promise<StateChanged> {
     const permissions = await this.access.permissionsInSlug(
       command.slug,
@@ -64,7 +70,7 @@ export class UnlockTerraformStateHandler implements CommandHandlerPort<
     const changedBy = ChangeActor.of(command.actor, permissions.workspaceId);
     const unlocked =
       id === null
-        ? state?.forceUnlock(changedBy)
+        ? state?.forceUnlock(changedBy, firstMet(state.lock))
         : state?.unlock(id, {
             principal: PrincipalRef.of(command.actor.principal),
             mayForce: permissions.configures,

@@ -18,6 +18,13 @@ import type { CommandHandlerPort } from '@shared-kernel/application/ports/comman
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
+const snapshotOf = ({ body, md5 }: WriteTerraformStateCommand): StateSnapshot =>
+  StateSnapshot.read({
+    text: new TextDecoder().decode(body),
+    md5,
+    size: body.byteLength,
+  });
+
 export class WriteTerraformStateHandler implements CommandHandlerPort<
   WriteTerraformStateCommand,
   StateChanged
@@ -32,8 +39,12 @@ export class WriteTerraformStateHandler implements CommandHandlerPort<
   ) {}
 
   async execute(command: WriteTerraformStateCommand): Promise<StateChanged> {
+    let snapshot: StateSnapshot | null = null;
+
     try {
-      return await rereadingStateOnConflict(() => this.write(command));
+      return await rereadingStateOnConflict(() =>
+        this.write(command, () => (snapshot ??= snapshotOf(command))),
+      );
     } catch (error) {
       if (error instanceof TerraformStateLockedError) {
         return { outcome: 'locked', holder: error.holder.asWritten };
@@ -45,6 +56,7 @@ export class WriteTerraformStateHandler implements CommandHandlerPort<
 
   private async write(
     command: WriteTerraformStateCommand,
+    readOnce: () => StateSnapshot,
   ): Promise<StateChanged> {
     const permissions = await this.access.permissionsInSlug(
       command.slug,
@@ -59,11 +71,7 @@ export class WriteTerraformStateHandler implements CommandHandlerPort<
       return forbiddenTo('configure');
     }
 
-    const snapshot = StateSnapshot.read({
-      text: new TextDecoder().decode(command.body),
-      md5: command.md5,
-      size: command.body.byteLength,
-    });
+    const snapshot = readOnce();
     const state = await this.named.named(
       permissions.workspaceId,
       StateName.of(command.name),

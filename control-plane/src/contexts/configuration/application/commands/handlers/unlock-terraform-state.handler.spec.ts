@@ -20,13 +20,13 @@ const WORKSPACE = WorkspaceId.of('ws_1');
 const PERSON = PersonPrincipal.of(UserId.of('u1'));
 const LOCK = { ID: 'apply-1' };
 
-const locked = (version: number) =>
+const locked = (version: number, id = LOCK.ID) =>
   TerraformState.rehydrate({
     id: TerraformStateId.of('state_1'),
     workspaceId: WORKSPACE,
     name: StateName.of('default'),
     lock: TerraformLockBody.lockOf(
-      LOCK,
+      { ID: id },
       PrincipalRef.of(PERSON),
       new Date('2026-12-01T10:00:00Z'),
     ),
@@ -34,10 +34,13 @@ const locked = (version: number) =>
     version,
   });
 
-const unlocking = (save: (state: TerraformState) => Promise<void>) => {
+const unlocking = (
+  save: (state: TerraformState) => Promise<void>,
+  read: (version: number) => TerraformState = locked,
+) => {
   let reads = 0;
   const states = partial<TerraformStateRepository>({
-    named: async () => locked(++reads),
+    named: async () => read(++reads),
     save: vi.fn(save),
   });
   const handler = new UnlockTerraformStateHandler(
@@ -57,13 +60,16 @@ const unlocking = (save: (state: TerraformState) => Promise<void>) => {
   return { handler, states };
 };
 
-const command = new UnlockTerraformStateCommand(
-  'acme',
-  'default',
-  Actor.of(PERSON, Client.named(undefined)),
-  false,
-  LOCK,
-);
+const unlock = (forced: boolean) =>
+  new UnlockTerraformStateCommand(
+    'acme',
+    'default',
+    Actor.of(PERSON, Client.named(undefined)),
+    forced,
+    forced ? undefined : LOCK,
+  );
+
+const command = unlock(false);
 
 describe('UnlockTerraformStateHandler', () => {
   it('ends the lock also when a write of the same run was saved meanwhile', async () => {
@@ -77,6 +83,26 @@ describe('UnlockTerraformStateHandler', () => {
     expect(states.save).toHaveBeenLastCalledWith(
       expect.objectContaining({ version: 2, lock: null }),
     );
+  });
+
+  it('forces free the lock it met, and never the one of a run that locked meanwhile', async () => {
+    const conflictsFirst = async (state: TerraformState) => {
+      if (state.version === 1) {
+        throw new TerraformStateVersionConflictError('default');
+      }
+    };
+    const same = unlocking(conflictsFirst);
+    const other = unlocking(conflictsFirst, (version) =>
+      locked(version, version === 1 ? 'stuck' : 'new-run'),
+    );
+
+    expect(await same.handler.execute(unlock(true))).toEqual({
+      outcome: 'done',
+    });
+    await expect(other.handler.execute(unlock(true))).rejects.toThrow(
+      'changed while this request ran',
+    );
+    expect(other.states.save).toHaveBeenCalledTimes(1);
   });
 
   it('gives up when the state keeps changing', async () => {
