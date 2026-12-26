@@ -65,11 +65,13 @@ export const Approving: Story = {
       await screen.findByRole('radio', { name: /^Approve/ }),
     );
 
-    await expect(
-      screen.getByText(
-        'Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.',
-      ),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          'Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.',
+        ),
+      ).toBeVisible(),
+    );
     await userEvent.click(
       screen.getByRole('button', { name: 'Submit review' }),
     );
