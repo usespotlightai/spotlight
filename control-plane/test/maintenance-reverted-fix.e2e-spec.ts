@@ -653,8 +653,10 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     await drained(async () => (await openRevertNotices(surfaced.id)).length);
     expect(await landedAgain(surfaced.id)).toBeNull();
 
-    taskMerged(fixTask, { 155: ago(1), 170: ago(0.5) });
-    await landed(170, ago(0.5));
+    // One time for both, as GitHub names one: read twice, the clock can move in between.
+    const landedAt = ago(0.5);
+    taskMerged(fixTask, { 155: ago(1), 170: landedAt });
+    await landed(170, landedAt);
 
     const again = await drained(() => patternIn(surfaced.id, 'fixing'));
     expect(again).toMatchObject({ route: { kind: 'task' }, fixRevert: null });
@@ -677,8 +679,10 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
 
   it('keeps checking the fix that landed again when it hears the revert only after it, and sends the pattern back at the revert of that one', async () => {
     const { surfaced, fixTask } = await patternWithMergedFix();
-    taskMerged(fixTask, { 155: ago(1), 170: ago(0.5) });
-    await landed(170, ago(0.5));
+    // One time for both, as GitHub names one: read twice, the clock can move in between.
+    const landedAt = ago(0.5);
+    taskMerged(fixTask, { 155: ago(1), 170: landedAt });
+    await landed(170, landedAt);
     await revertLanded(162, 155, ago(0.8));
 
     await drained(() => landedAgain(surfaced.id));
