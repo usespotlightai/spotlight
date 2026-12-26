@@ -72,15 +72,29 @@ describe('a task grouping', () => {
 
   it('charges its session the estimate when it ends without a reported cost', () => {
     const leased = decided().leaseJob(NOW);
+    const atTheEstimate = { session: 'task_1:1', charge: ESTIMATED };
 
-    expect(leased.charge).toBeNull();
-    expect(leased.grouped().charge).toEqual(ESTIMATED);
-    expect(leased.deadLetter().charge).toEqual(ESTIMATED);
+    expect(leased.settled).toBeNull();
+    expect(leased.grouped().settled).toEqual(atTheEstimate);
+    expect(leased.deadLetter().settled).toEqual(atTheEstimate);
   });
 
   it('charges its session the cost the session reported', () => {
     const charge = reported({ amount: 0.02, currency: 'USD' });
 
-    expect(decided().leaseJob(NOW).grouped(charge).charge).toBe(charge);
+    expect(decided().leaseJob(NOW).grouped(charge).settled?.charge).toBe(
+      charge,
+    );
+  });
+
+  it('goes on in a new round for the corrections its session said nothing of, and charges the session that ended', () => {
+    const charge = reported({ amount: 0.02, currency: 'USD' });
+    const next = decided().leaseJob(NOW).groupedInPart(charge);
+
+    expect(next.settled).toEqual({ session: 'task_1:1', charge });
+    expect(next.session).toBe('task_1:2');
+    expect(next.pending).toBe(true);
+    expect(next.isDue(NOW)).toBe(true);
+    expect(next.job.attempts).toBe(0);
   });
 });

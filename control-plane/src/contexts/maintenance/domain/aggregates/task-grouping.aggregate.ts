@@ -22,10 +22,19 @@ interface GroupingFields {
   readonly version: number;
 }
 
+// What a session that ended cost, to settle against the month it was put aside in.
+interface SettledSession {
+  readonly session: string;
+  readonly charge: SessionCharge;
+}
+
+const sessionOf = ({ taskId, round }: GroupingFields): string =>
+  `${taskId.value}:${round}`;
+
 export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   private constructor(
     private readonly s: GroupingFields,
-    readonly charge: SessionCharge | null = null,
+    readonly settled: SettledSession | null = null,
   ) {}
 
   static decided(input: {
@@ -79,7 +88,7 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   }
 
   get session(): string {
-    return `${this.s.taskId.value}:${this.s.round}`;
+    return sessionOf(this.s);
   }
 
   get pending(): boolean {
@@ -127,7 +136,15 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   grouped(charge: SessionCharge = ESTIMATED): TaskGrouping {
     return new TaskGrouping(
       { ...this.s, pending: false, job: PendingJob.fresh() },
-      charge,
+      { session: this.session, charge },
+    );
+  }
+
+  // The session said nothing of some corrections, as of those that came after it was asked: they are sorted in a round of their own.
+  groupedInPart(charge: SessionCharge): TaskGrouping {
+    return new TaskGrouping(
+      { ...this.s, round: this.s.round + 1, job: PendingJob.fresh() },
+      { session: this.session, charge },
     );
   }
 
