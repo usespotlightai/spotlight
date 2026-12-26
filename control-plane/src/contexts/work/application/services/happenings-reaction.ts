@@ -24,6 +24,7 @@ export const failedReactionOf = (error: unknown): HappeningsReaction | null => {
   if (error instanceof DomainError || error instanceof ApplicationError) {
     switch (error.kind) {
       case 'conflict':
+      case 'unavailable':
         return failed(true, error.message);
       case 'invalid':
       case 'not-allowed':

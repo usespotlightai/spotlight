@@ -4,6 +4,7 @@ export type ApplicationErrorKind =
   | 'not-allowed'
   | 'not-found'
   | 'payment-required'
+  | 'unavailable'
   | 'upstream-error';
 
 export abstract class ApplicationError extends Error {

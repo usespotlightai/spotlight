@@ -120,6 +120,14 @@ export class CanaryPolicy {
     return this;
   }
 
+  // The defaults, written as the defaults are: a window of 336h lasts as long as 14d, and is still another text.
+  get readsAsDefault(): boolean {
+    return (
+      this.equals(CanaryPolicy.DEFAULT) &&
+      this.window.text === CanaryPolicy.DEFAULT.window.text
+    );
+  }
+
   toPrimitives(): CanarySettings {
     return {
       enabled: this.enabled,
