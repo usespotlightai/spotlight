@@ -703,10 +703,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       pullRequest.station.stationId,
     );
 
-    if (
-      !live?.fingerprint.equals(proposal.fingerprint) ||
-      live.scoring.rubricVersion !== proposal.rubricVersion
-    ) {
+    if (!live || !proposal.isFor(live)) {
       return { liveMovedOn: true };
     }
 

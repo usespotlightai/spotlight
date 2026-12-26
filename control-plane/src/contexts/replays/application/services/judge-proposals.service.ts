@@ -41,6 +41,7 @@ import {
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { HeldJudgeProposalOutdatedError } from '@replays/domain/exceptions/held-judge-proposal-outdated.error';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
@@ -388,6 +389,10 @@ export class JudgeProposals implements PendingJobsPort {
     }
     if (await this.pullRequests.openAtStation(stationId)) {
       throw new PullRequestOpenAtStationError(stationId);
+    }
+    // Its pull request could only fail, and the hold would be gone with it.
+    if (!(await this.isForLive(held))) {
+      throw new HeldJudgeProposalOutdatedError(held.stationKey);
     }
 
     const now = this.clock.now();
@@ -1190,6 +1195,12 @@ export class JudgeProposals implements PendingJobsPort {
     return marked;
   }
 
+  private async isForLive(proposal: JudgeProposal): Promise<boolean> {
+    const { lineId, stationId } = proposal.station;
+
+    return proposal.isFor(await this.configs.live(lineId, stationId));
+  }
+
   // Two last marks can both conclude; the one that saves second finds it concluded.
   private async concluded(proposal: JudgeProposal): Promise<JudgeProposal> {
     try {
@@ -1206,8 +1217,20 @@ export class JudgeProposals implements PendingJobsPort {
     const replay = await this.replays.find(proposal.replayId);
     const now = this.clock.now();
 
-    if (!replay) {
-      return this.saved(proposal.declinedAs('unjudged', null, now));
+    // What its marks say is about a judge the station no longer has: nothing is held, opened or told.
+    if (!replay || !(await this.isForLive(proposal))) {
+      const declined = await this.saved(
+        proposal.declinedAs('unjudged', null, now),
+      );
+
+      this.logger.info(
+        {
+          stationId: proposal.station.stationId.value,
+          proposalId: proposal.id.value,
+        },
+        'Declined a judge proposal, as what it was proved against is no longer live',
+      );
+      return declined;
     }
     if (!proposal.changesClaims) {
       const declined = await this.saved(proposal.declinedAs('kept', null, now));
@@ -1479,7 +1502,12 @@ export class JudgeProposals implements PendingJobsPort {
         teamId: proposal.station.teamId,
         lineId: proposal.station.lineId,
         stationId: proposal.station.stationId,
-        about: 'judge-claims',
+        // The team hears once of what a notice is about: of each proposal, and of the same kept claims only once.
+        about: proposed
+          ? `judge-claims ${proposal.id.value}`
+          : `judge-claims kept ${this.hash.sha256(
+              JSON.stringify(proposal.kept.map((each) => each.claim).sort()),
+            )}`,
         headline: proposed
           ? `Spotlight proposes judge claims for the ${proposal.stationKey} station, in a config pull request for a person to decide`
           : `The ${proposal.stationKey} station's judge keeps claims the team now enforces`,
