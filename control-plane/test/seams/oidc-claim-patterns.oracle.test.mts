@@ -84,8 +84,8 @@ const AS_SUBJECT: ReadonlyMap<string, 'taken' | 'refused'> = new Map([
 const LONGER = [...AS_SUBJECT.keys()]
   .filter((each) => each.includes(':'))
   .flatMap((pattern): readonly History[] => [
-    { pattern, claimed: pattern.replace('*', 'x/y') },
-    { pattern, claimed: pattern.replace('*', '') },
+    { pattern, claimed: pattern.replaceAll('*', 'x/y') },
+    { pattern, claimed: pattern.replaceAll('*', '') },
     { pattern, claimed: 'x' },
   ]);
 

@@ -169,7 +169,7 @@ describe('WorkloadRule', () => {
 
     expect(stored.subject.value).toBe(subject);
     expect(
-      stored.matches(workload({ subject: subject.replace('*', 'acme/x') })),
+      stored.matches(workload({ subject: subject.replaceAll('*', 'acme/x') })),
     ).toBe(false);
   });
 
