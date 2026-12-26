@@ -128,7 +128,9 @@ describe('CalibrationWaits', () => {
       ),
     );
     await judgings.add(
-      waitingForItsSession(ChangeJudging.ownWork(askOf(SENT_BACK))),
+      waitingForItsSession(
+        ChangeJudging.ownWork({ ...askOf(SENT_BACK), judgedBy: 'judge_1' }),
+      ),
     );
 
     expect(await waitOf(replay)).toEqual({ work: 'judging', run: STUCK });

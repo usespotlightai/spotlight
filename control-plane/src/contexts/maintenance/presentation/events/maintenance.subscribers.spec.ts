@@ -36,6 +36,10 @@ import {
   SEARCH_TERMS_CHANGED,
   type SearchTermsChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
+import {
+  TASK_ACTED_ON,
+  type TaskActedOnIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -569,6 +573,43 @@ const subscriberOf = (
 
   return subscriber;
 };
+
+describe('maintenance when a person refuses a tool call of a task', () => {
+  it('moves no pattern when a person refuses a tool call of its task', async () => {
+    const actedOn = vi.fn(async () => {});
+    const refused: TaskActedOnIntegrationEvent = {
+      kind: TASK_ACTED_ON,
+      taskId: 'task_1',
+      workspaceId: 'ws_1',
+      stationId: 'station_build',
+      action: 'dismissed',
+      by: 'user_1',
+      afterRunId: 'run_1',
+      at: '2026-11-01T09:00:00.000Z',
+      tool: 'push',
+      server: 'git',
+    };
+    // Any service but the one that records corrections fails when it is called.
+    const hearing = maintenanceSubscribers(
+      partial<RecordCorrections>({ actedOn }),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({}),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    ).filter((each) => each.kinds.includes(TASK_ACTED_ON));
+
+    for (const each of hearing) {
+      await each.handle(refused, anOutboxRecord());
+    }
+
+    expect(actedOn).toHaveBeenCalledOnce();
+  });
+});
 
 describe('maintenance detecting usage patterns of digested runs', () => {
   it('has the digest detectors look at the line of a run whose usage is recorded', async () => {

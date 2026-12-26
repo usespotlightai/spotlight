@@ -56,7 +56,18 @@ Each concept has one owner. Others consume its published answer and never re-der
 | line | What are a line's stations and settings? | lines | `lines/domain/aggregates/line.aggregate.ts` Line | port `lines/application/ports/lines.port.ts`<br>integration-event `shared-kernel/application/integration-events/line-changed.integration-event.ts` | downstream |
 | pull-request | What is a pull request's state on GitHub? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | port `github/application/ports/pull-request.port.ts`<br>integration-event `shared-kernel/application/integration-events/pull-request-closed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/pull-request-reopened.integration-event.ts` | downstream |
 
-Known re-derivations of owned concepts, the fix queue, are in `arch/known-violations.md`.
+## Known re-derivations
+
+Code that answers an owned concept again, until it is fixed.
+
+| Concept | Where | How | Tracked |
+|---|---|---|---|
+| base-moved | `insights/domain/services/followed-run.ts` | Station success ties a base-moved conflict to a run by a timing window: after the run ends, before its work comes back. The owner's answer is for the head the conflict was read at, and Insights keeps no run's pushed heads. | R11-P3-34 (#1370, partly: it keeps the window) |
+| run | `insights/domain/value-objects/run-end.vo.ts` | RunEnd.ran asks for the time-out by name instead of asking Runs whether only a cancellation ended the run. | fix queue |
+| run | `insights/domain/value-objects/run-ending.ts` | TIMED_OUT_ENDINGS lists the endings with which a run that timed out counts as timed out, for RunFact.timedOut and the SQL readers, which Runs does not publish. | fix queue |
+| run | `insights/infrastructure/persistence/drizzle/readers/insights/run-fact.sql.ts` | timedOut tells from the stored ending and failure which runs timed out, by the endings run-ending.ts lists, as RunFact.timedOut does for one run, since a query cannot call it. | fix queue |
+| run | `work/domain/services/trialability.ts` | BEFORE_ITS_WORK lists the failures of a run whose agent did no work, which Runs does not publish. runSentBackAt does not ask it, so a run that was never provisioned still counts as sent back. | fix queue |
+| sent-back-run | `insights/domain/aggregates/run-record.aggregate.ts` | RunRecord.creditedWithActionAt: an action that names no run counts for the last run Insights heard the end of there. Work names the run of each message since #1496, so this is left for the actions that are no message, and for events from before it. | fix queue |
 
 ## Dependencies between contexts
 

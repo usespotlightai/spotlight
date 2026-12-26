@@ -11,71 +11,15 @@ import type {
   NoticeOf,
   WorkspaceNoticeOf,
 } from '@work/application/ports/notices.port';
+import { InMemoryNotices } from '@work/application/services/in-memory-notices.fake-spec';
 import { NoticeLoader } from '@work/application/services/notice-loader.service';
 import { Notices } from '@work/application/services/notices.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import type { Notice } from '@work/domain/aggregates/notice.aggregate';
 import { NoticeAlreadySentError } from '@work/domain/exceptions/notice-already-sent.error';
-import type { NoticeRepository } from '@work/domain/repositories/notice.repository';
-import type { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-10-01T09:00:00.000Z');
-
-class InMemoryNotices implements NoticeRepository {
-  readonly stored = new Map<string, Notice>();
-
-  add = async (notice: Notice) => {
-    if (await this.about(notice)) {
-      return false;
-    }
-
-    this.stored.set(notice.id.value, notice);
-
-    return true;
-  };
-
-  save = async (notice: Notice) => {
-    this.stored.set(notice.id.value, notice);
-  };
-
-  find = async (id: { value: string }) => this.stored.get(id.value) ?? null;
-
-  about = async (input: {
-    readonly workspaceId: WorkspaceId | null;
-    readonly teamId: TeamId | null;
-    readonly addressee: UserId | null;
-    readonly form: string;
-    readonly subject: NoticeSubject;
-  }) =>
-    [...this.stored.values()].find(
-      (each) =>
-        (each.teamId === null || input.teamId === null
-          ? each.teamId === input.teamId
-          : each.teamId.equals(input.teamId)) &&
-        (input.workspaceId === null ||
-          each.workspaceId.equals(input.workspaceId)) &&
-        (each.addressee === null || input.addressee === null
-          ? each.addressee === input.addressee
-          : each.addressee.equals(input.addressee)) &&
-        each.form === input.form &&
-        each.subject.equals(input.subject),
-    ) ?? null;
-
-  aboutWorkspace = async (workspaceId: WorkspaceId) =>
-    [...this.stored.values()].filter(
-      (each) => each.teamId === null && each.workspaceId.equals(workspaceId),
-    );
-
-  ofTeam = async (teamId: TeamId) =>
-    [...this.stored.values()].filter(
-      (each) => each.teamId?.equals(teamId) ?? false,
-    );
-
-  remove = async (notice: Notice) => {
-    this.stored.delete(notice.id.value);
-  };
-}
 
 let next = 0;
 
@@ -138,6 +82,22 @@ describe('Notices', () => {
     });
 
     expect(memory.stored.size).toBe(2);
+  });
+
+  it('creates a notice whose words are too long, too many or none', async () => {
+    const memory = new InMemoryNotices();
+    const notices = noticesOver(memory);
+
+    await notices.create({
+      ...STALLED,
+      headline: 'h'.repeat(201),
+      points: ['p'.repeat(1_001), ...Array.from({ length: 20 }, () => 'A.')],
+    });
+    await notices.create({ ...STALLED, subject: 'nothing more', points: [] });
+
+    expect(
+      [...memory.stored.values()].map((each) => each.wording.points.length),
+    ).toEqual([20, 1]);
   });
 
   describe('created twice at the same moment', () => {

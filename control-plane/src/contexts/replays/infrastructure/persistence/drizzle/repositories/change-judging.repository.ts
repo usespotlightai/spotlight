@@ -7,14 +7,15 @@ import type {
   SecondJudgingOut,
 } from '@replays/domain/repositories/change-judging.repository';
 import {
-  isJudgingAttempt,
   type JudgingAttempt,
   SECOND_JUDGING,
 } from '@replays/domain/value-objects/judging-attempt';
-import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { RunJudging } from '@replays/domain/value-objects/run-judging';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
+import {
+  changeJudgingRow,
+  toChangeJudging,
+} from '@replays/infrastructure/persistence/drizzle/mappers/change-judging.mapper';
 import {
   changeJudging,
   replay,
@@ -24,80 +25,11 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, gt, isNull, lte, or } from 'drizzle-orm';
-
-type Row = typeof changeJudging.$inferSelect;
-
-const failureOf = (row: Row): JudgingFailure | null => {
-  if ((row.failure === null) !== (row.failedAt === null)) {
-    throw new InconsistentStateError(
-      'change judging',
-      'failed without saying when, or says when without a failure',
-    );
-  }
-
-  return row.failure && row.failedAt
-    ? JudgingFailure.of(row.failure, row.failedAt)
-    : null;
-};
-
-const attemptOf = (row: Row): JudgingAttempt => {
-  if (!isJudgingAttempt(row.attempt)) {
-    throw new InconsistentStateError(
-      'change judging',
-      `is in an attempt no longer known, ${row.attempt}`,
-    );
-  }
-
-  return row.attempt;
-};
-
-const toChangeJudging = (row: Row): ChangeJudging =>
-  ChangeJudging.rehydrate({
-    runId: RunId.of(row.runId),
-    attempt: attemptOf(row),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    teamId: TeamId.of(row.teamId),
-    criteria: JudgeCriteria.of({
-      claims: row.claims,
-      passThreshold: row.passThreshold,
-      mustHold: row.mustHold,
-    }),
-    reference: RunId.of(row.referenceRunId),
-    referenceStacks: row.referenceStacks,
-    judgedBy: row.judgedBy,
-    queuedAt: row.queuedAt,
-    progress: judgingProgressOf('change judging', {
-      job: row.pending
-        ? PendingJob.rehydrate({
-            attempts: row.jobAttempts,
-            nextAttemptAt: row.jobDueAt,
-            waitingSince: row.waitingSince,
-          })
-        : null,
-      judgedAt: row.judgedAt,
-      failure: failureOf(row),
-    }),
-    version: row.version,
-  });
-
-const columnsOf = (stored: ChangeJudging) => ({
-  pending: stored.job !== null,
-  jobAttempts: stored.job?.attempts ?? 0,
-  jobDueAt: stored.job?.nextAttemptAt ?? null,
-  waitingSince: stored.job?.waitingSince ?? null,
-  judgedAt: stored.judgedAt,
-  failure: stored.failure?.code ?? null,
-  failedAt: stored.failure?.at ?? null,
-});
 
 const keyOf = (judging: ChangeJudging) =>
   and(
@@ -118,20 +50,7 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
     await this.context.inTransaction(async () => {
       const written = await this.context.db
         .insert(changeJudging)
-        .values({
-          runId: added.runId.value,
-          attempt: added.attempt,
-          workspaceId: added.workspaceId.value,
-          teamId: added.teamId.value,
-          claims: [...added.criteria.claims],
-          passThreshold: added.criteria.passThreshold,
-          mustHold: [...added.criteria.mustHold],
-          referenceRunId: added.reference.value,
-          referenceStacks: [...added.referenceStacks],
-          queuedAt: added.queuedAt,
-          version: added.version,
-          ...columnsOf(added),
-        })
+        .values(changeJudgingRow(added))
         .onConflictDoNothing({
           target: [changeJudging.runId, changeJudging.attempt],
         })
@@ -154,7 +73,7 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
             .returning({ runId: changeJudging.runId })
         : await this.context.db
             .update(changeJudging)
-            .set({ version: saved.version + 1, ...columnsOf(saved) })
+            .set({ ...changeJudgingRow(saved), version: saved.version + 1 })
             .where(keyOf(saved))
             .returning({ runId: changeJudging.runId });
 
