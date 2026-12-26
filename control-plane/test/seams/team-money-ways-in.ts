@@ -67,6 +67,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { TestStationChangeExtension } from '@replays/infrastructure/acl/chat-tool-extension.adapter';
 import { People as SearchPeople } from '@replays/infrastructure/acl/people.adapter';
+import { isJsonObject } from '@shared-kernel/domain/json-value';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -125,7 +126,7 @@ const PAT = 'user_pat';
 // An owner who is on the team throughout and starts the search that others join or stop.
 const ANN = 'user_ann';
 
-const TELLS_WHO = /^Only members of the team and workspace admins can /;
+const TELLS_WHO = /^"?Only members of the team and workspace admins can /;
 
 const CHANGE = '{"prompt":"Test first."}';
 
@@ -382,24 +383,23 @@ const calling = async (
     { mode, name, hypothesis: 'Fewer missed tests.', config: CHANGE },
   );
 
-  return answerIn(answer);
+  if (!isJsonObject(answer)) {
+    throw new Error('The tool answers with an object');
+  }
+
+  return answerIn(answer.started === true, JSON.stringify(answer.reason));
 };
 
-const answerIn = (answer: unknown): Answer => {
-  const { started, reason } = partial<{
-    readonly started: unknown;
-    readonly reason: unknown;
-  }>(Object(answer));
-
-  if (started === true) {
+const answerIn = (started: boolean, reason: string): Answer => {
+  if (started) {
     return 'goes';
   }
 
-  if (TELLS_WHO.test(String(reason))) {
+  if (TELLS_WHO.test(reason)) {
     return 'told who can';
   }
 
-  throw new Error(`The tool said something else: ${JSON.stringify(answer)}`);
+  throw new Error(`Something else was said: ${reason}`);
 };
 
 const searching = async (
@@ -418,10 +418,9 @@ const searching = async (
     hypothesis: 'Fewer missed tests.',
   });
 
-  return answerIn({
-    started: outcome.outcome !== 'refused',
-    reason: outcome.outcome === 'refused' ? outcome.reason : undefined,
-  });
+  return outcome.outcome === 'refused'
+    ? answerIn(false, outcome.reason)
+    : answerIn(true, '');
 };
 
 // ---- The pattern ----
