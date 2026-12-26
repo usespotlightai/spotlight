@@ -2,7 +2,7 @@ import { ApplicationError } from '@shared-kernel/application/errors/application-
 
 /** Each time these lines were read, someone saved them before all their parts were there. A later read finds them whole. */
 export class LinesKeepChangingError extends ApplicationError {
-  readonly kind = 'conflict' as const;
+  readonly kind = 'unavailable' as const;
 
   constructor(readonly lineIds: readonly string[]) {
     super(
