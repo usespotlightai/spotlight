@@ -1400,7 +1400,7 @@ export class Replay extends EventRecorder {
   ): Replay {
     return this.changing(
       run,
-      (entry) => entry.reviewed(checks, generation),
+      (entry) => entry.reviewed(checks, generation, this.end !== null),
       at,
     );
   }
