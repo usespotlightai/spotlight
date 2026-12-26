@@ -39,6 +39,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { insertReader } from './support/reader';
 import * as schema from './support/schema';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -376,12 +377,16 @@ const listed = async (): Promise<readonly TaskCorrectionBody[]> =>
       .expect(200),
   );
 
-const retraction = (method: 'put' | 'delete', correctionId: string) =>
+const retraction = (
+  method: 'put' | 'delete',
+  correctionId: string,
+  person = team.owner.value,
+) =>
   served(app)
     [method](
       `/api/teams/${team.teamId.value}/corrections/${correctionId}/retraction`,
     )
-    .set(TEST_USER_HEADER, team.owner.value);
+    .set(TEST_USER_HEADER, person);
 
 const queuedFor = (correctionId: string) =>
   db
@@ -531,6 +536,31 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
       outsideCause: null,
       restoredBy: team.owner.value,
     });
+  });
+
+  it('is refused to a person who only reads the workspace, who is told who can', async () => {
+    const recorded = await recordedFor(randomInt(1, 1_000_000_000));
+    const reader = await insertReader(db, team.workspaceId);
+
+    expect(
+      bodyOf<readonly { readonly mayChange: boolean }[]>(
+        await served(app)
+          .get(`/api/teams/${team.teamId.value}/tasks/${taskOf()}/corrections`)
+          .set(TEST_USER_HEADER, reader)
+          .expect(200),
+      ),
+    ).toEqual([expect.objectContaining({ mayChange: false })]);
+
+    for (const method of ['put', 'delete'] as const) {
+      const refused = await retraction(method, recorded.id, reader).expect(403);
+
+      expect(JSON.stringify(refused.body)).toContain(
+        'Only members of the team and workspace admins can retract or restore its corrections.',
+      );
+    }
+    expect(await listed()).toEqual([
+      expect.objectContaining({ id: recorded.id, retracted: false }),
+    ]);
   });
 
   it('is not found for a person outside the team', async () => {

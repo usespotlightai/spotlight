@@ -3,6 +3,10 @@ import type {
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
 import { NotOnTeamError } from '@maintenance/domain/exceptions/not-on-team.error';
+import {
+  type TeamAction,
+  TeamActionNotAllowedError,
+} from '@maintenance/domain/exceptions/team-action-not-allowed.error';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -19,7 +23,17 @@ export class MaintenanceAccess {
     return viewer;
   }
 
-  mayFile(teamId: TeamId, viewerId: UserId): Promise<boolean> {
-    return this.people.maySpend(teamId, viewerId);
+  mayAct(teamId: TeamId, viewerId: UserId): Promise<boolean> {
+    return this.people.mayAct(teamId, viewerId);
+  }
+
+  async demand(
+    teamId: TeamId,
+    viewerId: UserId,
+    action: TeamAction,
+  ): Promise<void> {
+    if (!(await this.mayAct(teamId, viewerId))) {
+      throw new TeamActionNotAllowedError(action);
+    }
   }
 }

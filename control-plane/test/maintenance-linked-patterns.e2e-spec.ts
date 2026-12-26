@@ -35,6 +35,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { insertReader } from './support/reader';
 import { type CreatedTeam, createTeam } from './support/team';
 
 const REASON = 'Same failing command, bash, on the same tasks';
@@ -233,6 +234,17 @@ describe('patterns of one cause (R7-7)', () => {
     expect((await patternOf(loop.id.value)).link?.reason).toBe(
       'Same failing command, npm test, on the same tasks',
     );
+
+    const refused = await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}/unlink`,
+      )
+      .set(TEST_USER_HEADER, await insertReader(db, team.workspaceId))
+      .expect(403);
+    expect(JSON.stringify(refused.body)).toContain(
+      'Only members of the team and workspace admins can unlink its patterns.',
+    );
+    expect((await patternOf(loop.id.value)).link).not.toBeNull();
 
     const unlinked = bodyOf<{ pattern: PatternBody }>(
       await served(app)

@@ -12,6 +12,6 @@ export interface TeamViewer {
 export interface PeoplePort {
   viewerOf(teamId: TeamId, userId: UserId): Promise<TeamViewer | null>;
 
-  // Whether they may start what costs the team money: a member of the team or an admin of its workspace, now.
-  maySpend(teamId: TeamId, userId: UserId): Promise<boolean>;
+  // Whether they may file, dismiss, retract and sweep for the team: a member of it or an admin of its workspace, now.
+  mayAct(teamId: TeamId, userId: UserId): Promise<boolean>;
 }

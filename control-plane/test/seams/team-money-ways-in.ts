@@ -608,7 +608,7 @@ class Patterns {
       CLOCK,
       TRANSACTION,
     );
-    this.handler = new FilePatternHandler(seen, this.filing, may);
+    this.handler = new FilePatternHandler(seen, this.filing);
     this.reader = new ReadPatternHandler(
       seen,
       new PatternViews(

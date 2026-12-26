@@ -49,7 +49,9 @@ export class ListTaskCorrectionsHandler implements QueryHandlerPort<
         shown.map((each) => each.id),
       );
 
-      return shown.map((each) => taskCorrectionOf(each, unknown));
+      const mayChange = await this.access.mayAct(teamId, viewer.by);
+
+      return shown.map((each) => taskCorrectionOf(each, unknown, mayChange));
     } catch (error) {
       rethrowAsApplicationError(error);
     }

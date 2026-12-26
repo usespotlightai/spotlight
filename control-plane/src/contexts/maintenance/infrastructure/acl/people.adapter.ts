@@ -16,12 +16,12 @@ export class People implements PeoplePort {
     return seen ? { workspaceId: seen.workspaceId, by: seen.viewer } : null;
   }
 
-  async maySpend(teamId: TeamId, userId: UserId): Promise<boolean> {
-    const spender = await this.access.spenderOnTeam(
+  async mayAct(teamId: TeamId, userId: UserId): Promise<boolean> {
+    const actor = await this.access.actorOnTeam(
       teamId,
       PersonPrincipal.of(userId),
     );
 
-    return spender?.maySpend ?? false;
+    return actor?.mayAct ?? false;
   }
 }
