@@ -10,6 +10,7 @@ import type {
   ReviewsToRereadRepository,
 } from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -164,7 +165,7 @@ export class ReviewsInOwnWords implements PendingJobsPort {
 
     if (regrouped) {
       const grouping = await this.groupings.ofTaskLocked(correction.taskId);
-      const again = grouping?.decidedAgain();
+      const again = grouping && afterOneMoreOpen(grouping);
 
       if (grouping && again && again !== grouping) {
         await this.groupings.save(again);

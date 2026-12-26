@@ -332,6 +332,7 @@ const walked = async ({
         teamId: TEAM,
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
       }),
       taskWithPullRequest: async () => TASK,

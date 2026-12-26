@@ -139,6 +139,7 @@ const backfill = (
         teamId: TeamId.of('team_1'),
         lineId: LINE,
         title: 'A tidepool change',
+        finishedAt: null,
         pullRequests: [],
       }),
       producingRuns: async (taskId) => {

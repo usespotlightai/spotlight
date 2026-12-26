@@ -118,6 +118,7 @@ const TASK_READ: CorrectedTask = {
   teamId: TeamId.of('team_1'),
   lineId: LINE,
   title: 'Add a team filter',
+  finishedAt: null,
   pullRequests: [
     { url: 'https://github.com/acme/api/pull/7', merged: true, closed: true },
   ],

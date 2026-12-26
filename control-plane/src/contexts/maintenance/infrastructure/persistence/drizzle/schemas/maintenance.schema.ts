@@ -555,6 +555,8 @@ export const taskGrouping = pgTable(
     teamId: text('team_id').notNull(),
     lineId: text('line_id').notNull(),
     round: integer('round').notNull(),
+    // False while the grouping began because its task finished. The ones from before that could happen were all decided.
+    decided: boolean('decided').notNull().default(true),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
     jobDueAt: timestamptz('job_due_at'),

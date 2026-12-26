@@ -28,6 +28,10 @@ import {
   passesOn,
   sentBackRunOf,
 } from '@maintenance/domain/services/sent-back-run';
+import {
+  afterOneMoreOpen,
+  sortedAtItsEnd,
+} from '@maintenance/domain/services/sorting-rounds';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -148,15 +152,20 @@ interface Recorded {
 // What a person writes on a task: a message, or an answer to what its agent asked.
 const SAID_BY_A_PERSON: ReadonlySet<string> = new Set(['message', 'answered']);
 
-const DECIDING_ACTIONS: ReadonlySet<string> = new Set([
-  'accepted',
-  'dismissed',
-]);
+// A person moved the task to its last station. Refusing a tool call decides nothing: the task goes on.
+const DECIDING_ACTION = 'accepted';
 
 const ACTED_AS: Readonly<Partial<Record<string, 'sent-back' | 'held'>>> = {
   'sent-back': 'sent-back',
   'held-as-wrong': 'held',
 };
+
+const groupedTaskOf = (task: CorrectedTask) => ({
+  taskId: task.id,
+  workspaceId: task.workspaceId,
+  teamId: task.teamId,
+  lineId: task.lineId,
+});
 
 const noteKey = (position: number): string => `note:${position}`;
 
@@ -207,7 +216,7 @@ export class RecordCorrections {
     at: Date;
     notePosition: number | null;
   }): Promise<void> {
-    if (DECIDING_ACTIONS.has(input.action)) {
+    if (input.action === DECIDING_ACTION) {
       await this.decided(input.taskId);
       return;
     }
@@ -484,14 +493,7 @@ export class RecordCorrections {
       const found = await this.groupings.ofTaskLocked(taskId);
 
       if (!found) {
-        await this.groupings.add(
-          TaskGrouping.decided({
-            taskId,
-            workspaceId: task.workspaceId,
-            teamId: task.teamId,
-            lineId: task.lineId,
-          }),
-        );
+        await this.groupings.add(TaskGrouping.decided(groupedTaskOf(task)));
         return;
       }
 
@@ -501,6 +503,32 @@ export class RecordCorrections {
         await this.groupings.save(again);
       }
     });
+  }
+
+  // The task finished: with no pull request, nothing else may ever decide it.
+  async finished(taskId: TaskId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      if (!(await this.groupings.ofTaskLocked(taskId))) {
+        await this.startedAtItsEnd(
+          taskId,
+          (await this.corrections.ofTask(taskId)).filter(
+            (each) => !each.classified,
+          ),
+        );
+      }
+    });
+  }
+
+  // While whoever records a correction of the task, or hears of its end, waits.
+  private async startedAtItsEnd(
+    taskId: TaskId,
+    open: readonly Correction[],
+  ): Promise<void> {
+    const task = await this.work.task(taskId);
+
+    if (task && sortedAtItsEnd(task, open)) {
+      await this.groupings.add(TaskGrouping.finished(groupedTaskOf(task)));
+    }
   }
 
   private async actedAs(
@@ -634,8 +662,15 @@ export class RecordCorrections {
 
       const grouping = await this.groupings.ofTaskLocked(task.id);
 
-      if (grouping && !grouping.pending) {
-        await this.groupings.save(grouping.decidedAgain());
+      if (!grouping) {
+        // Spotlight can hear of the end of a task before it hears of what was said earlier.
+        await this.startedAtItsEnd(task.id, [added]);
+      } else {
+        const again = afterOneMoreOpen(grouping);
+
+        if (again !== grouping) {
+          await this.groupings.save(again);
+        }
       }
 
       return added;

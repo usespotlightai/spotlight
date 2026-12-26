@@ -6,6 +6,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { sendBackNoteOf } from '@maintenance/domain/services/send-back-notes';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -102,7 +103,7 @@ export class CorrectionRetractions {
       }
 
       const grouping = await this.groupings.ofTaskLocked(restored.taskId);
-      const again = grouping?.decidedAgain();
+      const again = grouping && afterOneMoreOpen(grouping);
 
       if (grouping && again && again !== grouping) {
         await this.groupings.save(again);

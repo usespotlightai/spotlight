@@ -100,6 +100,10 @@ import {
   type TaskDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
 import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
+import {
   TASK_HELD,
   type TaskHeldIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-held.integration-event';
@@ -267,6 +271,11 @@ export const maintenanceSubscribers = (
     'maintenance.follow-through-on-completed-task',
     [TASK_COMPLETED],
     (event) => following.taskCompleted(TaskId.of(event.taskId)),
+  ),
+  subscribing<TaskFinishedIntegrationEvent>(
+    'maintenance.sort-corrections-of-finished-task',
+    [TASK_FINISHED],
+    (event) => recording.finished(TaskId.of(event.taskId)),
   ),
   subscribing<TaskPassedIntegrationEvent>(
     'maintenance.record-correction-from-agent-review',

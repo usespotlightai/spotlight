@@ -140,7 +140,7 @@ const answering = (
 
 // A grouping as it is stored once it is saved: one version on.
 const again = (
-  { round, pending, job, version }: TaskGrouping,
+  { round, isDecided, pending, job, version }: TaskGrouping,
   over: { readonly pending?: boolean } = {},
 ): TaskGrouping =>
   TaskGrouping.rehydrate({
@@ -149,6 +149,7 @@ const again = (
     teamId: TEAM,
     lineId: LINE,
     round,
+    decided: isDecided,
     pending,
     job,
     version: version + 1,

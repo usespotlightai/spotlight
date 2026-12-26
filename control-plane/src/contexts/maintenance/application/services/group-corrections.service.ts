@@ -7,6 +7,7 @@ import type {
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
+  CorrectedTask,
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -32,6 +33,7 @@ import {
 import {
   afterNothingToSort,
   afterSorting,
+  finishedByItself,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
 import {
@@ -293,6 +295,24 @@ export class GroupCorrections implements PendingJobsPort {
     return this.openOf(grouping.taskId);
   }
 
+  // The task finished, but it was reopened or got a pull request before its session was paid for. It is then sorted once it is decided, or finishes again.
+  private async startedAfterAll(
+    grouping: TaskGrouping,
+    task: CorrectedTask,
+  ): Promise<boolean> {
+    return (
+      !grouping.isDecided &&
+      !finishedByItself(task) &&
+      !(await this.paidFor(grouping))
+    );
+  }
+
+  private async paidFor(grouping: TaskGrouping): Promise<boolean> {
+    return (
+      (await this.spends.holding(grouping.teamId, grouping.session)) !== null
+    );
+  }
+
   private standsAs(
     grouping: TaskGrouping,
     standing: TaskGrouping | null,
@@ -310,9 +330,21 @@ export class GroupCorrections implements PendingJobsPort {
     if (open.length === 0) {
       await this.transaction.inTransaction(async () => {
         const left = await this.leftOpen(grouping);
+        const next = afterNothingToSort(
+          grouping,
+          { left: left.length, paid: await this.paidFor(grouping) },
+          now,
+        );
 
-        await this.saved(afterNothingToSort(grouping, left.length, now));
+        await (next ? this.saved(next) : this.groupings.remove(grouping));
       });
+      return null;
+    }
+
+    const task = await this.work.task(grouping.taskId);
+
+    if (task && (await this.startedAfterAll(grouping, task))) {
+      await this.groupings.remove(grouping);
       return null;
     }
 
@@ -326,7 +358,6 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.heldUntil(new Date(now.getTime() + CAUSE_READ_WAIT_MS));
     }
 
-    const task = await this.work.task(grouping.taskId);
     const known = (await this.patterns.ofLine(grouping.lineId)).filter(
       (each) => each.source === 'corrections',
     );

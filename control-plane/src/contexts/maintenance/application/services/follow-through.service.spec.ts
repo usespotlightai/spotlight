@@ -628,6 +628,7 @@ describe('following maintenance through', () => {
             teamId: filed.teamId,
             lineId: filed.lineId,
             title: 'Fix it',
+            finishedAt: null,
             pullRequests: others,
           }),
           mergedPullRequests: async (taskIds) =>
@@ -1176,6 +1177,7 @@ describe('following maintenance through', () => {
           teamId: filed.teamId,
           lineId: filed.lineId,
           title: 'Fix it',
+          finishedAt: null,
           pullRequests,
         }),
       }),
@@ -1450,6 +1452,7 @@ describe('following maintenance through', () => {
             teamId: filed.teamId,
             lineId: filed.lineId,
             title: 'Fix it',
+            finishedAt: null,
             pullRequests,
           }),
           mergedPullRequests: async (taskIds) =>

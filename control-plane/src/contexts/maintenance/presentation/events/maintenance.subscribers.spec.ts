@@ -40,6 +40,10 @@ import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
+import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -550,12 +554,13 @@ describe('maintenance digesting runs', () => {
 const subscriberOf = (
   name: string,
   over: {
+    recording?: Partial<RecordCorrections>;
     following?: Partial<FollowThrough>;
     detecting?: Partial<UsageDetectionSchedules>;
   },
 ) => {
   const subscriber = maintenanceSubscribers(
-    partial<RecordCorrections>({}),
+    partial<RecordCorrections>(over.recording ?? {}),
     partial<GroupCorrections>({}),
     partial<FollowThrough>(over.following ?? {}),
     partial<PatternReactions>({}),
@@ -622,6 +627,29 @@ describe('maintenance detecting usage patterns of digested runs', () => {
     expect(digested).toHaveBeenCalledWith(
       expect.objectContaining({ value: 'run_1' }),
       RECORDED.attempt,
+    );
+  });
+});
+
+describe('maintenance sorting the corrections of a finished task', () => {
+  it('has them sorted when the task finishes', async () => {
+    const finished = vi.fn(async () => {});
+
+    await subscriberOf('maintenance.sort-corrections-of-finished-task', {
+      recording: { finished },
+    }).handle(
+      {
+        kind: TASK_FINISHED,
+        taskId: 'task_1',
+        workspaceId: 'ws_1',
+        stationId: 'station_1',
+        at: '2026-12-03T15:20:00.000Z',
+      } satisfies TaskFinishedIntegrationEvent,
+      anOutboxRecord(),
+    );
+
+    expect(finished).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ value: 'task_1' }),
     );
   });
 });

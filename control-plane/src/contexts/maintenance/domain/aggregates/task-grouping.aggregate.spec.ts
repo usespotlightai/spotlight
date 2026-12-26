@@ -12,13 +12,14 @@ import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
 
-const decided = () =>
-  TaskGrouping.decided({
-    taskId: TaskId.of('task_1'),
-    workspaceId: WorkspaceId.of('ws_1'),
-    teamId: TeamId.of('team_1'),
-    lineId: LineId.of('line_1'),
-  });
+const PLACE = {
+  taskId: TaskId.of('task_1'),
+  workspaceId: WorkspaceId.of('ws_1'),
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_1'),
+};
+
+const decided = () => TaskGrouping.decided(PLACE);
 
 describe('a task grouping', () => {
   it('is due as soon as the task is decided', () => {
@@ -37,6 +38,19 @@ describe('a task grouping', () => {
     expect(again.round).toBe(2);
     expect(again.isDue(NOW)).toBe(true);
     expect(again.decidedAgain()).toBe(again);
+  });
+
+  it('is decided in the same round when a decision comes while it waits because its task finished', () => {
+    const finished = TaskGrouping.finished(PLACE).leaseJob(NOW);
+    const again = finished.decidedAgain();
+
+    expect(finished).toMatchObject({ isDecided: false, pending: true });
+    expect(again).toMatchObject({ isDecided: true, pending: true, round: 1 });
+    expect(finished.grouped().decidedAgain()).toMatchObject({
+      isDecided: true,
+      pending: true,
+      round: 2,
+    });
   });
 
   it('waits for its session and wakes only for its own round', () => {
