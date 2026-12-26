@@ -131,12 +131,10 @@ export class DraftMemoryRetirements implements PendingJobsPort {
     }
 
     // An apply that removed the file while its pull request was drafted found nothing open to settle.
-    const { setId, name } = retirement;
-    const set = await this.sets.withId(setId);
-
-    return set?.standing(name)
-      ? opened
-      : opened.gone(setId, [name], this.clock.now());
+    return opened.gone(
+      await this.sets.withId(retirement.setId),
+      this.clock.now(),
+    );
   }
 
   /** The team changed, moved or removed the memory first: opens nothing, and closes what an earlier try opened. */

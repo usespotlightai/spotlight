@@ -287,19 +287,14 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
       : this.closed(input.at);
   }
 
-  /** Settles once an apply removed the file it deletes. */
-  gone(
-    setId: MemorySetId,
-    names: readonly MemoryName[],
-    at: Date,
-  ): MemoryRetirement {
+  /**
+   * Settles once its memory set, null when it was deleted, no longer has a file of the name it deletes. One an earlier
+   * apply removed and a later one brought back stands, so it goes by the set as it is now.
+   */
+  gone(set: MemorySet | null, at: Date): MemoryRetirement {
     const { stage } = this.state;
 
-    if (
-      stage.kind !== 'opened' ||
-      !setId.equals(this.state.setId) ||
-      !names.some((each) => each.equals(this.state.name))
-    ) {
+    if (stage.kind !== 'opened' || set?.standing(this.name)) {
       return this;
     }
 

@@ -64,9 +64,12 @@ export class MemoryReactions {
   async onApplied(event: MemorySetApplied): Promise<void> {
     const at = this.clock.now();
     const stood = event.stood.map((each) => MemoryName.of(each));
-    const gone = event.gone.map((each) => MemoryName.of(each));
 
     const memorySet = await this.memorySets.withId(event.id);
+    // An apply heard late may name a file that a later one brought back.
+    const gone = event.gone
+      .map((each) => MemoryName.of(each))
+      .filter((each) => !memorySet?.standing(each));
     const source = memorySet?.source ?? null;
     const folder =
       memorySet && source
@@ -92,13 +95,10 @@ export class MemoryReactions {
       });
     }
 
-    // An apply heard late may name a file that a later one brought back.
-    const left = gone.filter((each) => !memorySet?.standing(each));
-
     for (const retirement of await this.retirements.openedFor(event.id)) {
       await this.transaction.inTransaction(async () => {
         const locked = await this.retirements.withIdLocked(retirement.id);
-        const next = locked?.gone(event.id, left, at);
+        const next = locked?.gone(memorySet, at);
 
         if (locked && next && next !== locked) {
           await this.retirements.save(next);

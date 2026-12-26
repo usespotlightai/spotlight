@@ -81,7 +81,10 @@ const retirementOf = () =>
 
 const drafting = (
   outcome: DraftedPullRequest,
-  sets: { now: MemorySet; readonly afterDrafting?: MemorySet } = {
+  sets: {
+    now: MemorySet | null;
+    readonly afterDrafting?: MemorySet | null;
+  } = {
     now: STANDING,
   },
 ) => {
@@ -103,7 +106,8 @@ const drafting = (
       draft: async ({ branch, files }) => {
         drafted.push(branch);
         asked.push(...files);
-        sets.now = sets.afterDrafting ?? sets.now;
+        sets.now =
+          sets.afterDrafting === undefined ? sets.now : sets.afterDrafting;
 
         return outcome;
       },
@@ -210,10 +214,13 @@ describe('drafting memory retirement pull requests', () => {
     expect(run.stored.pullRequest).toBeNull();
   });
 
-  it('settles once an apply removed the file while its pull request was drafted', async () => {
+  it.each([
+    ['an apply removed the file', setSaying(null)],
+    ['its memory set was deleted', null],
+  ])('settles once %s while its pull request was drafted', async (_, after) => {
     const run = drafting(
       { kind: 'drafted', number: 4, url: URL },
-      { now: STANDING, afterDrafting: setSaying(null) },
+      { now: STANDING, afterDrafting: after },
     );
 
     await run.settle();

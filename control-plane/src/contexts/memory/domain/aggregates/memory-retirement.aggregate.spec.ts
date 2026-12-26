@@ -21,6 +21,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('workspace_1');
+const BY = ChangeActor.spotlight(WORKSPACE);
 const AT = new Date('2026-12-10T09:00:00Z');
 const REVISION = MemoryRevisionId.of('revision_1');
 const URL = PullRequestUrl.of('https://github.com/acme/handbook/pull/4');
@@ -54,7 +55,7 @@ const setOf = (
     lines: [],
     revisions: () => revision,
     at: AT,
-    by: ChangeActor.spotlight(WORKSPACE),
+    by: BY,
   });
 
 const proposed = () =>
@@ -122,13 +123,12 @@ describe('retiring a memory', () => {
   it('merges once an apply removed its file, even before the merge is heard', () => {
     const opened = proposed().opened(PULL_REQUEST);
 
-    expect(
-      opened.gone(MemorySetId.of('set_1'), [MemoryName.of('queues')], AT).stage
-        .kind,
-    ).toBe('merged');
-    expect(
-      opened.gone(MemorySetId.of('set_2'), [MemoryName.of('queues')], AT),
-    ).toBe(opened);
+    expect(opened.gone(setOf(true).delete(AT, BY), AT).stage.kind).toBe(
+      'merged',
+    );
+    expect(opened.gone(null, AT).stage.kind).toBe('merged');
+    expect(opened.gone(setOf(true), AT)).toBe(opened);
+    expect(proposed().gone(null, AT).stage.kind).toBe('proposed');
   });
 
   it('closes with no pull request once its opening keeps failing', () => {
