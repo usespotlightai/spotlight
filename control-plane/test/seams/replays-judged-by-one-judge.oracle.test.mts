@@ -379,11 +379,7 @@ const ofOneRun = async (
       break;
     case 'the claims a proposal changes':
       await judgings.add(
-        ChangeJudging.proposalMarking({
-          ...own,
-          claims: [CLAIM],
-          judgedBy: FIRST.identity,
-        }),
+        ChangeJudging.proposalMarking({ ...own, claims: [CLAIM] }),
       );
       await keeps(PROPOSAL_ATTEMPT);
       wasStored();
@@ -404,11 +400,11 @@ oracleProperty({
   id: 'replays-judged-by-one-judge',
   law: {
     statement:
-      'A replayed run gets the verdict of one judge only: the team’s judge its replay was started under. That holds for its first judging, its second, the mark of a pattern claim, the work people sent back that a calibration has judged, the claims a judge proposal changes, and two runs side by side. Once another judge is set, the next look ends the judging without a verdict, says that the judge changed, and asks the new judge for nothing, also after a session of the first judge was under way or gave no readable answer. While the team has no judge, nothing is asked and nothing ends; when the first judge is set again, it goes on. One stored without a judge, as before judgings kept it, takes the judge of its replay when it is asked for again; otherwise the first judge asked is its own from then on. What a judging came to is told once and stays.',
+      'A replayed run gets the verdict of one judge only: the team’s judge its replay was started under. That holds for its first judging, its second, the mark of a pattern claim, the work people sent back that a calibration has judged, and two runs side by side. Once another judge is set, the next look ends the judging without a verdict, says that the judge changed, and asks the new judge for nothing, also after a session of the first judge was under way or gave no readable answer. While the team has no judge, nothing is asked and nothing ends; when the first judge is set again, it goes on. One stored without a judge, as before judgings kept it, takes the judge of its replay when it is asked for again; otherwise the first judge asked is its own from then on. The claims a judge proposal changes are the exception: whichever judge is set is asked, so their marks never end because the judge changed. What a judging came to is told once and stays.',
     authority:
       "change-judging.aggregate.ts, at judgedOn: 'Still unnamed, it takes that judge; named, a judging whose judge changed ends, so no verdict of another judge counts for the reading it belongs to.' At requeued: 'One stored before judgings named their judge takes its replay's, so no other judge answers for it.' At ownWork: 'judged by a calibration's judge against the change people accepted in the end'. work-change-judgings.service.ts: 'Only its own judge's verdict counts: one whose team judge changed since it was asked ends, never judged by another.' and 'without one that can judge, the judging is held, never judged by another model.'",
     limits:
-      'One judging at a time, up to four steps, or three where it was stored without a judge, and Spotlight looks only when it is due. Each judging is stored as its row and read back in between, but not in Postgres: change-judging-repository.e2e-spec.ts does that for the judging of one run. A change of judge and back that no look falls between goes unnoticed, as it asks nobody else. Which replays stop when the judge changes is in search-judges. What follows an ending is not checked here: a calibration left with no second verdict to compare says that the judge could not be read (set-health.spec.ts), and a judge proposal left with too few marks is declined and not tried again on the same reading.',
+      'One judging at a time, up to four steps, or three where it was stored without a judge, and Spotlight looks only when it is due. Each judging is stored as its row and read back in between, but not in Postgres: change-judging-repository.e2e-spec.ts does that for the judging of one run. A change of judge and back that no look falls between goes unnoticed, as it asks nobody else. Which replays stop when the judge changes is in search-judges. What follows an ending is not checked here: a calibration left with no second verdict to compare says that the judge could not be read (set-health.spec.ts). A judge proposal can rest on the marks of two judges; ended marks would decline it, and the next proposal could then ask for its own.',
   },
   owns: [
     'src/contexts/replays/domain/aggregates/change-judging.aggregate.ts#ChangeJudging.judgedOn',
@@ -449,7 +445,7 @@ oracleProperty({
       } else if (step === 'the judge is taken away') {
         set = null;
       } else if (set !== null && told.length === 0) {
-        its ??= set;
+        its = kind === 'the claims a proposal changes' ? set : (its ?? set);
 
         if (its !== set) {
           told.push('judge-changed');

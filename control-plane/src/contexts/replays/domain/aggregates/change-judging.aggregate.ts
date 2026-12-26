@@ -11,6 +11,7 @@ import {
   OWN_WORK_ATTEMPT,
   PROPOSAL_ATTEMPT,
   type ProposalAttempt,
+  isProposalAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
@@ -107,13 +108,12 @@ export class ChangeJudging
     claims: readonly string[];
     reference: RunId;
     referenceStacks: readonly string[];
-    // The judge of the replay the proposal is proved on.
-    judgedBy: string;
     now: Date;
   }): ChangeJudging {
     const first = ChangeJudging.requested({
       ...input,
       criteria: JudgeCriteria.of({ claims: input.claims }),
+      judgedBy: null,
     });
 
     return new ChangeJudging({
@@ -146,10 +146,11 @@ export class ChangeJudging
 
   /**
    * Asks the judge it is judged by, as the team's judge now is. Still unnamed, it takes that judge; named, a judging
-   * whose judge changed ends, so no verdict of another judge counts for the reading it belongs to.
+   * whose judge changed ends, so no verdict of another judge counts for the reading it belongs to. A judge proposal's
+   * mark goes on with the judge set now: ended, it would decline its proposal and let the next one ask for its own.
    */
   judgedOn(judge: string, now: Date): ChangeJudging {
-    if (this.state.judgedBy === null) {
+    if (this.state.judgedBy === null || isProposalAttempt(this.state.attempt)) {
       return this.with({ judgedBy: judge });
     }
 

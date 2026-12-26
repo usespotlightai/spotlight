@@ -154,7 +154,6 @@ describe('CalibrationWaits', () => {
         ChangeJudging.proposalMarking({
           ...askOf(JUDGED),
           claims: ['It retries.'],
-          judgedBy: 'judge_1',
         }),
       ),
     );

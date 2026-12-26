@@ -120,6 +120,23 @@ describe('ChangeJudging', () => {
     ).toBe('judge_1');
   });
 
+  it('goes on marking the claims of a judge proposal with the judge set now, so the proposal is not declined', () => {
+    const mark = ChangeJudging.proposalMarking({
+      runId: RUN,
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      claims: CLAIMS,
+      reference: ACCEPTED,
+      referenceStacks: ['cs_1'],
+      now: NOW,
+    })
+      .judgedOn('judge_1', NOW)
+      .judgedOn('judge_2', NOW);
+
+    expect(mark.failure).toBeNull();
+    expect(mark.judgedBy).toBe('judge_2');
+  });
+
   it('requests guidance only on the first attempt, and hands on none from the second', () => {
     const again = judgedOnce(null).requeued('judge_1', NOW);
     again.pullEvents();

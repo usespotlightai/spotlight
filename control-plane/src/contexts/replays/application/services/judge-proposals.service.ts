@@ -863,7 +863,6 @@ export class JudgeProposals implements PendingJobsPort {
               claims: started.markedClaims,
               reference,
               referenceStacks,
-              judgedBy: replay.judgedBy,
               now,
             }),
           );
