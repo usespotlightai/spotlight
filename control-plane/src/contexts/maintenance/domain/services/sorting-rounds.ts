@@ -21,7 +21,7 @@ interface EndingTask {
 }
 
 /** Whether the task is finished and has no pull request that decides it once it closes. */
-export const finishedByItself = (task: EndingTask): boolean =>
+const finishedByItself = (task: EndingTask): boolean =>
   task.finishedAt !== null && task.pullRequests.length === 0;
 
 /** Whether the corrections of a task that nobody decided are sorted because it finished: only those made before its end start that. */
