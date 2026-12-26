@@ -34,7 +34,6 @@ import { CancelSearch } from '@replays/application/services/cancel-search.servic
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import {
-  actorFor,
   calibrationsFor,
   CLOCK,
   FakeSuppliers,
@@ -63,13 +62,13 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { TestStationChangeExtension } from '@replays/infrastructure/acl/chat-tool-extension.adapter';
 import { People as SearchPeople } from '@replays/infrastructure/acl/people.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { actorFor } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -239,9 +238,11 @@ class Station {
   }
 
   get running(): string | null {
-    const [search] = this.memory.searches.values();
+    const running = [...this.memory.searches.values()].find(
+      (each) => each.isActive,
+    );
 
-    return search?.isActive === true ? search.id.value : null;
+    return running?.id.value ?? null;
   }
 
   // A search that changes nothing asks its agent for a fix: its config validates as the live one.
@@ -385,16 +386,16 @@ const calling = async (
 };
 
 const answerIn = (answer: unknown): Answer => {
-  const { started, reason } = answer as {
-    readonly started: boolean;
-    readonly reason?: string;
-  };
+  const { started, reason } = partial<{
+    readonly started: unknown;
+    readonly reason: unknown;
+  }>(Object(answer));
 
-  if (started) {
+  if (started === true) {
     return 'goes';
   }
 
-  if (TELLS_WHO.test(reason ?? '')) {
+  if (TELLS_WHO.test(String(reason))) {
     return 'told who can';
   }
 

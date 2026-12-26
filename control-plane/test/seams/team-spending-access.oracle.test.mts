@@ -68,7 +68,9 @@ const expectedOf = (way: Way, place: Place): Outcome => {
       return spends(place)
         ? { answer: 'goes', spent: 1 }
         : { answer: 'told who can', spent: 0 };
-    default:
+    case 'tests a change in a chat':
+    case 'starts a search in a chat':
+    case 'has a pattern searched':
       // The search itself, and the change or the fix asked of it.
       return spends(place)
         ? { answer: 'goes', spent: 2 }
