@@ -5301,7 +5301,7 @@
         ]
       },
       "post": {
-        "description": "The person must already be a member of the workspace.",
+        "description": "The person must already be a member of the workspace, and not suspended.",
         "operationId": "addTeamMember",
         "parameters": [
           {
@@ -5337,7 +5337,7 @@
             "description": "They are already on the team"
           },
           "422": {
-            "description": "They are not in the workspace"
+            "description": "They are not in the workspace, or suspended in it"
           }
         },
         "summary": "Add a team member",
@@ -31451,7 +31451,7 @@
           "subject": {
             "type": "string",
             "example": "repo:acme/platform:ref:refs/heads/main",
-            "description": "The subject the workload’s token must carry; * matches any run of characters"
+            "description": "The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in repo:acme/*"
           },
           "claims": {
             "type": "object",
