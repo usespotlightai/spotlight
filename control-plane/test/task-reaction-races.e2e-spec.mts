@@ -477,8 +477,8 @@ oracleProperty({
   ],
   histories: {
     arbitrary: fc.record<History>({ how: waiting, all: actions }),
-    // The four tests before it had 60 each. The other 17 are what the oracle runs to check itself.
-    runs: 223,
+    // As many as the four tests before it had together. Each law now judges all of them.
+    runs: 240,
     fixedSeeds: [],
     fixed: [MERGED],
   },

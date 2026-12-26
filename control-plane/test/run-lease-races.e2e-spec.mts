@@ -391,7 +391,8 @@ const { model, driver, check, calibrations } = judgedBy<History, Raced>(raced, [
 
 const histories: GeneratedHistories<History> = {
   arbitrary: fc.record({ by: requester, all: actions }),
-  runs: 333,
+  // As many as the six tests before it had together. Each law now judges all of them.
+  runs: 360,
   fixedSeeds: [],
   fixed: [REPORTED, STOPPED, SWEPT],
 };

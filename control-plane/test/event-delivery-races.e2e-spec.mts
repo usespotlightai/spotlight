@@ -764,8 +764,8 @@ oracleProperty({
   ],
   histories: {
     arbitrary: fc.record<History>({ rounds, paces }),
-    // The seven tests before it had 30 each. The other 23 are what the oracle runs to check itself.
-    runs: 187,
+    // As many as the seven tests before it had together. Each law now judges all of them.
+    runs: 210,
     fixedSeeds: [],
     fixed: [TRIED_AGAIN],
   },

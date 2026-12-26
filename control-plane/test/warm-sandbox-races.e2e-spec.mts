@@ -364,9 +364,8 @@ oracleProperty({
   ],
   histories: {
     arbitrary: actions,
-    // The eight tests before the two oracles had 480 races together. The other 233 are the starts below, and what the
-    // oracles run to check themselves.
-    runs: 247,
+    // As many as the six tests before it had together. Each law now judges all of them.
+    runs: 360,
     fixedSeeds: [],
     fixed: [BOTH_TAKEN],
   },

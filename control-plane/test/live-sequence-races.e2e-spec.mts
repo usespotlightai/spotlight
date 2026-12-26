@@ -408,8 +408,8 @@ oracleProperty({
   ],
   histories: {
     arbitrary: race,
-    // The six tests before it had 60 each. The other 21 are what the oracle runs to check itself.
-    runs: 339,
+    // As many as the six tests before it had together. Each law now judges all of them.
+    runs: 360,
     fixedSeeds: [],
     fixed: [TWO_WRITERS],
   },

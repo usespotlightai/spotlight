@@ -74,6 +74,8 @@ interface Queue {
   readonly taskRuns: number;
   readonly taskAlreadyLeased: boolean;
   readonly runners: number;
+  // Each queue is raced twice, as the database decides who comes first.
+  readonly race: 1 | 2;
 }
 
 const SPEC = {
@@ -191,12 +193,15 @@ const raced = async (input: Queue): Promise<Raced> => {
 const queues: readonly Queue[] = [0, 1, 2, 3].flatMap((specRuns) =>
   [0, 1, 2, 3].flatMap((taskRuns) =>
     [false, true].flatMap((taskAlreadyLeased) =>
-      [2, 3, 4, 5].map((runners) => ({
-        specRuns,
-        taskRuns,
-        taskAlreadyLeased,
-        runners,
-      })),
+      [2, 3, 4, 5].flatMap((runners) =>
+        ([1, 2] as const).map((race) => ({
+          specRuns,
+          taskRuns,
+          taskAlreadyLeased,
+          runners,
+          race,
+        })),
+      ),
     ),
   ),
 );
@@ -206,8 +211,9 @@ const labelOf = ({
   taskRuns,
   taskAlreadyLeased,
   runners,
+  race,
 }: Queue): string =>
-  `${runners} runners, ${specRuns} runs of their own, ${taskRuns} of one task${taskAlreadyLeased ? ' that has one leased' : ''}`;
+  `${runners} runners, ${specRuns} runs of their own, ${taskRuns} of one task${taskAlreadyLeased ? ' that has one leased' : ''}, race ${race}`;
 
 const TWO_AND_A_TASK = {
   enumerated: labelOf({
@@ -215,6 +221,7 @@ const TWO_AND_A_TASK = {
     taskRuns: 2,
     taskAlreadyLeased: false,
     runners: 3,
+    race: 1,
   }),
 };
 
@@ -299,7 +306,7 @@ oracleProperty({
     authority:
       "The race tests this replaces (#754): 'hands each run to one runner at most', 'stores the claim of the runner it was handed to', 'leases one run of a task at a time', 'hands out every run it can while runners are left'.",
     limits:
-      'One workspace, one harness, and runners that may take any run. Postgres decides who comes first, so a history covers one order per run.',
+      'One workspace, one harness, and runners that may take any run. Postgres decides who comes first, so each queue is raced twice.',
   },
   owns: [
     'src/contexts/runs/application/services/run-claims.service.ts#RunClaims.next',

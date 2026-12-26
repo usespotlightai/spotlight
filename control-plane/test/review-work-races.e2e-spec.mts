@@ -475,8 +475,8 @@ describe('runners claiming review work at the same moment', () => {
     ],
     histories: {
       arbitrary: queue,
-      // The five tests before it had 60 each. The other 19 are what the oracle runs to check itself.
-      runs: 281,
+      // As many as the five tests before it had together. Each law now judges all of them.
+      runs: 300,
       fixedSeeds: [],
       fixed: [SOME_HELD],
     },
@@ -817,8 +817,8 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
     ],
     histories: {
       arbitrary: actions,
-      // The six tests before it had 60 each. The other 21 are what the oracle runs to check itself.
-      runs: 339,
+      // As many as the six tests before it had together. Each law now judges all of them.
+      runs: 360,
       fixedSeeds: [],
       fixed: [REPORTED],
     },
@@ -1026,8 +1026,8 @@ describe('a leased push diff raced by its runner, another runner, the sweeper an
     ],
     histories: {
       arbitrary: actions,
-      // The six tests before it had 60 each. The other 21 are what the oracle runs to check itself.
-      runs: 339,
+      // As many as the six tests before it had together. Each law now judges all of them.
+      runs: 360,
       fixedSeeds: [],
       fixed: [REPORTED],
     },
