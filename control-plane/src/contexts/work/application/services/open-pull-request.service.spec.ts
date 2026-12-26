@@ -337,7 +337,7 @@ describe('OpenPullRequest', () => {
       repositories: ['acme/api', 'acme/web'],
     });
 
-    await expect(open(task())).rejects.toThrow(/Please name one/);
+    await expect(open(task())).rejects.toThrow(/Choose one/);
     expect(opened).toEqual([]);
   });
 

@@ -1078,7 +1078,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'ceiling-too-low',
       reason: expect.stringMatching(
-        /^The search ceiling is too low/,
+        /^The search budget doesn’t cover every task for every candidate/,
       ) as unknown,
     });
   });
@@ -1132,7 +1132,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'noisy',
       reason: expect.stringMatching(
-        /^Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set\. Two replays of the same task disagreed on 100% of 10 tasks; Spotlight allows at most 20%\./,
+        /^Replaying the same tasks with the live configuration gives inconsistent results\. Spotlight can’t reliably compare configurations\. Two replays of the same task disagreed on 100% of 10 tasks; Spotlight allows at most 20%\./,
       ) as unknown,
     });
   }, 300_000);

@@ -984,7 +984,7 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
     expect(read).toMatchObject({ searchable: false, calibration: 'off-live' });
     expect(kindsOf(read)).toEqual(['no-judge', 'replay-off-live']);
     expect(read.reasons[1]?.todo).toMatch(
-      /^The judge rejected work reviewers accepted \(11 of 20 replays of unchanged, accepted first runs. At least 70% must pass\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then start a calibration again\.$/,
+      /^The judge rejected work reviewers accepted \(11 of 20 replays of unchanged, accepted first runs. At least 70% must pass\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then recalibrate the station\.$/,
     );
   });
 });

@@ -20777,7 +20777,7 @@ export type MarkInboxItemReadErrors = {
 
 export type MarkInboxItemReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -20951,7 +20951,7 @@ export type MarkInboxRequestReadErrors = {
 
 export type MarkInboxRequestReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };
@@ -21117,7 +21117,7 @@ export type MarkInboxChatReadErrors = {
 
 export type MarkInboxChatReadResponses = {
   /**
-   * It is no longer unread
+   * Marked as read
    */
   204: void;
 };

@@ -162,8 +162,10 @@ describe('a search checking its candidates for changes that hide the failure', (
       WITHIN,
     );
 
-    const advised = (await teamNotices()).find((each) =>
-      each.headline.includes('needs a person'),
+    const advised = (await teamNotices()).find(
+      (each) =>
+        each.headline ===
+        'Review the proposed configuration for the Build station',
     );
 
     expect(advised).toMatchObject({
