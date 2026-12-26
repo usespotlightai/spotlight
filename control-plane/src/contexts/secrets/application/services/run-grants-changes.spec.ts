@@ -48,10 +48,10 @@ describe('RunGrantsChanges', () => {
     expect(grants.of('run_1')?.recipient?.key).toBe('recipient-key');
   });
 
-  it('lands each of many changes that load the same grants at once', async () => {
+  it('lands each of twenty changes that load the same grants at once', async () => {
     const grants = new InMemoryGrants();
     const changes = new RunGrantsChanges(grants);
-    const hosts = Array.from({ length: 12 }, (_, at) => `api${at}.example.com`);
+    const hosts = Array.from({ length: 20 }, (_, at) => `api${at}.example.com`);
 
     await Promise.all(
       hosts.map((host) =>

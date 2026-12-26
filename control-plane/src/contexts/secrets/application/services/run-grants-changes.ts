@@ -5,7 +5,7 @@ import type { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// Of the tool calls of a run that ask for grants at the same moment, one lands each time. The rest try again, so this is how many can ask at once.
+// Of the tool calls, fetches and hand-backs that change the grants of a run at the same moment, one lands each time and the rest try again. So up to this many at once all land.
 const ATTEMPTS = 20;
 
 export class RunGrantsChanges {
