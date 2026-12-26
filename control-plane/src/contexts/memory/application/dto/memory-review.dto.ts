@@ -85,11 +85,15 @@ export interface MemoryDraftFailureDto {
   readonly at: string;
 }
 
-export interface MemoryReviewDto {
+export interface RunProposalsDto {
   readonly taskId: string;
   readonly runId: string;
   readonly memories: readonly ProposedMemoryDto[];
   readonly failures: readonly MemoryDraftFailureDto[];
+}
+
+export interface MemoryReviewDto extends RunProposalsDto {
+  readonly mayDecide: boolean;
 }
 
 export interface RunMemoriesDto {

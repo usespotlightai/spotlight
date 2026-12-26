@@ -1,10 +1,12 @@
 import { RejectMemoryHandler } from '@memory/application/commands/handlers/reject-memory.handler';
 import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
 import type { MemoryPullRequestsPort } from '@memory/application/ports/memory-pull-requests.port';
+import type { PeoplePort } from '@memory/application/ports/people.port';
 import type {
-  MemoryAccess,
-  Reviewing,
-} from '@memory/application/services/memory-access.service';
+  RememberedTask,
+  WorkPort,
+} from '@memory/application/ports/work.port';
+import { MemoryAccess } from '@memory/application/services/memory-access.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
@@ -27,6 +29,8 @@ import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-10T09:00:00Z');
 const TASK = TaskId.of('task_1');
+const TEAM = TeamId.of('team_1');
+const WORKSPACE = WorkspaceId.of('workspace_1');
 const RUN = RunId.of('run_1');
 const PERSON = UserId.of('user_1');
 const PROPOSAL = MemoryProposalId.of('proposal_1');
@@ -95,26 +99,35 @@ const rejecting = (
   ofTheFirst: 'open' | 'merged' = 'open',
 ) => {
   let stored = opened();
+  let saves = 0;
+  let asked = 0;
   const handler = new RejectMemoryHandler(
-    partial<MemoryAccess>({
-      ofTask: async () =>
-        partial<Reviewing>({
-          task: partial<Reviewing['task']>({ id: TASK }),
-          access: partial<Reviewing['access']>({ by: PERSON }),
-        }),
-    }),
+    new MemoryAccess(
+      partial<PeoplePort>({
+        viewerOf: async (_teamId, by) => ({ workspaceId: WORKSPACE, by }),
+        mayAct: async (_teamId, by) => by.equals(PERSON),
+      }),
+      partial<WorkPort>({
+        task: async (id) =>
+          partial<RememberedTask>({ id, workspaceId: WORKSPACE, teamId: TEAM }),
+      }),
+    ),
     partial<MemoryProposalSetRepository>({
       forTask: async () => stored,
       forTaskLocked: async () => stored,
       save: async (set) => {
         stored = set;
+        saves += 1;
       },
     }),
     partial<MemoryPullRequestsPort>({
-      stateOf: async (_workspace, repository, number) =>
-        repository.value === 'acme/handbook' && number === 4
+      stateOf: async (_workspace, repository, number) => {
+        asked += 1;
+
+        return repository.value === 'acme/handbook' && number === 4
           ? state
-          : ofTheFirst,
+          : ofTheFirst;
+      },
       heldByAPerson: async (_workspace, repository) =>
         repository.value === 'acme/handbook' && pushedTo,
     }),
@@ -131,14 +144,15 @@ const rejecting = (
       stored.proposals.flatMap(({ stage }) =>
         stage.kind === 'closed' ? [stage.by] : [],
       ),
-    reject: () =>
+    did: () => ({ asked, saves }),
+    reject: (by = PERSON.value) =>
       handler.execute(
         new RejectMemoryCommand(
           'team_1',
           TASK.value,
           RUN.value,
           PROPOSAL.value,
-          PERSON.value,
+          by,
         ),
       ),
   };
@@ -152,6 +166,22 @@ describe('rejecting a memory', () => {
 
     expect(run.stage()).toEqual(['closed']);
   });
+
+  it.each(['open', 'merged'] as const)(
+    'neither asks GitHub nor writes for a person who only reads the workspace, and says who can (%s)',
+    async (state) => {
+      const run = rejecting(state);
+
+      await expect(run.reject('reader')).rejects.toMatchObject({
+        kind: 'not-allowed',
+        message:
+          'Only members of the team and workspace admins can decide on its memories.',
+      });
+
+      expect(run.did()).toEqual({ asked: 0, saves: 0 });
+      expect(run.stage()).toEqual(['opened']);
+    },
+  );
 
   it('is refused once its pull request merged, even before the merge is heard, and shows it merged', async () => {
     const run = rejecting('merged');

@@ -1,6 +1,6 @@
 import type {
-  MemoryReviewDto,
   ProposedMemoryDto,
+  RunProposalsDto,
 } from '@memory/application/dto/memory-review.dto';
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
@@ -24,7 +24,7 @@ export class MemoryReviews {
     private readonly standing: StandingMemoriesPort,
   ) {}
 
-  async of(set: MemoryProposalSet, runId: RunId): Promise<MemoryReviewDto> {
+  async of(set: MemoryProposalSet, runId: RunId): Promise<RunProposalsDto> {
     return {
       taskId: set.taskId.value,
       runId: runId.value,
