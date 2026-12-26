@@ -107,7 +107,8 @@ const STARTS: Readonly<Record<string, readonly Request[]>> = {
 const WAYS = [
   'one after the other',
   'both from what they read before',
-  'the first while the second runs',
+  'the first while the second waits',
+  'the first once the second has read',
 ] as const;
 
 interface History {
@@ -118,21 +119,46 @@ interface History {
   readonly stationNames: Key | null;
 }
 
-const HISTORIES: readonly History[] = Object.keys(STARTS).flatMap((start) =>
-  REQUESTS.flatMap((first) =>
-    REQUESTS.flatMap((second) =>
-      WAYS.flatMap((way) =>
-        [null, 'careful' as const].map((stationNames) => ({
-          start,
-          first,
-          second,
-          way,
-          stationNames,
-        })),
+// Who changes a profile keeps the uses of secrets as they are, and everyone else what stations name. To remove the judge
+// takes no lock.
+const lockOf = (request: Request): 'secret uses' | 'names' | null => {
+  switch (request.does) {
+    case 'add':
+    case 'change':
+    case 'rename':
+      return 'secret uses';
+    case 'remove':
+    case 'set the judge':
+    case 'change the judge':
+      return 'names';
+    case 'remove the judge':
+      return null;
+  }
+};
+
+// One that takes the same lock waits until the other is through.
+const canHappen = ({ first, second, way }: History): boolean =>
+  way !== 'the first once the second has read' ||
+  lockOf(first) === null ||
+  lockOf(first) !== lockOf(second);
+
+const HISTORIES: readonly History[] = Object.keys(STARTS)
+  .flatMap((start) =>
+    REQUESTS.flatMap((first) =>
+      REQUESTS.flatMap((second) =>
+        WAYS.flatMap((way) =>
+          [null, 'careful' as const].map((stationNames) => ({
+            start,
+            first,
+            second,
+            way,
+            stationNames,
+          })),
+        ),
       ),
     ),
-  ),
-);
+  )
+  .filter(canHappen);
 
 const said = (request: Request): string => {
   switch (request.does) {
@@ -173,7 +199,7 @@ interface Owed {
   readonly careful: OwedProfile | null;
   readonly fast: OwedProfile | null;
   readonly judge: OwedJudge | null;
-  readonly made: number;
+  readonly made: { readonly profile: number; readonly judge: number };
   readonly told: readonly string[];
 }
 
@@ -181,7 +207,7 @@ const NOTHING: Owed = {
   careful: null,
   fast: null,
   judge: null,
-  made: 0,
+  made: { profile: 0, judge: 0 },
   told: [],
 };
 
@@ -249,7 +275,9 @@ const applied = (
   const told = (what: string) => [...owed.told, what];
 
   if (request.does === 'add' || request.does === 'set the judge') {
-    const id = `id_${owed.made + 1}`;
+    const kind = request.does === 'add' ? 'profile' : 'judge';
+    const id = `${kind}_${owed.made[kind] + 1}`;
+    const counted = { ...owed.made, [kind]: owed.made[kind] + 1 };
     const there = owed[thing] !== null;
 
     if (there || refused) {
@@ -271,13 +299,13 @@ const applied = (
           ? {
               ...owed,
               [request.key]: { ...made, kind: 'plain' },
-              made: owed.made + 1,
+              made: counted,
               told: told(`HarnessProfileCreated ${id}`),
             }
           : {
               ...owed,
               judge: { ...made, on: request.on, model: MODEL },
-              made: owed.made + 1,
+              made: counted,
               told: told(`TeamJudgeCreated ${id}`),
             },
     };
@@ -456,7 +484,7 @@ const handlersOver = (
           ? [{ name: stationNames, line: 'delivery', station: 'build' }]
           : [],
     },
-    tables,
+    tables.stationReferences,
   );
 
   return {
@@ -465,9 +493,9 @@ const handlersOver = (
       teams,
       compiler,
       secrets,
-      tables,
+      tables.secretUses,
       profiles,
-      tables,
+      tables.creates,
       tables,
       tables,
     ),
@@ -475,7 +503,7 @@ const handlersOver = (
       access,
       compiler,
       secrets,
-      tables,
+      tables.secretUses,
       profiles,
       tables,
     ),
@@ -493,7 +521,7 @@ const handlersOver = (
       references,
       HARNESSES,
       judges,
-      tables,
+      tables.creates,
       tables,
       tables,
     ),
@@ -590,9 +618,28 @@ const sent = async (
 };
 
 const within = (answers: readonly Answer[], answer: unknown): unknown =>
-  answers.some((each) => JSON.stringify(each) === JSON.stringify(answer))
-    ? answer
-    : answers[0];
+  answers.some((each) => isSame(each, answer)) ? answer : answers[0];
+
+// The ids as the model counts them, by the order in which their things were made.
+const counted = (told: readonly string[]): ReadonlyMap<string, string> => {
+  const made = { profile: 0, judge: 0 };
+
+  return new Map(
+    told.flatMap((each): [string, string][] => {
+      const [event, id] = each.split(' ');
+
+      if (!event.endsWith('Created')) {
+        return [];
+      }
+
+      const kind = event === 'TeamJudgeCreated' ? 'judge' : 'profile';
+
+      made[kind] += 1;
+
+      return [[id, `${kind}_${made[kind]}`]];
+    }),
+  );
+};
 
 interface Expected {
   readonly first: readonly Answer[];
@@ -602,6 +649,24 @@ interface Expected {
   readonly told: readonly string[];
 }
 
+// What may come out: of the first and then the second, and where nothing tells who came first, also the other way round.
+type Orders = readonly Expected[];
+
+const endOf = (
+  first: readonly Answer[],
+  second: readonly Answer[],
+  after: Owed,
+): Expected => ({
+  first,
+  second,
+  kept: kept(after),
+  inForce: inForce(after),
+  told: [...after.told].sort(),
+});
+
+const isSame = (one: unknown, other: unknown): boolean =>
+  JSON.stringify(one) === JSON.stringify(other);
+
 oracleProperty({
   id: 'team-judge-histories',
   law: {
@@ -610,7 +675,7 @@ oracleProperty({
     authority:
       "The titles of team-judge.aggregate.spec.ts: 'refuses a profile the team does not have', 'refuses a profile whose harness sign-in only reaches the sandbox, which a judge does not get', 'refuses a model alias, which drifts to whatever model is newest', 'records a change of judge, and nothing for the same one', and 'checks the version it was read at'. team-judge-readings.service.spec.ts: 'reads no judge, and never a default, for a team that set none', and 'reads the judge with the profile it runs with'. station-reference-locks.port.ts: 'no other one changes what the stations, the judge or the hooks of the team name, or deletes what they can name'. harness-profile.aggregate.ts: 'Deletes the profile, unless a station names it or the team's judge runs with it.'",
     limits:
-      'The tables are in memory, with the versions and the one lock of a team that the database has, and what is saved before a failure is not taken back. The second request is met by the first where it waits for the lock, or where its transaction starts if it takes none. Whether a change is late or refused for another reason may be said in either order. Secrets, permissions, repeated requests, what else a harness refuses, and what lines and runs do with a profile are not covered.',
+      'The tables are in memory, with the versions and the two locks that the database has: one on the uses of secrets, for who adds or changes a profile, and one on what stations name, for who removes a profile, or sets or changes the judge, and what is saved before a failure is not taken back. The first request comes while the second waits for its lock, or where its transaction starts if it takes none, and is through before the second goes on. Where they take different locks, or one takes none, it also comes once the second has read all that it goes by; then either may count as the first. It does not come between two reads of one request. Whether a change is late or refused for another reason may be said in either order. Secrets, permissions, repeated requests, what else a harness refuses, and what lines and runs do with a profile are not covered.',
   },
   owns: [
     'src/contexts/configuration/domain/aggregates/team-judge.aggregate.ts#TeamJudge',
@@ -627,7 +692,7 @@ oracleProperty({
   label: ({ start, first, second, way, stationNames }) =>
     `${start}${stationNames ? `, a station naming ${stationNames}` : ''}: ${said(first)}, then ${said(second)}, ${way}`,
   resolve: (history: History) => history,
-  model: ({ start, first, second, way, stationNames }): Expected => {
+  model: ({ start, first, second, way, stationNames }): Orders => {
     const before = STARTS[start].reduce<Owed>(
       (owed, request) =>
         applied(request, owed, readsOf(owed), stationNames).after,
@@ -640,14 +705,16 @@ oracleProperty({
       readsOf(way === 'one after the other' ? one.after : before),
       stationNames,
     );
+    const inOrder = endOf(one.answers, two.answers, two.after);
 
-    return {
-      first: one.answers,
-      second: two.answers,
-      kept: kept(two.after),
-      inForce: inForce(two.after),
-      told: two.after.told,
-    };
+    if (way !== 'the first once the second has read') {
+      return [inOrder];
+    }
+
+    const early = applied(second, before, readsOf(before), stationNames);
+    const late = applied(first, early.after, readsOf(before), stationNames);
+
+    return [inOrder, endOf(late.answers, early.answers, late.after)];
   },
   driver: noting(
     async ({ start, first, second, way, stationNames }, observe) => {
@@ -675,28 +742,34 @@ oracleProperty({
       }
 
       const before = await reads();
+      const answers: { first: Answer; second: Answer } = {
+        first: null,
+        second: null,
+      };
       const goesFirst = async () => {
-        observe('first', await sent(handlers, first, before, 'first'));
+        answers.first = await sent(handlers, first, before, 'first');
       };
 
-      if (way === 'the first while the second runs') {
-        const waits = second.does !== 'remove the judge';
-
-        tables.meanwhile = { at: waits ? 'lock' : 'transaction', goesFirst };
-        observe('second', await sent(handlers, second, before, 'second'));
-
-        await tables.meetsNobody();
-      } else {
+      if (
+        way === 'one after the other' ||
+        way === 'both from what they read before'
+      ) {
         await goesFirst();
-        observe(
+        answers.second = await sent(
+          handlers,
+          second,
+          way === 'one after the other' ? await reads() : before,
           'second',
-          await sent(
-            handlers,
-            second,
-            way === 'one after the other' ? await reads() : before,
-            'second',
-          ),
         );
+      } else {
+        const waits = lockOf(second) === null ? 'transaction' : 'lock';
+
+        tables.meanwhile = {
+          at: way === 'the first while the second waits' ? waits : 'save',
+          comes: goesFirst,
+        };
+        answers.second = await sent(handlers, second, before, 'second');
+        await tables.meetsNobody();
       }
 
       const now = await reads();
@@ -706,17 +779,33 @@ oracleProperty({
         HARNESSES,
       ).of(TEAM);
 
-      observe('kept', {
-        profiles: (await profiles.ofTeam(TEAM))
-          .map((each) => ({
-            key: each.key.value,
-            id: each.id.value,
-            version: each.version,
-            sandbox: each.settings.sandboxEnv.map(({ secret }) => secret.value),
-          }))
-          .sort((one, other) => (one.key < other.key ? -1 : 1)),
-        judge: now.judge,
-      });
+      const names = counted(tables.told);
+      const named = (value: unknown): unknown =>
+        JSON.parse(
+          JSON.stringify(value).replace(
+            /made_\d+/g,
+            (id) => names.get(id) ?? id,
+          ),
+        );
+
+      observe('first', named(answers.first));
+      observe('second', named(answers.second));
+      observe(
+        'kept',
+        named({
+          profiles: (await profiles.ofTeam(TEAM))
+            .map((each) => ({
+              key: each.key.value,
+              id: each.id.value,
+              version: each.version,
+              sandbox: each.settings.sandboxEnv.map(
+                ({ secret }) => secret.value,
+              ),
+            }))
+            .sort((one, other) => (one.key < other.key ? -1 : 1)),
+          judge: now.judge,
+        }),
+      );
       observe(
         'in force',
         reading.status === 'set'
@@ -732,10 +821,16 @@ oracleProperty({
             ? { status: reading.status, judge: reading.judge }
             : reading,
       );
-      observe('told', tables.told);
+      observe('told', named([...tables.told].sort()));
     },
   ),
-  check: (_history, observations, expected: Expected): Verdict => {
+  check: (_history, observations, orders: Orders): Verdict => {
+    const isAsIn = (each: Expected): boolean =>
+      each.first.some((one) => isSame(one, seen(observations, 'first'))) &&
+      each.second.some((one) => isSame(one, seen(observations, 'second'))) &&
+      isSame(each.kept, seen(observations, 'kept'));
+    // Compared with the order that it looks like, or else with the first and then the second.
+    const expected = orders.find(isAsIn) ?? orders[0];
     const first = seen(observations, 'first');
     const second = seen(observations, 'second');
 
@@ -797,8 +892,8 @@ oracleProperty({
       law: 'each change is told once',
       history: { enumerated: 0 },
       corrupt: saying('told', [
-        'TeamJudgeCreated id_1',
-        'TeamJudgeCreated id_1',
+        'TeamJudgeCreated judge_1',
+        'TeamJudgeCreated judge_1',
       ]),
     },
   ],

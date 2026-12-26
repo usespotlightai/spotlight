@@ -10,21 +10,21 @@ import type { TeamJudgeRepository } from '@configuration/domain/repositories/tea
 import type { HarnessProfileId } from '@configuration/domain/value-objects/harness-profile-id.vo';
 import type { TeamJudgeId } from '@configuration/domain/value-objects/team-judge-id.vo';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
-import type {
-  IdempotentCreatesPort,
-  IdempotentReservation,
-} from '@shared-kernel/application/ports/idempotent-creates.port';
+import type { IdempotentCreatesPort } from '@shared-kernel/application/ports/idempotent-creates.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
-type Tell = (events: readonly DomainEvent[], id: string) => void;
+interface Saves {
+  saving(): Promise<void>;
+  tell(events: readonly DomainEvent[], id: string): void;
+}
 
 // Saves as the database does: a row only over the version it was read at, and one row for each key of a team.
 export class ProfileTable implements HarnessProfileRepository {
   #rows: readonly HarnessProfile[] = [];
 
-  constructor(private readonly tell: Tell) {}
+  constructor(private readonly saves: Saves) {}
 
   async withId(id: HarnessProfileId): Promise<HarnessProfile | null> {
     return this.#rows.find((each) => each.id.equals(id)) ?? null;
@@ -35,6 +35,8 @@ export class ProfileTable implements HarnessProfileRepository {
   }
 
   async save(profile: HarnessProfile): Promise<void> {
+    await this.saves.saving();
+
     const stored = await this.withId(profile.id);
 
     if (profile.isNew) {
@@ -59,14 +61,14 @@ export class ProfileTable implements HarnessProfileRepository {
             }),
           ]),
     ];
-    this.tell(profile.pullEvents(), profile.id.value);
+    this.saves.tell(profile.pullEvents(), profile.id.value);
   }
 }
 
 export class JudgeTable implements TeamJudgeRepository {
   #row: TeamJudge | null = null;
 
-  constructor(private readonly tell: Tell) {}
+  constructor(private readonly saves: Saves) {}
 
   async withId(id: TeamJudgeId): Promise<TeamJudge | null> {
     return this.#row?.id.equals(id) ? this.#row : null;
@@ -77,6 +79,8 @@ export class JudgeTable implements TeamJudgeRepository {
   }
 
   async save(judge: TeamJudge): Promise<void> {
+    await this.saves.saving();
+
     const stored = await this.withId(judge.id);
 
     if (judge.isNew) {
@@ -95,69 +99,114 @@ export class JudgeTable implements TeamJudgeRepository {
           choice: judge.choice,
           version: judge.version + 1,
         });
-    this.tell(judge.pullEvents(), judge.id.value);
+    this.saves.tell(judge.pullEvents(), judge.id.value);
   }
 }
 
 interface Meanwhile {
-  readonly at: 'lock' | 'transaction';
-  readonly goesFirst: () => Promise<void>;
+  // Where the next request is met: as it waits for its lock, as its transaction starts, or once it has read all it goes by.
+  readonly at: 'lock' | 'transaction' | 'save';
+  readonly comes: () => Promise<void>;
 }
 
-// One team's tables with its lock, its transactions and its ids.
-export class TeamTables
-  implements TransactionPort, IdempotentCreatesPort, IdGeneratorPort
-{
-  told: readonly string[] = [];
-  // Comes where the next request waits, and is done before that one goes on.
-  meanwhile: Meanwhile | null = null;
-  readonly profiles = new ProfileTable((events, id) => this.tell(events, id));
-  readonly judges = new JudgeTable((events, id) => this.tell(events, id));
-  #made = 0;
+interface Transaction {
+  readonly outer: Transaction | null;
+}
 
-  // An id is given out for good only once its row is stored, so that the ids of a history can be counted.
-  generate(): string {
-    return `id_${this.#made + 1}`;
-  }
+// A lock is kept until its transaction ends. A request that would wait for one that waits for it fails here.
+class LockTable {
+  #heldBy: Transaction | null = null;
+
+  constructor(
+    private readonly current: () => Transaction | null,
+    private readonly meets: () => Promise<void>,
+  ) {}
 
   async lock(): Promise<void> {
-    await this.meets('lock');
+    await this.meets();
+
+    if (this.#heldBy !== null && this.#heldBy !== this.current()) {
+      throw new Error('It waits for a request that waits for it');
+    }
+
+    this.#heldBy = this.current();
+  }
+
+  endOf(transaction: Transaction): void {
+    if (this.#heldBy === transaction) {
+      this.#heldBy = null;
+    }
+  }
+}
+
+// One team's tables with its two locks, its transactions and its ids.
+export class TeamTables implements TransactionPort, IdGeneratorPort {
+  told: readonly string[] = [];
+  // Comes where the next request is met, and is done before that one goes on.
+  meanwhile: Meanwhile | null = null;
+  readonly secretUses = new LockTable(
+    () => this.#current,
+    () => this.meets('lock'),
+  );
+  readonly stationReferences = new LockTable(
+    () => this.#current,
+    () => this.meets('lock'),
+  );
+  readonly profiles = new ProfileTable(this);
+  readonly judges = new JudgeTable(this);
+  readonly creates: IdempotentCreatesPort = {
+    reserve: async () => ({ kind: 'new' }),
+    recordCreated: async () => {},
+  };
+  #current: Transaction | null = null;
+  #made = 0;
+
+  generate(): string {
+    this.#made += 1;
+
+    return `made_${this.#made}`;
   }
 
   async inTransaction<T>(work: () => Promise<T>): Promise<T> {
     await this.meets('transaction');
 
-    return work();
-  }
+    const transaction: Transaction = { outer: this.#current };
 
-  async reserve(): Promise<IdempotentReservation> {
-    return { kind: 'new' };
-  }
+    this.#current = transaction;
 
-  async recordCreated(): Promise<void> {
-    this.#made += 1;
-  }
-
-  // A request for something that is not there meets nobody, and the other one still comes.
-  async meetsNobody(): Promise<void> {
-    if (this.meanwhile) {
-      await this.meets(this.meanwhile.at);
+    try {
+      return await work();
+    } finally {
+      this.#current = transaction.outer;
+      this.secretUses.endOf(transaction);
+      this.stationReferences.endOf(transaction);
     }
   }
 
-  private tell(events: readonly DomainEvent[], id: string): void {
+  async saving(): Promise<void> {
+    await this.meets('save');
+  }
+
+  tell(events: readonly DomainEvent[], id: string): void {
     this.told = [
       ...this.told,
       ...events.map((each) => `${each.constructor.name} ${id}`),
     ];
   }
 
+  // A request that is refused before that place, or finds nothing, meets nobody, and the other one still comes.
+  async meetsNobody(): Promise<void> {
+    if (this.meanwhile) {
+      await this.meets(this.meanwhile.at);
+    }
+  }
+
   private async meets(at: Meanwhile['at']): Promise<void> {
     if (this.meanwhile?.at === at) {
-      const { goesFirst } = this.meanwhile;
+      const { comes } = this.meanwhile;
 
       this.meanwhile = null;
-      await goesFirst();
+      await comes();
     }
   }
 }
