@@ -1,10 +1,17 @@
 // A station whose replay checks are kept in memory, with the real handlers and services over them. The oracles of
 // replay checks share it.
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
+import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
-import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
+import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import {
   ACTOR,
   accessFor,
@@ -25,6 +32,7 @@ import { StartCheckReplays } from '@replays/application/services/start-check-rep
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import {
@@ -34,6 +42,7 @@ import {
   LIVE_HASHES,
   replayedAs,
   sha256,
+  STATION,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
@@ -41,8 +50,11 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -88,6 +100,13 @@ export class CheckedStation {
   readonly memory = new InMemoryReplays();
   readonly suppliers = new FakeSuppliers();
   readonly checks = new InMemoryChecks(this.memory.events);
+  hasJudge = true;
+
+  private readonly judges = judgesReading(() =>
+    this.hasJudge
+      ? { status: 'set', judge: A_JUDGE, profile: A_JUDGE_PROFILE }
+      : { status: 'unset' },
+  );
 
   private readonly answered = new Map<string, string>();
   private readonly pending = new Map<number, Pending>();
@@ -107,8 +126,12 @@ export class CheckedStation {
     sleep: async () => {},
   };
 
-  constructor() {
-    const set = withAcceptedChanges(this.suppliers.insights, aSet(3));
+  // Without its replays started at once, a check waits until its start is heard, as after a restart right after it was written.
+  constructor(
+    private readonly startsAtOnce = true,
+    tasks = 3,
+  ) {
+    const set = withAcceptedChanges(this.suppliers.insights, aSet(tasks));
 
     set.pullEvents();
     this.memory.sets.set(set.id.value, set);
@@ -202,10 +225,10 @@ export class CheckedStation {
     }
   }
 
-  // Every replay runs to its end, and each task passes.
-  finishes(): void {
+  // Every one of these replays runs to its end, and each task passes.
+  finishes(which: (replay: Replay) => boolean = () => true): void {
     for (const replay of this.memory.replays.values()) {
-      if (replay.isDispatching) {
+      if (replay.isDispatching && which(replay)) {
         this.memory.replays.set(
           replay.id.value,
           replayedAs(
@@ -223,6 +246,80 @@ export class CheckedStation {
 
   async resultOf(check: ReplayCheck): Promise<string> {
     return (await this.evaluations().of(check)).evaluation.result;
+  }
+
+  // False when the check has ended, and nothing stops.
+  async stops(check: ReplayCheck): Promise<boolean> {
+    try {
+      await new StopReplayCheckHandler(
+        accessFor(this.memory, this.suppliers),
+        this.checks,
+        this.memory.whileRunsStart(),
+        this.evaluations(),
+        this.clock,
+        TRANSACTION,
+      ).execute(new StopReplayCheckCommand('team_1', check.id.value, ACTOR));
+
+      return true;
+    } catch (error) {
+      if (error instanceof ApplicationError && error.kind === 'conflict') {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  // The team sets its judge or removes it, and the checks that waited for one hear of it.
+  async judgeIs(set: boolean): Promise<void> {
+    this.hasJudge = set;
+    await this.startingReplays().judgeChanged(STATION.teamId);
+  }
+
+  startHeard(event: ReplayCheckStarted): Promise<void> {
+    return this.startingReplays().started(event);
+  }
+
+  replacementHeard(event: ReplayCheckStarted): Promise<void> {
+    return new StopSupersededChecks(
+      this.checks,
+      this.memory.whileRunsStart(),
+      this.clock,
+      TRANSACTION,
+    ).started(event);
+  }
+
+  baselineRequestHeard(event: ReplayBaselineRequested): Promise<void> {
+    return new StartWantedBaseline(
+      this.checks,
+      this.memory.setRepository,
+      this.memory.replayRepository,
+      this.memory.candidateRepository,
+      this.clock,
+      TRANSACTION,
+      this.judges,
+    ).requested(event);
+  }
+
+  // The job that looks after checks still waiting for a baseline.
+  looksForBaselines(): Promise<void> {
+    return new EnsureCheckBaselines(
+      this.checks,
+      this.evaluations(),
+      this.memory.setRepository,
+      this.memory.replayRepository,
+      this.suppliers.configs,
+      snapshotsFor(this.memory, this.suppliers),
+      calibrationsFor(this.memory, this.suppliers),
+      this.ids,
+      this.clock,
+      TRANSACTION,
+      partial<LoggerPort>({
+        warn: (context: unknown) => {
+          throw new Error(JSON.stringify(context));
+        },
+      }),
+      this.judges,
+    ).processDue();
   }
 
   private evaluations(): CheckEvaluations {
@@ -245,7 +342,7 @@ export class CheckedStation {
       this.ids,
       this.clock,
       TRANSACTION,
-      judgesReading(),
+      this.judges,
     );
   }
 
@@ -258,7 +355,9 @@ export class CheckedStation {
       peopleWho(true),
       this.suppliers.configs,
       snapshotsFor(this.memory, this.suppliers),
-      this.startingReplays(),
+      this.startsAtOnce
+        ? this.startingReplays()
+        : partial<StartCheckReplays>({ replayOf: async () => {} }),
       this.evaluations(),
       new SearchReplaysToReuse(
         this.memory.replayRepository,
@@ -291,7 +390,7 @@ export class CheckedStation {
         ofPattern: async () => ({ kind: 'unknown' }),
         ofPullRequest: async () => null,
       },
-      judgesReading(),
+      this.judges,
     ).execute(
       new StartReplayCheckCommand(
         'team_1',
@@ -324,24 +423,11 @@ export class CheckedStation {
 
   private async hear(event: DomainEvent): Promise<void> {
     if (event instanceof ReplayCheckStarted) {
-      await this.startingReplays().started(event);
-      await new StopSupersededChecks(
-        this.checks,
-        this.memory.replayRepository,
-        this.clock,
-        TRANSACTION,
-      ).started(event);
+      await this.startHeard(event);
+      await this.replacementHeard(event);
     }
     if (event instanceof ReplayBaselineRequested) {
-      await new StartWantedBaseline(
-        this.checks,
-        this.memory.setRepository,
-        this.memory.replayRepository,
-        this.memory.candidateRepository,
-        this.clock,
-        TRANSACTION,
-        judgesReading(),
-      ).requested(event);
+      await this.baselineRequestHeard(event);
     }
   }
 }
