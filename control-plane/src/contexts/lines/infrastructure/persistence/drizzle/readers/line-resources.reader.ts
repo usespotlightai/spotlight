@@ -90,11 +90,11 @@ export class DrizzleLineResources implements LineResourcesPort {
   private async recordsWhere(
     where: SQL | undefined,
   ): Promise<readonly LineRecord[]> {
-    const found = await linesToReplace(this.context, () =>
+    const found = await linesToReplace(this.context, (among) =>
       this.context.db
         .select()
         .from(line)
-        .where(where)
+        .where(and(where, among))
         .orderBy(line.teamId, line.id),
     );
 

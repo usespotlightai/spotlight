@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
+import { LinesKeepChangingError } from '@lines/application/errors/lines-keep-changing.error';
 import { LINES_CONTENT_HASH } from '@lines/application/ports/content-hash.port';
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { DrizzleLineResources } from '@lines/infrastructure/persistence/drizzle/readers/line-resources.reader';
+import { DrizzleLineReader } from '@lines/infrastructure/persistence/drizzle/readers/line.reader';
 import { DrizzlePublishedLineViews } from '@lines/infrastructure/persistence/drizzle/readers/published-line-views.reader';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -78,6 +80,79 @@ class MetWhileReading extends DrizzleContext {
   }
 }
 
+// The query, and first of all what happens before it is sent.
+const sentAfter = <T extends object>(
+  query: T,
+  happens: () => Promise<unknown>,
+): T =>
+  new Proxy(query, {
+    get: (target, name) => {
+      const found: unknown = Reflect.get(target, name, target);
+
+      if (typeof found !== 'function') {
+        return found;
+      }
+
+      return (...given: unknown[]): unknown => {
+        const call = (): unknown => Reflect.apply(found, target, given);
+
+        if (name === 'then') {
+          return happens().then(call);
+        }
+
+        const answer = call();
+
+        return typeof answer === 'object' && answer !== null
+          ? sentAfter(answer, happens)
+          : answer;
+      };
+    },
+  });
+
+// Something happens between the first query and the second, in a transaction or not.
+const metAfterTheFirstQuery = (
+  db: DrizzleDatabase,
+  happens: () => Promise<unknown>,
+): DrizzleDatabase => {
+  let queries = 0;
+
+  const met = <T extends object>(on: T): T =>
+    new Proxy(on, {
+      get: (target, name) => {
+        const found: unknown = Reflect.get(target, name, target);
+
+        if (typeof found !== 'function') {
+          return found;
+        }
+
+        if (name === 'transaction') {
+          return (
+            work: (tx: DrizzleDatabase) => unknown,
+            how: unknown,
+          ): unknown =>
+            Reflect.apply(found, target, [
+              (tx: DrizzleDatabase) => work(met(tx)),
+              how,
+            ]);
+        }
+
+        return (...given: unknown[]): unknown => {
+          const query: unknown = Reflect.apply(found, target, given);
+
+          if (name !== 'select' || typeof query !== 'object' || !query) {
+            return query;
+          }
+
+          queries += 1;
+
+          return queries === 2 ? sentAfter(query, happens) : query;
+        };
+      },
+    });
+
+  return met(db);
+};
+
 describe('a line read while it is saved or deleted (e2e)', () => {
   let app: INestApplication;
   let db: DrizzleDatabase;
@@ -126,13 +201,22 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     expect(answer.status).toBe(204);
   };
 
-  const viewsIn = (context: DrizzleContext) =>
+  const versionOf = async ({ id }: LineAnswer): Promise<number> => {
+    const [found] = await db
+      .select({ version: schema.line.version })
+      .from(schema.line)
+      .where(eq(schema.line.id, id));
+
+    return found.version;
+  };
+
+  const viewsIn = (context: DrizzleContext, reported: unknown[] = []) =>
     new DrizzlePublishedLineViews(
       context,
       app.get<ContentHashPort>(LINES_CONTENT_HASH),
       app.get<ClockPort>(CLOCK),
       { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-      { report: () => {} },
+      { report: (error) => void reported.push(error) },
     );
 
   beforeAll(async () => {
@@ -180,6 +264,72 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     const views = await viewsIn(context).ofTeam(TeamId.of(teamId));
 
     expect(views.map((each) => each.id)).toEqual([kept.id]);
+  });
+
+  it('comes back with all the others when each of five lines is saved once, and only the saved ones are read again', async () => {
+    const keys = ['one', 'two', 'three', 'four', 'five'];
+    const lines: LineAnswer[] = [];
+
+    for (const key of keys) {
+      lines.push(await create(key));
+    }
+
+    const saves = lines.map((each, at) => async () => {
+      await changed(each, each.version, keys[at]);
+    });
+    // The first is saved in the first read, and with each read of a line the next one is saved.
+    const inTurn = new MetWhileReading(db, saves);
+
+    expect(
+      (await viewsIn(inTurn).ofTeam(TeamId.of(teamId))).map((each) => each.id),
+    ).toEqual(lines.map((each) => each.id));
+    expect(inTurn.reads).toBe(2);
+  });
+
+  it('is told apart when it is saved in each of its reads, and lists for background jobs go on without it', async () => {
+    const kept = await create('kept');
+    const line = await create('restless');
+    const fiveSaves = () =>
+      Array.from({ length: 5 }, () => async () => {
+        await changed(line, await versionOf(line), 'restless');
+      });
+    const reported: unknown[] = [];
+
+    await expect(
+      viewsIn(new MetWhileReading(db, fiveSaves())).ofTeam(TeamId.of(teamId)),
+    ).rejects.toThrow(new LinesKeepChangingError([line.id]));
+    await expect(
+      new DrizzleLineResources(new MetWhileReading(db, fiveSaves())).withId(
+        LineId.of(line.id),
+      ),
+    ).rejects.toThrow(new LinesKeepChangingError([line.id]));
+
+    const all = (
+      await viewsIn(new MetWhileReading(db, fiveSaves()), reported).all()
+    ).map((each) => each.id);
+
+    expect(all).toContain(kept.id);
+    expect(all).not.toContain(line.id);
+    expect(reported).toEqual([new LinesKeepChangingError([line.id])]);
+  });
+
+  it('is shown to its team as it was before it was saved, with the parts it had then', async () => {
+    const line = await create('delivery');
+    const reader = (over: DrizzleDatabase) =>
+      new DrizzleLineReader(over).ofTeam(TeamId.of(teamId));
+    const before = await reader(db);
+    let saves = 0;
+
+    const met = await reader(
+      metAfterTheFirstQuery(db, async () => {
+        saves += 1;
+        await changed(line, line.version, 'delivery');
+      }),
+    );
+
+    expect(saves).toBe(1);
+    expect(met).toEqual(before);
+    expect(await reader(db)).not.toEqual(before);
   });
 
   it('has the parts of the version it is read at', async () => {

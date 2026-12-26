@@ -64,7 +64,22 @@ const exportedOf = (place: Place, name: string) => {
 const memoriesIn = (blocks: readonly WrittenBlock[]) =>
   blocks.filter(({ labels }) => labels[0] === 'spotlight_memories');
 
+// The export refers to the line where it has it, spotlight_line.core_delivery.key, and the suggestion always writes its
+// key. Terraform takes both, so only places whose line is not exported are compared.
 describe('the Terraform suggested for a proposed memory', () => {
+  it.each([
+    ['core', null, null, 'core_team', 'core'],
+    ['core', 'team', null, 'core__team', 'core'],
+    ['core', 'team', 'build', 'core_team_build', 'core'],
+    ['web-app', 'my-line', 'qa', 'web-app_my-line_qa', 'web-app'],
+    ['3d', 'print', null, '_3d_print', '_3d'],
+  ])('calls that of %s, %s, %s %s', (teamKey, line, station, name, team) => {
+    const suggested = memoryHcl({ teamKey, line, station }, 'retries', false);
+
+    expect(suggested).toContain(`resource "spotlight_memories" "${name}" {\n`);
+    expect(suggested).toContain(`  team_id = spotlight_team.${team}.id\n`);
+  });
+
   it.each(PLACES)(
     'is the memory set that the export has for $teamKey, $line, $station',
     (place) => {
