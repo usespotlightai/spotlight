@@ -39,6 +39,7 @@ const LIVE = candidateOf('live', 'candidate_live', JUDGE, 'npm test');
 const OLDER = ReplayId.of('replay_older');
 const NEWEST = ReplayId.of('replay_newest');
 const ELSEWHERE = ReplayId.of('replay_elsewhere');
+const NEXT_DOOR = ReplayId.of('replay_next_door');
 
 const runOf = (id: ReplayId, at: number): RunId =>
   RunId.of(`${id.value}_${at}`);
@@ -74,10 +75,11 @@ interface History {
   readonly steps: readonly Step[];
 }
 
-// In cents. The month has room for both second judgings, but while a search holds most of it, for one only.
+// In cents. The month has room for both second judgings, but not while a search holds most of it. Without what another station's second judging holds, it would.
 const MONTH = 100;
-const SEARCH = 80;
+const SEARCH = 60;
 const ESTIMATE = 15;
+const HELD_NEXT_DOOR = ESTIMATE;
 const COST = 10;
 
 const POLICY = SearchPolicy.of({
@@ -139,6 +141,7 @@ const modelOf = ({ kind, steps }: History): readonly After[] => {
   const isEnded = (): boolean => judged && !stopped;
   const isReadInFull = (): boolean => answers.every((each) => each !== null);
   const committed = (): number =>
+    HELD_NEXT_DOOR +
     (searching ? SEARCH : 0) +
     answers.filter((each) => each !== null).length * COST +
     ordered.filter((count, at) => count > 0 && answers[at] === null).length *
@@ -295,7 +298,7 @@ const judgedOnce = (run: RunId): ChangeJudging =>
     .recordJudgment(JUDGED, NOW);
 
 // The judge agreed with itself on one run of two, on an older calibration; the runs of the newest wait for it. Another
-// line has a second judging out as well.
+// line has a second judging out as well, and so has another station of this line.
 const begun = (kind: Kind): SharedJudgings => {
   const shared = new SharedJudgings(aSet(1), LIVE, POLICY, later(1_000_000));
   const older = [0, 1].reduce(
@@ -305,6 +308,11 @@ const begun = (kind: Kind): SharedJudgings => {
   const elsewhere = aReplay({ id: ELSEWHERE.value, count: 1 }).reserving(
     slots(1),
     () => runOf(ELSEWHERE, 0),
+    NOW,
+  );
+  const nextDoor = aReplay({ id: NEXT_DOOR.value, count: 1 }).reserving(
+    slots(1),
+    () => runOf(NEXT_DOOR, 0),
     NOW,
   );
 
@@ -319,10 +327,13 @@ const begun = (kind: Kind): SharedJudgings => {
     judgedAt(awaitingTheJudge(NEWEST, kind, 20_000), RUNS[0], 30_000),
   );
   shared.storeElsewhere(elsewhere, LineId.of('line_2'));
-  for (const run of [...RUNS, runOf(ELSEWHERE, 0)]) {
+  shared.storeElsewhere(nextDoor, STATION.lineId);
+  for (const run of [...RUNS, runOf(ELSEWHERE, 0), runOf(NEXT_DOOR, 0)]) {
     shared.storeJudging(judgedOnce(run));
   }
-  shared.storeJudging(judgedOnce(runOf(ELSEWHERE, 0)).requeued(shared.now));
+  for (const id of [ELSEWHERE, NEXT_DOOR]) {
+    shared.storeJudging(judgedOnce(runOf(id, 0)).requeued(shared.now));
+  }
 
   return shared;
 };
@@ -343,7 +354,7 @@ oracleProperty({
   id: 'replays-second-judging-orders',
   law: {
     statement:
-      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; one of another line holds nothing here. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
+      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; one at another station of the line holds its estimate too, one of another line nothing. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
     authority:
       "judge-proposals.service.ts, at rejudgingAsked: 'Asked for with the replay's change, so the month holds each second judging from then on; the event that asks for it finds it asked', and at judgedTwice: 'Read once the month is locked, so that a second judging asked for meanwhile is seen.' search-month.ts, at secondJudgings: 'What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.' record-judge-spend.service.ts: 'so that its ceiling and its line's month see each once'.",
     limits:

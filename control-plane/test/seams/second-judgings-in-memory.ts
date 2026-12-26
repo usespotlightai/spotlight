@@ -223,7 +223,7 @@ export class SharedJudgings {
     this.memory.replays.set(replay.id.value, replay);
   }
 
-  // A replay of a station of another line.
+  // A replay of another station, of this line or another.
   storeElsewhere(replay: Replay, lineId: LineId): void {
     this.replays.set(
       replay.id.value,
