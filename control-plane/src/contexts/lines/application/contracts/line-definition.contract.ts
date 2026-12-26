@@ -140,7 +140,7 @@ export type LineDefinitionSearch = {
   readonly gateWaitDays?: number;
 };
 
-type LineDefinitionCanary = {
+export type LineDefinitionCanary = {
   readonly enabled?: boolean;
   readonly share?: number;
   readonly window?: string;

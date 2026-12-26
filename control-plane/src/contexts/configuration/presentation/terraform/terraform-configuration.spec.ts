@@ -631,6 +631,44 @@ describe('workspaceTerraform', () => {
     expect(exported(8, 28)).toMatch(/^ {4}gate_wait_days += 28$/m);
   });
 
+  it('writes the canary of a line and its month where the line sets them, so a canary that is off stays off', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const exported = resourceHcl(CONFIGURATION, {
+      ...delivery,
+      definition: {
+        ...delivery.definition,
+        search: { ...delivery.definition.search, canaryMonthlyCeiling: 40 },
+        maintenance: {
+          enabled: true,
+          maxOpen: 3,
+          searchMaxOpen: 1,
+          file: 'suggest',
+          search: 'suggest',
+          canary: {
+            enabled: false,
+            share: 0.3,
+            window: '14d',
+            margin: 0.05,
+            harmMargin: 0.1,
+            onPass: 'suggest',
+          },
+        },
+      },
+    }).hcl;
+
+    expect(exported).toMatch(/^ {4}canary_monthly_ceiling = 40$/m);
+    expect(blockOf(exported, '    canary')).toContain(
+      [
+        '      enabled     = false',
+        '      share       = 0.3',
+        '      window      = "14d"',
+        '      margin      = 0.05',
+        '      harm_margin = 0.1',
+        '      on_pass     = "suggest"',
+      ].join('\n'),
+    );
+  });
+
   it('writes the default assignee of a line only when it names one', () => {
     expect(
       resourceHcl(CONFIGURATION, resourceOf('line', 'core/delivery')).hcl,

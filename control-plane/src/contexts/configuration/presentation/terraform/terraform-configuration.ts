@@ -24,6 +24,7 @@ import {
 import {
   LINE_DEFINITION_SEARCH_DEFAULTS,
   type LineDefinitionAlert,
+  type LineDefinitionCanary,
   type LineDefinitionJudge,
   type LineDefinitionReaction,
   type LineDefinitionMaintenance,
@@ -587,6 +588,20 @@ const line = (
       ],
     );
 
+  const canary = (policy: LineDefinitionCanary): HclBlock =>
+    block(
+      'canary',
+      [],
+      [
+        ...present('enabled', policy.enabled),
+        ...present('share', policy.share),
+        ...present('window', policy.window),
+        ...present('margin', policy.margin),
+        ...present('harm_margin', policy.harmMargin),
+        ...present('on_pass', policy.onPass),
+      ],
+    );
+
   const maintenance = (policy: LineDefinitionMaintenance): HclBlock =>
     block(
       'maintenance',
@@ -598,6 +613,7 @@ const line = (
         attribute('search_max_open', policy.searchMaxOpen),
         attribute('file', policy.file),
         attribute('search', policy.search),
+        ...(policy.canary ? [canary(policy.canary)] : []),
       ],
     );
 
@@ -608,6 +624,7 @@ const line = (
       [
         ...present('enabled', policy.enabled),
         ...present('monthly_ceiling', policy.monthlyCeiling),
+        ...present('canary_monthly_ceiling', policy.canaryMonthlyCeiling),
         ...present('currency', policy.currency),
         ...present('ceiling', policy.ceiling),
         ...present('period', policy.period),
