@@ -25961,7 +25961,7 @@
             }
           },
           "409": {
-            "description": "The station has no held judge proposal, or has an open config pull request",
+            "description": "The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request",
             "content": {
               "application/problem+json": {
                 "schema": {
