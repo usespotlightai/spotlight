@@ -99,6 +99,57 @@ class MetWhileReading extends DrizzleContext {
   }
 }
 
+const PARTS = [
+  'stations',
+  'routes',
+  'tools',
+  'skills',
+  'reactions',
+  'repositories',
+] as const;
+
+// Something else happens in the first read, when the parts of all kinds but one are read.
+class MetBeforeTheLastParts extends DrizzleContext {
+  constructor(
+    db: DrizzleDatabase,
+    private readonly last: number,
+    private readonly happens: () => Promise<unknown>,
+  ) {
+    super(db);
+  }
+
+  #reads = 0;
+  kinds = 0;
+
+  get reads(): number {
+    return this.#reads;
+  }
+
+  override async concurrently<T extends readonly unknown[]>(
+    ...loads: { readonly [K in keyof T]: () => Promise<T[K]> }
+  ): Promise<T> {
+    this.#reads += 1;
+
+    if (this.#reads > 1) {
+      return super.concurrently<T>(...loads);
+    }
+
+    this.kinds = loads.length;
+
+    const results: unknown[] = [];
+
+    for (const [at, load] of loads.entries()) {
+      results[at] = at === this.last ? null : await load();
+    }
+
+    await this.happens();
+    results[this.last] = await loads[this.last]();
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return results as unknown as T;
+  }
+}
+
 // The query, and first of all what happens before it is sent.
 const sentAfter = <T extends object>(
   query: T,
@@ -366,6 +417,32 @@ describe('a line read while it is saved or deleted (e2e)', () => {
     expect(read?.definition).toEqual(saved[0].definition);
     expect(context.reads).toBe(2);
   });
+
+  it.each(PARTS.map((kind, at) => [kind, at] as const))(
+    'is read again when it is saved just before its %s are read, and is gone when it is deleted then',
+    async (_, at) => {
+      const line = await create('late');
+      const saved: LineAnswer[] = [];
+      const saving = new MetBeforeTheLastParts(db, at, async () =>
+        saved.push(await changed(line, line.version, 'late')),
+      );
+      const read = await new DrizzleLineResources(saving).withId(
+        LineId.of(line.id),
+      );
+
+      expect(read?.version).toBe(saved[0].version);
+      expect(read?.definition).toEqual(saved[0].definition);
+      expect(saving.reads).toBe(2);
+      expect(saving.kinds).toBe(PARTS.length);
+
+      const deleting = new MetBeforeTheLastParts(db, at, () =>
+        deleted(saved[0]),
+      );
+
+      expect(await viewsIn(deleting).withId(LineId.of(line.id))).toBeNull();
+      expect(deleting.reads).toBe(1);
+    },
+  );
 
   it('is no longer found by a station that is removed from it meanwhile', async () => {
     const line = await create('replaced');

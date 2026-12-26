@@ -53,7 +53,7 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { inArray, type SQL } from 'drizzle-orm';
+import { eq, inArray, type SQL } from 'drizzle-orm';
 
 export type LineRow = typeof line.$inferSelect;
 type StationRow = typeof station.$inferSelect;
@@ -160,56 +160,83 @@ const grouped = <Row extends { readonly stationId: string }, Value>(
   return found;
 };
 
-const linePartsOf = async (
+interface PartRow<Part> {
+  readonly lineId: string;
+  readonly version: number;
+  // Null when the line has none, or a station of it has none.
+  readonly part: Part | null;
+}
+
+interface LineParts {
+  readonly stations: readonly StationRow[];
+  readonly routes: readonly (typeof stationRoute.$inferSelect)[];
+  readonly tools: readonly (typeof stationTool.$inferSelect)[];
+  readonly skills: readonly (typeof stationSkill.$inferSelect)[];
+  readonly reactions: readonly (typeof lineReaction.$inferSelect)[];
+  readonly repositories: readonly (typeof lineRepository.$inferSelect)[];
+}
+
+type PartRows = {
+  readonly [Kind in keyof LineParts]: readonly PartRow<
+    LineParts[Kind][number]
+  >[];
+};
+
+// Each query starts at the line and brings its version along, also for a line without such parts, so that the parts can be told from those of another version without one more query.
+const partRowsOf = async (
   context: DrizzleContext,
   lineIds: readonly string[],
-) => {
-  const ids = [...lineIds];
-  const stationsOfLines = context.db
-    .select({ id: station.id })
-    .from(station)
-    .where(inArray(station.lineId, ids));
+): Promise<PartRows> => {
+  const among = inArray(line.id, [...lineIds]);
+  const ofLine = { lineId: line.id, version: line.version };
   const [stations, routes, tools, skills, reactions, repositories] =
     await context.concurrently(
       () =>
         context.db
-          .select()
-          .from(station)
-          .where(inArray(station.lineId, ids))
+          .select({ ...ofLine, part: station })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .where(among)
           .orderBy(station.position),
       () =>
         context.db
-          .select()
-          .from(stationRoute)
-          .where(inArray(stationRoute.stationId, stationsOfLines)),
+          .select({ ...ofLine, part: stationRoute })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationRoute, eq(stationRoute.stationId, station.id))
+          .where(among),
       () =>
         context.db
-          .select()
-          .from(stationTool)
-          .where(inArray(stationTool.stationId, stationsOfLines))
+          .select({ ...ofLine, part: stationTool })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationTool, eq(stationTool.stationId, station.id))
+          .where(among)
           .orderBy(stationTool.position),
       () =>
         context.db
-          .select()
-          .from(stationSkill)
-          .where(inArray(stationSkill.stationId, stationsOfLines))
+          .select({ ...ofLine, part: stationSkill })
+          .from(line)
+          .leftJoin(station, eq(station.lineId, line.id))
+          .leftJoin(stationSkill, eq(stationSkill.stationId, station.id))
+          .where(among)
           .orderBy(stationSkill.position),
       () =>
         context.db
-          .select()
-          .from(lineReaction)
-          .where(inArray(lineReaction.lineId, ids)),
+          .select({ ...ofLine, part: lineReaction })
+          .from(line)
+          .leftJoin(lineReaction, eq(lineReaction.lineId, line.id))
+          .where(among),
       () =>
         context.db
-          .select()
-          .from(lineRepository)
-          .where(inArray(lineRepository.lineId, ids)),
+          .select({ ...ofLine, part: lineRepository })
+          .from(line)
+          .leftJoin(lineRepository, eq(lineRepository.lineId, line.id))
+          .where(among),
     );
 
   return { stations, routes, tools, skills, reactions, repositories };
 };
-
-type LineParts = Awaited<ReturnType<typeof linePartsOf>>;
 
 const lineAssembler = ({
   stations,
@@ -269,18 +296,35 @@ const NO_PARTS: LineParts = {
 const idsOf = (rows: readonly LineRow[]): string[] =>
   rows.map((each) => each.id);
 
-const partsWithin = (parts: LineParts, ids: ReadonlySet<string>): LineParts => {
-  const stations = parts.stations.filter((each) => ids.has(each.lineId));
-  const stationIds = new Set(stations.map((each) => each.id));
+const partsWithin = (
+  found: PartRows,
+  lineIds: ReadonlySet<string>,
+): LineParts => {
+  const within = <Part>(rows: readonly PartRow<Part>[]): Part[] =>
+    rows.flatMap(({ lineId, part }) =>
+      part !== null && lineIds.has(lineId) ? [part] : [],
+    );
 
   return {
-    stations,
-    routes: parts.routes.filter((each) => stationIds.has(each.stationId)),
-    tools: parts.tools.filter((each) => stationIds.has(each.stationId)),
-    skills: parts.skills.filter((each) => stationIds.has(each.stationId)),
-    reactions: parts.reactions.filter((each) => ids.has(each.lineId)),
-    repositories: parts.repositories.filter((each) => ids.has(each.lineId)),
+    stations: within(found.stations),
+    routes: within(found.routes),
+    tools: within(found.tools),
+    skills: within(found.skills),
+    reactions: within(found.reactions),
+    repositories: within(found.repositories),
   };
+};
+
+// The version of a line that each of the queries met, undefined where the line was gone.
+const versionsMetIn = (
+  found: PartRows,
+): ((lineId: string) => (number | undefined)[]) => {
+  const met = Object.values(found).map(
+    (rows: readonly PartRow<unknown>[]) =>
+      new Map(rows.map(({ lineId, version }) => [lineId, version])),
+  );
+
+  return (lineId) => met.map((versions) => versions.get(lineId));
 };
 
 const together = (one: LineParts, other: LineParts): LineParts => ({
@@ -300,7 +344,7 @@ interface ReadLines {
   readonly changing: readonly LineRow[];
 }
 
-// The rows and their parts are read one after the other, so a line that is saved or deleted in between comes with the parts of another version, or with none. Every save raises the version of a line: one that still has its version is kept, one that is gone is left out, and only the others are read again. Each line is whole, but the list is not one moment: its lines can be from different reads.
+// The rows and their parts are read one after the other, so a line that is saved or deleted in between comes with the parts of another version, or with none. Every save raises the version of a line: one whose version all the queries for its parts met is kept, one that is gone for any of them is left out, and only the others are read again. Each line is whole, but the list is not one moment: its lines can be from different reads.
 const linesWithParts = async (
   context: DrizzleContext,
   read: ReadRows,
@@ -311,18 +355,19 @@ const linesWithParts = async (
   const kept = new Map<string, LineRow>();
 
   for (let reads = 1; reading.length > 0; reads += 1) {
-    const found = await linePartsOf(context, idsOf(reading));
-    const now = await context.db
-      .select({ id: line.id, version: line.version })
-      .from(line)
-      .where(inArray(line.id, idsOf(reading)));
-    const versions = new Map(now.map((each) => [each.id, each.version]));
-    const whole = reading.filter(
-      (each) => versions.get(each.id) === each.version,
+    const found = await partRowsOf(context, idsOf(reading));
+    const versionsOf = versionsMetIn(found);
+    const whole = reading.filter((each) =>
+      versionsOf(each.id).every((version) => version === each.version),
     );
-    const changed = reading.filter(
-      (each) => versions.has(each.id) && versions.get(each.id) !== each.version,
-    );
+    const changed = reading.filter((each) => {
+      const versions = versionsOf(each.id);
+
+      return (
+        !versions.includes(undefined) &&
+        versions.some((version) => version !== each.version)
+      );
+    });
 
     parts = together(parts, partsWithin(found, new Set(idsOf(whole))));
 
