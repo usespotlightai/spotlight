@@ -61,11 +61,23 @@ const makeMayaAdmin: Interaction = async (screen, user) => {
   await user.keyboard('{Enter}');
 };
 
+/**
+ * A menu that has faded out gives the focus back. A play is quick enough to end
+ * the dialog's work before that. A person is not.
+ */
+const menuIsGone = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole('menu', { hidden: true }),
+    ).not.toBeInTheDocument(),
+  );
+
 const askToSuspend: Interaction = async (screen, user) => {
   await user.click(
     await screen.findByRole('button', { name: 'Actions for Tom Becker' }),
   );
   await user.click(await screen.findByRole('menuitem', { name: 'Suspend' }));
+  await menuIsGone();
 };
 
 const suspend: Interaction = async (screen, user) => {
