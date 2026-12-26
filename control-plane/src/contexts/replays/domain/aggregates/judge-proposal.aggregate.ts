@@ -47,6 +47,7 @@ export const JUDGE_PROPOSAL_ORIGINS = ['proof', 'draft'] as const;
 
 export type JudgeProposalOrigin = (typeof JUDGE_PROPOSAL_ORIGINS)[number];
 
+// unjudged: too few of its marks came in to say, or the station's live config is no longer the one it was proved against.
 // kept: the team enforces every claim the judge is stricter on.
 export const JUDGE_PROPOSAL_DECLINES = [
   'no-better',
@@ -687,6 +688,20 @@ export class JudgeProposal {
           ),
         }
       : null;
+  }
+
+  // The judge it was proved or drafted against is live only while the station runs that config, scored by that rubric.
+  isFor(
+    live: {
+      readonly fingerprint: StationFingerprint;
+      readonly scoring: { readonly rubricVersion: string | null };
+    } | null,
+  ): boolean {
+    return (
+      live !== null &&
+      live.fingerprint.equals(this.state.fingerprint) &&
+      live.scoring.rubricVersion === this.state.rubricVersion
+    );
   }
 
   // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).

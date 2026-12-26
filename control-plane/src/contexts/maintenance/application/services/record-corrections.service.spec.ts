@@ -255,7 +255,7 @@ const recording = (
         withoutRun.splice(0, withoutRun.length, ...kept);
       },
     }),
-    partial<TaskGroupingRepository>({ ofTask: async () => null }),
+    partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),

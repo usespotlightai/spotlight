@@ -168,7 +168,13 @@ class FakeConfigs implements ConfigRepositoryPort {
       throw this.closeFailing;
     }
 
-    return this.statuses.get(at.number) ?? { state: 'open', closedAt: null };
+    return (
+      this.statuses.get(at.number) ?? {
+        state: 'open',
+        closedAt: null,
+        head: null,
+      }
+    );
   }
 
   async closed(_workspace: unknown, at: ConfigPullRequestAt) {
@@ -945,7 +951,11 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
 
     expect(only()).toMatchObject({
       current: 'failed',
-      reason: expect.objectContaining({ code: 'live-changed' }) as unknown,
+      reason: expect.objectContaining({
+        code: 'live-changed',
+        message:
+          "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs.",
+      }) as unknown,
     });
     expect(editor.edits).toEqual([]);
   });
@@ -1006,7 +1016,11 @@ describe('following a config pull request after it opened', () => {
     await opened();
     liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
-    configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(50),
+      head: null,
+    });
     await closing().processDue();
 
     expect(only()).toMatchObject({ current: 'merged' });
@@ -1017,7 +1031,11 @@ describe('following a config pull request after it opened', () => {
     await opened();
     liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
-    configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'closed',
+      closedAt: later(50),
+      head: null,
+    });
     await closing().processDue();
 
     expect(only()).toMatchObject({ current: 'closed', closedBecause: 'stale' });
@@ -1250,7 +1268,11 @@ describe('following a config pull request after it opened', () => {
 
   it('reconciles an opened pull request with GitHub after six hours without a check', async () => {
     await opened();
-    configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'closed',
+      closedAt: later(50),
+      head: null,
+    });
     await reconciling().processDue();
 
     expect(only().current).toBe('opened');
@@ -1272,7 +1294,11 @@ describe('following a config pull request after it opened', () => {
     async (_whether, live, appliedAt) => {
       await opened();
       liveIs(live);
-      configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+      configs.statuses.set(1, {
+        state: 'merged',
+        closedAt: later(50),
+        head: null,
+      });
       now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
       await reconciling().processDue();
 
@@ -1290,7 +1316,11 @@ describe('following a config pull request after it opened', () => {
     const { live } = suppliers.configs;
 
     suppliers.configs.live = () => Promise.reject(new Error('no answer'));
-    configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(50),
+      head: null,
+    });
     now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
     await reconcile.processDue();
 
@@ -1426,7 +1456,11 @@ describe('following a config pull request after it opened', () => {
         : [only()],
     );
     const reading = unreadable('pr_bad');
-    configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'closed',
+      closedAt: later(50),
+      head: null,
+    });
     now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
     const reconcile = reconciling();
 
@@ -1468,7 +1502,11 @@ describe('following a config pull request after it opened', () => {
   it('asks GitHub once about a pull request that two control planes find due at the same time', async () => {
     await opened();
     now = new Date(now.getTime() + 6 * 60 * 60_000 + 1);
-    configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
+    configs.statuses.set(1, {
+      state: 'merged',
+      closedAt: later(50),
+      head: null,
+    });
     configs.statusChecks.length = 0;
 
     await Promise.all([reconciling().processDue(), reconciling().processDue()]);

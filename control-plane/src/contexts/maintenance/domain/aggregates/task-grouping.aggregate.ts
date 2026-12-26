@@ -22,10 +22,16 @@ interface GroupingFields {
   readonly version: number;
 }
 
+// What a session that ended cost, to settle against the month it was put aside in.
+interface SettledSession {
+  readonly session: string;
+  readonly charge: SessionCharge;
+}
+
 export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   private constructor(
     private readonly s: GroupingFields,
-    readonly charge: SessionCharge | null = null,
+    readonly settled: SettledSession | null = null,
   ) {}
 
   static decided(input: {
@@ -127,7 +133,25 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
   grouped(charge: SessionCharge = ESTIMATED): TaskGrouping {
     return new TaskGrouping(
       { ...this.s, pending: false, job: PendingJob.fresh() },
-      charge,
+      { session: this.session, charge },
+    );
+  }
+
+  // Some corrections are still open, as those that came after the session was asked: they are sorted in a round of their own. Only a round that sorted something is followed by another, so that the rounds end.
+  groupedInPart(sorted: number, charge: SessionCharge): TaskGrouping {
+    if (!this.s.pending) {
+      throw new InvalidTaskGroupingError('that ended has no next round');
+    }
+
+    if (sorted < 1) {
+      throw new InvalidTaskGroupingError(
+        'has no next round after one that sorted nothing',
+      );
+    }
+
+    return new TaskGrouping(
+      { ...this.s, round: this.s.round + 1, job: PendingJob.fresh() },
+      { session: this.session, charge },
     );
   }
 
