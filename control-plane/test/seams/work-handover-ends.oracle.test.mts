@@ -264,7 +264,7 @@ oracleProperty({
     authority:
       "handover-for.spec.ts: 'lets a task finish while its checks pass, run or report nothing', 'names only the pull requests whose checks fail', 'puts to a person a done hand-over whose checks could not be read, with a button to close it', 'names failing checks first where others could not be read', 'says first that a pull request was closed without merging', 'puts to a person a done hand-over from a station that opens pull requests, where the task has none' and 'lets a person who drives the run finish the task without one'.",
     limits:
-      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. What Spotlight could not confirm of the run’s note is not told to the person whom these reasons call in, as that note is not shown to them: this is what the code does, not a rule that is written down.',
+      'Up to two pull requests in one repository and one in another, on a task with no other question or move waiting. The files of the hand-over are not compared, nor what the next run is ordered for. What Spotlight could not confirm of the run’s note is not told to the person whom these reasons call in, as that note is not shown to them: this is what the code does, not a rule that is written down.',
   },
   owns: [
     'src/contexts/work/domain/services/handover-for.ts#unopened',

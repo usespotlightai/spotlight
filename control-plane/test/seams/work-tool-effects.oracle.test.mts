@@ -38,6 +38,7 @@ type Step =
     }
   | { readonly kind: '9 minutes pass' }
   | { readonly kind: '11 minutes pass' }
+  | { readonly kind: 'the runner is lost' }
   | { readonly kind: 'a person answers' }
   | { readonly kind: 'a person answers what it asked 11 minutes ago' };
 
@@ -46,6 +47,7 @@ const STEPS: readonly Step[] = [
   { kind: 'calls', body: 'Tested.', served: 'answers' },
   { kind: '9 minutes pass' },
   { kind: '11 minutes pass' },
+  { kind: 'the runner is lost' },
   { kind: 'a person answers' },
   { kind: 'a person answers what it asked 11 minutes ago' },
 ];
@@ -92,11 +94,11 @@ oracleProperty({
   id: 'work-tool-effects',
   law: {
     statement:
-      'A call that was answered is not sent again: the same call gets the same answer, and one with other inputs under the same key is refused with it. A call that the service refused may be sent again. A call that got no answer is not, as it may have taken effect, until the tool finds that it did not, or a person who answers the run clears it, if it began before the run asked. Both wait until such a call has ended, ten minutes after it began. A tool that finds that it took effect gives that as the answer from then on. Each call that was sent is recorded once, and so is an effect that was found later.',
+      'A call that was answered is not sent again: the same call gets the same answer, and one with other inputs under the same key is refused with it. A call that the service refused may be sent again. A call that got no answer is not, as it may have taken effect, until the tool finds that it did not, or a person who answers the run clears it, if it began before the run asked. Both wait until such a call has ended, ten minutes after it began. A tool that finds that it took effect gives that as the answer from then on. A run that no longer holds its runner looks nothing up and sends nothing. Each call that was sent is recorded once, and so is an effect that was found later.',
     authority:
       "use-tool.handler.spec.ts: 'happens once in a run: the same call again answers what the first one did', 'happens again for other inputs, where the inputs tell one effect from another', 'refuses other inputs under a key the tool already used, and tells what it answered', 'may happen again after the service answered with an error', 'never happens again after a call that got no answer, and says it may already have', 'does not look up a call that may still be running, and tells when it will', 'keeps the claim for a person who answers while the call may still run, and tells when Spotlight checks' and 'opens it once a person cleared the unknown outcome of the run'.",
     limits:
-      'One run and one tool with two inputs, up to four steps, one call at a time (work-tool-calls-at-once has two), with no approval. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database. What a person clears may take effect twice: they were told to look first.',
+      'One run and one tool with two inputs, up to four steps, one call at a time (work-tool-calls-at-once has two), with no approval. The reason that a failed call is recorded with is not compared. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database. What a person clears may take effect twice: they were told to look first.',
   },
   owns: [
     'src/contexts/work/application/commands/handlers/use-tool.handler.ts#UseToolHandler.execute',
@@ -126,11 +128,16 @@ oracleProperty({
     const recorded: string[] = [];
     const lookedUp: number[] = [];
     let minute = 0;
+    let lost = false;
 
     for (const step of steps) {
       if (step.kind !== 'calls') {
         if (step.kind === '9 minutes pass' || step.kind === '11 minutes pass') {
           minute += PASSING[step.kind];
+          continue;
+        }
+        if (step.kind === 'the runner is lost') {
+          lost = true;
           continue;
         }
         const askedAt = minute - ASKED_AGO[step.kind];
@@ -158,6 +165,10 @@ oracleProperty({
       }
       if (earlier) {
         if (tool.startsWith('looks') && minute - earlier.since >= 10) {
+          if (lost) {
+            outcomes.push('lost its runner');
+            continue;
+          }
           lookedUp.push(earlier.since);
         }
         if (tool !== 'looks it up' || minute - earlier.since < 10) {
@@ -171,6 +182,10 @@ oracleProperty({
           continue;
         }
         known.delete(key);
+      }
+      if (lost) {
+        outcomes.push('lost its runner');
+        continue;
       }
       sent.push(body);
       recorded.push(
@@ -194,12 +209,14 @@ oracleProperty({
   driver: noting(async ({ tool, steps }, observe) => {
     let now = new Date(START);
     let served: Served = 'answers';
+    let lost = false;
     const outcomes: string[] = [];
     const sent: string[] = [];
     const lookedUp: number[] = [];
     const onService = new Set<string>();
     const run = runWithTool({
       now: () => now,
+      holds: () => !lost,
       tool: () => ({
         effectKey: () => (tool === 'cannot look it up, one key' ? 'one' : null),
         call: async (inputs) => {
@@ -236,6 +253,9 @@ oracleProperty({
         case '9 minutes pass':
         case '11 minutes pass':
           now = new Date(now.getTime() + PASSING[step.kind] * MINUTE_MS);
+          break;
+        case 'the runner is lost':
+          lost = true;
           break;
         case 'a person answers':
         case 'a person answers what it asked 11 minutes ago':
