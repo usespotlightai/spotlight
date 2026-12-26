@@ -138,6 +138,8 @@ export interface PatternMember {
   readonly at: Date;
   // Who made the correction: a person, or an agent such as the line's own review station.
   readonly by: CorrectionMaker;
+  // Whether it says that a pull request of its task was reverted. Not, when left out.
+  readonly revert?: boolean;
 }
 
 export interface PatternDismissal {
@@ -1600,7 +1602,9 @@ export class Pattern extends EventRecorder {
       case 'resolved':
         return this.reopensOn(member) ? joined.reopened(member.at) : joined;
       case 'dismissed':
-        return joined.comebackWhenDue(member.at, surfaces);
+        return this.isRevertOfItsFix(member)
+          ? joined
+          : joined.comebackWhenDue(member.at, surfaces);
     }
   }
 
@@ -1665,7 +1669,9 @@ export class Pattern extends EventRecorder {
           ? joined.reopened(now)
           : joined;
       case 'dismissed':
-        return joined.comebackWhenDue(now, surfaces);
+        return added.every((each) => this.isRevertOfItsFix(each))
+          ? joined
+          : joined.comebackWhenDue(now, surfaces);
     }
   }
 
@@ -3617,7 +3623,19 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    return !this.awaitsConfigChange && this.isAfterFix(member.at);
+    return (
+      !this.awaitsConfigChange &&
+      !this.isRevertOfItsFix(member) &&
+      this.isAfterFix(member.at)
+    );
+  }
+
+  // The correction that a revert of its own fix left says nothing that the revert does not: taskFixReverted sends it back to the team with the reason. If the correction did so first, the pattern would seem to have come back after a fix that held, and the revert would no longer find it.
+  private isRevertOfItsFix(member: PatternMember): boolean {
+    return (
+      member.revert === true &&
+      (this.fixedIn ?? this.closedTask)?.equals(member.taskId) === true
+    );
   }
 
   private dismissedAt(

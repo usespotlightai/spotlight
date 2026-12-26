@@ -13,6 +13,7 @@ import type { PatternSource } from '@maintenance/domain/value-objects/pattern-so
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
 import { findingColumnOf } from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
 import {
+  correction,
   pattern,
   patternMember,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
@@ -39,6 +40,8 @@ import {
   and,
   desc,
   eq,
+  exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -359,6 +362,28 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
+  resolvedThoughReverted(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'resolved'),
+        eq(pattern.routeKind, 'task'),
+        exists(
+          this.context.db
+            .select({ id: correction.id })
+            .from(correction)
+            .where(
+              and(
+                eq(correction.taskId, pattern.routeTaskId),
+                eq(correction.source, 'revert'),
+                gt(correction.at, pattern.fixingSince),
+              ),
+            ),
+        ),
+      ),
+      'skip',
+    );
+  }
+
   async withTask(taskId: TaskId): Promise<Pattern[]> {
     const ids = await this.context.db
       .selectDistinct({ id: patternMember.patternId })
@@ -598,8 +623,18 @@ export class DrizzlePatternRepository implements PatternRepository {
     }
 
     const members = await this.context.db
-      .select()
+      .select({
+        ...getTableColumns(patternMember),
+        revert: sql<boolean>`${correction.id} is not null`,
+      })
       .from(patternMember)
+      .leftJoin(
+        correction,
+        and(
+          eq(correction.id, patternMember.correctionId),
+          eq(correction.source, 'revert'),
+        ),
+      )
       .where(
         inArray(
           patternMember.patternId,

@@ -413,6 +413,13 @@ export class FollowThrough implements PendingJobsPort {
       (pattern) => this.endedFixFollowed(pattern, now),
     );
 
+    // Its fix may have been reverted after it resolved while nothing heard it: the correction that the revert left does not open it again.
+    await this.each(
+      'resolved',
+      await this.patterns.resolvedThoughReverted(),
+      (pattern) => this.fixRevertedEarlier(pattern),
+    );
+
     // Its task may have landed the reverted fix again while nothing heard it.
     await this.each(
       'reverted',
@@ -1213,7 +1220,10 @@ export class FollowThrough implements PendingJobsPort {
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
   private async fixRevertedEarlier(pattern: Pattern): Promise<Pattern> {
-    const taskId = pattern.state === 'fixing' ? pattern.fixedIn : null;
+    const taskId =
+      pattern.state === 'fixing' || pattern.state === 'resolved'
+        ? pattern.fixedIn
+        : null;
     const revert =
       taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
 

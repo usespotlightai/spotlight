@@ -625,6 +625,7 @@ export class GroupCorrections implements PendingJobsPort {
         }),
         at: correction.at,
         by: makerOf(correction.source),
+        revert: correction.source === 'revert',
       };
 
       if (!found) {

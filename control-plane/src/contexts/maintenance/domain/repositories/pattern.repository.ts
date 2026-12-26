@@ -49,6 +49,8 @@ export interface PatternRepository {
   closedInTasks(now: Date): Promise<Pattern[]>;
   // Patterns that wait for the team because a fix that Spotlight can name was reverted.
   waitingAfterReverts(): Promise<Pattern[]>;
+  // Patterns resolved by the fix of a task, though a correction says that a pull request of that task was reverted after the fix.
+  resolvedThoughReverted(): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
   followingSearches(
     mergedSince: Date,

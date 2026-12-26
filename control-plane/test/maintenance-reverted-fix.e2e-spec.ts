@@ -28,7 +28,12 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -416,8 +421,8 @@ afterAll(async () => {
   await app.close();
 });
 
-// A pattern whose fix, pull request 155 of its task, merged.
-const patternWithMergedFix = async () => {
+// A pattern filed to a task whose pull request 155 is open.
+const patternWithOpenFix = async () => {
   const first = correctedTask();
   const second = correctedTask();
   await said(first, 1, 'The migration test timed out again');
@@ -451,6 +456,13 @@ const patternWithMergedFix = async () => {
     title: 'Stop slow migration tests timing out',
     pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
   });
+
+  return { surfaced, fixTask };
+};
+
+// A pattern whose fix, pull request 155 of its task, merged.
+const patternWithMergedFix = async () => {
+  const { surfaced, fixTask } = await patternWithOpenFix();
 
   await deliver('pull_request', {
     action: 'closed',
@@ -707,6 +719,105 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
     expect(await openRevertNotices(surfaced.id)).toEqual([
       'The fix was reverted in #171',
     ]);
+  });
+
+  it.each([
+    { than: 'the revert is followed', open: patternWithMergedFix },
+    { than: 'the merge and the revert are followed', open: patternWithOpenFix },
+  ])(
+    'says the same of the revert when its correction is sorted into the pattern before $than',
+    async ({ open }) => {
+      const { surfaced, fixTask } = await open();
+      const revertedAt = new Date(ago(0.8));
+      const heard = {
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(155),
+        revertedBy: urlOf(162),
+        reason: REASON,
+      };
+      await app
+        .get(RecordCorrections)
+        .reverted({ ...heard, repository, at: revertedAt });
+      await grouped(fixTask);
+      const sorted = await db
+        .select({ source: schema.correction.source })
+        .from(schema.patternMember)
+        .innerJoin(
+          schema.correction,
+          eq(schema.correction.id, schema.patternMember.correctionId),
+        )
+        .where(eq(schema.patternMember.patternId, surfaced.id));
+      expect(sorted).toContainEqual({ source: 'revert' });
+
+      taskMerged(fixTask, { 155: ago(1) });
+      await app.get(FollowThrough).closed({
+        workspaceId: team.workspaceId,
+        pullRequest: urlOf(155),
+        merged: true,
+        closedAt: new Date(ago(1)),
+        recordedAt: new Date(),
+      });
+
+      for (let times = 0; times < 2; times += 1) {
+        await app
+          .get(FollowThrough)
+          .reverted({ ...heard, recordedAt: new Date() });
+      }
+
+      const { measures, patterns } = await linePatterns();
+      expect(patterns.find((each) => each.id === surfaced.id)).toMatchObject({
+        state: 'surfaced',
+        fixRevert: {
+          pullRequest: urlOf(162),
+          number: 162,
+          reason: REASON,
+          fix: urlOf(155),
+          fixNumber: 155,
+        },
+      });
+      expect(measures).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+      await drained(async () => (await openRevertNotices(surfaced.id)).length);
+      expect(await openRevertNotices(surfaced.id)).toEqual([
+        'The fix was reverted in #162',
+      ]);
+    },
+  );
+
+  it('finds the resolved patterns that a revert came after, and which of their corrections says so', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const { surfaced, fixTask } = await patternWithMergedFix();
+    const id = PatternId.of(surfaced.id);
+    const found = async () =>
+      (await patterns.resolvedThoughReverted()).some((each) =>
+        each.id.equals(id),
+      );
+    const resolvedAfterFixAt = (hours: number) =>
+      db
+        .update(schema.pattern)
+        .set({ state: 'resolved', fixingSince: new Date(ago(hours)) })
+        .where(eq(schema.pattern.id, surfaced.id));
+
+    await app.get(RecordCorrections).reverted({
+      workspaceId: team.workspaceId,
+      pullRequest: urlOf(155),
+      repository,
+      revertedBy: urlOf(162),
+      reason: REASON,
+      at: new Date(ago(0.8)),
+    });
+    await grouped(fixTask);
+    expect(await found()).toBe(false);
+
+    await resolvedAfterFixAt(1);
+    expect(await found()).toBe(true);
+    expect(
+      (await patterns.find(id))?.members
+        .filter((each) => each.revert)
+        .map((each) => each.taskId.value),
+    ).toEqual([fixTask.value]);
+
+    await resolvedAfterFixAt(0.5);
+    expect(await found()).toBe(false);
   });
 
   it('leaves a pattern dismissed that a person dismissed between the revert and the fix that landed again', async () => {

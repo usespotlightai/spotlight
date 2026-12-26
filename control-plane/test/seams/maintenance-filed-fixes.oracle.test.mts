@@ -486,6 +486,7 @@ oracleProperty({
       lock: async () => {},
       allFixedIn: async (taskId) => filedTo(taskId),
       revertedIn: async () => [],
+      resolvedThoughReverted: async () => [],
       waitingAfterReverts: async () => [],
       allClosedIn: async (taskId) =>
         pattern.closedTask?.equals(taskId) ? [pattern] : [],

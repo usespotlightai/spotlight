@@ -6,6 +6,7 @@ import type { LinesPort } from '@maintenance/application/ports/lines.port';
 //   a merged, reverted, b merged, b reverted                          // → waits for the team, because of the second revert
 //   the same as the first, but a person dismissed it before b         // → stays dismissed
 //   the same as the first, but a person refused a tool call before b   // → fixing since b merged
+//   a merged, reverted, and the correction of the revert is sorted into the pattern first // → waits for the team, because of the revert
 //   the same as the first, but nobody knows when a was reverted        // → waits for the team, because of the revert
 import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -95,6 +96,10 @@ type Decision = (typeof DECISIONS)[number];
 // What reaches Spotlight: a fact, by its place in the timeline, followed or only recorded as its event ran out of retries.
 type Step = number | Decision | 'a sweep';
 
+const SORTED = ['first', 'before', 'after'] as const;
+
+type Sorted = (typeof SORTED)[number];
+
 interface History {
   readonly facts: readonly Fact[];
   // Whether Spotlight had dismissed the pattern first, as every pull request of its task had closed without a merge.
@@ -109,6 +114,8 @@ interface History {
   readonly belated: boolean;
   // Whether GitHub sends no files when a run first shows the config, days after the station had its time, and does an hour later.
   readonly down: boolean;
+  // When the correction that each revert leaves is sorted into the pattern: before Spotlight hears of anything, or right before or after it hears of the revert. Null when it goes into another pattern, or none.
+  readonly sorted: Sorted | null;
   // The fact whose event is never followed.
   readonly lost: number | null;
   readonly steps: readonly Step[];
@@ -136,7 +143,7 @@ const refused = (now: Date): TaskActedOnIntegrationEvent =>
     tool: 'git push',
   });
 
-const HISTORIES: readonly History[] = TIMELINES.flatMap((facts) => {
+const UNSORTED: readonly History[] = TIMELINES.flatMap((facts) => {
   const all = facts.map((_, at) => at);
   const heard = orders(all).filter((each) => each.length === all.length);
 
@@ -150,6 +157,7 @@ const HISTORIES: readonly History[] = TIMELINES.flatMap((facts) => {
         undated: false,
         belated: false,
         down: false,
+        sorted: null,
       };
 
       return heard.flatMap((steps): readonly History[] => [
@@ -188,6 +196,16 @@ const HISTORIES: readonly History[] = TIMELINES.flatMap((facts) => {
     }),
   );
 });
+
+const HISTORIES: readonly History[] = [
+  ...UNSORTED,
+  ...UNSORTED.filter(
+    ({ facts, down, lost }) =>
+      facts.length <= 4 &&
+      !down &&
+      (lost === null || facts[lost]?.kind === 'revert'),
+  ).flatMap((each) => SORTED.map((sorted) => ({ ...each, sorted }))),
+];
 
 const urlOf = (name: Name): string =>
   `https://github.com/acme/api/pull/${{ a: 1, b: 2, c: 3 }[name]}`;
@@ -239,11 +257,11 @@ oracleProperty({
   id: 'maintenance-relanded-fixes',
   law: {
     statement:
-      'Once a person reverted the fix of a pattern’s task, the pattern waits for the team because of the last revert, unless the same task merged another pull request after it: then the pattern is being checked since that merge, never solved by it alone. A merge in the same moment as the revert does not count, and neither does one before it, nor any when nothing says when the fix was reverted. That a person refused one tool call of the task meanwhile decides nothing: its run goes on. All that also holds for a pattern Spotlight had dismissed because every pull request of its task had closed. The config of the fix that landed again is checked by the files of its own pull request, not of the reverted one, and by the same ones once GitHub sends no files any more. Nor does it go back to the team because the station did not take what was reverted, even when Spotlight found the revert days after the new merge and GitHub did not answer at once. The order in which Spotlight hears of the merges and reverts changes nothing, and once it followed each it needs no sweep for that. Hearing one again changes nothing either, nor does never following one, once it swept twice. The filing counts once: as merged while the fix is checked, as closed while the pattern waits. A notice of a revert is open exactly while the pattern waits because of it. Once a person dismissed the pattern after a revert, or filed it to another task, that stands whatever is heard later.',
+      'Once a person reverted the fix of a pattern’s task, the pattern waits for the team because of the last revert, unless the same task merged another pull request after it: then the pattern is being checked since that merge, never solved by it alone. A merge in the same moment as the revert does not count, and neither does one before it, nor any when nothing says when the fix was reverted. That a person refused one tool call of the task meanwhile decides nothing: its run goes on. All that also holds for a pattern Spotlight had dismissed because every pull request of its task had closed. The config of the fix that landed again is checked by the files of its own pull request, not of the reverted one, and by the same ones once GitHub sends no files any more. Nor does it go back to the team because the station did not take what was reverted, even when Spotlight found the revert days after the new merge and GitHub did not answer at once. The order in which Spotlight hears of the merges and reverts changes nothing, and once it followed each it needs no sweep for that. Neither does it change anything whether the correction that a revert leaves is sorted into the pattern before or after Spotlight follows the revert, or even the merge: that correction is no comeback after the fix, but the revert itself. A pattern that waits because of a revert is not filed by Spotlight itself. Hearing one again changes nothing either, nor does never following one, once it swept twice. The filing counts once: as merged while the fix is checked, as closed while the pattern waits. A notice of a revert is open exactly while the pattern waits because of it. Once a person dismissed the pattern after a revert, or filed it to another task, that stands whatever is heard later.',
     authority:
-      "The owner's rule of 2026-12-26: a reverted fix that the same task lands again counts as fix merged, being checked. pattern.aggregate.spec.ts: 'counts as fix merged, being checked, once its task lands the reverted fix again with another pull request', 'stays with the team when nothing shows that the other pull request merged after the revert', 'moves no more once a person decided about it after the revert', 'stays with the team when nothing says when the fix was reverted, until something does' and 'goes back to the team at the revert of the fix that landed again, as at the first, and at one in the same moment as the merge'.",
+      "The owner's rule of 2026-12-26: a reverted fix that the same task lands again counts as fix merged, being checked. pattern.aggregate.spec.ts: 'counts as fix merged, being checked, once its task lands the reverted fix again with another pull request', 'stays with the team when nothing shows that the other pull request merged after the revert', 'moves no more once a person decided about it after the revert', 'stays with the team when nothing says when the fix was reverted, until something does', 'goes back to the team at the revert of the fix that landed again, as at the first, and at one in the same moment as the merge' and 'says the same of a revert whose correction it takes in first, wherever it was'.",
     limits:
-      'One task, at most three pull requests and two reverts, each pull request reverted once, and at most one merge after the last revert: with more, a revert heard late counts the fix from the last merge, and one heard in time from the first. GitHub always says when a pull request of the task merged. No correction is made after a fix: maintenance-filed-fixes is about those. A pattern that a correction had already sent back to the team stays there. A revert that Spotlight records only after it said that the station did not take the fix leaves the pattern with the team, as it no longer waits on that task. The notices are those the pattern asks for, not the ones in the inbox.',
+      'One task, at most three pull requests and two reverts, each pull request reverted once, and at most one merge after the last revert: with more, a revert heard late counts the fix from the last merge, and one heard in time from the first. GitHub always says when a pull request of the task merged. No other correction than those of the reverts is made after a fix: maintenance-filed-fixes is about those. The corrections of the reverts in a history are sorted in at the same point of each, and only in histories of at most four facts in which each merge is followed and GitHub answers. A pattern that another correction had already sent back to the team stays there. A revert that Spotlight records only after it said that the station did not take the fix leaves the pattern with the team, as it no longer waits on that task. The notices are those the pattern asks for, not the ones in the inbox.',
   },
   owns: [
     'src/contexts/maintenance/domain/value-objects/correction-revert.ts#revertedAfter',
@@ -254,6 +272,7 @@ oracleProperty({
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.landedAgain',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.revertedAgain',
     'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.fixedAgain',
+    'src/contexts/maintenance/domain/aggregates/pattern.aggregate.ts#Pattern.isRevertOfItsFix',
     'src/contexts/maintenance/domain/value-objects/fix-pull-request.ts#landedAgainAt',
   ],
   histories: HISTORIES,
@@ -265,10 +284,11 @@ oracleProperty({
     late,
     belated,
     down,
+    sorted,
     lost,
     steps,
   }) =>
-    `${facts.map((each) => `${each.kind === 'refusal' ? 'task' : each.of} ${each.kind} at ${each.hours}h`).join(', ')}${undated ? ', the last revert at no known time' : ''};${closed ? ' first closed;' : ''} ${together ? 'opened together' : 'opened one by one'}${late ? ', heard late' : ''}${belated ? ', swept days later' : ''}${down ? ' while GitHub is down' : ''}${lost === null ? '' : `, never followed: ${lost}`}; heard: ${steps.join(', ')}`,
+    `${facts.map((each) => `${each.kind === 'refusal' ? 'task' : each.of} ${each.kind} at ${each.hours}h`).join(', ')}${undated ? ', the last revert at no known time' : ''};${closed ? ' first closed;' : ''} ${together ? 'opened together' : 'opened one by one'}${late ? ', heard late' : ''}${belated ? ', swept days later' : ''}${down ? ' while GitHub is down' : ''}${sorted === null ? '' : `, its corrections sorted in ${sorted}`}${lost === null ? '' : `, never followed: ${lost}`}; heard: ${steps.join(', ')}`,
   resolve: (history: History) => history,
   model: ({ facts, undated }) => {
     const reverted = latest(facts, 'revert');
@@ -285,6 +305,7 @@ oracleProperty({
           revertOf: null,
           merged: 1,
           closed: 0,
+          filesItself: false,
           notices: [],
           files: [urlOf(landed.of)],
         }
@@ -294,6 +315,7 @@ oracleProperty({
           revertOf: reverted && urlOf(reverted.of),
           merged: 0,
           closed: 1,
+          filesItself: false,
           notices: reverted
             ? [
                 undated
@@ -313,6 +335,7 @@ oracleProperty({
       late,
       belated,
       down,
+      sorted,
       lost,
       steps,
     } = history;
@@ -371,6 +394,27 @@ oracleProperty({
         }
       }
     };
+    // As the grouping of corrections does, with the time that recording gives it: when it was reverted, or else when the pull request was updated.
+    const sortedIn = (name: Name, hours: number) => {
+      const joined = pattern.joined(
+        {
+          correctionId: CorrectionId.of(`corr_${name}`),
+          taskId: TASK,
+          stationId: StationId.of('station_build'),
+          at:
+            undated && lastRevert?.of === name
+              ? new Date(HEARD_FROM.getTime() - HOUR_MS)
+              : hour(hours),
+          by: 'person',
+          revert: true,
+        },
+        true,
+      );
+
+      if (joined !== pattern) {
+        kept(joined);
+      }
+    };
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixing: async () => (pattern.state === 'fixing' ? [pattern] : []),
@@ -388,6 +432,8 @@ oracleProperty({
 
           return fix && urls.some((each) => each.equals(fix)) ? [pattern] : [];
         },
+        resolvedThoughReverted: async () =>
+          pattern.state === 'resolved' && corrections.size > 0 ? [pattern] : [],
         waitingAfterReverts: async () =>
           pattern.fixRevert === null ? [] : [pattern],
         followingSearches: async () => [],
@@ -549,6 +595,7 @@ oracleProperty({
       revertOf: pattern.fixRevert?.fix?.value ?? null,
       merged: pattern.history.merged,
       closed: pattern.history.closed,
+      filesItself: pattern.filesAutomatically,
       notices: [...notices].map((each) =>
         pattern.fixRevert?.madeAt === null &&
         each === pattern.fixRevert.at.toISOString()
@@ -567,8 +614,14 @@ oracleProperty({
       } else if (typeof step === 'number') {
         const fact = itemAt(facts, step);
 
+        if (fact?.kind === 'revert' && sorted === 'before') {
+          sortedIn(fact.of, fact.hours);
+        }
         if (fact) {
           await hear(fact, step !== lost);
+        }
+        if (fact?.kind === 'revert' && sorted === 'after') {
+          sortedIn(fact.of, fact.hours);
         }
       } else if (pattern.state === 'surfaced') {
         kept(
@@ -585,6 +638,14 @@ oracleProperty({
         };
       }
     };
+
+    if (sorted === 'first') {
+      for (const fact of facts) {
+        if (fact.kind === 'revert') {
+          sortedIn(fact.of, fact.hours);
+        }
+      }
+    }
 
     for (const step of steps) {
       await take(step);

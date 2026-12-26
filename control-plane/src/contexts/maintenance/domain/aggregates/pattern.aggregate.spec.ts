@@ -984,6 +984,135 @@ describe('a pattern from corrections', () => {
     expect(first.history).toEqual(after.history);
   });
 
+  // The correction that the revert left on the task of the fix.
+  const correctionOf = (revert: { readonly madeAt: Date }) => ({
+    ...member('task_fix', revert.madeAt),
+    revert: true,
+  });
+
+  it('says the same of a revert whose correction it takes in first, wherever it was', () => {
+    const merged = taskWith({ 155: NOW });
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const resolved = fixedByTask().quiet(at(RESOLVED_AFTER_MS / DAY_MS));
+    const closed = filed.followed([{ merged: false, closed: true }], at(0.1));
+
+    for (const before of [filed, fixedByTask(), resolved, closed]) {
+      before.pullEvents();
+      const sorted = before.joined(correctionOf(TASK_REVERT), true);
+      const unsorted = before.taskFixReverted(TASK_REVERT, merged, at(40));
+      const reverted = sorted.taskFixReverted(TASK_REVERT, merged, at(40));
+
+      expect(sorted.state).toBe(before.state);
+      expect(kinds(sorted)).toEqual([]);
+      expect(reverted.stage).toEqual(unsorted.stage);
+      expect(reverted.fixRevert).toEqual({ ...TASK_REVERT, at: at(1) });
+      expect(reverted.history).toMatchObject({
+        filed: 1,
+        merged: 0,
+        closed: 1,
+      });
+      expect(reverted.filesAutomatically).toBe(false);
+      expect(kinds(reverted)).toEqual(kinds(unsorted));
+      expect(reverted.taskFixReverted(TASK_REVERT, merged, at(41))).toBe(
+        reverted,
+      );
+    }
+  });
+
+  it('follows the merge of its fix as ever when the correction of the revert is there already', () => {
+    const early = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .joined(correctionOf(TASK_REVERT), true);
+
+    expect(early.merged(NOW).state).toBe('fixing');
+    expect(
+      early.joined(member('task_fix', at(2)), true).merged(NOW).state,
+    ).toBe('surfaced');
+  });
+
+  it('is checked from the merge of the fix that landed again, also when it took in the correction of the revert first', () => {
+    const landed = taskWith({ 155: NOW, 170: at(2) });
+    const heard = fixedByTask()
+      .joined(correctionOf(TASK_REVERT), true)
+      .taskFixReverted(TASK_REVERT, landed, at(3));
+
+    expect(heard.state).toBe('fixing');
+    expect(heard.fixingSince).toEqual(at(2));
+  });
+
+  it('takes in the correction of a revert as part of another pattern, and does not open again on it', () => {
+    const other = () =>
+      Pattern.ofCorrection({
+        id: PatternId.of('pattern_2'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        lineId: LineId.of('line_1'),
+        key: 'settings-unchecked',
+        summary: 'Agents read a setting without checking it',
+        type: 'codebase',
+        member: correctionOf(TASK_REVERT),
+        surfaces: true,
+      });
+    const past = at(DISMISSED_FOR_MS / DAY_MS + 1);
+    // One correction more after its dismissal ends would bring it back.
+    const closed = surfaced()
+      .filed(TASK_ROUTE, NOW)
+      .followed([{ merged: false, closed: true }], at(0.1))
+      .joined(member('task_3', at(DISMISSED_FOR_MS / DAY_MS - 1)), true)
+      .joined(member('task_4', at(DISMISSED_FOR_MS / DAY_MS - 1)), true);
+    const corrected = other().joined(member('task_5', past), true);
+
+    expect(fixedByTask().absorbed(other(), at(2), true).state).toBe('fixing');
+    expect(fixedByTask().absorbed(corrected, past, true).state).toBe(
+      'surfaced',
+    );
+    expect(closed.joined(member('task_5', past), true).state).toBe('surfaced');
+    expect(
+      closed.joined({ ...correctionOf(TASK_REVERT), at: past }, true).state,
+    ).toBe('dismissed');
+    expect(closed.absorbed(corrected, past, true).state).toBe('surfaced');
+    expect(
+      closed.joined({ ...member('task_5', past), revert: true }, true).state,
+    ).toBe('surfaced');
+    const recent = Pattern.rehydrate({
+      ...fieldsOf(other()),
+      evidence: {
+        source: 'corrections',
+        members: [{ ...correctionOf(TASK_REVERT), at: past }],
+        historyCheck: null,
+      },
+    });
+    expect(closed.absorbed(recent, past, true).state).toBe('dismissed');
+  });
+
+  it('comes back at the revert of another task than that of its fix, and at any other correction of its own', () => {
+    expect(
+      fixedByTask().joined(
+        { ...correctionOf(TASK_REVERT), taskId: TaskId.of('t') },
+        true,
+      ).state,
+    ).toBe('surfaced');
+    expect(fixedByTask().joined(member('task_fix', at(1)), true).state).toBe(
+      'surfaced',
+    );
+  });
+
+  it('leaves what a person decided about it when the revert is heard after its correction', () => {
+    const task = taskWith({ 155: NOW });
+    const elsewhere = { kind: 'task', taskId: TaskId.of('task_2') } as const;
+    const sorted = fixedByTask()
+      .joined(correctionOf(TASK_REVERT), true)
+      .taskFixReverted(TASK_REVERT, task, at(1.5));
+
+    for (const decided of [
+      sorted.dismissed(UserId.of('user_1'), at(1.6)),
+      sorted.filed(elsewhere, at(1.6)),
+      sorted.filed(elsewhere, at(1.6)).merged(at(1.7)),
+    ]) {
+      expect(decided.taskFixReverted(TASK_REVERT, task, at(3))).toBe(decided);
+    }
+  });
+
   it('is dismissed when its filed task is deleted', () => {
     const abandoned = surfaced().filed(TASK_ROUTE, NOW).abandoned(at(1));
 

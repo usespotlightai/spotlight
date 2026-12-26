@@ -96,6 +96,7 @@ describe('following maintenance through', () => {
         fixing: async () => [changed, quiet],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (pattern) => {
@@ -149,6 +150,7 @@ describe('following maintenance through', () => {
           fixing: async () => [],
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          resolvedThoughReverted: async () => [],
           waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           [step]: async () => [bad, good],
@@ -198,6 +200,7 @@ describe('following maintenance through', () => {
         fixing: async () => [...patterns],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
@@ -559,6 +562,7 @@ describe('following maintenance through', () => {
       partial<PatternRepository>({
         fixing: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
@@ -818,6 +822,7 @@ describe('following maintenance through', () => {
           fixing: async () => [...patterns],
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          resolvedThoughReverted: async () => [],
           waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           save: async (pattern) => {
@@ -963,6 +968,11 @@ describe('following maintenance through', () => {
         fixing: async () => (fixing.state === 'fixing' ? [fixing] : []),
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () =>
+          fixing.state === 'resolved' &&
+          corrections.some(({ revert }) => revert)
+            ? [fixing]
+            : [],
         waitingAfterReverts: async () =>
           fixing.fixRevert === null ? [] : [fixing],
         closedInTasks: async () => [],
@@ -1104,6 +1114,24 @@ describe('following maintenance through', () => {
       by: PullRequestUrl.of(REVERT),
       reason: null,
       fix: null,
+    });
+  });
+
+  it('finds on its sweep that the fix of a resolved pattern was reverted, when that was never followed', async () => {
+    const saved: Pattern[] = [];
+    const resolved = aFixingPattern('pattern_old', FIXED_AT).quiet(LATER);
+
+    await followingReverts(
+      resolved,
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      saved,
+    ).processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_old', 'surfaced'],
+    ]);
+    expect(saved[0]?.fixRevert).toMatchObject({
+      by: PullRequestUrl.of(REVERT),
     });
   });
 
@@ -1490,6 +1518,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [filed],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         fixedIn: async (taskId) =>
@@ -1571,6 +1600,7 @@ describe('following maintenance through', () => {
           return current.fixedIn?.equals(taskId) ? [current] : [];
         },
         filedToTasks: async () => [filed],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         followingSearches: async () => [],
@@ -1840,6 +1870,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           filedToTasks: async () => (filed.state === 'filed' ? [filed] : []),
+          resolvedThoughReverted: async () => [],
           waitingAfterReverts: async () => [],
           closedInTasks: async () => (filed.closedTask ? [filed] : []),
           followingSearches: async () => [],
@@ -2008,6 +2039,7 @@ describe('following maintenance through', () => {
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [broken, stuck],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (pattern) => {
@@ -2081,6 +2113,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
@@ -2137,6 +2170,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
@@ -2225,6 +2259,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
@@ -2291,6 +2326,7 @@ describe('following maintenance through', () => {
         },
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        resolvedThoughReverted: async () => [],
         waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
@@ -2367,6 +2403,7 @@ describe('following maintenance through', () => {
           afterEndedSearches: async () =>
             input.patterns.filter((each) => each.searchEnd !== null),
           filedToTasks: async () => [],
+          resolvedThoughReverted: async () => [],
           waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           lock: async () => {},
