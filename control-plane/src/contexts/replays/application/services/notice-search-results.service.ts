@@ -56,6 +56,9 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const RESULT = 'result';
 
+// Apart from the result: the team is told once about each, and the result comes after the wait.
+const WAITS_FOR_FILE = 'waits for its file';
+
 const replayIn = (replays: readonly Replay[], id: ReplayId): Replay | null =>
   replays.find((each) => each.id.equals(id)) ?? null;
 
@@ -162,7 +165,7 @@ export class NoticeSearchResults {
       lineId,
       stationId,
       about: `ceiling raise failed ${pullRequest.id.value}`,
-      ...ceilingRaiseFailedNotice(raise.ceiling),
+      ...ceilingRaiseFailedNotice(raise.ceiling, event.reason),
     });
   }
 
@@ -173,6 +176,7 @@ export class NoticeSearchResults {
         SearchResultWording.blocked(picked, event.reason.message),
         null,
         null,
+        WAITS_FOR_FILE,
       ),
     );
   }
@@ -555,6 +559,7 @@ export class NoticeSearchResults {
     words: NoticeWords,
     pullRequest: string | null,
     addressee: UserId | null,
+    about: string = RESULT,
   ): Promise<void> {
     const { lineId, stationId } = search.station;
 
@@ -565,7 +570,7 @@ export class NoticeSearchResults {
       addressee,
       lineId,
       stationId,
-      about: RESULT,
+      about,
       pullRequest,
       ...words,
     });

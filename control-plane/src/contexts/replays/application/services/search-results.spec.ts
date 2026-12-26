@@ -24,6 +24,7 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
@@ -745,8 +746,40 @@ describe('NoticeSearchResults', () => {
         about: 'ceiling raise failed pr_ceiling',
         headline:
           'Spotlight could not open the pull request to raise the replay check ceiling.',
-        points: [],
+        points: [
+          'Reason: Workspace is not connected to GitHub. Please connect it to access repositories.',
+          'Propose it again on the page of the station, or raise the ceiling in Terraform.',
+        ],
       }),
+    ]);
+  });
+
+  it('tells the team that a pick waits apart from how it ended', async () => {
+    const search = finishedWithNothing();
+    const blocked = pullRequestOf(search);
+    const reason = ConfigPullRequestReason.of({
+      code: 'no-source',
+      message: 'Line delivery has no Terraform source.',
+    });
+
+    await memory.searchRepository.add(search);
+    await pullRequests.add(blocked);
+    await noticing().pullRequestBlocked(
+      new ConfigPullRequestBlocked(
+        blocked.id,
+        STATION.workspaceId,
+        STATION.teamId,
+        reason,
+        NOW,
+      ),
+    );
+    await noticing().pullRequestFailed(
+      new ConfigPullRequestFailed(blocked.id, STATION.workspaceId, reason),
+    );
+
+    expect(noticed.map((each) => each.about)).toEqual([
+      'waits for its file',
+      'result',
     ]);
   });
 
@@ -766,7 +799,10 @@ describe('NoticeSearchResults', () => {
 
     expect(noticed).toEqual([
       expect.objectContaining({
-        points: ['Candidate one changes the station config.'],
+        points: [
+          'Candidate one changes the station config.',
+          'Reason: an unexpected error. Its text is in the logs of Spotlight.',
+        ],
       }),
     ]);
   });

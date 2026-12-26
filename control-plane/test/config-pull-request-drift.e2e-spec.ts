@@ -183,6 +183,15 @@ describe('a picked change whose config pull request the repository stops (DOP-15
       errorCode: null,
       url: `https://github.com/${CONFIG}/pull/1`,
     });
+    expect(
+      await eventually(async () => {
+        const notices = await teamNotices();
+
+        return notices.find((each) =>
+          each.headline.startsWith('Spotlight opened a config pull request'),
+        );
+      }, WITHIN),
+    ).toBeDefined();
 
     const body = github.opened[0]?.body ?? '';
 

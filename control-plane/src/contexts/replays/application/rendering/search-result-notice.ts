@@ -2,6 +2,7 @@ import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merg
 import { calibrationLackText } from '@replays/application/rendering/calibration-lack.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
+import { reasonPointOf } from '@replays/application/rendering/shown-reason.text';
 import {
   judgeUnstableAdvice,
   SKIP_ADVICE,
@@ -508,17 +509,14 @@ export const SearchResultWording = {
   failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
       headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
-      points: [
-        changeOf(picked),
-        ...(reason === null ? [] : [`Reason: ${reason}`]),
-      ],
+      points: [changeOf(picked), reasonPointOf(reason)],
     };
   },
 
   blocked(picked: PickedResult, reason: string): NoticeWords {
     return {
       headline: `The config pull request for ${stationOf(picked.stationName)} waits for its file in the repository`,
-      points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
+      points: [changeOf(picked), BLOCKED_PICK_KEPT, reasonPointOf(reason)],
     };
   },
 
