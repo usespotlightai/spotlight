@@ -54887,6 +54887,11 @@
           "unread": {
             "type": "boolean",
             "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
+          },
+          "unstableBelow": {
+            "type": "number",
+            "example": 0.8,
+            "description": "The least agreement that is not unstable"
           }
         },
         "required": [
@@ -54896,7 +54901,8 @@
           "pending",
           "agreement",
           "unstable",
-          "unread"
+          "unread",
+          "unstableBelow"
         ]
       },
       "FlakyCheckResponseDto": {
