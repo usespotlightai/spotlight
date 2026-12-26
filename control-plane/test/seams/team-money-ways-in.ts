@@ -56,6 +56,7 @@ import {
   IDS,
   InMemoryConfigPullRequests,
   InMemoryReplays,
+  QUIET,
   refreshingFor,
   snapshotsFor,
   stepsFor,
@@ -404,6 +405,7 @@ class Station {
         CLOCK,
         TRANSACTION,
         judgesReading(),
+        usageFor(memory),
       ),
       memory.months(),
       snapshotsFor(memory, suppliers),
@@ -421,6 +423,7 @@ class Station {
       ),
       usageFor(memory),
       { of: async () => [] },
+      QUIET,
     );
   }
 }
