@@ -2,6 +2,7 @@
 //
 //   a person and a review approve one pull request at the same moment    // → one canary starts, and both get it
 //   two pull requests are approved at one station                        // → one starts, the other hears that the station has a canary
+//   a pull request closes and opens again, and Spotlight hears of the close late   // → the canary that runs by then goes on
 //   a server dies while it starts one                                    // → the canary and its variant are both there, or neither
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
@@ -16,6 +17,7 @@ type PullRequest = 'one' | 'two' | 'three';
 
 type Meanwhile =
   | 'a person closes the pull request'
+  | 'it closes and opens again'
   | 'the live config changes'
   | 'the line turns canaries off'
   | 'a person stops the canary'
@@ -30,6 +32,8 @@ interface History {
   // How many canaries the month still pays for.
   readonly room: number;
   readonly meanwhile: Meanwhile | null;
+  // How far the close is heard before the pull request opens again; the rest of it once the second start had its turns.
+  readonly heard: number;
   // What an old crash left at the first station.
   readonly left: 'nothing' | 'a variant' | 'a variant that ended';
 }
@@ -124,6 +128,8 @@ const ending = (
       );
     case 'the line turns canaries off':
       return stopping(['one', 'two', 'three'], 'canary-off');
+    // The close is heard while the pull request is closed.
+    case 'it closes and opens again':
     case 'a person stops the canary':
       return state.at[place] === pullRequest
         ? { ...state, at: { ...state.at, [place]: null } }
@@ -166,6 +172,8 @@ interface Expected {
   readonly after: readonly Outcome[];
   // While it was not: any of these.
   readonly during: readonly Outcome[];
+  // Once a canary that ran before the pull request closed may stop for it.
+  readonly stopping: readonly Outcome[];
 }
 
 const expectedOf = (history: History): Expected => {
@@ -179,6 +187,21 @@ const expectedOf = (history: History): Expected => {
     return {
       after: [after],
       during: [after, ordered('the second', 'the first')],
+      stopping: [],
+    };
+  }
+
+  // Open again, it is as if it never closed. Only a close that began to be heard before may end a canary, and only one that ran by then.
+  if (meanwhile === 'it closes and opens again') {
+    const after = ordered('the first', 'the second');
+
+    return {
+      after: [after],
+      during: [after, ordered('the second', 'the first')],
+      stopping: [
+        ordered('the first', meanwhile, 'the second'),
+        ordered('the first', 'the second', meanwhile),
+      ],
     };
   }
 
@@ -192,6 +215,7 @@ const expectedOf = (history: History): Expected => {
         { ...after, answers: [null, after.answers[1]] },
         ordered(meanwhile, 'the second'),
       ],
+      stopping: [],
     };
   }
 
@@ -200,6 +224,7 @@ const expectedOf = (history: History): Expected => {
     during: orders(['the first', 'the second', meanwhile] as const)
       .filter((each) => each.length === 3)
       .map((each) => ordered(...each)),
+    stopping: [],
   };
 };
 
@@ -222,6 +247,9 @@ const TO_ITS_END = 60;
 
 // The turns that a start takes.
 const STARTS = 22;
+
+// The turns that the hearing of a close takes.
+const HEARS = 5;
 
 const PAIRS: readonly History['approvals'][] = [
   [
@@ -246,6 +274,7 @@ const HISTORIES: readonly History[] = PAIRS.flatMap((approvals) =>
         turns: [first, second],
         room,
         meanwhile: null,
+        heard: 0,
         left: 'nothing' as const,
       })),
       ...(
@@ -261,13 +290,25 @@ const HISTORIES: readonly History[] = PAIRS.flatMap((approvals) =>
         turns: [first, TO_ITS_END],
         room,
         meanwhile,
+        heard: 0,
         left: 'nothing' as const,
       })),
+      ...[0, ...upTo(HEARS)].flatMap((heard) =>
+        [1, 8, 16, TO_ITS_END].map((second) => ({
+          approvals,
+          turns: [first, second],
+          room,
+          meanwhile: 'it closes and opens again' as const,
+          heard,
+          left: 'nothing' as const,
+        })),
+      ),
       ...(['a variant', 'a variant that ended'] as const).map((left) => ({
         approvals,
         turns: [first, TO_ITS_END],
         room,
         meanwhile: null,
+        heard: 0,
         left,
       })),
     ]),
@@ -291,7 +332,7 @@ const wordsOf = (stations: CanaryStations, place: number): string | null => {
 };
 
 const run = async (
-  { approvals, turns, room, meanwhile, left }: History,
+  { approvals, turns, room, meanwhile, heard, left }: History,
   observe: (checkpoint: string, value: unknown) => void,
 ): Promise<void> => {
   const stations = new CanaryStations(room);
@@ -303,6 +344,11 @@ const run = async (
       turn += 1
     ) {
       await stations.goesOn(place, approvals[place]);
+    }
+  };
+  const hears = async (most: number) => {
+    for (let turn = 0; turn < most; turn += 1) {
+      await stations.hearsClose();
     }
   };
 
@@ -322,6 +368,17 @@ const run = async (
     case 'a person closes the pull request':
       await stations.closes(first.pullRequest);
       break;
+    case 'it closes and opens again':
+      stations.closesUnheard(first.pullRequest);
+      observe(
+        'may stop',
+        heard > 0 &&
+          stations.runningAt(STATIONS[first.pullRequest])?.pullRequestId
+            .value === first.pullRequest,
+      );
+      await hears(heard);
+      stations.opensAgain(first.pullRequest);
+      break;
     case 'the live config changes':
       await stations.liveChanges(STATIONS[first.pullRequest]);
       break;
@@ -340,9 +397,11 @@ const run = async (
 
   await goesOn(1, turns[1]);
   // While one stands in its transaction the other waits, so each goes on twice.
+  await hears(TO_ITS_END);
   for (const place of [0, 1, 0]) {
     if (place === 1 || meanwhile !== 'the server of the first dies') {
       await goesOn(place, TO_ITS_END);
+      await hears(TO_ITS_END);
     }
   }
   await stations.delivers();
@@ -376,11 +435,11 @@ oracleProperty({
   id: 'canary-starts',
   law: {
     statement:
-      'However two starts of a canary overlap, what the station and the month hold, and what each of the two is told, is as if they had come one after the other. The same pull request approved twice gets one canary, and both get it. A station runs one canary at a time, and the month pays for no more than it has room for. A canary and its variant are there together or not at all, also when a server dies on the way. A pull request that closes, a live config that changes, a line that turns canaries off and a person who stops the canary leave nothing running, whenever they come.',
+      'However two starts of a canary overlap, what the station and the month hold, and what each of the two is told, is as if they had come one after the other. The same pull request approved twice gets one canary, and both get it. A station runs one canary at a time, and the month pays for no more than it has room for. A canary and its variant are there together or not at all, also when a server dies on the way. A pull request that closes and stays closed, a live config that changes, a line that turns canaries off and a person who stops the canary leave nothing running, whenever they come. A close that is heard once the pull request is open again ends no canary.',
     authority:
       "start-canary.service.ts: 'A person and a review approving the same pull request at once start one canary.', 'The station's variant and the canary are saved together or not at all' and 'A canary starts when its ceiling fits what is left of the line's canary month'. canary.e2e-spec.ts: 'starts one canary when two ask for it at once, and gives both the same one'. conclude-canaries.service.ts: 'A pull request that merged or closed takes its canary with it.' station-variants.service.spec.ts: 'runs one variant per station at a time, and opens the same one twice as once' and 'takes the place of a variant that ended, its own included'.",
     limits:
-      'Two starts, of which one overlaps the other once, or one start and one thing that happens meanwhile, with the second start after it. The events of a canary are delivered once both starts are done, so a station can still be held by a canary that is about to stop, and the second start is refused for it. Where several reasons to refuse hold, any of them may be told. A variant that an old crash left behind holds its station until its window ends: that is how it is today, not a rule. The first start may finish once the canary it would get was stopped. The database is one in memory, in which one transaction writes at a time; the locks of the real one are in canary.e2e-spec.ts. Left out as an open question: the event of a close that is handled only after the pull request was opened again and its canary started, which stops that canary. Reading a canary to its pass or failure is in canary-live-config, and what merges after it in canary-merges.',
+      'Two starts, of which one overlaps the other once, or one start and one thing that happens meanwhile, with the second start after it. The events of a canary are delivered once both starts are done, so a station can still be held by a canary that is about to stop, and the second start is refused for it. Where several reasons to refuse hold, any of them may be told. A variant that an old crash left behind holds its station until its window ends: that is how it is today, not a rule. The first start may finish once the canary it would get was stopped. The database is one in memory, in which one transaction writes at a time; the locks of the real one are in canary.e2e-spec.ts. A close that began to be heard before the pull request opened again may still end a canary that ran before, also when a second approval just got that one. Reading a canary to its pass or failure is in canary-live-config, and what merges after it in canary-merges.',
   },
   owns: [
     'src/contexts/replays/application/services/start-canary.service.ts#StartCanary.start',
@@ -389,13 +448,23 @@ oracleProperty({
     'src/contexts/lines/application/services/station-variants.service.ts#StationVariants.open',
   ],
   histories: HISTORIES,
-  label: ({ approvals: [first, second], turns, room, meanwhile, left }) =>
-    `room for ${room}, ${left} left behind; a ${first.by} approves ${first.pullRequest}, for ${turns[0]} turns; ${meanwhile === null ? '' : `${meanwhile}; `}a ${second.by} approves ${second.pullRequest}, for ${turns[1]} turns; both go on`,
+  label: ({
+    approvals: [first, second],
+    turns,
+    room,
+    meanwhile,
+    heard,
+    left,
+  }) =>
+    `room for ${room}, ${left} left behind; a ${first.by} approves ${first.pullRequest}, for ${turns[0]} turns; ${meanwhile === null ? '' : `${meanwhile}${heard === 0 ? '' : `, its close heard for ${heard} turns before`}; `}a ${second.by} approves ${second.pullRequest}, for ${turns[1]} turns; both go on`,
   model: expectedOf,
   driver: noting(run),
-  check: (_history, observations, { after, during }): Verdict => {
+  check: (_history, observations, { after, during, stopping }): Verdict => {
     const said = seen(observations, 'said');
-    const allowed = seen(observations, 'order') === 'after' ? after : during;
+    const allowed = [
+      ...(seen(observations, 'order') === 'after' ? after : during),
+      ...(seen(observations, 'may stop') === true ? stopping : []),
+    ];
 
     return (
       differs('error', 'no errors', seen(observations, 'error'), null) ??

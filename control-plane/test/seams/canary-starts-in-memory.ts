@@ -254,6 +254,12 @@ export class CanaryStations {
   private canaryOn = true;
   private made = 0;
   private told = 0;
+  private hearing: {
+    readonly session: Session;
+    readonly pullRequest: string;
+    begun: boolean;
+    done: boolean;
+  } | null = null;
 
   constructor(private readonly room: number) {
     for (const [at, [id, place]] of (
@@ -325,20 +331,59 @@ export class CanaryStations {
   }
 
   async closes(pullRequest: string): Promise<void> {
-    const opened = this.pullRequests.stored.get(pullRequest);
-
-    if (opened) {
-      this.pullRequests.stored.set(
-        pullRequest,
-        opened.recordHostClose({ merged: false, at: AT }),
-      );
-    }
+    this.onHost(pullRequest, (opened) =>
+      opened.recordHostClose({ merged: false, at: AT }),
+    );
     await this.heard((session) =>
       this.concludesWithin(session).pullRequestEnded(
         ConfigPullRequestId.of(pullRequest),
         false,
       ),
     );
+  }
+
+  // A person closes a pull request, and its event is not heard yet.
+  closesUnheard(pullRequest: string): void {
+    this.onHost(pullRequest, (opened) =>
+      opened.recordHostClose({ merged: false, at: AT }),
+    );
+    this.hearing = {
+      session: new Session(this.database, true),
+      pullRequest,
+      begun: false,
+      done: false,
+    };
+  }
+
+  opensAgain(pullRequest: string): void {
+    this.onHost(pullRequest, (closed) =>
+      closed.reopened(new Date(AT.getTime() + 60_000)),
+    );
+  }
+
+  // The hearing of that close goes on to where it next calls a port, or to its end.
+  async hearsClose(): Promise<void> {
+    const { hearing } = this;
+
+    if (!hearing || hearing.done) {
+      return;
+    }
+    if (hearing.begun) {
+      await hearing.session.next(null);
+    } else {
+      hearing.begun = true;
+      await hearing.session.next(async () => {
+        await this.concludesWithin(hearing.session).pullRequestEnded(
+          ConfigPullRequestId.of(hearing.pullRequest),
+          false,
+        );
+        hearing.done = true;
+      });
+    }
+    // What follows from a canary it stopped is heard at once.
+    if (hearing.done && !this.database.writer) {
+      await this.delivers();
+    }
   }
 
   async liveChanges(place: Place): Promise<void> {
@@ -438,6 +483,17 @@ export class CanaryStations {
     this.unheard.push(hears);
     if (!this.database.writer) {
       await this.delivers();
+    }
+  }
+
+  private onHost(
+    id: string,
+    changes: (pullRequest: ConfigPullRequest) => ConfigPullRequest,
+  ): void {
+    const stored = this.pullRequests.stored.get(id);
+
+    if (stored) {
+      this.pullRequests.stored.set(id, changes(stored));
     }
   }
 

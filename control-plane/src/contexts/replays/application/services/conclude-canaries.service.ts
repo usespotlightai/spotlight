@@ -412,15 +412,29 @@ export class ConcludeCanaries {
     pullRequestId: ConfigPullRequestId,
     merged: boolean,
   ): Promise<void> {
-    for (const canary of await this.canaries.ofPullRequest(pullRequestId)) {
-      if (canary.isRunning) {
-        await this.canaries.save(
-          canary.stop(
-            merged ? 'pull-request-merged' : 'pull-request-closed',
-            this.clock.now(),
-          ),
-        );
-      }
+    const running = (await this.canaries.ofPullRequest(pullRequestId)).filter(
+      (each) => each.isRunning,
+    );
+
+    if (running.length === 0) {
+      return;
+    }
+
+    // A close can be heard only after the pull request was opened again. Read after the canaries: one that starts once it is open again is then never among those that stop.
+    if (
+      !merged &&
+      (await this.pullRequests.find(pullRequestId))?.current === 'opened'
+    ) {
+      return;
+    }
+
+    for (const canary of running) {
+      await this.canaries.save(
+        canary.stop(
+          merged ? 'pull-request-merged' : 'pull-request-closed',
+          this.clock.now(),
+        ),
+      );
     }
   }
 

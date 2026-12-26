@@ -796,3 +796,99 @@ describe('ConcludeCanaries on a stop', () => {
     expect(notices).toEqual([]);
   });
 });
+
+describe('ConcludeCanaries once its pull request ended', () => {
+  const AGAIN = new Date(NOW.getTime() + 60_000);
+  const closed = (opened: ConfigPullRequest) =>
+    opened.recordHostClose({ merged: false, at: NOW });
+  const reopened = (opened: ConfigPullRequest) =>
+    closed(opened).reopened(AGAIN);
+
+  const heard = async (
+    merged: boolean,
+    stored: ((opened: ConfigPullRequest) => ConfigPullRequest) | null,
+    over: {
+      whileRead?: (pullRequests: InMemoryConfigPullRequests) => void;
+    } = {},
+  ) => {
+    const canaries = new InMemoryCanaries(canaryOf('one'));
+    const pullRequests = new InMemoryConfigPullRequests();
+
+    if (stored) {
+      await pullRequests.add(stored(pullRequestOpened()));
+    }
+
+    const ofPullRequest = canaries.ofPullRequest.bind(canaries);
+
+    canaries.ofPullRequest = async (id) => {
+      const found = await ofPullRequest(id);
+
+      over.whileRead?.(pullRequests);
+
+      return found;
+    };
+
+    await new ConcludeCanaries(
+      canaries,
+      pullRequests,
+      partial<CanaryStationsPort>({}),
+      partial<ConfigRepositoryPort>({}),
+      { notify: async () => undefined },
+      partial<StartCanary>({}),
+      partial<FollowConfigPullRequests>({}),
+      TRANSACTION,
+      CLOCK,
+      partial<LoggerPort>({}),
+    ).pullRequestEnded(canaryOf('one').pullRequestId, merged);
+
+    return canaries.endings().one;
+  };
+
+  it.each([
+    {
+      name: 'a person closed',
+      merged: false,
+      stored: closed,
+      because: 'pull-request-closed',
+    },
+    {
+      name: 'Spotlight closes',
+      merged: false,
+      stored: (opened: ConfigPullRequest) => opened.closeIfStale(null, NOW),
+      because: 'pull-request-closed',
+    },
+    {
+      name: 'is gone',
+      merged: false,
+      stored: null,
+      because: 'pull-request-closed',
+    },
+    {
+      name: 'merged, whatever Spotlight has stored of it',
+      merged: true,
+      stored: (opened: ConfigPullRequest) => opened,
+      because: 'pull-request-merged',
+    },
+  ])(
+    'stops the canary of a pull request that $name',
+    async ({ merged, stored, because }) => {
+      expect(await heard(merged, stored)).toBe(because);
+    },
+  );
+
+  it('keeps the canary when it hears of the close once the pull request is open again', async () => {
+    expect(await heard(false, reopened)).toBe('running');
+  });
+
+  it('keeps the canary when the pull request opens again while its canaries are read', async () => {
+    const ending = await heard(false, closed, {
+      whileRead: ({ stored }) => {
+        for (const [id, each] of stored) {
+          stored.set(id, each.reopened(AGAIN));
+        }
+      },
+    });
+
+    expect(ending).toBe('running');
+  });
+});
