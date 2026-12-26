@@ -1469,7 +1469,7 @@ describe('scoring a replayed task', () => {
     return () => saves;
   };
 
-  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks once', async () => {
+  it('records a change review on top of a verdict another delivery saved first, and reads the run’s stacks again with it', async () => {
     const run = await started();
     await completed(run);
     changes.stacks.set(run, [checkFailed()]);
@@ -1486,9 +1486,24 @@ describe('scoring a replayed task', () => {
     await reviewing().reviewed(run);
 
     expect(saves()).toBe(2);
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(entry()?.checks?.failedAt).toEqual(['the whole change']);
     expect(entry()?.verdict?.reference).toBe(true);
+  });
+
+  it('never puts a check back to running that ended while another delivery saved first', async () => {
+    const run = await started();
+    await completed(run);
+    await judging().judged(RunId.of(run), dropsAJob());
+    changes.stacks.set(run, [{ ...checkFailed(), state: 'checking' }]);
+    conflictingOnce(async () => {
+      changes.stacks.set(run, [checkFailed()]);
+      await reviewing().reviewed(run);
+    });
+
+    await reviewing().reviewed(run);
+
+    expect(entry()?.checks?.state).toBe('failed');
   });
 
   it('records the judge’s verdict on top of a change review another delivery saved first', async () => {
