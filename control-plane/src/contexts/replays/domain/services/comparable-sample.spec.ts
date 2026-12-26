@@ -21,10 +21,12 @@ import {
   calibrationShortfall,
   type ConfigPrice,
   comparableShortfall,
+  ceilingThatSuffices,
   configPriceOf,
   MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
   patternCeilingNeeded,
+  patternSearchCeiling,
   patternSeedJudging,
   perRunOf,
   runPricesOf,
@@ -43,7 +45,11 @@ import {
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
+import {
+  MAX_CEILING,
+  Money,
+  wholeCeilingOf,
+} from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
@@ -424,6 +430,63 @@ describe('searchShortfall (DOP-54)', () => {
       ),
     ).toBeNull();
     expect(withPattern(pattern.needed.amount, 20)).toBeNull();
+  });
+});
+
+describe('patternSearchCeiling', () => {
+  const PRICE: ConfigPrice = {
+    kind: 'priced',
+    perRun: usd(0.41),
+    p90: usd(0.41),
+    from: 'replay',
+    judging: usd(0.45),
+  };
+  const refusedAt = (ceiling: Money) => {
+    const input = {
+      split: SPLIT,
+      calibrates: false,
+      price: PRICE,
+      claimMarks: 1,
+    };
+
+    return patternSearchCeiling({
+      ...input,
+      budget: judgedSearchBudget(
+        aBudget({ ceiling: ceiling.amount, iterations: 1, perIteration: 1 }),
+        SPLIT,
+        false,
+        PRICE,
+        1,
+      ),
+      cost: usd(0.41 * 36),
+    });
+  };
+
+  it('names a ceiling that is enough once it is set, though the share kept for judging grows with it', () => {
+    const named = present(refusedAt(usd(20)));
+
+    expect(refusedAt(named)).toBeNull();
+    expect(refusedAt(wholeCeilingOf(named))).toBeNull();
+    expect(refusedAt(usd(named.amount * 0.95))).not.toBeNull();
+  });
+});
+
+describe('ceilingThatSuffices', () => {
+  it('goes on by whole amounts when cents do not settle it, so it never names a ceiling known to be too low', () => {
+    const until = (enough: number, step: number) =>
+      ceilingThatSuffices(usd(5), (ceiling) =>
+        ceiling.amount >= enough ? null : usd(ceiling.amount + step),
+      );
+
+    expect(until(5.1, 0.01)).toEqual(usd(5.1));
+    expect(until(50, 0.01)).toEqual(usd(50));
+    expect(until(50, 0)).toEqual(usd(50));
+  });
+
+  it('stops above the highest ceiling a person can set', () => {
+    expect(ceilingThatSuffices(usd(5), (ceiling) => ceiling)).toEqual(
+      usd(MAX_CEILING + 1),
+    );
   });
 });
 

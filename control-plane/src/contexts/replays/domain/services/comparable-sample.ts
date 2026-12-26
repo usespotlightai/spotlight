@@ -726,29 +726,102 @@ export const shortfallAtItsShare = (
 
 const READINGS = 20;
 
-// The ceiling a search needs, so that a person raises it once: read as the next start would read it, its share for judging included, until that start is not refused.
-export const searchShortfall = (
-  input: SearchShortfallInput,
-): SearchShortfall | null => {
-  const short = shortfallAtItsShare(input);
-  let named = short;
+// The ceiling to name from the first one found: raised until neededAt, which answers as the next start would under it, asks for no more. When the readings do not settle, or ask for nothing higher, it goes on by whole amounts, so a ceiling a person can set is never named while it is known to be too low.
+export const ceilingThatSuffices = (
+  first: Money,
+  neededAt: (ceiling: Money) => Money | null,
+): Money => {
+  let named = first;
 
-  for (
-    let reading = 0;
-    named !== null && reading < READINGS && named.needed.amount <= MAX_CEILING;
-    reading += 1
-  ) {
-    const still = shortfallAtItsShare({
-      ...input,
-      budget: input.budget.withCeiling(named.needed),
-    });
+  for (let reading = 0; named.amount <= MAX_CEILING; reading += 1) {
+    const needed = neededAt(named);
 
-    if (still === null) {
+    if (needed === null) {
       break;
     }
 
-    named = still;
+    named =
+      reading < READINGS && !needed.isWithin(named)
+        ? needed
+        : Money.of(Math.floor(named.amount) + 1, named.currency);
   }
 
-  return short && named && { ...named, ceiling: short.ceiling };
+  return named;
+};
+
+type PatternCeilingInput = Pick<
+  SearchShortfallInput,
+  'budget' | 'split' | 'calibrates' | 'price' | 'claimMarks'
+> & { readonly cost: Money };
+
+// What the pattern's pairs need of a ceiling, read as a start under it would, its share for judging included.
+const patternNeededAt = (
+  { budget, split, calibrates, price, claimMarks, cost }: PatternCeilingInput,
+  ceiling: Money,
+): Money | null =>
+  patternCeilingNeeded(
+    judgedSearchBudget(
+      budget.withCeiling(ceiling),
+      split,
+      calibrates,
+      price,
+      claimMarks,
+    ),
+    split,
+    calibrates,
+    cost,
+  );
+
+// The ceiling a search needs, so that a person raises it once: read as the next start would read it, its share for judging included, and enough for the pattern's pairs too.
+export const searchShortfall = (
+  input: SearchShortfallInput,
+): SearchShortfall | null => {
+  const { budget, split, calibrates, price, patternTasks, claimMarks } = input;
+  const short = shortfallAtItsShare(input);
+
+  if (short === null) {
+    return null;
+  }
+
+  const cost = short.perRun.scaled(
+    patternSeedRuns(patternTasks, budget.seedRepeats),
+    1,
+  );
+  const needed = ceilingThatSuffices(
+    short.needed,
+    (ceiling) =>
+      shortfallAtItsShare({ ...input, budget: budget.withCeiling(ceiling) })
+        ?.needed ??
+      (patternTasks > 0 ? patternNeededAt({ ...input, cost }, ceiling) : null),
+  );
+  const raised = judgedSearchBudget(
+    budget.withCeiling(needed),
+    split,
+    calibrates,
+    price,
+    claimMarks,
+  );
+
+  return {
+    ...short,
+    needed,
+    judging: short.judging && judgingPartOf(needed, raised.judgingShare),
+  };
+};
+
+// The ceiling a search needs whose first calibration cannot pay for the pattern's pairs, read the same way; null when it can.
+export const patternSearchCeiling = (
+  input: PatternCeilingInput,
+): Money | null => {
+  const first = patternCeilingNeeded(
+    input.budget,
+    input.split,
+    input.calibrates,
+    input.cost,
+  );
+
+  return (
+    first &&
+    ceilingThatSuffices(first, (ceiling) => patternNeededAt(input, ceiling))
+  );
 };

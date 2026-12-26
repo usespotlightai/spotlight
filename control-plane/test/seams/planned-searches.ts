@@ -3,6 +3,8 @@ import { aSet, sha256 } from '@replays/domain/replays.fake-spec';
 import {
   type ConfigPrice,
   judgedSearchBudget,
+  patternSearchCeiling,
+  patternSeedRuns,
   searchShortfall,
   type SearchShortfallInput,
 } from '@replays/domain/services/comparable-sample';
@@ -41,6 +43,7 @@ export const PLANNED_SEARCHES: readonly PlannedSearch[] = [12, 20, 30].flatMap(
                     [
                       { patternTasks: 0, claimMarks: 0 },
                       { patternTasks: 6, claimMarks: 1 },
+                      { patternTasks: 12, claimMarks: 1 },
                     ].map((pattern) => ({
                       tasks,
                       iterations,
@@ -131,7 +134,23 @@ export const askedAt = (history: PlannedSearch, ceiling: number): Answer => {
     need.claimMarks,
   );
 
-  return budget.affords(split, calibrates)
-    ? (searchShortfall({ ...need, budget })?.needed ?? 'enough')
-    : 'too low to plan';
+  if (!budget.affords(split, calibrates)) {
+    return 'too low to plan';
+  }
+
+  // The pattern's pairs refuse a search apart, once nothing else does.
+  return (
+    searchShortfall({ ...need, budget })?.needed ??
+    (history.patternTasks > 0
+      ? patternSearchCeiling({
+          ...need,
+          budget,
+          cost: usd(history.run).scaled(
+            patternSeedRuns(history.patternTasks, budget.seedRepeats),
+            1,
+          ),
+        })
+      : null) ??
+    'enough'
+  );
 };

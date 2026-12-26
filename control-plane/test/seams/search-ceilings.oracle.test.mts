@@ -18,7 +18,7 @@ interface History extends PlannedSearch {
 }
 
 const HISTORIES: readonly History[] = PLANNED_SEARCHES.flatMap((each) =>
-  [5, 40].map((ceiling) => ({ ...each, ceiling })),
+  [5, 40, 80].map((ceiling) => ({ ...each, ceiling })),
 );
 
 const wordOf = (answer: Answer): string =>
@@ -28,14 +28,16 @@ oracleProperty({
   id: 'search-ceilings',
   law: {
     statement:
-      'When Spotlight refuses a search because its ceiling is too low and names the ceiling it needs, that ceiling is enough: a person who sets it, to the cent or as the whole amount that Spotlight proposes, is not refused again for the ceiling. A ceiling a tenth below it is still too low.',
+      'When Spotlight refuses a search because its ceiling is too low, for the search or for replaying the tasks of a pattern first, and names the ceiling it needs, that ceiling is enough: a person who sets it, to the cent or as the whole amount that Spotlight proposes, is not refused again for the ceiling. A ceiling a tenth below it is still too low.',
     authority:
-      "comparable-sample.ts, at searchShortfall: 'The ceiling a search needs, so that a person raises it once'. comparable-sample.spec.ts: 'names one ceiling that pays for calibrating first as well as comparing, so the next refusal does not ask for more'. ceiling-raise.vo.ts: 'A written ceiling raised to what a refused start needs, rounded up to a whole amount'.",
+      "comparable-sample.ts, at searchShortfall: 'The ceiling a search needs, so that a person raises it once', and at patternSearchCeiling: 'read the same way'. comparable-sample.spec.ts: 'names one ceiling that pays for calibrating first as well as comparing, so the next refusal does not ask for more'. ceiling-raise.vo.ts: 'A written ceiling raised to what a refused start needs, rounded up to a whole amount'.",
     limits:
-      'The prices and the replay set stay as they are between the two starts, and the ceiling named is at most 1,000. A refusal for the tasks of the pattern alone, which names its own ceiling, is not covered, nor is the month of the line. Neither are searches whose ceiling Spotlight sizes itself.',
+      'The prices and the replay set stay as they are between the two starts, and the ceiling named is at most 1,000. The searches of a pattern replay six or twelve of its tasks. The month of the line is not covered. Neither are searches whose ceiling Spotlight sizes itself.',
   },
   owns: [
     'src/contexts/replays/domain/services/comparable-sample.ts#searchShortfall',
+    'src/contexts/replays/domain/services/comparable-sample.ts#patternSearchCeiling',
+    'src/contexts/replays/domain/services/comparable-sample.ts#ceilingThatSuffices',
     'src/contexts/replays/domain/services/comparable-sample.ts#comparableShortfall',
     'src/contexts/replays/domain/services/comparable-sample.ts#calibrationShortfall',
     'src/contexts/replays/domain/services/comparable-sample.ts#judgedSearchBudget',
