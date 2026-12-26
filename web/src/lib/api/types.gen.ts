@@ -460,9 +460,12 @@ export type FieldErrorResponseDto = {
 
 export type ProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;
@@ -10124,9 +10127,12 @@ export type ProblemCeilingRaiseResponseDto = {
 
 export type CeilingTooLowProblemResponseDto = {
   /**
-   * What kind of problem it is; stable, safe to branch on
+   * Stable problem identifier. Use this field for programmatic error handling.
    */
   type: string;
+  /**
+   * Human-readable summary. The wording can change.
+   */
   title: string;
   status: number;
   detail: string;

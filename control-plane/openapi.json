@@ -30884,11 +30884,12 @@
           "type": {
             "type": "string",
             "example": "urn:spotlight:problem:version-conflict",
-            "description": "What kind of problem it is; stable, safe to branch on"
+            "description": "Stable problem identifier. Use this field for programmatic error handling."
           },
           "title": {
             "type": "string",
-            "example": "The integration changed since it was read"
+            "example": "The integration changed since it was read",
+            "description": "Human-readable summary. The wording can change."
           },
           "status": {
             "type": "number",
@@ -30896,7 +30897,7 @@
           },
           "detail": {
             "type": "string",
-            "example": "The integration changed since you read it. Please send the current version as If-Match. Current version: 4"
+            "example": "This integration has changed. Reload it and set If-Match to the new ETag. Current version: 4"
           },
           "errors": {
             "description": "Each field that is wrong, when the request was invalid",
@@ -53323,11 +53324,12 @@
           "type": {
             "type": "string",
             "example": "urn:spotlight:problem:version-conflict",
-            "description": "What kind of problem it is; stable, safe to branch on"
+            "description": "Stable problem identifier. Use this field for programmatic error handling."
           },
           "title": {
             "type": "string",
-            "example": "The integration changed since it was read"
+            "example": "The integration changed since it was read",
+            "description": "Human-readable summary. The wording can change."
           },
           "status": {
             "type": "number",
@@ -53335,7 +53337,7 @@
           },
           "detail": {
             "type": "string",
-            "example": "The integration changed since you read it. Please send the current version as If-Match. Current version: 4"
+            "example": "This integration has changed. Reload it and set If-Match to the new ETag. Current version: 4"
           },
           "errors": {
             "description": "Each field that is wrong, when the request was invalid",

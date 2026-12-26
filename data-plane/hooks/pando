@@ -41,7 +41,9 @@ store=$(field store)
 volume_of() { printf 'spotlight-%s' "$1"; }
 
 # Pando prints its JSON events on stdout, and repeats an error on stderr as "Error: <message>".
-# Prefer stable checkpoint identifiers. Older daemons only provide the message.
+# pando_json converts the JSON reason checkpoint-exists into a marker for snapshot.
+# For docker volume create, the plugin itself prefixes Docker’s Err with [pando:checkpoint-not-found].
+# Keep the message suffix checks for older daemons and plugins.
 # The error event is the reason; the stderr line is a last resort, for an argument error or a crash with no event.
 pando_json() {
   out=$(pando --json "$@" 2>&1)
