@@ -5,6 +5,7 @@ import {
   type DiffHunk,
   HUNK_HEADER,
   PLAIN_FILE_MODE,
+  hasContent,
 } from '@change-review/domain/value-objects/diff.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -89,7 +90,7 @@ const placed = (hunks: readonly DiffHunk[]): string[] => {
 export class GitPatchWriter implements PatchWriterPort {
   patchOf(diff: Diff, hunks: ReadonlySet<string>): string {
     return diff.files
-      .filter((file) => !file.binary || nonEmpty(file.binaryPatch))
+      .filter(hasContent)
       .flatMap((file) => {
         const chosen = file.hunks.filter((hunk) => hunks.has(hunk.id));
 

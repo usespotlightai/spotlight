@@ -742,7 +742,11 @@ describe('RedraftChangeStack', () => {
       )
       .recordResult(
         RunnerId.of('checker_1'),
-        { steps: ready.checkSteps(ready.entries()), layers: ready.layers() },
+        {
+          steps: ready.checkSteps(ready.entries()),
+          layers: ready.layers(),
+          leftOut: [],
+        },
         [
           { step: WHOLE_STEP, passed: true, output: '', durationMs: 1 },
           {

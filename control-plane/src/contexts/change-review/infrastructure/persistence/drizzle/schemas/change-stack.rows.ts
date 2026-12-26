@@ -28,8 +28,14 @@ export interface StoredFile {
   readonly status: DiffFileStatus;
   readonly binary: boolean;
   readonly modes?: FileModes;
-  readonly binaryPatch?: string;
+
   readonly hunks: readonly StoredHunk[];
+}
+
+/** Git's binary patch of the file at this place in the files. Kept apart from them: it is large, and no page reads it. */
+export interface StoredBinaryPatch {
+  readonly file: number;
+  readonly patch: string;
 }
 
 interface StoredNote {

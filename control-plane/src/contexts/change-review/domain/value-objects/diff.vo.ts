@@ -1,6 +1,7 @@
 import { InvalidDiffError } from '@change-review/domain/exceptions/invalid-diff.error';
 import { HunkId } from '@change-review/domain/value-objects/stack-ids';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const MAX_HUNKS = 2_000;
 
@@ -37,6 +38,11 @@ export interface DiffFile {
   readonly binaryPatch?: string;
   readonly hunks: readonly DiffHunk[];
 }
+
+/** Whether a check has all of the file: the runner leaves out binary content that it cannot send. */
+export const hasContent = (
+  file: Pick<DiffFile, 'binary' | 'binaryPatch'>,
+): boolean => !file.binary || nonEmpty(file.binaryPatch);
 
 export interface UnnamedHunk {
   readonly oldStart: number;

@@ -25,6 +25,7 @@ import {
 } from '@change-review/domain/value-objects/stack-ids';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 import type {
+  StoredBinaryPatch,
   StoredCohort,
   StoredFacts,
   StoredFile,
@@ -52,18 +53,30 @@ export const entryOf = (stored: {
   layer: LayerId.of(stored.layer),
 });
 
-export const diffOf = (files: readonly StoredFile[]): Diff =>
-  Diff.of(
-    files.map((file) => ({
-      path: file.path,
-      previousPath: file.previousPath,
-      status: file.status,
-      binary: file.binary,
-      ...(file.modes && { modes: file.modes }),
-      ...(nonEmpty(file.binaryPatch) && { binaryPatch: file.binaryPatch }),
-      hunks: file.hunks.map((hunk) => ({ ...hunk, id: HunkId.of(hunk.id) })),
-    })),
+export const diffOf = (
+  files: readonly StoredFile[],
+  binaryPatches: readonly StoredBinaryPatch[] = [],
+): Diff => {
+  const patches = new Map(
+    binaryPatches.map((each) => [each.file, each.patch] as const),
   );
+
+  return Diff.of(
+    files.map((file, at) => {
+      const binaryPatch = patches.get(at);
+
+      return {
+        path: file.path,
+        previousPath: file.previousPath,
+        status: file.status,
+        binary: file.binary,
+        ...(file.modes && { modes: file.modes }),
+        ...(nonEmpty(binaryPatch) && { binaryPatch }),
+        hunks: file.hunks.map((hunk) => ({ ...hunk, id: HunkId.of(hunk.id) })),
+      };
+    }),
+  );
+};
 
 export const factsOf = (stored: StoredFacts): StackFacts =>
   StackFacts.of({
@@ -217,9 +230,15 @@ export const fileRows = (files: readonly DiffFile[]): StoredFile[] =>
     status: file.status,
     binary: file.binary,
     ...(file.modes && { modes: { ...file.modes } }),
-    ...(nonEmpty(file.binaryPatch) && { binaryPatch: file.binaryPatch }),
     hunks: file.hunks.map((hunk) => ({ ...hunk })),
   }));
+
+export const binaryPatchRows = (
+  files: readonly DiffFile[],
+): StoredBinaryPatch[] =>
+  files.flatMap(({ binaryPatch }, file) =>
+    nonEmpty(binaryPatch) ? [{ file, patch: binaryPatch }] : [],
+  );
 
 export const factRows = (facts: DiffFacts): StoredFacts => ({
   hunks: facts.hunks.map((each) => ({ ...each })),

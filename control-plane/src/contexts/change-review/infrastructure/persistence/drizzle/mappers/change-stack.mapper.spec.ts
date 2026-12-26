@@ -8,6 +8,7 @@ import {
 } from '@change-review/domain/value-objects/stack-ids';
 import { GitDiffReader } from '@change-review/infrastructure/change-stacks/git-diff.reader';
 import {
+  binaryPatchRows,
   diffOf,
   fileRows,
   stageOf,
@@ -242,7 +243,10 @@ describe('fileRows', () => {
         '',
       ].join('\n'),
     );
-    const stored = diffOf(structuredClone(fileRows(diff.files)));
+    const files = structuredClone(fileRows(diff.files));
+    const stored = diffOf(files, structuredClone(binaryPatchRows(diff.files)));
+
+    expect(JSON.stringify(files)).not.toContain('GIT binary patch');
 
     expect(stored.equals(diff)).toBe(true);
     expect(stored.files.map(({ modes }) => modes)).toEqual([
