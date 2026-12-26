@@ -56,7 +56,9 @@ describe('the pending judgings among those asked for', () => {
         .leaseJob(NOW)
         .waitJob(NOW),
     );
-    await judgings.add(ChangeJudging.ownWork({ ...askOf(waiting), judgedBy: 'judge_1' }));
+    await judgings.add(
+      ChangeJudging.ownWork({ ...askOf(waiting), judgedBy: 'judge_1' }),
+    );
     await judgings.add(
       ChangeJudging.requested({ ...askOf(done), judgedBy: null })
         .leaseJob(NOW)
@@ -75,6 +77,33 @@ describe('the pending judgings among those asked for', () => {
       attempt: 1,
     });
     expect(await judgings.pendingOf([])).toEqual([]);
+  });
+});
+
+describe('the judge a judging is asked of', () => {
+  it('is kept from the asking, and from its first session where none was named', async () => {
+    const named = RunId.of(randomUUID());
+    const unnamed = RunId.of(randomUUID());
+
+    await judgings.add(
+      ChangeJudging.requested({ ...askOf(named), judgedBy: 'judge_1' }),
+    );
+    await judgings.add(
+      ChangeJudging.requested({ ...askOf(unnamed), judgedBy: null }),
+    );
+    await judgings.save(
+      present(await judgings.of(unnamed, 1))
+        .leaseJob(NOW)
+        .judgedOn('judge_1', NOW)
+        .waitJob(NOW),
+    );
+
+    for (const run of [named, unnamed]) {
+      const read = present(await judgings.of(run, 1));
+
+      expect(read.judgedBy).toBe('judge_1');
+      expect(read.judgedOn('judge_2', NOW).failure?.code).toBe('judge-changed');
+    }
   });
 });
 
