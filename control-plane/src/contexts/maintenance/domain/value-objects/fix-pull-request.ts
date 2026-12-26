@@ -47,8 +47,7 @@ export const landedAgainAt = (
         pullRequests.filter(
           (each) =>
             revert.fix?.equals(each.url) !== true &&
-            each.mergedAt != null &&
-            each.mergedAt.getTime() > revert.at.getTime(),
+            (each.mergedAt?.getTime() ?? 0) > revert.at.getTime(),
         ),
       )
     : null;

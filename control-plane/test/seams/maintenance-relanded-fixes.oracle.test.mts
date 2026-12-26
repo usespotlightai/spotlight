@@ -176,7 +176,7 @@ oracleProperty({
   id: 'maintenance-relanded-fixes',
   law: {
     statement:
-      'Once a person reverted the fix of a pattern’s task, the pattern waits for the team because of the last revert, unless the same task merged another pull request after it: then the pattern is being checked since that merge, never solved by it alone. A merge in the same moment as the revert does not count, and neither does one before it. The order in which Spotlight hears of the merges and reverts changes nothing, nor does hearing one again or never following one, once it swept twice. The filing counts once: as merged while the fix is checked, as closed while the pattern waits. A notice of a revert is open exactly while the pattern waits because of it. Once a person dismissed the pattern after a revert, or filed it to another task, that stands whatever is heard later.',
+      'Once a person reverted the fix of a pattern’s task, the pattern waits for the team because of the last revert, unless the same task merged another pull request after it: then the pattern is being checked since that merge, never solved by it alone. A merge in the same moment as the revert does not count, and neither does one before it. The order in which Spotlight hears of the merges and reverts changes nothing, and once it followed each it needs no sweep for that. Hearing one again changes nothing either, nor does never following one, once it swept twice. The filing counts once: as merged while the fix is checked, as closed while the pattern waits. A notice of a revert is open exactly while the pattern waits because of it. Once a person dismissed the pattern after a revert, or filed it to another task, that stands whatever is heard later.',
     authority:
       "The owner's rule of 2026-12-26: a reverted fix that the same task lands again counts as fix merged, being checked. pattern.aggregate.spec.ts: 'counts as fix merged, being checked, once its task lands the reverted fix again with another pull request', 'stays with the team when nothing shows that the other pull request merged after the revert', 'moves no more once a person decided about it after the revert' and 'goes back to the team at the revert of the fix that landed again, as at the first, and at one in the same moment as the merge'.",
     limits:
@@ -375,7 +375,15 @@ oracleProperty({
       }
     };
 
-    for (const step of [...steps, 'a sweep' as const, 'a sweep' as const]) {
+    const standing = () => ({
+      state: pattern.state,
+      fixedAt: pattern.fixingSince?.toISOString() ?? null,
+      revertOf: pattern.fixRevert?.fix?.value ?? null,
+      merged: pattern.history.merged,
+      closed: pattern.history.closed,
+      notices: [...notices],
+    });
+    const take = async (step: Step) => {
       now = new Date(now.getTime() + HOUR_MS);
 
       if (step === 'a sweep') {
@@ -400,27 +408,37 @@ oracleProperty({
           task: pattern.fixedIn?.value ?? null,
         };
       }
+    };
+
+    for (const step of steps) {
+      await take(step);
     }
+    // The events alone, once each was followed, leave it where the sweeps do.
+    observe('heard', lost === null ? standing() : null);
+
+    await take('a sweep');
+    await take('a sweep');
 
     observe('decided', decided);
     observe('standing', {
       state: pattern.state,
       task: pattern.fixedIn?.value ?? null,
     });
-    observe('pattern', {
-      state: pattern.state,
-      fixedAt: pattern.fixingSince?.toISOString() ?? null,
-      revertOf: pattern.fixRevert?.fix?.value ?? null,
-      merged: pattern.history.merged,
-      closed: pattern.history.closed,
-      notices: [...notices],
-    });
+    observe('pattern', standing());
   }),
   check: (_history, observations, expected): Verdict => {
     const decided = seen(observations, 'decided');
 
     return (
       differs('error', 'no errors', seen(observations, 'error'), null) ??
+      (decided === null && seen(observations, 'heard') !== null
+        ? differs(
+            'heard',
+            'where the last revert and merge leave it, before any sweep',
+            seen(observations, 'heard'),
+            expected,
+          )
+        : null) ??
       (decided === null
         ? differs(
             'pattern',
@@ -450,6 +468,19 @@ oracleProperty({
       history: { enumerated: 0 },
       corrupt: saying('pattern', {
         state: 'resolved',
+        fixedAt: null,
+        revertOf: null,
+        merged: 1,
+        closed: 0,
+        notices: [],
+      }),
+    },
+    {
+      name: 'a revert heard late sends it back until the next sweep',
+      law: 'where the last revert and merge leave it, before any sweep',
+      history: { enumerated: 0 },
+      corrupt: saying('heard', {
+        state: 'fixing',
         fixedAt: null,
         revertOf: null,
         merged: 1,

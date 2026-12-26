@@ -10,8 +10,10 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { aFixingPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
-import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import {
+  aFixingPattern,
+  aSearchedPattern,
+} from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';

@@ -976,9 +976,11 @@ describe('following maintenance through', () => {
             closed: each.mergedAt !== null,
           })),
         }),
-        mergedPullRequests: async ([taskId]) =>
+        mergedPullRequests: async (taskIds) =>
           pullRequests.flatMap(({ url, mergedAt }) =>
-            taskId && mergedAt ? [{ taskId, url, mergedAt }] : [],
+            mergedAt
+              ? taskIds.map((taskId) => ({ taskId, url, mergedAt }))
+              : [],
           ),
       }),
       partial<RoutesPort>({}),
