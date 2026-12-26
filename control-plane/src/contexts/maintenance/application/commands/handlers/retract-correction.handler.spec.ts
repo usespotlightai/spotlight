@@ -54,6 +54,7 @@ const handling = (stored: Correction) => {
   const handler = new RetractCorrectionHandler(
     new TeamCorrections(
       new MaintenanceAccess({
+        maySpend: async () => false,
         viewerOf: async () => ({ workspaceId: WORKSPACE, by: UserId.of('u') }),
       }),
       { find: async () => [stored] },
