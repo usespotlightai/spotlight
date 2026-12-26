@@ -239,7 +239,10 @@ describe('patterns of one cause (R7-7)', () => {
       .post(
         `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}/unlink`,
       )
-      .set(TEST_USER_HEADER, await insertReader(db, team.workspaceId))
+      .set(
+        TEST_USER_HEADER,
+        await insertReader(app.get(DRIZZLE), team.workspaceId),
+      )
       .expect(403);
     expect(JSON.stringify(refused.body)).toContain(
       'Only members of the team and workspace admins can unlink its patterns.',
