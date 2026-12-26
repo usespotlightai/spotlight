@@ -1,4 +1,4 @@
-// The tokens of one connection while calls and the pass that refreshes ahead of time renew it, the service answers late or not at all, and a person disconnects it or connects it again.
+// The tokens of one connection, at a service that gives a new refresh key each time or keeps the first, while calls and the pass that refreshes ahead of time renew it, the service answers late or not at all, and a person disconnects it or connects it again.
 //
 //   a call is refused; a call is refused; the service renews; 1 s passes   // → one renewal, and both calls get its token
 //   a call is refused; 31 s pass; a call is refused; the first answer is an outage; a call is refused
@@ -41,7 +41,8 @@ const STEPS = [
   'connected again',
 ] as const;
 
-type Step = (typeof STEPS)[number];
+// The last one only begins a history.
+type Step = (typeof STEPS)[number] | 'the service keeps its keys';
 
 type Answer = 'renews' | 'refuses' | 'outage';
 
@@ -73,12 +74,14 @@ const LEASE_LOOKS = 30 * LOOKS_EACH_SECOND;
 
 interface Held {
   token: number;
+  key: number;
   usable: boolean;
   renewal: { by: number; until: number } | null;
 }
 
 interface Sending {
   readonly by: number;
+  readonly token: number;
   readonly key: number;
   readonly call: number | null;
 }
@@ -87,7 +90,8 @@ const byRule = (steps: readonly Step[]): Lived => {
   let now = 0;
   let newest = 1;
   let renewals = 0;
-  let held: Held | null = { token: 1, usable: true, renewal: null };
+  let held: Held | null = { token: 1, key: 1, usable: true, renewal: null };
+  const keeps = steps.includes('the service keeps its keys');
   const sent: number[] = [];
   const calls: Got[] = [];
   const sending: Sending[] = [];
@@ -96,8 +100,13 @@ const byRule = (steps: readonly Step[]): Lived => {
   const renews = (stored: Held, call: number | null): void => {
     renewals += 1;
     stored.renewal = { by: renewals, until: now + LEASE_LOOKS };
-    sent.push(stored.token);
-    sending.push({ by: renewals, key: stored.token, call });
+    sent.push(stored.key);
+    sending.push({
+      by: renewals,
+      token: stored.token,
+      key: stored.key,
+      call,
+    });
   };
 
   // What a call whose token was refused does next, or that it still waits.
@@ -135,7 +144,8 @@ const byRule = (steps: readonly Step[]): Lived => {
       return;
     }
 
-    const stored = held?.token === one.key ? held : null;
+    const stored = held?.key === one.key ? held : null;
+    const holds = stored?.renewal?.by === one.by;
     let got: Got = 'none';
 
     if (answer === 'renews') {
@@ -143,17 +153,24 @@ const byRule = (steps: readonly Step[]): Lived => {
       got = newest;
 
       if (stored) {
-        held = { token: newest, usable: true, renewal: null };
+        held = {
+          token: newest,
+          key: keeps ? stored.key : newest,
+          usable: true,
+          renewal: null,
+        };
       }
     } else if (answer === 'refuses') {
-      if (stored) {
+      const othersTurn = !!stored?.renewal && stored.renewal.until > now;
+
+      if (stored && (holds || (!othersTurn && stored.token === one.token))) {
         stored.usable = false;
         stored.renewal = null;
       }
     } else {
       got = 'outage';
 
-      if (stored?.renewal?.by === one.by) {
+      if (stored && holds) {
         stored.renewal = null;
       }
     }
@@ -187,7 +204,7 @@ const byRule = (steps: readonly Step[]): Lived => {
       held = null;
     } else if (step === 'connected again') {
       newest += 1;
-      held = { token: newest, usable: true, renewal: null };
+      held = { token: newest, key: newest, usable: true, renewal: null };
     }
 
     for (
@@ -226,10 +243,14 @@ const TEAMS = ConnectionOwner.team();
 const TOKEN_URL = 'https://api.linear.app/oauth/token';
 const AGREED = goingTo('https://api.linear.app').refreshingAt(TOKEN_URL);
 
-const tokensNumbered = (number: number, minutes: number): OAuthTokens =>
+const tokensNumbered = (
+  number: number,
+  minutes: number,
+  key: string | null = `key-${number}`,
+): OAuthTokens =>
   OAuthTokens.of({
     accessToken: `token-${number}`,
-    refreshToken: `key-${number}`,
+    refreshToken: key,
     expiresAt: new Date(NOW.getTime() + minutes * 60_000),
   });
 
@@ -243,6 +264,7 @@ const settled = (): Promise<void> =>
 const lived = async (steps: readonly Step[]): Promise<Lived> => {
   let now = NOW.getTime();
   let newest = 1;
+  const keeps = steps.includes('the service keeps its keys');
   const connections = new InMemoryIntegrationConnections();
   const sent: number[] = [];
   const calls: Got[] = [];
@@ -265,7 +287,9 @@ const lived = async (steps: readonly Step[]): Promise<Lived> => {
               newest += 1;
               resolve({
                 kind: 'refreshed',
-                tokens: tokensNumbered(newest, 60),
+                tokens: keeps
+                  ? tokensNumbered(newest, 60, null)
+                  : tokensNumbered(newest, 60),
                 tokenUrl: TOKEN_URL,
               });
             }
@@ -290,7 +314,8 @@ const lived = async (steps: readonly Step[]): Promise<Lived> => {
       client: OAuth2ClientId.of('client_1'),
       tokens: tokensNumbered(newest, minutes),
       agreed: AGREED,
-      at: new Date(now),
+      // Never two at the very same time.
+      at: new Date(now + newest),
     });
   const refusedCall = (token: AccessToken): void => {
     const call = calls.push('waits') - 1;
@@ -342,7 +367,7 @@ const lived = async (steps: readonly Step[]): Promise<Lived> => {
               tokensNumbered(newest, 60),
               OAuth2ClientId.of('client_1'),
               AGREED,
-              new Date(now),
+              new Date(now + newest),
             )
           : connect(60),
       );
@@ -377,29 +402,53 @@ const lived = async (steps: readonly Step[]): Promise<Lived> => {
   };
 };
 
+const KEEPS = 'the service keeps its keys';
+
+// Two callers wait for the service, and the second one holds the renewal.
+const TAKEN_OVER = [
+  'a call is refused',
+  '31 s pass',
+  'a call is refused',
+] as const;
+
 oracleProperty({
   id: 'connection-renewals',
   law: {
     statement:
-      'One caller at a time renews a connection, for 30 seconds: its refresh key goes to the service again only after an outage was the answer to the caller that holds the renewal, or once those 30 seconds are over. A call whose token the service refused gets the token that is stored if it is another one. Else it renews the token itself, or looks again for 30 seconds while somebody else does. It gets none if the service refuses the key or if there is no connection that can be used. What a renewal brings is stored only while the connection still has the key that was sent, so a connection that was made again keeps its own tokens, and one that is gone does not come back. An answer to a key that is still stored counts, however late it is: new tokens make the connection good again, and a refusal means that the person is asked to connect again. An outage changes nothing but that others may renew.',
+      'One caller at a time renews a connection, for 30 seconds: its refresh key goes to the service again only after an outage was the answer to the caller that holds the renewal, or once those 30 seconds are over. A call whose token the service refused gets the token that is stored if it is another one. Else it renews the token itself, or looks again for 30 seconds while somebody else does. It gets none if the service refuses the key or if there is no connection that can be used. What a renewal brings is stored only while the connection still has the key that was sent, so a connection that was made again keeps its own tokens, and one that is gone does not come back. New tokens for a key that is still stored count, however late they are, and make the connection good again. A refusal of the caller that holds the renewal means that the person is asked to connect again. A refusal of an earlier caller means it only if nobody else renews now and nobody did since. An outage changes nothing but that others may renew.',
     authority:
-      "integration-connection.aggregate.spec.ts: 'is claimed for refresh by one caller until the lease runs out', 'knows whether the token the service did not accept is still the one it has', 'applies a refresh only to the refresh token it was made from', 'takes new tokens when connected again, clearing a failed refresh and a claim, and says so' and 'is unusable once its refresh failed'; integrations.connection-refresh.spec.ts, 'keeps a connection whose service is down, and refreshes it in a later pass' and 'leaves a connection that someone else refreshes to them'; oauth2-exchange.ts, 'An outage of the service is thrown, as the token may still be good.' That a call gets the token it renewed although the connection was made again or removed meanwhile, and that only who holds a renewal gives it back, is the rule of this oracle.",
+      "integration-connection.aggregate.spec.ts: 'is claimed for refresh by one caller until the lease runs out', 'knows whether the token the service did not accept is still the one it has', 'applies a refresh only to the refresh token it was made from', 'counts a refusal that comes late only if nobody else refreshes, and nobody did since', 'takes new tokens when connected again, clearing a failed refresh and a claim, and says so' and 'is unusable once its refresh failed'; integrations.connection-refresh.spec.ts, 'keeps a connection whose service is down, and refreshes it in a later pass' and 'leaves a connection that someone else refreshes to them'; oauth2-exchange.ts, 'An outage of the service is thrown, as the token may still be good.' That a call gets the token it renewed although the connection was made again or removed meanwhile, that only who holds a renewal gives it back, and which late refusals count, is the rule of this oracle.",
     limits:
-      'One connection of a team, whose first token ends in four minutes, with a definition that does not change; connection-token-hosts has where tokens go. Up to four steps after a first call. Every write reaches the database.',
+      'One connection of a team, whose first token ends in four minutes, with a definition that does not change; connection-token-hosts has where tokens go. The service gives a new refresh key with each token, or keeps the first one and names none. Up to four steps after a first call. Where the service keeps its keys, up to three after a first call, or after a second one that took over. Every write reaches the database, and no other comes between what one caller reads and writes at once; integrations.connection-refresh.spec.ts has that.',
   },
   owns: [
     'src/contexts/integrations/application/services/connection-refresh.service.ts#ConnectionRefresh.afterUnauthorized',
     'src/contexts/integrations/application/services/connection-refresh.service.ts#ConnectionRefresh.ahead',
     'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.claimRefresh',
-    'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.refreshReleased',
+    'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.refreshReleasedBy',
     'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.refreshedWith',
-    'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.refreshFailed',
+    'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.refreshFailedFor',
     'src/contexts/integrations/domain/aggregates/integration-connection.aggregate.ts#IntegrationConnection.reconnectedWith',
   ],
-  histories: sequences(STEPS, 4).map((steps): readonly Step[] => [
-    'a call is refused',
-    ...steps,
-  ]),
+  histories: [
+    ...new Map(
+      [
+        ...sequences(STEPS, 4).map((steps): readonly Step[] => [
+          'a call is refused',
+          ...steps,
+        ]),
+        ...[
+          [KEEPS, 'a call is refused'] as const,
+          [KEEPS, ...TAKEN_OVER] as const,
+        ].flatMap((beginning) =>
+          sequences(STEPS, 3).map((steps): readonly Step[] => [
+            ...beginning,
+            ...steps,
+          ]),
+        ),
+      ].map((steps) => [steps.join('; '), steps]),
+    ).values(),
+  ],
   label: (steps) => steps.join('; '),
   model: byRule,
   driver: noting(async (steps, observe) => {

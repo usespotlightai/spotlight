@@ -186,7 +186,7 @@ export class ConnectionRefresh {
       (result.kind === 'moved-token-url' && over)
     ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshFailed(at),
+        current.refreshFailedFor(claimed, at),
       );
     }
 
@@ -209,7 +209,7 @@ export class ConnectionRefresh {
     change: (current: IntegrationConnection) => IntegrationConnection,
   ): Promise<void> {
     for (let attempt = 1; ; attempt++) {
-      // Read again also the first time. One that was removed and made again counts its versions from the start, so its version alone does not tell it from the one that was claimed.
+      // Read again also the first time, as another server can have written it since it was claimed.
       const current = await this.connections.of(
         claimed.teamId,
         claimed.integration,
@@ -220,8 +220,14 @@ export class ConnectionRefresh {
         return;
       }
 
+      const changed = change(current);
+
+      if (changed === current) {
+        return;
+      }
+
       try {
-        await this.connections.save(change(current));
+        await this.connections.save(changed);
         return;
       } catch (error) {
         if (

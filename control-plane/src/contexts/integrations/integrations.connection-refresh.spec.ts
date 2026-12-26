@@ -346,6 +346,72 @@ describe('RefreshConnections', () => {
     );
   });
 
+  it('claims nothing of a connection that was removed and made again since it was read', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    const save = connections.save.bind(connections);
+    vi.spyOn(connections, 'save').mockImplementationOnce(async (claimed) => {
+      await connections.remove(present(await storedNow(connections)));
+      await save(
+        IntegrationConnection.connectFrom({
+          workspaceId: claimed.workspaceId,
+          teamId: claimed.teamId,
+          integration: claimed.integration,
+          owner: claimed.owner,
+          client: claimed.client,
+          tokens: OAuthTokens.of({ accessToken: 'xoxb-again' }),
+          agreed: goingTo('https://slack.com'),
+          at: NOW,
+        }),
+      );
+      expect((await storedNow(connections))?.version).toBe(claimed.version);
+      await save(claimed);
+    });
+
+    await it.refresh();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again',
+    );
+  });
+
+  it('keeps a connection that another server renewed, when the service refuses the first one late', async () => {
+    const { it, connections, refresh, later } = refreshing([nearing()]);
+    const answers: ((tokens: OAuthTokens | null) => void)[] = [];
+    refresh.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const asked = (times: number) =>
+      vi.waitFor(() => {
+        expect(refresh).toHaveBeenCalledTimes(times);
+      });
+
+    const slow = it.refresh();
+    await asked(1);
+    later(0.5);
+    const other = it.refresh();
+    await asked(2);
+    // The service gives no new refresh token, so the first one stays.
+    answers.pop()?.(
+      OAuthTokens.of({
+        accessToken: 'xoxb-new',
+        expiresAt: new Date('2026-09-07T11:00:00.000Z'),
+      }),
+    );
+    await other;
+    connections.saved.length = 0;
+    answers.pop()?.(null);
+    await slow;
+
+    const stored = await storedNow(connections);
+    expect(stored?.accessToken.value).toBe('xoxb-new');
+    expect(stored?.usable).toBe(true);
+    expect(connections.saved).toEqual([]);
+  });
+
   it('leaves the tokens alone of a connection that was made again just after it was claimed', async () => {
     const { it, connections, refresh } = refreshing([nearing()]);
     const save = connections.save.bind(connections);
@@ -660,7 +726,7 @@ describe('a connection that is settled just before its refresh', () => {
     ],
     [
       'finds that it cannot be refreshed',
-      (stored: IntegrationConnection) => stored.refreshFailed(NOW),
+      (stored: IntegrationConnection) => stored.refreshFailedFor(stored, NOW),
     ],
   ])('is left to the other server that %s first', async (_what, other) => {
     const { result, refresh } = await settledAs(other);

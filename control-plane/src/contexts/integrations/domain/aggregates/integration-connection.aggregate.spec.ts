@@ -207,11 +207,14 @@ describe('IntegrationConnection', () => {
     const expiring = rehydrated({
       expiresAt: new Date('2026-09-07T10:01:00.000Z'),
     });
-    const failed = expiring.refreshFailed(NOW);
+    const failed = expiring.refreshFailedFor(expiring, NOW);
 
     expect(failed.refreshFailedAt).toEqual(NOW);
     expect(failed.needsRefresh(NOW)).toBe(false);
-    expect(failed.refreshFailed(NOW).refreshFailedAt).toEqual(NOW);
+    expect(
+      failed.refreshFailedFor(failed, new Date(NOW.getTime() + 1_000))
+        .refreshFailedAt,
+    ).toEqual(NOW);
   });
 
   it('cannot be read back without a version', () => {
@@ -305,7 +308,7 @@ describe('IntegrationConnection', () => {
     expect(claimed.refreshedWith(tokens(), TOKEN_URL).isClaimedAt(NOW)).toBe(
       false,
     );
-    expect(claimed.refreshFailed(NOW).isClaimedAt(NOW)).toBe(false);
+    expect(claimed.refreshFailedFor(claimed, NOW).isClaimedAt(NOW)).toBe(false);
     expect(claimed.refreshReleasedBy(claimed).isClaimedAt(NOW)).toBe(false);
   });
 
@@ -316,6 +319,37 @@ describe('IntegrationConnection', () => {
 
     expect(second.refreshReleasedBy(first).isClaimedAt(later)).toBe(true);
     expect(second.refreshReleasedBy(second).isClaimedAt(later)).toBe(false);
+  });
+
+  it('counts a refusal that comes late only if nobody else refreshes, and nobody did since', () => {
+    const later = new Date(NOW.getTime() + 30_000);
+    const first = rehydrated().claimRefresh(NOW);
+    const second = first.claimRefresh(later);
+    const renewed = second.refreshedWith(
+      tokens({ accessToken: 'xoxb-2', refreshToken: null }),
+      TOKEN_URL,
+    );
+
+    expect(second.refreshFailedFor(first, later)).toBe(second);
+    expect(renewed.refreshFailedFor(first, later)).toBe(renewed);
+    expect(second.refreshFailedFor(second, later).usable).toBe(false);
+    expect(first.refreshFailedFor(first, later).usable).toBe(false);
+    expect(
+      second.refreshReleasedBy(second).refreshFailedFor(first, later).usable,
+    ).toBe(false);
+  });
+
+  it('knows when the stored connection was made, also once it is connected again', () => {
+    const connection = rehydrated();
+    const again = connection.reconnectedWith(
+      tokens(),
+      OAuth2ClientId.of('client_1'),
+      goingTo('https://slack.com'),
+      NOW,
+    );
+
+    expect(again.connectedAt).toEqual(NOW);
+    expect(again.connectedAtAsRead).toEqual(connection.connectedAt);
   });
 
   it('knows whether the token the service did not accept is still the one it has', () => {
@@ -331,7 +365,7 @@ describe('IntegrationConnection', () => {
 
   it('is unusable once its refresh failed', () => {
     expect(rehydrated().usable).toBe(true);
-    expect(rehydrated().refreshFailed(NOW).usable).toBe(false);
+    expect(rehydrated().refreshFailedFor(rehydrated(), NOW).usable).toBe(false);
   });
 
   it('remembers the OAuth client it was made through, and takes the new one when connected again', () => {
