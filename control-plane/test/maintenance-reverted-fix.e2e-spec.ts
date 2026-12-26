@@ -766,6 +766,8 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
         )
         .where(eq(schema.patternMember.patternId, surfaced.id));
       expect(sorted).toContainEqual({ source: 'revert' });
+      // It opens nothing by itself: a line that files by itself would file the pattern again.
+      expect(await patternIn(surfaced.id, 'surfaced')).toBeUndefined();
 
       taskMerged(fixTask, { 155: ago(1) });
       await app.get(FollowThrough).closed({
