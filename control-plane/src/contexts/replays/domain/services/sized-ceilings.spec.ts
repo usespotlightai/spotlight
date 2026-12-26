@@ -3,7 +3,7 @@ import {
   type ConfigPrice,
   calibrationStartNeed,
   plannedSearchRuns,
-  searchShortfall,
+  shortfallAtItsShare,
 } from '@replays/domain/services/comparable-sample';
 import {
   calibrationCeilingOf,
@@ -133,7 +133,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     };
     const shortAt = (ceiling: Money | null) =>
       ceiling &&
-      searchShortfall({
+      shortfallAtItsShare({
         ...small,
         calibrationTasks: 30,
         budget: small.budget.withCeiling(wholeCeilingOf(ceiling)),
@@ -167,7 +167,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     expect(sized.kind).toBe('fits');
     expect(
       sized.kind === 'fits' &&
-        searchShortfall({
+        shortfallAtItsShare({
           budget: sized.budget,
           split: SPLIT,
           calibrates: true,
