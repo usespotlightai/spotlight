@@ -26299,7 +26299,7 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now: it then starts one new check
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it: it then starts one new check
      */
     'Idempotency-Key': string;
   };

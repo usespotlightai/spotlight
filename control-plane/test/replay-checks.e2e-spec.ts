@@ -1387,6 +1387,49 @@ describe('a replay check', { timeout: 180_000 }, () => {
     ).toEqual([]);
   });
 
+  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked', async () => {
+    startingNoRuns();
+    await createSet([originals[1], await anOriginal()]);
+    const pushed = async (prompt: string, key: string, status = 201) =>
+      bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(
+            `${teamPath()}/replay-checks`,
+            checkBody(planned({ prompt }), 65),
+            key,
+          )
+          .expect(status),
+      );
+    const [one, other] = ['Build it, there.', 'Build it, and back.'];
+    const [oneKey, otherKey] = [randomUUID(), randomUUID()];
+    const first = await pushed(one, oneKey);
+
+    await replayStarted(first.replayId);
+    const baseline = present(await baselineOf(first));
+    await endReplay(first.replayId, () => true);
+    await endReplay(baseline, () => true);
+    expect((await readCheck(first.id)).result).toBe('passed');
+
+    const between = await pushed(other, otherKey);
+    await replayStarted(between.replayId);
+
+    const back = await pushed(one, randomUUID(), 200);
+
+    expect(back).toMatchObject({ id: first.id, reused: true });
+    expect(await readCheck(between.id)).toMatchObject({
+      result: 'undecided',
+      candidate: { stoppedBecause: 'superseded' },
+    });
+
+    const again = await Promise.all([1, 2].map(() => pushed(other, otherKey)));
+
+    expect(again[0].id).not.toBe(between.id);
+    expect(again[1].id).toBe(again[0].id);
+    expect((await readCheck(again[0].id)).result).toBe('running');
+    expect(await pushed(one, oneKey)).toMatchObject({ id: first.id });
+    expect((await readCheck(again[0].id)).result).toBe('undecided');
+  });
+
   it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);

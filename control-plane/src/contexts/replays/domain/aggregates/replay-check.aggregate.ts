@@ -191,6 +191,16 @@ export class ReplayCheck extends EventRecorder {
     );
   }
 
+  // Checks of a pull request replace one another in the order they start in, so each starts after those before it, also when the clocks of two servers differ.
+  static startsAfter(ofPullRequest: readonly ReplayCheck[], now: Date): Date {
+    return new Date(
+      Math.max(
+        now.getTime(),
+        ...ofPullRequest.map((each) => each.createdAt.getTime() + 1),
+      ),
+    );
+  }
+
   static rehydrate(state: State): ReplayCheck {
     return new ReplayCheck(ReplayCheck.ordered(state));
   }
@@ -345,14 +355,43 @@ export class ReplayCheck extends EventRecorder {
   }
 
   supersedes(earlier: ReplayCheck): boolean {
-    const { pullRequest } = this.state.ref;
+    return (
+      this.takesPlaceOf(earlier, this.state.ref.pullRequest) &&
+      earlier.createdAt < this.createdAt
+    );
+  }
 
+  // Once it answers a push of this pull request, the checks of the other changes of that pull request are of earlier pushes.
+  takesPlaceOf(other: ReplayCheck, pullRequest: number | null): boolean {
     return (
       pullRequest !== null &&
-      earlier.ref.pullRequest === pullRequest &&
-      earlier.station.stationId.equals(this.station.stationId) &&
-      earlier.createdAt < this.createdAt &&
-      !earlier.change.equals(this.change)
+      other.ref.pullRequest === pullRequest &&
+      other.station.stationId.equals(this.station.stationId) &&
+      !other.change.equals(this.change)
+    );
+  }
+
+  // Whether a later push took its place, or will as soon as the start of that push's check is heard. It then answers no push of its change any more. What a person stopped stays the answer.
+  wasReplacedAmong(
+    ofPullRequest: readonly ReplayCheck[],
+    standing: CheckStanding,
+  ): boolean {
+    const { result, replay } = standing;
+
+    if (this.wasStopped) {
+      return false;
+    }
+    if (result === 'undecided') {
+      return replay
+        ? replay.stoppedBecause === 'superseded' ||
+            this.wasReplacedAfter(replay)
+        : this.wasSuperseded;
+    }
+
+    return (
+      this.givesWay(standing) &&
+      result === 'running' &&
+      ofPullRequest.some((each) => each.supersedes(this))
     );
   }
 
@@ -540,7 +579,7 @@ export class ReplayCheck extends EventRecorder {
     return { check: this.superseded(ended > at ? ended : at), replay: null };
   }
 
-  private givesWay({ result, replay, baseline }: CheckStanding): boolean {
+  givesWay({ result, replay, baseline }: CheckStanding): boolean {
     if (!this.state.replayId) {
       return false;
     }

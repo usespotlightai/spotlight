@@ -320,12 +320,23 @@ const startingReplays = () =>
     judgesReading(),
   );
 
+const superseding = (clock: ClockPort = CLOCK) =>
+  new StopSupersededChecks(
+    checks,
+    memory.setRepository,
+    memory.whileRunsStart(),
+    evaluations(),
+    clock,
+    TRANSACTION,
+  );
+
 const start = async (
   station: unknown = PLAN,
   mayPlan: boolean | null = true,
   line?: unknown,
   clock: ClockPort = CLOCK,
   changed: PlannedChangesInput = {},
+  key = 'key-1',
 ): Promise<ReplayCheckStartedOutcome> => {
   for (const set of memory.sets.values()) {
     withAcceptedChanges(suppliers.insights, set);
@@ -348,6 +359,7 @@ const start = async (
       TRANSACTION,
       judgesReading(),
     ),
+    superseding(clock),
     evaluations(),
     new SearchReplaysToReuse(
       memory.replayRepository,
@@ -381,7 +393,7 @@ const start = async (
       },
       1,
       ACTOR,
-      'key-1',
+      key,
     ),
   );
 
@@ -1686,13 +1698,7 @@ describe('StopSupersededChecks', () => {
   };
 
   const stoppingSuperseded = async () => {
-    const stopping = new StopSupersededChecks(
-      checks,
-      memory.whileRunsStart(),
-      evaluations(),
-      CLOCK,
-      TRANSACTION,
-    );
+    const stopping = superseding();
 
     for (const event of memory.events.slice()) {
       if (event instanceof ReplayCheckStarted) {
@@ -1854,6 +1860,96 @@ describe('StopSupersededChecks', () => {
     await stoppingSuperseded();
 
     expect(replayOf(only).current).not.toBe('stopped');
+  });
+
+  describe('once a commit comes back', () => {
+    let minutes = 0;
+
+    beforeEach(() => {
+      minutes = 0;
+      answers = new Map();
+      keptAtStation();
+    });
+
+    const push = (change: 'A' | 'B', key = `push-${minutes + 1}`) => {
+      minutes += 1;
+      const at = new Date(NOW.getTime() + minutes * 60_000);
+
+      plannedAs(change === 'A' ? PLANNED_HASHES : changedOnce);
+
+      return start(
+        { ...PLAN, prompt: `Build it as ${change}.` },
+        true,
+        undefined,
+        { now: () => at, sleep: async () => {} },
+        {},
+        key,
+      );
+    };
+
+    const passed = async (id: string) => {
+      await startingBaselines();
+      await finished(ownReplayOf(id));
+      await finished(ReplayId.of(present((await read(id)).baselineReplayId)));
+      expect((await read(id)).result).toBe('passed');
+    };
+
+    it.each([
+      ['another key', 'push-3'],
+      ['the key it had', 'push-1'],
+    ])(
+      'stops the check of the push in between when a check that passed answers again, asked with %s',
+      async (_, key) => {
+        const first = idOf(await push('A'));
+        await passed(first);
+        const between = idOf(await push('B'));
+
+        expect(await push('A', key)).toMatchObject({ id: first });
+        expect(replayOf(between).stoppedBecause).toBe('superseded');
+        expect((await read(first)).result).toBe('passed');
+        expect(checks.stored.size).toBe(2);
+      },
+    );
+
+    it('starts a check of its own while the first runs, once a later push has one that will stop the first', async () => {
+      const first = idOf(await push('A'));
+      const between = idOf(await push('B'));
+      const last = idOf(await push('A'));
+
+      await stoppingSuperseded();
+
+      expect(last).not.toBe(first);
+      expect(replayOf(first).stoppedBecause).toBe('superseded');
+      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect((await read(last)).result).toBe('running');
+    });
+
+    it('is checked anew under the key of a check that was replaced, and answers that one from then on', async () => {
+      const first = idOf(await push('A'));
+      const between = idOf(await push('B'));
+      await stoppingSuperseded();
+
+      const again = idOf(await push('A', 'push-1'));
+      await stoppingSuperseded();
+
+      expect(again).not.toBe(first);
+      expect(replayOf(between).stoppedBecause).toBe('superseded');
+      expect((await read(again)).result).toBe('running');
+      expect(await push('A', 'push-1')).toEqual({
+        outcome: 'created',
+        id: again,
+        replayed: true,
+      });
+      expect(checks.stored.size).toBe(3);
+    });
+
+    it('answers a check that a person stopped to its key, and starts nothing', async () => {
+      const only = idOf(await push('A'));
+      await stop(only);
+
+      expect(await push('A', 'push-1')).toMatchObject({ id: only });
+      expect(checks.stored.size).toBe(1);
+    });
   });
 
   it('ends a check replaced after its replay ended and before its baseline started, and starts no baseline for it', async () => {

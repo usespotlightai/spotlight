@@ -619,16 +619,24 @@ describe('ReplayCheck, stopped', () => {
     const measured = { result: 'running' as const, baseline: shared };
     const running = started();
     const stopped = running.stop(stopping(), BY, NOW).check;
-    const later = { startedAt: new Date(NOW.getTime() + 60_000) };
-    const earlier = { startedAt: new Date(NOW.getTime() - 60_000) };
+    const at = (minutes: number) => ({
+      id: ReplayId.of(`replay_${minutes}`),
+      startedAt: new Date(NOW.getTime() + minutes * 60_000),
+      current: 'running' as const,
+    });
+    const later = at(1);
+    const earlier = at(-1);
 
     expect(running.keepsRunning(shared, measured)).toBe(true);
     expect(
       running.keepsRunning(shared, { ...measured, result: 'undecided' }),
     ).toBe(false);
     expect(stopped.keepsRunning(shared, measured)).toBe(false);
-    expect(running.baselinesAmong([earlier, later])).toEqual([earlier, later]);
-    expect(stopped.baselinesAmong([earlier, later])).toEqual([earlier]);
+    expect(running.baselinesAmong([earlier, later], own())).toEqual([
+      earlier,
+      later,
+    ]);
+    expect(stopped.baselinesAmong([earlier, later], own())).toEqual([earlier]);
     expect(stopped.wantsBaselineFor(own())).toBe(false);
   });
 
@@ -662,6 +670,107 @@ describe('ReplayCheck, stopped', () => {
     const stopped = started().stop(stopping(), BY, NOW).check;
 
     expect(stopped.superseded(NOW)).toBe(stopped);
+  });
+
+  it('measures against no baseline that was stopped before its replay started, unless that replay started with it', () => {
+    const at = (minutes: number, id: string) => ({
+      id: ReplayId.of(id),
+      startedAt: new Date(NOW.getTime() + minutes * 60_000),
+      current: 'stopped' as const,
+    });
+    const old = at(-2, 'replay_old');
+    const its = at(-1, 'replay_its');
+    const later = at(1, 'replay_later');
+
+    expect(
+      started().baselinesAmong([old, its, later], {
+        startedAt: NOW,
+        endedAt: null,
+        pairwiseReferenceId: ReplayId.of('replay_its'),
+      }),
+    ).toEqual([its, later]);
+  });
+
+  it('gives way to a later push while something of it is yet to be paid for', () => {
+    const at = new Date(NOW.getTime() + 60_000);
+    const check = started();
+    const ran = replayedAs(own(), () => 'completed');
+    const waiting = { result: 'running' as const, replay: ran, baseline: null };
+
+    const running = check.replaced({ ...waiting, replay: own() }, at);
+    expect(running.replay?.id.value).toBe('replay_1');
+    expect(running.check).toBe(check);
+
+    expect(check.replaced({ ...waiting, replay: null }, at)).toMatchObject({
+      replay: null,
+      check: { supersededAt: at },
+    });
+
+    const ended = check.replaced(waiting, at);
+    expect(ended.replay).toBeNull();
+    expect(ended.check.wasReplacedAfter(ran)).toBe(true);
+    expect(ended.check.wantsBaselineFor(ran)).toBe(false);
+
+    for (const goesOn of [
+      { ...waiting, baseline: baseline() },
+      { ...waiting, result: 'passed' as const, baseline: baseline() },
+      { ...waiting, result: 'undecided' as const },
+    ]) {
+      expect(check.replaced(goesOn, at)).toEqual({ check, replay: null });
+    }
+  });
+
+  it('answers no more once a later push of its pull request replaced it, or is about to, but stays the answer once a person stopped it', () => {
+    const check = started();
+    const change = StationHashes.of({
+      behaviour: '7'.repeat(64),
+      scoring: '9'.repeat(64),
+    });
+    const later = new Date(NOW.getTime() + 1);
+    const next = started({ candidateHashes: change, createdAt: later });
+    const elsewhere = started({
+      candidateHashes: change,
+      createdAt: later,
+      ref: PlannedRef.of({ pullRequest: 43 }),
+    });
+    const running = {
+      result: 'running' as const,
+      replay: own(),
+      baseline: null,
+    };
+    const halted = {
+      ...running,
+      result: 'undecided' as const,
+      replay: own().stop(NOW, BY, 'superseded'),
+    };
+
+    expect(check.wasReplacedAmong([check, elsewhere], running)).toBe(false);
+    expect(check.wasReplacedAmong([check, next], running)).toBe(true);
+    expect(next.wasReplacedAmong([check, next], running)).toBe(false);
+    expect(
+      check.wasReplacedAmong([check, next], { ...running, result: 'passed' }),
+    ).toBe(false);
+    expect(check.wasReplacedAmong([check], halted)).toBe(true);
+    expect(
+      check.wasReplacedAmong([check], {
+        ...halted,
+        replay: own().stop(NOW, BY, 'requested'),
+      }),
+    ).toBe(false);
+    expect(
+      check
+        .stop(stopping(), BY, NOW)
+        .check.wasReplacedAmong([check, next], halted),
+    ).toBe(false);
+  });
+
+  it('starts after every check of its pull request, also on a server whose clock is behind', () => {
+    const before = new Date(NOW.getTime() - 60_000);
+
+    expect(ReplayCheck.startsAfter([], before)).toEqual(before);
+    expect(ReplayCheck.startsAfter([started()], before)).toEqual(
+      new Date(NOW.getTime() + 1),
+    );
   });
 
   it('is no reason to keep a baseline running that is scored otherwise', () => {

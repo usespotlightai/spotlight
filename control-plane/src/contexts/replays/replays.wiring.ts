@@ -1385,6 +1385,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: StopSupersededChecks,
     inject: [
       DrizzleReplayCheckRepository,
+      DrizzleReplaySetRepository,
       DrizzleReplayRepository,
       CheckEvaluations,
       CLOCK,
@@ -1392,6 +1393,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       checks: DrizzleReplayCheckRepository,
+      sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
       evaluations: CheckEvaluations,
       clock: ClockPort,
@@ -1399,6 +1401,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) =>
       new StopSupersededChecks(
         checks,
+        sets,
         replays,
         evaluations,
         clock,
@@ -1486,6 +1489,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     StationConfigs,
     LiveCandidates,
     StartCheckReplays,
+    StopSupersededChecks,
     CheckEvaluations,
     SearchReplaysToReuse,
     DrizzleReplaySetRepository,

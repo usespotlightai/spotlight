@@ -55,6 +55,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -180,6 +181,11 @@ export class CheckedStation {
     this.minutes += 1;
   }
 
+  // As told by a server whose clock is behind the one that wrote last.
+  clockFallsBack(): void {
+    this.minutes -= 1;
+  }
+
   // A request that has read all it decides by, and is about to write.
   async asks(request: number, asked: CheckRequest): Promise<void> {
     let goOn = (): void => {};
@@ -244,6 +250,14 @@ export class CheckedStation {
     }
   }
 
+  protected stopped(replay: Replay): Replay {
+    return replay.stop(
+      this.clock.now(),
+      ChangeActor.spotlight(replay.workspaceId),
+      'requested',
+    );
+  }
+
   async resultOf(check: ReplayCheck): Promise<string> {
     return (await this.evaluations().of(check)).evaluation.result;
   }
@@ -280,13 +294,7 @@ export class CheckedStation {
   }
 
   replacementHeard(event: ReplayCheckStarted): Promise<void> {
-    return new StopSupersededChecks(
-      this.checks,
-      this.memory.whileRunsStart(),
-      this.evaluations(),
-      this.clock,
-      TRANSACTION,
-    ).started(event);
+    return this.superseding().started(event);
   }
 
   baselineRequestHeard(event: ReplayBaselineRequested): Promise<void> {
@@ -332,6 +340,19 @@ export class CheckedStation {
     );
   }
 
+  private superseding(
+    transaction: TransactionPort = TRANSACTION,
+  ): StopSupersededChecks {
+    return new StopSupersededChecks(
+      this.checks,
+      this.memory.setRepository,
+      this.memory.whileRunsStart(),
+      this.evaluations(),
+      this.clock,
+      transaction,
+    );
+  }
+
   private startingReplays(): StartCheckReplays {
     return new StartCheckReplays(
       this.checks,
@@ -359,6 +380,7 @@ export class CheckedStation {
       this.startsAtOnce
         ? this.startingReplays()
         : partial<StartCheckReplays>({ replayOf: async () => {} }),
+      this.superseding(transaction),
       this.evaluations(),
       new SearchReplaysToReuse(
         this.memory.replayRepository,

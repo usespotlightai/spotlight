@@ -23,6 +23,10 @@ import type { LiveCandidates } from '@replays/application/services/live-candidat
 import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import {
+  REPLAY_REVISION_ATTEMPTS,
+  REPLAY_REVISION_PAUSE_MS,
+} from '@replays/application/services/replay-revisions';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -31,9 +35,11 @@ import type {
   StationConfigs,
   ValidatedCandidate,
 } from '@replays/application/services/station-configs.service';
+import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { ReplayCheckReplacedError } from '@replays/domain/exceptions/replay-check-replaced.error';
 import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
 import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay-set.error';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
@@ -185,6 +191,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly configs: StationConfigs,
     private readonly snapshots: LiveCandidates,
     private readonly replaying: StartCheckReplays,
+    private readonly superseding: StopSupersededChecks,
     private readonly evaluations: CheckEvaluations,
     private readonly toReuse: SearchReplaysToReuse,
     private readonly sets: ReplaySetRepository,
@@ -253,15 +260,10 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           changed: planned.changed.value,
         },
       };
-      const { create, earlier } = await this.answered(asked, station);
 
-      if (earlier) {
-        return earlier;
-      }
-
-      return await this.startedOrReused(
-        create,
-        await this.opened(station),
+      return await this.checked(
+        asked,
+        station,
         planned,
         ChangeActor.of(command.actor, station.workspaceId),
       );
@@ -270,14 +272,63 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
   }
 
+  // The check that is found can be replaced before it answers, as another push writes at the same moment; the request then looks again.
+  private async checked(
+    asked: IdempotentCreate,
+    station: StationView,
+    planned: Planned,
+    by: ChangeActor,
+  ): Promise<ReplayCheckStartedOutcome> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const { create, earlier } = await this.answered(
+          asked,
+          station,
+          planned.ref,
+        );
+
+        if (earlier) {
+          return earlier;
+        }
+
+        const outcome = await this.startedOrReused(
+          create,
+          await this.opened(station),
+          planned,
+          by,
+        );
+
+        // The same request, sent twice at once, wrote first: its check answers as it does to any later one.
+        if (outcome.outcome === 'created' && outcome.replayed) {
+          await this.superseding.answersAgain(
+            ReplayCheckId.of(outcome.id),
+            planned.ref,
+          );
+        }
+
+        return outcome;
+      } catch (error) {
+        if (
+          !(error instanceof ReplayCheckReplacedError) ||
+          attempt >= REPLAY_REVISION_ATTEMPTS
+        ) {
+          throw error;
+        }
+        await this.clock.sleep(attempt * REPLAY_REVISION_PAUSE_MS);
+      }
+    }
+  }
+
   /**
    * What the key already answers. A check that spent a ceiling the line has
-   * raised since is no answer any more: the same request then goes on under
-   * a key that follows from that check, so its retries get one new check.
+   * raised since, or that a later push replaced, is no answer any more: the
+   * same request then goes on under a key that follows from that check, so
+   * its retries get one new check.
    */
   private async answered(
     asked: IdempotentCreate,
     station: StationView,
+    ref: PlannedRef,
   ): Promise<{
     readonly create: IdempotentCreate;
     readonly earlier: ResourceCreated | null;
@@ -287,7 +338,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
 
     while (
       earlier?.outcome === 'created' &&
-      (await this.outgrown(earlier.id, station))
+      ((await this.replaced(earlier.id)) ||
+        (await this.outgrown(earlier.id, station)))
     ) {
       create = {
         ...create,
@@ -298,7 +350,22 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       earlier = await lookupIdempotentCreate(this.lookups, create);
     }
 
+    if (earlier?.outcome === 'created') {
+      await this.superseding.answersAgain(ReplayCheckId.of(earlier.id), ref);
+    }
+
     return { create, earlier };
+  }
+
+  private async replaced(id: string): Promise<boolean> {
+    const check = await this.checks.find(ReplayCheckId.of(id));
+
+    return check
+      ? this.superseding.wasReplaced(
+          check,
+          await this.evaluations.toStop(check),
+        )
+      : false;
   }
 
   private async outgrown(id: string, station: StationView): Promise<boolean> {
@@ -367,21 +434,21 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       }
     }
 
-    const candidate = reusable
-      ? null
-      : this.candidateOf(gated, prepared, planned);
+    const candidate = this.candidateOf(gated, prepared, planned);
 
     const checkId = ReplayCheckId.of(this.ids.generate());
 
-    if (candidate) {
+    if (!reusable) {
       await this.snapshots.kept(candidate);
     }
 
     try {
       const created = await this.transaction.inTransaction(() =>
         createIdempotently(this.creates, create, async () => {
-          if (!candidate) {
-            return reusable?.value ?? '';
+          if (reusable) {
+            await this.superseding.answersAgain(reusable, planned.ref);
+
+            return reusable.value;
           }
 
           return this.startedOnce(gated, prepared, planned, {
@@ -395,7 +462,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       const started =
         created.outcome === 'created' && created.id === checkId.value;
 
-      if (candidate && !started) {
+      if (!reusable && !started) {
         await this.snapshots.release(candidate);
       }
       if (started) {
@@ -406,7 +473,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         ? { outcome: 'reused', id: created.id }
         : created;
     } catch (error) {
-      if (candidate) {
+      if (!reusable) {
         await this.snapshots.release(candidate);
       }
       throw error;
@@ -719,7 +786,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     const earlier = await this.checks.ofChange(gated.station.stationId, change);
 
     for (const each of [...earlier].reverse()) {
-      const { evaluation } = await evaluated(each);
+      const found = await evaluated(each);
 
       if (
         each.reusableFor(
@@ -728,10 +795,11 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
           setEntries,
           threshold,
           planned.repeats,
-          evaluation.result,
+          found.evaluation.result,
           planned.ref,
           reused,
-        )
+        ) &&
+        !(await this.superseding.wasReplaced(each, found))
       ) {
         return each.id;
       }
@@ -798,6 +866,11 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     );
 
     if (already) {
+      // It holds the set, so it stops no other check here: it looks again, and finds this one before it takes the set.
+      if (await this.superseding.stopsOthers(already, planned.ref)) {
+        throw new ReplayCheckReplacedError(already.value);
+      }
+
       return already.value;
     }
 
@@ -823,7 +896,15 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       repeats: planned.repeats,
       scoringPinnedToLive: scored.scoringPinnedToLive,
       aim: made.aim,
-      createdAt: this.clock.now(),
+      createdAt: ReplayCheck.startsAfter(
+        planned.ref.pullRequest === null
+          ? []
+          : await this.checks.ofPullRequest(
+              gated.station.stationId,
+              planned.ref.pullRequest,
+            ),
+        this.clock.now(),
+      ),
       by: made.by,
     });
 
