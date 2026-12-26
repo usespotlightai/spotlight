@@ -233,9 +233,12 @@ const after = (state: State, step: Step): State => {
   }
 };
 
-// Every history of up to that many steps, each of which but the last changes something.
+// Every history of up to that many steps, each of which but the last changes something. The hourly check comes only
+// while the wish waits, as it drafts nothing else, and never first, where it does what a drafting does.
 const lives = (from: State, most: number): readonly History[] =>
-  STEPS.flatMap((step) => {
+  STEPS.filter(
+    (step) => step !== 'check' || (from.wish === 'accepted' && from !== FIRST),
+  ).flatMap((step) => {
     const to = after(from, step);
 
     return [
