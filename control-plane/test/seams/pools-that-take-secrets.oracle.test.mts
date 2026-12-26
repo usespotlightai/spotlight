@@ -727,7 +727,7 @@ const walked = async (whole: History): Promise<Outcome> => {
 
     return denied.every(({ reason }) =>
       SAYS_WHY.every((word) => reason.includes(word)),
-    ) && bound.includes(HOST)
+    ) && bound.some((host) => host === HOST)
       ? REFUSED
       : 'refused, and not said why or for which hosts';
   };

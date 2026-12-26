@@ -392,7 +392,7 @@ const DISCOVERED_AT_FILES = AuthorizationServer.of({
 
 // What a server names as long as it is right.
 const rightAnswerOf = (discoverAt: string): AuthorizationServer =>
-  discoverAt.startsWith(FILES) ? DISCOVERED_AT_FILES : DISCOVERED;
+  new URL(discoverAt).origin === FILES ? DISCOVERED_AT_FILES : DISCOVERED;
 
 const WRONG = AuthorizationServer.of({
   issuer: 'https://odd.example.com',
