@@ -23,7 +23,8 @@ export interface JobSource<Job extends HasPendingJob<Job>, Key> {
   keyOf(job: Job): Key;
   ids(job: Job): JobIds;
   about(job: Job): Record<string, unknown>;
-  process(job: Job): Promise<Job>;
+  // The job to save, or null when it was saved with what was done for it.
+  process(job: Job): Promise<Job | null>;
   stale(error: unknown): boolean;
 }
 
@@ -138,7 +139,12 @@ export class JobLoop<Job extends HasPendingJob<Job>, Key> {
 
   private async attempt(job: Job): Promise<void> {
     try {
-      await this.source.save(await this.source.process(job));
+      const processed = await this.source.process(job);
+
+      if (processed) {
+        await this.source.save(processed);
+      }
+
       this.counted('processed');
     } catch (error) {
       this.logger.error(

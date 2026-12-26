@@ -130,6 +130,46 @@ describe('storing review comments', () => {
     expect(threaded?.replyTo?.value).toBe('answered');
   });
 
+  it('keeps that GitHub refused the last edit, also as an earlier version stored it', async () => {
+    const at = { id: 501, url: 'https://github.com/o/r/pull/1#r501' };
+    const ada = UserId.of('user_ada');
+    const refused = drafted('refused', ReviewAnchor.onFile('src/g.ts'))
+      .submittedIn(ReviewId.of('review_1'))
+      .postedAs(at)
+      .edited('First', ada, NOW)
+      .editSent('First')
+      .edited('Second', ada, NOW)
+      .editNotSent();
+    const pending = async () => {
+      const { sent, lastRefused } = present(
+        await comments.find(refused.id),
+      ).pendingOwnEdits;
+
+      return { sent, lastRefused };
+    };
+    const store = (edits: readonly string[]) =>
+      database.db.execute(
+        sql`update review_comment set pending_own_edits = ${JSON.stringify(edits)}::jsonb where id = 'refused'`,
+      );
+
+    await comments.add(refused);
+    const stored = await database.db.execute(
+      sql`select pending_own_edits as edits from review_comment where id = 'refused'`,
+    );
+
+    expect(stored.rows).toEqual([{ edits: ['First', ' '] }]);
+    expect(await pending()).toEqual({ sent: ['First'], lastRefused: true });
+
+    await store(['First', ' ', 'Third']);
+    expect(await pending()).toEqual({
+      sent: ['First', 'Third'],
+      lastRefused: false,
+    });
+
+    await store(['First']);
+    expect(await pending()).toEqual({ sent: ['First'], lastRefused: false });
+  });
+
   it('rejects a comment on a line that names no side', async () => {
     await expect(
       database.db.execute(
