@@ -388,7 +388,7 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
         advice: withPending(
           pending === null
             ? t('stations.replayWords.verdictsUnstableHint')
-            : t('stations.replayWords.verdictsUnstableSoFarHint'),
+            : t('stations.replayWords.verdictsUnstableSoFar'),
           pending,
         ),
       }
