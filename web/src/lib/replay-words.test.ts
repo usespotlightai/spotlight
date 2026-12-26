@@ -74,7 +74,7 @@ describe('replay words', () => {
       0.05,
     );
 
-    expect(noise?.text).toBe('5.3 pts');
+    expect(noise.text).toBe('5.3 pts');
   });
 
   it('shows how often the judge agrees with itself on its side of the bar, as the refusal of a search does', () => {
