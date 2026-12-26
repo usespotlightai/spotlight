@@ -15060,7 +15060,7 @@
             "description": "What integrations call it. Immutable: changing it means replacing the secret"
           },
           "bindings": {
-            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it",
+            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretBindingResponseDto"
