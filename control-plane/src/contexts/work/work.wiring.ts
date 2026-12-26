@@ -2579,7 +2579,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             tasks,
             chats,
             runsFacade,
-            clock,
           ),
           unorderedRuns: new DropUnorderedRun(tasks, chats),
           dispatchEndings: new DispatchRunEndings(dispatches, clock),

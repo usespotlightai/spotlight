@@ -20,8 +20,8 @@ export interface ReplayJudgeSpendRepository {
   // One spend a session: a later report of the session replaces the earlier one.
   record(spend: ReplayJudgeSpend): Promise<void>;
 
-  // Of the line's calibrations outside a search only, which its month counts (DOP-77).
-  ofLineCalibrationsSince(
+  // What judging the line's replays outside a search cost that its month counts, as monthJudgingOf says for each.
+  ofLineCountedSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]>;
