@@ -18,6 +18,29 @@ describe('startOf', () => {
     expect(startOf('ab😀c', 4)).toBe('ab😀');
     expect(startOf('😀', 1)).toBe('');
   });
+
+  it('leaves out what is read as one character and does not fit', () => {
+    const family = '👨‍👩‍👧‍👦';
+
+    expect(startOf(`ab${family}`, 2 + family.length - 1)).toBe('ab');
+    expect(startOf(`ab${family}c`, 2 + family.length)).toBe(`ab${family}`);
+    expect(startOf('cafe\u0301s', 4)).toBe('caf');
+    expect(startOf('cafe\u0301s', 5)).toBe('cafe\u0301');
+    expect(startOf('🇨🇭🇫🇷', 6)).toBe('🇨🇭');
+  });
+
+  it('breaks one that is longer than the text may be, so the start is never empty', () => {
+    expect(startOf('👨‍👩‍👧‍👦', 5)).toBe('👨‍👩');
+    expect(startOf(`e${'\u0301'.repeat(50)}`, 10)).toHaveLength(10);
+  });
+
+  it('cuts within a run of a million family emojis without holding everything else up', () => {
+    const families = '👨‍👩‍👧‍👦'.repeat(100_000);
+
+    expect(cpuMsOf(() => startOf(families, 1_000_005))).toBeLessThan(
+      LINEAR_WITHIN_MS,
+    );
+  });
 });
 
 describe('cut', () => {

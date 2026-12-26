@@ -9,6 +9,8 @@ import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
 
 import { noting, saying, seen } from './histories';
 
+const FAMILY = '👨‍👩‍👧‍👦';
+
 const TEXTS = {
   words: (length: number, name: string) =>
     `${name} ${'some words '.repeat(length)}`.slice(0, length - 1).concat('.'),
@@ -18,6 +20,10 @@ const TEXTS = {
     name
       .concat('🙂'.repeat(length))
       .slice(0, name.length + 2 * Math.floor((length - name.length) / 2)),
+  families: (length: number, name: string) =>
+    `${name}${FAMILY.repeat(Math.max(0, Math.ceil((length - name.length) / FAMILY.length)))}`,
+  accents: (length: number, name: string) =>
+    `${name}${'e\u0301'.repeat(Math.max(0, Math.ceil((length - name.length) / 2)))}`,
 } as const;
 
 type Text = keyof typeof TEXTS;
@@ -26,6 +32,8 @@ const ALL_TEXTS = [
   'words',
   'unbroken',
   'emoji',
+  'families',
+  'accents',
 ] as const satisfies readonly Text[];
 
 interface History {
@@ -68,6 +76,13 @@ const given = ({ text, headline, short, long, longFirst }: History) => {
   };
 };
 
+// Whether a text has a part of what is read as one character: half an emoji, someone alone out of a family, or a letter apart from its accent.
+const isBroken = (kind: Text, said: string): boolean =>
+  /\p{Surrogate}/u.test(said) ||
+  /[\u{1f466}-\u{1f469}\u200d]/u.test(said.replaceAll(FAMILY, '')) ||
+  said.replaceAll('e\u0301', '').includes('\u0301') ||
+  (kind === 'accents' && /e…?$/.test(said));
+
 const LEFT_OUT = /^(\d+) more points? (?:is|are) not shown in full\.$/;
 
 // Where a text is broken is not said, so spaces do not count.
@@ -84,7 +99,7 @@ oracleProperty({
   id: 'notice-wording',
   law: {
     statement:
-      'Every notice with a headline can be built, whatever its texts are: 1 to 20 points of 1 to 1,000 characters each under a headline of at most 200, with no character broken. What it says is every text in full and in order, a headline that is too long among them as the first; or, when 20 points do not hold them, the first 19 points of them and then how many texts are not shown in full.',
+      'Every notice with a headline can be built, whatever its texts are: 1 to 20 points of 1 to 1,000 characters each under a headline of at most 200, with nothing broken that is read as one character, such as a family emoji or a letter with its accent. What it says is every text in full and in order, a headline that is too long among them as the first; or, when 20 points do not hold them, the first 19 points of them and then how many texts are not shown in full.',
     authority:
       'The limits are those of notice.aggregate.spec.ts. That no text is lost without the notice saying so is the rule that this oracle came with: a notice that could not be built was lost, with its reason only in the logs.',
     limits:
@@ -128,7 +143,7 @@ oracleProperty({
     );
     observe(
       'whole characters',
-      said.every((each) => !/\p{Surrogate}/u.test(each)),
+      said.every((each) => !isBroken(history.text, each)),
     );
   }),
   check: (_history, observations, expected): Verdict => {

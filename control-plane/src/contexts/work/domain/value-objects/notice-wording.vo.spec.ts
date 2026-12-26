@@ -32,6 +32,12 @@ describe('NoticeWording made to fit', () => {
     expect(points.join('')).toBe(text);
   });
 
+  it('goes on in the next point where one character alone is longer than a point', () => {
+    const text = `e${'\u0301'.repeat(2_500)}`;
+
+    expect(fitting([text]).points.join('')).toBe(text);
+  });
+
   it('says how many points are not shown in full', () => {
     const many = Array.from({ length: 23 }, (_, at) => `Point ${at + 1}.`);
 
