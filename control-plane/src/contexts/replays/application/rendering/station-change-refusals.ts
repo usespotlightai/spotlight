@@ -60,7 +60,7 @@ export interface RefusalDetail {
   readonly shortfall?: SearchShortfall | null;
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
-  // What the station's scheduled search holds of the month while it goes on, when the search asked for would have replaced it.
+  // What the month gets back at most once the station's scheduled search ends, when the search asked for would have replaced it.
   readonly scheduledKeeps?: Money | null;
   /** The tasks a search could split, when there were too few. */
   readonly setTasks?: SplitTasks | null;
@@ -70,6 +70,8 @@ export interface RefusalDetail {
   readonly revert?: PendingRevert | null;
   // A fix for a pattern joins no search, not even one that still takes candidates.
   readonly needsOwnSearch?: boolean;
+  // The station changed each time the search was about to start, so no search refuses it.
+  readonly keptChanging?: boolean;
 }
 
 // Spotlight's revert of a pick that made the station worse: open, its link null until it opens, or closed by a person while the pick is still live.
@@ -482,9 +484,12 @@ const monthlyCeiling = (
   const said = `This search needs ${money(planned)}, but ${spenders} have ${money(left)} of ${money(room.ceiling)} ${setting} left until ${until}`;
   const raised = `${verb} ${setting} to at least ${money(room.committed.plus(planned))}`;
 
-  return scheduledKeeps &&
+  return scheduledKeeps?.sameCurrencyAs(left) === true &&
     room.pool === 'search' &&
-    planned.isWithin(left.plus(scheduledKeeps))
+    scheduledKeeps
+      .leftUnder(room.committed)
+      .plus(planned)
+      .isWithin(room.ceiling)
     ? `${said}. The scheduled search of the station goes on and holds up to ${money(scheduledKeeps)} of it until it ends: ask for this again then, or ${raised}.`
     : `${said}; ${raised}.`;
 };
@@ -544,6 +549,9 @@ const requestLimit = (limit: RequestLimit | undefined): string =>
 const NEEDS_OWN_SEARCH =
   'The station is running another search. A fix for a pattern needs a search of its own: ask for it again once that one ends.';
 
+const KEPT_CHANGING =
+  'The station changed while the search was starting, so it did not start. Please ask for it again.';
+
 const revertOpen = (revert: PendingRevert): string =>
   `Spotlight proposes reverting the change that made the station worse${revert.url === null ? '' : ` in ${revert.url}`}; a person must merge or close it first.`;
 
@@ -577,6 +585,9 @@ export const stationChangeRefusalReason = (
 
   if (refusal === 'search-running' && detail.needsOwnSearch === true) {
     return NEEDS_OWN_SEARCH;
+  }
+  if (refusal === 'search-running' && detail.keptChanging === true) {
+    return KEPT_CHANGING;
   }
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);

@@ -90,6 +90,7 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -188,10 +189,6 @@ const joinedAt = (
   iteration,
 });
 
-// What a scheduled search still holds of the month while it goes on.
-const keptBy = (scheduled: Search | null): Money | null =>
-  scheduled && scheduled.spent.leftUnder(scheduled.budget.ceiling);
-
 export class StationChangeTests {
   constructor(
     private readonly lines: LinesPort,
@@ -215,6 +212,7 @@ export class StationChangeTests {
     private readonly cancelling: CancelSearch,
     private readonly usage: SetUsage,
     private readonly models: HarnessModelsPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   // The fingerprints of the station's live config, which a request is tested against, with and without its judge; null while it has none.
@@ -578,12 +576,8 @@ export class StationChangeTests {
         },
       });
 
-      // Its replays stop here already, rather than only after its event, which stops those that started since.
       if (givingWay) {
-        await this.cancelling.cancelled(
-          givingWay.activeRun,
-          givingWay.unendedReplays,
-        );
+        await this.stoppedAtOnce(givingWay);
       }
 
       return {
@@ -598,11 +592,42 @@ export class StationChangeTests {
       if (error instanceof StationMovedOnError && replacing) {
         return replacing.attempt < REPLACE_ATTEMPTS
           ? this.answered(request, replacing.attempt + 1)
-          : this.refused('search-running');
+          : this.refused('search-running', { keptChanging: true });
       }
 
       return this.afterFailedStart(error, request, station, policy, givingWay);
     }
+  }
+
+  // Its replays stop here already, rather than only after its event, which stops those that started since. The new search runs by now, whether this works or not.
+  private async stoppedAtOnce(replaced: Search): Promise<void> {
+    try {
+      await this.cancelling.cancelled(
+        replaced.activeRun,
+        replaced.unendedReplays,
+      );
+    } catch (error) {
+      this.logger.warn(
+        { err: error, searchId: replaced.id.value },
+        'What a replaced search still ran could not be stopped at once. It is stopped again as the search ended.',
+      );
+    }
+  }
+
+  private async keptOfMonth(
+    scheduled: Search | null,
+    lineId: LineId,
+    policy: SearchPolicy,
+  ): Promise<Money | null> {
+    return (
+      scheduled &&
+      this.months.heldUntilEnded(
+        lineId,
+        scheduled.id,
+        policy.currency,
+        this.clock.now(),
+      )
+    );
   }
 
   private async afterFailedStart(
@@ -623,7 +648,11 @@ export class StationChangeTests {
           planned: error.planned,
           awaitsVerdicts: error.fitsOnceJudged,
         },
-        scheduledKeeps: keptBy(givingWay),
+        scheduledKeeps: await this.keptOfMonth(
+          givingWay,
+          request.lineId,
+          policy,
+        ),
         revert: await this.pendingRevertAt(station.stationId),
       });
     }
@@ -644,7 +673,7 @@ export class StationChangeTests {
 
     return active
       ? this.joinedOrEarlier(active, request, station, policy)
-      : this.refused('search-running');
+      : this.refused('search-running', { keptChanging: true });
   }
 
   private async joined(
@@ -1099,7 +1128,14 @@ export class StationChangeTests {
         outcome: this.refused(ready.reason, {
           ...ready,
           month: ready.month ?? input.month,
-          scheduledKeeps: keptBy(input.givingWay),
+          scheduledKeeps:
+            ready.reason === 'monthly-ceiling'
+              ? await this.keptOfMonth(
+                  input.givingWay,
+                  input.request.lineId,
+                  input.policy,
+                )
+              : null,
           // A search still needed after a person closed the revert points back to it (R11-P3-45).
           revert:
             ready.reason === 'monthly-ceiling'

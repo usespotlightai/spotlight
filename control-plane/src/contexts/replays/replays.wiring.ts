@@ -2654,6 +2654,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CancelSearch,
       SetUsage,
       HARNESS_MODELS,
+      LOGGER,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -2677,6 +2678,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       cancelling: CancelSearch,
       usage: SetUsage,
       models: HarnessModelsPort,
+      logger: LoggerPort,
     ) =>
       new StationChangeTests(
         lines,
@@ -2700,6 +2702,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         cancelling,
         usage,
         models,
+        logger,
       ),
   },
   {

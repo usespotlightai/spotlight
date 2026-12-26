@@ -13,6 +13,7 @@ import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/se
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { MARKS_AWAITED_FOR_MS } from '@replays/domain/services/judge-marks';
 import {
+  heldUntilEnded,
   type MonthCeilings,
   monthCeilingsOf,
   type MonthSpending,
@@ -24,6 +25,7 @@ import {
 } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -73,6 +75,20 @@ export class SearchMonths {
     const budget = await this.budgets.of(lineId, monthStartOf(at));
 
     return this.monthOf(ceilings, budget, spending, at);
+  }
+
+  // What the month gets back at most when a search of the line ends.
+  async heldUntilEnded(
+    lineId: LineId,
+    searchId: SearchId,
+    currency: string,
+    at: Date,
+  ): Promise<Money> {
+    return heldUntilEnded(
+      await this.spendingOf(lineId, at, currency),
+      searchId,
+      currency,
+    );
   }
 
   // The line's month, its budget row locked until the transaction this runs in ends. A search takes this lock when it is admitted, and a canary, a judge proposal and the second judgings it asks for when they are saved, so none of these commits on a month another has just used. Starting or resuming a calibration, the second round it asks for by itself, and recording what judging cost, do not take it: those may still change the month meanwhile.

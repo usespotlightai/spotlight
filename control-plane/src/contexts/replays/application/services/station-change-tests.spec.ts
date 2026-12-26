@@ -11,6 +11,7 @@ import {
   InMemoryConfigPullRequests,
   InMemoryReplays,
   peopleWho,
+  QUIET,
   refreshingFor,
   withAcceptedChanges,
   snapshotsFor,
@@ -62,6 +63,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
@@ -105,6 +107,8 @@ let drift: SourceDrift;
 let harnessModels: readonly string[];
 
 let slept: number[];
+// What the service warned of.
+let warned: unknown[];
 let whileAsleep: () => void;
 
 const clock: ClockPort = {
@@ -215,6 +219,7 @@ const tests = () => {
     ),
     usageFor(memory),
     { of: async () => harnessModels },
+    { ...QUIET, warn: (fields) => void warned.push(fields) },
   );
 };
 
@@ -273,11 +278,19 @@ const ranOnce = (task: string) => ({
 
 const searches = (): Search[] => [...memory.searches.values()];
 
-const finished = (id: string, spent: number): Search =>
-  aSearch({ id, set: aSet(10) }).recordReplayEndState(
+const finished = (id: string, spent: number, currency = 'USD'): Search =>
+  aSearch({
+    id,
+    set: aSet(10),
+    budget: SearchBudget.of({
+      iterations: 3,
+      perIteration: 2,
+      ceiling: Money.ceiling(100, currency),
+    }),
+  }).recordReplayEndState(
     ReplayId.of('replay_seed'),
     'ceiling-reached',
-    { spent: Money.of(spent, 'USD'), unpriced: 0 },
+    { spent: Money.of(spent, currency), unpriced: 0 },
     NOW,
     searchRunIds(),
     true,
@@ -359,6 +372,7 @@ const judgedTwice = async (
 
 beforeEach(async () => {
   slept = [];
+  warned = [];
   whileAsleep = () => {};
   harnessModels = [];
   drift = { kind: 'matches' };
@@ -2054,6 +2068,16 @@ describe('StationChangeTests', () => {
         });
       };
 
+      // Another search of the line spent it once the fix was checked.
+      const spentMeanwhile = (amount: number, currency?: string) => {
+        memory.beforeMonthLock = async () => {
+          memory.searches.set(
+            'search_spent',
+            finished('search_spent', amount, currency),
+          );
+        };
+      };
+
       beforeEach(() => {
         policy = policyOf({ monthlyCeiling: 1_000 });
       });
@@ -2074,6 +2098,9 @@ describe('StationChangeTests', () => {
 
         expect(await asked(fixFor('task_new'))).toMatchObject({
           code: 'replay-set-in-use',
+          reason: expect.stringContaining(
+            `in use by replay ${aReplay().id.value},`,
+          ) as unknown,
         });
         stays();
       });
@@ -2113,19 +2140,82 @@ describe('StationChangeTests', () => {
         expect(answer).toMatchObject({
           code: 'monthly-ceiling',
           reason: expect.stringMatching(
-            /^This search needs .+ left until .+\. The scheduled search of the station goes on and holds up to .+ of it until it ends: ask for this again then, or raise monthly_ceiling to at least .+\.$/,
+            /^This search needs 10\.00 USD, .+ have 0\.00 USD of 100\.00 USD .+ left until .+\. The scheduled search of the station goes on and holds up to 99\.00 USD of it until it ends: ask for this again then, or raise monthly_ceiling to at least 110\.00 USD\.$/,
           ) as unknown,
         });
         stays();
       });
 
+      it('says that the month has no room, and not that the scheduled search holds some, where its end would make too little', async () => {
+        policy = policyOf({ monthlyCeiling: 120 });
+        await running();
+        spentMeanwhile(115);
+
+        const answer = await asked(FIX);
+
+        expect(answer).toMatchObject({
+          code: 'monthly-ceiling',
+          reason: expect.stringMatching(
+            /^This search needs 10\.00 USD, .+ left until [\d-]+; raise monthly_ceiling to at least 225\.00 USD\.$/,
+          ) as unknown,
+        });
+        memory.searches.delete('search_spent');
+        stays();
+      });
+
+      it('says nothing of the scheduled search where the month does not count it, as it started in an earlier one', async () => {
+        policy = policyOf({ monthlyCeiling: 100 });
+        await memory.searchRepository.add(
+          aSearch({
+            id: 'search_scheduled',
+            set: aSet(10),
+            at: new Date(NOW.getTime() - 40 * DAY),
+          }),
+        );
+        spentMeanwhile(95);
+
+        expect(await asked(FIX)).toMatchObject({
+          code: 'monthly-ceiling',
+          reason: expect.stringMatching(
+            /5\.00 USD of 100\.00 USD .+ left until [\d-]+; raise monthly_ceiling to at least 105\.00 USD\.$/,
+          ) as unknown,
+        });
+        memory.searches.delete('search_spent');
+        stays();
+      });
+
+      it('is refused in words, and does not break off, when the line has changed its currency since the scheduled search started', async () => {
+        policy = policyOf({ monthlyCeiling: 100, currency: 'EUR' });
+        await running();
+        spentMeanwhile(95, 'EUR');
+
+        expect(await asked(FIX)).toMatchObject({
+          code: 'monthly-ceiling',
+          reason: expect.stringMatching(
+            /5\.00 EUR of 100\.00 EUR .+ left until [\d-]+; raise monthly_ceiling to at least 105\.00 EUR\.$/,
+          ) as unknown,
+        });
+        memory.searches.delete('search_spent');
+        stays();
+      });
+
+      it('has started, and writes down what went wrong, when the run of the scheduled search cannot be cancelled at once', async () => {
+        await running();
+        suppliers.dispatch.cancelSearchRun = async () => {
+          throw new Error('Runners does not answer');
+        };
+
+        expect(await asked(FIX)).toMatchObject({ outcome: 'started' });
+        expect(searches().map((each) => each.isActive)).toEqual([false, true]);
+        expect(warned).toEqual([
+          expect.objectContaining({ searchId: 'search_scheduled' }),
+        ]);
+      });
+
       it('stays when its month fills up just before the fix would start', async () => {
         await running();
 
-        // Another search of the line spent it once the fix was checked.
-        memory.beforeMonthLock = async () => {
-          memory.searches.set('search_spent', finished('search_spent', 995));
-        };
+        spentMeanwhile(980);
 
         expect(await asked(FIX)).toMatchObject({
           code: 'monthly-ceiling',
@@ -2230,7 +2320,12 @@ describe('StationChangeTests', () => {
           },
         });
 
-        expect(await asked(FIX)).toMatchObject({ code: 'search-running' });
+        expect(await asked(FIX)).toMatchObject({
+          code: 'search-running',
+          reason: expect.stringContaining(
+            'Please ask for it again.',
+          ) as unknown,
+        });
         expect(changes).toBe(3);
         stays();
       });

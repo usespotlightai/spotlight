@@ -62,6 +62,24 @@ const join = (
   ofSearch,
 });
 
+// As a server stores it, for the next one to read.
+const stateOf = (schedule: StationSearchSchedule) => ({
+  station: schedule.station,
+  setId: schedule.setId,
+  lastStartedAt: schedule.lastStartedAt,
+  lastSkip: schedule.lastSkip,
+  searchedTasks: schedule.searchedTasks,
+  alertPendingSince: schedule.alertPendingSince,
+  rejected: schedule.rejected,
+  rejectedAgainst: schedule.rejectedAgainst,
+  lastRejectedAt: schedule.lastRejectedAt,
+  lastImprovedAt: schedule.lastImprovedAt,
+  requests: schedule.requests,
+  pendingSteps: schedule.pendingSteps,
+  checkAfter: schedule.checkAfter,
+  version: schedule.version,
+});
+
 const joinOf = (request: string) => ({
   kind: 'join' as const,
   searchId: searchOf(request),
@@ -451,6 +469,37 @@ describe('StationSearchSchedule', () => {
 
       expect(counted(starting)).toEqual(['a']);
       expect(counted(starting.stepWithdrawn(same(joinOf('a'))))).toEqual(['b']);
+    });
+
+    it('count as one from then on where the release before counted both, whichever comes to an end first, and the schedule loads again', () => {
+      const both = StationSearchSchedule.rehydrate({
+        ...stateOf(
+          created()
+            .requested(same(join('a', day)))
+            .requested(same(join('b', day))),
+        ),
+        requests: {
+          day: '2026-10-29',
+          counted: [CandidateId.of('a'), CandidateId.of('b')],
+        },
+      });
+
+      expect(counted(both)).toEqual(['a', 'b']);
+      for (const [one, other] of [
+        ['a', 'b'],
+        ['b', 'a'],
+      ]) {
+        const confirmed = both.stepConfirmed(same(joinOf(one)));
+        const withdrawn = both.stepWithdrawn(same(joinOf(one)));
+
+        expect(counted(confirmed)).toEqual([one]);
+        expect(counted(withdrawn)).toEqual([other]);
+        for (const each of [confirmed, withdrawn]) {
+          expect(
+            counted(StationSearchSchedule.rehydrate(stateOf(each))),
+          ).toEqual(counted(each));
+        }
+      }
     });
 
     it('count again on the next day', () => {

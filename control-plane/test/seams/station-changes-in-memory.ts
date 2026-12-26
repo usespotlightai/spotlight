@@ -462,6 +462,7 @@ export class AskedStation {
       ),
       usageFor(memory),
       { of: async () => [] },
+      QUIET,
     );
   }
 }

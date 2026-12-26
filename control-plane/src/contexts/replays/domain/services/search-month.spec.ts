@@ -1,6 +1,7 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import {
   fitsMonth,
+  heldUntilEnded,
   monthCeilingsOf,
   type MonthSpending,
   monthSpendingOf,
@@ -124,6 +125,41 @@ describe('the month ceilings of a line', () => {
     expect(poolOf({ setOutToProveByReplay: false })).toBe('canary');
     expect(poolOf({ setOutToProveByReplay: true })).toBe('search');
     expect(poolOf(null)).toBe('search');
+  });
+});
+
+describe('what the month gets back when a search ends', () => {
+  const heldBy = (
+    over: Partial<Omit<SpendingSearch, 'id'>>,
+    judged: Money | null = null,
+    currency = 'USD',
+  ) =>
+    heldUntilEnded(
+      spending({
+        searches: [
+          search('other', { holdsStation: true, budget: { ceiling: usd(70) } }),
+          search('a', { holdsStation: true, ...over }),
+        ],
+        judged: new Map(judged ? [['a', judged]] : []),
+      }),
+      SearchId.of('a'),
+      currency,
+    );
+
+  it('is what it holds beyond what it spent and what judging it cost', () => {
+    const budget = { ceiling: usd(30), judgingPart: usd(12) };
+
+    expect(heldBy({ spent: usd(1) })).toEqual(usd(9));
+    expect(heldBy({ spent: usd(4), budget }, usd(5))).toEqual(usd(21));
+    // Judging past what the ceiling kept for it adds to what the month holds, and is spent.
+    expect(heldBy({ spent: usd(4), budget }, usd(14))).toEqual(usd(14));
+    expect(heldBy({ spent: usd(31), budget }, usd(1))).toEqual(usd(0));
+  });
+
+  it('is nothing of a search that ended, that started in an earlier month, or whose ceiling is in another currency', () => {
+    expect(heldBy({ holdsStation: false })).toEqual(usd(0));
+    expect(heldUntilEnded(spending(), SearchId.of('a'), 'USD')).toEqual(usd(0));
+    expect(heldBy({ spent: usd(1) }, null, 'EUR')).toEqual(Money.none('EUR'));
   });
 });
 

@@ -74,6 +74,12 @@ const joins = (
   request: CandidateId,
 ): boolean => isStep(step, { kind: 'join', searchId, request });
 
+// The release before could count two requests that join one search at the same moment, so putting one in the other's place may name it twice.
+const eachOnce = (requests: readonly CandidateId[]): readonly CandidateId[] =>
+  requests.filter(
+    (each, at) => !requests.slice(0, at).some((other) => other.equals(each)),
+  );
+
 const includes = (tasks: readonly TaskId[], task: TaskId): boolean =>
   tasks.some((each) => each.equals(task));
 
@@ -678,8 +684,12 @@ export class StationSearchSchedule extends EventRecorder {
       return this;
     }
 
-    const counted = requests.counted.map((each) =>
-      pendingSteps.some((step) => joins(step, searchId, each)) ? request : each,
+    const counted = eachOnce(
+      requests.counted.map((each) =>
+        pendingSteps.some((step) => joins(step, searchId, each))
+          ? request
+          : each,
+      ),
     );
 
     return this.with({ requests: { day: requests.day, counted } });
@@ -696,8 +706,10 @@ export class StationSearchSchedule extends EventRecorder {
       return this;
     }
 
-    const counted = requests.counted.flatMap((each) =>
-      each.equals(request) ? (instead ? [instead] : []) : [each],
+    const counted = eachOnce(
+      requests.counted.flatMap((each) =>
+        each.equals(request) ? (instead ? [instead] : []) : [each],
+      ),
     );
 
     return this.with({
