@@ -43,6 +43,9 @@ export type RetirementStanding =
       readonly heldUntil: Date;
     };
 
+/** What the team did to a memory since the pull request that forgets it opened. */
+export type MemoryChange = 'rewritten' | 'moved' | 'removed';
+
 export interface RetirementPullRequest {
   readonly number: number;
   readonly url: PullRequestUrl;
@@ -76,7 +79,8 @@ interface State {
 
 /**
  * A proposal to retire a memory that kept not helping: a pull request that deletes its file from the folder its
- * memory set sends. It settles when the pull request merges or closes, or when an apply removes the file.
+ * memory set sends. It settles when the pull request merges or closes. Spotlight closes it itself once the team changed,
+ * moved or removed the memory, or leaves it to the person who pushed to it.
  */
 export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
   private constructor(private readonly state: State) {}
@@ -267,9 +271,65 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     });
   }
 
+  /**
+   * What the team did to its memory since, given the set as it is now and the digest of the text it was found on; null
+   * while the same text stands in the same file. Also in a folder Spotlight may no longer write to, as the team can
+   * still merge.
+   */
+  changedIn(set: MemorySet | null, found: string | null): MemoryChange | null {
+    const memory = set?.standing(this.name);
+
+    if (!memory) {
+      return 'removed';
+    }
+
+    if (
+      !memory.revisionId.equals(this.revisionId) &&
+      memory.file.digest !== found
+    ) {
+      return 'rewritten';
+    }
+
+    const source = set?.source;
+
+    return source &&
+      !(
+        source.repository.equals(this.repository) &&
+        source.fileOf(this.name.value) === this.path
+      )
+      ? 'moved'
+      : null;
+  }
+
+  /**
+   * Leaves its pull request, still open, to the person who pushed to it, since the team changed the memory: Spotlight
+   * follows it no more. A removed memory is forgotten.
+   */
+  leftToTheTeam(change: MemoryChange, at: Date): MemoryRetirement {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'opened') {
+      return this;
+    }
+
+    return this.with({
+      kind: MEMORY_RETIREMENT_LIFECYCLE.next(
+        change === 'removed' ? 'merge' : 'leave',
+        stage.kind,
+      ),
+      pullRequest: stage.pullRequest,
+      at,
+    });
+  }
+
+  /**
+   * Settles once its pull request merged or closed. With no file of its name left in its memory set, null when that was
+   * deleted, the memory is forgotten either way.
+   */
   pullRequestSettled(input: {
     url: PullRequestUrl;
     merged: boolean;
+    set: MemorySet | null;
     at: Date;
   }): MemoryRetirement {
     const { stage } = this.state;
@@ -278,31 +338,13 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
       return this;
     }
 
-    return input.merged
+    return input.merged || !input.set?.standing(this.name)
       ? this.with({
           kind: MEMORY_RETIREMENT_LIFECYCLE.next('merge', stage.kind),
           pullRequest: stage.pullRequest,
           at: input.at,
         })
       : this.closed(input.at);
-  }
-
-  /**
-   * Settles once its memory set, null when it was deleted, no longer has a file of the name it deletes. One an earlier
-   * apply removed and a later one brought back stands, so it goes by the set as it is now.
-   */
-  gone(set: MemorySet | null, at: Date): MemoryRetirement {
-    const { stage } = this.state;
-
-    if (stage.kind !== 'opened' || set?.standing(this.name)) {
-      return this;
-    }
-
-    return this.with({
-      kind: MEMORY_RETIREMENT_LIFECYCLE.next('merge', stage.kind),
-      pullRequest: stage.pullRequest,
-      at,
-    });
   }
 
   /** Closes: the team closed its pull request, or Spotlight opens none. */

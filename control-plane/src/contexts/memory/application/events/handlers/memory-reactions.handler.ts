@@ -97,19 +97,9 @@ export class MemoryReactions {
         }
       });
     }
-
-    for (const retirement of await this.retirements.openedFor(event.id)) {
-      await this.transaction.inTransaction(async () => {
-        const locked = await this.retirements.withIdLocked(retirement.id);
-        const next = locked?.gone(memorySet, at);
-
-        if (locked && next && next !== locked) {
-          await this.retirements.save(next);
-        }
-      });
-    }
   }
 
+  /** A memory pull request merged or closed. */
   async onPullRequestClosed(event: PullRequestSettled): Promise<void> {
     const url = PullRequestUrl.of(event.pullRequest);
     const at =
@@ -139,6 +129,7 @@ export class MemoryReactions {
         const next = locked?.pullRequestSettled({
           url,
           merged: event.merged,
+          set: await this.memorySets.withId(locked.setId),
           at,
         });
 

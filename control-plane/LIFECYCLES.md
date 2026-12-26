@@ -278,6 +278,7 @@ stateDiagram-v2
   opened --> merged: merge
   proposed --> closed: close
   opened --> closed: close
+  opened --> closed: leave
   merged --> [*]
   closed --> [*]
 ```
