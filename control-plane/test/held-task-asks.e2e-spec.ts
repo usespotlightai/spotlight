@@ -9,13 +9,16 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { DeleteTaskInboxRequests } from '@work/application/events/handlers/delete-task-inbox-requests.handler';
 import type {
   InboxEntrySummary,
   InboxItemSummary,
   InboxScope,
 } from '@work/application/ports/inbox-reader.port';
+import { InboxRequests } from '@work/application/services/inbox-requests.service';
 import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
+import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
@@ -52,6 +55,7 @@ const LINEAR = IntegrationName.of('linear');
 let database: TestDatabase;
 let tasks: DrizzleTaskRepository;
 let requests: DrizzleInboxRequestRepository;
+let transaction: DrizzleContext;
 let reader: DrizzleInboxReader;
 let line: LineMap;
 let teamId: string;
@@ -63,6 +67,7 @@ const bystander = UserId.of(`user_${randomUUID()}`);
 beforeAll(async () => {
   database = await openDatabase('held_task_asks');
   const context = new DrizzleContext(database.db);
+  transaction = context;
 
   tasks = new DrizzleTaskRepository(context, { dispatch: async () => {} });
   requests = new DrizzleInboxRequestRepository(context, {
@@ -639,6 +644,113 @@ describe('a held task whose turn asks another person (e2e)', () => {
     const shown = { asks: 2, interactedAt: minute(2) };
     expect(await shownTo(holder)).toEqual([{ ...shown, unread: true }]);
     expect(await shownTo(asked)).toEqual([{ ...shown, unread: false }]);
+  });
+
+  describe('an inbox request that servers with different clocks stored', () => {
+    const second = (after: number) => new Date(NOW.getTime() + after * 1_000);
+    // Opened at NOW; the other times are in seconds from then.
+    const storedWith = async (at: {
+      readonly created?: number;
+      readonly read?: number;
+      readonly closed?: number;
+    }) => {
+      const task = added().unassign();
+      const id = InboxRequestId.of(randomUUID());
+      const about = randomUUID();
+
+      await tasks.add(task);
+      await database.db.insert(schema.inboxRequest).values({
+        id: id.value,
+        workspaceId,
+        taskId: task.id.value,
+        form: 'task-proposals',
+        about,
+        createdAt: second(at.created ?? 0),
+        openedAt: NOW,
+        resolvedAt: at.closed === undefined ? null : second(at.closed),
+        resolvedByAPerson: at.closed !== undefined,
+      });
+      if (at.read !== undefined) {
+        await database.db.insert(schema.inboxRequestRead).values({
+          inboxRequestId: id.value,
+          userId: holder.value,
+          readAt: second(at.read),
+        });
+      }
+
+      return {
+        task,
+        loaded: async () => present(await requests.find(id)),
+        proposes: () =>
+          new InboxRequests(
+            requests,
+            tasks,
+            transaction,
+            { generate: () => randomUUID() },
+            { now: () => second(60), sleep: async () => {} },
+          ).askAgain({
+            taskId: task.id,
+            form: 'task-proposals',
+            about,
+            asks: 1,
+            newestAt: second(50),
+          }),
+        shownTo: async (viewer: UserId) =>
+          conversationIn(await reader.open(scopeOf(viewer)), task)?.parts.map(
+            ({ unread, interactedAt }) => ({ unread, interactedAt }),
+          ),
+      };
+    };
+
+    it.each([
+      { stored: 'a read before the opening', at: { read: -1 } },
+      { stored: 'an opening before the creation', at: { created: 1 } },
+    ])(
+      'is read, closed and asked again with $stored, and is as new to the others as it was',
+      async ({ at }) => {
+        const { loaded, proposes, shownTo } = await storedWith(at);
+        const asNew = [{ unread: true, interactedAt: NOW }];
+
+        expect(await shownTo(asked)).toEqual(asNew);
+        await requests.save((await loaded()).readBy(bystander, second(10)));
+        expect(await shownTo(asked)).toEqual(asNew);
+        expect(await shownTo(holder)).toEqual([
+          { unread: !('read' in at), interactedAt: NOW },
+        ]);
+
+        await requests.save((await loaded()).resolve(second(20), true));
+        expect((await loaded()).resolvedAt).toEqual(second(20));
+
+        await proposes();
+        expect(await shownTo(holder)).toEqual([
+          { unread: true, interactedAt: second(60) },
+        ]);
+      },
+    );
+
+    it('stays closed when it loads with a close before the opening, and a new proposal opens it', async () => {
+      const { loaded, proposes, shownTo } = await storedWith({ closed: -1 });
+
+      expect((await loaded()).open).toBe(false);
+      await proposes();
+      expect(await shownTo(holder)).toEqual([
+        { unread: true, interactedAt: second(60) },
+      ]);
+    });
+
+    it.each([
+      { stored: 'a read before the opening', at: { read: -1 } },
+      { stored: 'an opening before the creation', at: { created: 1 } },
+      { stored: 'a close before the opening', at: { closed: -1 } },
+    ])('goes with its deleted task with $stored', async ({ at }) => {
+      const { task } = await storedWith(at);
+
+      await new DeleteTaskInboxRequests(requests).on(
+        partial<TaskDeleted>({ taskId: task.id }),
+      );
+
+      expect(await requests.ofTask(task.id)).toEqual([]);
+    });
   });
 
   it('lets only a person who acts on the team resolve or reopen an inbox request', async () => {

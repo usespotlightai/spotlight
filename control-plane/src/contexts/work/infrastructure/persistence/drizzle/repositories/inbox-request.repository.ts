@@ -30,6 +30,10 @@ import { and, eq, notInArray } from 'drizzle-orm';
 type Row = typeof inboxRequest.$inferSelect;
 type ReadRow = typeof inboxRequestRead.$inferSelect;
 
+const earlierOf = (one: Date, other: Date): Date => (one < other ? one : other);
+const laterOf = (one: Date, other: Date): Date => (one > other ? one : other);
+
+// Servers whose clocks differ stored some rows in which a read or a close is before the opening, or the opening before the creation. They load as if each came with what it follows. The time of the opening stays as it is stored: raised, the next save would announce the item again.
 const toInboxRequest = (row: Row, reads: readonly ReadRow[]): InboxRequest =>
   InboxRequest.rehydrate({
     id: InboxRequestId.of(row.id),
@@ -38,12 +42,15 @@ const toInboxRequest = (row: Row, reads: readonly ReadRow[]): InboxRequest =>
     form: row.form,
     about: InboxRequestSubject.of(row.about),
     asks: InboxRequestAsks.of(row.asks),
-    createdAt: row.createdAt,
+    createdAt: earlierOf(row.createdAt, row.openedAt),
     openedAt: row.openedAt,
     reads: reads.map((each) =>
-      InboxRequestRead.of({ by: UserId.of(each.userId), at: each.readAt }),
+      InboxRequestRead.of({
+        by: UserId.of(each.userId),
+        at: laterOf(each.readAt, row.openedAt),
+      }),
     ),
-    resolvedAt: row.resolvedAt,
+    resolvedAt: row.resolvedAt && laterOf(row.resolvedAt, row.openedAt),
     resolvedByAPerson: row.resolvedByAPerson,
     version: row.version,
   });
