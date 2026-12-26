@@ -18,6 +18,7 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { noting, saying, seen } from './histories';
 import {
   BUILD,
+  CHANGES_MORE,
   factsOf,
   lineWith,
   orderedBefore,
@@ -86,6 +87,7 @@ interface History {
   readonly told: (typeof TOLD)[number];
   readonly toShip: boolean;
   readonly ends: boolean;
+  readonly changesMore: boolean;
 }
 
 const PLAIN: History = {
@@ -99,6 +101,7 @@ const PLAIN: History = {
   told: null,
   toShip: true,
   ends: false,
+  changesMore: false,
 };
 
 const HISTORIES: readonly History[] = [
@@ -113,6 +116,11 @@ const HISTORIES: readonly History[] = [
     ),
   ),
   ...BOTH.flatMap((toShip) => BOTH.map((ends) => ({ ...PLAIN, toShip, ends }))),
+  ...REVIEWING.map((reviewing) => ({
+    ...PLAIN,
+    reviewing,
+    changesMore: true,
+  })),
   ...ARCHIVES.flatMap((archive) =>
     REVIEWING.flatMap((reviewing) =>
       BOTH.flatMap((base) =>
@@ -197,7 +205,7 @@ oracleProperty({
   id: 'work-trial-orders',
   law: {
     statement:
-      'A trial checks out what the original checked out, the repository under review alone where it reviewed one, at the same commits, with the base branch where the original saw it. It restores the same archive, in the store that keeps it, and sees its remotes as they were when the original’s runner was ready, or else when it started. It runs behind all other work. Of the tools of the station and of the original’s marks it gets those that only read and ask nobody; the pull-request tool gets a stand-in, and done waits for it where the task had none open when the original started. It names every other tool that it leaves out, and gets no secrets. It says which hand-overs move its work on: to a station that the line passes work to, or to the end where the line ends there. It is told the change that people accepted, or what they said, only when that is asked for. The same order again gets the same answer.',
+      'A trial checks out what the original checked out, the repository under review alone where it reviewed one, at the same commits, with the base branch where the original saw it. It restores the same archive, in the store that keeps it, and sees its remotes as they were when the original’s runner was ready, or else when it started. It runs behind all other work. Where the change that is tried has repositories or memories of its own, it is tried with these. Of the tools of the station and of the original’s marks it gets those that only read and ask nobody; the pull-request tool gets a stand-in, and done waits for it where the task had none open when the original started. It names every other tool that it leaves out, and gets no secrets. It says which hand-overs move its work on: to a station that the line passes work to, or to the end where the line ends there. It is told the change that people accepted, or what they said, only when that is asked for. The same order again gets the same answer.',
     authority:
       "station-trials.service.spec.ts: 'sends a trial to the store its archive is in, not where the line keeps working copies now', 'orders a trial of the run under the candidate, starting where the run started', 'orders the trial against its remotes as they were when the run started by the runner’s clock, which git’s commit times are on, not the control plane’s (R11-P3-53)', 'orders the trial to serve the base branch where the run saw it start', 'enables the integration tools of the station and of its original’s marks that change nothing, and briefs the agent on them', 'names the tools of the station that the trial leaves out, also when it reads the trial back', 'keeps the pull-request tool for its runner to stand in for, and holds done to it where the task had no pull request when the original started (R11-P1-90)' and 'briefs a trial of the follow-up with the change people accepted, or with what they said when they sent the run back'.",
     limits:
@@ -223,6 +231,9 @@ oracleProperty({
       history.ready ? 'the journal says when it was ready' : 'no journal',
       `told ${history.told ?? 'nothing'}`,
       `work goes ${[...(history.toShip ? ['to Ship'] : []), ...(history.ends ? ['to its end'] : [])].join(' and ') || 'nowhere'}`,
+      ...(history.changesMore
+        ? ['the change has repositories and memories']
+        : []),
     ].join('; '),
   model: (history) => {
     const tools = [...new Set([...history.station, ...history.marks])];
@@ -303,11 +314,15 @@ oracleProperty({
         tools: history.station,
         ways: { toShip: history.toShip, ends: history.ends },
       }),
+      changesMore: history.changesMore,
       filesStored: true,
       accepted: true,
       readyAt: history.ready ? READY : null,
     }));
-    const request = requestOf('run_2', { followUp: history.told });
+    const request = requestOf('run_2', {
+      followUp: history.told,
+      ...(history.changesMore && CHANGES_MORE),
+    });
 
     observe('first', statedBy(await trials.order(request)));
     observe('again', statedBy(await trials.order(request)));

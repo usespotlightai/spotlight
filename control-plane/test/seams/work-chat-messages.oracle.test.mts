@@ -288,7 +288,7 @@ oracleProperty({
     authority:
       "chat-message.entity.spec.ts: 'keeps the run that acknowledged it first', 'waits to be acknowledged again once unacknowledged' and 'is a run failure that waits for no run to take it up'; chat.aggregate.spec.ts: 'hands its unacknowledged messages only to its current run', 'unacknowledges only what a run that ended without a session acknowledged, and wants following up', 'keeps a message sent while it is worked unacknowledged, until a run acknowledges it', 'does not follow up when every message was taken' and 'is not assigned to a second run while one works it'.",
     limits:
-      'One chat in memory. When a run without a session is followed by another, and whether the chat is resolved or read, is not said.',
+      'One chat in memory. When a message was taken is not compared. When a run without a session is followed by another, and whether the chat is resolved or read, is not said.',
   },
   owns: [
     'src/contexts/work/domain/entities/chat-message.entity.ts#ChatMessage.sent',

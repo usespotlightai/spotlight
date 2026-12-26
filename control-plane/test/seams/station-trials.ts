@@ -68,6 +68,13 @@ const LINE_ID = 'line_1';
 const TASK = TaskId.of('task_1');
 // The change that is tried. Only this one gives the candidate.
 const CHANGE = { prompt: 'Drain the oldest first.' };
+/** What a change can have besides the station: the repositories of its line, and memories. */
+export const CHANGES_MORE = {
+  repositories: [{ name: 'acme/api' }, { name: 'acme/docs' }],
+  memories: [
+    { line: 'delivery', station: null, files: { retries: 'Uploads retry.' } },
+  ],
+} satisfies Pick<TrialRequest, 'repositories' | 'memories'>;
 
 export type RepositoryNamed = 'api' | 'docs' | 'old';
 
@@ -219,6 +226,8 @@ export interface TrialWorld {
   readonly live: boolean;
   /** The line as the trial tries it, or null where the change no longer fits. */
   readonly candidate: LineMap | null;
+  /** Whether the change that is tried has more than its station. */
+  readonly changesMore?: boolean;
   readonly filesStored: boolean;
   readonly accepted: boolean;
   /** When the runner of the original had its working copy ready, by the runner's clock. */
@@ -375,10 +384,15 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
           world().live && lineId === LINE_ID && stationId === BUILD.value
             ? { line, station: stationIn(line) }
             : null,
-        withStation: async (current, config) => {
-          const { candidate } = world();
+        // A line with other repositories than the change has is not the one that is tried.
+        withStation: async (current, config, repositories) => {
+          const { candidate, changesMore } = world();
 
-          return candidate && current.line === line && config === CHANGE
+          return candidate &&
+            current.line === line &&
+            config === CHANGE &&
+            repositories ===
+              (changesMore ? CHANGES_MORE.repositories : undefined)
             ? { ok: true, line: candidate, station: stationIn(candidate) }
             : { ok: false, problems: [] };
         },
@@ -397,14 +411,26 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
         },
       }),
       {
-        again: async (place, chosen, startedAt) => {
+        again: async (place, chosen, startedAt, planned) => {
+          const { candidate, changesMore, original } = world();
+          const reviewing = original?.briefedTask?.reviewing;
+          const repositories = reviewing
+            ? [reviewing]
+            : (candidate?.repositories.all ?? []);
+
           if (
+            place.repositories.map((each) => each.value).join() !==
+              repositories.map((each) => each.value).join() ||
+            planned?.memories !==
+              (changesMore ? CHANGES_MORE.memories : undefined) ||
             !place.teamId.equals(TEAM) ||
             place.lineId !== LINE_ID ||
             place.stationId !== BUILD.value ||
             startedAt.getTime() !== START.getTime()
           ) {
-            throw new Error('a trial is briefed as its original was');
+            throw new Error(
+              'a trial is briefed as its original was, but for its change',
+            );
           }
 
           return {
