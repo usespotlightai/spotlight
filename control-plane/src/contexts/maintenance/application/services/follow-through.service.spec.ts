@@ -944,6 +944,8 @@ describe('following maintenance through', () => {
     configFilesOf: StationConfigChecks['configFilesOf'] = async () => [],
     madeAt: ReadonlyMap<string, Date> = new Map([[REVERT, REVERTED_AT]]),
     now: () => Date = () => FIXED_AT,
+    // When a run that still used the config from before the fix began.
+    unmovedAt: readonly Date[] = [],
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
@@ -997,13 +999,16 @@ describe('following maintenance through', () => {
       partial<RoutesPort>({}),
       partial<StationConfigChecks>({
         configFilesOf,
-        // No run began since the fix merged.
         read: async () => ({
           before: {
             agentFingerprint: 'before',
             config: { prompt: 'prompt', skills: [], settings: 'settings' },
           },
-          since: [],
+          since: unmovedAt.map((beganAt) => ({
+            beganAt,
+            agentFingerprint: 'before',
+            config: { prompt: 'prompt', skills: [], settings: 'settings' },
+          })),
         }),
       }),
       NO_LINES,
@@ -1014,7 +1019,7 @@ describe('following maintenance through', () => {
       { now, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
-      entriesApart(() => new Date()).apart,
+      entriesApart(now).apart,
       partial<PullRequestMergesPort>({ mergedAt: async () => madeAt }),
     );
 
@@ -1323,6 +1328,64 @@ describe('following maintenance through', () => {
         mergedAt: LANDED_AT,
         files: ['line.md'],
       });
+    });
+
+    const TAKEN_BY = new Date(
+      LANDED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
+    );
+    const withUnmovedRuns = (
+      saved: Pattern[],
+      configFilesOf: StationConfigChecks['configFilesOf'],
+      now: () => Date,
+    ) =>
+      followingReverts(
+        checked(),
+        [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+        saved,
+        LANDED_AGAIN,
+        configFilesOf,
+        undefined,
+        now,
+        [TAKEN_BY],
+      );
+
+    it('reads the files once more before it says that the station did not take the fix, as they may be of the reverted one', async () => {
+      const read: (readonly string[])[] = [];
+      const saved: Pattern[] = [];
+
+      await withUnmovedRuns(
+        saved,
+        async (_pattern, merged) => {
+          read.push(merged);
+          return [];
+        },
+        () => TAKEN_BY,
+      ).processDue();
+
+      expect(read).toEqual([['https://github.com/acme/api/pull/170']]);
+      expect(saved.map((each) => [each.state, each.configFix])).toEqual([
+        ['fixing', null],
+      ]);
+    });
+
+    it('waits for these files for a day at most, then goes by the ones it has', async () => {
+      const { givingUp, configFilesOf } = unanswered();
+      const saved: Pattern[] = [];
+      let now = TAKEN_BY;
+      const service = withUnmovedRuns(saved, configFilesOf, () => now);
+
+      for (let hours = 0; hours < 24; hours += 1) {
+        now = new Date(TAKEN_BY.getTime() + hours * 60 * 60_000);
+        await service.processDue();
+      }
+
+      expect(saved).toEqual([]);
+
+      now = new Date(TAKEN_BY.getTime() + DAY_MS);
+      await service.processDue();
+
+      expect(saved.map((each) => each.state)).toEqual(['surfaced']);
+      expect(givingUp).toHaveLength(25);
     });
 
     it('asks GitHub on its sweeps for a day after the merge, and no longer', async () => {

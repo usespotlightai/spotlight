@@ -34,6 +34,7 @@ import {
   harmVerdictOf,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
+import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
@@ -704,12 +705,63 @@ export class FollowThrough implements PendingJobsPort {
   private async configRead(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.configFix?.mergedAt;
 
-    return pattern.checksConfigFix && mergedAt
-      ? pattern.stationConfigRead(
-          await this.configs.read(pattern, mergedAt, now),
+    if (!pattern.checksConfigFix || !mergedAt) {
+      return pattern;
+    }
+
+    const next = pattern.stationConfigRead(
+      await this.configs.read(pattern, mergedAt, now),
+      now,
+    );
+
+    if (next.state !== 'surfaced') {
+      return next;
+    }
+
+    const known = await this.filesReadOnceMore(pattern, mergedAt, now);
+
+    if (known === pattern) {
+      return next;
+    }
+
+    return known.checksConfigFix
+      ? known.stationConfigRead(
+          await this.configs.read(known, mergedAt, now),
           now,
         )
-      : pattern;
+      : known;
+  }
+
+  // The station seems not to have taken the config of a fix that landed again, but the files may still be those of the reverted one, which no run ever takes. While GitHub does not send them it throws, so that the next sweep asks again, for a day after the station had its time; then the files it has count.
+  private async filesReadOnceMore(
+    pattern: Pattern,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const taskId = pattern.fixedIn;
+    const revert =
+      taskId && (await this.lastRevertIn(pattern.workspaceId, taskId));
+
+    if (!taskId || !revert || !pattern.fixedAfter(revert)) {
+      return pattern;
+    }
+
+    const task = await this.fixTaskOf(taskId);
+
+    return pattern.taskFixReverted(
+      revert,
+      task,
+      now,
+      await this.configFilesChangedBy(
+        pattern,
+        task,
+        revert.fix,
+        isPastAskingFor(
+          new Date(mergedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS),
+          now,
+        ),
+      ),
+    );
   }
 
   // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
