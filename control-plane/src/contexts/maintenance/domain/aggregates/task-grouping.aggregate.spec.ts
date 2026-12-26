@@ -121,5 +121,8 @@ describe('a task grouping', () => {
     expect(() => decided().groupedInPart(0, charge)).toThrow(
       'A task grouping has no next round after one that sorted nothing.',
     );
+    expect(() => TaskGrouping.finished(PLACE).groupedInPart(1, charge)).toThrow(
+      'A task grouping has no next round before its task is decided.',
+    );
   });
 });

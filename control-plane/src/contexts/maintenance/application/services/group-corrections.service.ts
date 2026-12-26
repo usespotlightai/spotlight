@@ -7,7 +7,6 @@ import type {
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
-  CorrectedTask,
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -33,7 +32,7 @@ import {
 import {
   afterNothingToSort,
   afterSorting,
-  finishedByItself,
+  beforeItsSession,
   sortedByAnswer,
 } from '@maintenance/domain/services/sorting-rounds';
 import {
@@ -295,16 +294,27 @@ export class GroupCorrections implements PendingJobsPort {
     return this.openOf(grouping.taskId);
   }
 
-  // The task finished, but it was reopened or got a pull request before its session was paid for. It is then sorted once it is decided, or finishes again.
-  private async startedAfterAll(
-    grouping: TaskGrouping,
-    task: CorrectedTask,
-  ): Promise<boolean> {
-    return (
-      !grouping.isDecided &&
-      !finishedByItself(task) &&
-      !(await this.paidFor(grouping))
-    );
+  // Whether a sorting that only the end of the task started may go on to its session. The task is read while the grouping is locked: an end that comes meanwhile waits, and then starts a sorting of its own.
+  private goesOnAfterTheEnd(grouping: TaskGrouping): Promise<boolean> {
+    return this.transaction.inTransaction(async () => {
+      this.standsAs(
+        grouping,
+        await this.groupings.ofTaskLocked(grouping.taskId),
+      );
+
+      const task = await this.work.task(grouping.taskId);
+      const next = task
+        ? beforeItsSession(grouping, task, await this.paidFor(grouping))
+        : grouping;
+
+      if (next === grouping) {
+        return true;
+      }
+
+      await (next ? this.saved(next) : this.groupings.remove(grouping));
+
+      return false;
+    });
   }
 
   private async paidFor(grouping: TaskGrouping): Promise<boolean> {
@@ -341,12 +351,11 @@ export class GroupCorrections implements PendingJobsPort {
       return null;
     }
 
-    const task = await this.work.task(grouping.taskId);
-
-    if (task && (await this.startedAfterAll(grouping, task))) {
-      await this.groupings.remove(grouping);
+    if (!grouping.isDecided && !(await this.goesOnAfterTheEnd(grouping))) {
       return null;
     }
+
+    const task = await this.work.task(grouping.taskId);
 
     const reading = await this.corrections.causeBeingRead(
       open

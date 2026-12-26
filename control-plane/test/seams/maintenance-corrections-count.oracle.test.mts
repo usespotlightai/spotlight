@@ -380,7 +380,7 @@ const walked = async ({
     { dismissed: async () => dismissed },
     { sendBackCauseChanged: async () => {} },
     { sidesChanged: async () => {} },
-    { noteStation: async () => null },
+    { noteStation: async () => null, task: async () => null },
     transaction,
     clock,
     logger,

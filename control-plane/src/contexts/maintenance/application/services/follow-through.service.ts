@@ -382,7 +382,7 @@ export class FollowThrough implements PendingJobsPort {
         now.getTime() - mergedAt.getTime() >= CONFIG_FILES_SWEPT_WITHIN_MS,
     );
 
-    // As when the end is heard: the corrections of the task are grouped only once it is decided.
+    // As when the end is heard: a pull request that ended decides the task, so its corrections are sorted.
     await this.recording.decided(taskId);
 
     return pattern.followed(pullRequests, now, configFiles);

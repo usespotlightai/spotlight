@@ -9,6 +9,10 @@ import type {
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import {
+  groupedTaskOf,
+  startedAtItsEnd,
+} from '@maintenance/application/services/sorting-at-task-end';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -28,10 +32,7 @@ import {
   passesOn,
   sentBackRunOf,
 } from '@maintenance/domain/services/sent-back-run';
-import {
-  afterOneMoreOpen,
-  sortedAtItsEnd,
-} from '@maintenance/domain/services/sorting-rounds';
+import { afterOneMoreOpen } from '@maintenance/domain/services/sorting-rounds';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -159,13 +160,6 @@ const ACTED_AS: Readonly<Partial<Record<string, 'sent-back' | 'held'>>> = {
   'sent-back': 'sent-back',
   'held-as-wrong': 'held',
 };
-
-const groupedTaskOf = (task: CorrectedTask) => ({
-  taskId: task.id,
-  workspaceId: task.workspaceId,
-  teamId: task.teamId,
-  lineId: task.lineId,
-});
 
 const noteKey = (position: number): string => `note:${position}`;
 
@@ -509,7 +503,8 @@ export class RecordCorrections {
   async finished(taskId: TaskId): Promise<void> {
     await this.transaction.inTransaction(async () => {
       if (!(await this.groupings.ofTaskLocked(taskId))) {
-        await this.startedAtItsEnd(
+        await startedAtItsEnd(
+          { work: this.work, groupings: this.groupings },
           taskId,
           (await this.corrections.ofTask(taskId)).filter(
             (each) => !each.classified,
@@ -517,18 +512,6 @@ export class RecordCorrections {
         );
       }
     });
-  }
-
-  // While whoever records a correction of the task, or hears of its end, waits.
-  private async startedAtItsEnd(
-    taskId: TaskId,
-    open: readonly Correction[],
-  ): Promise<void> {
-    const task = await this.work.task(taskId);
-
-    if (task && sortedAtItsEnd(task, open)) {
-      await this.groupings.add(TaskGrouping.finished(groupedTaskOf(task)));
-    }
   }
 
   private async actedAs(
@@ -664,7 +647,11 @@ export class RecordCorrections {
 
       if (!grouping) {
         // Spotlight can hear of the end of a task before it hears of what was said earlier.
-        await this.startedAtItsEnd(task.id, [added]);
+        await startedAtItsEnd(
+          { work: this.work, groupings: this.groupings },
+          task.id,
+          [added],
+        );
       } else {
         const again = afterOneMoreOpen(grouping);
 

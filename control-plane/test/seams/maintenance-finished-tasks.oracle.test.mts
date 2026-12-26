@@ -17,6 +17,7 @@ import type {
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -27,7 +28,7 @@ import {
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -48,6 +49,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -65,6 +67,7 @@ const HAPPENINGS = [
   'words from before the end are heard',
   'a member refuses a tool call',
   'the agent ends the task',
+  'the agent ends the task, which is not heard yet',
   'the end is heard again',
   'the task is reopened',
   'the task gets a pull request',
@@ -73,7 +76,31 @@ const HAPPENINGS = [
   'the session answers',
 ] as const;
 
-type Happening = (typeof HAPPENINGS)[number];
+// What can happen around the first correction of the task, and while Spotlight or an old server works.
+const TWISTS = [
+  'a member corrects the agent',
+  'the first correction is retracted',
+  'the retraction is undone',
+  'an old server starts another round',
+  'the agent ends the task',
+  'the agent ends the task while Spotlight looks',
+  'the task is reopened',
+  'Spotlight looks',
+  'the session answers',
+] as const;
+
+const DECISION = [
+  'the task gets a pull request',
+  'the pull request closes',
+] as const;
+
+type Happening = (typeof HAPPENINGS)[number] | (typeof TWISTS)[number];
+
+const ENDS: ReadonlySet<Happening> = new Set([
+  'the agent ends the task',
+  'the agent ends the task, which is not heard yet',
+  'the agent ends the task while Spotlight looks',
+]);
 
 // What the sessions say of the corrections they were asked about.
 const ANSWERS = ['names each', 'names only the first', 'fails'] as const;
@@ -103,12 +130,19 @@ const HISTORIES: readonly History[] = [
       answer,
       capSpent: false,
     })),
-    ...sequences(HAPPENINGS, mostHappenings(answer)).map((more) => ({
+    ...[
+      ...sequences(HAPPENINGS, 3),
+      ...sequences(TWISTS, mostHappenings(answer)),
+      ...sequences([...TWISTS, ...DECISION], 3),
+    ].map((more) => ({
       happenings: [...ENDED, ...more],
       answer,
       capSpent: false,
     })),
-    ...sequences(HAPPENINGS, 3).map((more) => ({
+    ...[
+      ...sequences(HAPPENINGS, 3),
+      ...sequences([...TWISTS, ...DECISION], 3),
+    ].map((more) => ({
       happenings: [
         ...ENDED,
         'Spotlight looks' as const,
@@ -141,7 +175,12 @@ interface Expected {
 // Who had the corrections sorted, and how far that is: with a session asked about some, once it was paid.
 interface Sorting {
   readonly by: 'the end' | 'a decision';
-  readonly at: 'waits' | 'waits for next month' | 'over' | readonly number[];
+  readonly at:
+    | 'waits'
+    | 'waits for next month'
+    | 'another round of an old server'
+    | 'over'
+    | readonly number[];
 }
 
 interface State {
@@ -149,6 +188,7 @@ interface State {
   readonly paid: number;
   readonly sorting: Sorting | null;
   readonly finished: boolean;
+  readonly retracted: boolean;
   readonly pullRequest: 'none' | 'open' | 'closed';
 }
 
@@ -157,6 +197,15 @@ const endedByItself = ({ finished, pullRequest }: State): boolean =>
 
 const looked = (state: State, capSpent: boolean): State => {
   const { sorting, open, paid } = state;
+
+  // What an old server started does not get a second session, and a session has nothing left to say once each correction it was asked about is retracted.
+  if (
+    sorting &&
+    (sorting.at === 'another round of an old server' ||
+      (typeof sorting.at === 'object' && open.length === 0))
+  ) {
+    return { ...state, sorting: { ...sorting, at: 'over' } };
+  }
 
   if (sorting?.at !== 'waits') {
     return state;
@@ -184,11 +233,15 @@ const answered = (state: State, answer: Answer): State => {
     return state;
   }
 
-  const named: readonly number[] = {
+  const said: readonly number[] = {
     'names each': sorting.at,
     'names only the first': sorting.at.slice(0, 1),
     fails: [],
   }[answer];
+  const stillOpen = said.filter((each) => state.open.includes(each));
+  // An answer about nothing that is still open closes all there is.
+  const named =
+    stillOpen.length > 0 || answer === 'fails' ? stillOpen : state.open;
   const open = state.open.filter((each) => !named.includes(each));
   const goesOn =
     sorting.by === 'a decision' && named.length > 0 && open.length > 0;
@@ -210,8 +263,8 @@ const after = (
   { happenings, answer, capSpent }: History,
 ): State => {
   const { sorting } = state;
-  const heardTheEnd = (next: State): State =>
-    !sorting &&
+  const heardTheEnd = (next: State, started = sorting): State =>
+    !started &&
     endedByItself(next) &&
     next.open.some((each) => madeBefore(happenings, each, place))
       ? { ...next, sorting: { by: 'the end', at: 'waits' } }
@@ -231,6 +284,46 @@ const after = (
     }
     case 'the agent ends the task':
       return heardTheEnd({ ...state, finished: true });
+    case 'the agent ends the task, which is not heard yet':
+      return { ...state, finished: true };
+    case 'the agent ends the task while Spotlight looks': {
+      const first = looked(state, capSpent);
+
+      // Also when Spotlight forgot the sorting just now because the task went on: the end starts another.
+      return heardTheEnd({ ...first, finished: true }, first.sorting);
+    }
+    case 'the first correction is retracted':
+      return state.open.includes(0) || !state.retracted
+        ? {
+            ...state,
+            retracted: true,
+            open: state.open.filter((each) => each !== 0),
+          }
+        : state;
+    case 'the retraction is undone': {
+      if (!state.retracted) {
+        return state;
+      }
+
+      const next = { ...state, retracted: false, open: [0, ...state.open] };
+
+      if (sorting) {
+        return sorting.by === 'a decision' && sorting.at === 'over'
+          ? { ...next, sorting: { by: 'a decision', at: 'waits' } }
+          : next;
+      }
+
+      return endedByItself(next) && madeBefore(happenings, 0, place)
+        ? { ...next, sorting: { by: 'the end', at: 'waits' } }
+        : next;
+    }
+    case 'an old server starts another round':
+      return sorting?.by === 'the end' && sorting.at === 'over'
+        ? {
+            ...state,
+            sorting: { by: 'the end', at: 'another round of an old server' },
+          }
+        : state;
     case 'the end is heard again':
       return heardTheEnd(state);
     case 'the task is reopened':
@@ -246,7 +339,12 @@ const after = (
             pullRequest: 'closed',
             sorting: {
               by: 'a decision',
-              at: sorting && sorting.at !== 'over' ? sorting.at : 'waits',
+              at:
+                sorting &&
+                sorting.at !== 'over' &&
+                sorting.at !== 'another round of an old server'
+                  ? sorting.at
+                  : 'waits',
             },
           }
         : state;
@@ -269,6 +367,7 @@ const expectedOf = (history: History): Expected => {
       paid: 0,
       sorting: null,
       finished: false,
+      retracted: false,
       pullRequest: 'none',
     },
   );
@@ -304,7 +403,7 @@ const lastEndBefore = (
   let finished = false;
 
   for (const [place, each] of happenings.slice(0, now + 1).entries()) {
-    if (each === 'the agent ends the task' && !finished) {
+    if (ENDS.has(each) && !finished) {
       last = place;
       finished = true;
     } else if (each === 'the task is reopened') {
@@ -366,9 +465,31 @@ const walked = async ({
     : none;
   const before = spend.spentUsd;
 
+  // Whoever wants the lock of the grouping while a transaction has it waits until that ends.
+  let depth = 0;
+  let isLocked = false;
+  const waiting: (() => Promise<void>)[] = [];
   const transaction = {
-    inTransaction: async <T,>(work: () => Promise<T>) => work(),
+    inTransaction: async <T,>(inside: () => Promise<T>): Promise<T> => {
+      depth += 1;
+
+      try {
+        return await inside();
+      } finally {
+        depth -= 1;
+
+        if (depth === 0) {
+          isLocked = false;
+
+          for (const next of waiting.splice(0)) {
+            await next();
+          }
+        }
+      }
+    },
   };
+  // Holds the task while its next reading is to see it end.
+  const endsWhileRead = new Set<string>();
   const clock = { now: () => new Date(now), sleep: async () => {} };
   const logger = partial<LoggerPort>({ info: () => {}, warn: () => {} });
   const nextId = { generate: () => `id_${++ids}` };
@@ -388,12 +509,18 @@ const walked = async ({
       ),
     causeBeingRead: async () => new Set<string>(),
     readCauseLater: async () => {},
+    causeKnown: async () => {},
+    causeRead: async () => {},
     add: store,
     save: store,
   });
   const groupings = partial<TaskGroupingRepository>({
     ofTask: async () => grouping,
-    ofTaskLocked: async () => grouping,
+    ofTaskLocked: async () => {
+      isLocked = depth > 0;
+
+      return grouping;
+    },
     nextDue: async (at) => (grouping?.isDue(at) ? grouping : null),
     add: async (each) => {
       if (grouping) {
@@ -431,15 +558,29 @@ const walked = async ({
     movedTo: null,
   });
   const work = partial<WorkPort>({
-    task: async (id) => ({
-      id,
-      workspaceId: WORKSPACE,
-      teamId: TEAM,
-      lineId: LINE,
-      title: 'Answer the question',
-      finishedAt,
-      pullRequests: pullRequest ? [pullRequest] : [],
-    }),
+    task: async (id) => {
+      const read = {
+        id,
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        lineId: LINE,
+        title: 'Answer the question',
+        finishedAt,
+        pullRequests: pullRequest ? [pullRequest] : [],
+      };
+
+      if (endsWhileRead.delete(id.value)) {
+        finishedAt ??= new Date(now);
+
+        if (isLocked) {
+          waiting.push(hearsTheEnd);
+        } else {
+          await hearsTheEnd();
+        }
+      }
+
+      return read;
+    },
     message: async (_, position) => noteAt(position),
     saidWith: async (_, position) => noteAt(position),
     stopAnswered: async () => null,
@@ -542,6 +683,23 @@ const walked = async ({
       count: () => {},
     }),
   );
+  const retractions = new CorrectionRetractions(
+    kept,
+    groupings,
+    { dismissed: async () => false },
+    { sendBackCauseChanged: async () => {} },
+    { sidesChanged: async () => {} },
+    work,
+    transaction,
+    clock,
+    logger,
+  );
+  const first = (): Correction | undefined =>
+    [...corrections.values()].find((each) => each.notePosition === 0);
+  const looks = async (): Promise<void> => {
+    await grouped.processDue();
+    await grouped.idle();
+  };
   const subscribers = maintenanceSubscribers(
     recording,
     grouped,
@@ -599,8 +757,53 @@ const walked = async ({
         finishedAt ??= new Date(now);
         await hearsTheEnd();
         return;
+      case 'the agent ends the task, which is not heard yet':
+        finishedAt ??= new Date(now);
+        return;
       case 'the end is heard again':
         await hearsTheEnd();
+        return;
+      case 'the agent ends the task while Spotlight looks':
+        endsWhileRead.add(TASK.value);
+        await looks();
+
+        // Spotlight had no reason to read the task.
+        if (endsWhileRead.delete(TASK.value)) {
+          finishedAt ??= new Date(now);
+          await hearsTheEnd();
+        }
+        return;
+      case 'the first correction is retracted': {
+        const correction = first();
+
+        if (correction) {
+          await retractions.retract(correction, ADA);
+        }
+        return;
+      }
+      case 'the retraction is undone': {
+        const correction = first();
+
+        if (correction) {
+          await retractions.restore(correction, ADA);
+        }
+        return;
+      }
+      case 'an old server starts another round':
+        // It knows no grouping that is not decided, and leaves that column as it is.
+        if (grouping && !grouping.isDecided && !grouping.pending) {
+          grouping = TaskGrouping.rehydrate({
+            taskId: TASK,
+            workspaceId: WORKSPACE,
+            teamId: TEAM,
+            lineId: LINE,
+            round: grouping.round + 1,
+            decided: false,
+            pending: true,
+            job: PendingJob.fresh(),
+            version: grouping.version,
+          });
+        }
         return;
       case 'the task is reopened':
         finishedAt = null;
@@ -615,16 +818,14 @@ const walked = async ({
         }
         return;
       case 'Spotlight looks':
-        await grouped.processDue();
-        await grouped.idle();
+        await looks();
         return;
       case 'the session answers':
         for (const [key, session] of sessions) {
           if (!session.answered) {
             session.answered = true;
             await grouped.settled({ purpose: 'grouping', key });
-            await grouped.processDue();
-            await grouped.idle();
+            await looks();
           }
         }
     }
@@ -664,16 +865,17 @@ oracleProperty({
   id: 'maintenance-finished-tasks',
   law: {
     statement:
-      'When a task finishes without a pull request, what was corrected on it before that is sorted, in one paid session at most for the task: however often the end is heard, though the session fails or forgets some, and though the task is reopened, corrected and ended again. What was said before the end but is heard after it counts too; what is said after the end starts nothing. A task that nobody corrected costs nothing. A task that is reopened or gets a pull request before its session is paid for costs nothing yet. Once a pull request of it closes, it is sorted like any task that was decided, with another session for what is left or comes later. Refusing a tool call starts nothing. No session starts while the money of the month is spent.',
+      'When a task finishes without a pull request, what was corrected on it before that is sorted, in one paid session at most for the task: however often the end is heard, though the session fails or forgets some, and though the task is reopened, corrected and ended again. What was said before the end but is heard after it counts too; what is said after the end starts nothing. A task that nobody corrected costs nothing. A task that is reopened or gets a pull request before its session is paid for costs nothing yet, and nothing is lost when it ends again while Spotlight looks at it. A correction that was retracted when the task ended is sorted once that is undone, if nothing was paid for yet. A further round that an old server starts during a deploy ends without a session. Once a pull request of it closes, it is sorted like any task that was decided, with another session for what is left or comes later. Refusing a tool call starts nothing. No session starts while the money of the month is spent.',
     authority:
       'The owner decided on 2026-12-26 (point 15) that Spotlight also learns from corrections when an agent ends its task without a pull request, with at most one paid session for each such task, within the monthly cap. sorting-rounds.ts has the rule. task.aggregate.ts: finishHere records that a task finished, and not that a person accepted it.',
     limits:
-      'One task with at most one pull request: up to four happenings, or its end with a correction and up to four more, where the session forgets some, and up to three where it names each or fails; or that end, its session and up to three more. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. Retracted corrections and a month that ends are not looked at.',
+      'One task with at most one pull request: up to four happenings where the session forgets some, and up to three where it names each or fails; or its end with a correction, with or without a session after it, and up to three more, or up to four of those around a retraction, an old server and an end that comes while Spotlight looks. An old server that asks its session itself is not looked at. Two servers that hear the end at once take turns on a lock, which is in maintenance-corrections.e2e-spec.ts. A person who moves the task to its last station decides it, which is in the oracle maintenance-decided-tasks. A month that ends is not looked at.',
   },
   owns: [
     'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.finished',
-    'src/contexts/maintenance/application/services/record-corrections.service.ts#RecordCorrections.startedAtItsEnd',
-    'src/contexts/maintenance/application/services/group-corrections.service.ts#GroupCorrections.startedAfterAll',
+    'src/contexts/maintenance/application/services/sorting-at-task-end.ts#startedAtItsEnd',
+    'src/contexts/maintenance/application/services/group-corrections.service.ts#GroupCorrections.goesOnAfterTheEnd',
+    'src/contexts/maintenance/domain/services/sorting-rounds.ts#beforeItsSession',
     'src/contexts/maintenance/domain/services/sorting-rounds.ts#finishedByItself',
     'src/contexts/maintenance/domain/services/sorting-rounds.ts#sortedAtItsEnd',
     'src/contexts/maintenance/domain/services/sorting-rounds.ts#afterOneMoreOpen',

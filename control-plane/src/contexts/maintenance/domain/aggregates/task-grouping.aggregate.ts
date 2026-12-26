@@ -164,6 +164,12 @@ export class TaskGrouping implements HasPendingJob<TaskGrouping> {
       throw new InvalidTaskGroupingError('that ended has no next round');
     }
 
+    if (!this.s.decided) {
+      throw new InvalidTaskGroupingError(
+        'has no next round before its task is decided',
+      );
+    }
+
     if (sorted < 1) {
       throw new InvalidTaskGroupingError(
         'has no next round after one that sorted nothing',
