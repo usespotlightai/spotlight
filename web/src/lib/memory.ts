@@ -89,8 +89,8 @@ export const leftAsItIsText = (memory: ProposedMemory): string => {
   const name = memory.acceptedBy?.name;
 
   return nonEmpty(name)
-    ? t('memory.memory.leftAsItIsBy', { name })
-    : t('memory.memory.leftAsItIsByUnknown');
+    ? t('memory.memory.changedAfterForget', { name })
+    : t('memory.memory.teamChangedFirst');
 };
 
 /** As it is shown: one to forget a memory that the team removed first is forgotten, like one Spotlight's pull request did. */
