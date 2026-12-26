@@ -2,6 +2,7 @@
 //
 //   comments, answered; comments the same      // → sent once, answered the same
 //   comments, no answer; comments the same     // → sent once, may have taken effect
+//   comments, no answer; 9 minutes; the same   // → not sent: the first may still be running
 //   comments, no answer; 11 minutes; the same  // → the tool looks up what happened first
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { ToolReconciliation } from '@work/application/ports/integration-tools.port';
@@ -26,18 +27,22 @@ const SERVED: readonly Served[] = [
   'is silent, and did nothing',
 ];
 
+const PASSING = { '9 minutes pass': 9, '11 minutes pass': 11 } as const;
+
 type Step =
   | {
       readonly kind: 'calls';
       readonly body: 'Fixed.' | 'Tested.';
       readonly served: Served;
     }
+  | { readonly kind: '9 minutes pass' }
   | { readonly kind: '11 minutes pass' }
   | { readonly kind: 'a person answers' };
 
 const STEPS: readonly Step[] = [
   ...SERVED.map((served): Step => ({ kind: 'calls', body: 'Fixed.', served })),
   { kind: 'calls', body: 'Tested.', served: 'answers' },
+  { kind: '9 minutes pass' },
   { kind: '11 minutes pass' },
   { kind: 'a person answers' },
 ];
@@ -111,7 +116,7 @@ oracleProperty({
 
     for (const step of steps) {
       if (step.kind !== 'calls') {
-        minute += step.kind === '11 minutes pass' ? 11 : 0;
+        minute += step.kind === 'a person answers' ? 0 : PASSING[step.kind];
         for (const [key, each] of known) {
           if (
             step.kind === 'a person answers' &&
@@ -201,8 +206,9 @@ oracleProperty({
           ({ served } = step);
           outcomes.push(await run.call(step.body));
           break;
+        case '9 minutes pass':
         case '11 minutes pass':
-          now = new Date(now.getTime() + 11 * MINUTE_MS);
+          now = new Date(now.getTime() + PASSING[step.kind] * MINUTE_MS);
           break;
         case 'a person answers':
           // As TakeUpAnsweredRun does it for a question that the run just asked.

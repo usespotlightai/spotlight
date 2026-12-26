@@ -1,6 +1,7 @@
-// Two calls of a run for the same effect at once: the second runs from beginning to end while the first waits for something.
+// Two calls of a run for the same effect at once: in step, or the second from beginning to end while the first waits for something.
 //
 //   the first waits for the service; the second is refused: the first may have taken effect
+//   both in step; one is sent, the other is refused
 //   both look up a call that did nothing; the second sends it again and gets no answer; the first sends nothing
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 import type { ToolReconciliation } from '@work/application/ports/integration-tools.port';
@@ -18,7 +19,12 @@ const SERVED: readonly Served[] = [
   'is silent, and did nothing',
 ];
 const BEFORE = ['nothing', ...SERVED] as const;
-const WAITS = ['for the lookup', 'for its hook', 'for the service'] as const;
+const WAITS = [
+  'for the lookup',
+  'for its hook',
+  'for the service',
+  'for nothing',
+] as const;
 
 interface History {
   readonly before: (typeof BEFORE)[number];
@@ -43,7 +49,7 @@ oracleProperty({
     authority:
       "perform-once.ts and effects.port.ts: a claim holds the effect for one caller. use-tool.handler.spec.ts: 'never happens again after a call that got no answer, and says it may already have'. That it holds for two calls at once is the code's own promise in the comment of EffectsPort.claim.",
     limits:
-      'Two calls, the second whole within one wait of the first, after at most one earlier call, 11 minutes before. The tool looks up what it did, and its answer can be old by the time that it comes. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database.',
+      'Two calls, in step or the second whole within one wait of the first, after at most one earlier call, 11 minutes before. A call that is refused after more than ten minutes frees the effect without naming its own claim, so it could free that of a later call: no call may run that long, and none does here. The tool looks up what it did, and its answer can be old by the time that it comes. The ledger is kept in memory; effects-ledger.e2e-spec.ts checks the one in the database.',
   },
   owns: [
     'src/contexts/work/application/commands/handlers/use-tool.handler.ts#UseToolHandler.execute',
@@ -52,12 +58,14 @@ oracleProperty({
   ],
   histories: HISTORIES,
   label: ({ before, waits, first, second }) =>
-    `${before === 'nothing' ? 'no earlier call' : `an earlier call, where the service ${before}`}; the first waits ${waits}, then the service ${first}; for the second it ${second}`,
+    `${before === 'nothing' ? 'no earlier call' : `an earlier call, where the service ${before}`}; ${waits === 'for nothing' ? 'both in step' : `the first waits ${waits}`}, then the service ${first}; for the second it ${second}`,
   model: () => ({ sentTooSoon: 0, happenedAtMostOnce: true }),
   driver: noting<History>(async ({ before, waits, first, second }, observe) => {
     let now = new Date(START);
     // What the service does with each call that reaches it, by who sent it.
     let served: Served = 'answers';
+    // In step, the service takes the calls as they come.
+    const inStep: Served[] = [];
     let happened = 0;
     let out = 0;
     let answered = false;
@@ -89,7 +97,7 @@ oracleProperty({
           if (out > 0 || answered || unknown.size > 0) {
             sentTooSoon += 1;
           }
-          const does = served;
+          const does = inStep.shift() ?? served;
           const call = (calls += 1);
 
           out += 1;
@@ -127,6 +135,13 @@ oracleProperty({
       served = before;
       await run.call('Fixed.');
       now = new Date(now.getTime() + 11 * MINUTE_MS);
+    }
+    if (waits === 'for nothing') {
+      inStep.push(first, second);
+      await Promise.all([run.call('Fixed.'), run.call('Fixed.')]);
+      observe('sent', { sentTooSoon, happenedAtMostOnce: happened <= 1 });
+
+      return;
     }
     meanwhile = {
       at: waits,
