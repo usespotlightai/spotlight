@@ -4,16 +4,29 @@ import { isDeepStrictEqual } from 'node:util';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { RUNS, type RunsPort } from '@runs/application/ports/runs.port';
+import { Run } from '@runs/domain/aggregates/run.aggregate';
+import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { oracleProperty } from '@tanstack/oracles';
+import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import { Notice } from '@work/domain/aggregates/notice.aggregate';
+import { runOrderOf } from '@work/domain/value-objects/dispatch-order.fake-spec';
 import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
+import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { DrizzleDispatchRepository } from '@work/infrastructure/persistence/drizzle/repositories/dispatch.repository';
 import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzle/repositories/notice.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import type { TaskResponseDto } from '@work/presentation/http/dto/task.response.dto';
@@ -175,6 +188,51 @@ const chatStarted = async (): Promise<string> =>
     }).expect(201),
   ).id;
 
+const runOrdered = async (task: TaskResponseDto): Promise<string> => {
+  const id = RunId.of(randomUUID());
+
+  await app.get(DrizzleRunRepository).add(
+    Run.enqueue({
+      id,
+      workspaceId: team.workspaceId,
+      harness: HarnessId.of('claude-code'),
+      ...orderedFor.holdingTurn(
+        task.id,
+        task.revision,
+        team.teamId,
+        'work',
+        'task',
+      ),
+      spec: RunSpec.of({
+        checkouts: [],
+        command: { executable: 'claude', args: [] },
+        briefing: 'Drain the queue.',
+        handover: { options: [], noteLimit: 0 },
+        resume: {},
+      }),
+    }),
+  );
+  await app.get(DrizzleDispatchRepository).add(
+    Dispatch.ordered({
+      id,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      subject: {
+        kind: 'task',
+        taskId: TaskId.of(task.id),
+        revision: TaskRevision.of(task.revision),
+        stationId: StationId.of(task.stationId),
+        driver: 'line',
+      },
+      configuredAs: null,
+      order: runOrderOf(id),
+      now: new Date(),
+    }).enqueuedAsRun(),
+  );
+
+  return id.value;
+};
+
 const noticeRaised = async (): Promise<string> => {
   const id = randomUUID();
 
@@ -232,6 +290,8 @@ const KINDS = [
   'park task',
   'assign task',
   'delete task',
+  'order run',
+  'stop run',
   'start chat',
   'write in chat',
   'read chat',
@@ -252,19 +312,35 @@ const step: fc.Arbitrary<Step> = fc.record({
   at: fc.nat({ max: 5 }),
 });
 
-const taken = async (
-  { kind, at }: Step,
-  made: { readonly chats: string[]; readonly notices: string[] },
-): Promise<void> => {
+interface Made {
+  readonly runs: string[];
+  readonly chats: string[];
+  readonly notices: string[];
+}
+
+const taken = async ({ kind, at }: Step, made: Made): Promise<void> => {
   const picked = <T,>(from: readonly T[]) =>
     itemAt(from, at % Math.max(from.length, 1));
   const task = kind.endsWith('task') ? picked(await boardTasks()) : undefined;
+  const run = picked(made.runs);
   const chat = picked(made.chats);
   const notice = picked(made.notices);
 
   switch (kind) {
     case 'start task':
       await taskAt(build);
+      return;
+    case 'order run':
+      made.runs.push(
+        await runOrdered(picked(await boardTasks()) ?? (await taskAt(build))),
+      );
+      return;
+    case 'stop run':
+      if (run !== undefined) {
+        await app
+          .get<RunsPort>(RUNS, { strict: false })
+          .cancel(RunId.of(run), 'A person stopped it.');
+      }
       return;
     case 'start chat':
       made.chats.push(await chatStarted());
@@ -318,20 +394,35 @@ const taken = async (
   }
 };
 
+interface Lists {
+  readonly runs: readonly Identified[];
+  readonly chats: readonly Identified[];
+  readonly inbox: readonly Identified[];
+}
+
 interface Shown {
-  readonly lists: readonly (readonly Identified[])[];
+  readonly lists: Lists;
   readonly whole: readonly boolean[];
 }
 
 interface Read {
   readonly fromChanges: Shown;
-  readonly fromTheLists: readonly (readonly Identified[])[];
+  readonly fromTheLists: Lists;
 }
 
 const readAlong = async (steps: readonly Step[]): Promise<Read> => {
   await newTeam();
-  const made = { chats: [], notices: [] };
+  const made: Made = { runs: [], chats: [], notices: [] };
   const [runs, chats, inbox] = [runsOf(), chatsOf(), inboxOf()];
+  const wholeLists = async (): Promise<Lists> => {
+    const [ofRuns, ofChats, ofInbox] = await Promise.all([
+      wholeRuns(),
+      wholeChats(),
+      wholeInbox(),
+    ]);
+
+    return { runs: ofRuns, chats: ofChats, inbox: ofInbox };
+  };
   const caughtUp = async () => {
     await Promise.all([runs.catchUp(), chats.catchUp(), inbox.catchUp()]);
   };
@@ -349,15 +440,15 @@ const readAlong = async (steps: readonly Step[]): Promise<Read> => {
 
       return [
         {
-          lists: [
-            newestFirst(runs.items(), (run) => run.startedAt),
-            newestFirst(chats.items(), (chat) => chat.updatedAt),
-            inInboxOrder(inbox.items()).map((each) => each.entry),
-          ],
+          lists: {
+            runs: newestFirst(runs.items(), (run) => run.startedAt),
+            chats: newestFirst(chats.items(), (chat) => chat.updatedAt),
+            inbox: inInboxOrder(inbox.items()).map((each) => each.entry),
+          },
           whole: [runs, chats, inbox].map((each) => each.whole()),
         },
         {
-          lists: await Promise.all([wholeRuns(), wholeChats(), wholeInbox()]),
+          lists: await wholeLists(),
           whole: [false, false, false],
         },
       ];
@@ -368,7 +459,7 @@ const readAlong = async (steps: readonly Step[]): Promise<Read> => {
   return { fromChanges, fromTheLists: fromTheLists.lists };
 };
 
-const ONE_OF_EACH = 'a task, a chat and a notice';
+const ONE_OF_EACH = 'a run, a chat and a notice';
 
 oracleProperty({
   id: 'list-changes',
@@ -393,27 +484,32 @@ oracleProperty({
       {
         name: ONE_OF_EACH,
         history: [
-          { kind: 'start task', at: 0 },
+          { kind: 'order run', at: 0 },
           { kind: 'start chat', at: 0 },
           { kind: 'raise notice', at: 0 },
           { kind: 'resolve notice', at: 0 },
+          { kind: 'stop run', at: 0 },
         ],
       },
     ],
   },
   ...judgedBy<readonly Step[], Read>(readAlong, [
-    {
-      law: 'readers of the changes show the whole lists',
-      holds: ({ fromChanges, fromTheLists }) =>
-        isDeepStrictEqual(fromChanges.lists, fromTheLists),
+    // The wrong answer of each is an empty list, which is caught only where the list holds something.
+    ...(['runs', 'chats', 'inbox'] as const).map((list) => ({
+      law: `a reader of the changes shows the whole list: ${list}`,
+      holds: ({ fromChanges, fromTheLists }: Read) =>
+        isDeepStrictEqual(fromChanges.lists[list], fromTheLists[list]),
       broken: {
         history: { fixed: ONE_OF_EACH },
-        shows: (outcome) => ({
+        shows: (outcome: Read) => ({
           ...outcome,
-          fromChanges: { ...outcome.fromChanges, lists: [[], [], []] },
+          fromChanges: {
+            ...outcome.fromChanges,
+            lists: { ...outcome.fromChanges.lists, [list]: [] },
+          },
         }),
       },
-    },
+    })),
     {
       law: 'they are not given a whole list while nothing changes',
       holds: ({ fromChanges }) => !fromChanges.whole.includes(true),
