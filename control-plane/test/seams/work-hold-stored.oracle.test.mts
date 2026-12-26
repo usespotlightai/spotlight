@@ -13,7 +13,15 @@ import {
 import { noting, saying, seen } from './histories';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 8, 29, 12, minute));
-const HEAD = { path: 'api', commit: 'a'.repeat(40) };
+const HEADS = {
+  from: { path: 'api', commit: 'a'.repeat(40) },
+  to: { path: 'api', commit: 'b'.repeat(40) },
+} as const;
+const COMMITS = ['none', 'from', 'to', 'both'] as const;
+const MOVED = {
+  why: 'The pull request was merged.',
+  happening: 'github.pull_request.merged',
+} as const;
 
 const TURNS: readonly (readonly string[])[] = [
   [],
@@ -31,7 +39,7 @@ interface History {
   readonly endedAt: number | null;
   readonly end: 'continue' | 'finish' | null;
   readonly exploring: boolean;
-  readonly heads: boolean;
+  readonly commits: (typeof COMMITS)[number];
 }
 
 const BOTH = [false, true] as const;
@@ -43,7 +51,7 @@ const HISTORIES: readonly History[] = BOTH.flatMap((chat) =>
         [null, -1, 0, 1].flatMap((endedAt) =>
           ([null, 'continue', 'finish'] as const).flatMap((end) =>
             BOTH.flatMap((exploring) =>
-              BOTH.map((heads) => ({
+              COMMITS.map((commits) => ({
                 chat,
                 from,
                 turns,
@@ -51,7 +59,7 @@ const HISTORIES: readonly History[] = BOTH.flatMap((chat) =>
                 endedAt,
                 end,
                 exploring,
-                heads,
+                commits,
               })),
             ),
           ),
@@ -60,6 +68,9 @@ const HISTORIES: readonly History[] = BOTH.flatMap((chat) =>
     ),
   ),
 );
+
+const has = (commits: History['commits'], which: keyof typeof HEADS): boolean =>
+  commits === 'both' || commits === which;
 
 const rowOf = (history: History): HoldRow => ({
   id: 'hold_1',
@@ -72,13 +83,13 @@ const rowOf = (history: History): HoldRow => ({
   turnRunIds: [...history.turns],
   startedAt: at(0),
   heldMoveTo: history.move,
-  heldMoveWhy: null,
-  heldMoveHappening: null,
+  heldMoveWhy: history.move && MOVED.why,
+  heldMoveHappening: history.move && MOVED.happening,
   endedAt: history.endedAt === null ? null : at(history.endedAt),
   end: history.end,
   verdict: history.exploring ? 'exploring' : 'not-right',
-  fromHeads: history.heads ? [HEAD] : [],
-  toHeads: history.heads ? [HEAD] : [],
+  fromHeads: has(history.commits, 'from') ? [HEADS.from] : [],
+  toHeads: has(history.commits, 'to') ? [HEADS.to] : [],
 });
 
 const LAW = 'a hold is read as it was stored, or refused where it cannot be';
@@ -90,7 +101,8 @@ oracleProperty({
       'A stored hold is read back as it was stored, unless it says what no hold can. An open one has no end, no commits and no verdict of exploring, and holds no move to the station that it is at. An ended one has both its time and what came next, did not end before it started, and holds no move. One for an agent chat has no run that it was held from, no turns, and never counts against the line once it ends. No hold counts the run that it was held from as a turn.',
     authority:
       "hold.entity.spec.ts: 'is not stored as ended before it started' and 'is not stored with a run it held from, or with turns'; hold.mapper.spec.ts.",
-    limits: 'Which of its problems a refused row names is not said.',
+    limits:
+      'One checkout. Which of its problems a refused row names is not said, nor how a hold is written.',
   },
   owns: [
     'src/contexts/work/domain/entities/hold.entity.ts#problemOf',
@@ -107,15 +119,16 @@ oracleProperty({
       `move to ${history.move ?? 'nowhere'}`,
       `ended at ${String(history.endedAt)} to ${history.end ?? 'nothing'}`,
       history.exploring ? 'exploring' : 'not right',
-      history.heads ? 'with commits' : 'without commits',
+      `commits: ${history.commits}`,
     ].join('; '),
   model: (history) => {
-    const { chat, from, turns, move, endedAt, end, exploring, heads } = history;
+    const { chat, from, turns, move, endedAt, end, exploring, commits } =
+      history;
     const open = endedAt === null && end === null;
     const whole =
       open || (endedAt !== null && end !== null && endedAt >= 0 && !move);
     const possible = open
-      ? !exploring && !heads && move !== 'build'
+      ? !exploring && commits === 'none' && move !== 'build'
       : !chat || exploring;
     const ofItsDriver = chat
       ? !from && turns.length === 0
@@ -123,14 +136,19 @@ oracleProperty({
 
     return whole && possible && ofItsDriver
       ? {
+          id: 'hold_1',
+          by: 'user_ada',
+          at: 'build',
+          startedAt: at(0).toISOString(),
           chat: chat ? 'chat_1' : null,
           from: from ? 'run_1' : null,
           turns,
-          move,
+          move: move && { to: move, ...MOVED },
           endedAt: endedAt === null ? null : at(endedAt).toISOString(),
           end,
           verdict: exploring ? 'exploring' : 'not-right',
-          heads: heads ? 2 : 0,
+          fromHeads: has(commits, 'from') ? [HEADS.from] : [],
+          toHeads: has(commits, 'to') ? [HEADS.to] : [],
         }
       : 'refused';
   },
@@ -139,14 +157,23 @@ oracleProperty({
       const hold = holdOf(rowOf(history));
 
       observe('read', {
+        id: hold.id.value,
+        by: hold.by.value,
+        at: hold.stationId.value,
+        startedAt: hold.startedAt.toISOString(),
         chat: hold.chat?.value ?? null,
         from: hold.from?.value ?? null,
         turns: hold.turns.map((each) => each.value),
-        move: hold.heldMove?.to.value ?? null,
+        move: hold.heldMove && {
+          to: hold.heldMove.to.value,
+          why: hold.heldMove.why,
+          happening: hold.heldMove.happening?.value ?? null,
+        },
         endedAt: hold.endedAt?.toISOString() ?? null,
         end: hold.end,
         verdict: hold.verdict,
-        heads: hold.fromHeads.length + hold.toHeads.length,
+        fromHeads: hold.fromHeads.map(({ path, commit }) => ({ path, commit })),
+        toHeads: hold.toHeads.map(({ path, commit }) => ({ path, commit })),
       });
     } catch (thrown) {
       if (!(thrown instanceof InconsistentStateError)) {

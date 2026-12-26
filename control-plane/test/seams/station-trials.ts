@@ -46,30 +46,46 @@ import { HarnessCatalogue } from '@work/domain/value-objects/harness-catalogue.v
 import {
   lineMapOf,
   repositoryOf,
+  routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
-export const NOW = new Date(Date.UTC(2026, 9, 1, 9));
+// The original started an hour before its trial is ordered.
+export const START = new Date(Date.UTC(2026, 9, 1, 8));
+const NOW = new Date(Date.UTC(2026, 9, 1, 9));
+/** When the runner of any other run had its working copy ready: a trial never asks for it. */
+const ANOTHER_READY = new Date(Date.UTC(2026, 9, 1, 10));
 export const ORIGINAL = RunId.of('run_1');
 export const BUILD = StationId.of('station_build');
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const TEAM = TeamId.of('team_1');
 const DEV = HarnessId.of('dev');
+const LINE_ID = 'line_1';
+const TASK = TaskId.of('task_1');
+// The change that is tried. Only this one gives the candidate.
+const CHANGE = { prompt: 'Drain the oldest first.' };
 
 export type RepositoryNamed = 'api' | 'docs' | 'old';
 
-/** A line with a backlog, the station that is tried and an end. */
+/** Where work goes from the station that is tried: on to Ship, to its end, or neither. */
+export interface Ways {
+  readonly toShip?: boolean;
+  readonly ends?: boolean;
+}
+
+/** A line with a backlog, the station that is tried, another one and an end. */
 export const lineWith = (input: {
   readonly repositories: readonly RepositoryNamed[];
   readonly tools?: readonly string[];
   readonly harness?: string;
+  readonly ways?: Ways;
 }): LineMap =>
   lineMapOf({
-    id: LineId.of('line_1'),
+    id: LineId.of(LINE_ID),
     workspaceId: WORKSPACE,
     teamId: TEAM,
     key: LineKey.of('delivery'),
@@ -77,7 +93,7 @@ export const lineWith = (input: {
     repositories: input.repositories.map((each) =>
       repositoryOf(Repository.of(`acme/${each}`)),
     ),
-    stations: (['backlog', 'build', 'completed'] as const).map(
+    stations: (['backlog', 'build', 'ship', 'completed'] as const).map(
       (key, position) =>
         stationOf({
           id: StationId.of(`station_${key}`),
@@ -88,8 +104,16 @@ export const lineWith = (input: {
             ? {
                 harness: HarnessId.of(input.harness ?? DEV.value),
                 tools: (input.tools ?? []).map((each) => Tool.of(each)),
+                routes: routesOf({
+                  stations: input.ways?.toShip
+                    ? [StationId.of('station_ship')]
+                    : [],
+                  ends: input.ways?.ends ?? false,
+                }),
               }
-            : { kind: key }),
+            : key === 'ship'
+              ? { harness: DEV }
+              : { kind: key }),
         }),
     ),
   });
@@ -111,7 +135,7 @@ export const factsOf = (input: {
             attempt: 1,
             archiveId: 'archive_1',
             archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
-            at: NOW,
+            at: START,
             checkouts: [],
             ...input.startedFrom,
           },
@@ -139,7 +163,7 @@ export const orderedBefore = (input: {
       ? { kind: 'chat', chatId: ChatId.of('chat_1') }
       : {
           kind: 'task',
-          taskId: TaskId.of('task_1'),
+          taskId: TASK,
           revision: TaskRevision.of(1),
           stationId: BUILD,
           driver: 'line',
@@ -161,7 +185,7 @@ export const orderedBefore = (input: {
           }),
     toolsOnMarks: (input.toolsOnMarks ?? []).map((each) => Tool.of(each)),
     order: runOrderOf(ORIGINAL),
-    now: NOW,
+    now: START,
   }).enqueuedAsRun();
 
 const declaration = (
@@ -189,14 +213,15 @@ export interface TrialWorld {
   readonly original: Dispatch | null;
   /** The notes of its task, or null where the task is gone. */
   readonly notes: readonly TaskNote[] | null;
-  readonly pullRequestBefore: boolean;
+  /** When its task got a pull request, if it did. */
+  readonly pullRequestAt: Date | null;
   /** Whether the line has the station now. */
   readonly live: boolean;
   /** The line as the trial tries it, or null where the change no longer fits. */
   readonly candidate: LineMap | null;
   readonly filesStored: boolean;
   readonly accepted: boolean;
-  /** When the runner had its working copy ready, by the runner's clock. */
+  /** When the runner of the original had its working copy ready, by the runner's clock. */
   readonly readyAt: Date | null;
 }
 
@@ -236,6 +261,32 @@ interface TrialsOver {
   end(runId: string): void;
 }
 
+// What the database gives for an order: another object each time, at the version that was stored.
+const readBack = (stored: Dispatch, version = stored.version): Dispatch =>
+  Dispatch.rehydrate({
+    id: stored.id,
+    workspaceId: stored.workspaceId,
+    teamId: stored.teamId,
+    subject: stored.subject,
+    briefedTask: stored.briefedTask,
+    briefing: stored.briefing,
+    briefedMemories: stored.briefedMemories,
+    configuredAs: stored.configuredAs,
+    variant: stored.variant,
+    repositories: stored.repositories,
+    toolsOnMarks: stored.toolsOnMarks,
+    orderedAt: stored.orderedAt,
+    stage: stored.refusedBecause
+      ? { kind: 'refused', because: stored.refusedBecause }
+      : stored.order
+        ? { kind: 'ordered', order: stored.order }
+        : { kind: 'enqueued' },
+    detachedAt: stored.detachedAt,
+    ending: stored.ending,
+    superseded: stored.superseded,
+    version,
+  });
+
 export const trialsOver = (world: () => TrialWorld): TrialsOver => {
   const recorded = new Map<string, Dispatch>();
   const stationIn = (line: LineMap) => {
@@ -248,6 +299,13 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
     return station;
   };
   const line = lineWith({ repositories: ['api'] });
+  // As the database does: a run is recorded once, and an order that changed since it was read is not saved.
+  const saved = (trial: Dispatch): void => {
+    if (recorded.get(trial.id.value)?.version !== trial.version) {
+      throw new DispatchVersionConflictError(trial.id.value);
+    }
+    recorded.set(trial.id.value, readBack(trial, trial.version + 1));
+  };
 
   return {
     recorded,
@@ -255,9 +313,8 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
       const trial = recorded.get(runId);
 
       if (trial) {
-        recorded.set(
-          runId,
-          trial.ended(
+        saved(
+          readBack(trial).ended(
             DispatchEnding.of({
               endedAt: NOW,
               outcome: 'completed',
@@ -280,51 +337,58 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
         },
       },
       {
-        find: async (id) =>
-          id.equals(ORIGINAL)
+        find: async (id) => {
+          const stored = id.equals(ORIGINAL)
             ? world().original
-            : (recorded.get(id.value) ?? null),
-        // A run is recorded once, as the database does.
+            : recorded.get(id.value);
+
+          return stored ? readBack(stored) : null;
+        },
         add: async (trial) => {
           if (recorded.has(trial.id.value)) {
             throw new DispatchVersionConflictError(trial.id.value);
           }
-          recorded.set(trial.id.value, trial);
+          recorded.set(trial.id.value, readBack(trial));
         },
         save: async (trial) => {
-          recorded.set(trial.id.value, trial);
+          saved(trial);
         },
       },
       partial<TaskRepository>({
-        find: async () => {
-          const { notes, pullRequestBefore } = world();
+        find: async (id) => {
+          const { notes, pullRequestAt } = world();
 
-          return notes
+          return notes && id.equals(TASK)
             ? partial<Task>({
                 title: TaskTitle.of('Drain the queue'),
                 description: null,
                 base: null,
                 notes,
-                openedAPullRequestBefore: () => pullRequestBefore,
+                openedAPullRequestBefore: (at) =>
+                  pullRequestAt !== null && pullRequestAt < at,
               })
             : null;
         },
       }),
       partial<CandidateLines>({
-        live: async () =>
-          world().live ? { line, station: stationIn(line) } : null,
-        withStation: async () => {
+        live: async (lineId, stationId) =>
+          world().live && lineId === LINE_ID && stationId === BUILD.value
+            ? { line, station: stationIn(line) }
+            : null,
+        withStation: async (current, config) => {
           const { candidate } = world();
 
-          return candidate
+          return candidate && current.line === line && config === CHANGE
             ? { ok: true, line: candidate, station: stationIn(candidate) }
             : { ok: false, problems: [] };
         },
       }),
       orderingOfStations(),
       new TeamIntegrations({
-        provided: async (_team, tools) =>
-          DECLARED.filter((each) => tools.includes(each.tool)),
+        provided: async (team, tools) =>
+          team.equals(TEAM)
+            ? DECLARED.filter((each) => tools.includes(each.tool))
+            : [],
         toolsOnMarks: async () => {
           throw new Error('a trial reads the tools that its original had');
         },
@@ -333,37 +397,56 @@ export const trialsOver = (world: () => TrialWorld): TrialsOver => {
         },
       }),
       {
-        again: async (_place, chosen) => ({
-          briefed: [],
-          omitted: [...chosen.omitted],
-          folder: null,
-        }),
+        again: async (place, chosen, startedAt) => {
+          if (
+            !place.teamId.equals(TEAM) ||
+            place.lineId !== LINE_ID ||
+            place.stationId !== BUILD.value ||
+            startedAt.getTime() !== START.getTime()
+          ) {
+            throw new Error('a trial is briefed as its original was');
+          }
+
+          return {
+            briefed: [],
+            omitted: [...chosen.omitted],
+            folder: null,
+          };
+        },
       },
-      partial<AttachmentStorePort>({ stored: async () => world().filesStored }),
+      partial<AttachmentStorePort>({
+        stored: async (workspaceId, ids) =>
+          workspaceId.equals(WORKSPACE) &&
+          ids.every(
+            (each) => world().filesStored && each.equals(SCREENSHOT.id),
+          ),
+      }),
       {
         for: (taskId, runId) => `trace:${taskId.value}:${runId.value}`,
         forChat: (chatId, runId) => `trace:${chatId.value}:${runId.value}`,
       },
       partial<RunEvidencePort>({
-        of: async () =>
+        of: async (runId) =>
           partial<NonNullable<Awaited<ReturnType<RunEvidencePort['of']>>>>({
-            hunks: world().accepted
-              ? [
-                  {
-                    id: 'hunk_1',
-                    path: 'queue.ts',
-                    index: 0,
-                    header: '@@ -1 +1 @@',
-                    lines: ['-drain()', '+drain(oldestFirst)'],
-                  },
-                ]
-              : [],
+            hunks:
+              world().accepted && runId === ORIGINAL.value
+                ? [
+                    {
+                      id: 'hunk_1',
+                      path: 'queue.ts',
+                      index: 0,
+                      header: '@@ -1 +1 @@',
+                      lines: ['-drain()', '+drain(oldestFirst)'],
+                    },
+                  ]
+                : [],
           }),
       }),
       { now: () => NOW, sleep: async () => {} },
       partial<TouchedFiles>({ onTask: async () => [] }),
       partial<RunJournalsPort>({
-        workingCopyReadyAt: async () => world().readyAt,
+        workingCopyReadyAt: async (runId) =>
+          runId.equals(ORIGINAL) ? world().readyAt : ANOTHER_READY,
       }),
     ),
   };
@@ -376,9 +459,9 @@ export const requestOf = (
   runId,
   basedOn: ORIGINAL.value,
   workspaceId: WORKSPACE.value,
-  lineId: 'line_1',
+  lineId: LINE_ID,
   stationId: BUILD.value,
-  config: {},
+  config: CHANGE,
   memories: [],
   followUp: null,
   upToItsAsk: false,

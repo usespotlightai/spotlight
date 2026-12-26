@@ -20,14 +20,22 @@ import {
   BUILD,
   factsOf,
   lineWith,
-  NOW,
   orderedBefore,
   ORIGINAL,
   requestOf,
+  START,
   trialsOver,
 } from './station-trials';
 
-const READY = new Date(NOW.getTime() - 60_000);
+const minutesAfter = (minutes: number) =>
+  new Date(START.getTime() + minutes * 60_000);
+const READY = minutesAfter(1);
+// It is ordered an hour after the start: a pull request can have come in between.
+const PULL_REQUESTS = {
+  none: null,
+  before: minutesAfter(-1),
+  'since then': minutesAfter(30),
+} as const;
 
 // Whether a trial may use each tool: only one that reads and asks nobody, or one that its runner stands in for.
 const TOOLS = {
@@ -70,36 +78,41 @@ const BOTH = [false, true] as const;
 interface History {
   readonly station: readonly ToolNamed[];
   readonly marks: readonly ToolNamed[];
-  readonly pullRequestBefore: boolean;
+  readonly pullRequest: keyof typeof PULL_REQUESTS;
   readonly archive: (typeof ARCHIVES)[number];
   readonly reviewing: (typeof REVIEWING)[number];
   readonly base: boolean;
   readonly ready: boolean;
   readonly told: (typeof TOLD)[number];
+  readonly toShip: boolean;
+  readonly ends: boolean;
 }
 
 const PLAIN: History = {
   station: ['sentry.latest', 'pull-request'],
   marks: [],
-  pullRequestBefore: false,
+  pullRequest: 'none',
   archive: 'at Spotlight',
   reviewing: null,
   base: true,
   ready: true,
   told: null,
+  toShip: true,
+  ends: false,
 };
 
 const HISTORIES: readonly History[] = [
   ...subsets(ALL).flatMap((station) =>
     MARKS.flatMap((marks) =>
-      BOTH.map((pullRequestBefore) => ({
+      (['none', 'before', 'since then'] as const).map((pullRequest) => ({
         ...PLAIN,
         station,
         marks,
-        pullRequestBefore,
+        pullRequest,
       })),
     ),
   ),
+  ...BOTH.flatMap((toShip) => BOTH.map((ends) => ({ ...PLAIN, toShip, ends }))),
   ...ARCHIVES.flatMap((archive) =>
     REVIEWING.flatMap((reviewing) =>
       BOTH.flatMap((base) =>
@@ -127,7 +140,7 @@ const noteOf = (position: number, body: string, voice: Voice): TaskNote =>
     station: StationName.of('Build'),
     stationId: BUILD,
     body: TaskNoteBody.of(body),
-    at: NOW,
+    at: START,
     voice,
     kind: position === 0 ? 'passed' : 'message',
   });
@@ -167,6 +180,7 @@ const statedBy = (ordering: TrialOrdering) => {
       secrets: spec.injectedSecrets ?? null,
       catalog: spec.catalog ?? null,
     },
+    movesOnAfter: [...ordering.movesOnAfter],
     told: {
       accepted: briefing.includes('+drain(oldestFirst)'),
       sentBack: briefing.includes('> Drain oldest first.'),
@@ -183,11 +197,11 @@ oracleProperty({
   id: 'work-trial-orders',
   law: {
     statement:
-      'A trial checks out what the original checked out, the repository under review alone where it reviewed one, at the same commits, with the base branch where the original saw it. It restores the same archive, in the store that keeps it, and sees its remotes as they were when the original’s runner was ready, or else when it started. It runs behind all other work. Of the tools of the station and of the original’s marks it gets those that only read and ask nobody; the pull-request tool gets a stand-in, and done waits for it where the task had none open when the original started. It names every other tool that it leaves out, and gets no secrets. It is told the change that people accepted, or what they said, only when that is asked for. The same order again gets the same answer.',
+      'A trial checks out what the original checked out, the repository under review alone where it reviewed one, at the same commits, with the base branch where the original saw it. It restores the same archive, in the store that keeps it, and sees its remotes as they were when the original’s runner was ready, or else when it started. It runs behind all other work. Of the tools of the station and of the original’s marks it gets those that only read and ask nobody; the pull-request tool gets a stand-in, and done waits for it where the task had none open when the original started. It names every other tool that it leaves out, and gets no secrets. It says which hand-overs move its work on: to a station that the line passes work to, or to the end where the line ends there. It is told the change that people accepted, or what they said, only when that is asked for. The same order again gets the same answer.',
     authority:
       "station-trials.service.spec.ts: 'sends a trial to the store its archive is in, not where the line keeps working copies now', 'orders a trial of the run under the candidate, starting where the run started', 'orders the trial against its remotes as they were when the run started by the runner’s clock, which git’s commit times are on, not the control plane’s (R11-P3-53)', 'orders the trial to serve the base branch where the run saw it start', 'enables the integration tools of the station and of its original’s marks that change nothing, and briefs the agent on them', 'names the tools of the station that the trial leaves out, also when it reads the trial back', 'keeps the pull-request tool for its runner to stand in for, and holds done to it where the task had no pull request when the original started (R11-P1-90)' and 'briefs a trial of the follow-up with the change people accepted, or with what they said when they sent the run back'.",
     limits:
-      'Two repositories and six tools. The tools and the start vary apart, not together. The text of the briefing, the profile, the memories and the fingerprint are checked by the unit tests. A tool that no integration declares is neither enabled nor named.',
+      'Two repositories and six tools. The tools, the ways on and the start vary apart, not together. The ledger is kept in memory: that an order is stored and read back whole is not checked. The text of the briefing, the profile, the memories, the name of its trace and the fingerprint are checked by the unit tests. A tool that no integration declares is neither enabled nor named.',
   },
   owns: [
     'src/contexts/work/application/services/station-trials.service.ts#StationTrials.ordered',
@@ -202,12 +216,13 @@ oracleProperty({
     [
       `the station has ${history.station.join(', ') || 'no tools'}`,
       `the marks have ${history.marks.join(', ') || 'none'}`,
-      history.pullRequestBefore ? 'a pull request before' : 'no pull request',
+      `pull request: ${history.pullRequest}`,
       `archive ${history.archive}`,
       `reviews ${history.reviewing ?? 'nothing'}`,
       history.base ? 'base recorded' : 'no base recorded',
       history.ready ? 'the journal says when it was ready' : 'no journal',
       `told ${history.told ?? 'nothing'}`,
+      `work goes ${[...(history.toShip ? ['to Ship'] : []), ...(history.ends ? ['to its end'] : [])].join(' and ') || 'nowhere'}`,
     ].join('; '),
   model: (history) => {
     const tools = [...new Set([...history.station, ...history.marks])];
@@ -229,7 +244,7 @@ oracleProperty({
           history.archive === 'in pando-eu'
             ? { kind: 'store', store: 'pando-eu' }
             : { kind: 'spotlight' },
-        asOf: (history.ready ? READY : NOW).toISOString(),
+        asOf: (history.ready ? READY : START).toISOString(),
         priority: -1,
       },
       tools: {
@@ -240,10 +255,14 @@ oracleProperty({
         leftOut: that('left out'),
         owesPullRequest:
           history.station.includes('pull-request') &&
-          !history.pullRequestBefore,
+          history.pullRequest !== 'before',
         secrets: null,
         catalog: null,
       },
+      movesOnAfter: [
+        ...(history.toShip ? ['ship'] : []),
+        ...(history.ends ? ['done'] : []),
+      ],
       told: {
         accepted: history.told === 'accepted',
         sentBack: history.told === 'sent-back',
@@ -277,11 +296,12 @@ oracleProperty({
         toolsOnMarks: history.marks,
       }),
       notes: NOTES,
-      pullRequestBefore: history.pullRequestBefore,
+      pullRequestAt: PULL_REQUESTS[history.pullRequest],
       live: true,
       candidate: lineWith({
         repositories: ['api', 'docs'],
         tools: history.station,
+        ways: { toShip: history.toShip, ends: history.ends },
       }),
       filesStored: true,
       accepted: true,

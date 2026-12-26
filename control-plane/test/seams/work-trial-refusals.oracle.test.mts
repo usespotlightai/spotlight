@@ -17,11 +17,11 @@ import {
   BUILD,
   factsOf,
   lineWith,
-  NOW,
   orderedBefore,
   ORIGINAL,
   requestOf,
   saidOf,
+  START,
   type TrialWorld,
   trialsOver,
 } from './station-trials';
@@ -87,7 +87,7 @@ const noteOf = (
     station: StationName.of('Build'),
     stationId: BUILD,
     body: TaskNoteBody.of('Oldest first.'),
-    at: NOW,
+    at: START,
     voice,
     kind,
   });
@@ -134,7 +134,7 @@ const worldOf = (wrong: readonly Wrong[]): TrialWorld => {
       : is('it went on with an answer')
         ? WENT_ON
         : PASSED,
-    pullRequestBefore: true,
+    pullRequestAt: new Date(START.getTime() - 60_000),
     live: !is('the line has no such station'),
     candidate: is('the change does not fit the line')
       ? null

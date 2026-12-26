@@ -16,6 +16,7 @@ import {
   ORIGINAL,
   requestOf,
   saidOf,
+  START,
   trialsOver,
 } from './station-trials';
 
@@ -54,11 +55,11 @@ oracleProperty({
   id: 'work-trial-repeats',
   law: {
     statement:
-      'A trial is recorded once for its run, however often it is ordered, also at the same time. Each time the answer is the order that was stored, even when the run that it tries is gone by then. Once it was withdrawn, it cannot start any more. Withdrawing does nothing to a trial that has ended, to one that was never ordered, and to a run that is no trial. A run that tries one run cannot try another.',
+      'A trial is recorded once for its run, however often it is ordered, also at the same time. Each time the answer is the same, even when the run that it tries is gone by then. Once it was withdrawn, it cannot start any more. Withdrawing does nothing to a trial that has ended, to one that was never ordered, and to a run that is no trial. A run that tries one run cannot try another.',
     authority:
       "station-trials.service.spec.ts: 'answers a repeated order with the order it stored, and refuses an id that tries another run' and 'withdraws a trial that was never queued'. That two orders at once record one trial is the code's own, in StationTrials.recorded.",
     limits:
-      'Two trials of one run, up to four steps, with a ledger in memory that records each run once, as the database does. Withdrawing while an order is under way, and whether the run was queued, are not looked at: replays decides these.',
+      'Two trials of one run, up to four steps, with a ledger in memory that records each run once and checks versions, as the database does: that an order is stored and read back whole is not checked. The time of the remotes is not in the stored order. It is read again from the journal of the original, so the answer would change if that journal were deleted; nothing deletes one today. Withdrawing while an order is under way, and whether the run was queued, are not looked at: replays decides these.',
   },
   owns: [
     'src/contexts/work/application/services/station-trials.service.ts#StationTrials.order',
@@ -133,12 +134,13 @@ oracleProperty({
           }),
       original: deleted ? null : orderedBefore({}),
       notes: deleted ? null : [],
-      pullRequestBefore: false,
+      pullRequestAt: null,
       live: true,
       candidate: lineWith({ repositories: ['api'] }),
       filesStored: true,
       accepted: false,
-      readyAt: null,
+      // Nothing deletes a journal.
+      readyAt: new Date(START.getTime() + 60_000),
     }));
     const { trials, recorded } = over;
     const order = async (run: string): Promise<string> => {
