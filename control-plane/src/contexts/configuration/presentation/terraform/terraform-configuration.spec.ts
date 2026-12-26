@@ -405,6 +405,27 @@ describe('workspaceTerraform', () => {
     );
   });
 
+  it('gives the memories of a line "team" another name than the memories of the team itself', () => {
+    const own = resourceOf('memory-set', 'core');
+    const ofLine = {
+      ...own,
+      id: 'memory_set_team',
+      address: 'core/team',
+      line: 'team',
+    };
+    const imports = fileOf(
+      { ...CONFIGURATION, resources: [...CONFIGURATION.resources, ofLine] },
+      'imports.tf',
+    );
+
+    expect(imports).toContain(
+      `  to = spotlight_memories.core_team\n  id = "${WORKSPACE_ID}/core"\n`,
+    );
+    expect(imports).toContain(
+      `  to = spotlight_memories.core__team\n  id = "${WORKSPACE_ID}/core/team"\n`,
+    );
+  });
+
   it('writes an integration as its definition, keeping its expressions from Terraform', () => {
     const main = mainOf(CONFIGURATION);
 

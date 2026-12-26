@@ -17,6 +17,7 @@ import {
   TERRAFORM_PROVIDER,
   terraformAttributeOf,
   terraformFileOf,
+  terraformMemoriesNameOf,
   terraformTypeOf,
   VARIABLES_FILE,
 } from '@configuration/application/rendering/terraform-layout';
@@ -732,7 +733,7 @@ const memorySet = (
 
   return withImportBlock(
     resource,
-    nameOf(resource.teamKey, ...(scope.length > 0 ? scope : ['team'])),
+    terraformMemoriesNameOf(resource.teamKey, line, station),
     importedAs,
     [
       ...refer.owner(resource),
