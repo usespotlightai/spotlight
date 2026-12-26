@@ -1,0 +1,254 @@
+// Change stacks and the answers to their questions as the database keeps them: every read builds them again from their rows, and a write on an old version is refused.
+import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
+import { QuestionAnswer } from '@change-review/domain/aggregates/question-answer.aggregate';
+import { ChangeStackVersionConflictError } from '@change-review/domain/exceptions/change-stack-version-conflict.error';
+import { QuestionAnswerVersionConflictError } from '@change-review/domain/exceptions/question-answer-version-conflict.error';
+import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
+import type { QuestionAnswerRepository } from '@change-review/domain/repositories/question-answer.repository';
+import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
+import {
+  Diff,
+  type DiffFile,
+} from '@change-review/domain/value-objects/diff.vo';
+import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
+import { HunkId } from '@change-review/domain/value-objects/stack-ids';
+import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
+import {
+  cohortRows,
+  cohortsOf,
+  diffOf,
+  factRows,
+  factsOf,
+  fileRows,
+  removedOf,
+  stageOf,
+} from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
+import { answerStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const TASK = TaskId.of('task_1');
+
+export const SILENT: LoggerPort = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
+};
+
+// A change of as many files, with one hunk in each: h1 in a.ts, h2 in b.ts.
+const PATHS = ['a.ts', 'b.ts', 'c.ts', 'd.ts'] as const;
+
+const changeOf = (files: number): Diff =>
+  Diff.of(
+    PATHS.slice(0, files).map((path, at): DiffFile => ({
+      path,
+      previousPath: null,
+      status: 'modified',
+      binary: false,
+      hunks: [
+        {
+          id: HunkId.at(at + 1),
+          oldStart: 1,
+          oldLines: 1,
+          newStart: 1,
+          newLines: 1,
+          patch: `@@ -1 +1 @@\n-before\n+after in ${path}`,
+        },
+      ],
+    })),
+  );
+
+const factsAbout = (diff: Diff): StackFacts =>
+  StackFacts.of({
+    hunks: diff.hunks.map((each) => ({
+      hunk: each.id,
+      path: diff.fileOf(each.id)?.path ?? '',
+      fileClass: 'source',
+      incidental: false,
+      renamed: false,
+      moved: false,
+      linkable: false,
+      defines: [],
+      outside: [],
+    })),
+    links: [],
+    imports: [],
+  });
+
+export const begunStack = (
+  id: string,
+  now: Date,
+  taskStacks: readonly ChangeStack[] = [],
+): ChangeStack => {
+  const diff = changeOf(2);
+
+  return ChangeStack.startGeneration({
+    id: ChangeStackId.of(id),
+    origin: StackOrigin.run(RunId.of(`run_${id}`)),
+    taskId: TASK,
+    teamOfRun: null,
+    trial: false,
+    checkouts: 1,
+    workspaceId: WorkspaceId.of('ws_1'),
+    owner: 'acme',
+    repository: 'widgets',
+    base: null,
+    diff,
+    facts: factsAbout(diff),
+    request: null,
+    taskStacks,
+    now,
+  });
+};
+
+const throughJson = <T>(rows: T): T => structuredClone(rows);
+
+const stackAgain = (stack: ChangeStack, version: number): ChangeStack =>
+  ChangeStack.rehydrate({
+    id: stack.id,
+    origin: stack.origin,
+    taskId: stack.taskId,
+    teamId: stack.teamId,
+    trial: stack.trial,
+    workspaceId: stack.workspaceId,
+    owner: stack.owner,
+    repository: stack.repository,
+    base: stack.base,
+    diff: diffOf(throughJson(fileRows(stack.diff.files))),
+    facts: factsOf(throughJson(factRows(stack.facts))),
+    stage: stageOf({
+      state: stack.state,
+      failure: stack.failure,
+      completedAt: stack.completedAt,
+      redrafting: stack.redrafting,
+      held: stack.held,
+      cohorts: cohortsOf(throughJson(cohortRows(stack.cohorts))),
+      removed: removedOf(stack.removed),
+    }),
+    startedAt: stack.startedAt,
+    job: stack.job,
+    request: stack.request,
+    usage: stack.usage,
+    previous: stack.previous,
+    problems: stack.problems,
+    version,
+  });
+
+export interface StoredStacks {
+  readonly repository: ChangeStackRepository;
+  readonly events: DomainEvent[];
+  readonly all: () => readonly ChangeStack[];
+}
+
+export const stacksInMemory = (): StoredStacks => {
+  const stored = new Map<string, ChangeStack>();
+  const events: DomainEvent[] = [];
+  const kept = (stack: ChangeStack, version: number) => {
+    stored.set(stack.id.value, stackAgain(stack, version));
+    events.push(...stack.pullEvents());
+  };
+  const all = () => [...stored.values()];
+
+  return {
+    all,
+    events,
+    repository: partial<ChangeStackRepository>({
+      add: async (stack) => kept(stack, 0),
+      save: async (stack) => {
+        if (stored.get(stack.id.value)?.version !== stack.version) {
+          throw new ChangeStackVersionConflictError(stack.id.value);
+        }
+        kept(stack, stack.version + 1);
+      },
+      find: async (id) => stored.get(id.value) ?? null,
+      ofTask: async () => all(),
+      ofRun: async (runId) =>
+        all().filter((each) => each.runId?.equals(runId) ?? false),
+      nextDueJob: async (now) =>
+        all().find((each) => each.hasPendingJob && each.job.isDue(now)) ?? null,
+    }),
+  };
+};
+
+const answerAgain = (
+  answer: QuestionAnswer,
+  version: number,
+): QuestionAnswer => {
+  const { grading, reply, verdict, feedback } = answer;
+
+  return QuestionAnswer.rehydrate({
+    id: answer.id,
+    workspaceId: answer.workspaceId,
+    taskId: answer.taskId,
+    teamId: answer.teamId,
+    stackId: answer.stackId,
+    repository: answer.repository,
+    questionId: answer.questionId,
+    personId: answer.personId,
+    asked: answer.asked,
+    expected: answer.expected,
+    stage: answerStageOf({ grading, reply, verdict, feedback }),
+    usage: answer.usage,
+    job: answer.job,
+    answeredAt: answer.answeredAt,
+    version,
+  });
+};
+
+// The two unique indexes of question_answer.
+const takes = (one: QuestionAnswer, other: QuestionAnswer): boolean =>
+  !one.id.equals(other.id) &&
+  one.personId.equals(other.personId) &&
+  one.asked === other.asked &&
+  one.expected === other.expected &&
+  ((one.stackId.equals(other.stackId) && one.questionId === other.questionId) ||
+    (one.taskId !== null &&
+      other.taskId?.equals(one.taskId) === true &&
+      RepositoryName.same(one.repository, other.repository)));
+
+export interface StoredAnswers {
+  readonly repository: QuestionAnswerRepository;
+  readonly all: () => readonly QuestionAnswer[];
+}
+
+export const answersInMemory = (
+  // What another server does just before a write.
+  others: () => Promise<void> = async () => undefined,
+): StoredAnswers => {
+  const stored = new Map<string, QuestionAnswer>();
+  const all = () => [...stored.values()];
+  const kept = (answer: QuestionAnswer, version: number) => {
+    if (all().some((each) => takes(each, answer))) {
+      throw new QuestionAnswerVersionConflictError(answer.id.value);
+    }
+    stored.set(answer.id.value, answerAgain(answer, version));
+  };
+
+  return {
+    all,
+    repository: partial<QuestionAnswerRepository>({
+      add: async (answer) => {
+        await others();
+        kept(answer, 0);
+      },
+      save: async (answer) => {
+        await others();
+        if (stored.get(answer.id.value)?.version !== answer.version) {
+          throw new QuestionAnswerVersionConflictError(answer.id.value);
+        }
+        kept(answer, answer.version + 1);
+      },
+      find: async (id) => stored.get(id.value) ?? null,
+      ofTaskBy: async (_taskId, personId) =>
+        all().filter((each) => each.personId.equals(personId)),
+      nextDueGrading: async (now) =>
+        all().find((each) => each.hasPendingJob && each.job.isDue(now)) ?? null,
+    }),
+  };
+};
