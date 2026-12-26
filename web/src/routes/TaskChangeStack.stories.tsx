@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
@@ -8,8 +8,8 @@ type TaskChangeStackArgs = {
 };
 
 const OPENED_QUERY: Record<TaskChangeStackArgs['opened'], string> = {
-  run: '?repository=acme%2Fapi',
-  push: '?repository=acme%2Fworker',
+  run: '?repository=api',
+  push: '?repository=worker',
 };
 
 const meta = {
@@ -70,9 +70,14 @@ export const Approving: Story = {
         'Covers the change shown here. If the pull request is at another commit when Spotlight posts it, it becomes a comment.',
       ),
     ).toBeVisible();
-    await expect(
+    await userEvent.click(
       screen.getByRole('button', { name: 'Submit review' }),
-    ).toBeEnabled();
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Submit review' }),
+      ).toBeNull(),
+    );
   },
 };
 
