@@ -372,6 +372,7 @@ const mergedFix = async (
     teamId: team.teamId,
     lineId: team.line.id,
     title: 'Stop a tool call failing in the runs',
+    finishedAt: null,
     pullRequests: [{ url: pullRequest, merged: false, closed: false }],
   });
   await ranAt(stationId, hoursAgo(5), 'old');

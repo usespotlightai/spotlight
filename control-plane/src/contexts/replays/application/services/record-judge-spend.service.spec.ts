@@ -53,7 +53,8 @@ const replayOf = (searchId: SearchId | null, calibrates = false) =>
     id: ReplayId.of(`replay_${calibrates}`),
     searchId,
     spendsOwnCeiling: searchId === null,
-    calibratesOutsideSearch: calibrates,
+    liveCandidate: true,
+    baseline: !calibrates,
     station: partial<Replay['station']>(STATION),
   });
 
@@ -183,7 +184,7 @@ describe('RecordJudgeSpend', () => {
       spent('replays.change-judge', SEARCHED_RUN.value, 0.05),
     );
 
-    const spends = await memory.replaySpendRepository.ofLineCalibrationsSince(
+    const spends = await memory.replaySpendRepository.ofLineCountedSince(
       STATION.lineId,
       NOW,
     );

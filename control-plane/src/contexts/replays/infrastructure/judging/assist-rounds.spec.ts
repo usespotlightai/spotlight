@@ -4,6 +4,7 @@ import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import {
   changeRoundOf,
   changeSessionOf,
+  sessionsOfJudging,
   pairRoundOf,
   pairSessionOf,
 } from '@replays/infrastructure/judging/assist-rounds';
@@ -44,6 +45,26 @@ const PAIR = SideBySideJudgingRound.of({
 });
 
 describe('the assist sessions of replays’ judging rounds', () => {
+  it('finds the sessions of one judging by their keys, whichever try it was and whatever the run is called', () => {
+    const { purpose, keys } = sessionsOfJudging(2);
+    const found = (judging: 1 | 2 | 3, attempt: number) => {
+      const session = changeSessionOf(
+        ChangeJudgingRound.of({
+          runId: RunId.of('replay:2:1'),
+          judging,
+          attempt,
+        }),
+        JUDGE,
+        PROFILE,
+      );
+
+      return session.purpose === purpose && new RegExp(keys).test(session.key);
+    };
+
+    expect([found(2, 1), found(2, 3)]).toEqual([true, true]);
+    expect([found(1, 2), found(3, 2)]).toEqual([false, false]);
+  });
+
   it('names a change judging round’s session by its run, judging and try, based on the run but on the team’s judge', () => {
     const session = changeSessionOf(CHANGE, JUDGE, PROFILE);
 

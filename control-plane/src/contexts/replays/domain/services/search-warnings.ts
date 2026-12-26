@@ -31,6 +31,8 @@ export type SearchWarning =
       // Read under a config live before this one, and whether a calibration judging runs twice reads the live one now; absent before DOP-77.
       readonly earlierConfig?: boolean;
       readonly measuring?: boolean;
+      // Second verdicts still to come, so the figures may change; absent on warnings raised before they were counted.
+      readonly pending?: number;
     }
   | {
       readonly kind: 'flaky-checks';
@@ -192,6 +194,7 @@ const healthWarnings = (health: SetHealth): readonly SearchWarning[] => {
             newerAt: judge.newer?.at.toISOString() ?? null,
             earlierConfig: judge.earlierConfig,
             measuring: judge.measuring,
+            pending: judge.pending,
           },
         ]
       : []),

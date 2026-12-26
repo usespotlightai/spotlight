@@ -155,6 +155,7 @@ const recording = (
         teamId: TeamId.of('team_1'),
         lineId: LINE,
         title: 'Write the README',
+        finishedAt: null,
         pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
       }),
       pushedHead: async () => (over.pushedHead ?? (() => null))(),

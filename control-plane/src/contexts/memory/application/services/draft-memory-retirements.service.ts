@@ -1,7 +1,14 @@
 import type { MemoryPullRequestsPort } from '@memory/application/ports/memory-pull-requests.port';
-import { inertBlock } from '@memory/application/rendering/inert-markdown';
-import { memoryRetirementMark } from '@memory/application/rendering/memory-commit-marks';
+import {
+  memoryRetirementBranch,
+  memoryRetirementMark,
+} from '@memory/application/rendering/memory-commit-marks';
+import {
+  memoryRetirementBody,
+  memoryRetirementTitle,
+} from '@memory/application/rendering/memory-retirement.text';
 import type { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
+import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryRetirementVersionConflictError } from '@memory/domain/exceptions/memory-retirement-version-conflict.error';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
@@ -17,19 +24,6 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const DRAFTED_AT_ONCE = 2;
-
-const bodyOf = (retirement: MemoryRetirement): string =>
-  [
-    `Spotlight found that the memory \`${retirement.key.value}\` kept not helping, so this deletes \`${retirement.path}\`.`,
-    '',
-    inertBlock(retirement.reason),
-    '',
-    'Merge to forget it, or close to keep it.',
-    '',
-  ].join('\n');
-
-const branchOf = (retirement: MemoryRetirement): string =>
-  `spotlight/forget-${retirement.id.value.slice(0, 8)}`;
 
 export class DraftMemoryRetirements implements PendingJobsPort {
   readonly name = 'Drafting memory retirement pull requests';
@@ -81,18 +75,19 @@ export class DraftMemoryRetirements implements PendingJobsPort {
   private async drafted(
     retirement: MemoryRetirement,
   ): Promise<MemoryRetirement> {
-    const memory = retirement.foundIn(await this.sets.withId(retirement.setId));
+    const set = await this.sets.withId(retirement.setId);
+    const memory = retirement.foundIn(set);
 
     if (!memory) {
-      return this.leftAlone(retirement);
+      return this.leftAlone(retirement, set);
     }
 
     const pullRequest = await this.pullRequests.draft({
       workspaceId: retirement.workspaceId,
       repository: retirement.repository,
-      branch: branchOf(retirement),
-      title: `Forget: ${retirement.key.value}`,
-      body: bodyOf(retirement),
+      branch: memoryRetirementBranch(retirement.id),
+      title: memoryRetirementTitle(retirement),
+      body: memoryRetirementBody(retirement),
       files: [
         {
           path: retirement.path,
@@ -106,7 +101,7 @@ export class DraftMemoryRetirements implements PendingJobsPort {
 
     // The team merged a change that no apply brought in yet.
     if (pullRequest.kind === 'changed') {
-      return this.leftAlone(retirement);
+      return this.leftAlone(retirement, set);
     }
 
     const hosted =
@@ -122,19 +117,15 @@ export class DraftMemoryRetirements implements PendingJobsPort {
     const url = PullRequestUrl.of(hosted.url);
     const opened = retirement.opened({ number: hosted.number, url });
 
-    if (pullRequest.kind === 'settled') {
-      return opened.pullRequestSettled({
-        url,
-        merged: pullRequest.merged,
-        at: this.clock.now(),
-      });
-    }
-
-    // An apply that removed the file while its pull request was drafted found nothing open to settle.
-    return opened.gone(
-      await this.sets.withId(retirement.setId),
-      this.clock.now(),
-    );
+    // When the memory changed or went while this was drafted, the hourly check closes it.
+    return pullRequest.kind === 'settled'
+      ? opened.pullRequestSettled({
+          url,
+          merged: pullRequest.merged,
+          set,
+          at: this.clock.now(),
+        })
+      : opened;
   }
 
   /**
@@ -144,9 +135,10 @@ export class DraftMemoryRetirements implements PendingJobsPort {
    */
   private async leftAlone(
     retirement: MemoryRetirement,
+    set: MemorySet | null,
   ): Promise<MemoryRetirement> {
     const { workspaceId, repository } = retirement;
-    const branch = branchOf(retirement);
+    const branch = memoryRetirementBranch(retirement.id);
     const earlier = await this.pullRequests.newestFrom(
       workspaceId,
       repository,
@@ -165,6 +157,7 @@ export class DraftMemoryRetirements implements PendingJobsPort {
       return opened.pullRequestSettled({
         url,
         merged: state === 'merged',
+        set,
         at: this.clock.now(),
       });
     }
