@@ -582,6 +582,37 @@ describe('DeliverReviews', () => {
     ]);
   });
 
+  it('fails, and does not discard, a review that may be on GitHub when its every comment is deleted since', async () => {
+    const { review, claimed } = Review.submit({
+      id: ReviewId.of('review_1'),
+      workspaceId: WORKSPACE,
+      taskId: TASK,
+      repository: null,
+      author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
+      verdict: 'comment',
+      body: '',
+      drafts: [draft('comment_1', 3)],
+      now: NOW,
+    });
+    const delivered = delivering({
+      delivery: {
+        kind: 'review',
+        subjectId: 'review_1',
+        attempts: 0,
+        sendingSince: NOW,
+      },
+      comments: claimed.map((each) => each.deleted(ADA)),
+      reviews: [review],
+    });
+
+    await delivered.service.deliverDue();
+
+    const stored = delivered.reviews.get('review_1');
+    expect(stored?.state).toBe('failed');
+    expect(stored?.failure?.code).toBe('not-recorded');
+    expect(delivered.github.submit).not.toHaveBeenCalled();
+  });
+
   it('fails a reply to a comment whose review was never posted to GitHub', async () => {
     const sending = draft('comment_1', 3).submittedIn(ReviewId.of('review_1'));
     const reply = sending.replied({
