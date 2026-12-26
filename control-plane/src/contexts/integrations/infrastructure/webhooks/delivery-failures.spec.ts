@@ -1,6 +1,7 @@
 import { TokenHostNotAgreedError } from '@integrations/application/errors/token-host-not-agreed.error';
 import { attempted } from '@integrations/infrastructure/integrations/call-attempts';
 import { deliveryFailureOf } from '@integrations/infrastructure/webhooks/delivery-failures';
+import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { describe, expect, it } from 'vitest';
 
 const REFUSED = new TokenHostNotAgreedError(
@@ -24,6 +25,19 @@ describe('a call to a host that nobody allowed the team account for', () => {
     expect(attempt).toMatchObject({
       kind: 'failed',
       fact: { kind: 'blocked', reason: REFUSED.message },
+    });
+  });
+});
+
+class Busy extends ApplicationError {
+  readonly kind = 'unavailable' as const;
+}
+
+describe('a service that is too busy for the call', () => {
+  it('fails a webhook delivery only for now, as a repeat can pass', () => {
+    expect(deliveryFailureOf(new Busy('Please try again.'))).toMatchObject({
+      transient: true,
+      reason: 'Please try again.',
     });
   });
 });
