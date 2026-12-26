@@ -3,6 +3,7 @@ import { NoticeSearchResults } from '@replays/application/services/notice-search
 //
 //   the pull request raising a ceiling cannot be opened    // → the team is told once, with the reason
 //   the pick waits for its file, then its pull request opens    // → the team is told of each once
+//   the wait of a pull request for its file ends    // → what said so is resolved
 //   GitHub answers with an error no person may read    // → the team is told that the logs have it
 import {
   CLOCK,
@@ -19,6 +20,7 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
+import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import {
@@ -50,15 +52,30 @@ const SOURCE = {
   path: 'teams/core/delivery.tf',
 };
 
+const URL = PullRequestUrl.of('https://github.com/acme/platform/pull/7');
+
+const LATER = new Date(NOW.getTime() + 60 * 60_000);
+
+// What happens, and then the hearing of it, which may come twice.
+interface Step {
+  readonly happens: () => Promise<void>;
+  readonly isHeard: () => Promise<void>;
+}
+
 const IN_THE_LOGS = 'in the logs of Spotlight';
 
-// Who is told of each ending, how often, and which of the texts it says.
+// Who is told of each ending, how often, and which of the texts it says. waiting: how many of what they are told still say that it waits.
 const ENDINGS = {
   opened: { team: 1, asker: 0, says: ['station'] },
   failed: { team: 1, asker: 0, says: ['station', 'reason'] },
   'waits, then opened': { team: 2, asker: 0, says: ['station', 'reason'] },
   'waits, then failed': { team: 2, asker: 0, says: ['station', 'reason'] },
+  waits: { team: 1, asker: 0, says: ['station', 'reason'], waiting: 1 },
+  'waits, heard of once opened': { team: 1, asker: 0, says: ['station'] },
   'ceiling raise failed': { team: 1, asker: 0, says: ['reason'] },
+  'ceiling raise waits': { team: 1, asker: 0, says: ['reason'], waiting: 1 },
+  'ceiling raise waits, then opened': { team: 1, asker: 0, says: ['reason'] },
+  'ceiling raise waits, then failed': { team: 2, asker: 0, says: ['reason'] },
   'declined, asked for by a person': { team: 0, asker: 1, says: ['station'] },
   'stopped, asked for by a person': { team: 0, asker: 1, says: ['station'] },
 } as const satisfies Record<
@@ -67,6 +84,7 @@ const ENDINGS = {
     readonly team: number;
     readonly asker: number;
     readonly says: readonly ('station' | 'reason')[];
+    readonly waiting?: number;
   }
 >;
 
@@ -77,7 +95,12 @@ const ALL_ENDINGS = [
   'failed',
   'waits, then opened',
   'waits, then failed',
+  'waits',
+  'waits, heard of once opened',
   'ceiling raise failed',
+  'ceiling raise waits',
+  'ceiling raise waits, then opened',
+  'ceiling raise waits, then failed',
   'declined, asked for by a person',
   'stopped, asked for by a person',
 ] as const satisfies readonly Ending[];
@@ -138,7 +161,7 @@ oracleProperty({
   id: 'search-notices',
   law: {
     statement:
-      "Every search that ends is told once, whatever its texts are: the team hears that the config pull request opened or could not be opened, also after it was told that the pick waits for its file; the person who asked hears that nothing was picked or that the search stopped. The team also hears once that the pull request raising a ceiling could not be opened. Each notice says the station's name and the reason in full; a reason that no person may read is not shown, and the notice says where it is. An event that is delivered again tells nobody twice.",
+      "Every search that ends is told once, whatever its texts are: the team hears that the config pull request opened or could not be opened, also after it was told that the pull request waits for its file, which it is told no longer than it waits; the person who asked hears that nothing was picked or that the search stopped. The team also hears once that the pull request raising a ceiling waits for its file, and that it could not be opened. Each notice says the station's name and the reason in full; a reason that no person may read is not shown, and the notice says where it is. An event that is delivered again tells nobody twice.",
     authority:
       'search-results.spec.ts says who is told of what. That each is told is the rule that this oracle came with: the notice of a failed raise had no point, so Work refused it each time, and the result of a pick that had waited was taken for a notice sent already. shown-reason.text.ts says that the raw error stays in the logs.',
     limits:
@@ -146,20 +169,24 @@ oracleProperty({
   },
   owns: [
     'src/contexts/replays/application/services/notice-search-results.service.ts#NoticeSearchResults.pullRequestFailed',
+    'src/contexts/replays/application/services/notice-search-results.service.ts#NoticeSearchResults.pullRequestBlocked',
+    'src/contexts/replays/application/services/notice-search-results.service.ts#NoticeSearchResults.pullRequestUnblocked',
     'src/contexts/replays/application/rendering/ceiling-raise-failed.text.ts#ceilingRaiseFailedNotice',
   ],
   histories: HISTORIES,
   label: ({ ending, shape, station, reason, raw, deliveries }) =>
     `${ending}, station of ${station} and ${raw ? 'raw ' : ''}reason of ${reason} (${shape}), delivered ${deliveries}x`,
   model: (history) => {
-    const { team, asker, says } = ENDINGS[history.ending];
+    const ending: (typeof ENDINGS)[Ending] = ENDINGS[history.ending];
+    const { team, asker, says } = ending;
     // A pick waits only for a reason that a person can do something about.
-    const waits = history.ending.startsWith('waits');
-    const hidden = history.raw && history.ending !== 'waits, then opened';
+    const waits = history.ending.includes('waits');
+    const hidden = history.raw && history.ending.endsWith('failed');
     const reasoned = says.some((each) => each === 'reason');
 
     return {
       told: { team, asker },
+      waiting: 'waiting' in ending ? ending.waiting : 0,
       says: {
         station: says.some((each) => each === 'station'),
         reason: reasoned && (waits || !hidden),
@@ -240,13 +267,13 @@ oracleProperty({
     });
 
     await memory.searchRepository.add(search);
-    await pullRequests.add(
-      history.ending === 'ceiling raise failed' ? raise : pick,
-    );
+    let pullRequest = history.ending.startsWith('ceiling') ? raise : pick;
+
+    await pullRequests.add(pullRequest);
 
     const { workspaceId, teamId, stationId } = STATION;
     const readable = ConfigPullRequestReason.of({
-      code: 'repository-unreachable',
+      code: 'file-missing',
       message: reasonOf(history),
     });
     const reason = history.raw
@@ -255,46 +282,91 @@ oracleProperty({
           message: reasonOf(history),
         })
       : readable;
-    const failed = (id: ConfigPullRequestId) =>
-      noticing.pullRequestFailed(
-        new ConfigPullRequestFailed(id, workspaceId, reason),
+    const becomes = async (next: ConfigPullRequest) => {
+      await pullRequests.save(next);
+      pullRequest = present(await pullRequests.find(next.id));
+    };
+    const ends = () =>
+      noticing.pullRequestUnblocked(
+        new ConfigPullRequestUnblocked(pullRequest.id, workspaceId, LATER),
       );
-    const opened = () =>
-      noticing.pullRequestOpened(
-        new ConfigPullRequestOpened(
-          pick.id,
-          workspaceId,
-          teamId,
-          stationId,
-          FINGERPRINT,
-          PullRequestUrl.of('https://github.com/acme/platform/pull/7'),
-          NOW,
+    const failed: Step = {
+      happens: () => becomes(pullRequest.failed(reason, LATER)),
+      isHeard: () =>
+        noticing.pullRequestFailed(
+          new ConfigPullRequestFailed(pullRequest.id, workspaceId, reason),
         ),
-      );
-    const waits = () =>
-      noticing.pullRequestBlocked(
-        new ConfigPullRequestBlocked(
-          pick.id,
-          workspaceId,
-          teamId,
-          readable,
-          NOW,
+    };
+    const opened: Step = {
+      happens: () =>
+        becomes(
+          pullRequest.open(
+            {
+              url: URL,
+              number: 7,
+              hostId: 7,
+              repository: SOURCE.repository,
+              basedOn: FINGERPRINT,
+              proposing: FINGERPRINT,
+            },
+            LATER,
+          ),
         ),
-      );
-    const steps: Readonly<Record<Ending, readonly (() => Promise<void>)[]>> = {
+      isHeard: () =>
+        noticing.pullRequestOpened(
+          new ConfigPullRequestOpened(
+            pullRequest.id,
+            workspaceId,
+            teamId,
+            stationId,
+            FINGERPRINT,
+            URL,
+            LATER,
+          ),
+        ),
+    };
+    const waits: Step = {
+      happens: () => becomes(pullRequest.blocked(readable, NOW)),
+      isHeard: () =>
+        noticing.pullRequestBlocked(
+          new ConfigPullRequestBlocked(
+            pullRequest.id,
+            workspaceId,
+            teamId,
+            readable,
+            NOW,
+          ),
+        ),
+    };
+    const heard = (isHeard: () => Promise<void>): Step => ({
+      happens: async () => undefined,
+      isHeard,
+    });
+    const steps: Readonly<Record<Ending, readonly Step[]>> = {
       opened: [opened],
-      failed: [() => failed(pick.id)],
-      'waits, then opened': [waits, opened],
-      'waits, then failed': [waits, () => failed(pick.id)],
-      'ceiling raise failed': [() => failed(raise.id)],
+      failed: [failed],
+      waits: [waits],
+      'waits, then opened': [waits, opened, heard(ends)],
+      'waits, then failed': [waits, failed, heard(ends)],
+      'waits, heard of once opened': [
+        { ...waits, isHeard: async () => undefined },
+        opened,
+        heard(ends),
+        heard(waits.isHeard),
+      ],
+      'ceiling raise failed': [failed],
+      'ceiling raise waits': [waits],
+      'ceiling raise waits, then opened': [waits, opened, heard(ends)],
+      'ceiling raise waits, then failed': [waits, failed, heard(ends)],
       'declined, asked for by a person': [
-        () =>
+        heard(() =>
           noticing.requestersOfDecline(
             new SearchPickDeclined(search.id, workspaceId, 'no-candidate'),
           ),
+        ),
       ],
       'stopped, asked for by a person': [
-        () =>
+        heard(() =>
           noticing.requestersOfStop(
             new SearchEnded(
               search.id,
@@ -305,12 +377,14 @@ oracleProperty({
               [],
             ),
           ),
+        ),
       ],
     };
 
     for (const step of steps[history.ending]) {
+      await step.happens();
       for (let at = 0; at < history.deliveries; at += 1) {
-        await step();
+        await step.isHeard();
       }
     }
 
@@ -326,6 +400,14 @@ oracleProperty({
       asker: notices.filter((each) => each.addressee?.value === 'user_asking')
         .length,
     });
+    observe(
+      'waiting',
+      notices.filter(
+        (each) =>
+          each.subject.value.includes('waits for its file') &&
+          each.resolvedAt === null,
+      ).length,
+    );
     observe('says', {
       station: says(stationNameOf(history)),
       reason: says(`Reason: ${reasonOf(history)}`),
@@ -339,6 +421,12 @@ oracleProperty({
       'each is told once',
       seen(observations, 'told'),
       expected.told,
+    ) ??
+    differs(
+      'waiting',
+      'a notice says that it waits as long as it does',
+      seen(observations, 'waiting'),
+      expected.waiting,
     ) ??
     differs(
       'says',
@@ -359,6 +447,12 @@ oracleProperty({
       law: 'each is told once',
       history: { enumerated: 0 },
       corrupt: saying('told', { team: 0, asker: 0 }),
+    },
+    {
+      name: 'it still says that it waits',
+      law: 'a notice says that it waits as long as it does',
+      history: { enumerated: 0 },
+      corrupt: saying('waiting', 1),
     },
     {
       name: 'the station is not named',

@@ -1,7 +1,10 @@
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import { flagsOf } from '@replays/application/rendering/candidate-checks.text';
-import { ceilingRaiseFailedNotice } from '@replays/application/rendering/ceiling-raise-failed.text';
+import {
+  ceilingRaiseFailedNotice,
+  ceilingRaiseWaitsNotice,
+} from '@replays/application/rendering/ceiling-raise-failed.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import {
   type FlaggedCandidate,
@@ -24,6 +27,7 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
+import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
@@ -56,8 +60,9 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const RESULT = 'result';
 
-// Apart from the result: the team is told once about each, and the result comes after the wait.
-const WAITS_FOR_FILE = 'waits for its file';
+// Apart from how it ended: this advice ends with the wait.
+const waitsAbout = (id: ConfigPullRequestId): string =>
+  `waits for its file ${id.value}`;
 
 const replayIn = (replays: readonly Replay[], id: ReplayId): Replay | null =>
   replays.find((each) => each.id.equals(id)) ?? null;
@@ -122,7 +127,7 @@ export class NoticeSearchResults {
     private readonly healths: SetHealths,
     private readonly findings: SearchFindings,
     private readonly lines: LinesPort,
-    private readonly notices: Pick<SearchNoticesPort, 'notify' | 'advise'>,
+    private readonly notices: SearchNoticesPort,
     private readonly calibrations: Pick<ReplayCalibrations, 'caveatAt'>,
   ) {}
 
@@ -169,15 +174,66 @@ export class NoticeSearchResults {
     });
   }
 
-  pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
-    return this.ofPullRequest(event.pullRequestId, (search, picked) =>
-      this.notified(
-        search,
+  async pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+
+    // Heard of late, the wait may be over: nothing would end the advice then.
+    if (pullRequest?.current !== 'blocked') {
+      return;
+    }
+
+    const raise = pullRequest.ceilingRaise;
+
+    if (raise) {
+      await this.waitAdvised(
+        pullRequest,
+        ceilingRaiseWaitsNotice(raise.ceiling, event.reason),
+        event.at,
+      );
+      return;
+    }
+
+    await this.ofPullRequest(pullRequest.id, (_search, picked) =>
+      this.waitAdvised(
+        pullRequest,
         SearchResultWording.blocked(picked, event.reason.message),
-        null,
-        null,
-        WAITS_FOR_FILE,
+        event.at,
       ),
+    );
+  }
+
+  async pullRequestUnblocked(event: ConfigPullRequestUnblocked): Promise<void> {
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+
+    if (pullRequest) {
+      await this.notices.endAdvice(
+        {
+          teamId: pullRequest.teamId,
+          stationId: pullRequest.station.stationId,
+          about: waitsAbout(pullRequest.id),
+        },
+        event.at,
+      );
+    }
+  }
+
+  private waitAdvised(
+    pullRequest: ConfigPullRequest,
+    words: NoticeWords,
+    since: Date,
+  ): Promise<void> {
+    const { lineId, stationId } = pullRequest.station;
+
+    return this.notices.adviseUntilEnded(
+      {
+        workspaceId: pullRequest.workspaceId,
+        teamId: pullRequest.teamId,
+        lineId,
+        stationId,
+        about: waitsAbout(pullRequest.id),
+        ...words,
+      },
+      since,
     );
   }
 
@@ -559,7 +615,6 @@ export class NoticeSearchResults {
     words: NoticeWords,
     pullRequest: string | null,
     addressee: UserId | null,
-    about: string = RESULT,
   ): Promise<void> {
     const { lineId, stationId } = search.station;
 
@@ -570,7 +625,7 @@ export class NoticeSearchResults {
       addressee,
       lineId,
       stationId,
-      about,
+      about: RESULT,
       pullRequest,
       ...words,
     });

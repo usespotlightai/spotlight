@@ -192,6 +192,22 @@ describe('a picked change whose config pull request the repository stops (DOP-15
         );
       }, WITHIN),
     ).toBeDefined();
+    // What said that it waits is resolved with the wait.
+    expect(
+      await eventually(async () => {
+        const [waiting] = await db
+          .select()
+          .from(schema.notice)
+          .where(
+            eq(
+              schema.notice.subject,
+              `station-search ${blocked.stationId} waits for its file ${blocked.id}`,
+            ),
+          );
+
+        return waiting.resolvedAt;
+      }, WITHIN),
+    ).toBeInstanceOf(Date);
 
     const body = github.opened[0]?.body ?? '';
 

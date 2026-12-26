@@ -468,7 +468,11 @@ const resultsOf = (
   ...sizedOf(summary),
 ];
 
-const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
+const BLOCKED_DAYS = BLOCKED_FOR_MS / (24 * 60 * 60_000);
+
+export const RETRIED_WHILE_BLOCKED = `It tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_DAYS} days.`;
+
+const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it. ${RETRIED_WHILE_BLOCKED}`;
 
 export const SearchResultWording = {
   // Why the team may open the best candidate a search left to a person.

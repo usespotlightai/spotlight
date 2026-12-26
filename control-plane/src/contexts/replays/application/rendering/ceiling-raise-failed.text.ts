@@ -1,3 +1,4 @@
+import { RETRIED_WHILE_BLOCKED } from '@replays/application/rendering/search-result-notice';
 import {
   reasonPointOf,
   shownReasonOf,
@@ -32,6 +33,18 @@ export const ceilingRaiseFailedText = (
     ? `Spotlight could not open the pull request: ${firstSentenceOf(shown)}.`
     : 'Spotlight could not open the pull request.';
 };
+
+// The notice a team gets while the pull request raising a ceiling waits for its file.
+export const ceilingRaiseWaitsNotice = (
+  ceiling: RaisedCeiling,
+  reason: Pick<ConfigPullRequestReason, 'code' | 'message'>,
+): { readonly headline: string; readonly points: readonly string[] } => ({
+  headline: `The pull request to raise the ${CEILING_NAMES[ceiling]} ceiling waits for its file in the repository.`,
+  points: [
+    `Spotlight opens it once the file lets it. ${RETRIED_WHILE_BLOCKED}`,
+    reasonPointOf(shownReasonOf(reason)),
+  ],
+});
 
 // The notice a team gets when the pull request raising a ceiling was not opened.
 export const ceilingRaiseFailedNotice = (
