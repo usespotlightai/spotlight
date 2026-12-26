@@ -160,8 +160,12 @@ const inTimeOrder = <T extends { readonly at: Date }>(
   readings: readonly T[],
 ): T[] => [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
 
+// A guessed cost is the price of another model, so the run has no price rather than a wrong one.
 const priced = (cost: ContextChanged['cost']): Money | null =>
-  cost !== undefined && cost.currency !== '' && Money.isCurrency(cost.currency)
+  cost !== undefined &&
+  cost.guessed !== true &&
+  cost.currency !== '' &&
+  Money.isCurrency(cost.currency)
     ? Money.maybe(cost.amount, cost.currency)
     : null;
 
