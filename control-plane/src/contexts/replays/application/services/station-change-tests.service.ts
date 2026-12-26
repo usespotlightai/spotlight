@@ -117,6 +117,9 @@ type SetRefresh =
   | { readonly kind: 'before' | 'refreshed' | 'not-refreshed' }
   | { readonly kind: 'held'; readonly holder: SetHolder };
 
+// How often a request tries to join a search that goes on to its next iteration each time.
+const JOIN_ATTEMPTS = 3;
+
 const NAME_TAKEN = 'names another candidate of the running search already';
 
 interface Proposal {
@@ -279,12 +282,38 @@ export class StationChangeTests {
         );
   }
 
+  // A search that went on to its next iteration while the request joined takes it into that one.
   private async joinedOrEarlier(
     active: Search,
     request: StationChangeTestRequest,
     station: StationView,
     policy: SearchPolicy,
   ): Promise<StationChangeTestOutcome> {
+    let search: Search | null = active;
+
+    for (
+      let attempt = 1;
+      search?.holdsStation && attempt <= JOIN_ATTEMPTS;
+      attempt += 1
+    ) {
+      const answer = await this.joinedOnce(search, request, station, policy);
+
+      if (answer !== 'moved-on') {
+        return answer;
+      }
+
+      search = await this.searches.find(active.id);
+    }
+
+    return this.refused('search-running');
+  }
+
+  private async joinedOnce(
+    active: Search,
+    request: StationChangeTestRequest,
+    station: StationView,
+    policy: SearchPolicy,
+  ): Promise<StationChangeTestOutcome | 'moved-on'> {
     const seed = firstOf(
       await this.candidates.findMany([active.seed.candidateId]),
     );
@@ -579,7 +608,7 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     proposal: Proposal,
     policy: SearchPolicy,
-  ): Promise<StationChangeTestOutcome> {
+  ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesRequests) {
       return this.refused('search-running');
     }
@@ -622,8 +651,11 @@ export class StationChangeTests {
         if (earlier) {
           return { took: false, answer: earlier };
         }
-        if (!search?.takesRequests || search.requestIteration !== iteration) {
+        if (!search?.takesRequests) {
           return { took: false, answer: this.refused('search-running') };
+        }
+        if (search.requestIteration !== iteration) {
+          return { took: false, answer: 'moved-on' as const };
         }
 
         await this.searches.save(
@@ -658,7 +690,7 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     ask: Ask,
     policy: SearchPolicy,
-  ): Promise<StationChangeTestOutcome> {
+  ): Promise<StationChangeTestOutcome | 'moved-on'> {
     if (!seen.takesAsks) {
       return this.refused('search-running');
     }
@@ -692,8 +724,11 @@ export class StationChangeTests {
         if (earlier) {
           return { took: false, answer: earlier };
         }
-        if (!search?.takesAsks || search.askIteration !== asking.from) {
+        if (!search?.takesAsks) {
           return { took: false, answer: this.refused('search-running') };
+        }
+        if (search.askIteration !== asking.from) {
+          return { took: false, answer: 'moved-on' as const };
         }
 
         await this.searches.save(search.ask(asking));

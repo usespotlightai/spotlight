@@ -29,6 +29,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aBudget,
   aReplay,
   aSearch,
   aSet,
@@ -509,6 +510,78 @@ describe('StationChangeTests', () => {
 
     expect(schedule.pendingSteps).toEqual([]);
     expect(schedule.requests?.counted).toHaveLength(1);
+  });
+
+  describe('while the running search goes on to its next iteration', () => {
+    const AN_ASK = { mode: 'search' as const, fields: {} };
+    const goneOn = (search: Search): Search =>
+      search.recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'finished',
+        { spent: Money.of(5, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      );
+    const counted = () =>
+      memory.schedules.get(STATION.stationId.value)?.requests?.counted ?? [];
+
+    beforeEach(async () => {
+      await memory.candidateRepository.add(
+        candidateOf('live', 'candidate_live', null, null, LIVE_FINGERPRINT),
+      );
+      await memory.searchRepository.add(
+        aSearch({ set: aSet(10), budget: aBudget({ iterations: 3 }) }),
+      );
+    });
+
+    it.each([
+      ['a change', {}],
+      ['an ask', AN_ASK],
+    ])('takes %s into that one, and counts it once', async (kind, over) => {
+      if (kind === 'an ask') {
+        unchanged();
+      }
+
+      const { locked } = memory.searchRepository;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          await memory.searchRepository.save(goneOn(present(await locked(id))));
+
+          return locked(id);
+        },
+      });
+
+      expect(await asked(over)).toMatchObject({
+        outcome: 'joined',
+        iteration: 2,
+      });
+      expect(counted()).toHaveLength(1);
+      expect(memory.candidates.size).toBe(kind === 'an ask' ? 1 : 2);
+      expect(
+        memory.schedules.get(STATION.stationId.value)?.pendingSteps,
+      ).toEqual([]);
+    });
+
+    it('refuses a change once it went on three times, and leaves nothing of it', async () => {
+      const { locked } = memory.searchRepository;
+      let looks = 0;
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          looks += 1;
+
+          return goneOn(present(await locked(id)));
+        },
+      });
+
+      expect(await asked()).toMatchObject({ code: 'search-running' });
+      expect(looks).toBe(3);
+      expect(counted()).toEqual([]);
+      expect(memory.candidates.size).toBe(1);
+    });
   });
 
   it('says that the station is gone when it leaves the line while a search starts, and leaves nothing of the start', async () => {
