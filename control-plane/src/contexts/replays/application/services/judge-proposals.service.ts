@@ -954,7 +954,7 @@ export class JudgeProposals implements PendingJobsPort {
 
     for (const { run, wantsRejudging } of replay.entries) {
       if (run && wantsRejudging) {
-        await this.requests.requeue(run);
+        await this.requests.requeue(run, replay.judgedBy);
       }
     }
 

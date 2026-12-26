@@ -10850,6 +10850,10 @@ export type JudgeConsistencyResponseDto = {
    * It agreed with itself less than 0.8 of the time, so its verdicts are partly chance
    */
   unstable: boolean;
+  /**
+   * No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it
+   */
+  unread: boolean;
 };
 
 export type FlakyCheckResponseDto = {
