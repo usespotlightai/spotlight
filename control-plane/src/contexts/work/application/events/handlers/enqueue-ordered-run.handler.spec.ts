@@ -88,6 +88,7 @@ const ordered = () =>
 
 let stored: Dispatch | null;
 let holds: boolean[];
+let deleted: boolean;
 let calls: string[];
 let refuseOrder: boolean;
 let cancelled: RunCancellation;
@@ -108,7 +109,7 @@ const tasks = partial<TaskRepository>({
   find: async () => {
     const held = holds.shift() ?? false;
 
-    return partial<Task>({ hasCurrentRun: () => held });
+    return deleted ? null : partial<Task>({ hasCurrentRun: () => held });
   },
 });
 
@@ -128,10 +129,7 @@ const runs = partial<RunsPort>({
 });
 
 const handler = () =>
-  new EnqueueOrderedRun(dispatches, tasks, partial<ChatRepository>({}), runs, {
-    now: () => NOW,
-    sleep: async () => {},
-  });
+  new EnqueueOrderedRun(dispatches, tasks, partial<ChatRepository>({}), runs);
 
 const event = new DispatchOrdered(RUN, WORKSPACE);
 
@@ -139,6 +137,7 @@ describe('EnqueueOrderedRun', () => {
   beforeEach(() => {
     stored = ordered();
     holds = [true, true];
+    deleted = false;
     calls = [];
     refuseOrder = false;
     cancelled = { was: 'unknown', started: false };
@@ -174,38 +173,49 @@ describe('EnqueueOrderedRun', () => {
     { was: 'claimed', started: true },
     { was: 'ended', started: true },
   ] as const)(
-    'keeps the run of an earlier try on the trail once its task let go of it: $was',
+    'keeps the run of an earlier try on the trail once its task went on without it: $was',
     async (found) => {
       holds = [false];
       cancelled = found;
 
       await handler().on(event);
 
-      expect(calls).toEqual(['cancel', 'save:enqueued:detached']);
+      expect(calls).toEqual(['cancel', 'save:enqueued']);
     },
   );
 
-  it('cancels the run it made after another server withdrew the order, and no other run', async () => {
-    vi.mocked(runs.enqueue).mockImplementationOnce(async () => {
-      calls.push('enqueue');
-      stored = ordered().refusedFor('withdrawn');
+  it.each(['withdrawn', 'order-refused'] as const)(
+    'cancels the run it made after another server refused the order, and no other run: %s',
+    async (because) => {
+      vi.mocked(runs.enqueue).mockImplementationOnce(async () => {
+        calls.push('enqueue');
+        stored = ordered().refusedFor(because);
 
-      return { outcome: 'enqueued' };
-    });
+        return { outcome: 'enqueued' };
+      });
+
+      await handler().on(event);
+
+      expect(calls).toEqual(['enqueue', 'cancel']);
+      expect(runs.cancel).toHaveBeenLastCalledWith(RUN, expect.any(String));
+      expect(stored?.refusedBecause).toBe(because);
+    },
+  );
+
+  it('withdraws the order of a deleted task', async () => {
+    deleted = true;
 
     await handler().on(event);
 
-    expect(calls).toEqual(['enqueue', 'cancel']);
-    expect(runs.cancel).toHaveBeenLastCalledWith(RUN, expect.any(String));
-    expect(stored?.refusedBecause).toBe('withdrawn');
+    expect(calls).toEqual(['cancel', 'save:withdrawn']);
   });
 
-  it('cancels the run when the task let go of it while it was enqueued, and remembers the task let go', async () => {
+  it('cancels the run when the task went on without it while it was enqueued, and leaves it to the task’s own event to say it let go', async () => {
     holds = [true, false];
 
     await handler().on(event);
 
-    expect(calls).toEqual(['enqueue', 'cancel', 'save:enqueued:detached']);
+    expect(calls).toEqual(['enqueue', 'cancel', 'save:enqueued']);
   });
 
   it('refuses an order the runs refuse, so the task drops the run', async () => {

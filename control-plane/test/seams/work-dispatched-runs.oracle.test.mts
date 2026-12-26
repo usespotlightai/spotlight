@@ -64,6 +64,8 @@ const STEPS = [
   'a runner takes the run',
   'the run completes',
   'the run fails',
+  // The task or chat takes up what came of the run, and goes on without it. That is no letting go.
+  'it hears the run ended',
   'the record hears the run ended',
 ] as const;
 
@@ -90,6 +92,7 @@ interface Said {
 
 interface Known extends Said {
   readonly held: boolean;
+  readonly letGo: boolean;
   readonly run: 'none' | 'waits' | 'is worked' | 'is asked to stop' | Ended;
   readonly endedAt: number | null;
   // Where the slow server stands. Before it writes, it knows what, and whether the record changed since it read it.
@@ -102,6 +105,7 @@ interface Known extends Said {
 
 const BEGUN: Known = {
   held: true,
+  letGo: false,
   run: 'none',
   endedAt: null,
   record: 'ordered',
@@ -139,13 +143,9 @@ const recorded = (known: Known, says: Partial<Said>): Known => ({
 });
 
 // It is a run only if there was one to cancel.
-const lettingGo = (known: Known, at: number): Partial<Said> =>
-  known.run === 'none'
-    ? { record: 'withdrawn' }
-    : {
-        record: 'became a run',
-        recordKnowsLetGo: known.recordKnowsLetGo ?? at,
-      };
+const givingUp = (known: Known): Partial<Said> => ({
+  record: known.run === 'none' ? 'withdrawn' : 'became a run',
+});
 
 const heardOrder = (known: Known, stops: boolean, at: number): Known => {
   if (known.record !== 'ordered') {
@@ -161,10 +161,7 @@ const heardOrder = (known: Known, stops: boolean, at: number): Known => {
 
   return stops
     ? then
-    : recorded(
-        then,
-        known.held ? { record: 'became a run' } : lettingGo(known, at),
-      );
+    : recorded(then, known.held ? { record: 'became a run' } : givingUp(known));
 };
 
 const slowGoesOn = (known: Known, at: number): Known => {
@@ -189,7 +186,7 @@ const slowGoesOn = (known: Known, at: number): Known => {
     return {
       ...then,
       slow: {
-        writes: known.held ? { record: 'became a run' } : lettingGo(known, at),
+        writes: known.held ? { record: 'became a run' } : givingUp(known),
         late: false,
       },
     };
@@ -219,15 +216,15 @@ const after = (known: Known, step: Step, at: number): Known | null => {
     case 'the slow server goes on':
       return known.slow === null ? null : slowGoesOn(known, at);
     case 'it is let go of':
-      return known.held ? { ...known, held: false } : null;
+      return known.held ? { ...known, held: false, letGo: true } : null;
     case 'the record hears it was let go of':
-      return known.held
+      return !known.letGo
         ? null
         : known.recordKnowsLetGo === null
           ? recorded(known, { recordKnowsLetGo: at })
           : known;
     case 'the run hears it was let go of':
-      return known.held ? null : cancelled(known, at);
+      return known.letGo ? cancelled(known, at) : null;
     case 'a runner takes the run':
       return known.run === 'waits' ? { ...known, run: 'is worked' } : null;
     case 'the run completes':
@@ -243,6 +240,10 @@ const after = (known: Known, step: Step, at: number): Known | null => {
                   ? 'failed'
                   : 'completed',
           }
+        : null;
+    case 'it hears the run ended':
+      return known.held && endOf(known) !== null
+        ? { ...known, held: false }
         : null;
     case 'the record hears the run ended':
       return endOf(known) === null
@@ -457,6 +458,7 @@ class Spotlight {
   readonly made: RunId[] = [];
   readonly #stored = new Map<string, Run>();
   #holds = RUN;
+  #letGo = false;
   #ended: RunEndedIntegrationEvent | null = null;
   #slowly: Slowly | null = null;
 
@@ -485,10 +487,6 @@ class Spotlight {
 
   runOf(id: RunId): Run | null {
     return this.#stored.get(id.value) ?? null;
-  }
-
-  private get letGo(): boolean {
-    return !this.#holds.equals(RUN);
   }
 
   private keep(run: Run): void {
@@ -540,14 +538,13 @@ class Spotlight {
         }),
         partial<ChatRepository>({
           find: async (id) =>
-            id.equals(CHAT)
+            id.equals(CHAT) && !this.#letGo
               ? partial<Chat>({
                   hasCurrentRun: (run) => run.equals(this.#holds),
                 })
               : null,
         }),
         runs,
-        this.#clock,
       ).on(new DispatchOrdered(RUN, WORKSPACE));
     } catch (error) {
       // It is heard again later, as is everything whose record another changed first.
@@ -612,6 +609,13 @@ class Spotlight {
     }
   }
 
+  // With a run of its own, or, where the chat was deleted, another chat's.
+  private async goesOn(): Promise<void> {
+    this.#holds = NEWER;
+    await this.order(NEWER);
+    await this.#runs.enqueue({ ...ORDER, runId: NEWER.value });
+  }
+
   async step(step: Step): Promise<void> {
     this.#minute += 1;
 
@@ -637,22 +641,25 @@ class Spotlight {
       case 'the slow server goes on':
         return this.#slowly?.goOn();
       case 'it is let go of':
-        if (this.letGo) {
-          return;
+        if (this.#holds.equals(RUN)) {
+          this.#letGo = true;
+          await this.goesOn();
         }
-        this.#holds = NEWER;
-        await this.order(NEWER);
-        await this.#runs.enqueue({ ...ORDER, runId: NEWER.value });
+        return;
+      case 'it hears the run ended':
+        if (this.#ended && this.#holds.equals(RUN)) {
+          await this.goesOn();
+        }
         return;
       case 'the record hears it was let go of':
-        if (this.letGo) {
+        if (this.#letGo) {
           await (this.by === 'a task'
             ? endings.onTaskRunDetached(detached)
             : endings.onChatDeleted(deleted));
         }
         return;
       case 'the run hears it was let go of':
-        if (this.letGo) {
+        if (this.#letGo) {
           await (this.by === 'a task'
             ? cancelling.on(detached)
             : cancelling.onChatDeleted(deleted));
@@ -711,11 +718,11 @@ oracleProperty({
   id: 'work-dispatched-runs',
   law: {
     statement:
-      'An order becomes one run at most, whatever servers stop, are slow or hear it again. It becomes one while its task or chat holds it. Once that let go, no runner starts the run, and one that works on it is asked to stop, also where a slow server made the run after another gave the order up. The newer run that the task or chat goes on with is left alone. Its record says it was withdrawn only where no run came of it by then; else it says that it became a run, that it was let go of, and how it ended. The rest of Spotlight hears each of these once.',
+      'An order becomes one run at most, whatever servers stop, are slow or hear it again. It becomes one while its task or chat holds it. Once that let go, no runner starts the run, and one that works on it is asked to stop, also where a slow server made the run after another gave the order up. The newer run that the task or chat goes on with is left alone. Its record says it was withdrawn only where no run came of it by then; else it says that it became a run, how it ended, and that it was let go of where it was, but not where its task or chat only took up what came of it. The rest of Spotlight hears each of these once.',
     authority:
-      "enqueue-ordered-run.handler.spec.ts: 'does nothing again once enqueued or refused', 'withdraws an order its task let go of before the run exists, cancelling any run an earlier try made', 'cancels the run when the task let go of it while it was enqueued, and remembers the task let go', 'only marks enqueued a run that already ended, as a refused order does at once' and 'retries with the same order after a failure to enqueue'. dispatch.aggregate.spec.ts: 'is refused only before its run exists, and never enqueued once refused', 'ends once, whether or not its enqueueing was marked first', 'is superseded when its task let go of it and it then failed' and 'is superseded the same when it failed before its task let go of it'. event-delivery.ts: 'Another instance took over this domain event delivery after its lease ended'.",
+      "enqueue-ordered-run.handler.spec.ts: 'does nothing again once enqueued or refused', 'withdraws an order its task let go of before the run exists, cancelling any run an earlier try made', 'cancels the run when the task went on without it while it was enqueued, and leaves it to the task’s own event to say it let go', 'only marks enqueued a run that already ended, as a refused order does at once' and 'retries with the same order after a failure to enqueue'. dispatch.aggregate.spec.ts: 'is refused only before its run exists, and never enqueued once refused', 'ends once, whether or not its enqueueing was marked first', 'is superseded when its task let go of it and it then failed' and 'is superseded the same when it failed before its task let go of it'. event-delivery.ts: 'Another instance took over this domain event delivery after its lease ended'.",
     limits:
-      'One order that the runs accept, of a task or a chat, with one slow server and a few steps, then all news once more. The runs are kept in memory, without the check of their version that their table makes. The run does not pause; runs-lives has the rest of its life. Where a slow server makes the run after another withdrew the order, the record stays withdrawn, as a refusal is final. A delivery that failed so often that it is given up is not here.',
+      'One order that the runs accept, of a task or a chat, with one slow server and a few steps, then all news once more. The runs are kept in memory, without the check of their version that their table makes. The run does not pause; runs-lives has the rest of its life. Where a slow server makes the run after another withdrew the order, the record stays withdrawn, as a refusal is final. A slow server that dies before it cancels such a run leaves it in the queue; that is not here. A delivery that failed so often that it is given up is not here.',
   },
   owns: [
     'src/contexts/work/application/events/handlers/enqueue-ordered-run.handler.ts#EnqueueOrderedRun.on',
@@ -725,7 +732,7 @@ oracleProperty({
     'src/contexts/work/application/events/handlers/cancel-detached-run.handler.ts#CancelDetachedRun.on',
     'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.enqueuedAsRun',
     'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.refusedFor',
-    'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.letGo',
+    'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.noLongerHeld',
     'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.detached',
     'src/contexts/work/domain/aggregates/dispatch.aggregate.ts#Dispatch.ended',
   ],
