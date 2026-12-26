@@ -389,7 +389,10 @@ const run = async (
     pullRequests,
     stations,
     partial<Concluding[3]>({
-      statusOf: async () => (await before(), { state: 'open', closedAt: null }),
+      statusOf: async () => (
+        await before(),
+        { state: 'open', closedAt: null, head: null }
+      ),
       merged: async () => {
         await before();
         // A change in the last moment before GitHub merges is one no check can see.

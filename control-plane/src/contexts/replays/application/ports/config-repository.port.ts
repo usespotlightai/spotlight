@@ -46,6 +46,8 @@ export interface ConfigPullRequestAt {
 export interface ConfigPullRequestStatus {
   readonly state: 'open' | 'closed' | 'merged';
   readonly closedAt: Date | null;
+  // The commit at the head of the pull request, or null when the code host does not say.
+  readonly head: string | null;
 }
 
 export const CONFIG_REPOSITORY = Symbol('CONFIG_REPOSITORY');
