@@ -437,6 +437,88 @@ describe('StationChangeTests', () => {
     expect(searches()[0]?.requests).toHaveLength(1);
   });
 
+  it('answers a retry of a person’s own fix for a pattern with the earlier answer, and refuses the same change for another pattern', async () => {
+    const aimedAt = (failure: string, claim: string | null = null) =>
+      PatternAim.of({
+        code: JSON.stringify({ mode: 'failing-tool-call', failure }),
+        shows: 'The run calls cat on a path that is not there',
+        gate: 'yes',
+        tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+        runs: [],
+        claim,
+      });
+    const first = await asked({ pattern: aimedAt('f') });
+
+    expect(first).toMatchObject({ outcome: 'started', mode: 'test' });
+    expect(await asked({ pattern: aimedAt('f') })).toEqual(first);
+
+    for (const other of [
+      aimedAt('g'),
+      aimedAt('f', 'It reads no such path.'),
+    ]) {
+      expect(await asked({ pattern: other })).toMatchObject({
+        outcome: 'refused',
+        code: 'search-running',
+      });
+    }
+
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('answers a change and an ask that were sent twice at once with the same answer, and counts and keeps each once', async () => {
+    const { locked } = memory.searchRepository;
+    // The same request is answered whole just before the first one joins.
+    const sentTwice = async (over: Partial<StationChangeTestRequest>) => {
+      const answers: StationChangeTestOutcome[] = [];
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          answers.push(await asked(over));
+
+          return locked(id);
+        },
+      });
+      answers.push(await asked(over));
+
+      return answers;
+    };
+
+    await asked({ mode: 'search', name: 'first' });
+
+    const [change, changeAgain] = await sentTwice({});
+
+    expect(change).toMatchObject({ outcome: 'joined', mode: 'test' });
+    expect(changeAgain).toEqual(change);
+    expect(memory.candidates.size).toBe(3);
+
+    unchanged();
+
+    const [ask, askAgain] = await sentTwice({
+      mode: 'search',
+      name: 'pattern-p2',
+      fields: {},
+    });
+
+    expect(ask).toMatchObject({ outcome: 'joined', iteration: 2 });
+    expect(askAgain).toEqual(ask);
+    expect(searches()[0]?.asks).toHaveLength(1);
+
+    const schedule = present(memory.schedules.get(STATION.stationId.value));
+
+    expect(schedule.pendingSteps).toEqual([]);
+    expect(schedule.requests?.counted).toHaveLength(1);
+  });
+
+  it('answers a retry of a test that joined a search as a test', async () => {
+    await asked({ mode: 'search', name: 'first' });
+
+    const joined = await asked();
+
+    expect(joined).toMatchObject({ outcome: 'joined', mode: 'test' });
+    expect(await asked()).toEqual(joined);
+  });
+
   it('validates the change with the fields it leaves out taken from the live config', async () => {
     const validated = validatedBlocks();
 

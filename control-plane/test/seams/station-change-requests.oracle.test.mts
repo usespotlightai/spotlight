@@ -1,0 +1,531 @@
+// However two requests to test a change at a station overlap, each is answered as if they had come one after the other.
+//
+//   a person asks for a test; the same call is sent again before the first is answered // → both say it started, once
+//   two people ask for two changes at the same moment                                  // → one starts, the other joins
+import type { StationChangeTestRequest } from '@replays/application/contracts/station-change-tests.contract';
+import { STATION } from '@replays/domain/replays.fake-spec';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen } from './histories';
+import { AskedStation } from './station-changes-in-memory';
+
+type Mode = 'test' | 'search';
+
+interface Request {
+  readonly by: 'Ann' | 'Bo' | 'Cleo';
+  readonly name: string;
+  // The prompt it proposes; null asks the search agent for a fix.
+  readonly change: 'X' | 'Y' | null;
+  readonly mode: Mode;
+  readonly pattern: 'P' | 'Q' | null;
+}
+
+type Running = 'nothing' | 'a search of Cleo' | 'a search of the schedule';
+
+type Meanwhile =
+  | 'a person stops the search'
+  | 'the station leaves the line'
+  | 'the first request fails'
+  | 'the first request is never finished';
+
+// The first request goes on for some turns, then the second for some, or what happens meanwhile; then each to its end, the first one first.
+interface History {
+  readonly running: Running;
+  readonly requests: readonly Request[];
+  readonly turns: readonly number[];
+  readonly meanwhile: Meanwhile | null;
+}
+
+interface Taken extends Request {
+  readonly joinedAt: number | null;
+}
+
+// What a station holds, as a person who reads the rule would keep it.
+interface State {
+  readonly search: {
+    readonly mode: Mode;
+    readonly pattern: Request['pattern'];
+    readonly counted: boolean;
+    readonly taken: readonly Taken[];
+  } | null;
+  readonly gone: boolean;
+  readonly counted: number;
+  // Copies of configs that are kept: the live one each search starts from, and one for each change.
+  readonly configs: number;
+}
+
+interface Said {
+  readonly answers: readonly (string | null)[];
+  // The names the running search tests or was asked for.
+  readonly names: readonly string[] | null;
+  readonly counted: number;
+  readonly configs: number;
+  readonly unsettled: number;
+}
+
+const ANN: Request = {
+  by: 'Ann',
+  name: 'one',
+  change: 'X',
+  mode: 'search',
+  pattern: null,
+};
+
+const CLEO: Request = { ...ANN, by: 'Cleo', name: 'zero', change: 'Y' };
+
+const EMPTY: State = { search: null, gone: false, counted: 0, configs: 0 };
+
+// A test with no agent has one iteration; a search has the three the line writes.
+const ITERATIONS: Record<Mode, number> = { test: 1, search: 3 };
+
+// An iteration tests two changes; one that waits for the search agent takes no place.
+const PLACES = 2;
+
+const answered = (
+  { search }: State,
+  { joinedAt, mode }: Taken,
+  asked: Request,
+): string =>
+  joinedAt === null
+    ? `started as a ${search?.mode ?? mode}`
+    : `joined iteration ${joinedAt} as a ${asked.mode}`;
+
+const joining = (
+  state: State,
+  search: NonNullable<State['search']>,
+  asked: Request,
+): readonly [State, string] => {
+  const earlier = search.taken.find(
+    (each) =>
+      each.by === asked.by &&
+      each.name === asked.name &&
+      each.change === asked.change,
+  );
+
+  if (earlier && (asked.pattern === null || asked.pattern === search.pattern)) {
+    return [state, answered(state, earlier, asked)];
+  }
+
+  const changes = search.taken.filter((each) => each.change !== null).length;
+  const iteration = asked.change === null && changes > 0 ? 2 : 1;
+
+  if (
+    asked.pattern !== null ||
+    search.pattern !== null ||
+    iteration > ITERATIONS[search.mode] ||
+    (asked.change !== null && changes === PLACES)
+  ) {
+    return [state, 'refused'];
+  }
+  if (search.taken.some((each) => each.name === asked.name)) {
+    return [state, 'name taken'];
+  }
+
+  const taken = { ...asked, joinedAt: iteration };
+
+  return [
+    {
+      ...state,
+      search: { ...search, counted: true, taken: [...search.taken, taken] },
+      counted: state.counted + (search.counted ? 0 : 1),
+      configs: state.configs + (asked.change === null ? 0 : 1),
+    },
+    answered(state, taken, asked),
+  ];
+};
+
+const asking = (state: State, asked: Request): readonly [State, string] => {
+  if (state.gone) {
+    return [state, 'refused'];
+  }
+  // A search of the schedule that nobody joined gives way to a fix for a pattern.
+  if (
+    state.search &&
+    (state.search.counted || state.search.taken.length > 0 || !asked.pattern)
+  ) {
+    return joining(state, state.search, asked);
+  }
+
+  const taken = { ...asked, joinedAt: null };
+  const started: State = {
+    ...state,
+    search: {
+      mode: asked.mode,
+      pattern: asked.pattern,
+      counted: true,
+      taken: [taken],
+    },
+    counted: state.counted + 1,
+    configs: state.configs + (asked.change === null ? 1 : 2),
+  };
+
+  return [started, answered(started, taken, asked)];
+};
+
+const begunWith = (running: Running): State => {
+  switch (running) {
+    case 'nothing':
+      return EMPTY;
+    case 'a search of Cleo':
+      return asking(EMPTY, CLEO)[0];
+    case 'a search of the schedule':
+      return {
+        ...EMPTY,
+        search: { mode: 'search', pattern: null, counted: false, taken: [] },
+        configs: 1,
+      };
+  }
+};
+
+const saidOf = (state: State, answers: readonly (string | null)[]): Said => ({
+  answers,
+  names: state.search && state.search.taken.map((each) => each.name).sort(),
+  counted: state.counted,
+  configs: state.configs,
+  unsettled: 0,
+});
+
+const inTurn = (begun: State, [first, second]: History['requests']): Said => {
+  const [once, answer] = asking(begun, first);
+  const [twice, next] = asking(once, second);
+
+  return saidOf(twice, [answer, next]);
+};
+
+const ended = (state: State, meanwhile: Meanwhile): State => ({
+  ...state,
+  search: null,
+  gone: meanwhile === 'the station leaves the line',
+});
+
+interface Expected {
+  // Once the first was answered before anything else came.
+  readonly after: Said;
+  // While it was not: any of these.
+  readonly during: readonly Said[];
+}
+
+const expectedOf = ({ running, requests, meanwhile }: History): Expected => {
+  const [first, second] = requests;
+  const begun = begunWith(running);
+  const [once, answer] = asking(begun, first);
+
+  switch (meanwhile) {
+    case null: {
+      const [turned, next] = inTurn(begun, [second, first]).answers;
+
+      return {
+        after: inTurn(begun, requests),
+        during: [
+          inTurn(begun, requests),
+          { ...inTurn(begun, [second, first]), answers: [next, turned] },
+        ],
+      };
+    }
+    case 'a person stops the search':
+    case 'the station leaves the line': {
+      const stopped = ended(begun, meanwhile);
+      const took = asking(ended(once, meanwhile), second);
+      const left = asking(stopped, second);
+      const after = saidOf(took[0], [answer, took[1]]);
+
+      return {
+        after,
+        during: [
+          after,
+          inTurn(stopped, requests),
+          saidOf(left[0], ['refused', left[1]]),
+          saidOf(left[0], ['failed', left[1]]),
+        ],
+      };
+    }
+    case 'the first request fails':
+    case 'the first request is never finished': {
+      const took = asking(once, second);
+      const left = asking(begun, second);
+      const none = meanwhile === 'the first request fails' ? 'failed' : null;
+      const after = saidOf(took[0], [answer, took[1]]);
+
+      return {
+        after,
+        during: [
+          after,
+          saidOf(took[0], [none, took[1]]),
+          saidOf(left[0], [none, left[1]]),
+        ],
+      };
+    }
+  }
+};
+
+const BO: Request = { ...ANN, by: 'Bo', name: 'two', change: 'Y' };
+const FIX: Request = { ...ANN, mode: 'test', pattern: 'P' };
+
+const FIRSTS: readonly Request[] = [
+  ANN,
+  { ...ANN, change: null },
+  { ...ANN, mode: 'test' },
+  FIX,
+];
+
+const secondsOf = (first: Request): readonly Request[] => [
+  first,
+  { ...first, by: 'Bo' },
+  { ...first, change: 'Y' },
+  BO,
+  { ...BO, change: null },
+  { ...first, mode: 'test', change: first.change ?? 'X', pattern: 'Q' },
+];
+
+const pairs = FIRSTS.flatMap((first) =>
+  secondsOf(first).map((second) => [first, second] as const),
+);
+
+const upTo = (most: number): readonly number[] =>
+  Array.from({ length: most }, (_, at) => at + 1);
+
+// The place of Cleo's request, beside the two that overlap.
+const CLEOS = 2;
+
+// More turns than any request takes.
+const TO_ITS_END = 30;
+
+// The turns a request takes to start a search, or to join one; one that finds another search started meanwhile takes back its start, then joins.
+const STARTS = 7;
+const JOINS = 5;
+
+const isSent = (one: Request, other: Request): boolean =>
+  JSON.stringify(one) === JSON.stringify(other);
+
+const overlapping: readonly History[] = pairs.flatMap((requests) => [
+  ...upTo(STARTS).flatMap((first) =>
+    upTo(STARTS + JOINS + 1).map((second) => ({
+      running: 'nothing' as const,
+      requests,
+      turns: [first, second],
+      meanwhile: null,
+    })),
+  ),
+  ...upTo(JOINS).flatMap((first) =>
+    upTo(JOINS).map((second) => ({
+      running: 'a search of Cleo' as const,
+      requests,
+      turns: [first, second],
+      meanwhile: null,
+    })),
+  ),
+]);
+
+// The day counts a search of the schedule once somebody joins it: two who join it at the same moment are left out.
+const joiningTheSchedule: readonly History[] = pairs.flatMap((requests) =>
+  [
+    ...(isSent(...requests) && !requests[0].pattern ? upTo(JOINS) : []),
+    TO_ITS_END,
+  ].map((first) => ({
+    running: 'a search of the schedule' as const,
+    requests,
+    turns: [first, 2],
+    meanwhile: null,
+  })),
+);
+
+const interrupted: readonly History[] = pairs.flatMap((requests) =>
+  (
+    [
+      ['nothing', STARTS],
+      ['a search of Cleo', JOINS],
+      ['a search of the schedule', JOINS],
+    ] as const
+  ).flatMap(([running, most]) =>
+    running === 'a search of the schedule' && requests[0].pattern !== null
+      ? []
+      : upTo(most).flatMap((first) =>
+          (
+            [
+              'a person stops the search',
+              'the station leaves the line',
+              'the first request fails',
+              'the first request is never finished',
+            ] as const
+          ).map((meanwhile) => ({
+            running,
+            requests,
+            turns: [first, TO_ITS_END],
+            meanwhile,
+          })),
+        ),
+  ),
+);
+
+const patternOf = (name: 'P' | 'Q'): PatternAim =>
+  PatternAim.of({
+    code: `{"mode":"failing-tool-call","failure":"${name}"}`,
+    shows: 'The run calls cat on a path that is not there',
+    gate: 'yes',
+    tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+    runs: [],
+  });
+
+const requestOf = (asked: Request): StationChangeTestRequest => ({
+  workspaceId: STATION.workspaceId,
+  teamId: STATION.teamId,
+  lineId: STATION.lineId,
+  stationId: STATION.stationId,
+  requester: UserId.of(`user_${asked.by}`),
+  mode: asked.mode,
+  name: asked.name,
+  hypothesis: 'Fewer missed tests.',
+  fields: asked.change === null ? {} : { prompt: `Build ${asked.change}.` },
+  pattern: asked.pattern && patternOf(asked.pattern),
+});
+
+const wordsOf = (station: AskedStation, request: number): string | null => {
+  const answer = station.answerOf(request);
+
+  if (answer === null || answer === 'failed') {
+    return answer;
+  }
+
+  switch (answer.outcome) {
+    case 'started':
+      return `started as a ${answer.mode}`;
+    case 'joined':
+      return `joined iteration ${answer.iteration} as a ${answer.mode}`;
+    case 'refused':
+      return 'refused';
+    case 'invalid':
+      return answer.problems.every((each) =>
+        each.reason.startsWith('names another candidate'),
+      )
+        ? 'name taken'
+        : JSON.stringify(answer.problems);
+  }
+};
+
+const inWords = ({ by, name, change, mode, pattern }: Request): string =>
+  `${by} asks for ${change === null ? 'a fix' : `change ${change}`} named ${name} as a ${mode}${pattern === null ? '' : ` for pattern ${pattern}`}`;
+
+oracleProperty({
+  id: 'station-change-requests',
+  law: {
+    statement:
+      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
+    authority:
+      "station-change-tests.spec.ts: 'answers a retry of the same change by the same person with the earlier answer', 'adds a change to a running search, and refuses a name another candidate has', 'adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', 'counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)' and 'gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts'. station-change-tests.contract.ts: 'The search compares on this pattern, for Spotlight’s ask or a person’s own fix: it starts its own search, never joins one.' That a request which broke off leaves nothing is the code’s own, at PendingSearchSteps.",
+    limits:
+      'Two requests, of which one overlaps the other once, in a day and a month with room for both, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. The one that a stop or the end of the station overtakes may be refused, or fail. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two requests that join a search of the schedule at the same moment, which count twice; two at the last request of the day, of which the second can be refused; and a fix for a pattern that breaks off after a search of the schedule gave way to it, which leaves the station without either. Who may ask is not checked here.',
+  },
+  owns: [
+    'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.request',
+    'src/contexts/replays/application/services/start-search.service.ts#StartSearch.begin',
+    'src/contexts/replays/application/services/pending-search-steps.service.ts#PendingSearchSteps.processDue',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.aimsAt',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.requestedAs',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.askedAs',
+  ],
+  histories: [...overlapping, ...joiningTheSchedule, ...interrupted],
+  label: ({ running, requests, turns, meanwhile }) =>
+    `${running} runs; ${inWords(requests[0])}, for ${turns[0]} turns; ${meanwhile === null ? '' : `${meanwhile}; `}${inWords(requests[1])}, for ${turns[1]} turns; both go on`,
+  model: expectedOf,
+  driver: noting(
+    async ({ running, requests, turns, meanwhile }: History, observe) => {
+      const station = new AskedStation();
+      const asked = requests.map(requestOf);
+      const goesOn = async (request: number, most: number) => {
+        for (
+          let turn = 0;
+          turn < most && station.answerOf(request) === null;
+          turn += 1
+        ) {
+          await station.goesOn(request, asked[request]);
+        }
+      };
+
+      if (running === 'a search of Cleo') {
+        for (let turn = 0; turn < TO_ITS_END; turn += 1) {
+          await station.goesOn(CLEOS, requestOf(CLEO));
+        }
+      } else if (running === 'a search of the schedule') {
+        station.searchesByItself();
+      }
+
+      await goesOn(0, turns[0]);
+      observe('order', station.answerOf(0) === null ? 'during' : 'after');
+
+      switch (meanwhile) {
+        case 'a person stops the search':
+          await station.stops();
+          break;
+        case 'the station leaves the line':
+          await station.leaves();
+          break;
+        case 'the first request fails':
+          await station.goesOn(0, asked[0], true);
+          break;
+        case 'the first request is never finished':
+        case null:
+          break;
+      }
+
+      if (meanwhile === null) {
+        await goesOn(1, turns[1]);
+      }
+      if (meanwhile !== 'the first request is never finished') {
+        await goesOn(0, TO_ITS_END);
+      }
+      await goesOn(1, TO_ITS_END);
+
+      // Only what nobody finished is left to the job that settles it.
+      if (
+        meanwhile === 'the first request fails' ||
+        meanwhile === 'the first request is never finished'
+      ) {
+        await station.settles();
+      }
+
+      const { search, schedule, memory } = station;
+
+      observe('said', {
+        answers: [wordsOf(station, 0), wordsOf(station, 1)],
+        names:
+          search &&
+          [
+            ...search.requested.map((each) => each.name.value),
+            ...search.asks.map((each) => each.name.value),
+          ].sort(),
+        counted: schedule?.requests?.counted.length ?? 0,
+        configs: memory.candidates.size,
+        unsettled: schedule?.pendingSteps.length ?? 0,
+      } satisfies Said);
+    },
+  ),
+  check: (_history, observations, { after, during }): Verdict => {
+    const said = seen(observations, 'said');
+    const allowed = seen(observations, 'order') === 'after' ? [after] : during;
+
+    return (
+      differs('error', 'no errors', seen(observations, 'error'), null) ??
+      (allowed.some((each) => JSON.stringify(each) === JSON.stringify(said))
+        ? null
+        : differs('said', 'as if one after the other', said, allowed)) ??
+      pass
+    );
+  },
+  calibrations: [
+    {
+      name: 'a request breaks',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'nothing is said',
+      law: 'as if one after the other',
+      history: { enumerated: 0 },
+      corrupt: saying('said', null),
+    },
+  ],
+});

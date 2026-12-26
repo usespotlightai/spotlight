@@ -155,6 +155,18 @@ const scopeOf = (search: Search): StationChangeTestScope => ({
   iterations: search.budget.iterations,
 });
 
+// It keeps the mode it was asked in, whatever the search it joined runs as.
+const joinedAt = (
+  search: Search,
+  request: StationChangeTestRequest,
+  iteration: number,
+): StationChangeTestOutcome => ({
+  outcome: 'joined',
+  ...scopeOf(search),
+  mode: request.mode,
+  iteration,
+});
+
 export class StationChangeTests {
   constructor(
     private readonly lines: LinesPort,
@@ -273,20 +285,26 @@ export class StationChangeTests {
     }
     if ('ask' in checked) {
       return (
-        this.earlierAsk(active, checked.ask) ??
+        this.earlierAsk(active, request, checked.ask) ??
         (request.pattern
           ? this.refused('search-running')
           : this.asked(active, request, checked.ask, policy))
       );
     }
 
+    const { proposal } = checked;
+
     if (request.pattern) {
-      return this.refused('search-running');
+      return (
+        (active.aimsAt(request.pattern)
+          ? await this.earlierAnswer(active, request, proposal)
+          : null) ?? this.refused('search-running')
+      );
     }
 
     return (
-      (await this.earlierAnswer(active, checked.proposal)) ??
-      this.joined(active, request, checked.proposal, policy)
+      (await this.earlierAnswer(active, request, proposal)) ??
+      this.joined(active, request, proposal, policy)
     );
   }
 
@@ -578,31 +596,32 @@ export class StationChangeTests {
 
       const outcome = await this.transaction.inTransaction(async () => {
         const search = await this.searches.locked(seen.id);
+        // The same request, sent twice at once, may have joined meanwhile.
+        const earlier = search?.holdsStation
+          ? await this.earlierAnswer(search, request, proposal)
+          : null;
 
+        if (earlier) {
+          return { took: false, answer: earlier };
+        }
         if (!search?.takesRequests || search.requestIteration !== iteration) {
-          return this.refused('search-running');
+          return { took: false, answer: this.refused('search-running') };
         }
 
         await this.searches.save(
           search.request(this.requestOf(candidate, proposal)),
         );
 
-        return {
-          outcome: 'joined' as const,
-          ...scopeOf(search),
-          mode: request.mode,
-          iteration,
-        };
+        return { took: true, answer: joinedAt(search, request, iteration) };
       });
 
-      if (outcome.outcome === 'joined') {
+      if (outcome.took) {
         await this.steps.confirmed(stationId, step);
-        return outcome;
+      } else {
+        await this.steps.abandoned(stationId, step, [candidate.id]);
       }
 
-      await this.steps.abandoned(stationId, step, [candidate.id]);
-
-      return outcome;
+      return outcome.answer;
     } catch (error) {
       await this.steps.abandoned(stationId, step, [candidate.id]);
 
@@ -648,28 +667,29 @@ export class StationChangeTests {
     try {
       const outcome = await this.transaction.inTransaction(async () => {
         const search = await this.searches.locked(seen.id);
+        const earlier = search?.holdsStation
+          ? this.earlierAsk(search, request, ask)
+          : null;
 
+        if (earlier) {
+          return { took: false, answer: earlier };
+        }
         if (!search?.takesAsks || search.askIteration !== asking.from) {
-          return this.refused('search-running');
+          return { took: false, answer: this.refused('search-running') };
         }
 
         await this.searches.save(search.ask(asking));
 
-        return {
-          outcome: 'joined' as const,
-          ...scopeOf(search),
-          mode: request.mode,
-          iteration: asking.from,
-        };
+        return { took: true, answer: joinedAt(search, request, asking.from) };
       });
 
-      if (outcome.outcome === 'joined') {
+      if (outcome.took) {
         await this.steps.confirmed(stationId, step);
       } else {
         await this.steps.abandoned(stationId, step, []);
       }
 
-      return outcome;
+      return outcome.answer;
     } catch (error) {
       await this.steps.abandoned(stationId, step, []);
 
@@ -685,6 +705,7 @@ export class StationChangeTests {
 
   private earlierAsk(
     search: Search,
+    request: StationChangeTestRequest,
     ask: Ask,
   ): StationChangeTestOutcome | null {
     const earlier = search.askedAs(ask.requester, ask.name);
@@ -695,7 +716,7 @@ export class StationChangeTests {
 
     return search.openingRequest?.equals(earlier.id)
       ? { outcome: 'started', ...scopeOf(search) }
-      : { outcome: 'joined', ...scopeOf(search), iteration: earlier.from };
+      : joinedAt(search, request, earlier.from);
   }
 
   private requestCounted(
@@ -736,6 +757,7 @@ export class StationChangeTests {
 
   private async earlierAnswer(
     search: Search,
+    request: StationChangeTestRequest,
     proposal: Proposal,
   ): Promise<StationChangeTestOutcome | null> {
     const candidates = await this.candidates.findMany(
@@ -751,11 +773,11 @@ export class StationChangeTests {
 
     return search.openingRequest?.equals(earlier.id)
       ? { outcome: 'started', ...scopeOf(search) }
-      : {
-          outcome: 'joined',
-          ...scopeOf(search),
-          iteration: earlier.search?.iteration ?? search.requestIteration,
-        };
+      : joinedAt(
+          search,
+          request,
+          earlier.search?.iteration ?? search.requestIteration,
+        );
   }
 
   private async checked(

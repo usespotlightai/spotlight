@@ -861,6 +861,13 @@ export class Search extends EventRecorder {
       : null;
   }
 
+  // The code is the pattern's signal; its tasks may grow while the search runs.
+  aimsAt(pattern: PatternAim): boolean {
+    const { aim } = this.state;
+
+    return aim?.code === pattern.code && aim.claim === pattern.claim;
+  }
+
   // Spotlight asked for it by itself, for a pattern it found, and no person did.
   get startedBySpotlight(): boolean {
     const opening = this.openingRequest;
