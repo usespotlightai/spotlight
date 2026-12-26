@@ -30,6 +30,7 @@ import { ReviewVersionConflictError } from '@change-review/domain/exceptions/rev
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
+import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
@@ -207,6 +208,7 @@ const TASK = TaskId.of('task_1');
 const ADA = UserId.of('user_ada');
 const AUTHOR = ReviewAuthor.person(ADA, AuthorName.of('Ada'));
 const PULL = 'https://github.com/acme/web/pull/7';
+const HEAD = CommitSha.parsed('a'.repeat(40));
 const FIRST = ReviewCommentId.of('comment_1');
 const SECOND = ReviewCommentId.of('comment_2');
 // What the second review says, which tells the two apart on GitHub.
@@ -230,6 +232,7 @@ const storedAgain = (review: Review): Review =>
     author: review.author,
     verdict: review.verdict,
     body: review.body,
+    reviewedCommit: review.reviewedCommit,
     comments: review.comments,
     stage: review.stage,
     submittedAt: review.submittedAt,
@@ -244,7 +247,7 @@ oracleProperty({
     authority:
       "deliver-reviews.service.spec.ts: 'posts a submitted review with its comments, and stores where GitHub put them', 'waits, without counting it a failure, until the task has a pull request', 'retries later where GitHub answers with an error, then gives up', 'never posts a review twice where recording the first post failed', 'never posts again where GitHub sent no answer to a post' and 'discards a review whose every comment was deleted on its way, without calling GitHub'. review-comment.aggregate.spec.ts: 'goes back to draft where the review that contains it was never posted to GitHub', 'carries an edit made on its way to GitHub once it is posted' and 'stores where GitHub put a comment deleted on its way, and removes it there'.",
     limits:
-      'One person, one task with one pull request, comments on lines only, at most two reviews, one after the other, and four steps. A server looks every 11 minutes, so a lease of 10 has always ended, and fewer tries fail than it takes to give up. What GitHub kept of a review that failed because nobody knows is not looked at: Ada is told to look there. Edits and deletions themselves always arrive.',
+      'One person, one task with one pull request that nobody pushes to, comments on lines only, at most two reviews, one after the other, and four steps. A server looks every 11 minutes, so a lease of 10 has always ended, and fewer tries fail than it takes to give up. What GitHub kept of a review that failed because nobody knows is not looked at: Ada is told to look there. Edits and deletions themselves always arrive.',
   },
   owns: [
     'src/contexts/change-review/application/services/deliver-reviews.service.ts#DeliverReviews.deliverDue',
@@ -419,6 +422,19 @@ oracleProperty({
     };
     const never = () => new Promise<PostedReview>(() => undefined);
     const github = partial<ReviewPostingPort>({
+      headOf: async () => {
+        if (answer === 'GitHub is down') {
+          throw new ReviewPostingFailedError(
+            DeliveryFailure.of('github-unreachable'),
+          );
+        }
+
+        if (!HEAD) {
+          throw new Error('The head is no commit.');
+        }
+
+        return HEAD;
+      },
       submit: async (input) => {
         switch (answer) {
           case 'posted':
@@ -536,6 +552,7 @@ oracleProperty({
         author: AUTHOR,
         verdict,
         body,
+        reviewedCommit: HEAD,
       });
     const change = async (
       id: ReviewCommentId,

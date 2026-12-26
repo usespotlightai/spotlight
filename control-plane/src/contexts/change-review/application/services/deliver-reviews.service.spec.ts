@@ -598,6 +598,7 @@ describe('DeliverReviews', () => {
       author: ReviewAuthor.person(ADA, AuthorName.of('Ada')),
       verdict: 'comment',
       body: '',
+      reviewedCommit: null,
       drafts: [draft('comment_1', 3)],
       now: NOW,
     });
