@@ -798,97 +798,105 @@ describe('ConcludeCanaries on a stop', () => {
 });
 
 describe('ConcludeCanaries once its pull request ended', () => {
-  const AGAIN = new Date(NOW.getTime() + 60_000);
+  const ONE = canaryOf('one').pullRequestId;
+  const STARTED = canaryOf('one').startedAt;
+  const BEFORE = new Date(STARTED.getTime() - 60_000);
+  const AFTER = new Date(STARTED.getTime() + 60_000);
   const closed = (opened: ConfigPullRequest) =>
     opened.recordHostClose({ merged: false, at: NOW });
   const reopened = (opened: ConfigPullRequest) =>
-    closed(opened).reopened(AGAIN);
+    closed(opened).reopened(new Date(NOW.getTime() + 60_000));
 
-  const heard = async (
-    merged: boolean,
+  const concluding = async (
     stored: ((opened: ConfigPullRequest) => ConfigPullRequest) | null,
-    over: {
-      whileRead?: (pullRequests: InMemoryConfigPullRequests) => void;
-    } = {},
   ) => {
-    const canaries = new InMemoryCanaries(canaryOf('one'));
+    const canaries = new InMemoryCanaries(canaryOf('one'), canaryOf('two'));
     const pullRequests = new InMemoryConfigPullRequests();
 
     if (stored) {
       await pullRequests.add(stored(pullRequestOpened()));
     }
 
+    return {
+      canaries,
+      pullRequests,
+      service: new ConcludeCanaries(
+        canaries,
+        pullRequests,
+        partial<CanaryStationsPort>({}),
+        partial<ConfigRepositoryPort>({}),
+        { notify: async () => undefined },
+        partial<StartCanary>({}),
+        partial<FollowConfigPullRequests>({}),
+        TRANSACTION,
+        CLOCK,
+        partial<LoggerPort>({}),
+      ),
+    };
+  };
+
+  it.each([
+    { name: 'a person closed', stored: closed },
+    {
+      name: 'Spotlight closes',
+      stored: (opened: ConfigPullRequest) => opened.closeIfStale(null, NOW),
+    },
+    { name: 'is gone', stored: null },
+  ])(
+    'stops the canary of a pull request that $name, and no other',
+    async ({ stored }) => {
+      const { service, canaries } = await concluding(stored);
+
+      await service.pullRequestClosed(ONE, BEFORE);
+
+      expect(canaries.endings()).toEqual({
+        one: 'pull-request-closed',
+        two: 'running',
+      });
+    },
+  );
+
+  it('stops the canary of a merged pull request, whatever Spotlight has stored of it, and no other', async () => {
+    const { service, canaries } = await concluding((opened) => opened);
+
+    await service.pullRequestMerged(ONE);
+
+    expect(canaries.endings()).toEqual({
+      one: 'pull-request-merged',
+      two: 'running',
+    });
+  });
+
+  it('keeps only a canary started after the close when it hears of it once the pull request is open again', async () => {
+    const older = await concluding(reopened);
+    const newer = await concluding(reopened);
+
+    await older.service.pullRequestClosed(ONE, AFTER);
+    await newer.service.pullRequestClosed(ONE, BEFORE);
+
+    expect(older.canaries.endings().one).toBe('pull-request-closed');
+    expect(newer.canaries.endings().one).toBe('running');
+  });
+
+  it('keeps a canary started after the close when the pull request opens again while its canaries are read', async () => {
+    const { service, canaries, pullRequests } = await concluding(closed);
     const ofPullRequest = canaries.ofPullRequest.bind(canaries);
 
     canaries.ofPullRequest = async (id) => {
       const found = await ofPullRequest(id);
 
-      over.whileRead?.(pullRequests);
+      for (const [key, each] of pullRequests.stored) {
+        pullRequests.stored.set(
+          key,
+          each.reopened(new Date(NOW.getTime() + 60_000)),
+        );
+      }
 
       return found;
     };
 
-    await new ConcludeCanaries(
-      canaries,
-      pullRequests,
-      partial<CanaryStationsPort>({}),
-      partial<ConfigRepositoryPort>({}),
-      { notify: async () => undefined },
-      partial<StartCanary>({}),
-      partial<FollowConfigPullRequests>({}),
-      TRANSACTION,
-      CLOCK,
-      partial<LoggerPort>({}),
-    ).pullRequestEnded(canaryOf('one').pullRequestId, merged);
+    await service.pullRequestClosed(ONE, BEFORE);
 
-    return canaries.endings().one;
-  };
-
-  it.each([
-    {
-      name: 'a person closed',
-      merged: false,
-      stored: closed,
-      because: 'pull-request-closed',
-    },
-    {
-      name: 'Spotlight closes',
-      merged: false,
-      stored: (opened: ConfigPullRequest) => opened.closeIfStale(null, NOW),
-      because: 'pull-request-closed',
-    },
-    {
-      name: 'is gone',
-      merged: false,
-      stored: null,
-      because: 'pull-request-closed',
-    },
-    {
-      name: 'merged, whatever Spotlight has stored of it',
-      merged: true,
-      stored: (opened: ConfigPullRequest) => opened,
-      because: 'pull-request-merged',
-    },
-  ])(
-    'stops the canary of a pull request that $name',
-    async ({ merged, stored, because }) => {
-      expect(await heard(merged, stored)).toBe(because);
-    },
-  );
-
-  it('keeps the canary when it hears of the close once the pull request is open again', async () => {
-    expect(await heard(false, reopened)).toBe('running');
-  });
-
-  it('keeps the canary when the pull request opens again while its canaries are read', async () => {
-    const ending = await heard(false, closed, {
-      whileRead: ({ stored }) => {
-        for (const [id, each] of stored) {
-          stored.set(id, each.reopened(AGAIN));
-        }
-      },
-    });
-
-    expect(ending).toBe('running');
+    expect(canaries.endings().one).toBe('running');
   });
 });
