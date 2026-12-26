@@ -11,11 +11,12 @@ import {
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
-  type Column,
+  Column,
   getTableColumns,
   getTableName,
   is,
   SQL,
+  type Table,
 } from 'drizzle-orm';
 import { PgDialect, type PgTable } from 'drizzle-orm/pg-core';
 
@@ -48,7 +49,16 @@ const DIALECT = new PgDialect();
 
 const TERM = /^"(\w+)"\."(\w+)" (?:=|in) \(?\$\d+(?:, \$\d+)*\)?$/;
 
-const propertyOf = (table: PgTable, name: string): string => {
+const JOINED = /^"(\w+)"\."(\w+)" = "(\w+)"\."(\w+)"$/;
+
+// A table that is read under another name is still the one it is stored as.
+const storedNameOf = (table: Table): string =>
+  String(Reflect.get(table, Symbol.for('drizzle:OriginalName')));
+
+// One row of an answer: the row of each table in it, by the name it is read under, or null where a left join found none.
+type Found = ReadonlyMap<string, Row | null>;
+
+const propertyOf = (table: Table, name: string): string => {
   const found = Object.entries(getTableColumns(table)).find(
     ([, column]) => column.name === name,
   );
@@ -60,6 +70,45 @@ const propertyOf = (table: PgTable, name: string): string => {
   return found[0];
 };
 
+const rowIn = (found: Found, table: Table): Row | null => {
+  const row = found.get(getTableName(table));
+
+  if (row === undefined) {
+    throw new Error(`The query does not read ${getTableName(table)}`);
+  }
+
+  return row;
+};
+
+const valueIn = (found: Found, column: Column): unknown =>
+  rowIn(found, column.table)?.[propertyOf(column.table, column.name)] ?? null;
+
+// As Postgres orders them: numbers by their size, and nulls last.
+const compared = (one: unknown, other: unknown): number => {
+  if (one === other) {
+    return 0;
+  }
+
+  if (one === null || other === null) {
+    return one === null ? 1 : -1;
+  }
+
+  if (typeof one === 'number' && typeof other === 'number') {
+    return one - other;
+  }
+
+  if (typeof one === 'string' && typeof other === 'string') {
+    return one < other ? -1 : 1;
+  }
+
+  throw new Error('The tables in memory order only by numbers and texts');
+};
+
+interface Join {
+  readonly table: PgTable;
+  readonly on: SQL | undefined;
+}
+
 // A query answers once it is awaited, with what all its parts say by then.
 class Query extends Promise<readonly Row[]> {
   // What follows an answer is no query.
@@ -69,6 +118,7 @@ class Query extends Promise<readonly Row[]> {
 
   #where: SQL | undefined;
   #by: readonly Column[] = [];
+  #joins: readonly Join[] = [];
   #work: ((query: Query) => readonly Row[]) | null = null;
 
   static of(work: (query: Query) => readonly Row[]): Query {
@@ -98,6 +148,11 @@ class Query extends Promise<readonly Row[]> {
 
   orderBy(...columns: readonly Column[]): this {
     this.#by = columns;
+    return this;
+  }
+
+  leftJoin(table: PgTable, on: SQL | undefined): this {
+    this.#joins = [...this.#joins, { table, on }];
     return this;
   }
 
@@ -145,16 +200,73 @@ class Query extends Promise<readonly Row[]> {
       terms.every(({ property, values }) => values.includes(row[property]));
   }
 
+  // Every row stays, once for each row of the other table that the condition finds for it, or once with none.
+  joined(
+    table: PgTable,
+    rows: readonly Row[],
+    rowsOf: (table: PgTable) => readonly Row[],
+  ): readonly Found[] {
+    const tables = new Map<string, PgTable>([[getTableName(table), table]]);
+    let found: readonly Found[] = rows.map(
+      (row) => new Map([[getTableName(table), row]]),
+    );
+
+    for (const { table: other, on } of this.#joins) {
+      const name = getTableName(other);
+
+      if (tables.has(name)) {
+        throw new Error(`The tables in memory read ${name} twice`);
+      }
+
+      tables.set(name, other);
+
+      const meets = Query.meeting(tables, on);
+
+      found = found.flatMap((each) => {
+        const together = rowsOf(other)
+          .map((row): Found => new Map([...each, [name, row]]))
+          .filter(meets);
+
+        return together.length > 0
+          ? together
+          : [new Map([...each, [name, null]])];
+      });
+    }
+
+    return found;
+  }
+
+  // Only the condition the lines are joined by: that two columns are equal, which null is to nothing.
+  private static meeting(
+    tables: ReadonlyMap<string, PgTable>,
+    on: SQL | undefined,
+  ): (found: Found) => boolean {
+    const { sql } = DIALECT.sqlToQuery(on ?? new SQL([]));
+    const [, one = '', its = '', other = '', others = ''] =
+      JOINED.exec(sql) ?? [];
+    const [left, right] = [tables.get(one), tables.get(other)];
+
+    if (!left || !right) {
+      throw new Error(`The tables in memory cannot join on ${sql}`);
+    }
+
+    const [property, same] = [propertyOf(left, its), propertyOf(right, others)];
+
+    return (found) => {
+      const value = found.get(one)?.[property] ?? null;
+
+      return value !== null && value === found.get(other)?.[same];
+    };
+  }
+
   // A table keeps no order of its own, so rows that are asked for in none come last first.
-  ordered(table: PgTable, rows: readonly Row[]): readonly Row[] {
-    const by = this.#by.map(({ name }) => propertyOf(table, name));
+  ordered(found: readonly Found[]): readonly Found[] {
+    return [...found].reverse().sort((one, other) => {
+      for (const column of this.#by) {
+        const order = compared(valueIn(one, column), valueIn(other, column));
 
-    return [...rows].reverse().sort((one, other) => {
-      for (const property of by) {
-        const [a, b] = [one[property], other[property]];
-
-        if (a !== b) {
-          return Number(a) < Number(b) || String(a) < String(b) ? -1 : 1;
+        if (order !== 0) {
+          return order;
         }
       }
 
@@ -184,7 +296,7 @@ const changedIn = (given: Row): Row =>
   );
 
 export class LineTablesInMemory {
-  readonly #rows = new Map<PgTable, readonly Row[]>();
+  readonly #rows = new Map<string, readonly Row[]>();
   readonly context = new DrizzleContext(
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only what the lines ask of a database
     this.database() as unknown as DrizzleDatabase,
@@ -192,18 +304,22 @@ export class LineTablesInMemory {
 
   // The lines that were made before new lines filed their maintenance by themselves.
   ageLines(): void {
-    this.#rows.set(
+    this.keep(
       line,
       this.of(line).map((row) => ({ ...row, maintenanceFileDefault: 'ask' })),
     );
   }
 
   private of(table: PgTable): readonly Row[] {
-    return this.#rows.get(table) ?? [];
+    return this.#rows.get(storedNameOf(table)) ?? [];
+  }
+
+  private keep(table: PgTable, rows: readonly Row[]): void {
+    this.#rows.set(storedNameOf(table), rows);
   }
 
   private remove(table: PgTable, gone: readonly Row[]): readonly Row[] {
-    this.#rows.set(
+    this.keep(
       table,
       this.of(table).filter((row) => !gone.includes(row)),
     );
@@ -224,24 +340,36 @@ export class LineTablesInMemory {
     const database = {
       transaction: <T>(work: (tx: unknown) => Promise<T>): Promise<T> =>
         work(database),
-      select: (columns?: Readonly<Record<string, Column>>) => ({
+      // Of a table that is asked for as a whole comes its row, or null where a left join found none.
+      select: (columns?: Readonly<Record<string, Column | PgTable>>) => ({
         from: (table: PgTable) =>
           Query.of((query) => {
-            const rows = query.ordered(
-              table,
-              this.of(table).filter(query.matching(table)),
+            const found = query.ordered(
+              query.joined(
+                table,
+                this.of(table).filter(query.matching(table)),
+                (other) => this.of(other),
+              ),
             );
 
-            return columns
-              ? rows.map((row) =>
-                  Object.fromEntries(
-                    Object.entries(columns).map(([as, { name }]) => [
-                      as,
-                      row[propertyOf(table, name)],
-                    ]),
-                  ),
-                )
-              : rows;
+            if (!columns) {
+              return found.map((each) => {
+                if (each.size > 1) {
+                  throw new Error('The tables in memory join only for columns');
+                }
+
+                return rowIn(each, table) ?? {};
+              });
+            }
+
+            return found.map((each) =>
+              Object.fromEntries(
+                Object.entries(columns).map(([as, asked]) => [
+                  as,
+                  is(asked, Column) ? valueIn(each, asked) : rowIn(each, asked),
+                ]),
+              ),
+            );
           }),
       }),
       insert: (table: PgTable) => ({
@@ -249,7 +377,7 @@ export class LineTablesInMemory {
           Query.of(() => {
             const rows = [given].flat().map((row) => stored(table, row));
 
-            this.#rows.set(table, [...this.of(table), ...rows]);
+            this.keep(table, [...this.of(table), ...rows]);
 
             return rows;
           }),
@@ -260,7 +388,7 @@ export class LineTablesInMemory {
             const matches = query.matching(table);
             const changed = this.of(table).filter(matches);
 
-            this.#rows.set(
+            this.keep(
               table,
               this.of(table).map((row) =>
                 changed.includes(row)
