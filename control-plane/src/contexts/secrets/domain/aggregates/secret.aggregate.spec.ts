@@ -760,11 +760,14 @@ describe('Secret', () => {
     it.each([
       ['https://sentry.io:8443/', 'https://sentry.io:8443'],
       ['http://api.linear.app:8080/', 'http://api.linear.app:8080'],
-    ])('names the address where the port is not all that is wrong: %s', (url, named) => {
-      expect(() => stored().injectedFor(url, value)).toThrow(
-        `Secret LINEAR_API_KEY is not bound to ${named}.`,
-      );
-    });
+    ])(
+      'names the address where the port is not all that is wrong: %s',
+      (url, named) => {
+        expect(() => stored().injectedFor(url, value)).toThrow(
+          `Secret LINEAR_API_KEY is not bound to ${named}.`,
+        );
+      },
+    );
 
     it('is never injected where its value would break the header', () => {
       expect(() =>

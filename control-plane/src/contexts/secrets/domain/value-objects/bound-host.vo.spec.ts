@@ -13,7 +13,10 @@ describe('BoundHost', () => {
     expect(host.isMissedByPort(new URL(url))).toBe(false);
   });
 
-  it.each(['https://sentry.acme.com:8443/api/0/', 'https://sentry.acme.com:80'])(
+  it.each([
+    'https://sentry.acme.com:8443/api/0/',
+    'https://sentry.acme.com:80',
+  ])(
     'serves no other port of its host, and says that the port is why: %s',
     (url) => {
       expect(host.serves(new URL(url))).toBe(false);

@@ -83,7 +83,9 @@ export const injecting = (
             }
 
             if (port !== '') {
-              throw denied(`The ${name} secret goes only to port 443 of ${host}`);
+              throw denied(
+                `The ${name} secret goes only to port 443 of ${host}`,
+              );
             }
 
             if (run !== null && !granted.has(`${run}:${name}`)) {
