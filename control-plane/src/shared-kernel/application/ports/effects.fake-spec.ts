@@ -60,10 +60,10 @@ export class InMemoryEffects implements EffectsPort {
     }
   }
 
-  async release(effect: Effect): Promise<void> {
+  async release(effect: Effect, startedAt?: Date): Promise<void> {
     const row = this.rows.get(keyOf(effect));
 
-    if (row && !row.settled) {
+    if (row && !row.settled && (!startedAt || row.startedAt <= startedAt)) {
       this.rows.delete(keyOf(effect));
     }
   }

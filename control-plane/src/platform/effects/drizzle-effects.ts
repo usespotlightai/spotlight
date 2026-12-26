@@ -93,10 +93,16 @@ export class DrizzleEffects implements EffectsPort {
       .where(and(matching(effect), eq(effectTable.state, 'started')));
   }
 
-  async release(effect: Effect): Promise<void> {
-    await this.root
-      .delete(effectTable)
-      .where(and(matching(effect), eq(effectTable.state, 'started')));
+  async release(effect: Effect, startedAt?: Date): Promise<void> {
+    await this.root.delete(effectTable).where(
+      and(
+        matching(effect),
+        eq(effectTable.state, 'started'),
+        // The database keeps microseconds, which a Date read from it has lost.
+        startedAt &&
+          lt(effectTable.startedAt, new Date(startedAt.getTime() + 1)),
+      ),
+    );
   }
 
   async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {
