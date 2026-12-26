@@ -1,10 +1,3 @@
-// What Spotlight pays to sort the corrections of a task that its agent ends without a pull request: one session at most, and only once it ended.
-//
-//   a member corrects the agent; the agent ends the task          // → one paid session
-//   the agent ends the task, and nobody corrected it              // → none
-//   the end is heard twice, or the task ends a second time        // → still one
-//   a member refuses a tool call, and the task goes on            // → none yet
-//   it gets a pull request after all, which closes                // → sorted as any task that was decided
 import type { CorrectionGrouperPort } from '@maintenance/application/ports/correction-grouper.port';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
@@ -16,6 +9,14 @@ import type {
   PeoplePort,
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
+// What Spotlight pays to sort the corrections of a task that its agent ends without a pull request: one session at most, and only once it ended.
+//
+//   a member corrects the agent; the agent ends the task          // → one paid session
+//   the agent ends the task, and nobody corrected it              // → none
+//   the end is heard twice, or the task ends a second time        // → still one
+//   a member refuses a tool call, and the task goes on            // → none yet
+//   it gets a pull request after all, which closes                // → sorted as any task that was decided
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
