@@ -1610,6 +1610,23 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
     expect(
       after.calibrationJudging.amount - before.calibrationJudging.amount,
     ).toBeCloseTo(0.25);
+
+    // Of a check's baseline, only judging its runs a second time: the month held that while the verdicts were out.
+    await db
+      .update(schema.replay)
+      .set({ baseline: true, calibration: false })
+      .where(eq(schema.replay.id, measuring));
+
+    const none = await months.spendingOf(lineId, new Date(), 'USD');
+
+    await ledger.record({ ...spend, key: 'change-judging:run:1:2:tag' });
+    await ledger.record({ ...spend, key: 'change-judging:run:2:1:tag' });
+
+    const second = await months.spendingOf(lineId, new Date(), 'USD');
+
+    expect(
+      second.calibrationJudging.amount - none.calibrationJudging.amount,
+    ).toBeCloseTo(0.25);
   }, 180_000);
 });
 

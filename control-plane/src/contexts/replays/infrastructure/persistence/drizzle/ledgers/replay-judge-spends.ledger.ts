@@ -4,8 +4,10 @@ import type {
   ReplayJudgeSpend,
   ReplayJudgeSpendRepository,
 } from '@replays/domain/repositories/replay-judge-spend.repository';
+import { SECOND_JUDGING } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { CHANGE_JUDGE_PURPOSE } from '@replays/infrastructure/judging/assist-rounds';
 import {
   replay,
   replayJudgeSpend,
@@ -13,7 +15,13 @@ import {
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, gte, inArray, isNull, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+
+// The third part of a session's key says which judging of the run it was, as changeSessionOf writes it.
+const ofASecondJudging = and(
+  eq(replayJudgeSpend.purpose, CHANGE_JUDGE_PURPOSE),
+  sql`split_part(${replayJudgeSpend.key}, ':', 3) = ${String(SECOND_JUDGING)}`,
+);
 
 @Injectable()
 export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
@@ -63,7 +71,7 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
             gte(replayJudgeSpend.spentAt, since),
             isNull(replay.searchId),
             eq(replay.liveCandidate, true),
-            eq(replay.baseline, false),
+            or(eq(replay.baseline, false), ofASecondJudging),
           ),
         )
     ).map((row) => spendOf(row.spend));

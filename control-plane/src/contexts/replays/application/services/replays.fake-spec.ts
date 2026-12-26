@@ -573,8 +573,10 @@ export class InMemoryReplays {
         (each) =>
           each.lineId.equals(lineId) &&
           each.at >= since &&
-          this.replays.get(each.replayId.value)?.calibratesOutsideSearch ===
-            true,
+          (this.replays.get(each.replayId.value)?.calibratesOutsideSearch ===
+            true ||
+            (this.replays.get(each.replayId.value)?.baseline === true &&
+              /^change-judging:[^:]+:2:/.test(each.key))),
       ),
   };
 
