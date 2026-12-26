@@ -507,7 +507,7 @@ export const SearchResultWording = {
   // reason: null when it is not one a person may read.
   failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
-      headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
+      headline: `Couldn’t open the configuration pull request for ${stationOf(picked.stationName)}`,
       points: [
         changeOf(picked),
         ...(reason === null ? [] : [`Reason: ${reason}`]),

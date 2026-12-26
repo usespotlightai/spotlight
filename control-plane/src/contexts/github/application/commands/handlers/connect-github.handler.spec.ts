@@ -216,7 +216,7 @@ describe('ConnectGitHubHandler', () => {
     const { handler, save } = connecting({ administration: 'unknown' });
 
     await expect(handler.execute(command())).rejects.toThrow(
-      /could not confirm this installation is yours/,
+      /couldn’t verify that you own this installation/,
     );
     expect(save).not.toHaveBeenCalled();
   });

@@ -1817,7 +1817,7 @@ describe('filing station patterns to searches by itself', () => {
           stationId: null,
           ...changed,
         }),
-      ).rejects.toThrow('only a task can be changed before it is filed');
+      ).rejects.toThrow('only tasks can be edited before filing');
     }
     expect(asked).toEqual([]);
     expect(stored.get(pattern.id.value)).toBe(pattern);

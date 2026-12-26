@@ -2,18 +2,19 @@ import type { RoleAssignmentDenial } from '@identity/domain/services/role-assign
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 
 const MESSAGES: Record<Exclude<RoleAssignmentDenial, 'last-owner'>, string> = {
-  'not-a-member': 'This person is not a member of this workspace.',
-  'not-an-admin': 'Only an owner or an admin can set roles.',
-  'not-below-you': 'You can only set roles for people below you.',
-  'your-own': 'You cannot change your own role.',
-  'above-your-rank': 'You cannot assign a role above your own.',
+  'not-a-member': 'This person isn’t a workspace member.',
+  'not-an-admin': 'Only owners and admins can change roles.',
+  'not-below-you':
+    'You can only change roles for members with a lower role than yours.',
+  'your-own': 'You can’t change your own role.',
+  'above-your-rank': 'You can’t assign a role higher than your own.',
   'not-an-admin-to-suspend':
-    'Only an owner or an admin can suspend or unsuspend people.',
+    'Only owners and admins can suspend members or restore their access.',
   'suspend-your-own':
-    'You cannot suspend yourself. Leave the workspace instead.',
+    'You can’t suspend yourself. Leave the workspace instead.',
   'suspend-above-your-rank':
-    'Only an owner can suspend or unsuspend another owner.',
-  'suspended-member': 'This person is suspended. Unsuspend them first.',
+    'Only an owner can suspend another owner or restore their access.',
+  'suspended-member': 'Restore this member’s access first.',
 };
 
 export class RoleAssignmentDeniedError extends DomainError {

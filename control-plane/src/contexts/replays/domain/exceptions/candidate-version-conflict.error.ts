@@ -4,9 +4,7 @@ export class CandidateVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(candidateId: string) {
-    super(
-      `Candidate ${candidateId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Candidate ${candidateId} has changed. Reload and try again.`);
     this.name = 'CandidateVersionConflictError';
   }
 }

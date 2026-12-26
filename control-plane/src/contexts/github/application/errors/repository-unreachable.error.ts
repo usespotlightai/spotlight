@@ -5,7 +5,7 @@ export class RepositoryUnreachableError extends ApplicationError {
 
   constructor(repository: string) {
     super(
-      `GitHub App cannot access repository ${repository}. Please install it there or check the name.`,
+      `The GitHub App can’t access ${repository}. Check the repository name or install the app on that repository.`,
     );
     this.name = 'RepositoryUnreachableError';
   }

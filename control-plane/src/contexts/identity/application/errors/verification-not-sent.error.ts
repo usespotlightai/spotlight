@@ -5,7 +5,7 @@ export class VerificationNotSentError extends ApplicationError {
 
   constructor(email: string) {
     super(
-      `Sorry, the verification email to ${email} could not be sent. Please resend it.`,
+      `Couldn’t send the verification email to ${email}. Resend it to try again.`,
     );
     this.name = 'VerificationNotSentError';
   }

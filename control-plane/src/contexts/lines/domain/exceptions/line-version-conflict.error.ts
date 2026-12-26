@@ -4,9 +4,7 @@ export class LineVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Line ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Line ${id} has changed. Reload and try again.`);
     this.name = 'LineVersionConflictError';
   }
 }

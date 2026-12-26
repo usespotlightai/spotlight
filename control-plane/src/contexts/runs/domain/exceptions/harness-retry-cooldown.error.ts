@@ -5,7 +5,7 @@ export class HarnessRetryCooldownError extends DomainError {
 
   constructor(harness: string, until: Date) {
     super(
-      `The last retry of ${harness} met the hold again. Please retry after ${until.toISOString()}.`,
+      `${harness} is still on hold. Try again after ${until.toISOString()}.`,
     );
     this.name = 'HarnessRetryCooldownError';
   }

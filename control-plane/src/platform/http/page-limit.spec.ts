@@ -28,9 +28,7 @@ describe('pageLimitOf', () => {
     'refuses %j as a page limit',
     (raw) => {
       expect(() => pageLimitOf(raw)).toThrow(
-        new BadRequestException(
-          'Sorry, the page limit must be a whole number above 0.',
-        ),
+        new BadRequestException('The page limit must be a positive integer.'),
       );
     },
   );

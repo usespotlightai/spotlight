@@ -6,7 +6,7 @@ export class DispatchSlotTakenError extends DomainError {
 
   constructor(pool: DispatchPool) {
     super(
-      `A run slot of dispatch pool ${pool.value} was taken by another replay. Please try again.`,
+      `Another replay claimed a slot in dispatch pool ${pool.value}. Try again.`,
     );
     this.name = 'DispatchSlotTakenError';
   }

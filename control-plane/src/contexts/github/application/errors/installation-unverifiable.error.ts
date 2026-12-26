@@ -5,7 +5,7 @@ export class InstallationUnverifiableError extends ApplicationError {
 
   constructor() {
     super(
-      'GitHub could not confirm this installation is yours. Please sign in again.',
+      'GitHub couldn’t verify that you own this installation. Sign in again.',
     );
     this.name = 'InstallationUnverifiableError';
   }

@@ -76,7 +76,7 @@ describe('SweepLineUsageHandler', () => {
 
       await expect(asked(team, viewer)).rejects.toMatchObject({
         kind: 'not-found',
-        message: `No team ${team} for this caller.`,
+        message: `Team ${team} not found or inaccessible.`,
       });
       expect(swept).toEqual([]);
     }
@@ -89,7 +89,10 @@ describe('SweepLineUsageHandler', () => {
     await known.handler.execute(new SweepLineUsageCommand('line_1', null));
     await expect(
       unknown.handler.execute(new SweepLineUsageCommand('line_1', null)),
-    ).rejects.toMatchObject({ kind: 'not-found', message: 'No line line_1.' });
+    ).rejects.toMatchObject({
+      kind: 'not-found',
+      message: 'Line line_1 not found.',
+    });
 
     expect(known.swept).toEqual(['line_1']);
     expect(unknown.swept).toEqual([]);

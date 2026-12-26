@@ -129,7 +129,7 @@ describe('HarnessProfileViews', () => {
       {
         at: 'env',
         reason:
-          'Runs of this profile get the real value of a secret. No runner pool or host of this workspace can take them, and the operator does not let the platform pool take runs that use secrets, so they will wait.',
+          'This profile exposes secret values to runs. No workspace pool or host can run them, and the platform pool blocks secrets. Runs will stay queued until a compatible runner is available.',
         warning: true,
       },
     ]);

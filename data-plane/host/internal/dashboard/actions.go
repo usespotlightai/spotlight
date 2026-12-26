@@ -127,18 +127,18 @@ func (m model) editorActions() []action {
 }
 
 func (m model) accountActions() []action {
-	account := action{keys: []string{"a"}, section: sectionAccount, help: "log in, or log out", disabled: m.account == nil}
+	account := action{keys: []string{"a"}, section: sectionAccount, help: "sign in, or sign out", disabled: m.account == nil}
 	switch len(m.logins.all) {
 	case 0:
-		account.name, account.label, account.command = "log in", "log in", loginCommand()
+		account.name, account.label, account.command = "sign in", "sign in", loginCommand()
 		account.do = model.logIn
 	case 1:
 		address := m.logins.all[0].Address
-		account.name, account.label, account.command = "log out", "log out", shownCommand([]string{"logout", "--url", address})
+		account.name, account.label, account.command = "sign out", "sign out", shownCommand([]string{"logout", "--url", address})
 		account.do = func(m model) (tea.Model, tea.Cmd) { return m.logOut(address) }
 	default:
-		account.label = "log out"
-		account.do = func(m model) (tea.Model, tea.Cmd) { return m.openPaletteWith("log out of ") }
+		account.label = "sign out"
+		account.do = func(m model) (tea.Model, tea.Cmd) { return m.openPaletteWith("sign out of ") }
 	}
 	return []action{account}
 }
@@ -365,12 +365,12 @@ func (m model) paletteActions() []action {
 		}
 	}
 	if len(m.logins.all) > 0 {
-		all = append(all, action{name: "log in", command: loginCommand(), do: model.logIn})
+		all = append(all, action{name: "sign in", command: loginCommand(), do: model.logIn})
 	}
 	if len(m.logins.all) > 1 {
 		for _, login := range m.logins.all {
 			all = append(all, action{
-				name: "log out of " + shownAddress(login.Address), command: shownCommand([]string{"logout", "--url", login.Address}),
+				name: "sign out of " + shownAddress(login.Address), command: shownCommand([]string{"logout", "--url", login.Address}),
 				do: func(m model) (tea.Model, tea.Cmd) { return m.logOut(login.Address) },
 			})
 		}

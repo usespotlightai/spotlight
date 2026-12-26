@@ -4,7 +4,7 @@ export class NoSuchSecretError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(secretName: string) {
-    super(`Secret ${secretName} not found. Please create it first.`);
+    super(`Secret ${secretName} not found. Create it first.`);
     this.name = 'NoSuchSecretError';
   }
 }

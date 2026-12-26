@@ -8,7 +8,7 @@ export class EgressInUseError extends DomainError {
     readonly pools: readonly string[],
   ) {
     super(
-      `Egress ${key} is in use. Runner pools that name it: ${pools.join(', ')}. Please remove provision.egress from these pools first.`,
+      `Egress ${key} is in use. Remove provision.egress from the following runner pools first: ${pools.join(', ')}`,
     );
     this.name = 'EgressInUseError';
   }

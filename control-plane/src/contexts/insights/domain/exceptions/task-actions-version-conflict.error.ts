@@ -5,7 +5,7 @@ export class TaskActionsVersionConflictError extends DomainError {
 
   constructor(taskId: string) {
     super(
-      `People’s actions on task ${taskId} changed since you loaded them. Please reload and try again.`,
+      `People’s actions on task ${taskId} have changed. Reload and try again.`,
     );
     this.name = 'TaskActionsVersionConflictError';
   }

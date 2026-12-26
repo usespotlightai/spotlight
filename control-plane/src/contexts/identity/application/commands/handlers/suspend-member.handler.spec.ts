@@ -97,7 +97,7 @@ describe('SuspendMemberHandler', () => {
 
     await expect(
       handler.execute(command({ viewerId: 'user_ada' })),
-    ).rejects.toThrow(/Only an owner or an admin can suspend/);
+    ).rejects.toThrow(/Only owners and admins can suspend/);
     expect(save).not.toHaveBeenCalled();
   });
 

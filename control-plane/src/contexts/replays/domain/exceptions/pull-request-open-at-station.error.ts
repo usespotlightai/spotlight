@@ -6,7 +6,7 @@ export class PullRequestOpenAtStationError extends DomainError {
 
   constructor(stationId: StationId) {
     super(
-      `Station ${stationId.value} has an open config pull request already. Please merge or close it first.`,
+      `Station ${stationId.value} already has an open configuration pull request. Merge or close it first.`,
     );
     this.name = 'PullRequestOpenAtStationError';
   }

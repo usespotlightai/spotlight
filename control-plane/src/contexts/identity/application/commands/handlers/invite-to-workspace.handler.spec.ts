@@ -433,7 +433,7 @@ describe('WorkspaceInviting', () => {
 
     await expect(
       asked(batch, invite(['ada@example.com', 'grace'])),
-    ).rejects.toThrow(/Email address is not valid/);
+    ).rejects.toThrow(/Invalid email address/);
     expect(send).not.toHaveBeenCalled();
   });
 

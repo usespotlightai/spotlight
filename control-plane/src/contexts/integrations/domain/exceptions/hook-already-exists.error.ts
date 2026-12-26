@@ -5,7 +5,7 @@ export class HookAlreadyExistsError extends DomainError {
 
   constructor(key: string) {
     super(
-      `A hook named ${key} already exists in this team. Please choose another name.`,
+      `A hook named ${key} already exists in this team. Choose another name.`,
     );
     this.name = 'HookAlreadyExistsError';
   }

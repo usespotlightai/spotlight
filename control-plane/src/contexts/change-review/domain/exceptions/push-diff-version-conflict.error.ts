@@ -5,9 +5,7 @@ export class PushDiffVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: PushDiffId) {
-    super(
-      `Push diff ${id.toString()} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Push diff ${id.toString()} has changed. Reload and try again.`);
     this.name = 'PushDiffVersionConflictError';
   }
 }

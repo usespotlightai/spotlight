@@ -432,7 +432,7 @@ describe('SearchResultWording', () => {
         misses: [{ figure: 'sent-back', count: 5, of: 8, bar: 0.3 }],
       }),
     ).toBe(
-      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(
       uncalibrated({
@@ -448,7 +448,7 @@ describe('SearchResultWording', () => {
         ],
       }),
     ).toBe(
-      'The judge passed every sent-back task it saw: 2 of 2 runs. Give the judge a claim for what people send work back for, so it fails that work too.',
+      'The judge passed every sent-back task it saw: 2 of 2 runs. Add a claim so the judge catches the issues reviewers send back.',
     );
     expect(uncalibrated(null)).toMatch(
       /^Replays of the live config did not track/,

@@ -5,7 +5,7 @@ export class OAuth2ClientRegistrationVersionConflictError extends DomainError {
 
   constructor(integration: string) {
     super(
-      `Another request registered the ${integration} OAuth client at the same time. Please try again.`,
+      `Another request just registered the OAuth client for ${integration}. Try again.`,
     );
     this.name = 'OAuth2ClientRegistrationVersionConflictError';
   }

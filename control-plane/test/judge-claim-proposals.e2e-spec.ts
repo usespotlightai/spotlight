@@ -1557,7 +1557,7 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
           kind: 'judge-unstable',
           blocking: true,
           todo: expect.stringMatching(
-            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Please start a calibration of the station: while the judge is unmeasured, it judges each run twice\.$/,
+            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Calibrate the station\. Until calibration is complete, the judge evaluates each run twice\.$/,
           ) as unknown,
         },
       ],

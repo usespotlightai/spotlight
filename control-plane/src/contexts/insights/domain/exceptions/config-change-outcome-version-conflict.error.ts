@@ -5,7 +5,7 @@ export class ConfigChangeOutcomeVersionConflictError extends DomainError {
 
   constructor(outcomeId: string) {
     super(
-      `Config change outcome ${outcomeId} changed since you loaded it. Please reload and try again.`,
+      `Config change outcome ${outcomeId} has changed. Reload and try again.`,
     );
     this.name = 'ConfigChangeOutcomeVersionConflictError';
   }

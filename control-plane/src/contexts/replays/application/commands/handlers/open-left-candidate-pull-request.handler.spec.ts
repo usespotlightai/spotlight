@@ -110,7 +110,7 @@ describe('opening the config pull request of a candidate a search left to a pers
   it('takes nothing while the station has an open config pull request, nor for a caller who may not plan', async () => {
     await expect(
       opening(leftToAPersonSearch(), { openAtStation: true }),
-    ).rejects.toThrow('has an open config pull request already');
+    ).rejects.toThrow('already has an open configuration pull request');
 
     const forbidden = await opening(leftToAPersonSearch(), { mayPlan: false });
 
@@ -123,6 +123,6 @@ describe('opening the config pull request of a candidate a search left to a pers
       opening(leftToAPersonSearch(), {
         live: StationFingerprint.of('b'.repeat(64)),
       }),
-    ).rejects.toThrow('The station config changed since this search');
+    ).rejects.toThrow('The station configuration has changed');
   });
 });

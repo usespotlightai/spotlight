@@ -4,7 +4,7 @@ export class NoServerOnPortError extends DomainError {
   readonly kind = 'not-found' as const;
 
   constructor(port: number) {
-    super(`No server of the sandbox listens on port ${port}.`);
+    super(`No server is listening on port ${port} in this sandbox.`);
     this.name = 'NoServerOnPortError';
   }
 }

@@ -5,12 +5,11 @@ export class PoolTokenInUseError extends DomainError {
 
   readonly field = 'token';
 
-  readonly because =
-    'is in use by another pool. Please use a different token for each pool';
+  readonly because = 'is already in use. Use a separate token for each pool';
 
   constructor() {
     super(
-      'Pool token is in use by another pool. Please use a different token for each pool.',
+      'Another pool already uses this token. Use a separate token for each pool.',
     );
     this.name = 'PoolTokenInUseError';
   }

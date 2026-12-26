@@ -4,7 +4,7 @@ export class TeamJudgeAlreadyExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super('The team already has a judge. Please import it instead.');
+    super('This team already has a judge. Import the existing judge.');
     this.name = 'TeamJudgeAlreadyExistsError';
   }
 }

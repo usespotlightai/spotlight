@@ -41,12 +41,12 @@ func (l *limits) take(workspace string) (func(), string) {
 		found.at = now
 		if found.tokens < 1 {
 			return nil, fmt.Sprintf(
-				"Sorry, this workspace sends more than %g requests each second through egress. Please send fewer requests.", l.rate)
+				"Workspace egress rate limit exceeded (%g requests/s). Reduce the request rate.", l.rate)
 		}
 	}
 	if l.most > 0 && found.open >= l.most {
 		return nil, fmt.Sprintf(
-			"Sorry, this workspace has more than %d connections open through egress. Please close some connections.", l.most)
+			"Workspace egress connection limit reached (%d). Close some connections and try again.", l.most)
 	}
 
 	if l.rate > 0 {

@@ -4,9 +4,7 @@ export class WorkspaceTokenVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(tokenId: string) {
-    super(
-      `Workspace token ${tokenId} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Workspace token ${tokenId} has changed. Reload and try again.`);
     this.name = 'WorkspaceTokenVersionConflictError';
   }
 }

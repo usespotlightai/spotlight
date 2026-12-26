@@ -4,9 +4,7 @@ export class ReviewCommentVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: string) {
-    super(
-      `Review comment ${id} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`Review comment ${id} has changed. Reload and try again.`);
     this.name = 'ReviewCommentVersionConflictError';
   }
 }

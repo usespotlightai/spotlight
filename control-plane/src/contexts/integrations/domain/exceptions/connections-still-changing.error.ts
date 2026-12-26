@@ -5,7 +5,7 @@ export class ConnectionsStillChangingError extends DomainError {
 
   constructor(integration: string) {
     super(
-      `The connections of ${integration} changed while Spotlight was about to change the integration, so it changed nothing. Please try again.`,
+      `Connections for ${integration} changed during the update. No changes were saved. Try again.`,
     );
     this.name = 'ConnectionsStillChangingError';
   }

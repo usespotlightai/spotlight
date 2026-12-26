@@ -54,7 +54,7 @@ export const generatedTools = (input: {
   if (chosen.length > MAX_GENERATED) {
     throw new InvalidIntegrationError(
       input.integration.value,
-      `offers ${chosen.length} tools from its ${input.spec.label}. A station can choose between at most ${MAX_GENERATED} tools. Please name the tools to offer in ${kind}.tools.include`,
+      `offers ${chosen.length} tools from its ${input.spec.label}. A station can choose between at most ${MAX_GENERATED} tools. Name the tools to offer in ${kind}.tools.include`,
     );
   }
 

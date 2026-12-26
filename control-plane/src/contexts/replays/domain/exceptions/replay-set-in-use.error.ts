@@ -5,7 +5,7 @@ export class ReplaySetInUseError extends DomainError {
 
   constructor(setId: string) {
     super(
-      `Replay set ${setId} is in use by a replay, a search or a check that waits for its baseline. Please try again after they end.`,
+      `Replay set ${setId} is in use. Try again once the replay, search or check waiting for a baseline has finished.`,
     );
     this.name = 'ReplaySetInUseError';
   }

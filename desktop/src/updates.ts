@@ -36,7 +36,7 @@ export const updateCheckOutcome = async (
     if (result === null) {
       return {
         type: 'info',
-        message: 'Updates are not available in this build.',
+        message: 'Updates aren’t available for this build.',
         detail: `Version ${version}`,
       };
     }
@@ -45,7 +45,7 @@ export const updateCheckOutcome = async (
       return {
         type: 'info',
         message: `Spotlight ${result.updateInfo.version} is downloading.`,
-        detail: 'Spotlight installs it when you quit.',
+        detail: 'The update will install when you quit Spotlight.',
       };
     }
 
@@ -57,7 +57,7 @@ export const updateCheckOutcome = async (
   } catch (error) {
     return {
       type: 'warning',
-      message: 'Spotlight could not check for updates.',
+      message: 'Couldn’t check for updates.',
       detail: error instanceof Error ? error.message : String(error),
     };
   }

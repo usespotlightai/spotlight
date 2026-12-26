@@ -4,9 +4,7 @@ export class ScheduleCursorVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(integration: string) {
-    super(
-      `The schedule cursor of ${integration} changed since it was loaded. Please try again.`,
-    );
+    super(`The schedule cursor for ${integration} has changed. Try again.`);
     this.name = 'ScheduleCursorVersionConflictError';
   }
 }

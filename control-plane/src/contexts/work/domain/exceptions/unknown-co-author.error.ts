@@ -5,7 +5,7 @@ export class UnknownCoAuthorError extends DomainError {
 
   constructor(userId: string) {
     super(
-      `Co-author ${userId} cannot see this workspace, so they cannot have written the draft.`,
+      `Co-author ${userId} doesn’t have access to this workspace and can’t be listed as a draft author.`,
     );
     this.name = 'UnknownCoAuthorError';
   }

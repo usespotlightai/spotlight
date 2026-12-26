@@ -4,7 +4,7 @@ export class NotATeamMemberError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor() {
-    super('Assignee is not a member of this team.');
+    super('Choose an assignee who belongs to this team.');
     this.name = 'NotATeamMemberError';
   }
 }

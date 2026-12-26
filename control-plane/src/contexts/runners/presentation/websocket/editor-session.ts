@@ -31,7 +31,7 @@ const editorTiming = (renewMs: number): EditorTiming => ({
   pingMs: 30_000,
 });
 
-const STOPPED = 'The sandbox stopped. Please connect again.';
+const STOPPED = 'The sandbox stopped. Reconnect to continue.';
 
 export class EditorSession {
   private readonly editor: Duplex;
@@ -72,7 +72,7 @@ export class EditorSession {
       if (!host) {
         this.close(
           EDITOR_CLOSE.hostUnreachable,
-          'The host of the sandbox is not connected. Please try again.',
+          'The sandbox host is offline. Try again when it reconnects.',
         );
         return;
       }
@@ -83,7 +83,7 @@ export class EditorSession {
         { sandboxId: this.connection.sandboxId, error },
         'An editor connection failed',
       );
-      this.close(1011, 'Sorry, the connection to the sandbox failed.');
+      this.close(1011, 'Couldn’t connect to the sandbox.');
     } finally {
       clearInterval(renewing);
       clearInterval(pinging);
@@ -122,7 +122,7 @@ export class EditorSession {
       if (Date.now() >= until) {
         this.close(
           EDITOR_CLOSE.startTimedOut,
-          'The sandbox did not start in time. Please try again.',
+          'The sandbox took too long to start. Try again.',
         );
         return false;
       }

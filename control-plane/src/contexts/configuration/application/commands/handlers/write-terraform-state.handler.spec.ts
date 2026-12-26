@@ -102,7 +102,7 @@ describe('WriteTerraformStateHandler', () => {
     });
 
     await expect(handler.execute(command)).rejects.toThrow(
-      'changed while this request ran',
+      'changed during this request',
     );
     expect(bodies.remove).toHaveBeenCalledWith([
       {

@@ -47,7 +47,7 @@ func (c cli) forward(ctx context.Context, args []string) error {
 	}
 	stored := token != ""
 	if !stored {
-		fmt.Fprintf(c.errs, "There is no login for %s.\n", address)
+		fmt.Fprintf(c.errs, "You’re not signed in to %s.\n", address)
 		if token, err = c.startLogin(ctx, address); err != nil {
 			return err
 		}
@@ -56,14 +56,14 @@ func (c cli) forward(ctx context.Context, args []string) error {
 	f := &forwarder{cli: c, address: address, task: task, port: port, token: token}
 	err = f.grant(ctx)
 	if lapsed := (expiredLogin{}); errors.As(err, &lapsed) && stored {
-		fmt.Fprintf(c.errs, "Your login for %s expired.\n", address)
+		fmt.Fprintf(c.errs, "Your session at %s expired.\n", address)
 		if f.token, err = c.startLogin(ctx, address); err != nil {
 			return err
 		}
 		err = f.grant(ctx)
 	}
 	if lapsed := (expiredLogin{}); errors.As(err, &lapsed) {
-		return fmt.Errorf("Sorry, Spotlight at %s refused the new login. Please try again", address)
+		return fmt.Errorf("Spotlight at %s rejected the new sign-in. Try again", address)
 	}
 	if err != nil {
 		return err
@@ -83,7 +83,7 @@ func listen(asked, port int) (net.Listener, error) {
 	if asked != 0 {
 		listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(asked)))
 		if err != nil {
-			return nil, fmt.Errorf("Sorry, port %d of this computer is not free: %w", asked, err)
+			return nil, fmt.Errorf("Local port %d is unavailable: %w", asked, err)
 		}
 		return listener, nil
 	}
@@ -145,16 +145,16 @@ func (f *forwarder) grant(ctx context.Context) error {
 	case http.StatusUnauthorized:
 		return expiredLogin{address: f.address}
 	case http.StatusNotFound:
-		return fmt.Errorf("Sorry, there is no task %s that you may forward from, or no server of its sandbox listens on port %d", f.task, f.port)
+		return fmt.Errorf("Task %s is unavailable for forwarding or no server is listening on port %d in its sandbox", f.task, f.port)
 	case http.StatusBadRequest, http.StatusForbidden:
-		return fmt.Errorf("Sorry, Spotlight at %s refused the forward: %s", f.address, said(response))
+		return fmt.Errorf("Spotlight at %s rejected port forwarding: %s", f.address, said(response))
 	default:
-		return fmt.Errorf("Sorry, Spotlight at %s answered %d: %s", f.address, response.StatusCode, said(response))
+		return fmt.Errorf("Spotlight at %s returned HTTP %d: %s", f.address, response.StatusCode, said(response))
 	}
 
 	var granted protocol.ServerForward
 	if err := json.NewDecoder(response.Body).Decode(&granted); err != nil || granted.SandboxID == "" || granted.Holder == "" {
-		return fmt.Errorf("Sorry, Spotlight at %s answered without a forward lease", f.address)
+		return fmt.Errorf("Spotlight at %s didn’t return a forwarding lease", f.address)
 	}
 
 	f.mu.Lock()
@@ -194,7 +194,7 @@ func (f *forwarder) serve(ctx context.Context, listener net.Listener) error {
 			if ctx.Err() != nil {
 				return errStopped
 			}
-			return fmt.Errorf("Sorry, this computer stopped taking connections: %w", err)
+			return fmt.Errorf("This computer stopped accepting connections: %w", err)
 		}
 		connections.Go(func() { f.carry(ctx, local) })
 	}
@@ -286,7 +286,7 @@ func (f *forwarder) unopened(err error) error {
 }
 
 func (f *forwarder) signedOut() error {
-	return fmt.Errorf("Your login for %s ended. Sign in again, and then start the forward again. Run: %s", f.address, loginCommand(f.address))
+	return fmt.Errorf("Your session at %s ended. Sign in again, and then start the forward again. Run: %s", f.address, loginCommand(f.address))
 }
 
 // Why Spotlight did not open a connection, in the words for a person.

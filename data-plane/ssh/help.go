@@ -7,7 +7,7 @@ import (
 
 const docs = "spotlight-command"
 
-var urlFlag = help.Flag{Name: "url", Value: "<address>", Usage: "The Spotlight address. Default: " + credentials.URLVar + ", else the address of your one login, else " + credentials.DefaultAddress + "."}
+var urlFlag = help.Flag{Name: "url", Value: "<address>", Usage: "Spotlight URL. Defaults to " + credentials.URLVar + ", then your only saved account, then " + credentials.DefaultAddress + "."}
 
 var sshHelp = help.Command{
 	Path:    "ssh",

@@ -147,7 +147,7 @@ const offLiveWords = (
       ...leftOutText(reason),
       ...(proposalWaits || byHand.length === 0
         ? []
-        : [`Please ${offLiveFixes(byHand)}. Then start a calibration again.`]),
+        : [`${offLiveFixes(byHand)}. Then start a calibration again.`]),
     ].join(' '),
     ...(draft ? { draft: judgeDraftText(draft) } : {}),
   };
@@ -341,7 +341,7 @@ const wordsOf = (
     case 'no-judge':
       return {
         reason: 'The station has no judge.',
-        todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+        todo: 'Searches can only compare replays with the accepted change. Add a judge block that defines what a successful run should do.',
       };
     case 'no-replay-check':
       return {

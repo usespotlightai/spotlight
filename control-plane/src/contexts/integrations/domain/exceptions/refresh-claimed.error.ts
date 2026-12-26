@@ -5,7 +5,7 @@ export class RefreshClaimedError extends DomainError {
 
   constructor(integration: string) {
     super(
-      `The ${integration} connection is already being refreshed. Please try again later.`,
+      `The ${integration} connection is already being refreshed. Try again later.`,
     );
     this.name = 'RefreshClaimedError';
   }

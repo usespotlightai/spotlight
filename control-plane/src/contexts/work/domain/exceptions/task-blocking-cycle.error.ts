@@ -5,7 +5,7 @@ export class TaskBlockingCycleError extends DomainError {
 
   constructor(blocker: string) {
     super(
-      `${blocker} already waits for this task. Two tasks cannot wait for each other.`,
+      `${blocker} already depends on this task. Two tasks can’t block each other.`,
     );
     this.name = 'TaskBlockingCycleError';
   }

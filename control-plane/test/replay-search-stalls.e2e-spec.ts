@@ -183,13 +183,13 @@ describe('a search for a better station config, when it stalls or loses its stat
     });
     expect(notice.points).toEqual([
       expect.stringMatching(
-        /^“Drain (the )?queue[^”]*”: the cause is the judge\. Drop the claim that requires tests\. Please fix the claims of the judge\.$/,
+        /^“Drain (the )?queue[^”]*”: the cause is the judge\. Drop the claim that requires tests\. Update the judge’s claims\.$/,
       ),
       expect.stringMatching(
         /^“Drain (the )?queue[^”]*”: the cause is the task itself\. Take it out of the set\. Spotlight takes the task out of the replay set\.$/,
       ),
       expect.stringMatching(
-        /^“Drain (the )?queue[^”]*”: the cause is the check\. .* Please fix the check of the station\.$/,
+        /^“Drain (the )?queue[^”]*”: the cause is the check\. .* Fix the station’s check\.$/,
       ),
     ]);
     expect(notice.points.join('\n')).not.toContain(first.taskId);

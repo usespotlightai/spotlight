@@ -664,7 +664,7 @@ describe('AnswerConversation', () => {
           },
         ),
       ),
-    ).rejects.toThrow(/A dismissed request cannot run with changes/);
+    ).rejects.toThrow(/You can’t run a dismissed request with changes/);
     expect(saved).toBeUndefined();
   });
 

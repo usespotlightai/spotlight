@@ -275,7 +275,7 @@ describe('Team', () => {
           ]),
           BY,
         ),
-      ).toThrow(/It still has: line delivery, skill grafana/);
+      ).toThrow(/still has dependencies: line delivery, skill grafana/);
 
       const deleted = stored().delete(Dependents.none(), BY);
 

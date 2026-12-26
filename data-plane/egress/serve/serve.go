@@ -164,14 +164,14 @@ func (e *Egress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodConnect && r.ProtoMajor != 1 {
-		http.Error(w, "Egress tunnels only over HTTP/1.1. Please CONNECT over HTTP/1.1.", http.StatusHTTPVersionNotSupported)
+		http.Error(w, "Egress requires HTTP/1.1 for CONNECT requests.", http.StatusHTTPVersionNotSupported)
 		return
 	}
 
 	found, err := e.authorized(r.Context(), credential, sourceOf(r))
 	switch {
 	case errors.Is(err, errAuthorizeTooFast):
-		http.Error(w, "Sorry, egress authorizes too many sandboxes at once. Please try again in a second.", http.StatusTooManyRequests)
+		http.Error(w, "Egress is busy authorizing sandboxes. Try again in a second.", http.StatusTooManyRequests)
 		return
 	case isRejected(err):
 		w.Header().Set("Proxy-Authenticate", `Basic realm="spotlight egress"`)
@@ -179,7 +179,7 @@ func (e *Egress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		e.log.Warn("could not authorize a sandbox", "error", err)
-		http.Error(w, "Egress could not get an answer from the control plane about this sandbox. Please try again.", http.StatusBadGateway)
+		http.Error(w, "The control plane didn’t respond to the sandbox authorization request. Try again.", http.StatusBadGateway)
 		return
 	}
 
@@ -297,7 +297,7 @@ func (e *Egress) bound(w http.ResponseWriter, r *http.Request, found *run) {
 
 	hosts, fetched := found.boundList()
 	if !fetched {
-		http.Error(w, "Egress has no run for this sandbox yet. Please try again after the claim.", http.StatusConflict)
+		http.Error(w, "Egress has no run for this sandbox yet. Try again after the claim.", http.StatusConflict)
 		return
 	}
 
@@ -307,7 +307,7 @@ func (e *Egress) bound(w http.ResponseWriter, r *http.Request, found *run) {
 
 func (e *Egress) couldNotFetchSecrets(w http.ResponseWriter, err error) {
 	e.log.Warn("could not fetch a run's secrets", "error", err)
-	http.Error(w, "Egress could not get the run's secrets from the control plane. Please try again.", http.StatusBadGateway)
+	http.Error(w, "Egress couldn’t load the run’s secrets from the control plane. Try again.", http.StatusBadGateway)
 }
 
 func (e *Egress) connect(w http.ResponseWriter, r *http.Request, found *run) {
@@ -342,7 +342,7 @@ func (e *Egress) connect(w http.ResponseWriter, r *http.Request, found *run) {
 
 	client, buffered, err := tunnel.Hijack(w)
 	if err != nil {
-		http.Error(w, "Egress tunnels only over HTTP/1.1. Please CONNECT over HTTP/1.1.", http.StatusHTTPVersionNotSupported)
+		http.Error(w, "Egress requires HTTP/1.1 for CONNECT requests.", http.StatusHTTPVersionNotSupported)
 		return
 	}
 	defer client.Close()
@@ -378,7 +378,7 @@ func (e *Egress) forward(w http.ResponseWriter, r *http.Request, found *run) {
 	if !ok {
 		e.record(found, host, port, started, protocol.EgressConnection{Outcome: protocol.ConnectionBlocked, Reason: protocol.ReasonNotBound})
 		http.Error(w, fmt.Sprintf(
-			"Egress forwards a request only to a host that a secret of this run is bound to, and %s is not one. Please CONNECT to other hosts.", host,
+			"No secret for this run is configured for %s. Use CONNECT for hosts without a bound secret.", host,
 		), http.StatusForbidden)
 		return
 	}

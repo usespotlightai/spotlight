@@ -1492,7 +1492,7 @@ describe('UseToolHandler', () => {
       ).rejects.toMatchObject({
         kind: 'conflict',
         message: expect.stringContaining(
-          'may already have taken effect',
+          'Check whether the original call took effect',
         ) as unknown,
       });
       expect(retried.called).toEqual([]);
@@ -1565,9 +1565,7 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
-        message: expect.stringContaining(
-          'Spotlight did not learn how it ended',
-        ) as unknown,
+        message: expect.stringContaining('the outcome is unknown') as unknown,
       });
       expect(retried.called).toEqual([]);
     });
@@ -1582,7 +1580,7 @@ describe('UseToolHandler', () => {
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
         message:
-          'Spotlight did not learn how pull-request ended and checks it at 09:09 UTC; call again then.',
+          'The outcome of pull-request is unknown. Spotlight will check at 09:09 UTC. Call again then.',
       });
       expect(retried.reconciled).toEqual([]);
       expect(retried.called).toEqual([]);
@@ -1602,7 +1600,7 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
-        message: expect.stringContaining('checks it at 09:08 UTC') as unknown,
+        message: expect.stringContaining('will check at 09:08 UTC') as unknown,
       });
       expect(retried.called).toEqual([]);
     });

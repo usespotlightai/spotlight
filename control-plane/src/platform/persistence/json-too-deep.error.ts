@@ -5,7 +5,7 @@ export class JsonTooDeepError extends ApplicationError {
 
   constructor(what: string, mostLevels: number) {
     super(
-      `${what} has more than ${mostLevels} levels of lists and objects inside each other.`,
+      `${what} exceeds the limit of ${mostLevels} nested levels of lists and objects.`,
     );
     this.name = 'JsonTooDeepError';
   }

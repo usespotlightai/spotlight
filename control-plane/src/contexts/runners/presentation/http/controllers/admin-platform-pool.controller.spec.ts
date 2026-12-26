@@ -133,13 +133,13 @@ describe('AdminPlatformPoolController', () => {
       }),
     ).rejects.toThrow(
       new ConflictException(
-        'Sorry, this workspace has no platform pool, and this deployment adds none. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.',
+        'No platform pool is configured for this workspace. Set SPOTLIGHT_PLATFORM_POOL_URL and SPOTLIGHT_PLATFORM_POOL_SECRET to add one.',
       ),
     );
     await expect(
       answering({ outcome: 'key-taken' }).controller.setPlatformPool('ws_1', {
         enabled: false,
       }),
-    ).rejects.toThrow(/its own runner pool with the key spotlight/);
+    ).rejects.toThrow(/already has a runner pool named spotlight/);
   });
 });

@@ -8,7 +8,7 @@ export class IncompatibleHarnessProfileError extends DomainError {
     readonly key: string,
     readonly incompatibilities: readonly HarnessIncompatibility[],
   ) {
-    super(`No harness can apply harness profile ${key} as it is written.`);
+    super(`No harness supports the current settings for profile ${key}.`);
     this.name = 'IncompatibleHarnessProfileError';
   }
 }

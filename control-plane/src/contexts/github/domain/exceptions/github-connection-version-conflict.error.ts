@@ -4,9 +4,7 @@ export class GitHubConnectionVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super(
-      'GitHub connection changed since you loaded it. Please reload and try again.',
-    );
+    super('GitHub connection has changed. Reload and try again.');
     this.name = 'GitHubConnectionVersionConflictError';
   }
 }

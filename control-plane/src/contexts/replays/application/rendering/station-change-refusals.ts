@@ -179,7 +179,7 @@ const replayOffLive = (warning: SearchWarning | null | undefined): string => {
   }
 
   const [said] = SKIP_ADVICE['replay-off-live'];
-  return `${said} ${offLiveFigures(warning).join(' ')} Please ${offLiveFixes(warning.shortfalls)}, then start a calibration again.`;
+  return `${said} ${offLiveFigures(warning).join(' ')} ${offLiveFixes(warning.shortfalls)}, then start a calibration again.`;
 };
 
 const replayUncalibrated = (
@@ -386,7 +386,7 @@ export const calibrationStartRefusal = (
         ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
         : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreMergedOrAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
-      return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
+      return `${awaitedText(refusal)} Restart calibration when those runs finish.`;
     case 'ceiling-too-low':
       return refusal.raise
         ? `A calibration needs about ${money(refusal.needed)}, over the ${money(refusal.ceiling)} replay_check ceiling.`

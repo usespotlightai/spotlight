@@ -170,7 +170,7 @@ describe('ReplyToReviewCommentHandler', () => {
     const again = replyingTo('in-thread', effects);
 
     await expect(again.reply(false)).rejects.toThrow(
-      'may already have taken effect',
+      'Check whether the original call took effect',
     );
     expect(again.sent).toEqual([]);
   });

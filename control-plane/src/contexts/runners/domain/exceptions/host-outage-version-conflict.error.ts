@@ -5,7 +5,7 @@ export class HostOutageVersionConflictError extends DomainError {
 
   constructor(source: string) {
     super(
-      `The outage of the hosts of ${source} changed since you loaded it. Please reload and try again.`,
+      `The outage of the hosts of ${source} has changed. Reload and try again.`,
     );
     this.name = 'HostOutageVersionConflictError';
   }

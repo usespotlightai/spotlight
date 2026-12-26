@@ -9,7 +9,7 @@ export const isoTimeOf = (field: string, raw: string): Date => {
 
   if (!ISO_TIME.test(raw) || Number.isNaN(time.getTime())) {
     throw new BadRequestException(
-      `Sorry, ${field} must be an ISO 8601 time, such as 2027-01-01T00:00:00Z.`,
+      `${field} must be an ISO 8601 timestamp, such as 2027-01-01T00:00:00Z.`,
     );
   }
 

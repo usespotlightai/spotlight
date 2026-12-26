@@ -1145,7 +1145,7 @@ describe('a calibration both ways: replays should pass what people accepted and 
       searchable.reasons.find((each) => each.kind === 'replay-off-live'),
     ).toMatchObject({
       reason: 'Replays of the live config don’t track live runs.',
-      todo: 'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
+      todo: 'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Adjust the judge’s claims to match what the team accepts or fix the cause of replay failures. Then start a calibration again.',
     });
   }, 180_000);
 });

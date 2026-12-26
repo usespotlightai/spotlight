@@ -6,7 +6,7 @@ export class StationCalibrationVersionConflictError extends DomainError {
 
   constructor(stationId: StationId) {
     super(
-      `The replay calibration of station ${stationId.value} changed since it was loaded. Please try again.`,
+      `Replay calibration for station ${stationId.value} has changed. Try again.`,
     );
     this.name = 'StationCalibrationVersionConflictError';
   }

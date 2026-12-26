@@ -4,7 +4,7 @@ export class TaskChangedMeanwhileError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor() {
-    super('Someone else changed the task first. Read it, then try again.');
+    super('Someone else updated the task. Reload it and try again.');
     this.name = 'TaskChangedMeanwhileError';
   }
 }

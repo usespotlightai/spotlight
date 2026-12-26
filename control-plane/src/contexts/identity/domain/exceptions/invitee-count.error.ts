@@ -4,7 +4,7 @@ export class InviteeCountError extends DomainError {
   readonly kind = 'invalid' as const;
 
   constructor(most: number, count: number) {
-    super(`Number of email addresses must be 1 to ${most}. Received: ${count}`);
+    super(`Enter between 1 and ${most} email addresses. You entered ${count}.`);
     this.name = 'InviteeCountError';
   }
 }

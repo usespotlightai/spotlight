@@ -71,7 +71,7 @@ export class LineRepositories {
     throw new NoRepositoryError(
       this.isEmpty
         ? undefined
-        : 'Line has several repositories. Please name one.',
+        : 'This line has multiple repositories. Choose one.',
     );
   }
 }

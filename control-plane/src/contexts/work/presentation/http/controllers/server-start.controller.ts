@@ -78,7 +78,7 @@ export class ServerStartController {
 
     if (!outcome) {
       throw new NotFoundException(
-        `No task ${asked.task} that you may start a server of.`,
+        `Can’t start a server for task ${asked.task}. The task may not exist or you may not have access.`,
       );
     }
 

@@ -4,7 +4,7 @@ export class EmailAlreadyAddedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(email: string) {
-    super(`${email} was just added. Please reload and try again.`);
+    super(`Someone just added ${email}. Reload and try again.`);
     this.name = 'EmailAlreadyAddedError';
   }
 }

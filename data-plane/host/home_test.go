@@ -29,7 +29,7 @@ func TestStatusOfAComputerWithNothingSetUp(t *testing.T) {
 
 	var out bytes.Buffer
 	report.print(&out)
-	for _, want := range []string{"○ Not logged in.", "spotlight login", "○ ssh is not set up for VS Code or Cursor.", "○ This computer has no host.", "spotlight host init", "spotlight dev is installed."} {
+	for _, want := range []string{"○ Not signed in.", "spotlight login", "○ ssh is not set up for VS Code or Cursor.", "○ This computer has no host.", "spotlight host init", "spotlight dev is installed."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printed\n%s\nwant %q", out.String(), want)
 		}

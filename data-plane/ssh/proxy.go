@@ -28,7 +28,7 @@ const (
 	chunk           = 32 << 10
 )
 
-const noAccessNow = "Sorry, you do not have access to this sandbox now"
+const noAccessNow = "You don’t have access to this sandbox"
 
 func (c cli) proxy(ctx context.Context, args []string) error {
 	address, positional, err := c.parse(proxyHelp, args, nil)
@@ -50,7 +50,7 @@ func (c cli) proxy(ctx context.Context, args []string) error {
 	}
 	stored := token != ""
 	if !stored {
-		fmt.Fprintf(c.errs, "There is no login for %s.\n", address)
+		fmt.Fprintf(c.errs, "You’re not signed in to %s.\n", address)
 		if token, err = c.startLogin(ctx, address); err != nil {
 			return err
 		}
@@ -58,14 +58,14 @@ func (c cli) proxy(ctx context.Context, args []string) error {
 
 	conn, err := c.open(ctx, address, alias, token)
 	if lapsed := (expiredLogin{}); errors.As(err, &lapsed) && stored {
-		fmt.Fprintf(c.errs, "Your login for %s expired.\n", address)
+		fmt.Fprintf(c.errs, "Your session at %s expired.\n", address)
 		if token, err = c.startLogin(ctx, address); err != nil {
 			return err
 		}
 		conn, err = c.open(ctx, address, alias, token)
 	}
 	if lapsed := (expiredLogin{}); errors.As(err, &lapsed) {
-		return fmt.Errorf("Sorry, Spotlight at %s refused the new login. Please try again", address)
+		return fmt.Errorf("Spotlight at %s rejected the new sign-in. Try again", address)
 	}
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func (c cli) startLogin(ctx context.Context, address string) (string, error) {
 		if ctx.Err() != nil {
 			return "", errStopped
 		}
-		return "", fmt.Errorf("Sorry, the login to %s did not finish: %w. Run: %s", address, err, loginCommand(address))
+		return "", fmt.Errorf("Couldn’t sign in to %s: %w. Run: %s", address, err, loginCommand(address))
 	}
 
 	return token, nil
@@ -150,7 +150,7 @@ func connect(ctx context.Context, address string, alias Alias, header http.Heade
 
 	var connection protocol.EditorConnection
 	if err := json.NewDecoder(response.Body).Decode(&connection); err != nil || connection.SandboxID == "" || connection.Holder == "" {
-		return protocol.EditorConnection{}, fmt.Errorf("Sorry, Spotlight at %s answered without an editor lease", address)
+		return protocol.EditorConnection{}, fmt.Errorf("Spotlight at %s didn’t return an editor lease", address)
 	}
 
 	return connection, nil
@@ -209,7 +209,7 @@ func (c cli) pipe(ctx context.Context, conn *websocket.Conn, address string) err
 	for {
 		select {
 		case <-hint:
-			fmt.Fprintln(c.errs, "Starting the sandbox. This can take some minutes.")
+			fmt.Fprintln(c.errs, "Starting the sandbox. This may take a few minutes.")
 			hint = nil
 		case <-answered:
 			hint, answered = nil, nil
@@ -227,7 +227,7 @@ func (c cli) pipe(ctx context.Context, conn *websocket.Conn, address string) err
 			case err := <-received:
 				return closed(address, err)
 			case <-time.After(closeWait):
-				return fmt.Errorf("Sorry, the connection to Spotlight at %s broke: %w", address, err)
+				return fmt.Errorf("Lost connection to Spotlight at %s: %w", address, err)
 			}
 		case <-ctx.Done():
 			return errStopped
@@ -240,7 +240,7 @@ type expiredLogin struct {
 }
 
 func (e expiredLogin) Error() string {
-	return fmt.Sprintf("Sorry, your login for %s expired. Run: %s", e.address, loginCommand(e.address))
+	return fmt.Sprintf("Your session at %s expired. Run: %s", e.address, loginCommand(e.address))
 }
 
 // The library names the whole address it asked for, and people send this text to others: the sandbox and the lease in its query must not go with it.
@@ -248,7 +248,7 @@ func unreachable(address string, err error) error {
 	if failed := (*url.Error)(nil); errors.As(err, &failed) {
 		err = failed.Err
 	}
-	return fmt.Errorf("Sorry, Spotlight at %s cannot be reached: %w", address, err)
+	return fmt.Errorf("Can’t reach Spotlight at %s: %w", address, err)
 }
 
 func refused(address string, alias Alias, response *http.Response, err error) error {
@@ -258,23 +258,23 @@ func refused(address string, alias Alias, response *http.Response, err error) er
 
 	switch response.StatusCode {
 	case http.StatusBadRequest:
-		return fmt.Errorf("Sorry, Spotlight at %s did not find one task or chat in %s", address, alias)
+		return fmt.Errorf("Spotlight at %s couldn’t identify a single task or chat in %s", address, alias)
 	case http.StatusUnauthorized:
 		return expiredLogin{address: address}
 	case http.StatusForbidden:
-		return fmt.Errorf("Sorry, Spotlight at %s refused the connection: %s", address, said(response))
+		return fmt.Errorf("Spotlight at %s refused the connection: %s", address, said(response))
 	case http.StatusNotFound:
-		return fmt.Errorf("Sorry, there is no %s %s in workspace %s that you may open", alias.Kind, alias.ID, alias.Workspace)
+		return fmt.Errorf("Can’t open %s %s in workspace %s. It may not exist or you may not have access", alias.Kind, alias.ID, alias.Workspace)
 	case http.StatusServiceUnavailable:
-		return errors.New("Sorry, the sandbox could not be opened. Please try again")
+		return errors.New("Couldn’t open the sandbox. Try again")
 	default:
-		return fmt.Errorf("Sorry, Spotlight at %s answered %d: %s", address, response.StatusCode, said(response))
+		return fmt.Errorf("Spotlight at %s returned HTTP %d: %s", address, response.StatusCode, said(response))
 	}
 }
 
 func socketRefused(address string, alias Alias, response *http.Response, err error) error {
 	if response != nil && (response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusConflict) {
-		return errors.New("Sorry, the editor lease ended before the connection opened. Please try again")
+		return errors.New("The editor lease expired before you could connect. Try again")
 	}
 
 	return refused(address, alias, response, err)
@@ -302,24 +302,24 @@ func closed(address string, err error) error {
 	case websocket.StatusNormalClosure:
 		return nil
 	case protocol.EditorSignedOut:
-		return fmt.Errorf("Your login for %s ended. Run: %s", address, loginCommand(address))
+		return fmt.Errorf("Your session at %s ended. Run: %s", address, loginCommand(address))
 	case protocol.EditorAccessRefused:
 		return errors.New(noAccessNow)
 	case protocol.EditorAccessUnchecked:
-		return errors.New("Sorry, Spotlight could not check your access. Please try again")
+		return errors.New("Couldn’t verify your access. Try again")
 	case protocol.EditorStartTimedOut:
-		return errors.New("Sorry, the sandbox did not start in 10 minutes. Please try again")
+		return errors.New("The sandbox didn’t start within 10 minutes. Try again")
 	case protocol.EditorSandboxStopped:
 		return errors.New("The sandbox stopped. Connect again to start it")
 	case protocol.EditorHostOffline:
-		return errors.New("Sorry, the host of the sandbox is not connected to Spotlight. Please try again")
+		return errors.New("The sandbox host isn’t connected to Spotlight. Try again")
 	case websocket.StatusGoingAway:
 		return fmt.Errorf("Spotlight at %s restarted. Connect again", address)
 	case websocket.StatusInternalError:
-		return errors.New("Sorry, the connection to the sandbox failed. Please try again")
+		return errors.New("Couldn’t connect to the sandbox. Try again")
 	case -1:
-		return fmt.Errorf("Sorry, the connection to Spotlight at %s broke: %w", address, err)
+		return fmt.Errorf("Lost connection to Spotlight at %s: %w", address, err)
 	default:
-		return fmt.Errorf("Sorry, Spotlight at %s closed the connection: %w", address, err)
+		return fmt.Errorf("Spotlight at %s closed the connection: %w", address, err)
 	}
 }

@@ -4,9 +4,7 @@ export class AvatarVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(owner: string) {
-    super(
-      `The avatar of ${owner} changed since you loaded it. Please reload and try again.`,
-    );
+    super(`The avatar of ${owner} has changed. Reload and try again.`);
     this.name = 'AvatarVersionConflictError';
   }
 }

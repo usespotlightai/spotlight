@@ -4,7 +4,7 @@ export class UnknownPatternError extends DomainError {
   readonly kind = 'not-found' as const;
 
   constructor(patternId: string) {
-    super(`No pattern ${patternId} on this team.`);
+    super(`Pattern ${patternId} not found on this team.`);
     this.name = 'UnknownPatternError';
   }
 }

@@ -5,7 +5,7 @@ export class SandboxPortsVersionConflictError extends DomainError {
 
   constructor(sandboxId: string) {
     super(
-      `The ports of sandbox ${sandboxId} changed since you loaded them. Please reload and try again.`,
+      `The ports of sandbox ${sandboxId} have changed. Reload and try again.`,
     );
     this.name = 'SandboxPortsVersionConflictError';
   }

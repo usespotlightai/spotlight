@@ -645,7 +645,7 @@ describe('OpenPullRequest', () => {
       });
 
       await expect(open(task())).rejects.toThrow(
-        'A hook stopped the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
+        'A hook blocked the pull request. No pull request was opened. The hook core/dba-review denied the pull request: migrations need a DBA.',
       );
       expect(opened).toEqual([]);
       expect(saved).toEqual([]);

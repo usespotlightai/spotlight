@@ -357,7 +357,7 @@ describe('a connection that is open while the access of its person changes (e2e)
 
       const closed = {
         code: 4403,
-        reason: 'You do not have access to this sandbox now.',
+        reason: 'You don’t have access to this sandbox.',
       };
       expect(await closes).toEqual([closed, closed]);
       expect(await echoOf(others)).toBe(true);
@@ -400,7 +400,7 @@ describe('a connection that is open while the access of its person changes (e2e)
 
     const closed = {
       code: 4401,
-      reason: 'Your session ended. Please sign in, and connect again.',
+      reason: 'Your session ended. Sign in and reconnect.',
     };
     expect(await closes).toEqual([closed, closed]);
     expect(await echoOf(second)).toBe(true);

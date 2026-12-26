@@ -855,8 +855,8 @@ describe('a stalled search looking into why', () => {
     expect(noticed).toEqual([]);
     expect(await findings().findingsOf(theSearch())).toEqual([
       'No config change can fix the 2 tasks still failing. The rest of the budget stays unspent.',
-      '“Drain the queue”: the cause is the judge. Loosen the claims. Please fix the claims of the judge.',
-      `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Please fix the setup that the run needs.`,
+      '“Drain the queue”: the cause is the judge. Loosen the claims. Update the judge’s claims.',
+      `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Fix the run’s environment.`,
     ]);
 
     await noticing().pickDeclined(
@@ -885,8 +885,8 @@ describe('a stalled search looking into why', () => {
       headline:
         'The search of the Build station stalled on causes outside the config',
       points: [
-        '“Drain the queue”: the cause is the judge. Loosen the claims. Please fix the claims of the judge.',
-        `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Please fix the setup that the run needs.`,
+        '“Drain the queue”: the cause is the judge. Loosen the claims. Update the judge’s claims.',
+        `Untitled task: the cause is what the run needed around the work. Task ${searchedAt(1).taskId.value} failed for the infra. Fix the run’s environment.`,
       ],
     });
     expect(advised[1]?.about).toBe(advised[0]?.about);

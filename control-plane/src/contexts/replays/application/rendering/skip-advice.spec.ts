@@ -139,7 +139,7 @@ describe('calibrationCaveatText', () => {
 describe('noisyReason', () => {
   it('falls back to the advice alone without counts', () => {
     expect(noisyReason(null)).toBe(
-      'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+      'Replaying the same tasks with the live configuration gives inconsistent results. Spotlight can’t reliably compare configurations. Check that the station’s judge and check give consistent results for the same work.',
     );
   });
 });
@@ -173,7 +173,7 @@ describe('judgeUnstableFigures (DOP-76)', () => {
         { claim: 'The note names the real files.', flipped: 4 },
       ]),
     ).toEqual([
-      `The judge of the station does not give the same verdict twice for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
+      `The station’s judge gave different verdicts for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
       'Spotlight looks again once that calibration ends.',
     ]);
     expect(
@@ -185,10 +185,10 @@ describe('judgeUnstableFigures (DOP-76)', () => {
       `${figures} The station's newer reading (2027-01-04 06:13 UTC) is not judged twice yet; Spotlight reads the judge on it once it is.`,
     );
     expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
-      'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.',
+      'Calibrate the station. Until calibration is complete, the judge evaluates each run twice.',
     );
     expect(judgeUnstableAsked(warning)).toBe(
-      'Please make the claims of the judge more exact.',
+      'Make the judge’s claims more specific.',
     );
   });
 

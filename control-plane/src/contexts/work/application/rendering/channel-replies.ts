@@ -8,34 +8,34 @@ const placed = (proposal: ListedProposal): string =>
 
 export const ChannelReplies = {
   unknownPerson:
-    'Sorry, no member of this Spotlight workspace uses the email of your account. Add that email in Spotlight under Settings › Emails, or join the workspace with it. Then try again.',
+    'Your account email doesn’t match a member of this Spotlight workspace. Add it in Settings › Emails or join the workspace with that address, then try again.',
 
   notInTeam:
-    'Sorry, you are not a member of the Spotlight team that reads these messages. Ask a team admin to add you, then try again.',
+    'Join the Spotlight team that receives these messages to continue. Ask a team admin to add you, then try again.',
 
   notTheStarter:
     'Only the person who started this chat can talk to it. To ask your own question, mention Spotlight in a new message.',
 
-  nothingSaid: 'Please write your question after the mention.',
+  nothingSaid: 'Add your question after the mention.',
 
   taskCompleted:
     'This task is completed, so Spotlight cannot reopen it. To ask for more, mention Spotlight in a new message.',
 
-  failed: 'Sorry, Spotlight could not finish this answer. Please try again.',
+  failed: 'Couldn’t finish the reply. Try again.',
 
   alreadyMerged:
     'This pull request is already merged, so Spotlight will not review it.',
 
   mixedImages:
-    'Sorry, no line of this team has all its repositories, and the lines run in different images. Ask a team admin to give the lines one image, or one line all the repositories.',
+    'No single line includes all team repositories, and the lines use different images. Ask a team admin to use the same image across lines or add all repositories to one line.',
 
   mixedWorkingCopyStores:
-    'Sorry, no line of this team has all its repositories, and the lines keep their working copies in different stores. Ask a team admin to give the lines one store, or one line all the repositories.',
+    'No single line includes all team repositories, and the lines use different working copy stores. Ask a team admin to use the same store across lines or add all repositories to one line.',
 
   noneOpen: 'This chat has no open proposal.',
 
   unknownHarness(harness: string): string {
-    return `Sorry, this integration names the harness ${harness}, which Spotlight does not know. Ask a team admin to change it.`;
+    return `This integration uses an unknown harness, ${harness}. Ask a team admin to change it.`;
   },
 
   unnamed(open: number): string {

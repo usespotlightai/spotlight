@@ -38,7 +38,7 @@ describe('upgradePerson', () => {
 
     expect(person).toBeNull();
     expect(answer).toMatch(/^HTTP\/1\.1 401 /);
-    expect(answer).toContain('Please sign in');
+    expect(answer).toContain('Sign in again');
   });
 
   it('does not say the session ended when it cannot be read', async () => {
@@ -48,7 +48,7 @@ describe('upgradePerson', () => {
 
     expect(person).toBeNull();
     expect(answer).toMatch(/^HTTP\/1\.1 503 /);
-    expect(answer).toContain('could not check your access');
+    expect(answer).toContain('Couldn’t verify your access');
     expect(answer).not.toContain('session');
   });
 });

@@ -5,9 +5,7 @@ export class JudgeProposalVersionConflictError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(id: JudgeProposalId) {
-    super(
-      `Judge proposal ${id.value} changed since it was loaded. Please try again.`,
-    );
+    super(`Judge proposal ${id.value} has changed. Try again.`);
     this.name = 'JudgeProposalVersionConflictError';
   }
 }

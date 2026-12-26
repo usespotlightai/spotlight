@@ -5,7 +5,7 @@ export class IntegrationConnectionVersionConflictError extends DomainError {
 
   constructor(integration: string) {
     super(
-      `Connection ${integration} changed while it was being refreshed. Please try again.`,
+      `Connection ${integration} changed while it was being refreshed. Try again.`,
     );
     this.name = 'IntegrationConnectionVersionConflictError';
   }

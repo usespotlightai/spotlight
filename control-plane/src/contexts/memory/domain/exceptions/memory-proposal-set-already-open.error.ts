@@ -5,7 +5,7 @@ export class MemoryProposalSetAlreadyOpenError extends DomainError {
 
   constructor(taskId: string) {
     super(
-      `Task ${taskId} already has a memory proposal set. Please reload and try again.`,
+      `Task ${taskId} already has a memory proposal set. Reload and try again.`,
     );
     this.name = 'MemoryProposalSetAlreadyOpenError';
   }

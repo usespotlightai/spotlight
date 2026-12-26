@@ -83,7 +83,7 @@ describe('ProposalList', () => {
       TaskId.of('task_plan'),
     ]);
     expect(() => ProposalList.blockersOf(list, open(3, [2]).proposal)).toThrow(
-      'This proposal waits for proposal 2. Create that task first.',
+      'Create the task for proposal 2 first.',
     );
   });
 });
