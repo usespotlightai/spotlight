@@ -171,7 +171,7 @@ const backfill = (
       },
       remove: async () => {},
     }),
-    partial<TaskGroupingRepository>({ ofTask: async () => null }),
+    partial<TaskGroupingRepository>({ ofTaskLocked: async () => null }),
     { generate: () => `correction_${added.length}` },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn() }),

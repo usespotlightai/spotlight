@@ -20,6 +20,8 @@ export interface PatternRepository {
     lineId: LineId,
     unloadable?: UnloadablePatterns,
   ): Promise<Pattern[]>;
+  // Locks them until the transaction ends, in the order ofLineLocked takes: whoever saves several patterns at once locks them first, so that no two wait for each other.
+  lock(ids: readonly PatternId[]): Promise<void>;
   withKey(
     lineId: LineId,
     source: PatternSource,

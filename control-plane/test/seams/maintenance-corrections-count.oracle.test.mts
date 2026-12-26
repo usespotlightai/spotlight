@@ -296,6 +296,7 @@ const walked = async ({
   });
   const groupings = partial<TaskGroupingRepository>({
     ofTask: async () => grouping,
+    ofTaskLocked: async () => grouping,
     add: async () => {},
     save: async (saved: TaskGrouping) => {
       grouping = saved;

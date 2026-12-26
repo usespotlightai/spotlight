@@ -258,6 +258,24 @@ export class DrizzlePatternRepository implements PatternRepository {
     return this.withMembers(rows, unloadable);
   }
 
+  async lock(ids: readonly PatternId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db
+      .select({ id: pattern.id })
+      .from(pattern)
+      .where(
+        inArray(
+          pattern.id,
+          ids.map((each) => each.value),
+        ),
+      )
+      .orderBy(pattern.id)
+      .for('update');
+  }
+
   async withKey(
     lineId: LineId,
     source: PatternSource,

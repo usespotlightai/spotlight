@@ -221,7 +221,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
     }),
     partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       save: async (saved: TaskGrouping) => {
         grouping = saved;
       },

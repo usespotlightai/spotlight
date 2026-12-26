@@ -203,7 +203,7 @@ const walked = async ({ happenings, deleted }: History): Promise<Expected> => {
     }),
     partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({
-      ofTask: async () => grouping,
+      ofTaskLocked: async () => grouping,
       add: async (added) => {
         grouping = added;
       },
