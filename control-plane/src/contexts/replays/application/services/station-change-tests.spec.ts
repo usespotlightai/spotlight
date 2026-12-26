@@ -2194,6 +2194,11 @@ describe('StationChangeTests', () => {
           ),
         ).toMatchObject({ outcome: 'started' });
         expect(memory.replays.get('replay_seed')?.isInProgress).toBe(false);
+        expect(
+          [...memory.sets.values()].some((each) =>
+            each.entries.some((entry) => entry.taskId.value === 'task_new'),
+          ),
+        ).toBe(true);
       });
 
       it('looks again when the set changed just before the fix would start', async () => {
