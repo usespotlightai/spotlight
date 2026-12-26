@@ -428,7 +428,11 @@ oracleProperty({
 
       if (fact.kind === 'revert') {
         revertsKnown.add(fact.of);
-        corrections.set(fact.of, recordedRevert(fact.of));
+
+        // The correction and the revert are followed apart, so either can be first.
+        if (!together || !followed) {
+          corrections.set(fact.of, recordedRevert(fact.of));
+        }
       }
 
       if (!followed) {
@@ -451,6 +455,7 @@ oracleProperty({
           reason: null,
           recordedAt: now,
         });
+        corrections.set(fact.of, recordedRevert(fact.of));
       }
     };
 
