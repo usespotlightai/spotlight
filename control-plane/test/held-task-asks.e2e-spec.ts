@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
@@ -13,11 +14,15 @@ import type {
   InboxItemSummary,
   InboxScope,
 } from '@work/application/ports/inbox-reader.port';
+import { InboxRequest } from '@work/domain/aggregates/inbox-request.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
+import { InboxRequestAsks } from '@work/domain/value-objects/inbox-request-asks.vo';
+import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
+import { InboxRequestSubject } from '@work/domain/value-objects/inbox-request-subject.vo';
 import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -31,6 +36,7 @@ import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
+import { DrizzleInboxRequestRepository } from '@work/infrastructure/persistence/drizzle/repositories/inbox-request.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -45,6 +51,7 @@ const LINEAR = IntegrationName.of('linear');
 
 let database: TestDatabase;
 let tasks: DrizzleTaskRepository;
+let requests: DrizzleInboxRequestRepository;
 let reader: DrizzleInboxReader;
 let line: LineMap;
 let teamId: string;
@@ -58,6 +65,9 @@ beforeAll(async () => {
   const context = new DrizzleContext(database.db);
 
   tasks = new DrizzleTaskRepository(context, { dispatch: async () => {} });
+  requests = new DrizzleInboxRequestRepository(context, {
+    dispatch: async () => {},
+  });
   reader = new DrizzleInboxReader(
     database.db,
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
@@ -560,6 +570,77 @@ describe('a held task whose turn asks another person (e2e)', () => {
     expect(
       conversationIn(await reader.open(scopeOf(asked, false)), reopened),
     ).toMatchObject({ standing: 'following', answerable: false });
+  });
+
+  it('shows a question to approve a tool call as unread in a conversation that was read', async () => {
+    const turn = RunId.of(randomUUID());
+    const asking = added()
+      .assignRun(turn, line)
+      .putToAPerson(turn, said('Which queue?', Voice.station(turn)));
+    const from = asking.openConversation?.from ?? NotePosition.of(0);
+    const next = RunId.of(randomUUID());
+    const read = asking
+      .read(from, NOW)
+      .answerAs(
+        onTeam(holder),
+        from,
+        said('The main one.', Voice.person(holder)),
+      )
+      .assignRun(next, line);
+    const task = askingApproval(read, next, holder);
+
+    expect(asking.read(from, NOW).unreadFrom(from)).toBe(false);
+    await tasks.add(task);
+
+    expect(
+      conversationIn(await reader.open(scopeOf(holder)), task),
+    ).toMatchObject({ unread: true, unreadCount: 1 });
+  });
+
+  it('shows an open request as unread again to whoever read it before its newest question', async () => {
+    const task = added();
+    const minute = (after: number) => new Date(NOW.getTime() + after * 60_000);
+    const id = InboxRequestId.of(randomUUID());
+    const shownTo = async (viewer: UserId) =>
+      conversationIn(await reader.open(scopeOf(viewer)), task)?.parts.map(
+        ({ unread, asks, interactedAt }) => ({
+          unread,
+          asks,
+          interactedAt,
+        }),
+      );
+
+    await tasks.add(task);
+    await requests.add(
+      InboxRequest.create({
+        id,
+        workspaceId: task.workspaceId,
+        taskId: task.id,
+        form: 'task-proposals',
+        about: InboxRequestSubject.of(randomUUID()),
+        now: NOW,
+      }),
+    );
+    for (const [by, at] of [
+      [holder, 1],
+      [bystander, 3],
+    ] as const) {
+      await requests.save(
+        present(await requests.find(id)).readBy(by, minute(at)),
+      );
+    }
+
+    await requests.save(
+      present(await requests.find(id)).asksAgain(
+        InboxRequestAsks.of(2),
+        minute(2),
+        minute(4),
+      ),
+    );
+
+    const asked = { asks: 2, interactedAt: minute(2) };
+    expect(await shownTo(holder)).toEqual([{ ...asked, unread: true }]);
+    expect(await shownTo(bystander)).toEqual([{ ...asked, unread: false }]);
   });
 
   it('lets only a person who acts on the team resolve or reopen an inbox request', async () => {

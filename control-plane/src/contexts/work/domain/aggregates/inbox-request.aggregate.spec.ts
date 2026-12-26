@@ -127,6 +127,52 @@ describe('InboxRequest', () => {
     expect(back.unreadBy(ADA)).toBe(true);
   });
 
+  it('becomes unread, while open, for whoever read it before the newest question was made', () => {
+    const since = new Date(LATER.getTime() + 1);
+    const read = created().readBy(ADA, NOW).readBy(BEA, since);
+    read.pullEvents();
+    const asked = read.asksAgain(InboxRequestAsks.of(2), since, since);
+
+    expect(asked.unreadBy(ADA)).toBe(true);
+    expect(asked.unreadBy(BEA)).toBe(false);
+    expect(asked.openedAt).toEqual(since);
+    expect(asked.createdAt).toEqual(NOW);
+    expect(asked.pullEvents().map((each) => each.kind)).toEqual([
+      'inbox-request.reopened',
+      'inbox-request.asks-changed',
+    ]);
+    expect(InboxRequest.rehydrate(asked).openedAt).toEqual(since);
+  });
+
+  it('becomes unread for a new question also where another one was decided, so that it asks as many as before', () => {
+    const read = created().readBy(ADA, NOW);
+
+    expect(
+      read.asksAgain(InboxRequestAsks.ONE, LATER, LATER).unreadBy(ADA),
+    ).toBe(true);
+  });
+
+  it('stays read where no question is newer than the read, however many it asks', () => {
+    const read = created().stillAsks(InboxRequestAsks.of(3)).readBy(ADA, LATER);
+
+    for (const asks of [2, 3, 4]) {
+      const asked = read.asksAgain(InboxRequestAsks.of(asks), LATER, LATER);
+
+      expect(asked.unreadBy(ADA)).toBe(false);
+      expect(asked.openedAt).toEqual(NOW);
+    }
+  });
+
+  it('counts as opened when it was where nobody read it, so that it is not announced again', () => {
+    const asked = created().asksAgain(InboxRequestAsks.of(2), LATER, LATER);
+
+    expect(asked.openedAt).toEqual(NOW);
+    expect(asked.pullEvents().map((each) => each.kind)).toEqual([
+      'inbox-request.opened',
+      'inbox-request.asks-changed',
+    ]);
+  });
+
   it('rejects asking no question at all', () => {
     expect(() => InboxRequestAsks.of(0)).toThrow(InvalidInboxRequestError);
     expect(() => InboxRequestAsks.of(1.5)).toThrow(InvalidInboxRequestError);

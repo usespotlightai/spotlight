@@ -290,10 +290,10 @@ export class InboxRequest extends EventRecorder {
     return changed;
   }
 
-  // What a person closed comes back for a question they have not seen: one made after they closed it, or more questions than it showed.
+  // What a person closed comes back for a question they have not seen: one made after they closed it, or more questions than it showed. An open one becomes unread for whoever read it before the newest question was made.
   asksAgain(asks: InboxRequestAsks, newestAt: Date, now: Date): InboxRequest {
     if (!this.resolvedAt) {
-      return this.stillAsks(asks);
+      return this.readOnlySince(newestAt).stillAsks(asks);
     }
 
     if (
@@ -305,6 +305,28 @@ export class InboxRequest extends EventRecorder {
     }
 
     return this.reopen(now).stillAsks(asks);
+  }
+
+  // It counts as opened by the question that made it unread, so that the inbox announces it again.
+  private readOnlySince(newestAt: Date): InboxRequest {
+    const reads = this.reads.filter((each) => each.at >= newestAt);
+
+    if (reads.length === this.reads.length) {
+      return this;
+    }
+
+    const reopened = this.with({ reads, openedAt: newestAt });
+
+    reopened.record(
+      new InboxRequestReopened(
+        this.id,
+        this.workspaceId,
+        this.taskId,
+        newestAt,
+      ),
+    );
+
+    return reopened;
   }
 
   settled(now: Date): InboxRequest {
@@ -373,6 +395,7 @@ export class InboxRequest extends EventRecorder {
   private with(
     change: {
       asks?: InboxRequestAsks;
+      openedAt?: Date;
       reads?: readonly InboxRequestRead[];
       resolvedAt?: Date;
       resolvedByAPerson?: boolean;
@@ -387,7 +410,7 @@ export class InboxRequest extends EventRecorder {
       this.about,
       change.asks ?? this.asks,
       this.createdAt,
-      this.openedAt,
+      change.openedAt ?? this.openedAt,
       change.reads ?? this.reads,
       change.resolvedAt ?? this.resolvedAt,
       change.resolvedByAPerson ?? this.resolvedByAPerson,
