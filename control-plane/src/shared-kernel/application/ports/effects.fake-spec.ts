@@ -20,6 +20,10 @@ export class InMemoryEffects implements EffectsPort {
   constructor(private readonly now: () => Date = () => new Date()) {}
 
   async find(effect: Effect): Promise<EffectRecord> {
+    return this.recordOf(effect);
+  }
+
+  private recordOf(effect: Effect): EffectRecord {
     const row = this.rows.get(keyOf(effect));
 
     if (!row) {
@@ -35,8 +39,9 @@ export class InMemoryEffects implements EffectsPort {
       : { state: 'started', startedAt: row.startedAt };
   }
 
+  // Checks and sets in one go, as the database does: of two calls in step, one gets the claim.
   async claim(effect: Effect): Promise<EffectRecord> {
-    const earlier = await this.find(effect);
+    const earlier = this.recordOf(effect);
 
     if (earlier.state === 'none') {
       this.rows.set(keyOf(effect), {
