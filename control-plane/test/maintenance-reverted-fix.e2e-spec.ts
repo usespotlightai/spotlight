@@ -24,6 +24,7 @@ import {
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
@@ -32,6 +33,10 @@ import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -40,7 +45,15 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, isNull } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
@@ -397,6 +410,63 @@ afterAll(async () => {
   await app.close();
 });
 
+// A pattern whose fix, pull request 155 of its task, merged.
+const patternWithMergedFix = async () => {
+  const first = correctedTask();
+  const second = correctedTask();
+  await said(first, 1, 'The migration test timed out again');
+  await said(first, 2, 'Give the slow migration test more time');
+  await said(second, 1, 'The migration tests time out under load');
+  await grouped(first, second);
+
+  const surfaced = (await linePatterns()).patterns.find(
+    (each) => each.state === 'surfaced',
+  );
+  if (!surfaced) {
+    throw new Error('the pattern did not surface');
+  }
+
+  await served(app)
+    .post(
+      `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+    )
+    .set(TEST_USER_HEADER, team.owner.value)
+    .expect(200);
+  const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
+  if (!fixTask) {
+    throw new Error('no maintenance task was filed');
+  }
+  work.pullRequests.set(urlOf(155), fixTask);
+  work.tasks.set(fixTask.value, {
+    id: fixTask,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: work.lineId,
+    title: 'Stop slow migration tests timing out',
+    pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
+  });
+
+  await deliver('pull_request', {
+    action: 'closed',
+    pull_request: mergedPullRequest(155, {
+      title: 'Raise the default test timeout to 30s',
+    }),
+  });
+  const fixing = await drained(async () =>
+    (await linePatterns()).patterns.find(
+      (each) => each.id === surfaced.id && each.state === 'fixing',
+    ),
+  );
+  expect(fixing.fixRevert).toBeNull();
+  expect((await linePatterns()).measures).toMatchObject({
+    filed: 1,
+    merged: 1,
+    closed: 0,
+  });
+
+  return { surfaced, fixTask };
+};
+
 const REVERTED_BY = [
   {
     made: 'with the revert button of GitHub',
@@ -414,57 +484,7 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
   it.each(REVERTED_BY)(
     'sends the pattern back to the team with the reason of the revert, counts the filing as closed, and raises a notice (revert made $made)',
     async (reverting) => {
-      const first = correctedTask();
-      const second = correctedTask();
-      await said(first, 1, 'The migration test timed out again');
-      await said(first, 2, 'Give the slow migration test more time');
-      await said(second, 1, 'The migration tests time out under load');
-      await grouped(first, second);
-
-      const surfaced = (await linePatterns()).patterns.find(
-        (each) => each.state === 'surfaced',
-      );
-      if (!surfaced) {
-        throw new Error('the pattern did not surface');
-      }
-
-      await served(app)
-        .post(
-          `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-        )
-        .set(TEST_USER_HEADER, team.owner.value)
-        .expect(200);
-      const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
-      if (!fixTask) {
-        throw new Error('no maintenance task was filed');
-      }
-      work.pullRequests.set(urlOf(155), fixTask);
-      work.tasks.set(fixTask.value, {
-        id: fixTask,
-        workspaceId: team.workspaceId,
-        teamId: team.teamId,
-        lineId: work.lineId,
-        title: 'Stop slow migration tests timing out',
-        pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
-      });
-
-      await deliver('pull_request', {
-        action: 'closed',
-        pull_request: mergedPullRequest(155, {
-          title: 'Raise the default test timeout to 30s',
-        }),
-      });
-      const fixing = await drained(async () =>
-        (await linePatterns()).patterns.find(
-          (each) => each.id === surfaced.id && each.state === 'fixing',
-        ),
-      );
-      expect(fixing.fixRevert).toBeNull();
-      expect((await linePatterns()).measures).toMatchObject({
-        filed: 1,
-        merged: 1,
-        closed: 0,
-      });
+      const { surfaced, fixTask } = await patternWithMergedFix();
 
       await deliver('pull_request', {
         action: 'closed',
@@ -550,4 +570,51 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
       );
     },
   );
+
+  it('names the fix, and counts the revert once, when the sweep finds the recorded revert before the event is followed', async () => {
+    const { surfaced } = await patternWithMergedFix();
+    await app.get(RecordCorrections).reverted({
+      workspaceId: team.workspaceId,
+      pullRequest: urlOf(155),
+      repository,
+      revertedBy: urlOf(162),
+      reason: REASON,
+      at: new Date(),
+    });
+    const later = new Date(Date.now() + 2 * HOUR);
+    const clock = vi
+      .spyOn(app.get<ClockPort>(CLOCK), 'now')
+      .mockReturnValue(later);
+
+    try {
+      await eventually(async () => {
+        await app.get(FollowThrough).processDue();
+        return (await linePatterns()).patterns.find(
+          (each) => each.id === surfaced.id && each.state === 'surfaced',
+        );
+      });
+    } finally {
+      clock.mockRestore();
+    }
+
+    await app.get(FollowThrough).reverted({
+      workspaceId: team.workspaceId,
+      pullRequest: urlOf(155),
+      revertedBy: urlOf(162),
+      reason: REASON,
+    });
+
+    const { measures, patterns } = await linePatterns();
+    expect(measures).toMatchObject({ filed: 1, merged: 0, closed: 1 });
+    expect(patterns.find((each) => each.id === surfaced.id)).toMatchObject({
+      state: 'surfaced',
+      fixRevert: {
+        pullRequest: urlOf(162),
+        number: 162,
+        reason: REASON,
+        fix: urlOf(155),
+        fixNumber: 155,
+      },
+    });
+  });
 });

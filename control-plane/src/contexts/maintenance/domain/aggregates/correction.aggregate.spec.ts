@@ -149,16 +149,18 @@ describe('a correction', () => {
     ).toEqual([]);
   });
 
-  it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
+  it('says which pull request reverted the task’s change, which one it undid, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
     const reverted = (
       reason: string | null,
       text = revertTextOf({ by, reason }),
+      fix: PullRequestUrl | null = null,
     ) =>
       noted({
         source: 'revert',
         key: revertKeyOf(by),
         text,
+        reverted: fix,
         notePosition: null,
         author: null,
       }).revert;
@@ -166,15 +168,19 @@ describe('a correction', () => {
     expect(reverted('It hides slow tests.\n\nSee #135.')).toEqual({
       by,
       reason: 'It hides slow tests.\n\nSee #135.',
+      fix: null,
     });
-    expect(reverted(null)).toEqual({ by, reason: null });
+    expect(reverted(null)).toEqual({ by, reason: null, fix: null });
     expect(
       reverted(
         null,
         'The change was reverted by https://github.com/acme/api/pull/162',
       ),
-    ).toEqual({ by, reason: null });
+    ).toEqual({ by, reason: null, fix: null });
+    const fix = PullRequestUrl.of('https://github.com/acme/api/pull/155');
+    expect(reverted(null, undefined, fix)).toEqual({ by, reason: null, fix });
     expect(noted().revert).toBeNull();
+    expect(() => noted({ reverted: fix })).toThrow(InvalidCorrectionError);
   });
 
   it('goes to the run that wrote what it is about (R8-22)', () => {

@@ -983,7 +983,7 @@ describe('following maintenance through', () => {
     expect(saved[0]?.history).toMatchObject({ merged: 0, closed: 1 });
   });
 
-  const revertRecorded = (at: Date) =>
+  const revertRecorded = (at: Date, reverted: PullRequestUrl | null = null) =>
     Correction.noted({
       id: CorrectionId.of('corr_revert'),
       workspaceId: WorkspaceId.of('ws_1'),
@@ -995,6 +995,7 @@ describe('following maintenance through', () => {
       source: 'revert',
       key: revertKeyOf(PullRequestUrl.of(REVERT)),
       text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
+      reverted,
       place: null,
       pair: null,
       reviewedHead: null,
@@ -1019,7 +1020,30 @@ describe('following maintenance through', () => {
     expect(saved[0]?.fixRevert).toMatchObject({
       by: PullRequestUrl.of(REVERT),
       reason: null,
+      fix: null,
     });
+  });
+
+  it('keeps the same revert, with the fix it undid, whether its sweep or the event is first', async () => {
+    const FIX = 'https://github.com/acme/api/pull/155';
+    const swept: Pattern[] = [];
+    const heard: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+
+    await followingReverts(
+      fixing,
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      swept,
+    ).processDue();
+    await followingReverts(fixing, [], heard).reverted({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: FIX,
+      revertedBy: REVERT,
+      reason: null,
+    });
+
+    expect(swept[0]?.fixRevert).toMatchObject({ fix: PullRequestUrl.of(FIX) });
+    expect(swept[0]?.fixRevert).toEqual(heard[0]?.fixRevert);
   });
 
   it('leaves a relanded fix fixing on its sweep: a revert from before the fix merged last reverted an earlier one', async () => {

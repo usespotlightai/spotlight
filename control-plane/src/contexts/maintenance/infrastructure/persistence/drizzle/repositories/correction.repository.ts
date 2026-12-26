@@ -38,6 +38,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -127,6 +128,9 @@ const toCorrection = (row: Row): Correction =>
     source: row.source,
     key: row.key,
     text: row.text,
+    reverted: nonEmpty(row.revertedPullRequest)
+      ? PullRequestUrl.of(row.revertedPullRequest)
+      : null,
     place: nonEmpty(row.repository)
       ? CorrectionPlace.of({
           repository: Repository.of(row.repository),
@@ -180,6 +184,7 @@ const columnsOf = (each: Correction) => {
     source: each.source,
     key: each.key,
     text: each.text,
+    revertedPullRequest: each.reverted?.value ?? null,
     repository: each.place?.repository.value ?? null,
     path: each.place?.path ?? null,
     lineStart: each.place?.lines?.start ?? null,
