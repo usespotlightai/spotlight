@@ -347,9 +347,20 @@ const drafted = (
     state,
   );
 
-  return meanwhile !== null && next.pulls.length > state.pulls.length
-    ? applied(changed(next, meanwhile))
-    : next;
+  // It opened one, or wrote once more to one it had lost track of.
+  const wrote =
+    next.pulls.length > state.pulls.length ||
+    state.about.some(({ lost }, at) => {
+      const pull = lost === null ? null : itemAt(next.pulls, lost - 1);
+
+      return (
+        itemAt(state.retirements, at)?.is === 'waiting' &&
+        pull?.state === 'open' &&
+        !pull.pushed
+      );
+    });
+
+  return meanwhile !== null && wrote ? applied(changed(next, meanwhile)) : next;
 };
 
 const settled = (state: State, how: 'merged' | 'closed'): State => {

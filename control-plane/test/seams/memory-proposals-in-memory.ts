@@ -18,6 +18,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -83,14 +84,18 @@ const proposalOf = (name: Name): MemoryProposal =>
     recordedAt: BEGUN,
   });
 
-const readBack = (set: MemoryProposalSet, version: number): MemoryProposalSet =>
+const readBack = (
+  set: MemoryProposalSet,
+  version: number,
+  job = set.job,
+): MemoryProposalSet =>
   MemoryProposalSet.rehydrate({
     id: set.id,
     taskId: set.taskId,
     workspaceId: set.workspaceId,
     proposals: set.proposals,
     pullRequests: set.pullRequests,
-    job: set.job,
+    job,
     version,
     discarded: set.isDiscarded,
     failures: set.failures,
@@ -116,10 +121,14 @@ export interface StoredProposals {
   readonly changed: (
     change: (set: MemoryProposalSet) => MemoryProposalSet,
   ) => Promise<void>;
+  // Something of the task is to be written, so its pull request is drafted.
+  readonly asksForADraft: () => Promise<void>;
 }
 
-export const storedProposals = (): StoredProposals => {
-  let stored: MemoryProposalSet | null = bothProposed();
+export const storedProposals = (
+  begun: MemoryProposalSet = bothProposed(),
+): StoredProposals => {
+  let stored: MemoryProposalSet | null = begun;
   const when = (
     holds: (set: MemoryProposalSet) => boolean,
   ): readonly MemoryProposalSet[] =>
@@ -178,6 +187,10 @@ export const storedProposals = (): StoredProposals => {
       if (stored) {
         await repository.save(change(stored));
       }
+    },
+    asksForADraft: async () => {
+      stored =
+        stored && readBack(stored, stored.version + 1, PendingJob.fresh());
     },
   };
 };
