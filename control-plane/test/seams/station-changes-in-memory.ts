@@ -395,6 +395,14 @@ export class AskedStation {
   private testsWithin({ transaction, pause }: Turns): StationChangeTests {
     const { memory, suppliers, ids } = this;
     const clock = { ...this.clock, sleep: pause };
+    const refreshing = refreshingFor(memory, suppliers);
+    const refreshed = refreshing.refreshBefore.bind(refreshing);
+
+    // The set is written before a search starts, which is a turn too.
+    Object.assign(refreshing, {
+      refreshBefore: (...asked: Parameters<typeof refreshed>) =>
+        transaction.inTransaction(() => refreshed(...asked)),
+    });
     const snapshots = this.snapshotsWithin(transaction);
     const steps = this.stepsWithin(transaction);
 
@@ -407,7 +415,7 @@ export class AskedStation {
       memory.searchRepository,
       memory.candidateRepository,
       this.pullRequests,
-      refreshingFor(memory, suppliers),
+      refreshing,
       new CheckSearchReadiness(
         memory.setRepository,
         memory.searchRepository,

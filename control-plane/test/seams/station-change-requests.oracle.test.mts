@@ -14,19 +14,23 @@ import { AskedStation, type Left } from './station-changes-in-memory';
 
 type Mode = 'test' | 'search';
 
+// The same signal with a claim that a judge marks is another pattern.
+type Pattern = 'P' | 'Q' | 'P with a claim';
+
 interface Request {
   readonly by: 'Ann' | 'Bo' | 'Cleo';
   readonly name: string;
   // The prompt it proposes; null asks the search agent for a fix.
   readonly change: 'X' | 'Y' | null;
   readonly mode: Mode;
-  readonly pattern: 'P' | 'Q' | null;
+  readonly pattern: Pattern | null;
 }
 
 type Running = 'nothing' | 'a search of Cleo' | 'a search of the schedule';
 
 type Meanwhile =
   | 'a person stops the search'
+  | 'a person stops the search the second joined'
   | 'the station leaves the line'
   | 'the first request fails'
   | 'the first request is never finished';
@@ -117,7 +121,7 @@ const joining = (
       each.change === asked.change,
   );
 
-  if (earlier && (asked.pattern === null || asked.pattern === search.pattern)) {
+  if (earlier && asked.pattern === search.pattern) {
     return [state, answered(state, earlier, asked)];
   }
 
@@ -236,6 +240,8 @@ interface Expected {
   readonly after: Said;
   // While it was not: any of these.
   readonly during: readonly Said[];
+  // While it was not, but the search had taken it already.
+  readonly taken?: readonly Said[];
 }
 
 const expectedOf = ({
@@ -258,6 +264,17 @@ const expectedOf = ({
           inTurn(begun, requests),
           { ...inTurn(begun, [second, first]), answers: [next, turned] },
         ],
+      };
+    }
+    case 'a person stops the search the second joined': {
+      const [both, next] = asking(once, second);
+      const [alone, own] = asking(begun, second);
+      const after = saidOf(ended(both, meanwhile), [answer, next]);
+
+      return {
+        after,
+        taken: [after],
+        during: [saidOf(ended(alone, meanwhile), ['refused', own])],
       };
     }
     case 'a person stops the search':
@@ -315,7 +332,17 @@ const secondsOf = (first: Request): readonly Request[] => [
 ];
 
 const pairs = FIRSTS.flatMap((first) =>
-  secondsOf(first).map((second) => [first, second] as const),
+  [
+    ...secondsOf(first),
+    // The same change, for no pattern or for another one.
+    ...(first === FIX
+      ? [
+          { ...FIX, pattern: null },
+          { ...FIX, pattern: 'P with a claim' as const },
+        ]
+      : []),
+    ...(first.mode === 'test' && first !== FIX ? [FIX] : []),
+  ].map((second) => [first, second] as const),
 );
 
 const upTo = (most: number): readonly number[] =>
@@ -328,7 +355,7 @@ const CLEOS = 2;
 const TO_ITS_END = 30;
 
 // The turns a request takes to start a search, or to join one; one that finds another search started meanwhile takes back its start, then joins.
-const STARTS = 7;
+const STARTS = 8;
 const JOINS = 5;
 
 const isSent = (one: Request, other: Request): boolean =>
@@ -353,18 +380,37 @@ const overlapping: readonly History[] = pairs.flatMap((requests) => [
   ),
 ]);
 
-// The day counts a search of the schedule once somebody joins it: two who join it at the same moment are left out.
+// The day counts a search of the schedule once somebody joins it: two different requests that join it at the same moment are left out. So is one that asks while the search gives way to a fix for a pattern.
 const joiningTheSchedule: readonly History[] = pairs.flatMap((requests) =>
   [
-    ...(isSent(...requests) && !requests[0].pattern ? upTo(JOINS) : []),
+    ...(isSent(...requests) || requests[1].pattern !== null
+      ? upTo(STARTS + 2)
+      : []),
     TO_ITS_END,
-  ].map((first) => ({
-    running: 'a search of the schedule' as const,
-    requests,
-    turns: [first, 2],
-    meanwhile: null,
-  })),
+  ].flatMap((first) =>
+    (first === TO_ITS_END ? [1] : [1, 2, 3, 4, 6, 9, 12]).map((second) => ({
+      running: 'a search of the schedule' as const,
+      requests,
+      turns: [first, second],
+      meanwhile: null,
+    })),
+  ),
 );
+
+// Both join, and a person stops the search while the first is still at it.
+const stoppedOnceJoined: readonly History[] = pairs
+  .filter((requests) => requests.every((each) => each.pattern === null))
+  .flatMap((requests) =>
+    (['a search of Cleo', 'a search of the schedule'] as const).flatMap(
+      (running) =>
+        upTo(JOINS).map((first) => ({
+          running,
+          requests,
+          turns: [first, TO_ITS_END],
+          meanwhile: 'a person stops the search the second joined' as const,
+        })),
+    ),
+  );
 
 // The first takes the last request of the day, or what the month still pays for, while the second asks.
 const atTheLast: readonly History[] = FIRSTS.flatMap((first) =>
@@ -425,13 +471,14 @@ const interrupted: readonly History[] = pairs.flatMap((requests) =>
   ),
 );
 
-const patternOf = (name: 'P' | 'Q'): PatternAim =>
+const patternOf = (name: Pattern): PatternAim =>
   PatternAim.of({
-    code: `{"mode":"failing-tool-call","failure":"${name}"}`,
+    code: `{"mode":"failing-tool-call","failure":"${name[0]}"}`,
     shows: 'The run calls cat on a path that is not there',
     gate: 'yes',
     tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
     runs: [],
+    claim: name === 'P with a claim' ? 'It finds each path it reads.' : null,
   });
 
 const requestOf = (asked: Request): StationChangeTestRequest => ({
@@ -470,6 +517,13 @@ const wordsOf = (station: AskedStation, request: number): string | null => {
   }
 };
 
+const namesIn = ({ search }: AskedStation): readonly string[] | null =>
+  search &&
+  [
+    ...search.requested.map((each) => each.name.value),
+    ...search.asks.map((each) => each.name.value),
+  ].sort();
+
 const inWords = ({ by, name, change, mode, pattern }: Request): string =>
   `${by} asks for ${change === null ? 'a fix' : `change ${change}`} named ${name} as a ${mode}${pattern === null ? '' : ` for pattern ${pattern}`}`;
 
@@ -477,24 +531,24 @@ oracleProperty({
   id: 'station-change-requests',
   law: {
     statement:
-      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
+      'Two requests for a test at a station are answered, and leave the station, as if one had come after the other, however they overlap. The first starts a search, and the second joins it as one more candidate. The same request again, for the same pattern or again for none, gets the answer of the first, and a name that another candidate has is refused, as is a change that finds no place. A fix for a pattern joins no search and takes no other request, but a search of the schedule that nobody joined gives way to it. Each search counts once as a request of the day, and none starts once the day or the month has nothing left, but a request then still joins the search that took the last of it. Where a person stops the search, the station leaves the line, or a request breaks off, that request took effect or left nothing, and one that had not joined when the search stopped is not told that it did: no count, no config, and, once Spotlight looked for what nobody finished, nothing to settle.',
     authority:
       "station-change-tests.spec.ts: 'answers a retry of the same change by the same person with the earlier answer', 'adds a change to a running search, and refuses a name another candidate has', 'adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', 'counts a running search once a day: a change that joins it after the requests of the day takes no other (DOP-12)' and 'gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts'. station-change-tests.contract.ts: 'The search compares on this pattern, for Spotlight’s ask or a person’s own fix: it starts its own search, never joins one.' That a request which broke off leaves nothing is the code’s own, at PendingSearchSteps.",
     limits:
-      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two requests that join a search of the schedule at the same moment while the day has room for more, which count twice; and a fix for a pattern that breaks off after a search of the schedule gave way to it, which leaves the station without either. Who may ask is not checked here.',
+      'Two requests, of which one overlaps the other once, at a station whose live config stays as it is and whose search still replays it. A request reads right after it wrote. One that finds nothing left of the day or the month waits until the other is done; it looks only three times, so that a start which takes longer still lets it be refused. The one that a stop or the end of the station overtakes may be refused. What a request that broke off holds of the month is not looked at: it ends on its own. Left out as open questions: two different requests that join a search of the schedule at the same moment while the day has room for more, which count twice; and a fix for a pattern that a search of the schedule gave way to, but that breaks off or finds that another request took the station first, so that the search stopped for nothing. Who may ask is not checked here.',
   },
   owns: [
     'src/contexts/replays/application/services/station-change-tests.service.ts#StationChangeTests.request',
     'src/contexts/replays/application/services/start-search.service.ts#StartSearch.begin',
     'src/contexts/replays/application/services/pending-search-steps.service.ts#PendingSearchSteps.processDue',
-    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.aimsAt',
-    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.requestedAs',
-    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.askedAs',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.earlierRequests',
+    'src/contexts/replays/domain/aggregates/search.aggregate.ts#Search.earlierAsk',
   ],
   histories: [
     ...overlapping,
     ...joiningTheSchedule,
     ...atTheLast,
+    ...stoppedOnceJoined,
     ...interrupted,
   ],
   label: ({ running, requests, turns, meanwhile, left = 'plenty' }) =>
@@ -525,7 +579,14 @@ oracleProperty({
       }
 
       await goesOn(0, turns[0]);
-      observe('order', station.answerOf(0) === null ? 'during' : 'after');
+      observe(
+        'order',
+        station.answerOf(0) !== null
+          ? 'after'
+          : namesIn(station)?.includes(requests[0].name)
+            ? 'taken'
+            : 'during',
+      );
 
       switch (meanwhile) {
         case 'a person stops the search':
@@ -536,6 +597,10 @@ oracleProperty({
           break;
         case 'the first request fails':
           await station.goesOn(0, asked[0], true);
+          break;
+        case 'a person stops the search the second joined':
+          await goesOn(1, TO_ITS_END);
+          await station.stops();
           break;
         case 'the first request is never finished':
         case null:
@@ -563,25 +628,26 @@ oracleProperty({
         await station.settles();
       }
 
-      const { search, schedule, memory } = station;
+      const { schedule, memory } = station;
 
       observe('said', {
         answers: [wordsOf(station, 0), wordsOf(station, 1)],
-        names:
-          search &&
-          [
-            ...search.requested.map((each) => each.name.value),
-            ...search.asks.map((each) => each.name.value),
-          ].sort(),
+        names: namesIn(station),
         counted: schedule?.requests?.counted.length ?? 0,
         configs: memory.candidates.size,
         unsettled: schedule?.pendingSteps.length ?? 0,
       } satisfies Said);
     },
   ),
-  check: (_history, observations, { after, during }): Verdict => {
+  check: (
+    _history,
+    observations,
+    { after, during, taken = during },
+  ): Verdict => {
     const said = seen(observations, 'said');
-    const allowed = seen(observations, 'order') === 'after' ? [after] : during;
+    const order = seen(observations, 'order');
+    const allowed =
+      order === 'after' ? [after] : order === 'taken' ? taken : during;
 
     return (
       differs('error', 'no errors', seen(observations, 'error'), null) ??

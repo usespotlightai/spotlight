@@ -478,6 +478,26 @@ describe('StationChangeTests', () => {
     expect(searches()).toHaveLength(1);
   });
 
+  it('takes a change for a pattern and the same change for none as two requests, whichever came first', async () => {
+    const pattern = PatternAim.of({
+      code: 'cat-missing-path',
+      shows: 'The run calls cat on a path that is not there',
+      gate: 'yes',
+      tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+      runs: [],
+    });
+
+    for (const [first, second] of [
+      [{ pattern }, {}],
+      [{}, { pattern }],
+    ]) {
+      memory.searches.clear();
+
+      expect(await asked(first)).toMatchObject({ outcome: 'started' });
+      expect(await asked(second)).toMatchObject({ code: 'search-running' });
+    }
+  });
+
   it('answers a change and an ask that were sent twice at once with the same answer, and counts and keeps each once', async () => {
     const { locked } = memory.searchRepository;
     // The same request is answered whole just before the first one joins.
@@ -664,6 +684,21 @@ describe('StationChangeTests', () => {
       expect(counted()).toEqual([]);
       expect(memory.candidates.size).toBe(1);
     });
+  });
+
+  it('says that the station is gone when it leaves the line after its set was refreshed', async () => {
+    const live = suppliers.configs.live.bind(suppliers.configs);
+    let looks = 0;
+
+    suppliers.configs.live = async (...of) => {
+      looks += 1;
+
+      return looks === 1 ? live(...of) : null;
+    };
+
+    expect(await asked()).toMatchObject({ code: 'station-gone' });
+    expect(searches()).toEqual([]);
+    expect(memory.budgets.size).toBe(0);
   });
 
   it('says that the station is gone when it leaves the line while a search starts, and leaves nothing of the start', async () => {
@@ -1749,6 +1784,37 @@ describe('StationChangeTests', () => {
       expect(started.asks.map((each) => each.name.value)).toEqual([
         'pattern-unused-skill',
       ]);
+    });
+
+    it('answers a person’s own fix that was sent twice at once with the same answer, and starts one search', async () => {
+      policy = policyOf({ monthlyCeiling: 200 });
+      await memory.searchRepository.add(scheduled(true));
+
+      const { locked } = memory.searchRepository;
+      const fix = {
+        pattern: PatternAim.of({
+          code: 'cat-missing-path',
+          shows: 'The run calls cat on a path that is not there',
+          gate: 'yes',
+          tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+          runs: [],
+        }),
+      };
+      const answers: StationChangeTestOutcome[] = [];
+
+      Object.assign(memory.searchRepository, {
+        locked: async (id: SearchId) => {
+          Object.assign(memory.searchRepository, { locked });
+          answers.push(await asked(fix));
+
+          return locked(id);
+        },
+      });
+      answers.push(await asked(fix));
+
+      expect(answers[0]).toMatchObject({ outcome: 'started', mode: 'test' });
+      expect(answers[1]).toEqual(answers[0]);
+      expect(searches().map((each) => each.isActive)).toEqual([false, true]);
     });
 
     it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {

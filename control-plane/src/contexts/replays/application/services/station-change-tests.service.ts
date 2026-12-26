@@ -47,6 +47,7 @@ import { RequestLimitReachedError } from '@replays/domain/exceptions/request-lim
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
 import { SearchTakesNoRequestsError } from '@replays/domain/exceptions/search-takes-no-requests.error';
+import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import { UnsearchableRequestError } from '@replays/domain/exceptions/unsearchable-request.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
@@ -231,7 +232,10 @@ export class StationChangeTests {
       return await this.answered(request);
     } catch (error) {
       // The station left the line while the search was starting.
-      if (error instanceof ReplaySetStationGoneError) {
+      if (
+        error instanceof ReplaySetStationGoneError ||
+        error instanceof UnknownStationError
+      ) {
         return this.refused('station-gone');
       }
       throw error;
@@ -382,17 +386,11 @@ export class StationChangeTests {
 
     const { proposal } = checked;
 
-    if (request.pattern) {
-      return (
-        (active.aimsAt(request.pattern)
-          ? await this.earlierAnswer(active, request, proposal)
-          : null) ?? this.refused('search-running')
-      );
-    }
-
     return (
       (await this.earlierAnswer(active, request, proposal)) ??
-      this.joined(active, request, proposal, policy)
+      (request.pattern
+        ? this.refused('search-running')
+        : this.joined(active, request, proposal, policy))
     );
   }
 
@@ -514,7 +512,12 @@ export class StationChangeTests {
         return before.outcome;
       }
       if (!(await this.superseded(givingWay))) {
-        return this.refused('search-running');
+        // Another request took its place meanwhile, which may be this one sent twice.
+        const active = await this.searches.activeAtStation(stationId);
+
+        if (active) {
+          return this.joinedOrEarlier(active, request, station, policy);
+        }
       }
     }
 
@@ -805,7 +808,11 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     ask: Ask,
   ): StationChangeTestOutcome | null {
-    const earlier = search.askedAs(ask.requester, ask.name);
+    const earlier = search.earlierAsk(
+      ask.requester,
+      ask.name,
+      request.pattern ?? null,
+    );
 
     if (!earlier) {
       return null;
@@ -858,7 +865,11 @@ export class StationChangeTests {
     proposal: Proposal,
   ): Promise<StationChangeTestOutcome | null> {
     const candidates = await this.candidates.findMany(
-      search.requestedAs(proposal.requester, proposal.name),
+      search.earlierRequests(
+        proposal.requester,
+        proposal.name,
+        request.pattern ?? null,
+      ),
     );
     const earlier = candidates.find((each) =>
       each.fingerprint.equals(proposal.validated.fingerprint),
