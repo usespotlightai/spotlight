@@ -160,7 +160,7 @@ export class Notices implements NoticesPort {
       externalLink: input.externalLink
         ? NoticeExternalLink.of(input.externalLink)
         : null,
-      wording: NoticeWording.of({
+      wording: NoticeWording.fitting({
         headline: input.headline,
         points: input.points,
       }),

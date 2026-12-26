@@ -42,7 +42,7 @@ export class RequestChangeJudging {
 
       if (first) {
         // A judging the replay's ceiling stopped before any session is asked for again as the replay resumed.
-        const reopened = first.reopened(this.clock.now());
+        const reopened = first.reopened(request.judgedBy, this.clock.now());
 
         if (reopened !== first) {
           await this.judgings.save(reopened);
@@ -89,7 +89,7 @@ export class RequestChangeJudging {
     return 'requested';
   }
 
-  requeue(run: RunId): Promise<ChangeJudgingAgainAnswer> {
+  requeue(run: RunId, judgedBy: string): Promise<ChangeJudgingAgainAnswer> {
     return this.transaction.inTransaction(async () => {
       const first = await this.judgings.of(run, 1);
 
@@ -97,7 +97,7 @@ export class RequestChangeJudging {
         return 'unjudged';
       }
       if (!(await this.judgings.of(run, 2))) {
-        await this.judgings.add(first.requeued(this.clock.now()));
+        await this.judgings.add(first.requeued(judgedBy, this.clock.now()));
       }
 
       return 'requested';

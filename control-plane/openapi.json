@@ -25961,7 +25961,7 @@
             }
           },
           "409": {
-            "description": "The station has no held judge proposal, or has an open config pull request",
+            "description": "The station has no held judge proposal, its live config changed since that one was proved, or it has an open config pull request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -54943,6 +54943,10 @@
           "unstable": {
             "type": "boolean",
             "description": "It agreed with itself less than 0.8 of the time, so its verdicts are partly chance"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
           }
         },
         "required": [
@@ -54951,7 +54955,8 @@
           "agreed",
           "pending",
           "agreement",
-          "unstable"
+          "unstable",
+          "unread"
         ]
       },
       "FlakyCheckResponseDto": {

@@ -337,6 +337,10 @@ const noticing = () =>
       advise: async (notice) => {
         advised.push(notice);
       },
+      adviseUntilEnded: async (notice) => {
+        advised.push(notice);
+      },
+      endAdvice: async () => undefined,
     },
     { caveatAt: async () => null },
   );
