@@ -346,6 +346,34 @@ describe('RefreshConnections', () => {
     );
   });
 
+  it('leaves the tokens alone of a connection that was made again just after it was claimed', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    const save = connections.save.bind(connections);
+    vi.spyOn(connections, 'save').mockImplementationOnce(async (claimed) => {
+      await save(claimed);
+      await save(
+        present(await storedNow(connections)).reconnectedWith(
+          OAuthTokens.of({
+            accessToken: 'xoxb-again',
+            refreshToken: 'xoxe-again',
+          }),
+          claimed.client,
+          goingTo('https://slack.com').refreshingAt(
+            'https://slack.com/api/oauth.v2.access',
+          ),
+          NOW,
+        ),
+      );
+    });
+
+    await it.refresh();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again',
+    );
+  });
+
   it('does not refresh a connection made through another OAuth client, and asks to connect again', async () => {
     const { it, connections, refresh, info } = refreshing([
       nearing({ client: 'c-old' }),
