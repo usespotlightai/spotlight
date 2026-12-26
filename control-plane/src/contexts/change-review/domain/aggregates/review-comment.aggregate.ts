@@ -15,6 +15,7 @@ import type { ReviewCommentId } from '@change-review/domain/value-objects/review
 import type { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -646,10 +647,14 @@ export class ReviewComment extends EventRecorder {
       : (changedOnGitHubAt ?? this.changedOnGitHubAt);
 
     if (this.pendingOwnEdits.includes(edited)) {
-      return this.with({
+      const cameBack = this.with({
         pendingOwnEdits: this.pendingOwnEdits.filter((each) => each !== edited),
         changedOnGitHubAt: heard,
       });
+
+      return edited !== this.body && this.hasLastSaid(edited, changedOnGitHubAt)
+        ? cameBack.with({ body: edited, editedAt: at })
+        : cameBack;
     }
     if (stale) {
       return this;
@@ -665,6 +670,17 @@ export class ReviewComment extends EventRecorder {
       editedAt: at,
       changedOnGitHubAt: heard,
     });
+  }
+
+  // Whether these words, which Spotlight sent last, are the newest on GitHub: they replaced what someone wrote there, heard of only after they were sent.
+  private hasLastSaid(body: string, changedOnGitHubAt: Date | null): boolean {
+    return (
+      !this.editPending &&
+      itemAt(this.pendingOwnEdits, this.pendingOwnEdits.length - 1) === body &&
+      changedOnGitHubAt !== null &&
+      this.changedOnGitHubAt !== null &&
+      changedOnGitHubAt.getTime() > this.changedOnGitHubAt.getTime()
+    );
   }
 
   deletedOnGitHub(): ReviewComment {

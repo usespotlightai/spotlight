@@ -370,6 +370,28 @@ describe('ReviewComment', () => {
     expect(cameBack.editedOnGitHub('Theirs', NOW, at(3)).body).toBe('Theirs');
   });
 
+  it('says its own edit again once that comes back, where an older one on GitHub is heard after it was sent', () => {
+    const at = (minute: number) => new Date(NOW.getTime() + minute * 60_000);
+    const heardLate = drafted()
+      .submittedIn(ReviewId.of('review_1'))
+      .postedAs({ id: 42, url: 'https://github.com/c/42' })
+      .edited('Mine', ADA, NOW)
+      .editSent('Mine')
+      .editedOnGitHub('Theirs', at(3), at(1));
+
+    expect(heardLate.editedOnGitHub('Mine', at(4), at(2)).body).toBe('Mine');
+    expect(
+      heardLate.edited('Newer', ADA, at(3)).editedOnGitHub('Mine', at(4), at(2))
+        .body,
+    ).toBe('Newer');
+    expect(
+      heardLate
+        .edited('Newer', ADA, at(3))
+        .editSent('Newer')
+        .editedOnGitHub('Mine', at(4), at(2)).body,
+    ).toBe('Newer');
+  });
+
   it('ignores an edit made on GitHub while its own is still pending', () => {
     const pending = drafted()
       .submittedIn(ReviewId.of('review_1'))
