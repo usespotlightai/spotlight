@@ -279,6 +279,25 @@ const keptAtStation = (set: ReplaySet = aSet(3)): ReplaySet => {
   return set;
 };
 
+const withOneRunMore = (set: ReplaySet): ReplaySet =>
+  set.refresh(
+    referenced({
+      add: [
+        {
+          runId: RunId.of('original_9'),
+          taskId: TaskId.of('task_9'),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        },
+      ],
+      remove: [],
+    }),
+    NOW,
+    SetUsers.none(),
+  );
+
 const evaluations = () =>
   new CheckEvaluations(
     memory.replayRepository,
@@ -401,7 +420,7 @@ const wantedBaselines = () =>
       each instanceof ReplayBaselineRequested,
   );
 
-const startingBaselines = async () => {
+const startingBaselines = async (judges = judgesReading()) => {
   const starting = new StartWantedBaseline(
     checks,
     memory.setRepository,
@@ -409,7 +428,7 @@ const startingBaselines = async () => {
     memory.candidateRepository,
     CLOCK,
     TRANSACTION,
-    judgesReading(),
+    judges,
   );
 
   for (const each of wantedBaselines()) {
@@ -540,6 +559,51 @@ describe('StartReplayCheckHandler', () => {
     expect(checks.stored.size).toBe(1);
   });
 
+  it('starts one check when two ask for the same change at once, and keeps no config for the other', async () => {
+    keptAtStation();
+    const { add } = memory.candidateRepository;
+    const other: ReplayCheckStartedOutcome[] = [];
+    vi.spyOn(memory.candidateRepository, 'add').mockImplementationOnce(
+      async (candidate) => {
+        other.push(await start());
+        await add(candidate);
+      },
+    );
+
+    const late = await start();
+    const first = idOf(present(other[0]));
+
+    expect(late).toEqual({ outcome: 'reused', id: first });
+    expect(checks.stored.size).toBe(1);
+    expect(
+      [...memory.replays.values()].filter((each) => !each.baseline),
+    ).toHaveLength(1);
+    expect(
+      [...memory.candidates.values()].filter((each) => each.kind === 'planned'),
+    ).toHaveLength(1);
+  });
+
+  it('finds the check another started at once on a set that gained a run since this one read it', async () => {
+    const set = keptAtStation();
+    const { add } = memory.candidateRepository;
+    const other: ReplayCheckStartedOutcome[] = [];
+    vi.spyOn(memory.candidateRepository, 'add').mockImplementationOnce(
+      async (candidate) => {
+        memory.sets.set(set.id.value, withOneRunMore(set));
+        other.push(await start());
+        await add(candidate);
+      },
+    );
+
+    const late = await start();
+
+    expect(late).toEqual({
+      outcome: 'reused',
+      id: idOf(present(other[0])),
+    });
+    expect(checks.stored.size).toBe(1);
+  });
+
   it('starts another attempt once the earlier one is undecided, the threshold changed, or the set changed', async () => {
     const set = keptAtStation();
     const first = idOf(await start());
@@ -560,26 +624,7 @@ describe('StartReplayCheckHandler', () => {
     const third = idOf(await start());
     expect(checkOf(third).attempt).toBe(3);
 
-    memory.sets.set(
-      set.id.value,
-      set.refresh(
-        referenced({
-          add: [
-            {
-              runId: RunId.of('original_9'),
-              taskId: TaskId.of('task_9'),
-              stationId: STATION.stationId,
-              unreplayableReason: null,
-              reason: null,
-              endedAt: NOW,
-            },
-          ],
-          remove: [],
-        }),
-        NOW,
-        SetUsers.none(),
-      ),
-    );
+    memory.sets.set(set.id.value, withOneRunMore(set));
     const fourth = idOf(await start());
     expect(checkOf(fourth).attempt).toBe(4);
     expect(await start()).toEqual({ outcome: 'reused', id: fourth });
@@ -1357,6 +1402,17 @@ describe('StopReplayCheckHandler', () => {
     expect([...memory.replays.values()].some((each) => each.baseline)).toBe(
       false,
     );
+    expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
+  });
+
+  it('starts no baseline while the team has no judge, and keeps no config for it', async () => {
+    keptAtStation();
+    await start();
+    const wanted = present(wantedBaselines()[0]);
+
+    await startingBaselines(judgesReading(() => ({ status: 'unset' })));
+
+    expect(memory.replays.has(wanted.baselineId.value)).toBe(false);
     expect(memory.candidates.has(wanted.candidateId.value)).toBe(false);
   });
 

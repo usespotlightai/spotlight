@@ -63,6 +63,7 @@ const factsOf = (paths: readonly string[]): RunFacts =>
     workspaceId: WorkspaceId.of('ws_1'),
     ended: true,
     startedFrom: {
+      attempt: 1,
       archiveId: null,
       archiveRestoredFrom: null,
       at: new Date('2026-11-11T09:00:00.000Z'),

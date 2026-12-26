@@ -27445,7 +27445,7 @@
             "description": "The caller is not a member of the team, nor a workspace admin"
           },
           "422": {
-            "description": "A comment or request for changes that says nothing"
+            "description": "A comment or request for changes that says nothing, or a change stack that is not of the task and repository"
           }
         },
         "summary": "Submit your drafts as a review; it posts to the pull request, once the task has one",
@@ -34794,7 +34794,7 @@
             "description": "What integrations call it. Immutable: changing it means replacing the secret"
           },
           "bindings": {
-            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it",
+            "description": "The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretBindingResponseDto"
@@ -60139,6 +60139,10 @@
             "type": "string",
             "example": "docs",
             "description": "The repository the review is on; it takes that repository’s drafts and goes to its pull request"
+          },
+          "changeStack": {
+            "type": "string",
+            "description": "The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment"
           }
         },
         "required": [

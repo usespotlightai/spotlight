@@ -18,7 +18,11 @@ describe('a gate that is stopped', () => {
 
     expect(stopped.stoppedFor).toBe('requested');
     expect(stopped.isClosed).toBe(true);
-    for (const over of [stopped, waiting.close(), SearchGate.of(TERMS)]) {
+    for (const over of [
+      stopped,
+      waiting.closedWith([]),
+      SearchGate.of(TERMS),
+    ]) {
       expect(() => over.stopped('turned-off')).toThrow(InvalidSearchError);
     }
   });

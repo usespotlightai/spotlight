@@ -533,7 +533,7 @@ describe('StationSearchSchedule', () => {
     expect(withdrawn.alertPendingSince).toEqual(later(3));
     expect(withdrawn.lastStartedAt).toBeNull();
     expect(withdrawn.searchedTasks).toEqual([]);
-    expect(withdrawn.checkAfter).toEqual(later(3));
+    expect(withdrawn.checkAfter).toEqual(later(1));
     expect(withdrawn.pendingSteps).toEqual([]);
   });
 
@@ -558,6 +558,21 @@ describe('StationSearchSchedule', () => {
       searchedTasks: [],
       pendingSteps: [],
     });
+  });
+
+  it('is due again once a start is withdrawn, also when a look since then made it wait for the period of that start', () => {
+    const start = { ...automatic(), searched: tasks('a'), inSet: tasks('a') };
+    const waiting = created()
+      .started({ ...start, at: later(2), cooldownMilliseconds: 100 })
+      .postponed(later(702));
+    const withdrawn = waiting.stepWithdrawn({
+      kind: 'start',
+      searchId: start.searchId,
+      request: null,
+    });
+
+    expect(withdrawn.lastStartedAt).toBeNull();
+    expect(withdrawn.isDue(later(3))).toBe(true);
   });
 
   it('keeps a later start when an earlier start is withdrawn, and undoes a step once', () => {

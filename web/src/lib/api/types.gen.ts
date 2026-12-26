@@ -2248,7 +2248,7 @@ export type SecretResourceResponseDto = {
    */
   name: string;
   /**
-   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it
+   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.
    */
   bindings: Array<SecretBindingResponseDto>;
   /**
@@ -13125,6 +13125,10 @@ export type SubmitReviewRequestDto = {
    * The repository the review is on; it takes that repository’s drafts and goes to its pull request
    */
   repository?: string;
+  /**
+   * The change stack that was on the page. The review covers its commit: an approval is an approval on GitHub only while the pull request is at that commit, and a comment otherwise. Without it, an approval is always a comment
+   */
+  changeStack?: string;
 };
 
 export type SubmitAssistResultRequestDto = {
@@ -27969,7 +27973,7 @@ export type SubmitReviewErrors = {
    */
   403: unknown;
   /**
-   * A comment or request for changes that says nothing
+   * A comment or request for changes that says nothing, or a change stack that is not of the task and repository
    */
   422: unknown;
 };

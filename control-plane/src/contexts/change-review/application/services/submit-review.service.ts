@@ -1,6 +1,7 @@
 import { Review } from '@change-review/domain/aggregates/review.aggregate';
 import type { ReviewCommentRepository } from '@change-review/domain/repositories/review-comment.repository';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
+import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
@@ -16,6 +17,7 @@ export interface ReviewSubmission {
   readonly author: ReviewAuthor;
   readonly verdict: string;
   readonly body: string;
+  readonly reviewedCommit: CommitSha | null;
 }
 
 export class SubmitReview {
@@ -38,6 +40,7 @@ export class SubmitReview {
         author: submission.author,
         verdict: submission.verdict,
         body: submission.body,
+        reviewedCommit: submission.reviewedCommit,
         drafts: await this.comments.draftsOn(submission.task.id),
         now: this.clock.now(),
       });
