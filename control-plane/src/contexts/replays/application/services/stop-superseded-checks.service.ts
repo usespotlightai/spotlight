@@ -49,10 +49,10 @@ export class StopSupersededChecks {
   /**
    * An earlier check answers the newest push of a pull request again, so the
    * checks that still run for its other changes stop, all with the answer or
-   * none. Any other push it answers stops none. The set is locked last, as whoever locks both does: no
-   * check starts between the last look and the answer. If one started before
-   * that look, or a later push replaced the check, nothing is stopped and
-   * the request looks again.
+   * none. Any other push it answers stops none. The set is locked last, as
+   * whoever locks both does: no check starts between the last look and the
+   * answer. If one started or answered since the head was read, nothing is
+   * stopped and the request looks again.
    */
   async answersAgain(id: ReplayCheckId, push: AskedPush): Promise<void> {
     if (!push.isNewest) {
@@ -82,7 +82,6 @@ export class StopSupersededChecks {
       }
 
       await this.sets.locked(check.setId);
-      await this.standing(id);
 
       if (
         push.isFollowedBy(await this.ofPullRequest(check, ref)) ||
