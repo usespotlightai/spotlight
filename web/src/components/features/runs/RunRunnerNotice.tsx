@@ -1,7 +1,9 @@
 import { useParams } from 'react-router';
 
 import { HoldFix } from '@/components/features/runs/HoldFix';
+import { PlatformPoolOff } from '@/components/features/runs/PlatformPoolOff';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { usePlatformPool } from '@/hooks/usePlatformPool';
 import { formatDate } from '@/lib/date-format';
 import { t } from '@/lib/i18n';
 import { nonEmpty } from '@/lib/non-empty';
@@ -19,6 +21,11 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const reason = waitReason(run, harnesses);
   const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
   const held = heldHarnessOf(run.waiting);
+  const platformPool = usePlatformPool(slug);
+  const off =
+    run.waiting?.reason === 'platform-pool-disabled' &&
+    platformPool !== null &&
+    nonEmpty(slug);
 
   if (nonEmpty(paused)) {
     return (
@@ -50,7 +57,11 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
         <span className="font-medium text-foreground">
           {t('runs.runRunnerNotice.waiting')}
         </span>{' '}
-        {reason}{' '}
+        {off ? (
+          <PlatformPoolOff slug={slug} platformPool={platformPool} />
+        ) : (
+          reason
+        )}{' '}
         <time
           dateTime={run.waiting.since}
           title={formatDate(new Date(run.waiting.since), {

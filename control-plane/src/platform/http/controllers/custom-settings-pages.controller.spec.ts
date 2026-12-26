@@ -23,7 +23,15 @@ const controller = (pages: Env['SPOTLIGHT_CUSTOM_SETTINGS_PAGES']) =>
 describe('CustomSettingsPagesController', () => {
   it('lists the custom settings pages of the deployment', () => {
     expect(controller([handbook]).handle()).toEqual({
-      pages: [handbook],
+      pages: [{ ...handbook, platformPool: null }],
+    });
+  });
+
+  it('says which page turns the platform pool on', () => {
+    const platformPool = { name: 'Sandboxes', description: 'No setup.' };
+
+    expect(controller([{ ...handbook, platformPool }]).handle()).toEqual({
+      pages: [{ ...handbook, platformPool }],
     });
   });
 

@@ -89,12 +89,21 @@ const onboarding = (teamId: string): OnboardingResponseDto => ({
     },
     {
       key: 'harness',
-      title: 'Connect a host',
-      description:
-        'A runner with an agent harness installed, such as Claude Code.',
-      done: settingsWorld().fleet.runners.some(
-        (runner) => runner.harnesses.length > 0,
-      ),
+      ...(settingsWorld().customPages.some((page) => page.platformPool)
+        ? {
+            title: 'Choose where agents run',
+            description: 'In the cloud, on your own hosts, or both.',
+          }
+        : {
+            title: 'Connect a host',
+            description:
+              'A runner with an agent harness installed, such as Claude Code.',
+          }),
+      done:
+        settingsWorld().platformPoolOn ||
+        settingsWorld().fleet.runners.some(
+          (runner) => runner.harnesses.length > 0,
+        ),
     },
     {
       key: 'configuration',
@@ -479,11 +488,16 @@ const workspaceHandlers = [
       return notFound();
     }
 
-    const { hosts, runners } = settingsWorld().fleet;
+    const { fleet, platformPoolOn } = settingsWorld();
+    const { hosts, runners } = fleet;
     return json({
       hosts,
       runners,
-      readyToRun: hosts.some((host) => host.online) || runners.length > 0,
+      readyToRun:
+        platformPoolOn ||
+        hosts.some((host) => host.online) ||
+        runners.length > 0,
+      platformPoolOn,
     });
   }),
 

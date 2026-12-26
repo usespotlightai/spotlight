@@ -58,6 +58,7 @@ export class WelcomeTeam {
         noteBody: TaskNoteBody.of(
           listed({
             platform: await this.runners.hasPlatformRunners(team.workspaceId),
+            selfService: this.runners.platformPoolSelfService(),
           }),
         ),
         owner: team.owner,

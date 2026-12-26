@@ -14,6 +14,7 @@
   "agentQueued": {
     "startsWhenRunnerFree": "The agent starts when a runner is free.",
     "queued": "Queued. {{why}}",
+    "queuedOnly": "Queued.",
     "noHostForAdmin": "Queued. No host serves this workspace. <host>Add a host</host>",
     "noHostForMember": "Queued. No host serves this workspace. Ask an admin to add one."
   },

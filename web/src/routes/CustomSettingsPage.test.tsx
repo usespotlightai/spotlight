@@ -18,6 +18,7 @@ const handbook: CustomSettingsPageDto = {
   roles: ['owner'],
   script: '/handbook/element.js',
   element: ELEMENT,
+  platformPool: null,
 };
 
 const pages = vi.fn<() => unknown>();

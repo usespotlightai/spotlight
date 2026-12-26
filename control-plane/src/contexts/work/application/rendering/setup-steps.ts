@@ -11,9 +11,11 @@ interface Wording {
   readonly description: string;
 }
 
-// Whether the deployment gives the workspace platform runners, so the team has nothing to connect.
 export interface SetupRunners {
+  // The deployment gives the workspace platform runners, so the team has nothing to connect.
   readonly platform: boolean;
+  // The workspace turns the platform runners on itself, so the team chooses between them and its own hosts.
+  readonly selfService: boolean;
 }
 
 const WORDING: Record<SetupStepKey, Wording> = {
@@ -42,8 +44,22 @@ const PLATFORM_RUNNERS: Wording = {
     'This deployment gives your workspace runners, so your team can start without connecting anything. Runs on them use their default image. To run a repository in another image, or to run agents on your own computers or cloud, connect a host or a pool on the Runners page.',
 };
 
-const wordingOf = (key: SetupStepKey, runners: SetupRunners): Wording =>
-  key === 'harness' && runners.platform ? PLATFORM_RUNNERS : WORDING[key];
+const SELF_SERVICE_RUNNERS: Wording = {
+  title: 'Choose where agents run',
+  description: 'In the cloud, on your own hosts, or both.',
+};
+
+const wordingOf = (key: SetupStepKey, runners: SetupRunners): Wording => {
+  if (key !== 'harness') {
+    return WORDING[key];
+  }
+
+  if (runners.selfService) {
+    return SELF_SERVICE_RUNNERS;
+  }
+
+  return runners.platform ? PLATFORM_RUNNERS : WORDING[key];
+};
 
 export const listed = (runners: SetupRunners): string =>
   SETUP_STEPS.map((key, index) => {

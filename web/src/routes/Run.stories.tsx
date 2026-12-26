@@ -7,7 +7,13 @@ import { world } from '@/mocks/world';
 import { onHoldBy } from '@/mocks/world/holds';
 import { MAYA, SAM } from '@/mocks/world/people';
 import { waitingFor } from '@/mocks/world/run-progress';
-import { choice, type PageArgs, pageStory } from '@/stories/application';
+import { offerSandboxes } from '@/mocks/world/settings';
+import {
+  choice,
+  type PageArgs,
+  pageStory,
+  toggle,
+} from '@/stories/application';
 
 type RunArgs = {
   readonly run:
@@ -26,6 +32,7 @@ type RunArgs = {
     | 'no-pool-keeps-its-working-copies'
     | 'no-pool-matches'
     | 'platform-pool-disabled';
+  readonly sandboxesOffered: boolean;
 };
 
 const meta = {
@@ -37,6 +44,7 @@ const meta = {
       run: 'run_retries_2',
       hold: 'none',
       waiting: 'none',
+      sandboxesOffered: false,
     },
     argTypes: {
       run: choice('Run', {
@@ -61,8 +69,10 @@ const meta = {
         'no-pool-matches': 'For a pool that fits',
         'platform-pool-disabled': 'For the platform pool, which is off',
       }),
+      sandboxesOffered: toggle('A settings page turns the platform pool on'),
     },
-    world: ({ hold, waiting }) => {
+    world: ({ hold, waiting, sandboxesOffered }) => {
+      if (sandboxesOffered) offerSandboxes();
       if (waiting !== 'none') {
         world().runs.task_retries = waitingFor(
           entryOf(world().runs, 'task_retries') ?? [],
@@ -219,6 +229,29 @@ export const WaitingForThePlatformPoolToBeOn: Story = {
   play: waitsBecause(
     /Only the platform pool can take this run, and it is off for this workspace/,
   ),
+};
+
+const FOR_SANDBOXES = {
+  run: 'run_retries_3',
+  waiting: 'platform-pool-disabled',
+  sandboxesOffered: true,
+} as const;
+
+export const WaitingForSandboxes: Story = {
+  args: FOR_SANDBOXES,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: 'Turn on Cloud sandboxes' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'add a host' }),
+    ).toBeVisible();
+  },
+};
+
+export const WaitingForSandboxesAsAMember: Story = {
+  args: { ...FOR_SANDBOXES, account: 'member' },
+  play: waitsBecause(/Ask an owner to turn on Cloud sandboxes/),
 };
 
 export const Loading: Story = {

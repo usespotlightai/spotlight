@@ -2,6 +2,7 @@ import { CircleDot, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { PlatformPoolOff } from '@/components/features/runs/PlatformPoolOff';
 import {
   ATTENTION_ICON,
   AttentionRow,
@@ -10,6 +11,7 @@ import { StopRunning } from '@/components/features/stations/activity/StopRunning
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { usePlatformPool } from '@/hooks/usePlatformPool';
 import { t } from '@/lib/i18n';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
@@ -17,6 +19,7 @@ import {
   calibrationDetailOf,
   calibrationTitleOf,
   calibrationWaitOf,
+  calibrationWaitsForPoolOf,
   capsOpenWork,
   checkDetailOf,
   checkPlanOf,
@@ -145,6 +148,7 @@ function OpenWorkRow({
   onStopped: (note: string | null) => void;
 }) {
   const { data: harnesses } = useHarnesses();
+  const platformPool = usePlatformPool(slug);
 
   switch (work.kind) {
     case 'search':
@@ -166,13 +170,27 @@ function OpenWorkRow({
           }
         />
       );
-    case 'calibration':
+    case 'calibration': {
+      const poolWait = platformPool
+        ? calibrationWaitsForPoolOf(work.calibration)
+        : null;
+
       return (
         <AttentionRow
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={calibrationTitleOf(work.calibration)}
           detail={calibrationDetailOf(work.calibration)}
-          notes={nonNull(calibrationWaitOf(work.calibration, harnesses))}
+          notes={nonNull(
+            poolWait ?? calibrationWaitOf(work.calibration, harnesses),
+          )}
+          links={
+            platformPool &&
+            poolWait !== null && (
+              <span className="text-muted-foreground break-words">
+                <PlatformPoolOff slug={slug} platformPool={platformPool} />
+              </span>
+            )
+          }
           action={
             <StopRunning
               target={{
@@ -186,6 +204,7 @@ function OpenWorkRow({
           }
         />
       );
+    }
     case 'check':
       return (
         <AttentionRow

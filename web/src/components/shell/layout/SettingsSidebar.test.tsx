@@ -28,6 +28,7 @@ const page = (
   roles,
   script: `/${id}/element.js`,
   element: `x-${id}-page`,
+  platformPool: null,
 });
 
 const show = (role: Role) =>
