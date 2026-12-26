@@ -29,6 +29,7 @@ import {
 const ROOT = resolve(__dirname, '..');
 const CRUISER_CONFIG = '.dependency-cruiser.cjs';
 const MAP_DOC = 'docs/context-map.md';
+
 const reachedFrom = (context: ContextName): ContextName[] => {
   const reached = reachableFrom(context);
 
