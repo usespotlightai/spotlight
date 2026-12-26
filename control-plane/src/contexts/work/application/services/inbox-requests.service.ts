@@ -77,7 +77,7 @@ export class InboxRequests implements InboxRequestsPort {
       if (existing) {
         await this.changed(
           existing,
-          existing.asksAgain(asks, this.clock.now()),
+          existing.asksAgain(asks, input.newestAt, this.clock.now()),
         );
         return;
       }

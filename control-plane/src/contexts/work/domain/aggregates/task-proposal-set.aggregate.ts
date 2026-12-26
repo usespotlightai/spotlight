@@ -124,9 +124,20 @@ export class TaskProposalSet extends EventRecorder {
   }
 
   openOf(runId: RunId): number {
+    return this.openEntriesOf(runId).length;
+  }
+
+  /** When the run made the newest of its proposals that are still open; null where none is. */
+  newestOpenOf(runId: RunId): Date | null {
+    const open = this.openEntriesOf(runId);
+
+    return itemAt(open, open.length - 1)?.proposedAt ?? null;
+  }
+
+  private openEntriesOf(runId: RunId): readonly TaskProposalEntry[] {
     return this.entries.filter(
       (each) => each.runId.equals(runId) && each.proposal.isOpen,
-    ).length;
+    );
   }
 
   propose(input: {

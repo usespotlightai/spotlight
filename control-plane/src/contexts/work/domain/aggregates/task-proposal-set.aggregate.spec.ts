@@ -43,6 +43,7 @@ const proposed = (
     replaces?: readonly number[];
     blockedBy?: readonly number[];
     blockedByTasks?: readonly TaskId[];
+    at?: Date;
   } = {},
 ): TaskProposalSet => {
   const runId = more.runId ?? RUN;
@@ -57,7 +58,7 @@ const proposed = (
     replaces: more.replaces,
     blockedBy: more.blockedBy,
     blockedByTasks: more.blockedByTasks,
-    at: NOW,
+    at: more.at ?? NOW,
   });
 };
 
@@ -124,6 +125,16 @@ describe('TaskProposalSet', () => {
     expect(restored.pullEvents()).toEqual([
       new TaskProposalRestored(TASK, WORKSPACE, RUN, 1),
     ]);
+  });
+
+  it('knows when the run made its newest proposal that is still open', () => {
+    const later = new Date(NOW.getTime() + 60_000);
+    const set = proposed(proposed(fresh(), 'Back off'), 'Log', { at: later });
+
+    expect(set.newestOpenOf(RUN)).toEqual(later);
+    expect(set.dismiss(2, later).newestOpenOf(RUN)).toEqual(NOW);
+    expect(set.dismiss(2, later).restore(2).newestOpenOf(RUN)).toEqual(later);
+    expect(set.newestOpenOf(NEXT_RUN)).toBeNull();
   });
 
   it('replaces open proposals and tells each run whose proposals it replaced', () => {
