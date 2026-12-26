@@ -26,6 +26,10 @@ export const ProposedCanaryComments = {
     return `Spotlight did not start the canary this pull request describes: ${WHY[refusal.reason]}${nonEmpty(refusal.detail) ? ` (${refusal.detail})` : ''}. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.`;
   },
 
+  mergeUnanswered(): string {
+    return 'Spotlight asked GitHub to merge this pull request and could not tell whether it did. If it is still open, Spotlight tries again every few hours; merge it yourself sooner, or close it.';
+  },
+
   notMerged(): string {
     return 'Spotlight could not merge this pull request when it opened: the live config moved on, or GitHub refused the merge, for example while required checks run. Spotlight tries again every few hours while it stays open; merge it yourself sooner, or close it.';
   },

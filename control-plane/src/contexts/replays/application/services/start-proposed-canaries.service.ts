@@ -1,5 +1,6 @@
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import { ProposedCanaryComments } from '@replays/application/rendering/proposed-canary-comments';
+import { standingOf } from '@replays/application/services/pull-request-standing';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -85,6 +86,8 @@ export class StartProposedCanaries {
       return;
     }
 
+    let asked = false;
+
     try {
       const status = await this.configs.statusOf(pullRequest.workspaceId, at);
 
@@ -104,14 +107,32 @@ export class StartProposedCanaries {
         return;
       }
 
+      asked = true;
       await this.configs.merged(pullRequest.workspaceId, at, head);
     } catch (error) {
       this.logger.warn(
         { err: error, pullRequestId: pullRequest.id.value },
         'An unused skill’s removal could not be merged: it waits for a person',
       );
-      if (sayRefusal) {
-        await this.commented(pullRequest, ProposedCanaryComments.notMerged());
+      if (!sayRefusal) {
+        return;
+      }
+
+      const { state } = await standingOf(
+        this.configs,
+        this.logger,
+        pullRequest.workspaceId,
+        at,
+        head,
+      );
+
+      if (state === 'open' || state === 'unknown') {
+        await this.commented(
+          pullRequest,
+          asked && state === 'unknown'
+            ? ProposedCanaryComments.mergeUnanswered()
+            : ProposedCanaryComments.notMerged(),
+        );
       }
     }
   }

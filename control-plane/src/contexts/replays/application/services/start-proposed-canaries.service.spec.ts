@@ -66,11 +66,14 @@ const proposed = (input: {
   live?: StationFingerprint;
   started?: CanaryStart;
   merging?: Error;
+  // What GitHub says of it once it did not merge.
+  afterwards?: ConfigPullRequestStatus['state'] | 'no answer';
 }) => {
   const pullRequest = openedWith(input.route);
   const merged: string[] = [];
   const comments: string[] = [];
   const starts: unknown[] = [];
+  let tried = false;
   const service = new StartProposedCanaries(
     partial<ConfigPullRequestRepository>({ find: async () => pullRequest }),
     partial<StartCanary>({
@@ -86,11 +89,17 @@ const proposed = (input: {
       },
     }),
     partial<ConfigRepositoryPort>({
-      statusOf: async () => ({
-        state: input.status ?? 'open',
-        closedAt: null,
-      }),
+      statusOf: async () => {
+        const state = (tried ? input.afterwards : input.status) ?? 'open';
+
+        if (state === 'no answer') {
+          throw new Error('GitHub is down');
+        }
+
+        return { state, closedAt: null, head: 'c'.repeat(40) };
+      },
       merged: async (_workspace, _at, head) => {
+        tried = true;
         if (input.merging) {
           throw input.merging;
         }
@@ -168,6 +177,35 @@ describe('StartProposedCanaries (DOP-16)', () => {
     expect(moved.merged).toEqual([]);
     expect(moved.comments).toHaveLength(1);
     expect(refused.comments).toEqual(moved.comments);
+  });
+
+  it.each(['merged', 'closed'] as const)(
+    'does not say that it could not merge a removal that GitHub has %s by then',
+    async (afterwards) => {
+      const refused = proposed({
+        route: REMOVAL,
+        merging: new Error('Pull Request is not mergeable'),
+        afterwards,
+      });
+
+      await refused.opened();
+
+      expect(refused.comments).toEqual([]);
+    },
+  );
+
+  it('does not say that it could not merge a removal when GitHub does not say whether it did', async () => {
+    const unanswered = proposed({
+      route: REMOVAL,
+      merging: new Error('No answer came'),
+      afterwards: 'no answer',
+    });
+
+    await unanswered.opened();
+
+    expect(unanswered.comments).toEqual([
+      'Spotlight asked GitHub to merge this pull request and could not tell whether it did. If it is still open, Spotlight tries again every few hours; merge it yourself sooner, or close it.',
+    ]);
   });
 
   it('does nothing for a removal the line only suggests, a change left to a person, or one GitHub already settled', async () => {
