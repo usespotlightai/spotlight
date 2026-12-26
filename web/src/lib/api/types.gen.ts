@@ -2248,7 +2248,7 @@ export type SecretResourceResponseDto = {
    */
   name: string;
   /**
-   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it
+   * The only hosts the secret is ever sent to, and how; a request anywhere else goes without it. Spotlight sends the secret only over https on port 443.
    */
   bindings: Array<SecretBindingResponseDto>;
   /**
