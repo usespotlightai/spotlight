@@ -66,6 +66,13 @@ describe('entry checks mapper', () => {
           judging: EntryJudging.judged(verdict),
         },
       ),
-    ).toMatchObject({ succeeded: null, concluded: true });
+    ).toMatchObject({
+      succeeded: null,
+      concluded: true,
+      reasons: [
+        { code: 'check-skipped', detail: 'result-lost' },
+        { code: 'judged' },
+      ],
+    });
   });
 });

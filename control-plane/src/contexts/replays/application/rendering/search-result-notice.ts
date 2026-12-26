@@ -23,6 +23,7 @@ import type {
   CandidateProof,
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
+import { RESULT_LOST } from '@replays/domain/value-objects/check-skip';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
@@ -373,6 +374,9 @@ const liveOf = (summary: SearchSummary): readonly string[] =>
     ? [`Live config: ${successOn(summary.live.searched)}.`]
     : [];
 
+const runsOf = (skipped: readonly SkippedChecks[]): number =>
+  skipped.reduce((sum, each) => sum + each.runs, 0);
+
 const skipsOf = (skipped: readonly SkippedChecks[]): string =>
   skipped.length === 1
     ? CHECK_SKIPS[skipped[0].skip]
@@ -382,17 +386,29 @@ const skipsOf = (skipped: readonly SkippedChecks[]): string =>
 
 const checksOf = (summary: SearchSummary): readonly string[] => {
   const { ran, skipped } = summary.checks;
-  const unchecked = skipped.reduce((sum, each) => sum + each.runs, 0);
+  const notRun = skipped.filter((each) => each.skip !== RESULT_LOST);
+  const lost = runsOf(skipped) - runsOf(notRun);
+  const all = counted(ran + runsOf(skipped), 'replayed run', 'replayed runs');
 
-  if (unchecked > 0) {
-    return [
-      `Checks did not run in ${unchecked} of ${counted(ran + unchecked, 'replayed run', 'replayed runs')}: ${skipsOf(skipped)}. A run without checks counts only when the judge fails it.`,
-    ];
+  if (runsOf(skipped) === 0) {
+    return ran > 0 ? [`Checks ran in ${all}.`] : [];
   }
 
-  return ran > 0
-    ? [`Checks ran in ${counted(ran, 'replayed run', 'replayed runs')}.`]
-    : [];
+  return [
+    [
+      ...(notRun.length > 0
+        ? [
+            `Checks did not run in ${runsOf(notRun)} of ${all}: ${skipsOf(notRun)}.`,
+          ]
+        : []),
+      ...(lost > 0
+        ? [`${CHECK_SKIPS[RESULT_LOST]} in ${lost} of ${all}.`]
+        : []),
+      lost > 0
+        ? 'A run without a check result counts only when the judge fails it.'
+        : 'A run without checks counts only when the judge fails it.',
+    ].join(' '),
+  ];
 };
 
 const liveReplayOf = (summary: SearchSummary): string => {

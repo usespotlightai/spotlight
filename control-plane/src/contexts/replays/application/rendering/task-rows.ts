@@ -4,7 +4,10 @@ import type {
   TaskSide,
 } from '@replays/application/dto/task-rows.dto';
 import type { EntryComparison } from '@replays/domain/services/replay-results';
-import type { CheckSkip } from '@replays/domain/value-objects/check-skip';
+import {
+  type CheckSkip,
+  RESULT_LOST,
+} from '@replays/domain/value-objects/check-skip';
 import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import type {
   EntryReason,
@@ -90,6 +93,7 @@ export const CHECK_SKIPS: Readonly<Record<CheckSkip, string>> = {
   skipped: 'the checks were skipped',
   'not-generated': 'the change was not made',
   'no-check-asked': 'the candidate has no check command',
+  'result-lost': 'Spotlight lost the result of the checks',
 };
 
 const UNJUDGED: Readonly<Record<Unjudged, string>> = {
@@ -163,6 +167,11 @@ const oneLine = (text: string): string => {
 };
 
 const sentenceOf = (reason: EntryReason): string => {
+  // These checks ran, so nothing says they could not.
+  if (reason.code === 'check-skipped' && reason.detail === RESULT_LOST) {
+    return `${CHECK_SKIPS[RESULT_LOST]}.`;
+  }
+
   const detail = detailOf(reason);
   const text = nonEmpty(detail)
     ? `${REASONS[reason.code]}: ${detail}`

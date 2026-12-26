@@ -278,6 +278,28 @@ describe('SearchResultWording', () => {
     ]);
   });
 
+  it('says that the result of checks was lost, never that they did not run', () => {
+    const pointsOf = (skipped: SearchSummary['checks']['skipped']) =>
+      SearchResultWording.declined(
+        'Build',
+        'no-candidate',
+        [{ ...REQUESTED, replayed: null }],
+        { ...SUMMARY, checks: { ran: 7, skipped } },
+      ).points;
+
+    expect(pointsOf([{ skip: 'result-lost', runs: 1 }])).toContain(
+      'Spotlight lost the result of the checks in 1 of 8 replayed runs. A run without a check result counts only when the judge fails it.',
+    );
+    expect(
+      pointsOf([
+        { skip: 'checkout-failed', runs: 2 },
+        { skip: 'result-lost', runs: 1 },
+      ]),
+    ).toContain(
+      'Checks did not run in 2 of 10 replayed runs: the checkout failed. Spotlight lost the result of the checks in 1 of 10 replayed runs. A run without a check result counts only when the judge fails it.',
+    );
+  });
+
   it('tells each reason checks did not run, and what the search spent of its ceiling when another iteration did not fit', () => {
     expect(
       SearchResultWording.declined(

@@ -1714,6 +1714,26 @@ describe('Replay', () => {
       expect(late.pullEvents()).toEqual([]);
     });
 
+    it('still takes a late result that says passed or failed once the replay ended', () => {
+      const failed = ChangeChecks.rehydrate({
+        state: 'failed',
+        failedAt: ['tests'],
+        why: null,
+      });
+      const ended = done(reserved(aReplay({ count: 1 }), 1))
+        .recordReview(run(0), passed, null, later(62_000))
+        .recordVerdict(run(0), REFERENCE_MET, later(63_000));
+      const refuted = ended.recordReview(run(0), failed, null, later(64_000));
+
+      expect(ended.current).toBe('finished');
+      expect(refuted.entries[0]?.checks?.state).toBe('failed');
+      expect(refuted.entries[0]?.succeeded).toBe(false);
+      expect(
+        refuted.recordReview(run(0), passed, null, later(65_000)).entries[0]
+          ?.succeeded,
+      ).toBe(true);
+    });
+
     it('requests judging once its change stack is complete, once, then finishes on the verdict', () => {
       const generated = done(judging()).recordReview(
         run(0),

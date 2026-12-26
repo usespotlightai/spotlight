@@ -11,6 +11,7 @@ const CHECK_SKIPS = [
   'skipped',
   'not-generated',
   'no-check-asked',
+  'result-lost',
 ] as const;
 
 export type CheckSkip = (typeof CHECK_SKIPS)[number];
@@ -18,6 +19,9 @@ export type CheckSkip = (typeof CHECK_SKIPS)[number];
 export const NOT_GENERATED: CheckSkip = 'not-generated';
 
 export const NO_CHECK_ASKED: CheckSkip = 'no-check-asked';
+
+// The checks ran, but Spotlight lost what they found.
+export const RESULT_LOST: CheckSkip = 'result-lost';
 
 const SKIPPED: CheckSkip = 'skipped';
 

@@ -836,10 +836,15 @@ export class DrizzleReplayRepository implements ReplayRepository {
         ),
       );
 
-    for (const lost of entries.filter(checksLost)) {
+    const lost = entries.filter(checksLost);
+
+    for (const replayId of new Set(lost.map((each) => each.replayId))) {
       this.logger.warn(
-        { replayId: lost.replayId, runId: lost.runId },
-        'The first checks of a replayed run were stored as running after they ended; it loads as not checked',
+        {
+          replayId,
+          runs: lost.filter((each) => each.replayId === replayId).length,
+        },
+        'The first checks of runs of a replay were stored as running after they ended; their result is lost',
       );
     }
 

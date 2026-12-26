@@ -425,7 +425,7 @@ describe('DrizzleSearchRepository', () => {
     expect((await replays.find(SEED))?.ceiling).toEqual(sized);
   });
 
-  it('loads a calibration whose first checks were stored as running beside a recheck, that run as not scored', async () => {
+  it('loads a calibration whose first checks were stored as running beside a recheck, those runs as not scored, and logs the replay once', async () => {
     const passes = JudgeVerdict.of({
       claimResults: [true],
       claims: ['It drains the queue.'],
@@ -452,22 +452,40 @@ describe('DrizzleSearchRepository', () => {
 
     await replays.add(calibrated);
     await database.db.execute(
-      sql`update replay_entry set checks = '{"state":"checking","failedAt":[],"why":null}', recheck = '{"state":"checking","failedAt":[],"why":null}', succeeded = null where replay_id = ${calibrated.id.value} and position = 0 and repeat = 1`,
+      sql`update replay_entry set checks = '{"state":"checking","failedAt":[],"why":null}', recheck = '{"state":"checking","failedAt":[],"why":null}', succeeded = null where replay_id = ${calibrated.id.value} and position in (0, 1)`,
     );
 
-    const found = present(await replays.find(calibrated.id));
+    const warned: object[] = [];
+    const context = new DrizzleContext(database.db);
+    const found = present(
+      await new DrizzleReplayRepository(
+        context,
+        { dispatch: async () => {} },
+        new DrizzleReplayOutcomes(context),
+        {
+          ...QUIET,
+          warn: (fields: object) => {
+            warned.push(fields);
+          },
+        },
+      ).find(calibrated.id),
+    );
     const lost = found
       .outcome()
       .entries.filter((each) => each.checks?.state === 'unchecked');
 
     expect(found.current).toBe('finished');
-    expect(lost).toHaveLength(1);
+    expect(lost).toHaveLength(2);
+    expect(warned).toEqual([{ replayId: calibrated.id.value, runs: 2 }]);
     expect(lost[0]).toMatchObject({
       concluded: true,
       succeeded: null,
       recheck: null,
     });
-    expect(lost[0]?.reasons[0]?.code).toBe('check-skipped');
+    expect(lost[0]?.reasons[0]).toMatchObject({
+      code: 'check-skipped',
+      detail: 'result-lost',
+    });
   });
 
   it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {

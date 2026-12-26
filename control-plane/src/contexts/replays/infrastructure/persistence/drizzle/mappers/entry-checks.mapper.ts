@@ -1,5 +1,5 @@
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
-import { checkSkipOf } from '@replays/domain/value-objects/check-skip';
+import { RESULT_LOST } from '@replays/domain/value-objects/check-skip';
 import type { StoredEntryChecks } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 
 export const checksOf = (
@@ -22,12 +22,12 @@ export const checksLost = (stored: {
 }): boolean =>
   stored.recheck !== null && checksOf(stored.checks)?.pending === true;
 
-// What such a row loads as: what its first checks found is lost, so they never ran for all Spotlight knows, and there is nothing to compare a recheck with.
+// What such a row loads as: its first checks ran, but what they found is lost, so there is nothing to compare a recheck with.
 export const LOST_CHECKS = {
   checks: ChangeChecks.rehydrate({
     state: 'unchecked',
     failedAt: [],
-    why: checkSkipOf(null),
+    why: RESULT_LOST,
   }),
   recheck: null,
 } as const;
