@@ -14,6 +14,7 @@ import {
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
@@ -254,7 +255,7 @@ describe('a line that files maintenance tasks itself', () => {
     if (!fixTask) {
       throw new Error('the first pattern went to no task');
     }
-    await app.get(FollowThrough).taskDismissed(fixTask);
+    await app.get(EraseMaintenance).taskDeleted(fixTask);
 
     await eventually(async () => (await stateOf(higher)) === 'filed');
     expect(await stateOf(lower)).toBe('surfaced');
