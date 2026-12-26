@@ -43,7 +43,7 @@ import {
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
@@ -359,6 +359,31 @@ describe('searchShortfall (DOP-54)', () => {
     expect(shortOf(shortfall.needed.amount, 20)).toBeNull();
   });
 
+  it('names a ceiling that is enough once it is set, though the share kept for judging grows with it', () => {
+    const refusedAt = (ceiling: number) =>
+      searchShortfall({
+        budget: aBudget({ ceiling, iterations: 1, perIteration: 1 }),
+        split: SPLIT,
+        calibrates: true,
+        price: {
+          kind: 'priced',
+          perRun: usd(0.41),
+          p90: usd(0.902),
+          from: 'replay',
+          judging: usd(0.45),
+        },
+        calibrationTasks: 10,
+        patternTasks: 0,
+        claimMarks: 1,
+      });
+    const named = present(refusedAt(20));
+
+    expect(named.ceiling).toEqual(Money.ceiling(20, 'USD'));
+    expect(refusedAt(named.needed.amount)).toBeNull();
+    expect(refusedAt(wholeCeilingOf(named.needed).amount)).toBeNull();
+    expect(refusedAt(named.needed.amount * 0.95)).not.toBeNull();
+  });
+
   it('names no calibration when the search does not calibrate, and nothing at a ceiling that pays for all', () => {
     expect(present(shortOf(5, null)).calibratedTasks).toBeNull();
     expect(shortOf(500, 10)).toBeNull();
@@ -603,7 +628,13 @@ describe('judging inside the ceiling (R10-21)', () => {
       searchShortfall({ ...input, price: pricey(null) }),
     );
     const judged = present(searchShortfall({ ...input, price: pricey(0.23) }));
-    const kept = judgedSearchBudget(input.budget, SPLIT, true, pricey(0.23), 0);
+    const kept = judgedSearchBudget(
+      input.budget.withCeiling(judged.needed),
+      SPLIT,
+      true,
+      pricey(0.23),
+      0,
+    );
 
     expect(runsOnly.judging).toBeNull();
     expect(judged.needed.amount).toBeCloseTo(

@@ -633,8 +633,7 @@ const searchJudging = (
   needed: Money,
 ): Money | null => price.judging && judgingPartOf(needed, budget.judgingShare);
 
-// One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
-export const searchShortfall = (input: {
+export interface SearchShortfallInput {
   readonly budget: SearchBudget;
   readonly split: HeldOutSplit;
   readonly calibrates: boolean;
@@ -643,7 +642,12 @@ export const searchShortfall = (input: {
   readonly patternTasks: number;
   // The marks of the pattern's claim the judge makes on every run beside judging it.
   readonly claimMarks: number;
-}): SearchShortfall | null => {
+}
+
+// One figure that covers every part. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it; the share kept for judging is the one of the ceiling as it is, so the figure can be some cents short.
+export const shortfallAtItsShare = (
+  input: SearchShortfallInput,
+): SearchShortfall | null => {
   const { split, calibrates, price, calibrationTasks } = input;
 
   if (price?.kind !== 'priced') {
@@ -718,4 +722,33 @@ export const searchShortfall = (input: {
     patternTasks: input.patternTasks,
     judging: searchJudging(price, budget, needed),
   };
+};
+
+const READINGS = 20;
+
+// The ceiling a search needs, so that a person raises it once: read as the next start would read it, its share for judging included, until that start is not refused.
+export const searchShortfall = (
+  input: SearchShortfallInput,
+): SearchShortfall | null => {
+  const short = shortfallAtItsShare(input);
+  let named = short;
+
+  for (
+    let reading = 0;
+    named !== null && reading < READINGS && named.needed.amount <= MAX_CEILING;
+    reading += 1
+  ) {
+    const still = shortfallAtItsShare({
+      ...input,
+      budget: input.budget.withCeiling(named.needed),
+    });
+
+    if (still === null) {
+      break;
+    }
+
+    named = still;
+  }
+
+  return short && named && { ...named, ceiling: short.ceiling };
 };
