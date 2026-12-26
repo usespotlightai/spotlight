@@ -289,6 +289,7 @@ const proposalSets = () => {
   const repository = partial<MemoryProposalSetRepository>({
     nextDueJob: async (now) => (stored?.isDue(now) ? stored : null),
     withId: async () => stored,
+    forTaskLocked: async () => stored,
     writtenTo: async () => (stored ? [stored] : []),
     save: async (set) => {
       if (stored === null || stored.version !== set.version) {
@@ -314,6 +315,9 @@ const proposalSets = () => {
     },
     put: (set: MemoryProposalSet) => {
       stored = saved(set);
+    },
+    remove: () => {
+      stored = null;
     },
   };
 };
@@ -1000,6 +1004,54 @@ describe('drafting memory pull requests', () => {
         sets.put(current.discard(new Date()));
       }
     };
+
+    await settle();
+
+    expect(host.pulls.map((each) => [each.number, each.state])).toEqual([
+      [1, 'closed'],
+    ]);
+    expect(sets.current).toBeNull();
+  });
+
+  it('closes a pull request a drafting opened after another drafting took its only proposal out', async () => {
+    const { host, sets, settle } = drafting();
+    host.hooks.opened = () => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(
+          current
+            .reject({
+              runId: RUN,
+              id: MemoryProposalId.of('proposal_1'),
+              by: UserId.of('user_1'),
+              at: new Date(),
+            })
+            .drafted({
+              opened: [],
+              found: [],
+              held: [],
+              emptied: [],
+              unwritable: [],
+              failed: [],
+              at: new Date(),
+            }),
+        );
+      }
+    };
+
+    await settle();
+
+    expect(host.pulls.map((each) => [each.number, each.state])).toEqual([
+      [1, 'closed'],
+    ]);
+    expect(statesOf(sets.current)).toEqual([['proposal_1', 'closed']]);
+    expect(sets.current?.stalled).toBe(false);
+  });
+
+  it('closes a pull request a drafting opened after the set of its deleted task went', async () => {
+    const { host, sets, settle } = drafting();
+    host.hooks.opened = () => sets.remove();
 
     await settle();
 

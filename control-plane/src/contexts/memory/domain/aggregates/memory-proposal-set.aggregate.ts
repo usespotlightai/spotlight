@@ -440,6 +440,48 @@ export class MemoryProposalSet
   }
 
   /**
+   * A drafting ended after this set changed, so what it did is not stored. Takes in the pull requests it opened and
+   * what it wrote into them, for the next drafting to settle, write or close. It may also have written over what a drafting that began meanwhile wrote, so
+   * unless one is still to begin, another follows once both are done.
+   */
+  overtakenBy(late: MemoryProposalSet, now: Date): MemoryProposalSet {
+    const pullRequests = late.pullRequests.open
+      .filter(
+        (each) =>
+          !this.pullRequests.holds(each.url) &&
+          this.pullRequests.in(each.repository) === null,
+      )
+      .reduce((all, each) => {
+        const known = all.drafted(each, each.held);
+
+        return this.isDiscarded ? known.emptied(each.repository) : known;
+      }, this.pullRequests);
+    const { job } = this.state;
+    const wroteOf = (proposal: MemoryProposal): WrittenMemory | null => {
+      const wrote = late.proposals.find((each) => each.id.equals(proposal.id));
+
+      return wrote?.state === 'opened' &&
+        wrote.written !== null &&
+        pullRequests.isCurrent(wrote.written.pullRequest)
+        ? wrote.written
+        : null;
+    };
+
+    return this.with({
+      proposals: this.proposals.map((each) => {
+        const wrote = each.state === 'accepted' ? wroteOf(each) : null;
+
+        return wrote ? each.opened(wrote) : each;
+      }),
+      pullRequests,
+      job:
+        job && job.nextAttemptAt === null
+          ? job
+          : PendingJob.fresh().scheduleRetry(now),
+    });
+  }
+
+  /**
    * Settles what a pull request held once it merged or closed on the code host. What one marked closing held goes
    * back to wait when it closes, since Spotlight closed it for having nothing left to write.
    */

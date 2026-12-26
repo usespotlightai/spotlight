@@ -70,7 +70,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     private readonly pullRequests: MemoryPullRequestsPort,
     private readonly links: RunLinksPort,
     private readonly clock: ClockPort,
-    transaction: TransactionPort,
+    private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
     private readonly reports: ErrorReportsPort,
     telemetry: TelemetryPort,
@@ -81,7 +81,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         batchSize: DRAFTED_AT_ONCE,
         due: (now) => this.proposals.nextDueJob(now),
         find: (id) => this.proposals.withId(id),
-        save: (set) => this.proposals.save(set),
+        save: (set) => this.saved(set),
         keyOf: (set) => set.id,
         ids: (set) => ({
           workspaceId: set.workspaceId.value,
@@ -106,6 +106,43 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
 
   idle(): Promise<void> {
     return this.#loop.idle();
+  }
+
+  /** Stores what a drafting did, or when the set changed meanwhile, sees to what it left on the code host. */
+  private async saved(set: MemoryProposalSet): Promise<void> {
+    try {
+      await this.proposals.save(set);
+    } catch (error) {
+      if (error instanceof MemoryProposalSetVersionConflictError) {
+        await this.overtaken(set);
+      }
+      throw error;
+    }
+  }
+
+  private async overtaken(late: MemoryProposalSet): Promise<void> {
+    const stored = await this.transaction.inTransaction(async () => {
+      const locked = await this.proposals.forTaskLocked(late.taskId);
+
+      if (locked) {
+        await this.proposals.save(locked.overtakenBy(late, this.clock.now()));
+      }
+
+      return locked;
+    });
+
+    if (stored) {
+      return;
+    }
+
+    // Its task was deleted and the set is gone: nothing else would close what this drafting opened.
+    for (const each of late.pullRequests.current) {
+      await this.pullRequests.close(
+        late.workspaceId,
+        each.repository,
+        each.number,
+      );
+    }
   }
 
   private async drafted(set: MemoryProposalSet): Promise<MemoryProposalSet> {
