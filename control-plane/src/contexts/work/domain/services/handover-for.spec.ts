@@ -483,9 +483,45 @@ describe('HandoverFor.finishing, with the checks on the head of each pull reques
 
     expect(handover.kind).toBe('review');
     expect(handover.body.value).toBe(
-      'The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/api/pull/61 (api / test, api / lint), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.',
+      "The run handed over the task as done. Checks fail on the head of its pull request https://github.com/acme/api/pull/61 (api / test, api / lint), so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.\n\nThe run's note:\n\nReviewed. Merges cleanly.",
     );
     expect(handover.account?.value).toBe('Reviewed. Merges cleanly.');
+  });
+
+  it('ends with what Spotlight could not confirm of the note, whatever keeps the task open, and keeps it as its own fact', () => {
+    const notice = unbackedNotice([{ claim: 'tests', why: 'not-run' }]);
+    const noted = ResolvedHandover.withNotice(
+      ResolvedHandover.done(
+        TaskNoteBody.of('Tests pass.'),
+        TaskNoteBody.of('Tests pass.'),
+      ),
+      notice,
+    );
+
+    for (const handover of [
+      HandoverFor.finishing(noted, [WEB], []),
+      HandoverFor.finishing(noted, [], [checks(API, 'failing')]),
+      HandoverFor.finishing(noted, [], [], [WEB]),
+    ]) {
+      expect(handover.kind).toBe('review');
+      expect(
+        handover.body.value.endsWith(
+          `\n\nThe run's note:\n\nTests pass.\n\n${notice}`,
+        ),
+      ).toBe(true);
+      expect(handover.notice).toBe(notice);
+      expect(handover.account?.value).toBe('Tests pass.');
+    }
+  });
+
+  it('gives the reason alone where the run wrote no note', () => {
+    expect(
+      HandoverFor.finishing(
+        ResolvedHandover.done(TaskNoteBody.of('The work is done.')),
+        [WEB],
+        [],
+      ).body.value,
+    ).not.toContain('note:');
   });
 
   it('names only the pull requests whose checks fail', () => {
@@ -518,7 +554,7 @@ describe('HandoverFor.finishing, with the checks on the head of each pull reques
 
     expect(handover.kind).toBe('review');
     expect(handover.body.value).toBe(
-      'The run handed over the task as done. Spotlight could not read the checks on the head of its pull request https://github.com/acme/web/pull/9, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.',
+      "The run handed over the task as done. Spotlight could not read the checks on the head of its pull request https://github.com/acme/web/pull/9, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.\n\nThe run's note:\n\nReviewed. Merges cleanly.",
     );
     expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
     expect(handover.account?.value).toBe('Reviewed. Merges cleanly.');
@@ -581,7 +617,7 @@ describe('HandoverFor.unopened', () => {
     expect(ResolvedHandover.suggestsClosing(handover)).toBe(true);
     expect(handover.account?.value).toBe('The change is sound.');
     expect(handover.body.value).toBe(
-      'The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Code Review open one, or close it if nothing needs to land.',
+      "The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have Code Review open one, or close it if nothing needs to land.\n\nThe run's note:\n\nThe change is sound.",
     );
   });
 

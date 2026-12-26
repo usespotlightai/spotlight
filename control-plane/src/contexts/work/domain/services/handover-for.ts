@@ -23,6 +23,26 @@ const bodyOf = (handover: Handover, fallback: string) =>
 const ownWords = (handover: Handover): TaskNoteBody | null =>
   handover.note === '' ? null : TaskNoteBody.of(handover.note);
 
+// A person looks before the task finishes: they read why, then what the run wrote, then what Spotlight found under that.
+const keptOpen = (
+  done: ResolvedHandover,
+  because: string,
+  suggestsClosing = false,
+): ResolvedHandover =>
+  ResolvedHandover.withNotice(
+    ResolvedHandover.review(
+      TaskNoteBody.of(
+        done.account
+          ? `${because}\n\nThe run's note:\n\n${done.account.value}`
+          : because,
+      ),
+      done.account,
+      done.attachments,
+      suggestsClosing,
+    ),
+    done.notice ?? null,
+  );
+
 const UNROUTED =
   'The run finished without saying where the task should go next.';
 
@@ -249,12 +269,9 @@ export const HandoverFor = {
       return handover;
     }
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done without opening a pull request, so the task did not finish. Answer the task to have ${station.name.value} open one, or close it if nothing needs to land.`,
       true,
     );
   },
@@ -279,12 +296,9 @@ export const HandoverFor = {
         ? `Its pull request ${named} was closed without merging`
         : `Its pull requests ${named} were closed without merging`;
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done. ${closed}, and no open or merged pull request took its place, so the task did not finish. Reopen the pull request, or answer the task to have the station open a new one.`,
     );
   },
 
@@ -307,12 +321,9 @@ export const HandoverFor = {
           ? `the head of its pull request ${named}`
           : `the heads of its pull requests ${named}`;
 
-      return ResolvedHandover.review(
-        TaskNoteBody.of(
-          `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
-        ),
-        handover.account,
-        handover.attachments,
+      return keptOpen(
+        handover,
+        `The run handed over the task as done. Spotlight could not read the checks on ${where}, so the task did not finish. Look at the checks on GitHub: if they pass, close the task; otherwise answer it to have the station fix them.`,
         true,
       );
     }
@@ -333,12 +344,9 @@ export const HandoverFor = {
         ? `Checks fail on the head of its pull request ${named}`
         : `Checks fail on the heads of its pull requests ${named}`;
 
-    return ResolvedHandover.review(
-      TaskNoteBody.of(
-        `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
-      ),
-      handover.account,
-      handover.attachments,
+    return keptOpen(
+      handover,
+      `The run handed over the task as done. ${red}, so the task did not finish. If the failure is outside the change, for example a flaky test, re-run the checks. Otherwise answer the task to have the station fix it.`,
     );
   },
 
