@@ -30,6 +30,15 @@ export const ProposedCanaryComments = {
     return 'Spotlight asked GitHub to merge this pull request and could not tell whether it did. If it is still open, Spotlight tries again every few hours; merge it yourself sooner, or close it.';
   },
 
+  mergeNotTried(): string {
+    return 'Spotlight could not read how this pull request or the live config stands, so it did not try to merge it when it opened. Spotlight tries again every few hours while it stays open; merge it yourself sooner, or close it.';
+  },
+
+  // Spotlight merges only the commit it opened the pull request with, so trying again cannot succeed.
+  newerCommit(): string {
+    return 'Spotlight did not merge this pull request: it has a newer commit than the one Spotlight opened it with, and Spotlight merges only that one. Merge it yourself if you trust that commit, or close it.';
+  },
+
   notMerged(): string {
     return 'Spotlight could not merge this pull request when it opened: the live config moved on, or GitHub refused the merge, for example while required checks run. Spotlight tries again every few hours while it stays open; merge it yourself sooner, or close it.';
   },

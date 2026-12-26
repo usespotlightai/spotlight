@@ -1,12 +1,32 @@
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import { ProposedCanaryComments } from '@replays/application/rendering/proposed-canary-comments';
-import { standingOf } from '@replays/application/services/pull-request-standing';
+import {
+  type PullRequestStanding,
+  standingOf,
+} from '@replays/application/services/pull-request-standing';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+
+// Why a removal that is open, as far as GitHub says, did not merge.
+const unmergedComment = (
+  asked: boolean,
+  { state, newest }: PullRequestStanding,
+): string => {
+  if (newest === 'other') {
+    return ProposedCanaryComments.newerCommit();
+  }
+  if (!asked) {
+    return ProposedCanaryComments.mergeNotTried();
+  }
+
+  return state === 'unknown'
+    ? ProposedCanaryComments.mergeUnanswered()
+    : ProposedCanaryComments.notMerged();
+};
 
 // A change proposed for a canary goes on as its pull request's canary route says once it opens: its canary starts (the line's canary setting and one canary a station still hold), Spotlight merges an unused skill's removal when the line's onPass says so, or a person judges it.
 // When Spotlight cannot do what the body says, it says so on the pull request.
@@ -94,6 +114,15 @@ export class StartProposedCanaries {
       if (status.state !== 'open') {
         return;
       }
+      if (status.head !== null && status.head !== head) {
+        if (sayRefusal) {
+          await this.commented(
+            pullRequest,
+            ProposedCanaryComments.newerCommit(),
+          );
+        }
+        return;
+      }
 
       const live = await this.stations.live(lineId, stationId);
 
@@ -118,7 +147,7 @@ export class StartProposedCanaries {
         return;
       }
 
-      const { state } = await standingOf(
+      const standing = await standingOf(
         this.configs,
         this.logger,
         pullRequest.workspaceId,
@@ -126,13 +155,8 @@ export class StartProposedCanaries {
         head,
       );
 
-      if (state === 'open' || state === 'unknown') {
-        await this.commented(
-          pullRequest,
-          asked && state === 'unknown'
-            ? ProposedCanaryComments.mergeUnanswered()
-            : ProposedCanaryComments.notMerged(),
-        );
+      if (standing.state === 'open' || standing.state === 'unknown') {
+        await this.commented(pullRequest, unmergedComment(asked, standing));
       }
     }
   }
