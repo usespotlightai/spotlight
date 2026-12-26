@@ -332,7 +332,9 @@ const begun = (kind: Kind): SharedJudgings => {
     shared.storeJudging(judgedOnce(run));
   }
   for (const id of [ELSEWHERE, NEXT_DOOR]) {
-    shared.storeJudging(judgedOnce(runOf(id, 0)).requeued(shared.now));
+    shared.storeJudging(
+      judgedOnce(runOf(id, 0)).requeued('judge_elsewhere', shared.now),
+    );
   }
 
   return shared;
@@ -354,7 +356,7 @@ oracleProperty({
   id: 'replays-second-judging-orders',
   law: {
     statement:
-      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; one at another station of the line holds its estimate too, one of another line nothing. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
+      'A second judging of a run is ordered once, whoever asks: a calibration as its last run is judged, or Spotlight for a newer replay of the live config while the station’s judge was last read as unstable. Two servers at once, a request that comes twice, or another save of the replay in between order no second one. It is asked of the judge the replay started under, also where the first judging does not say its judge. The month of the line holds the estimate of each from its order until its answer, and counts from then on what it cost, once, however often that is told, whichever kind of replay it is; one at another station of the line holds its estimate too, one of another line nothing. Spotlight asks for all runs of a replay or for none: when the month, read as it is once locked, has no room for all of them, nothing is asked, and the station waits with what they need. A replay that a person stopped is not judged twice. An answer that comes twice counts once, and the station reads its judge on the newer replay once all its answers are in.',
     authority:
       "judge-proposals.service.ts, at rejudgingAsked: 'Asked for with the replay's change, so the month holds each second judging from then on; the event that asks for it finds it asked', and at judgedTwice: 'Read once the month is locked, so that a second judging asked for meanwhile is seen.' search-month.ts, at secondJudgings: 'What judging the runs of its stations' replays a second time holds while the verdicts are out, on top of what it spent.' record-judge-spend.service.ts: 'so that its ceiling and its line's month see each once'.",
     limits:
@@ -403,6 +405,8 @@ oracleProperty({
         await server.spent(run, COST / 100);
       }
     };
+
+    const judge = (await shared.found(NEWEST))?.judgedBy;
 
     for (const step of steps) {
       shared.now = new Date(shared.now.getTime() + 60_000);
@@ -494,12 +498,21 @@ oracleProperty({
       });
     }
 
+    const otherJudges = shared.orderedUnder.filter((each) => each !== judge);
+
     observe('logged', shared.warned);
+    observe('other judges', otherJudges);
     observe('after each', after);
   }),
   check: (_history, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs('logged', 'no errors', seen(observations, 'logged'), []) ??
+    differs(
+      'other judges',
+      'the judge the replay started under is asked',
+      seen(observations, 'other judges'),
+      [],
+    ) ??
     differs(
       'after each',
       'each second judging is ordered once and the month counts it once',
@@ -513,6 +526,12 @@ oracleProperty({
       law: 'no errors',
       history: { enumerated: 0 },
       corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'another judge is asked',
+      law: 'the judge the replay started under is asked',
+      history: { enumerated: 0 },
+      corrupt: saying('other judges', ['judge_elsewhere']),
     },
     {
       name: 'something nobody did is told',

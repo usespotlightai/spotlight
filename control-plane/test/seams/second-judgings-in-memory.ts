@@ -111,7 +111,7 @@ interface Transaction {
   readonly replays: Map<string, Replay>;
   readonly judgings: Map<string, ChangeJudging>;
   readonly events: DomainEvent[];
-  readonly added: string[];
+  readonly added: ChangeJudging[];
   holdsMonth: boolean;
 }
 
@@ -140,6 +140,8 @@ export class SharedJudgings {
   readonly events: DomainEvent[] = [];
   // How often a second judging of each run was ordered: each is a judge session that is paid for.
   readonly ordered = new Map<string, number>();
+  // The judge each of them was ordered under.
+  readonly orderedUnder: (string | null)[] = [];
   readonly waits = new Map<string, JudgeBudgetWait>();
   // What a service swallowed and only logged.
   readonly warned: string[] = [];
@@ -351,8 +353,12 @@ export class SharedJudgings {
         for (const [key, judging] of mine.judgings) {
           this.judgings.set(key, judging);
         }
-        for (const run of mine.added) {
-          this.ordered.set(run, (this.ordered.get(run) ?? 0) + 1);
+        for (const { runId, judgedBy } of mine.added) {
+          this.ordered.set(
+            runId.value,
+            (this.ordered.get(runId.value) ?? 0) + 1,
+          );
+          this.orderedUnder.push(judgedBy);
         }
         this.events.push(...mine.events);
 
@@ -446,7 +452,7 @@ export class SharedJudgings {
       events.push(...judging.pullEvents());
       judgings.set(key, judgingAt(judging, judging.version));
       if (judging.attempt === SECOND_JUDGING) {
-        added.push(judging.runId.value);
+        added.push(judging);
       }
     },
     save: async (judging) => {
@@ -513,7 +519,11 @@ export class SharedJudgings {
       this.transactions,
       this.clock,
     );
-    const rejudging = new RequestReplayRejudging(requests, verdicts);
+    const rejudging = new RequestReplayRejudging(
+      this.replayRepository,
+      requests,
+      verdicts,
+    );
     const spending = new RecordJudgeSpend(
       partial<ChangeJudgePort>({ roundOf: changeRoundOf }),
       partial<PairJudgePort>({ roundOf: () => null }),
