@@ -25,6 +25,24 @@ const nameOf = (key: string): string => key.split('/').at(-1) ?? key;
 const folderOf = (key: string): string =>
   ['memory/platform', ...key.split('/').slice(0, -1)].join('/');
 
+// As the control plane writes it: the names of the exported Terraform, and the place the key names.
+const hclOf = (key: string): string => {
+  const [line, station] = key.split('/').slice(0, -1);
+  const scope = [line, station].filter(nonEmpty);
+
+  return [
+    `resource "spotlight_memories" "${['platform', ...(scope.length > 0 ? scope : ['team'])].join('_')}" {`,
+    '  team_id = spotlight_team.platform.id',
+    ...(nonEmpty(line) ? [`  line    = "${line}"`] : []),
+    ...(nonEmpty(station) ? [`  station = "${station}"`] : []),
+    '  files = {',
+    `    "${nameOf(key)}" = file("\${path.module}/${folderOf(key)}/${nameOf(key)}.md")`,
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+};
+
 const proposed = (
   over: Partial<ProposedMemoryResponseDto> &
     Pick<ProposedMemoryResponseDto, 'id' | 'body'> & {
@@ -45,7 +63,7 @@ const proposed = (
       folder: { repository: HANDBOOK, path: folderOf(key) },
       file: `${nameOf(key)}.md`,
       text: `${nonEmpty(over.repository) ? `---\nrepository: ${over.repository}\n---\n` : ''}${over.body}\n`,
-      hcl: `resource "spotlight_memories" "${nameOf(folderOf(key))}" {\n  team = "platform"\n  files = {\n    ${nameOf(key)} = file("${folderOf(key)}/${nameOf(key)}.md")\n  }\n}\n`,
+      hcl: hclOf(key),
       writable,
     },
     pullRequest: null,
