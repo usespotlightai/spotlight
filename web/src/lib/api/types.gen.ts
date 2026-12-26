@@ -735,7 +735,7 @@ export type OidcTrustResourceResponseDto = {
    */
   audience: string;
   /**
-   * The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in repo:acme*
+   * The subject the workload’s token must carry. * matches any run of characters, and one owner must stand in full before it, as in organization:acme:*
    */
   subject: string;
   /**
