@@ -26,8 +26,8 @@ export interface ChangedDependency {
 }
 
 export type ReplayCheckStartedOutcome =
-  | ResourceCreated
-  | { readonly outcome: 'reused'; readonly id: string }
+  | (ResourceCreated & CheckedPush)
+  | ({ readonly outcome: 'reused'; readonly id: string } & CheckedPush)
   | {
       readonly outcome: 'unchanged';
       readonly scoringPinnedToLive: readonly string[];
@@ -38,6 +38,11 @@ export type ReplayCheckStartedOutcome =
     }
   | NoRunsToReplay
   | CheckCeilingTooLow;
+
+// Why the check that answers an older push, or one whose place is unknown, stands beside that of the newest push.
+interface CheckedPush {
+  readonly pushNote?: string;
+}
 
 // Its ceiling cannot pay for the paired tasks the gain test needs.
 export interface CheckCeilingTooLow {

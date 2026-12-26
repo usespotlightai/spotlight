@@ -209,6 +209,10 @@ func checkAnswer(result string) string {
 	if result == "failed" {
 		drained = `"candidate":{"result":"failed","successRate":0,"reason":"Checks failed: npm test"}`
 	}
+	older := result == "older"
+	if older {
+		result = "running"
+	}
 	undecided := `null`
 	stopped := ``
 	replays := `"replayId":"replay_1","reusedReplayIds":[]`
@@ -237,7 +241,12 @@ func checkAnswer(result string) string {
 		stopped = `"stoppedBecause":"insufficient-credits",`
 	}
 
-	return `{"id":"check_1",` + replays + `,"scoringPinnedToLive":["check","judge"],
+	pushNote := ``
+	if older {
+		pushNote = `"pushNote":"This checks commit 4f7c2a9, which is not the newest push of PR #42. The check of the newest push goes on.",`
+	}
+
+	return `{"id":"check_1",` + pushNote + replays + `,"scoringPinnedToLive":["check","judge"],
   "result":"` + result + `","undecidedBecause":` + undecided + `,"taskCount":3,"compared":3,
   "threshold":{"maxRegressions":0,"minGain":0.05,"ceiling":{"amount":10,"currency":"USD"}},
   "repeats":3,` + pattern + `"gain":{"gain":-0.3333,"low":-1,"high":0,"significance":"within-noise","minGain":0.05,"tasks":3},
@@ -429,6 +438,34 @@ func TestCheckSaysWhenItReusesASearchsReplays(t *testing.T) {
 	}
 	if want := "reuses a search's replays of the same config, against the search's live baseline"; !strings.Contains(got.out, want) {
 		t.Fatalf("output lacks %q:\n%s", want, got.out)
+	}
+}
+
+func TestCheckSaysWhenItIsOfAnOlderPush(t *testing.T) {
+	s := &checkServer{t: t, result: []string{"passed"}, post: func(w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, checkAnswer("older"))
+
+		return true
+	}}
+	server := s.serve()
+	defer server.Close()
+
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	env := map[string]string{urlVar: server.URL, tokenVar: token, "GITHUB_STEP_SUMMARY": summary}
+	got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
+
+	if got.code != 0 {
+		t.Fatalf("code = %d, out:\n%s%s", got.code, got.out, got.errOut)
+	}
+	written, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for where, text := range map[string]string{"output": got.out, "summary": string(written)} {
+		if want := "This checks commit 4f7c2a9, which is not the newest push of PR"; strings.Count(text, want) != 1 {
+			t.Fatalf("%s lacks %q once:\n%s", where, want, text)
+		}
 	}
 }
 

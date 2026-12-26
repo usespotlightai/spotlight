@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  PULL_REQUEST_HEADS,
+  type PullRequestHeadsPort,
+} from '@replays/application/ports/pull-request-heads.port';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
@@ -186,6 +190,7 @@ interface CheckRead {
   candidateId: string;
   scoringPinnedToLive: string[];
   reused?: boolean;
+  pushNote?: string;
   threshold: {
     maxRegressions: number;
     ceiling: { amount: number; currency: string };
@@ -1387,19 +1392,42 @@ describe('a replay check', { timeout: 180_000 }, () => {
     ).toEqual([]);
   });
 
-  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked', async () => {
+  it('stops the check in between when a push that passed comes back, and checks a replaced one anew only once, however often it is asked, while an old CI job stops nothing', async () => {
     startingNoRuns();
     await createSet([originals[1], await anOriginal()]);
-    const pushed = async (prompt: string, key: string, status = 201) =>
+    await db
+      .update(schema.line)
+      .set({ source: { repository: 'acme/platform', path: 'delivery.tf' } })
+      .where(eq(schema.line.id, DELIVERY));
+    let head = '';
+    const heads = app.get<PullRequestHeadsPort>(PULL_REQUEST_HEADS);
+    const reads = [
+      vi.spyOn(heads, 'headOf').mockImplementation(async (_, at) => {
+        expect(at.number).toBe(65);
+
+        return { commit: head, merged: null };
+      }),
+      vi.spyOn(heads, 'lastSharedBy').mockResolvedValue('0'.repeat(40)),
+    ];
+    const commitOf = (key: string) => key.replaceAll('-', '').padEnd(40, '0');
+    const asked = async (prompt: string, key: string, status = 201) =>
       bodyOf<CheckRead>(
         await bearing(planToken)
           .post(
             `${teamPath()}/replay-checks`,
-            checkBody(planned({ prompt }), 65),
+            {
+              ...checkBody(planned({ prompt })),
+              reference: { commit: commitOf(key), pullRequest: 65 },
+            },
             key,
           )
           .expect(status),
       );
+    const pushed = (prompt: string, key: string, status = 201) => {
+      head = commitOf(key);
+
+      return asked(prompt, key, status);
+    };
     const [one, other] = ['Build it, there.', 'Build it, and back.'];
     const [oneKey, otherKey] = [randomUUID(), randomUUID()];
     const first = await pushed(one, oneKey);
@@ -1413,6 +1441,13 @@ describe('a replay check', { timeout: 180_000 }, () => {
     const between = await pushed(other, otherKey);
     await replayStarted(between.replayId);
 
+    // An old CI job of the first push runs again.
+    expect(await asked(one, oneKey)).toMatchObject({
+      id: first.id,
+      pushNote: `This checks commit ${commitOf(oneKey).slice(0, 7)}, which is not the newest push of PR #65. The check of the newest push goes on.`,
+    });
+    expect((await readCheck(between.id)).result).toBe('running');
+
     const back = await pushed(one, randomUUID(), 200);
 
     expect(back).toMatchObject({ id: first.id, reused: true });
@@ -1421,6 +1456,9 @@ describe('a replay check', { timeout: 180_000 }, () => {
       candidate: { stoppedBecause: 'superseded' },
     });
 
+    // An old CI job is answered the check that was replaced.
+    expect(await asked(other, otherKey)).toMatchObject({ id: between.id });
+
     const again = await Promise.all([1, 2].map(() => pushed(other, otherKey)));
 
     expect(again[0].id).not.toBe(between.id);
@@ -1428,6 +1466,14 @@ describe('a replay check', { timeout: 180_000 }, () => {
     expect((await readCheck(again[0].id)).result).toBe('running');
     expect(await pushed(one, oneKey)).toMatchObject({ id: first.id });
     expect((await readCheck(again[0].id)).result).toBe('undecided');
+
+    for (const each of reads) {
+      each.mockRestore();
+    }
+    await db
+      .update(schema.line)
+      .set({ source: null })
+      .where(eq(schema.line.id, DELIVERY));
   });
 
   it('leaves no baseline running when the two checks that share it are stopped at the same time', async () => {

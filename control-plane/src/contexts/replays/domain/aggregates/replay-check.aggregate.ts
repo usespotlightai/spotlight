@@ -585,6 +585,16 @@ export class ReplayCheck extends EventRecorder {
     };
   }
 
+  // It answers the newest push again while a later push could still stop it. Saved once more, it shows a request that read the head before that it must look again.
+  answeredAgain(standing: CheckStanding): ReplayCheck {
+    return this.givesWay(standing) ? this.with({}) : this;
+  }
+
+  // Whether a check of another change would stop it.
+  givesWayTo(change: CheckedChange, standing: CheckStanding): boolean {
+    return !change.equals(this.change) && this.givesWay(standing);
+  }
+
   givesWay({ result, replay, baseline }: CheckStanding): boolean {
     if (!this.state.replayId) {
       return false;
@@ -663,8 +673,10 @@ export class ReplayCheck extends EventRecorder {
     result: CheckResult,
     ref: PlannedRef,
     reused: ReusedReplays | null,
+    aim: PatternAim | null,
   ): boolean {
     return (
+      this.mayAnswerFor(aim) &&
       (reused === null || (this.state.reused?.equals(reused) ?? false)) &&
       change.equals(this.change) &&
       setId.equals(this.state.setId) &&
@@ -700,6 +712,15 @@ export class ReplayCheck extends EventRecorder {
       !line.ceilingSized &&
       ceiling.isWithin(line.ceiling) &&
       !ceiling.equals(line.ceiling)
+    );
+  }
+
+  // The check of an older push names no pull request, so what it compared of that one's pattern answers for no other pattern.
+  private mayAnswerFor(aim: PatternAim | null): boolean {
+    return (
+      this.state.aim === null ||
+      this.state.ref.pullRequest !== null ||
+      this.state.aim.code === aim?.code
     );
   }
 

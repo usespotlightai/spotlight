@@ -40,6 +40,10 @@ export class PlannedRef {
     return this.commit?.slice(0, 7) ?? null;
   }
 
+  withoutPullRequest(): PlannedRef {
+    return new PlannedRef(this.commit, null);
+  }
+
   equals(other: PlannedRef): boolean {
     return (
       this.commit === other.commit && this.pullRequest === other.pullRequest

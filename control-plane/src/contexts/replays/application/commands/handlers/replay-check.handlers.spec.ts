@@ -15,9 +15,11 @@ import type {
   PlannedHookReading,
   PlannedHooksPort,
 } from '@replays/application/ports/planned-hooks.port';
+import type { PullRequestHeadsPort } from '@replays/application/ports/pull-request-heads.port';
 import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
+import { AskedPushes } from '@replays/application/services/asked-pushes.service';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { EnsureCheckBaselines } from '@replays/application/services/ensure-check-baselines.service';
 import {
@@ -38,6 +40,7 @@ import {
   snapshotsFor,
   TRANSACTION,
   withAcceptedChanges,
+  STATION_VIEW,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -70,6 +73,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { noiseRegressionsOf } from '@replays/domain/services/regression-noise';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import type { PullRequestHead } from '@replays/domain/value-objects/asked-push.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
@@ -330,6 +334,39 @@ const superseding = (clock: ClockPort = CLOCK) =>
     TRANSACTION,
   );
 
+// What GitHub says of pull request 42 of the line's repository; null when it cannot be read.
+let head: PullRequestHead | null = null;
+let headIsRead = async () => {};
+// The commits each commit was built on, newest first.
+const COMMITS = { A: 'a'.repeat(40), B: 'b'.repeat(40) };
+const HISTORY: Record<string, readonly string[]> = {
+  [COMMITS.A]: ['0'.repeat(40)],
+  [COMMITS.B]: ['0'.repeat(40)],
+};
+
+const headsOf: PullRequestHeadsPort = {
+  headOf: async (_workspace, { repository, number }) => {
+    const read = head;
+
+    await headIsRead();
+    if (
+      repository.value !== STATION_VIEW.source?.repository.value ||
+      number !== 42
+    ) {
+      throw new Error(`no pull request ${repository.value}#${number}`);
+    }
+
+    return read;
+  },
+  lastSharedBy: async (_workspace, _repository, one, other) => {
+    const held = [other, ...(HISTORY[other] ?? [])];
+
+    return (
+      [one, ...(HISTORY[one] ?? [])].find((each) => held.includes(each)) ?? null
+    );
+  },
+};
+
 const start = async (
   station: unknown = PLAN,
   mayPlan: boolean | null = true,
@@ -337,6 +374,7 @@ const start = async (
   clock: ClockPort = CLOCK,
   changed: PlannedChangesInput = {},
   key = 'key-1',
+  commit: string | null = null,
 ): Promise<ReplayCheckStartedOutcome> => {
   for (const set of memory.sets.values()) {
     withAcceptedChanges(suppliers.insights, set);
@@ -360,6 +398,7 @@ const start = async (
       judgesReading(),
     ),
     superseding(clock),
+    new AskedPushes(checks, headsOf, QUIET),
     evaluations(),
     new SearchReplaysToReuse(
       memory.replayRepository,
@@ -389,7 +428,7 @@ const start = async (
         station,
         line,
         changed,
-        reference: { commit: null, pullRequest: 42 },
+        reference: { commit, pullRequest: 42 },
       },
       1,
       ACTOR,
@@ -487,6 +526,8 @@ beforeEach(() => {
   memory = new InMemoryReplays();
   answers = null;
   aimed = null;
+  head = null;
+  headIsRead = async () => {};
   showing = new Set();
   scoredRuns = [];
   suppliers = new FakeSuppliers();
@@ -1871,7 +1912,7 @@ describe('StopSupersededChecks', () => {
       keptAtStation();
     });
 
-    const push = (change: 'A' | 'B', key = `push-${minutes + 1}`) => {
+    const job = (change: 'A' | 'B', key: string) => {
       minutes += 1;
       const at = new Date(NOW.getTime() + minutes * 60_000);
 
@@ -1884,7 +1925,14 @@ describe('StopSupersededChecks', () => {
         { now: () => at, sleep: async () => {} },
         {},
         key,
+        COMMITS[change],
       );
+    };
+
+    const push = (change: 'A' | 'B', key = `push-${minutes + 1}`) => {
+      head = { commit: COMMITS[change], merged: null };
+
+      return job(change, key);
     };
 
     const passed = async (id: string) => {
@@ -1941,6 +1989,126 @@ describe('StopSupersededChecks', () => {
         replayed: true,
       });
       expect(checks.stored.size).toBe(3);
+    });
+
+    describe('or an old CI job runs again', () => {
+      it.each([
+        [
+          'is known',
+          () => {},
+          {
+            pushNote:
+              'This checks commit aaaaaaa, which is not the newest push of PR #42. The check of the newest push goes on.',
+          },
+        ],
+        [
+          'cannot be read',
+          () => {
+            head = null;
+          },
+          {},
+        ],
+      ])(
+        'answers a check that passed, and leaves the check of the newest push alone, when the head %s',
+        async (_, headIs, told) => {
+          const first = idOf(await push('A'));
+          await passed(first);
+          const newest = idOf(await push('B'));
+          headIs();
+
+          for (const key of ['push-1', 'job-again']) {
+            expect(await job('A', key)).toMatchObject({ id: first, ...told });
+          }
+          expect(replayOf(newest).current).not.toBe('stopped');
+          expect(checks.stored.size).toBe(2);
+        },
+      );
+
+      it('answers the check that the newest push replaced, and starts nothing under its key', async () => {
+        const first = idOf(await push('A'));
+        const newest = idOf(await push('B'));
+        await stoppingSuperseded();
+
+        expect(await job('A', 'push-1')).toMatchObject({ id: first });
+        expect((await read(first)).result).toBe('undecided');
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(checks.stored.size).toBe(2);
+      });
+
+      it('checks a change of an older push that has no check by its commit only, and aims at the pattern all the same', async () => {
+        aimed = {
+          code: '{"mode":"failing-tool-call","failure":"f"}',
+          shows: 'It fails.',
+          gate: 'yes',
+          tasks: ['task_1'],
+          runs: [],
+        };
+        const newest = idOf(await push('B'));
+        const beside = idOf(await job('A', 'job-again'));
+        await stoppingSuperseded();
+
+        expect(checkOf(beside).ref).toMatchObject({
+          commit: COMMITS.A,
+          pullRequest: null,
+        });
+        expect(checkOf(beside).aim?.code).toBe(aimed.code);
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(replayOf(beside).current).not.toBe('stopped');
+
+        aimed = null;
+        expect(idOf(await push('A', 'push-3'))).not.toBe(beside);
+      });
+
+      it('checks a replaced change anew beside the newest push’s check when the head cannot be read, and says so', async () => {
+        await push('A');
+        const newest = idOf(await push('B'));
+        await stoppingSuperseded();
+        head = null;
+
+        const beside = await job('A', 'push-1');
+        await stoppingSuperseded();
+
+        expect(beside).toMatchObject({
+          pushNote:
+            'Spotlight could not tell if commit aaaaaaa is the newest push of PR #42, so this check runs on its own. It does not stop other checks.',
+        });
+        expect(checkOf(idOf(beside)).ref.pullRequest).toBeNull();
+        expect(replayOf(newest).current).not.toBe('stopped');
+        expect(checks.stored.size).toBe(3);
+      });
+
+      it('leaves alone the check of a push that came after it read the head', async () => {
+        const first = idOf(await push('A'));
+        await passed(first);
+        head = { commit: COMMITS.A, merged: null };
+        const pushed: ReplayCheckStartedOutcome[] = [];
+        headIsRead = async () => {
+          headIsRead = async () => {};
+          pushed.push(await push('B', 'push-2'));
+        };
+
+        expect(await job('A', 'push-1')).toMatchObject({
+          id: first,
+          pushNote:
+            'This checks commit aaaaaaa, which is not the newest push of PR #42. The check of the newest push goes on.',
+        });
+        expect(replayOf(idOf(present(pushed[0]))).current).not.toBe('stopped');
+      });
+    });
+
+    it('leaves a check alone that answered a push which came after another read the head', async () => {
+      const running = idOf(await push('A'));
+      headIsRead = async () => {
+        headIsRead = async () => {};
+        expect(await push('A', 'push-3')).toMatchObject({ id: running });
+        plannedAs(changedOnce);
+      };
+
+      const between = idOf(await push('B', 'push-2'));
+      await stoppingSuperseded();
+
+      expect(checkOf(between).ref.pullRequest).toBeNull();
+      expect((await read(running)).result).toBe('running');
     });
 
     it('answers a check that a person stopped to its key, and starts nothing', async () => {

@@ -24017,7 +24017,7 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it: it then starts one new check",
+            "description": "Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest again, or Spotlight cannot tell: it then starts one new check",
             "required": true,
             "schema": {
               "type": "string",
@@ -54279,6 +54279,10 @@
           "createdAt": {
             "type": "string",
             "example": "2026-10-02T09:00:00.000Z"
+          },
+          "pushNote": {
+            "type": "string",
+            "description": "Only on the answer to a request to start a check: why this check stands beside the check of the newest push of the pull request and stops no other, as the commit is of an older push, or Spotlight cannot tell"
           }
         },
         "required": [

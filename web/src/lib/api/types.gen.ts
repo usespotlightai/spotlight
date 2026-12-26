@@ -10573,6 +10573,10 @@ export type ReplayCheckResponseDto = {
    */
   stopNote: string | null;
   createdAt: string;
+    /**
+     * Only on the answer to a request to start a check: why this check stands beside the check of the newest push of the pull request and stops no other, as the commit is of an older push, or Spotlight cannot tell
+     */
+    pushNote?: string;
 };
 
 export type ProposeSearchCandidateRequestDto = {
@@ -26299,7 +26303,7 @@ export type StartReplayCheckData = {
      */
     'Spotlight-Client'?: string;
     /**
-     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it: it then starts one new check
+     * Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest again, or Spotlight cannot tell: it then starts one new check
      */
     'Idempotency-Key': string;
   };

@@ -81,7 +81,9 @@ type checkTask struct {
 }
 
 type checkRead struct {
-	ID                  string   `json:"id"`
+	ID string `json:"id"`
+	// Why it stands beside the check of the newest push, only on the answer that started or found it.
+	PushNote            string   `json:"pushNote,omitempty"`
 	ReplayID            *string  `json:"replayId"`
 	ReusedReplayIDs     []string `json:"reusedReplayIds"`
 	ScoringPinnedToLive []string `json:"scoringPinnedToLive"`
@@ -124,6 +126,7 @@ type stationCheck struct {
 	Resource string     `json:"resource"`
 	Status   string     `json:"status"`
 	Message  string     `json:"message,omitempty"`
+	PushNote string     `json:"pushNote,omitempty"`
 	Check    *checkRead `json:"check,omitempty"`
 
 	teamID   string
@@ -361,6 +364,7 @@ func (c *checking) start(checked *stationCheck, each plannedStation, options che
 		checked.Status = checkErrored
 		checked.Message = err.Error()
 	default:
+		checked.PushNote, read.PushNote = read.PushNote, ""
 		c.record(checked, read)
 	}
 }
@@ -471,6 +475,9 @@ func (r *checkReport) print(out io.Writer) {
 		if each.Message != "" {
 			fmt.Fprintf(out, "  %s\n", each.Message)
 		}
+		if each.PushNote != "" {
+			fmt.Fprintf(out, "  %s\n", each.PushNote)
+		}
 
 		read := each.Check
 		if read == nil {
@@ -551,12 +558,15 @@ func (r *checkReport) summarise(path string) error {
 	}
 
 	for _, each := range r.Stations {
-		if each.Message == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.Pattern == nil && each.Check.usageCompared() == "" && len(each.Check.skippedHooks()) == 0)) {
+		if each.Message == "" && each.PushNote == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.Pattern == nil && each.Check.usageCompared() == "" && len(each.Check.skippedHooks()) == 0)) {
 			continue
 		}
 		fmt.Fprintf(&written, "\n### %s\n\n", markdownCell(each.Station))
 		if each.Message != "" {
 			fmt.Fprintf(&written, "%s\n\n", markdownCell(each.Message))
+		}
+		if each.PushNote != "" {
+			fmt.Fprintf(&written, "%s\n\n", markdownCell(each.PushNote))
 		}
 		if each.Check != nil && each.Check.UndecidedBecause != nil {
 			fmt.Fprintf(&written, "Undecided: %s\n\n", markdownCell(each.Check.undecided()))

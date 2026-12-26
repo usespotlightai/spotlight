@@ -592,6 +592,12 @@ export class ReplayCheckPatternResponseDto {
   }
 }
 
+// What a request to start a check is told beside the check itself.
+export interface AnsweredCheck {
+  readonly reused?: boolean;
+  readonly pushNote?: string;
+}
+
 export class ReplayCheckResponseDto {
   @ApiProperty({ example: '6a2d9f4c-1e83-4b7a-9c5d-2f8e0b3a7d61' })
   readonly id: string;
@@ -767,7 +773,17 @@ export class ReplayCheckResponseDto {
   @ApiProperty({ example: '2026-10-02T09:00:00.000Z' })
   readonly createdAt: string;
 
-  constructor(check: ReplayCheckDto, reused = false) {
+  @ApiPropertyOptional({
+    type: String,
+    description:
+      'Only on the answer to a request to start a check: why this check stands beside the check of the newest push of the pull request and stops no other, as the commit is of an older push, or Spotlight cannot tell',
+  })
+  readonly pushNote?: string;
+
+  constructor(
+    check: ReplayCheckDto,
+    { reused = false, pushNote }: AnsweredCheck = {},
+  ) {
     this.id = check.id;
     this.teamId = check.teamId;
     this.lineId = check.lineId;
@@ -801,6 +817,7 @@ export class ReplayCheckResponseDto {
       (each) => new ReplayCheckTaskResponseDto(each),
     );
     this.reused = reused;
+    this.pushNote = pushNote;
     this.stoppedAt = check.stoppedAt;
     this.stopNote = check.stopNote;
     this.createdAt = check.createdAt;

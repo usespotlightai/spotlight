@@ -56,6 +56,7 @@ import {
   problemRaiseOf,
 } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 import {
+  type AnsweredCheck,
   ReplayCheckResponseDto,
   StartReplayCheckRequestDto,
 } from '@replays/presentation/http/dto/replay-checks.response.dto';
@@ -157,7 +158,7 @@ export class ReplayChecksController {
     name: IDEMPOTENCY_KEY_HEADER,
     required: true,
     description:
-      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it: it then starts one new check',
+      'Unique per requested check; a retry with the same key and body answers the check the first attempt started, and starts nothing more, unless that check ended undecided at its ceiling and the line’s written replay_check ceiling is higher now, or a later push of its pull request replaced it and this commit is the pull request’s newest again, or Spotlight cannot tell: it then starts one new check',
     schema: { type: 'string', maxLength: 255 },
   })
   @ApiBody({ type: StartReplayCheckRequestDto })
@@ -245,11 +246,16 @@ export class ReplayChecksController {
     if (started.outcome === 'reused') {
       response.status(HttpStatus.OK);
 
-      return this.toResponse(teamId, started.id, actor.principal, true);
+      return this.toResponse(teamId, started.id, actor.principal, {
+        reused: true,
+        pushNote: started.pushNote,
+      });
     }
 
     return respondCreated(KIND, started, (id) =>
-      this.toResponse(teamId, id, actor.principal),
+      this.toResponse(teamId, id, actor.principal, {
+        pushNote: started.pushNote,
+      }),
     );
   }
 
@@ -309,13 +315,13 @@ export class ReplayChecksController {
     teamId: string,
     checkId: string,
     principal: Principal,
-    reused = false,
+    answered: AnsweredCheck = {},
   ): Promise<ReplayCheckResponseDto> {
     return new ReplayCheckResponseDto(
       await this.queryBus.execute<ReadReplayCheckQuery, ReplayCheckDto>(
         new ReadReplayCheckQuery(teamId, checkId, principal),
       ),
-      reused,
+      answered,
     );
   }
 }
