@@ -1,12 +1,13 @@
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 // Which station search a pattern follows, while its corrections move between two stations.
 //
 //   asked at A; most mistakes move to B; the search at A merges its change         // → being fixed, judged on the runs of A
 //   asked at A, ended there; asked at B, refused; the search at A looks again      // → searched at A
 //   asked at A; its corrections turn out to be about B; the search at A merges     // → with the team
-import type {
-  LinesPort,
-  MaintainedLine,
-} from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   RoutesPort,
   SearchProgress,
@@ -443,6 +444,7 @@ oracleProperty({
       awaitingChangeVerdict: async () =>
         pattern.searchFix?.verdict === null ? [pattern] : [],
       filedToTasks: async () => [],
+      waitingAfterReverts: async () => [],
       closedInTasks: async () => [],
       save: async (saved) => {
         pattern = saved;
@@ -525,6 +527,7 @@ oracleProperty({
       transaction,
       partial({}),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     for (const step of steps) {

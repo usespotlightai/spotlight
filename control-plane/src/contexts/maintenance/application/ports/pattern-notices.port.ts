@@ -75,6 +75,13 @@ export interface PatternNoticesPort {
   searchEnded(notice: SearchEndNotice): Promise<void>;
   searchedAgain(notice: SearchedAgainNotice): Promise<void>;
   fixReverted(notice: FixRevertNotice): Promise<void>;
+
+  // Resolves the notice of the revert at revertedAt: the pattern no longer waits because of it.
+  revertPassed(
+    patternId: PatternId,
+    teamId: TeamId,
+    revertedAt: Date,
+  ): Promise<void>;
   revertSuggested(notice: RevertSuggestion): Promise<void>;
   // At: when the pattern settled, so that a settling from before it surfaced again leaves its notice open.
   settled(patternId: PatternId, teamId: TeamId, at: Date): Promise<void>;

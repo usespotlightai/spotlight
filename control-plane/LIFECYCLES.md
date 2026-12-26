@@ -228,6 +228,10 @@ stateDiagram-v2
   filed --> surfaced: revert
   fixing --> surfaced: revert
   resolved --> surfaced: revert
+  dismissed --> surfaced: revert
+  surfaced --> fixing: landAgain
+  fixing --> fixing: landAgain
+  resolved --> fixing: landAgain
   filed --> surfaced: handBack
 ```
 

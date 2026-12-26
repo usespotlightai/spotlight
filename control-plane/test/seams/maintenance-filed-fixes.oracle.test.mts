@@ -1,13 +1,14 @@
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 // What becomes of a pattern filed to a task, whatever order Spotlight hears of the task's pull requests in.
 //
 //   a merged, b closed; each heard before the task has the other's end  // → fixing since a merged, at the next sweep
 //   a closed, opened again and merged                                   // → dismissed, then fixing since it merged
 //   a merged and reverted; the revert is heard first                    // → waits for the team
 //   a merged, corrected, b closed; Spotlight hears of the merge last    // → waits for the team
-import type {
-  LinesPort,
-  MaintainedLine,
-} from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type { RunConfigsPort } from '@maintenance/application/ports/run-configs.port';
 import type { StationRunsPort } from '@maintenance/application/ports/station-runs.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -52,6 +53,8 @@ const ENDED_AT = {
   b: new Date(FILED_AT.getTime() + 2 * HOUR_MS),
   'a again': new Date(FILED_AT.getTime() + 3 * HOUR_MS),
 } as const;
+// When a person reverted a: after every pull request ended, so that no other one lands the fix again. maintenance-relanded-fixes is about those that do.
+const REVERTED_AT = new Date(FILED_AT.getTime() + 4 * HOUR_MS);
 // Longer than the runs of a station may keep the config from before a fix.
 const TAKEN_WITHIN_MS = 4 * 24 * HOUR_MS;
 const HEARD_FROM = new Date(FILED_AT.getTime() + 20 * 24 * HOUR_MS);
@@ -314,11 +317,11 @@ oracleProperty({
   id: 'maintenance-filed-fixes',
   law: {
     statement:
-      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands, even when the task is dismissed only after its pull requests closed. It is being fixed too once the task completes with no pull request, and dismissed with its task. A revert of its fix sends it back to the team, even when it is heard before the merge, once the task has that pull request, unless the pattern was already dismissed. A correction made after the fix sends it back to the team too, even when Spotlight took it in before it followed the fix; one made before leaves it as it is. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed once every pull request of its task ended, or once its task completed with none. Nor does it leave a pattern dismissed when its pull requests had all closed and one of them merged after all, unless a person or its task dismissed it, or the revert of that merge was heard first. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
+      'A pattern filed to a task stays filed until every pull request the task has ended: then it is being fixed since the last one merged, or dismissed if none did. When Spotlight dismissed it so and a pull request of the task merges after all, opened again or as a second one, it is being fixed since then; opened again alone changes nothing, and a dismissal by a person or with its task stands, even when the task is dismissed only after its pull requests closed. It is being fixed too once the task completes with no pull request, and dismissed with its task. A revert of its fix sends it back to the team, even when it is heard before the merge, once the task has that pull request, also when Spotlight dismissed the pattern meanwhile because every pull request had closed, but not when a person or its task dismissed it. A correction made after the fix sends it back to the team too, even when Spotlight took it in before it followed the fix; one made before leaves it as it is. Whatever is heard early, twice or weeks late, the next sweep leaves no pattern filed once every pull request of its task ended, or once its task completed with none. Nor does it leave a pattern dismissed when its pull requests had all closed and one of them merged after all, unless a person or its task dismissed it. Its slot is free exactly when it is no longer filed, and a fix of the station config that the station took never goes back to the team as not applied.',
     authority:
       "pattern.aggregate.spec.ts: 'follows a fix through only once every pull request of its task ended', 'is dismissed when its filed task is closed without a merge', 'is fixed after all when a pull request of its task merges once all had closed', 'goes back to the team when the revert comes before Spotlight followed the merge, or after the fix resolved', 'counts its fix from the last merge of its task, however late Spotlight follows it', 'opens again on a correction made after its fix merged, though Spotlight followed the merge only later' and 'watches a fix made without a pull request once its task completed, and frees its slot'. follow-through.service.spec.ts: 'follows on its sweep a fix whose every pull request ended while each end was heard too early'. FollowThrough.processDue: 'a missed event waits for the next sweep'.",
     limits:
-      'One task and at most two pull requests, only one opened again, once. The pattern does not come back while it is dismissed. The sweep looks only at dismissals that have not ended, and no history lasts that long. A revert heard before the late merge it undoes leaves the pattern dismissed and lets go of its task: a second pull request that brings the fix back does not fix it. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files. GitHub always says when a pull request closed, and the task keeps that same time: a close without one counts from when Spotlight recorded it, and no history has the two times apart. At most one correction comes after a pull request ended.',
+      'One task and at most two pull requests, only one opened again, once. The pattern does not come back while it is dismissed. The sweep looks only at dismissals that have not ended, and no history lasts that long. Every revert comes after every merge: maintenance-relanded-fixes is about a fix that lands again. A revert heard before the task has the pull request is lost. Every merge changes the station config, the station takes it at once, and GitHub always sends the files. GitHub always says when a pull request closed, and the task keeps that same time: a close without one counts from when Spotlight recorded it, and no history has the two times apart. At most one correction comes after a pull request ended.',
   },
   owns: [
     'src/contexts/maintenance/application/services/follow-through.service.ts#FollowThrough.closed',
@@ -392,7 +395,7 @@ oracleProperty({
         ) {
           place = at('surfaced');
         } else if (task.has('a') && place.closedUnmerged) {
-          place = at('dismissed');
+          place = at('surfaced');
         }
       } else if (step === 'the task is dismissed') {
         place =
@@ -454,8 +457,10 @@ oracleProperty({
         filedToTasks: async () => (pattern.state === 'filed' ? [pattern] : []),
         fixedIn: async (taskId) => filedTo(taskId)[0] ?? null,
         allFixedIn: async (taskId) => filedTo(taskId),
+        revertedIn: async () => [],
         allClosedIn: async (taskId) =>
           pattern.closedTask?.equals(taskId) ? [pattern] : [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () =>
           pattern.closedTask === null ? [] : [pattern],
         followingSearches: async () => [],
@@ -468,7 +473,9 @@ oracleProperty({
         },
       }),
       partial<CorrectionRepository>({ ofTask: async () => [] }),
-      partial<RecordCorrections>({ decided: async () => {} }),
+      partial<RecordCorrections>({
+        decided: async () => {},
+      }),
       partial<WorkPort>({
         taskWithPullRequest: async (_workspace, url) =>
           task.has(pullRequestAt(url)) ? TASK : null,
@@ -500,6 +507,7 @@ oracleProperty({
                   }))
               : [],
           ),
+        dismissals: async () => [],
         handBackAwaited: async () => null,
       }),
       partial({}),
@@ -517,6 +525,10 @@ oracleProperty({
         },
       }),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({
+        mergedAt: async () =>
+          new Map([['https://github.com/acme/api/pull/9', REVERTED_AT]]),
+      }),
     );
 
     // The first sweep after the last word is what the law is about; the second checks the config of the fix, once the station had its time to take it.
@@ -566,6 +578,7 @@ oracleProperty({
           pullRequest: URLS.a,
           revertedBy: 'https://github.com/acme/api/pull/9',
           reason: null,
+          recordedAt: now,
         });
       } else if (step === 'the task is dismissed') {
         await following.taskDismissed(TASK);

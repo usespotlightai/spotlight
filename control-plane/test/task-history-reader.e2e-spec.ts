@@ -304,6 +304,7 @@ const recordingOver = (
     { inTransaction: (unit) => unit() },
     silentLogger,
     { now: () => new Date(), sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
 
   return { service, added };
@@ -415,6 +416,41 @@ describe('the history of a task', () => {
       StationId.of(review),
     );
     expect(await history.noteStation(TaskId.of(taskId), 99)).toBeNull();
+  });
+
+  it('says when a person dismissed what a task asked of them, and nothing of what they approved', async () => {
+    const { taskId, implementation, note } = await taskOnLine();
+    const asked = (status: 'approved' | 'dismissed', decidedAt: Date) =>
+      note({
+        stationId: implementation,
+        kind: 'asked',
+        form: 'approval',
+        voice: 'station',
+        body: 'May I push?',
+        at: at(1),
+        approval: {
+          subject: {
+            kind: 'harness-permission',
+            harness: 'claude-code',
+            asks: 'ask_1',
+            title: 'Push',
+            input: '{}',
+            called: null,
+          },
+          stationId: implementation,
+          because: 'It changes the repository.',
+          status,
+          decidedBy: 'user_1',
+          decidedAt: decidedAt.toISOString(),
+          reason: null,
+          spent: false,
+        },
+      });
+    await asked('approved', at(2));
+    await asked('dismissed', at(3));
+
+    expect(await history.dismissals(TaskId.of(taskId))).toEqual([at(3)]);
+    expect(await history.dismissals(TaskId.of(randomUUID()))).toEqual([]);
   });
 
   it('lists the agent runs of a task in the order they were ordered (R8-22)', async () => {

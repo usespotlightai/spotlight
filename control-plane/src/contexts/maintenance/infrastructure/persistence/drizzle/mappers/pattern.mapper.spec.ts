@@ -342,6 +342,19 @@ describe('toPattern', () => {
     );
   });
 
+  it('knows when the fix was reverted, unless the pattern went back to the team at that same time', () => {
+    const revertedAt = (at: Date) =>
+      read({
+        ...SURFACED_ROW,
+        fixRevertedAt: at,
+        fixRevertedBy: 'https://github.com/acme/app/pull/2',
+      })().fixRevert;
+    const before = new Date(SURFACED.getTime() - 1);
+
+    expect(revertedAt(before)).toMatchObject({ at: before, madeAt: before });
+    expect(revertedAt(SURFACED)).toMatchObject({ at: SURFACED, madeAt: null });
+  });
+
   it('rejects how a fix was reverted while the pattern does not wait for the team', () => {
     expect(
       read({

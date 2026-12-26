@@ -6,6 +6,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { PullRequestMergesPort } from '@maintenance/application/ports/pull-request-merges.port';
 import type {
   RoutesPort,
   SearchAsk,
@@ -95,6 +96,7 @@ describe('following maintenance through', () => {
         fixing: async () => [changed, quiet],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
@@ -117,6 +119,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();
@@ -146,6 +149,7 @@ describe('following maintenance through', () => {
           fixing: async () => [],
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           [step]: async () => [bad, good],
           save: async () => {},
@@ -168,6 +172,7 @@ describe('following maintenance through', () => {
         { inTransaction: (work) => work() },
         quietLogger,
         apart,
+        partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
       );
 
       await following.processDue();
@@ -193,6 +198,7 @@ describe('following maintenance through', () => {
         fixing: async () => [...patterns],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
         resolvedBySearch: async () => [],
@@ -221,6 +227,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     return { following, asked };
@@ -298,6 +305,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.searchSettled(WorkspaceId.of('ws_1'));
@@ -518,6 +526,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.searchSettled(WorkspaceId.of('ws_1'));
@@ -547,6 +556,7 @@ describe('following maintenance through', () => {
       partial<PatternRepository>({
         fixing: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         awaitingChangeVerdict: async () => [],
         resolvedBySearch: async () => [],
@@ -574,6 +584,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();
@@ -608,6 +619,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           fixedIn: async () => (filed.fixedIn ? filed : null),
+          revertedIn: async () => [],
           allClosedIn: async () => (filed.closedTask ? [filed] : []),
           allFixedIn: async () => (filed.fixedIn ? [filed] : []),
           save: async (pattern) => {
@@ -657,6 +669,7 @@ describe('following maintenance through', () => {
         { inTransaction: (work) => work() },
         quietLogger,
         entriesApart(() => new Date()).apart,
+        partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
       );
 
       return { following, saved, asked, givingUp, decided: () => decided };
@@ -801,6 +814,7 @@ describe('following maintenance through', () => {
           fixing: async () => [...patterns],
           afterEndedSearches: async () => [],
           filedToTasks: async () => [],
+          waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           save: async (pattern) => {
             saved.push(pattern);
@@ -825,6 +839,7 @@ describe('following maintenance through', () => {
         { inTransaction: (work) => work() },
         quietLogger,
         entriesApart(() => new Date()).apart,
+        partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
       );
 
       return { following, saved, reads };
@@ -913,25 +928,36 @@ describe('following maintenance through', () => {
     });
   });
 
+  const FIX = 'https://github.com/acme/api/pull/155';
   const REVERT = 'https://github.com/acme/api/pull/162';
+  const REVERTED_AT = new Date(FIXED_AT.getTime() + 60 * 60_000);
   const BECAUSE = 'It hides slow tests instead of fixing them.';
 
   const followingReverts = (
     fixing: Pattern,
     corrections: readonly Correction[],
     saved: Pattern[],
+    pullRequests: readonly {
+      readonly url: string;
+      readonly mergedAt: Date | null;
+    }[] = [{ url: FIX, mergedAt: FIXED_AT }],
+    configFilesOf: StationConfigChecks['configFilesOf'] = async () => [],
+    madeAt: ReadonlyMap<string, Date> = new Map([[REVERT, REVERTED_AT]]),
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
         followingSearches: async () => [],
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
-        fixing: async () => [fixing],
+        fixing: async () => (fixing.state === 'fixing' ? [fixing] : []),
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () =>
+          fixing.fixRevert === null ? [] : [fixing],
         closedInTasks: async () => [],
         fixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? fixing : null,
+        revertedIn: async () => (fixing.fixRevert === null ? [] : [fixing]),
         allClosedIn: async () => [],
         allFixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? [fixing] : [],
@@ -943,12 +969,33 @@ describe('following maintenance through', () => {
         ofTask: async (taskId) =>
           corrections.filter((each) => each.taskId.equals(taskId)),
       }),
-      partial<RecordCorrections>({}),
+      partial<RecordCorrections>({
+        decided: async () => {},
+      }),
       partial<WorkPort>({
-        taskWithPullRequest: async () => fixing.fixedIn,
+        taskWithPullRequest: async () => TaskId.of(`fix_${fixing.id.value}`),
+        task: async (id) => ({
+          id,
+          workspaceId: fixing.workspaceId,
+          teamId: fixing.teamId,
+          lineId: fixing.lineId,
+          title: 'Fix it',
+          pullRequests: pullRequests.map((each) => ({
+            url: each.url,
+            merged: each.mergedAt !== null,
+            closed: each.mergedAt !== null,
+          })),
+        }),
+        dismissals: async () => [],
+        mergedPullRequests: async (taskIds) =>
+          pullRequests.flatMap(({ url, mergedAt }) =>
+            mergedAt
+              ? taskIds.map((taskId) => ({ taskId, url, mergedAt }))
+              : [],
+          ),
       }),
       partial<RoutesPort>({}),
-      partial<StationConfigChecks>({}),
+      partial<StationConfigChecks>({ configFilesOf }),
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
@@ -958,6 +1005,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => madeAt }),
     );
 
   it('sends a pattern back to the team, with the reason, once a person reverts the merged fix of its task', async () => {
@@ -969,13 +1017,15 @@ describe('following maintenance through', () => {
       pullRequest: 'https://github.com/acme/api/pull/155',
       revertedBy: REVERT,
       reason: BECAUSE,
+      recordedAt: FIXED_AT,
     });
 
     expect(saved.map((each) => [each.id.value, each.state])).toEqual([
       ['pattern_reverted', 'surfaced'],
     ]);
     expect(saved[0]?.fixRevert).toEqual({
-      at: FIXED_AT,
+      at: REVERTED_AT,
+      madeAt: REVERTED_AT,
       by: PullRequestUrl.of(REVERT),
       reason: BECAUSE,
       fix: PullRequestUrl.of('https://github.com/acme/api/pull/155'),
@@ -1031,7 +1081,6 @@ describe('following maintenance through', () => {
   });
 
   it('keeps the same revert, with the fix it undid, whether its sweep or the event is first', async () => {
-    const FIX = 'https://github.com/acme/api/pull/155';
     const swept: Pattern[] = [];
     const heard: Pattern[] = [];
     const fixing = aFixingPattern('pattern_old', FIXED_AT);
@@ -1046,23 +1095,149 @@ describe('following maintenance through', () => {
       pullRequest: FIX,
       revertedBy: REVERT,
       reason: null,
+      recordedAt: FIXED_AT,
     });
 
     expect(swept[0]?.fixRevert).toMatchObject({ fix: PullRequestUrl.of(FIX) });
     expect(swept[0]?.fixRevert).toEqual(heard[0]?.fixRevert);
   });
 
-  it('leaves a relanded fix fixing on its sweep: a revert from before the fix merged last reverted an earlier one', async () => {
-    const saved: Pattern[] = [];
-    const relanded = aFixingPattern('pattern_old', FIXED_AT);
+  const LANDED_AT = new Date(REVERTED_AT.getTime() + 60 * 60_000);
+  const LANDED_AGAIN = [
+    { url: FIX, mergedAt: FIXED_AT },
+    { url: 'https://github.com/acme/api/pull/170', mergedAt: LANDED_AT },
+  ];
+  const heard = {
+    workspaceId: WorkspaceId.of('ws_1'),
+    pullRequest: FIX,
+    revertedBy: REVERT,
+    reason: BECAUSE,
+    recordedAt: new Date(LANDED_AT.getTime() + 60_000),
+  };
+  const sentBack = () =>
+    aFixingPattern('pattern_old', FIXED_AT).fixReverted(
+      {
+        by: PullRequestUrl.of(REVERT),
+        reason: BECAUSE,
+        fix: PullRequestUrl.of(FIX),
+        madeAt: REVERTED_AT,
+      },
+      new Date(REVERTED_AT.getTime() + 60_000),
+    );
 
-    await followingReverts(
-      relanded,
-      [revertRecorded(new Date(FIXED_AT.getTime() - 60_000))],
+  it('leaves a fix that landed again fixing on its sweep and at a late or repeated event: the revert was of an earlier one', async () => {
+    const saved: Pattern[] = [];
+    const landed = aFixingPattern('pattern_old', LANDED_AT);
+    const following = followingReverts(
+      landed,
+      [revertRecorded(FIXED_AT)],
       saved,
-    ).processDue();
+      LANDED_AGAIN,
+    );
+
+    await following.processDue();
+    await following.reverted(heard);
+    await following.reverted(heard);
 
     expect(saved).toEqual([]);
+  });
+
+  it('checks the fix that landed again from its merge, once it hears the revert only after it, by the event or its sweep', async () => {
+    const byEvent: Pattern[] = [];
+    const bySweep: Pattern[] = [];
+    const fixing = aFixingPattern('pattern_old', FIXED_AT);
+    fixing.pullEvents();
+
+    await followingReverts(fixing, [], byEvent, LANDED_AGAIN).reverted(heard);
+    await followingReverts(
+      fixing,
+      [revertRecorded(FIXED_AT, PullRequestUrl.of(FIX))],
+      bySweep,
+      LANDED_AGAIN,
+    ).processDue();
+
+    for (const [pattern, ...more] of [byEvent, bySweep]) {
+      expect(more).toEqual([]);
+      expect(pattern.state).toBe('fixing');
+      expect(pattern.fixingSince).toEqual(LANDED_AT);
+      expect(pattern.history).toMatchObject({ merged: 1, closed: 0 });
+      expect(pattern.pullEvents()).toEqual([]);
+    }
+  });
+
+  it('takes a pattern back from the team once its task lands the reverted fix again, by the event or its sweep', async () => {
+    const byEvent: Pattern[] = [];
+    const bySweep: Pattern[] = [];
+
+    await followingReverts(sentBack(), [], byEvent, LANDED_AGAIN).closed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/170',
+      merged: true,
+      closedAt: LANDED_AT,
+      recordedAt: LANDED_AT,
+    });
+    await followingReverts(sentBack(), [], bySweep, LANDED_AGAIN).processDue();
+
+    for (const [pattern] of [byEvent, bySweep]) {
+      expect(pattern.state).toBe('fixing');
+      expect(pattern.fixedIn).toEqual(TaskId.of('fix_pattern_old'));
+      expect(pattern.fixingSince).toEqual(LANDED_AT);
+    }
+  });
+
+  it('leaves to the team, on its sweep, a pattern sent back before Spotlight kept when its fix was reverted, and takes it back at a merge it hears of', async () => {
+    const swept: Pattern[] = [];
+    const heardOf: Pattern[] = [];
+    const before = aFixingPattern('pattern_old', FIXED_AT).fixReverted(
+      {
+        by: PullRequestUrl.of(REVERT),
+        reason: null,
+        fix: PullRequestUrl.of(FIX),
+      },
+      REVERTED_AT,
+    );
+
+    await followingReverts(before, [], swept, LANDED_AGAIN).processDue();
+    await followingReverts(before, [], heardOf, LANDED_AGAIN).closed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/170',
+      merged: true,
+      closedAt: LANDED_AT,
+      recordedAt: LANDED_AT,
+    });
+
+    expect(swept).toEqual([]);
+    expect(heardOf.map((each) => each.state)).toEqual(['fixing']);
+  });
+
+  it('reads the config files of the fix that landed again, not those of the reverted one, though no correction records its revert yet', async () => {
+    const read: (readonly string[])[] = [];
+    const configFilesOf: StationConfigChecks['configFilesOf'] = async (
+      _pattern,
+      merged,
+    ) => {
+      read.push(merged);
+      return [];
+    };
+    const landedIn = [['https://github.com/acme/api/pull/170']];
+
+    await followingReverts(
+      aFixingPattern('pattern_old', FIXED_AT),
+      [],
+      [],
+      LANDED_AGAIN,
+      configFilesOf,
+    ).reverted(heard);
+    expect(read.splice(0)).toEqual(landedIn);
+
+    await followingReverts(
+      sentBack(),
+      [],
+      [],
+      LANDED_AGAIN,
+      configFilesOf,
+    ).processDue();
+    expect(read.splice(0)).toEqual(landedIn);
   });
 
   const followingCompletions = (
@@ -1080,9 +1255,11 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [filed],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         fixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? filed : null,
+        revertedIn: async () => [],
         allClosedIn: async () => [],
         allFixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? [filed] : [],
@@ -1109,6 +1286,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     return { following, asked };
@@ -1148,6 +1326,7 @@ describe('following maintenance through', () => {
 
           return current.fixedIn?.equals(taskId) ? current : null;
         },
+        revertedIn: async () => [],
         allClosedIn: async () => [],
         allFixedIn: async (taskId) => {
           const current = saved[saved.length - 1] ?? filed;
@@ -1155,6 +1334,7 @@ describe('following maintenance through', () => {
           return current.fixedIn?.equals(taskId) ? [current] : [];
         },
         filedToTasks: async () => [filed],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         followingSearches: async () => [],
         resolvedBySearch: async () => [],
@@ -1190,6 +1370,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
   it('watches a pattern whose agent handed its task back as already fixed, freeing its slot (DOP-9)', async () => {
@@ -1424,6 +1605,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           filedToTasks: async () => (filed.state === 'filed' ? [filed] : []),
+          waitingAfterReverts: async () => [],
           closedInTasks: async () => (filed.closedTask ? [filed] : []),
           followingSearches: async () => [],
           resolvedBySearch: async () => [],
@@ -1488,6 +1670,7 @@ describe('following maintenance through', () => {
         { inTransaction: (work) => work() },
         quietLogger,
         apart,
+        partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
       );
 
       return { following, saved, decided, logged, warned };
@@ -1590,6 +1773,7 @@ describe('following maintenance through', () => {
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [broken, stuck],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
         save: async (pattern) => {
           saved.push(pattern);
@@ -1620,6 +1804,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();
@@ -1661,6 +1846,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
@@ -1695,6 +1881,7 @@ describe('following maintenance through', () => {
         },
       }),
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();
@@ -1715,6 +1902,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
@@ -1741,6 +1929,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.processDue();
@@ -1780,6 +1969,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await expect(following.processDue()).rejects.toThrow(
@@ -1800,6 +1990,7 @@ describe('following maintenance through', () => {
         fixing: async () => [],
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
@@ -1831,6 +2022,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => now).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
     const nextSweep = async () => {
       now = new Date(now.getTime() + 60 * 60 * 1000);
@@ -1864,6 +2056,7 @@ describe('following maintenance through', () => {
         },
         afterEndedSearches: async () => [],
         filedToTasks: async () => [],
+        waitingAfterReverts: async () => [],
         closedInTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
@@ -1885,6 +2078,7 @@ describe('following maintenance through', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(now).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     for (; seconds <= 3_800; seconds += 2) {
@@ -1938,6 +2132,7 @@ describe('following maintenance through', () => {
           afterEndedSearches: async () =>
             input.patterns.filter((each) => each.searchEnd !== null),
           filedToTasks: async () => [],
+          waitingAfterReverts: async () => [],
           closedInTasks: async () => [],
           followingSearches: async () => [...input.patterns],
           resolvedBySearch: async () =>
@@ -1993,6 +2188,7 @@ describe('following maintenance through', () => {
         { inTransaction: (work) => work() },
         quietLogger,
         entriesApart(() => new Date()).apart,
+        partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
       );
 
       return { service, saved, windows, asked, counted };
@@ -3617,6 +3813,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixedIn: async () => lead,
+        revertedIn: async () => [],
         allClosedIn: async () => [],
         allFixedIn: async () => [lead, follower],
         save: async (pattern) => {
@@ -3640,6 +3837,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     await following.closed({
@@ -3729,6 +3927,7 @@ describe('following one station search asked for linked patterns (R9)', () => {
       { inTransaction: (work) => work() },
       quietLogger,
       entriesApart(() => new Date()).apart,
+      partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
     );
 
     return { service, saved, asked };

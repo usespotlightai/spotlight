@@ -20,7 +20,9 @@ import {
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import {
   type CorrectionRevert,
+  revertedAfter,
   revertOf,
+  type TimedRevert,
 } from '@maintenance/domain/value-objects/correction-revert';
 import {
   type CorrectionSource,
@@ -580,11 +582,20 @@ export class Correction extends EventRecorder {
   }
 }
 
-// The last revert that the corrections of a task record, or null when none does.
+// The last revert that the corrections of a task record, or null when none does. madeAt: when each reverting pull request merged, by its link, when that is known. Among reverts made at no known time, the one recorded last.
 export const lastRevertOf = (
   corrections: readonly Correction[],
-): CorrectionRevert | null =>
+  madeAt: ReadonlyMap<string, Date>,
+): TimedRevert | null =>
   [...corrections]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .map((each) => each.revert)
-    .find((each) => each !== null) ?? null;
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .flatMap(({ revert }) =>
+      revert
+        ? [{ ...revert, madeAt: madeAt.get(revert.by.value) ?? null }]
+        : [],
+    )
+    .reduce<TimedRevert | null>(
+      (last, each) =>
+        last !== null && revertedAfter(last, each) ? last : each,
+      null,
+    );

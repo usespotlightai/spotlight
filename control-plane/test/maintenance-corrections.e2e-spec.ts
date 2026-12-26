@@ -293,6 +293,10 @@ class FakeWork implements WorkPort {
     );
   }
 
+  async dismissals(): Promise<readonly Date[]> {
+    return [];
+  }
+
   async mergedPullRequests(
     taskIds: readonly TaskId[],
   ): Promise<MergedPullRequest[]> {

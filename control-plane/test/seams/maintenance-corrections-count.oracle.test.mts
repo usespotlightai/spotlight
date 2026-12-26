@@ -371,6 +371,7 @@ const walked = async ({
     transaction,
     logger,
     clock,
+    { mergedAt: async () => new Map() },
   );
   const retractions = new CorrectionRetractions(
     corrections,

@@ -1475,11 +1475,13 @@ export const patternDetailOf = (
         source: 'usage',
         pattern: record.pattern,
         filingBlock,
+        fixLandedAgain: null,
       }
     : {
         source: 'corrections',
         pattern: record.pattern,
         filingBlock,
+        fixLandedAgain: null,
         corrections: record.corrections,
       };
 };

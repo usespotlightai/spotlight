@@ -9,6 +9,7 @@ import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
+import { PatternRevertOver } from '@maintenance/domain/events/pattern-revert-over.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
@@ -30,6 +31,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternFixReverted,
   PatternChangeWorse,
   PatternReopened,
+  PatternRevertOver,
   PatternSearchEnded,
   PatternSearchedAgain,
   PatternSettled,

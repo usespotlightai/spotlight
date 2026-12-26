@@ -226,10 +226,25 @@ describe('a correction', () => {
     const later = new Date(NOW.getTime() + 60_000);
 
     expect(
-      lastRevertOf([revertBy(162, later), noted(), revertBy(150, NOW)])?.by
-        .value,
+      lastRevertOf(
+        [revertBy(162, later), noted(), revertBy(150, NOW)],
+        new Map(),
+      )?.by.value,
     ).toBe('https://github.com/acme/api/pull/162');
-    expect(lastRevertOf([noted()])).toBeNull();
+    // Recorded later, but merged before the other one.
+    expect(
+      lastRevertOf(
+        [revertBy(162, later), revertBy(150, NOW)],
+        new Map([
+          ['https://github.com/acme/api/pull/162', NOW],
+          ['https://github.com/acme/api/pull/150', later],
+        ]),
+      ),
+    ).toMatchObject({
+      by: PullRequestUrl.of('https://github.com/acme/api/pull/150'),
+      madeAt: later,
+    });
+    expect(lastRevertOf([noted()], new Map())).toBeNull();
   });
 
   it('says something when it comes from a person’s words', () => {

@@ -12,6 +12,19 @@ export interface CorrectionRevert extends SaidRevert {
   readonly fix: PullRequestUrl | null;
 }
 
+// A revert with when it was made: when the pull request that reverted the change merged. Null when that is not known: nothing else says it, as the last update of the reverted pull request lies before the revert.
+export interface TimedRevert extends CorrectionRevert {
+  readonly madeAt: Date | null;
+}
+
+/** Whether a revert was made after another one. One made at no known time counts as the last, so that the pattern stays with the team. */
+export const revertedAfter = (
+  revert: Pick<TimedRevert, 'madeAt'>,
+  other: Pick<TimedRevert, 'madeAt'>,
+): boolean =>
+  other.madeAt !== null &&
+  (revert.madeAt === null || revert.madeAt.getTime() > other.madeAt.getTime());
+
 const KEY = 'revert:';
 
 const SAYS = 'The change was reverted by ';

@@ -152,6 +152,9 @@ export interface TaskHistoryPort {
     taskIds: readonly TaskId[],
   ): Promise<HistoryMergedPullRequest[]>;
 
+  // When a person dismissed what the task asked of them, as TaskActedOn tells it with the action dismissed, the first first.
+  dismissals(taskId: TaskId): Promise<readonly Date[]>;
+
   // The tasks with a run dispatched to one of these stations that merged a pull request after `since`, each once, at its first such merge.
   tasksMergedAt(
     stationIds: readonly StationId[],

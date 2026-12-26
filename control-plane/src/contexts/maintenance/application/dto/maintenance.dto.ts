@@ -125,6 +125,17 @@ export interface PatternFixRevertDto {
   readonly fixNumber: number | null;
 }
 
+// A fix the pattern's task landed after a person reverted the one before.
+export interface PatternFixLandedAgainDto {
+  // The pull request that landed it.
+  readonly pullRequest: string;
+  readonly number: number | null;
+  readonly revertedBy: string;
+  readonly reason: string | null;
+  // The fix that was reverted, when Spotlight knows it.
+  readonly reverted: string | null;
+}
+
 export interface PatternSearchPullRequestDto {
   readonly pullRequest: string;
   readonly number: number | null;
@@ -333,6 +344,7 @@ export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
+  readonly fixLandedAgain: PatternFixLandedAgainDto | null;
   readonly corrections: readonly CorrectionDto[];
 }
 
@@ -340,6 +352,7 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
+  readonly fixLandedAgain: PatternFixLandedAgainDto | null;
 }
 
 export type PatternDetailDto =
