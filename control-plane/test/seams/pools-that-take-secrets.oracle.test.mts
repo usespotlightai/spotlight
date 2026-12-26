@@ -103,7 +103,12 @@ type Pool =
     }
   | { readonly kind: 'own'; readonly egress: boolean }
   // Disabled, as the operator does to the platform pool, or deleted, as a workspace does to its own.
-  | { readonly kind: 'gone'; readonly of: 'platform' | 'own' };
+  | { readonly kind: 'gone'; readonly of: 'own' }
+  | {
+      readonly kind: 'gone';
+      readonly of: 'platform';
+      readonly set: boolean;
+    };
 
 const PLATFORM: readonly Pool[] = [
   ...[false, true].flatMap((egress) =>
@@ -120,7 +125,8 @@ const PLATFORM: readonly Pool[] = [
     permission: true,
     set: false,
   })),
-  { kind: 'gone', of: 'platform' },
+  { kind: 'gone', of: 'platform', set: true },
+  { kind: 'gone', of: 'platform', set: false },
 ];
 
 const OWN: readonly Pool[] = [
@@ -147,6 +153,9 @@ interface History {
   readonly earlier: 'nothing' | 'wrote the row' | 'started a runner';
 }
 
+// The platform pool while the deployment sets no platform provisioner.
+const lacksProvisioner = (pool: Pool): boolean => 'set' in pool && !pool.set;
+
 // Whether the pool can start a runner at all, whatever the run needs.
 const isThere = (pool: Pool): pool is Exclude<Pool, { kind: 'gone' }> =>
   pool.kind === 'own' || (pool.kind === 'platform' && pool.set);
@@ -161,9 +170,10 @@ const later = (pool: Pool): readonly Pool[] =>
           ? [
               { ...pool, permission: !pool.permission },
               { ...pool, set: false },
+              { kind: 'gone', of: 'platform', set: true } as const,
+              { kind: 'gone', of: 'platform', set: false } as const,
             ]
-          : []),
-        { kind: 'gone', of: pool.kind },
+          : [{ kind: 'gone', of: 'own' } as const]),
       ];
 
 const HISTORIES: readonly History[] = USES.flatMap((uses) =>
@@ -196,7 +206,14 @@ const HISTORIES: readonly History[] = USES.flatMap((uses) =>
   ),
 );
 
-type Fetch = 'values' | 'refused' | 'nothing';
+type Fetch =
+  | 'values'
+  | 'nothing'
+  | 'refused, as the operator does not let the pool use secrets'
+  | 'refused, and not said why or for which hosts';
+
+const REFUSED: Fetch =
+  'refused, as the operator does not let the pool use secrets';
 
 interface Outcome {
   // The look at the queue in which the pool started the run. Null: in none.
@@ -235,15 +252,12 @@ const fetchedFrom = (pool: Pool, uses: readonly Way[]): Fetch => {
     return 'nothing';
   }
 
-  return isAllowed(pool, uses) && (pool.kind !== 'platform' || pool.set)
-    ? 'values'
-    : 'refused';
+  return isAllowed(pool, uses) && !lacksProvisioner(pool) ? 'values' : REFUSED;
 };
 
 const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
   uses.includes('in the sandbox') &&
-  asked.kind === 'platform' &&
-  !(asked.permission && asked.set)
+  (lacksProvisioner(asked) || (asked.kind === 'platform' && !asked.permission))
     ? {
         look,
         backOn: 1,
@@ -255,7 +269,9 @@ const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
           later: 'nothing',
         },
         fails: false,
-        waits: asked.set ? 'platform-pool-not-allowed' : 'no-pool-matches',
+        waits: lacksProvisioner(asked)
+          ? 'no-pool-matches'
+          : 'platform-pool-not-allowed',
       }
     : {
         look,
@@ -267,7 +283,7 @@ const startedOn = ({ uses, started, asked }: History, look: number): Outcome =>
         },
         injects: {
           first: fetchedFrom(started, uses),
-          kept: fetchedFrom(asked, uses) !== 'refused',
+          kept: fetchedFrom(asked, uses) !== REFUSED,
           later: fetchedFrom(asked, uses),
         },
         fails: false,
@@ -320,7 +336,8 @@ const expectedOf = (history: History): Outcome => {
       : before;
   const isPicked = takes(chosen, written) || takes(started, written);
   const known = isPicked ? uses : before;
-  const isOff = started.kind === 'gone' && started.of === 'platform';
+  const isOff =
+    started.kind === 'gone' && started.of === 'platform' && started.set;
   const unserved =
     isOff && !throughEgress(known)
       ? 'platform-pool-disabled'
@@ -338,6 +355,11 @@ const expectedOf = (history: History): Outcome => {
     waits: hasHost ? 'hosts-pull' : reason,
   };
 };
+
+const HOST = 'api.example.com';
+
+// The refusal says who does not allow it, and what.
+const SAYS_WHY = /operator.*platform pool.*secrets/;
 
 const START = Date.UTC(2026, 11, 20);
 const HOUR = 60 * 60_000;
@@ -375,8 +397,7 @@ const poolOf = (pool: Pool): RunnerPool => {
   }
 };
 
-const isProvisionerSet = (pool: Pool): boolean =>
-  pool.kind !== 'platform' || pool.set;
+const isProvisionerSet = (pool: Pool): boolean => !lacksProvisioner(pool);
 
 const queued = (uses: readonly Way[]): Run => {
   const run = Run.enqueue({
@@ -621,7 +642,7 @@ const walked = async (whole: History): Promise<Outcome> => {
           ? {
               secrets: injectedSecrets.map((secret) => ({
                 secret,
-                host: 'api.example.com',
+                host: HOST,
                 location: 'header',
                 name: 'authorization',
                 prefix: '',
@@ -640,7 +661,7 @@ const walked = async (whole: History): Promise<Outcome> => {
           name,
           bindings: [
             {
-              host: 'api.example.com',
+              host: HOST,
               location: 'header',
               name: 'authorization',
               sent: name,
@@ -668,7 +689,14 @@ const walked = async (whole: History): Promise<Outcome> => {
       return 'values';
     }
 
-    return denied.length > 0 && bound.length > 0 ? 'refused' : 'nothing';
+    if (denied.length === 0) {
+      return 'nothing';
+    }
+
+    return denied.every(({ reason }) => SAYS_WHY.test(reason)) &&
+      bound.includes(HOST)
+      ? REFUSED
+      : 'refused, and not said why or for which hosts';
   };
   const keptBy = async (runner: RunnerId): Promise<boolean> => {
     const checked = await new ActiveRunsHandler(
@@ -805,7 +833,7 @@ const nameOf = (pool: Pool): string => {
       return `an own pool with${pool.egress ? '' : 'out'} egress`;
     case 'gone':
       return pool.of === 'platform'
-        ? 'the platform pool disabled'
+        ? `the platform pool disabled${pool.set ? '' : ', and no platform provisioner'}`
         : 'an own pool deleted';
   }
 };
