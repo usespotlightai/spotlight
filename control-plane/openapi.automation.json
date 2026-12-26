@@ -10724,6 +10724,10 @@
           "unstable": {
             "type": "boolean",
             "description": "It agreed with itself less than 0.8 of the time, so its verdicts are partly chance"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it"
           }
         },
         "required": [
@@ -10732,7 +10736,8 @@
           "agreed",
           "pending",
           "agreement",
-          "unstable"
+          "unstable",
+          "unread"
         ]
       },
       "FlakyCheckResponseDto": {

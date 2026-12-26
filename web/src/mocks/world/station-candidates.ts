@@ -59,6 +59,7 @@ const STATIONS = (): Readonly<
               pending: 0,
               agreement: 0.86,
               unstable: false,
+              unread: false,
             },
             checks: {
               replayId: 'replay_live_4',
@@ -1280,6 +1281,7 @@ const STATIONS = (): Readonly<
               pending: 0,
               agreement: 0.86,
               unstable: false,
+              unread: false,
             },
             checks: null,
             oracle: null,
@@ -1934,6 +1936,7 @@ const STATIONS = (): Readonly<
               pending: 0,
               agreement: 0.83,
               unstable: false,
+              unread: false,
             },
             checks: null,
             oracle: null,

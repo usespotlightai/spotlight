@@ -99,6 +99,7 @@ describe('replay words', () => {
           pending: 2,
           agreement: 0.7,
           unstable: true,
+          unread: false,
         },
         checks: {
           replayId: 'r',
@@ -159,6 +160,32 @@ describe('replay words', () => {
     expect(readings[2]?.advice).toMatch(
       /2 second judgings are still to come\.$/,
     );
+  });
+
+  it('says what to do once no second judging can still read the judge, and that it judges again while one can', () => {
+    const judge = {
+      replayId: 'r',
+      compared: 0,
+      agreed: 0,
+      pending: 0,
+      agreement: null,
+      unstable: false,
+      unread: true,
+    };
+    const judgeOf = (read: Partial<typeof judge>) =>
+      healthReadingsOf(
+        { ...NEVER_READ, judge: { ...judge, ...read } },
+        0.05,
+      ).find((each) => each.key === 'judge');
+
+    expect(judgeOf({})).toMatchObject({ text: 'Couldn’t read', tone: 'bad' });
+    expect(judgeOf({})?.advice).toMatch(
+      /Start a calibration of the station to measure this again\.$/,
+    );
+    expect(judgeOf({ pending: 3, unread: false })).toMatchObject({
+      text: 'Judging again',
+      tone: 'pending',
+    });
   });
 
   it('reads the room a set leaves from the live config handed each run’s answer', () => {

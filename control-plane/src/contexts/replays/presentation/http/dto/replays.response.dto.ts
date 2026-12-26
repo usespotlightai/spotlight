@@ -220,6 +220,12 @@ export class JudgeConsistencyResponseDto {
   })
   readonly unstable: boolean;
 
+  @ApiProperty({
+    description:
+      'No second judging gave a verdict to compare and none is still to come, as when the team’s judge changed meanwhile; another calibration reads it',
+  })
+  readonly unread: boolean;
+
   constructor(judge: JudgeConsistencyDto) {
     this.replayId = judge.replayId;
     this.compared = judge.compared;
@@ -227,6 +233,7 @@ export class JudgeConsistencyResponseDto {
     this.pending = judge.pending;
     this.agreement = judge.agreement;
     this.unstable = judge.unstable;
+    this.unread = judge.unread;
   }
 }
 
