@@ -11,6 +11,7 @@ import {
   OWN_WORK_ATTEMPT,
   PROPOSAL_ATTEMPT,
   type ProposalAttempt,
+  isProposalAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
@@ -129,9 +130,11 @@ export class ChangeJudging
     criteria: JudgeCriteria;
     reference: RunId;
     referenceStacks: readonly string[];
+    // The judge the calibration was started under.
+    judgedBy: string;
     now: Date;
   }): ChangeJudging {
-    const first = ChangeJudging.requested({ ...input, judgedBy: null });
+    const first = ChangeJudging.requested(input);
 
     return new ChangeJudging({ ...first.state, attempt: OWN_WORK_ATTEMPT });
   }
@@ -143,10 +146,11 @@ export class ChangeJudging
 
   /**
    * Asks the judge it is judged by, as the team's judge now is. Still unnamed, it takes that judge; named, a judging
-   * whose judge changed ends, so no verdict of another judge counts for the reading it belongs to.
+   * whose judge changed ends, so no verdict of another judge counts for the reading it belongs to. A judge proposal's
+   * mark goes on with the judge set now: ended, it would decline its proposal and let the next one ask for its own.
    */
   judgedOn(judge: string, now: Date): ChangeJudging {
-    if (this.state.judgedBy === null) {
+    if (this.state.judgedBy === null || isProposalAttempt(this.state.attempt)) {
       return this.with({ judgedBy: judge });
     }
 
@@ -217,7 +221,8 @@ export class ChangeJudging
     return this.state.version;
   }
 
-  requeued(now: Date): ChangeJudging {
+  // One stored before judgings named their judge takes its replay's, so no other judge answers for it.
+  requeued(judgedBy: string, now: Date): ChangeJudging {
     const notJudgedOnce = (): InvalidJudgingError =>
       new InvalidJudgingError('can be requeued only for a change judged once');
 
@@ -228,6 +233,7 @@ export class ChangeJudging
     return new ChangeJudging({
       ...this.state,
       attempt: 2,
+      judgedBy: this.state.judgedBy ?? judgedBy,
       queuedAt: now,
       progress: {
         kind: CHANGE_JUDGING_LIFECYCLE.next(
@@ -362,7 +368,7 @@ export class ChangeJudging
   }
 
   // Its replay resumed past the ceiling that stopped it before a session was asked for: it is judged after all.
-  reopened(now: Date): ChangeJudging {
+  reopened(judgedBy: string, now: Date): ChangeJudging {
     const { progress } = this.state;
 
     if (
@@ -373,6 +379,7 @@ export class ChangeJudging
     }
 
     return this.with({
+      judgedBy: this.state.judgedBy ?? judgedBy,
       queuedAt: now,
       progress: {
         kind: CHANGE_JUDGING_LIFECYCLE.next('reopen', progress.kind),

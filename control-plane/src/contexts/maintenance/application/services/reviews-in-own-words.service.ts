@@ -35,7 +35,10 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     private readonly reviews: ReviewsToRereadRepository,
     private readonly corrections: Pick<CorrectionRepository, 'save'>,
     private readonly patterns: Pick<PatternRepository, 'ofLineLocked' | 'save'>,
-    private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
+    private readonly groupings: Pick<
+      TaskGroupingRepository,
+      'ofTaskLocked' | 'save'
+    >,
     private readonly work: Pick<WorkPort, 'ownWordsAt'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -160,7 +163,7 @@ export class ReviewsInOwnWords implements PendingJobsPort {
     await this.reviews.reread(correction.id);
 
     if (regrouped) {
-      const grouping = await this.groupings.ofTask(correction.taskId);
+      const grouping = await this.groupings.ofTaskLocked(correction.taskId);
       const again = grouping?.decidedAgain();
 
       if (grouping && again && again !== grouping) {

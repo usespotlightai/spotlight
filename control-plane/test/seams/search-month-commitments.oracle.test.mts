@@ -373,7 +373,7 @@ oracleProperty({
           teamId: STATION.teamId,
           criteria: JUDGE,
         });
-        await requests.requeue(run);
+        await requests.requeue(run, 'judge_1');
       }
     };
 

@@ -7,6 +7,7 @@ import type { ReflectionResult } from '@replays/domain/value-objects/reflection-
 import { startOf } from '@shared-kernel/domain/cut';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
+// Chosen here, not the limits of a notice, which fits whatever it is given: a cause is clipped so that each task still has its place, also in the body of a pull request.
 const MAX_POINTS = 20;
 
 const MAX_POINT = 1_000;
