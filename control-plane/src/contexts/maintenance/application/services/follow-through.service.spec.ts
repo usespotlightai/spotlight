@@ -995,6 +995,7 @@ describe('following maintenance through', () => {
           teamId: fixing.teamId,
           lineId: fixing.lineId,
           title: 'Fix it',
+          finishedAt: null,
           pullRequests: pullRequests.map((each) => ({
             url: each.url,
             merged: each.mergedAt !== null,

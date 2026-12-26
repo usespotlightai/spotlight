@@ -579,6 +579,7 @@ const walked = async ({
     transaction,
     logger,
     clock,
+    partial<PullRequestMergesPort>({ mergedAt: async () => new Map() }),
   );
   const grouper: CorrectionGrouperPort = {
     group: async ({ taskId, round, corrections: open }) => {
