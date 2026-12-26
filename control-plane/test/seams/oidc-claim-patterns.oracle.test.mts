@@ -1,0 +1,157 @@
+// Which workloads a pattern of an OIDC trust lets in.
+//
+//   a/*    // → lets a/, a/a and a//a in, and not a
+//   *      // → refused as a subject: it names no owner
+import { ClaimPattern } from '@identity/domain/value-objects/claim-pattern.vo';
+import { WorkloadRule } from '@identity/domain/value-objects/workload-rule.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen, sequences } from './histories';
+
+const ISSUER = 'https://token.actions.githubusercontent.com';
+
+interface History {
+  readonly pattern: string;
+  readonly claimed: string;
+}
+
+const PATTERNS = sequences(['a', '/', '*'], 4)
+  .map((each) => each.join(''))
+  .filter((each) => each !== '');
+
+const CLAIMED = sequences(['a', '/'], 5).map((each) => each.join(''));
+
+// By its meaning: a * stands for every beginning of the rest, and any other character for itself.
+const letsIn = (pattern: string, claimed: string): boolean => {
+  if (pattern === '') {
+    return claimed === '';
+  }
+
+  if (pattern[0] !== '*') {
+    return (
+      claimed[0] === pattern[0] && letsIn(pattern.slice(1), claimed.slice(1))
+    );
+  }
+
+  return Array.from({ length: claimed.length + 1 }, (_, at) => at).some((at) =>
+    letsIn(pattern.slice(1), claimed.slice(at)),
+  );
+};
+
+// Whether a rule takes the pattern as its subject, written out. The other patterns are not tried as one.
+const AS_SUBJECT: ReadonlyMap<string, 'taken' | 'refused'> = new Map([
+  ['a', 'taken'],
+  ['/', 'taken'],
+  ['a/a', 'taken'],
+  ['/*', 'taken'],
+  ['a/*', 'taken'],
+  ['aa/*', 'taken'],
+  ['a/**', 'taken'],
+  ['a/*a', 'taken'],
+  ['a/*/', 'taken'],
+  ['*', 'refused'],
+  ['**', 'refused'],
+  ['a*', 'refused'],
+  ['*a', 'refused'],
+  ['aaa*', 'refused'],
+  ['*/', 'refused'],
+  ['*/*', 'refused'],
+  ['*/a', 'refused'],
+  ['a*/', 'refused'],
+  ['a*/*', 'refused'],
+  ['a*/a', 'refused'],
+]);
+
+const ruleOf = (subject: string, claims: Record<string, string>) =>
+  WorkloadRule.of({ issuer: ISSUER, audience: 'spotlight', subject, claims });
+
+oracleProperty({
+  id: 'oidc-claim-patterns',
+  law: {
+    statement:
+      'A pattern lets in exactly the claims that it spells, where each * stands for any run of characters, none included. A rule lets a workload in only if its subject and every named claim match, it carries each of them, and issuer and audience are those of the rule. A subject with a * must name an owner before it.',
+    authority:
+      "claim-pattern.vo.spec.ts: 'lets * match any run of characters, none included', 'treats every other character as itself'. workload-rule.vo.spec.ts: 'requires every claim it names to be carried and to match', 'rejects a subject that would match every owner its issuer signs for'.",
+    limits:
+      'Patterns of up to four characters and claims of up to five, over two characters and *. Which patterns name an owner is written out for twenty of them, and the others are not tried as a subject.',
+  },
+  owns: [
+    'src/contexts/identity/domain/value-objects/claim-pattern.vo.ts#ClaimPattern.matches',
+    'src/contexts/identity/domain/value-objects/workload-rule.vo.ts#WorkloadRule.matches',
+    'src/contexts/identity/domain/value-objects/workload-rule.vo.ts#WorkloadRule.of',
+  ],
+  histories: PATTERNS.flatMap((pattern) =>
+    CLAIMED.map((claimed): History => ({ pattern, claimed })),
+  ),
+  label: ({ pattern, claimed }) => `${pattern} for "${claimed}"`,
+  resolve: (history: History) => history,
+  model: ({ pattern, claimed }) => {
+    const isIn = letsIn(pattern, claimed);
+    const asSubject = AS_SUBJECT.get(pattern);
+
+    return {
+      pattern: isIn,
+      subject: asSubject === 'taken' ? isIn : (asSubject ?? 'not tried'),
+      claim: isIn,
+      withoutTheClaim: false,
+      fromAnotherIssuer: false,
+      forAnotherAudience: false,
+    };
+  },
+  driver: noting(({ pattern, claimed }, observe) => {
+    const workload = {
+      issuer: ISSUER,
+      subject: 'repo:acme/platform',
+      audiences: ['another', 'spotlight'],
+      customClaims: { ref: claimed },
+    };
+    const rule = ruleOf('repo:acme/*', { ref: pattern });
+    const asSubject = (): boolean | 'refused' | 'not tried' => {
+      if (!AS_SUBJECT.has(pattern)) {
+        return 'not tried';
+      }
+
+      try {
+        return ruleOf(pattern, {}).matches({ ...workload, subject: claimed });
+      } catch (error) {
+        if (String(error).includes('must name an owner')) {
+          return 'refused';
+        }
+
+        throw error;
+      }
+    };
+
+    observe('lets in', {
+      pattern: ClaimPattern.of(pattern).matches(claimed),
+      subject: asSubject(),
+      claim: rule.matches(workload),
+      withoutTheClaim: rule.matches({ ...workload, customClaims: {} }),
+      fromAnotherIssuer: rule.matches({ ...workload, issuer: `${ISSUER}/` }),
+      forAnotherAudience: rule.matches({ ...workload, audiences: ['another'] }),
+    });
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'lets in',
+      'only what the pattern spells',
+      seen(observations, 'lets in'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'nothing is let in',
+      law: 'only what the pattern spells',
+      history: { enumerated: 0 },
+      corrupt: saying('lets in', null),
+    },
+  ],
+});
