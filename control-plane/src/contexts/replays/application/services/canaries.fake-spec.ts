@@ -179,6 +179,15 @@ export class InMemoryCanaries implements CanaryRepository {
     return row;
   }
 
+  // The same canaries, for a transaction to change until it commits.
+  copy(): InMemoryCanaries {
+    const copied = new InMemoryCanaries(...this.all());
+
+    copied.events.push(...this.events);
+
+    return copied;
+  }
+
   // Another writer saves the canary as it is, so its version moves on.
   touch(id: string): Promise<void> {
     return this.save(this.at(id));
@@ -192,6 +201,10 @@ export class InMemoryCanaries implements CanaryRepository {
         each.end?.because ?? each.current,
       ]),
     );
+  }
+
+  get stored(): readonly Canary[] {
+    return this.all();
   }
 
   private all(): readonly Canary[] {

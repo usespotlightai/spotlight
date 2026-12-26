@@ -139,7 +139,11 @@ export class ConfigRepository implements ConfigRepositoryPort {
       this.pullRequests.statusOf({ workspaceId, ...pullRequest }),
     );
 
-    return { state: status.state, closedAt: status.closedAt };
+    return {
+      state: status.state,
+      closedAt: status.closedAt,
+      head: status.head,
+    };
   }
 
   async closed(

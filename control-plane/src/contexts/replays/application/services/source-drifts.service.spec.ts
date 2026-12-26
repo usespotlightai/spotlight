@@ -49,7 +49,7 @@ const configs = (): ConfigRepositoryPort => ({
   },
   committed: async () => 'c2',
   opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
-  statusOf: async () => ({ state: 'open', closedAt: null }),
+  statusOf: async () => ({ state: 'open', closedAt: null, head: null }),
   closed: async () => null,
   merged: async () => {},
   commented: async () => {},
