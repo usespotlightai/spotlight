@@ -40,6 +40,7 @@ import { DecisionStatus } from '@change-review/domain/value-objects/decision-sta
 import { DeliveryAttempts } from '@change-review/domain/value-objects/delivery-attempts.vo';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { Diff } from '@change-review/domain/value-objects/diff.vo';
+import { DraftingJob } from '@change-review/domain/value-objects/drafting-job.vo';
 import { DraftingRound } from '@change-review/domain/value-objects/drafting-round.vo';
 import { FilePath } from '@change-review/domain/value-objects/file-path.vo';
 import { FollowedPullRequest } from '@change-review/domain/value-objects/followed-pull-request.vo';
@@ -128,6 +129,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   TeamStanding,
   StackProblem,
   SessionFailure,
+  DraftingJob,
   DraftingRound,
   GradingRound,
 ] as const;

@@ -12747,6 +12747,10 @@ export type ChangeStackResponseDto = {
    * What the stack still drafting waits for, in one sentence, or null
    */
   waiting: string | null;
+  /**
+   * Since when the stack waits for the session that drafts it, or null. After a day it stops waiting
+   */
+  awaitingDraftSince: string | null;
 };
 
 export type ChangeStacksResponseDto = {

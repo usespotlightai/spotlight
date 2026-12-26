@@ -52,6 +52,7 @@ import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 const PROGRESS = {
   state: changeStack.state,
   failure: changeStack.failure,
+  waitingSince: changeStack.waitingSince,
   startedAt: changeStack.startedAt,
   completedAt: changeStack.completedAt,
 };
@@ -447,6 +448,10 @@ export class DrizzleChangeStackReader implements ChangeStackReaderPort {
         ? { head: row.pushedHead, pushedBy: row.pushedBy }
         : null,
       waiting: null,
+      awaitingDraftSince:
+        row.state === 'generating'
+          ? (row.waitingSince?.toISOString() ?? null)
+          : null,
     }));
   }
 
