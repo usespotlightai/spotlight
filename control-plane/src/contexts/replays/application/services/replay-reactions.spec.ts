@@ -1654,6 +1654,7 @@ describe('probing a set', () => {
 
   const rejudging = () =>
     new RequestReplayRejudging(
+      memory.replayRepository,
       changeJudgingRequestsFor(changeJudgings),
       new RecordReplayVerdict(memory.replayRepository, TRANSACTION, CLOCK),
     );
@@ -1694,8 +1695,13 @@ describe('probing a set', () => {
     expect(
       [...changeJudgings.stored.values()]
         .filter((each) => each.attempt === 2)
-        .map((each) => each.runId.value),
-    ).toEqual(['calibration_run_0', 'calibration_run_1']);
+        .map((each) => [each.runId.value, each.judgedBy]),
+    ).toEqual(
+      ['calibration_run_0', 'calibration_run_1'].map((run) => [
+        run,
+        memory.replays.get('replay_calibration')?.judgedBy,
+      ]),
+    );
     expect(entries().map((each) => each.secondJudging?.pending)).toEqual([
       true,
       true,

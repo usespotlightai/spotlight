@@ -131,6 +131,7 @@ export class JudgeOwnWork {
             criteria: candidate.judge,
             reference: reference.run,
             referenceStacks: reference.stacks,
+            judgedBy: replay.judgedBy,
             now,
           }),
         );

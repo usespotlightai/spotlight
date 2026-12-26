@@ -355,6 +355,16 @@ const judgeReading = (judge: SetHealth['judge']): HealthReading => {
           judgings: judge.pending.toLocaleString(),
         });
 
+  // The page shows what to do only beside a warning, and here a person has to act.
+  if (judge.unread) {
+    return {
+      ...base,
+      text: t('stations.replayWords.judgeUnread'),
+      tone: 'bad',
+      advice: t('stations.replayWords.judgeUnreadHint'),
+    };
+  }
+
   if (judge.agreement === null) {
     return {
       ...base,
