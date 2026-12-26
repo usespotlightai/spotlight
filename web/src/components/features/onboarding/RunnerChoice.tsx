@@ -73,7 +73,7 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
       </SettingsSection>
       {workspace && poolOff && !turnsOn && (
         <p className="text-muted-foreground text-sm">
-          {adds
+          {adds || online > 0
             ? t('onboarding.runnerChoice.askForPool', {
                 name: platformPool.name,
               })

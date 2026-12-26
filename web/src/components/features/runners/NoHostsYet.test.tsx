@@ -23,7 +23,7 @@ describe('NoHostsYet of a workspace that turns the platform pool on itself', () 
       true,
       '/on',
       true,
-      'Runs start in Cloud. Add a host to use your own computer too.',
+      'Runs start in Cloud, or on a host that you add.',
       [ADD],
     ],
     [false, null, true, 'Runs start in Cloud.', []],

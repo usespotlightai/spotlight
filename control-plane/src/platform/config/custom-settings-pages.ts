@@ -102,5 +102,12 @@ export const customSettingsPagesSchema = z
       .refine(
         (pages) => pages.filter((each) => each.platformPool).length <= 1,
         'gives platformPool to one page at most',
+      )
+      .refine(
+        (pages) =>
+          pages.every(
+            (each) => !each.platformPool || each.roles.includes('owner'),
+          ),
+        'has owner in the roles of the page with platformPool, because Spotlight sends people to an owner to turn it on',
       ),
   );

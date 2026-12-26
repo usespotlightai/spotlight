@@ -62,6 +62,20 @@ describe('RunnerChoice', () => {
     expect(screen.getByText(ASK)).toBeInTheDocument();
   });
 
+  it('asks a member only for the pool while a host is online', () => {
+    role.mockReturnValue('member');
+    fleet.mockReturnValue({
+      hosts: [{ online: true }],
+      platformPoolOn: false,
+    });
+    show(null);
+
+    expect(
+      screen.getByText('Ask an owner to turn on Cloud.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(ASK)).toBeNull();
+  });
+
   it('sends nobody to an owner once the pool is on', () => {
     role.mockReturnValue('member');
     fleet.mockReturnValue({ hosts: [], platformPoolOn: true });
