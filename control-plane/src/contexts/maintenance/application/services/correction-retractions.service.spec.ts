@@ -87,6 +87,9 @@ const retracting = (
     }),
     {
       ofTaskLocked: async () => grouping,
+      add: async (each) => {
+        groupings.push(each);
+      },
       save: async (each) => {
         groupings.push(each);
       },
@@ -110,6 +113,7 @@ const retracting = (
     {
       noteStation: async (_task, position) =>
         noteStations.get(position) ?? null,
+      task: async () => null,
     },
     { inTransaction: (work) => work() },
     partial<ClockPort>({ now: () => NOW }),

@@ -15,6 +15,7 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { UseToolHandler } from '@work/application/commands/handlers/use-tool.handler';
 import { UseToolCommand } from '@work/application/commands/use-tool.command';
@@ -55,11 +56,17 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 
 export const COMMENT = Tool.of('linear.comment');
+
+export const ALICE = UserId.of('user_alice');
 
 const RUN = RunId.of('run_1');
 const RUNNER = 'runner_1';
@@ -190,6 +197,11 @@ interface RunOfCalls {
   task(): Task;
   change(to: (task: Task) => Task): void;
   call(body: string): Promise<string>;
+  /** Alice answers the last question on the task. */
+  answer(
+    decided?: 'approved' | 'dismissed',
+    edits?: Readonly<Record<string, string>>,
+  ): void;
 }
 
 /** One run of a task that has the tool enabled, and what became of its calls. */
@@ -325,6 +337,27 @@ export const runWithTool = (world: RunWorld): RunOfCalls => {
     task: () => task,
     change: (to: (task: Task) => Task) => {
       task = to(task);
+    },
+    answer: (decided, edits) => {
+      task = task.answerAs(
+        {
+          person: ALICE,
+          team: TeamStanding.of({
+            seesTeam: true,
+            actsOnTeam: true,
+            memberOfTeam: true,
+          }),
+        },
+        NotePosition.of(task.notes.length - 1),
+        {
+          line: null,
+          body: TaskNoteBody.of('Let me see.'),
+          at: now(),
+          voice: Voice.person(ALICE),
+        },
+        decided,
+        edits,
+      );
     },
     call: (body: string): Promise<string> =>
       handler

@@ -224,6 +224,7 @@ const readOf = async (history: History): Promise<Expected> => {
       teamId: TeamId.of('team_1'),
       lineId: LineId.of('line_1'),
       title: 'Write the README',
+      finishedAt: null,
       pullRequests:
         work === 'two pull requests'
           ? PULL_REQUESTS.map((url) => ({

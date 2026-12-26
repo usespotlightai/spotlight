@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
 import type { ReviewsPort } from '@memory/application/ports/reviews.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
+import { CheckMemoryPullRequests } from '@memory/application/services/check-memory-pull-requests.service';
 import { DraftMemoryRetirements } from '@memory/application/services/draft-memory-retirements.service';
 import { RetirementProposals } from '@memory/application/services/retirement-proposals.service';
 import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
@@ -64,6 +65,8 @@ const PLAIN = [
   'apply',
   // Everything Spotlight was told so far reaches it once more.
   'hear it all again',
+  // Spotlight looks at each pull request it still knows as open.
+  'hourly check',
   '91 days',
 ] as const;
 
@@ -97,6 +100,8 @@ interface Pull {
   readonly state: 'open' | 'merged' | 'closed';
   // A person pushed to it.
   readonly pushed: boolean;
+  // Why Spotlight closed it, or left it to the person who pushed to it.
+  readonly says: readonly string[];
 }
 
 type Answer =
@@ -122,12 +127,11 @@ interface State extends Told {
   readonly sends: Folder;
   readonly revision: number;
   readonly about: readonly About[];
-  // An apply was heard of.
-  readonly applies: boolean;
 }
 
 interface About {
   readonly revision: number;
+  readonly text: string;
   readonly folder: Folder;
   // The pull request it opened, once it lost track of it.
   readonly lost: number | null;
@@ -145,7 +149,6 @@ const FIRST: State = {
   sends: 'memory',
   revision: 1,
   about: [],
-  applies: false,
   answers: [],
   pulls: [],
   retirements: [],
@@ -162,31 +165,23 @@ const rewritten = (
       ? `text ${revision} again`
       : `text ${revision + 1}`;
 
-// A file no set has any more is gone, whoever removed it: what was open to delete it is done.
-const withoutFile = (state: State): State =>
-  state.stands === null && state.applies
-    ? {
-        ...state,
-        retirements: state.retirements.map((each) =>
-          each.is === 'in a pull request'
-            ? { is: 'forgotten', pull: each.pull, at: state.hour }
-            : each,
-        ),
-      }
-    : state;
+// A memory whose pull request closed is kept while it stands, and forgotten once the team removed it.
+const closedAt = (state: State, pull: number, at: number): Standing =>
+  state.stands
+    ? { is: 'kept', pull, until: at + HELD_FOR }
+    : { is: 'forgotten', pull, at };
 
 const applied = (state: State): State => {
   const { text, folder, stands, revision } = state;
   const same = stands !== null && stands.text === text;
 
-  return withoutFile({
+  return {
     ...state,
-    applies: true,
     sends: folder,
     stands:
       text === null ? null : same ? stands : { revision: revision + 1, text },
     revision: text === null || same ? revision : revision + 1,
-  });
+  };
 };
 
 const changed = (
@@ -240,7 +235,7 @@ const settledUnseen = (state: State, number: number): Standing | null => {
     case 'merged':
       return { is: 'forgotten', pull: number, at: state.hour };
     case 'closed':
-      return { is: 'kept', pull: number, until: state.hour + HELD_FOR };
+      return closedAt(state, number, state.hour);
     case 'open':
     case undefined:
       return null;
@@ -326,6 +321,7 @@ const draftedOne = (
               why: whyOf(about.revision),
               state: 'open',
               pushed: false,
+              says: [],
             },
           ],
         },
@@ -363,6 +359,34 @@ const drafted = (
   return meanwhile !== null && wrote ? applied(changed(next, meanwhile)) : next;
 };
 
+// A pull request that is still open ends once the team rewrote, moved or removed the memory, as the last apply left it. One a
+// person pushed to stays open, and nothing follows it any more.
+const checked = (state: State): State =>
+  state.retirements.reduce((all, each, at) => {
+    const about = itemAt(all.about, at);
+
+    if (
+      each.is !== 'in a pull request' ||
+      !about ||
+      (all.stands?.text === about.text && all.sends === about.folder)
+    ) {
+      return all;
+    }
+
+    const pushed = itemAt(all.pulls, each.pull - 1)?.pushed === true;
+    const why = !all.stands
+      ? 'removed'
+      : all.stands.text === about.text
+        ? 'moved'
+        : 'rewritten';
+    const ended = withPull(all, each.pull, {
+      says: [pushed ? `left, ${why}` : `closed, ${why}`],
+      ...(pushed ? {} : { state: 'closed' }),
+    });
+
+    return withRetirement(ended, at, closedAt(all, each.pull, all.hour));
+  }, state);
+
 const settled = (state: State, how: 'merged' | 'closed'): State => {
   // The host says when: half an hour before Spotlight hears of it.
   const at = state.hour - 0.5;
@@ -387,7 +411,7 @@ const settled = (state: State, how: 'merged' | 'closed'): State => {
       each.is === 'in a pull request' && each.pull === number
         ? how === 'merged'
           ? { is: 'forgotten', pull: number, at }
-          : { is: 'kept', pull: number, until: at + HELD_FOR }
+          : closedAt(state, number, at)
         : each,
     ),
   };
@@ -409,6 +433,7 @@ const after = (before: State, step: Step): State => {
                 ...state.about,
                 {
                   revision: state.stands.revision,
+                  text: state.stands.text,
                   folder: state.sends,
                   lost: null,
                 },
@@ -441,7 +466,9 @@ const after = (before: State, step: Step): State => {
     case 'apply':
       return applied(state);
     case 'hear it all again':
-      return withoutFile(state);
+      return state;
+    case 'hourly check':
+      return checked(state);
     case '91 days':
       return { ...state, hour: state.hour + 91 * DAY };
   }
@@ -475,6 +502,8 @@ const lives = (
 
   return on(endOf(begun), most).map((rest) => [...begun, ...rest]);
 };
+
+const AGAIN: History = ['propose', 'draft', 'close', '91 days', 'propose'];
 
 const fileOf = (text: string): MemoryFile =>
   MemoryFile.of({
@@ -546,8 +575,7 @@ const retirementsInMemory = () => {
         ),
       openedIn: async (url) =>
         opened().filter((each) => each.pullRequest?.url.equals(url)),
-      openedFor: async (set) =>
-        opened().filter((each) => each.setId.equals(set)),
+      opened: async () => opened(),
       nextDueJob: async (now) =>
         all.find((each) => each.job?.isDue(now)) ?? null,
       save: async (saved) => {
@@ -580,6 +608,30 @@ const ANSWERS: readonly (readonly [string, Answer])[] = [
   ['already forgotten', 'already forgotten'],
   ['the team kept', 'kept by the team'],
   ['no longer stands', 'no longer stands'],
+];
+
+const SAID: readonly (readonly [string, string])[] = [
+  [
+    'Spotlight closed this pull request: the team changed `queues` after it opened',
+    'closed, rewritten',
+  ],
+  [
+    'Spotlight closed this pull request: the team moved `queues` to another folder after it opened',
+    'closed, moved',
+  ],
+  [
+    "Spotlight closed this pull request: `queues` is no longer in the team's memories",
+    'closed, removed',
+  ],
+  [
+    'The team changed `queues` after this pull request opened',
+    'left, rewritten',
+  ],
+  [
+    'The team moved `queues` to another folder after this pull request opened',
+    'left, moved',
+  ],
+  ["`queues` is no longer in the team's memories.", 'left, removed'],
 ];
 
 const numberOf = (url: string): number => Number(url.split('/').pop());
@@ -636,40 +688,44 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
     withId: async (id) => (id.equals(set.id) ? set : null),
   });
   const retirements = retirementsInMemory();
+  const proposalSets = partial<MemoryProposalSetRepository>({
+    writtenTo: async () => [],
+    holding: async () => [],
+    stalled: async () => [],
+    withOpenPullRequests: async () => [],
+  });
   const reactions = new MemoryReactions(
     partial<ReviewsPort>({}),
-    partial<MemoryProposalSetRepository>({
-      writtenTo: async () => [],
-      holding: async () => [],
-    }),
+    proposalSets,
     sets,
     retirements.repository,
     transaction,
     clock,
   );
+  const memories = partial<StandingMemoriesPort>({
+    withRevisions: async (asked) =>
+      stood
+        .filter((each) => asked.some((one) => one.equals(each.revisionId)))
+        .map((each) =>
+          StandingMemory.of({
+            revisionId: each.revisionId,
+            workspaceId: HOST_WORKSPACE,
+            setId: SET,
+            key: set.keyOf(NAME),
+            scope: MemoryScope.of({ teamId: TEAM }),
+            body: each.file.body,
+            content: each.file.content,
+            digest: each.file.digest,
+            stoodFrom: each.stoodFrom,
+            stoodUntil:
+              set.standing(NAME)?.revisionId.equals(each.revisionId) === true
+                ? null
+                : set.appliedAt,
+          }),
+        ),
+  });
   const proposals = new RetirementProposals(
-    partial<StandingMemoriesPort>({
-      withRevisions: async (asked) =>
-        stood
-          .filter((each) => asked.some((one) => one.equals(each.revisionId)))
-          .map((each) =>
-            StandingMemory.of({
-              revisionId: each.revisionId,
-              workspaceId: HOST_WORKSPACE,
-              setId: SET,
-              key: set.keyOf(NAME),
-              scope: MemoryScope.of({ teamId: TEAM }),
-              body: each.file.body,
-              content: each.file.content,
-              digest: each.file.digest,
-              stoodFrom: each.stoodFrom,
-              stoodUntil:
-                set.standing(NAME)?.revisionId.equals(each.revisionId) === true
-                  ? null
-                  : set.appliedAt,
-            }),
-          ),
-    }),
+    memories,
     sets,
     retirements.repository,
     transaction,
@@ -681,6 +737,17 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
       },
     },
     clock,
+  );
+  const checking = new CheckMemoryPullRequests(
+    proposalSets,
+    retirements.repository,
+    sets,
+    memories,
+    host.port,
+    reactions,
+    transaction,
+    clock,
+    QUIET,
   );
   const drafting = new DraftMemoryRetirements(
     retirements.repository,
@@ -824,6 +891,8 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
           await each();
         }
         return;
+      case 'hourly check':
+        return checking.check();
       case '91 days':
         hour += 91 * DAY;
     }
@@ -851,6 +920,9 @@ const driven = async (history: History, observe: Observe): Promise<void> => {
             : pull.title,
         state: pull.state,
         pushed: host.isPushedTo(pull),
+        says: pull.comments.map(
+          (each) => SAID.find(([words]) => each.startsWith(words))?.[1] ?? each,
+        ),
       };
     }),
     retirements: retirements.all.map(({ standing, stage }) => {
@@ -885,25 +957,31 @@ oracleProperty({
   id: 'memory-retirements',
   law: {
     statement:
-      'A retirement opens one pull request, which deletes the file of its memory, only while the text it was found on still stands in that file, as the last apply left it and on the main branch. Otherwise it ends with none, and the memory may be proposed again. The memory is forgotten once that pull request merged, or once an apply removed the file, and kept once the team closed it. Until then no other retirement of the same text is proposed, nor once it was forgotten, nor for 90 days after the team kept it. A text that no longer stands is not proposed. Hearing again of an old apply, merge or close changes nothing. One whose pull request Spotlight opened and lost track of takes it up again: it settles as the team settled it, closes it when the text no longer stands, and leaves it to the team once a person pushed to it.',
+      'A retirement opens one pull request, which deletes the file of its memory, only while the text it was found on still stands in that file, as the last apply left it and on the main branch. Otherwise it ends with none, and the memory may be proposed again. The memory is forgotten once that pull request merged, and kept once it closed, or forgotten when no file was left by then. The hourly check closes an open one once an apply rewrote, moved or removed the memory, and says why. It leaves one a person pushed to open, says so once, and follows it no more. Until then no other retirement of the same text is proposed, nor once it was forgotten, nor for 90 days after the team kept it. A text that no longer stands is not proposed. Hearing again of an old apply, merge or close changes nothing. One whose pull request Spotlight opened and lost track of takes it up again: it settles as the team settled it, closes it when the text no longer stands, and leaves it to the team once a person pushed to it.',
     authority:
-      "MemoryRetirement in memory-retirement.aggregate.ts: 'A proposal to retire a memory that kept not helping: a pull request that deletes its file from the folder its memory set sends. It settles when the pull request merges or closes, or when an apply removes the file.' memory-retirement.aggregate.spec.ts: 'is proposed only for a memory that stands, in a folder Spotlight can write to', and 'is refused while another waits, once one forgot the memory, and for 90 days after the team closed its pull request'. That a text rewritten before its pull request opened is left alone is the code's own rule.",
+      "MemoryRetirement in memory-retirement.aggregate.ts: 'A proposal to retire a memory that kept not helping: a pull request that deletes its file from the folder its memory set sends. It settles when the pull request merges or closes. Spotlight closes it itself once the team changed, moved or removed the memory, or leaves it to the person who pushed to it.' memory-retirement.aggregate.spec.ts: 'is proposed only for a memory that stands, in a folder Spotlight can write to', and 'is refused while another waits, once one forgot the memory, and for 90 days after the team closed its pull request'. That a text rewritten before its pull request opened is left alone is the code's own rule.",
     limits:
-      'One memory of one set, in a folder Spotlight may write to: one it may no longer write to is in a plain test. A pull request that is open already stays open when the team rewrites, moves or removes the file: the host refuses to merge the deletion of a changed file, and a person closes it. It loses track at most once in a history unless something else changed between. A pull request reopened after it was closed, a host that does not answer, and the moment between the last look at the memory and the store are not here.',
+      'One memory of one set, in a folder Spotlight may write to: one it may no longer write to, a set that was deleted, and one that moved to another repository are in plain tests. A rewrite that merged after the pull request opened, and that no apply brought in yet, does not close it: the host refuses to merge the deletion of a changed file. It loses track at most once in a history unless something else changed between. A pull request reopened after it was closed, a host that does not answer, and the moment between the last look at the memory and the store are not here.',
   },
   owns: [
     'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.propose',
     'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.standing',
     'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.pullRequestSettled',
-    'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.gone',
+    'src/contexts/memory/application/services/check-memory-pull-requests.service.ts#CheckMemoryPullRequests.outdated',
+    'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.changedIn',
+    'src/contexts/memory/domain/aggregates/memory-retirement.aggregate.ts#MemoryRetirement.leftToTheTeam',
     'src/contexts/memory/application/services/draft-memory-retirements.service.ts#DraftMemoryRetirements.drafted',
     'src/contexts/memory/application/services/retirement-proposals.service.ts#RetirementProposals.proposed',
   ],
   // Before anything is proposed there is nothing to follow.
   histories: [
     ...lives(['propose'], PLAIN, 4),
-    ...lives(['propose', 'draft, and lose track of it'], STEPS, 4),
-    ...lives(['propose', 'draft', 'push'], STEPS, 3),
+    ...lives(['propose', 'draft, and lose track of it'], PLAIN, 4),
+    ...lives(['propose', 'draft, and lose track of it', 'push'], STEPS, 3),
+    ...lives(['propose', 'draft', 'push'], STEPS, 4),
+    // A second one, after the team kept the memory once.
+    ...lives(AGAIN, PLAIN, 3),
+    ...lives([...AGAIN, 'draft'], PLAIN, 3),
   ],
   label: (history) => history.join('; '),
   resolve: (history: History) => history,

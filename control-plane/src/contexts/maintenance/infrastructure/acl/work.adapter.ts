@@ -110,6 +110,7 @@ export class Work implements WorkPort {
           teamId: task.teamId,
           lineId: task.lineId,
           title: task.title,
+          finishedAt: task.finishedAt,
           pullRequests: task.pullRequests,
         }
       : null;

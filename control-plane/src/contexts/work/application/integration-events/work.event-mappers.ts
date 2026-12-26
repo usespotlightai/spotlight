@@ -63,6 +63,10 @@ import {
   type TaskFailedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-failed.integration-event';
 import {
+  TASK_FINISHED,
+  type TaskFinishedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-finished.integration-event';
+import {
   TASK_HELD,
   type TaskHeldIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-held.integration-event';
@@ -113,6 +117,7 @@ import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
+import type { TaskFinished } from '@work/domain/events/task-finished.event';
 import type { TaskHeld } from '@work/domain/events/task-held.event';
 import type { TaskMoved } from '@work/domain/events/task-moved.event';
 import type { TaskNoted } from '@work/domain/events/task-noted.event';
@@ -235,6 +240,16 @@ export const WORK_EVENT_MAPPERS = [
     'task.completed',
     (event): TaskCompletedIntegrationEvent => ({
       kind: TASK_COMPLETED,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      stationId: event.stationId.value,
+      at: event.at.toISOString(),
+    }),
+  ),
+  mapping<TaskFinished>(
+    'task.finished',
+    (event): TaskFinishedIntegrationEvent => ({
+      kind: TASK_FINISHED,
       taskId: event.taskId.value,
       workspaceId: event.workspaceId.value,
       stationId: event.stationId.value,
