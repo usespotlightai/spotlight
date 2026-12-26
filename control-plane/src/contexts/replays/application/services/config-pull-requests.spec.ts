@@ -945,7 +945,11 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
 
     expect(only()).toMatchObject({
       current: 'failed',
-      reason: expect.objectContaining({ code: 'live-changed' }) as unknown,
+      reason: expect.objectContaining({
+        code: 'live-changed',
+        message:
+          "The station's live config changed while the judge's claims waited for their pull request, so they were written for a config the station no longer runs.",
+      }) as unknown,
     });
     expect(editor.edits).toEqual([]);
   });
