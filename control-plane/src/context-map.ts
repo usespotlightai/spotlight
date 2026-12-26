@@ -583,7 +583,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
   },
   'model-key': {
     question:
-      'Does the workspace have a model key that egress can inject for a harness?',
+      'Does the workspace have a model key that egress can inject and that this harness reads?',
     owner: 'secrets',
     rule: {
       at: 'contexts/secrets/domain/services/model-key-secrets.ts',

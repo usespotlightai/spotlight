@@ -1,5 +1,4 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
-import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -9,6 +8,7 @@ import { LinesNotOpenYetError } from '@work/application/errors/lines-not-open-ye
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TeamWelcomesPort } from '@work/application/ports/team-welcomes.port';
 import { listed } from '@work/application/rendering/setup-steps';
+import type { SetupStatus } from '@work/application/services/setup-status.service';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import {
   type TeamOrigin,
@@ -31,7 +31,7 @@ export class WelcomeTeam {
     private readonly lines: LineMapsPort,
     private readonly tasks: TaskRepository,
     private readonly welcomes: TeamWelcomesPort,
-    private readonly runners: RunnerReadinessPort,
+    private readonly setup: SetupStatus,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
   ) {}
@@ -52,22 +52,12 @@ export class WelcomeTeam {
       throw new LinesNotOpenYetError(team.teamId.value);
     }
 
+    const list = await this.setup.listFor(team.workspaceId);
+
     await this.tasks.add(
       welcomeTask({
         line,
-        noteBody: TaskNoteBody.of(
-          listed(
-            {
-              platform: await this.runners.hasPlatformRunners(team.workspaceId),
-              selfService: this.runners.platformPoolSelfService(),
-            },
-            {
-              needsModelKey: await this.runners.platformPoolInjectsSecrets(
-                team.workspaceId,
-              ),
-            },
-          ),
-        ),
+        noteBody: TaskNoteBody.of(listed(list, list.facts)),
         owner: team.owner,
         now: this.clock.now(),
         newId: () => this.ids.generate(),

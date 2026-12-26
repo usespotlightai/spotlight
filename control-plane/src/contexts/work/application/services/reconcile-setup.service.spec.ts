@@ -13,7 +13,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
-import { listed } from '@work/application/rendering/setup-steps';
+import { ownHostsList } from '@work/application/rendering/setup-steps.fake-spec';
 import { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import type { SetupStatus } from '@work/application/services/setup-status.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
@@ -71,9 +71,7 @@ const DELIVERY = lineMapOf({
 const list = (): Task =>
   welcomeTask({
     line: DELIVERY,
-    noteBody: TaskNoteBody.of(
-      listed({ platform: false, selfService: false }, { needsModelKey: false }),
-    ),
+    noteBody: TaskNoteBody.of(ownHostsList()),
     owner: OWNER,
     now: new Date('2026-01-01T00:00:00.000Z'),
     newId: nextId,

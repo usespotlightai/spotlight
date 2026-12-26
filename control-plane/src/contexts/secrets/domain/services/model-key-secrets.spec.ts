@@ -10,6 +10,7 @@ import {
   NOW,
   WORKSPACE,
 } from '@secrets/testing/secrets.fakes.fake-spec';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { describe, expect, it } from 'vitest';
 
 const KEY = ModelKey.of('sk-ant-api03-not-a-real-key');
@@ -89,13 +90,75 @@ describe('the secret that holds a model key', () => {
   });
 });
 
-describe('whether a workspace has a usable model key', () => {
-  it.each(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY'])(
-    'counts %s with a value and a host',
-    (name) => {
-      expect(ModelKeySecrets.anyUsable([secret({ name })])).toBe(true);
+const names = (...all: string[]) => all.map((each) => SecretName.of(each));
+
+const CLAUDE_CODE = names('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN');
+const CODEX = names('CODEX_API_KEY', 'OPENAI_API_KEY');
+const OPENCODE = names(
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENROUTER_API_KEY',
+);
+
+const fitOf = (
+  secrets: readonly Secret[],
+  harnessKeys: readonly SecretName[],
+) => {
+  const fit = ModelKeySecrets.fitOf(secrets, harnessKeys);
+
+  return {
+    fits: fit.fits,
+    providers: fit.providers.map((each) => each.name),
+    otherProvider: fit.otherProvider?.name ?? null,
+  };
+};
+
+describe('how the model keys of a workspace fit a harness', () => {
+  it.each([
+    ['ANTHROPIC_API_KEY', CLAUDE_CODE, ['Anthropic']],
+    ['OPENAI_API_KEY', CODEX, ['OpenAI']],
+    ['CODEX_API_KEY', CODEX, ['OpenAI']],
+    ['OPENAI_API_KEY', OPENCODE, ['Anthropic', 'OpenAI']],
+  ])('fits %s to a harness that reads it', (name, harnessKeys, providers) => {
+    expect(fitOf([secret({ name })], harnessKeys)).toEqual({
+      fits: true,
+      providers,
+      otherProvider: null,
+    });
+  });
+
+  it.each([
+    ['OPENAI_API_KEY', CLAUDE_CODE, ['Anthropic'], 'OpenAI'],
+    ['CODEX_API_KEY', CLAUDE_CODE, ['Anthropic'], 'OpenAI'],
+    ['ANTHROPIC_API_KEY', CODEX, ['OpenAI'], 'Anthropic'],
+    // OpenCode reads a key of OpenAI, but not from this secret.
+    ['CODEX_API_KEY', OPENCODE, ['Anthropic', 'OpenAI'], null],
+  ])(
+    'does not fit %s to a harness that does not read it',
+    (name, harnessKeys, providers, otherProvider) => {
+      expect(fitOf([secret({ name })], harnessKeys)).toEqual({
+        fits: false,
+        providers,
+        otherProvider,
+      });
     },
   );
+
+  it('fits one key of several', () => {
+    expect(
+      fitOf(
+        [
+          secret({ name: 'OPENAI_API_KEY' }),
+          secret({ name: 'ANTHROPIC_API_KEY' }),
+        ],
+        CLAUDE_CODE,
+      ),
+    ).toEqual({
+      fits: true,
+      providers: ['Anthropic'],
+      otherProvider: 'OpenAI',
+    });
+  });
 
   it.each([
     ['no secret', []],
@@ -113,6 +176,19 @@ describe('whether a workspace has a usable model key', () => {
       [secret({ name: 'ANTHROPIC_API_KEY', bindings: [] })],
     ],
   ])('does not count %s', (_what, secrets) => {
-    expect(ModelKeySecrets.anyUsable(secrets)).toBe(false);
+    expect(fitOf(secrets, CLAUDE_CODE)).toEqual({
+      fits: false,
+      providers: ['Anthropic'],
+      otherProvider: null,
+    });
+  });
+
+  it('counts no OpenRouter or Cursor key', () => {
+    expect(fitOf([secret({ name: 'OPENROUTER_API_KEY' })], OPENCODE).fits).toBe(
+      false,
+    );
+    expect(
+      fitOf([secret({ name: 'CURSOR_API_KEY' })], names('CURSOR_API_KEY')),
+    ).toEqual({ fits: false, providers: [], otherProvider: null });
   });
 });

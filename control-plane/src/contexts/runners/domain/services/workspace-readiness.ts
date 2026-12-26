@@ -21,7 +21,7 @@ export interface WorkspaceRunnerFacts {
   readonly now: Date;
 }
 
-// For a workspace without its platform pool: the pool is on its way, and starts enabled. It never comes while a pool of the workspace's own holds its key.
+// For a workspace without its platform pool: the pool is on its way, and starts enabled. It never comes while a pool of the workspace's own holds its key, and after that pool is gone it comes with the next start of the control plane.
 const startsWithPlatformRunners = ({
   pools,
   platform,

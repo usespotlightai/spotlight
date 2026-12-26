@@ -8,6 +8,10 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PlatformPools } from '@runners/application/services/platform-pools.service';
 import {
+  HARNESS_LAUNCH,
+  type HarnessLaunchPort,
+} from '@runs/application/ports/harness-launch.port';
+import {
   HARNESS_KEYS,
   type HarnessKeysPort,
 } from '@secrets/application/ports/harness-keys.port';
@@ -19,8 +23,10 @@ import {
   SECRET_INJECTION,
   type SecretInjectionPort,
 } from '@secrets/application/ports/secret-injection.port';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { ReconcileSetup } from '@work/application/services/reconcile-setup.service';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq, inArray } from 'drizzle-orm';
 import {
@@ -31,6 +37,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -44,7 +51,11 @@ const ADMIN_TOKEN = 'a'.repeat(32);
 const KEY = 'sk-ant-api03-not-a-real-key';
 
 interface Onboarding {
-  readonly steps: readonly { readonly key: string; readonly done: boolean }[];
+  readonly steps: readonly {
+    readonly key: string;
+    readonly description: string;
+    readonly done: boolean;
+  }[];
 }
 
 describe('the model key of a workspace on the platform pool (e2e)', () => {
@@ -61,7 +72,7 @@ describe('the model key of a workspace on the platform pool (e2e)', () => {
       .set(TEST_USER_HEADER, user)
       .send({ key });
 
-  const keyStep = async (user = seat.owner) => {
+  const shownKeyStep = async (user = seat.owner) => {
     const answered = await http()
       .get(`/api/teams/${seat.workspaceId}/configuration/onboarding`)
       .set(TEST_USER_HEADER, user)
@@ -69,8 +80,10 @@ describe('the model key of a workspace on the platform pool (e2e)', () => {
 
     return parsedAs<Onboarding>(answered.text).steps.find(
       (each) => each.key === 'model-key',
-    )?.done;
+    );
   };
+
+  const keyStep = async (user = seat.owner) => (await shownKeyStep(user))?.done;
 
   const setPool = (change: object) =>
     http()
@@ -194,6 +207,55 @@ describe('the model key of a workspace on the platform pool (e2e)', () => {
     expect(injected.map((each) => [each.name, each.value.revealed()])).toEqual([
       ['x-api-key', KEY],
     ]);
+  });
+
+  it('is ticked only by a key that the default harness reads, and follows that harness', async () => {
+    await setPool({ enabled: true });
+    expect((await setKey('sk-proj-not-a-real-key')).status).toBe(204);
+
+    expect(await shownKeyStep()).toMatchObject({
+      done: false,
+      description:
+        'Your OpenAI key is saved, but Claude Code, the default, needs a key from Anthropic.',
+    });
+
+    const byDefault = vi
+      .spyOn(app.get<HarnessLaunchPort>(HARNESS_LAUNCH), 'defaultHarness')
+      .mockReturnValue(HarnessId.of('codex'));
+
+    try {
+      expect(await shownKeyStep()).toMatchObject({
+        done: true,
+        description: 'Codex, the default, needs a key from OpenAI.',
+      });
+    } finally {
+      byDefault.mockRestore();
+    }
+
+    expect(await keyStep()).toBe(false);
+  });
+
+  it('keeps the setup list open with a key that does not fit, and closes it with one that does', async () => {
+    const tasks = new DrizzleTaskRepository(new DrizzleContext(db), {
+      dispatch: async () => {},
+    });
+    const settingUp = () => tasks.settingUpFor(TeamId.of(seat.workspaceId));
+    await listSetUp(db, tasks, {
+      workspaceId: seat.workspaceId,
+      teamId: seat.workspaceId,
+      owner: seat.owner,
+    });
+    await setPool({ enabled: true });
+    expect((await setKey('sk-proj-not-a-real-key')).status).toBe(204);
+
+    await app
+      .get(ReconcileSetup)
+      .forWorkspace(WorkspaceId.of(seat.workspaceId));
+    expect(await settingUp()).not.toBeNull();
+
+    expect((await setKey(KEY)).status).toBe(204);
+    expect(await keyStep()).toBe(true);
+    await eventually(async () => (await settingUp()) === null);
   });
 
   it('closes the setup list when the platform pool that needed a key is turned off', async () => {

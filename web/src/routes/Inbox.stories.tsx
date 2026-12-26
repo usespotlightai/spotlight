@@ -527,6 +527,20 @@ export const ModelKeyAdded: Story = {
   },
 };
 
+export const ModelKeyDoesNotFit: Story = {
+  args: { ...choosing, sandboxes: 'on' },
+  play: async ({ canvas, userEvent }) => {
+    await giveKey({ canvas, userEvent }, 'sk-proj-not-a-real-key');
+    await expect(
+      await canvas.findByText(
+        'Your OpenAI key is saved, but Claude Code, the default, needs a key from Anthropic.',
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByLabelText('API key')).toHaveValue('');
+    await expect(canvas.queryByRole('button', { name: KEY_STEP })).toBeNull();
+  },
+};
+
 export const ModelKeyAsAMember: Story = {
   args: { ...choosing, sandboxes: 'on', account: 'member' },
   play: async ({ canvas }) => {

@@ -11,8 +11,9 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 export interface SetupState {
   readonly connectedToGitHub: boolean;
   readonly hasHarness: boolean;
-  // Agents run where the workspace has to give the model key.
+  // Agents run where the workspace has to give the model key of the default harness.
   readonly needsModelKey: boolean;
+  // The workspace has a key that the default harness reads.
   readonly hasModelKey: boolean;
   readonly configured: boolean;
 }

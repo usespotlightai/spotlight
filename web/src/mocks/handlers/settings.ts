@@ -83,6 +83,9 @@ const MODEL_KEY_SECRETS = {
   'api.openai.com': 'OPENAI_API_KEY',
 };
 
+const holdsKeyFor = (host: keyof typeof MODEL_KEY_SECRETS): boolean =>
+  settingsWorld().secrets.some(({ name }) => name === MODEL_KEY_SECRETS[host]);
+
 const onboarding = (teamId: string): OnboardingResponseDto => ({
   provisioning: settingsWorld().settingUp.includes(teamId) ? 'pending' : 'done',
   steps: [
@@ -117,10 +120,10 @@ const onboarding = (teamId: string): OnboardingResponseDto => ({
             key: 'model-key' as const,
             title: 'Add a model key',
             description:
-              'Claude Code, the default, needs an Anthropic key, and Codex an OpenAI key.',
-            done: settingsWorld().secrets.some(({ name }) =>
-              Object.values(MODEL_KEY_SECRETS).includes(name),
-            ),
+              !holdsKeyFor('api.anthropic.com') && holdsKeyFor('api.openai.com')
+                ? 'Your OpenAI key is saved, but Claude Code, the default, needs a key from Anthropic.'
+                : 'Claude Code, the default, needs a key from Anthropic.',
+            done: holdsKeyFor('api.anthropic.com'),
           },
         ]
       : []),

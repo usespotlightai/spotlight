@@ -1178,7 +1178,7 @@ module.exports = {
     },
     {
       "name": "concept-model-key-1",
-      "comment": "Does the workspace have a model key that egress can inject for a harness? is secrets's to answer; contexts/secrets/application/ports/model-keys.port.ts is for secrets, work. Add a consumer to src/context-map.ts first.",
+      "comment": "Does the workspace have a model key that egress can inject and that this harness reads? is secrets's to answer; contexts/secrets/application/ports/model-keys.port.ts is for secrets, work. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/",

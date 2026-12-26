@@ -4,6 +4,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type { TeamWelcomesPort } from '@work/application/ports/team-welcomes.port';
 import { OnboardingHandler } from '@work/application/queries/handlers/onboarding.handler';
 import { OnboardingQuery } from '@work/application/queries/onboarding.query';
+import { OWN_HOSTS } from '@work/application/rendering/setup-steps.fake-spec';
 import type { SetupStatus } from '@work/application/services/setup-status.service';
 import type { WorkAccess } from '@work/application/services/work-access.service';
 import { SETUP_STEPS, type SetupState } from '@work/domain/services/setup-list';
@@ -42,7 +43,8 @@ const handler = (options: Options = {}) => {
   const setup = partial<SetupStatus>({
     of: vi.fn().mockResolvedValue({
       state: { ...nothing, ...options.state },
-      runners: { platform: false },
+      facts: OWN_HOSTS,
+      otherProvider: null,
     }),
   });
 
