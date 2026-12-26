@@ -56,7 +56,7 @@
     "descriptionForChoice": "Turn on {{name}} or add a host to start runs.",
     "turnOn": "Turn on {{name}} to start runs.",
     "addOrAsk": "Add a host, or ask an owner to turn on {{name}}.",
-    "descriptionWithPool": "Runs start in {{name}}. Add a host to use your own computer too.",
+    "descriptionWithPool": "Runs start in {{name}}, or on a host that you add.",
     "descriptionToAsk": "Ask an owner to turn on {{name}} or add a host.",
     "poolForMember": "Runs start in {{name}}."
   },

@@ -24,6 +24,7 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
   const { data: workspace } = useWorkspace(slug);
   const adds = workspace ? isAdmin(workspace.role) : false;
   const turnsOn = nonEmpty(platformPool.path);
+  const poolOff = fleet?.platformPoolOn === false;
   const online = fleet ? onlineCount(fleet) : 0;
 
   return (
@@ -38,8 +39,8 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
           {fleet?.platformPoolOn ? (
             <StatusDot tone="busy">{t('onboarding.runnerChoice.on')}</StatusDot>
           ) : (
-            fleet?.platformPoolOn === false &&
-            nonEmpty(platformPool.path) && (
+            poolOff &&
+            turnsOn && (
               <ButtonLink
                 to={platformPool.path}
                 aria-label={t('onboarding.runnerChoice.turnOnNamed', {
@@ -70,9 +71,13 @@ export function RunnerChoice({ slug, platformPool }: RunnerChoiceProps) {
           )}
         </SettingsRow>
       </SettingsSection>
-      {workspace && !adds && !turnsOn && (
+      {workspace && poolOff && !turnsOn && (
         <p className="text-muted-foreground text-sm">
-          {t('onboarding.runnerChoice.askAdmin')}
+          {adds || online > 0
+            ? t('onboarding.runnerChoice.askForPool', {
+                name: platformPool.name,
+              })
+            : t('onboarding.runnerChoice.askAdmin')}
         </p>
       )}
     </div>

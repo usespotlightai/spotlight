@@ -52,11 +52,12 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
 
   const needsPool = waiting
     ? waiting.reason === 'platform-pool-disabled'
-    : fleet?.readyToRun === false;
+    : fleet?.readyToRun === false && !fleet.platformPoolOn;
 
-  if (platformPool && fleet?.platformPoolOn === false && needsPool) {
+  if (platformPool && needsPool) {
     return (
       <span className="min-w-0 text-muted-foreground">
+        {t('agent.agentQueued.queuedOnly')}{' '}
         <PlatformPoolOff slug={slug} platformPool={platformPool} />
       </span>
     );

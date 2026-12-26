@@ -69,6 +69,20 @@ describe('customSettingsPagesSchema', () => {
     ).toBe(false);
   });
 
+  it('takes the page that turns the platform pool on only if owners see it', () => {
+    const page = {
+      ...handbook,
+      roles: ['admin'],
+      platformPool: { name: 'Sandboxes', description: 'No setup.' },
+    };
+
+    expect(parsed([page]).error?.issues[0]?.message).toMatch(
+      /^needs owner in the roles/,
+    );
+    expect(parsed([{ ...page, roles: ['owner', 'admin'] }]).success).toBe(true);
+    expect(parsed([{ ...handbook, roles: ['admin'] }]).success).toBe(true);
+  });
+
   it('refuses a value that is not JSON', () => {
     const result = customSettingsPagesSchema.safeParse('[{id: handbook}]');
 

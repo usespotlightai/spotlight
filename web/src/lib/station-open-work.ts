@@ -248,6 +248,16 @@ export const calibrationWaitOf = (
       });
 };
 
+// Since when a calibration waits for a platform pool that is off, for the row that says beside it who turns the pool on; null while it waits for nothing or for something else.
+export const calibrationWaitsForPoolOf = ({
+  waiting,
+}: RunningCalibration): string | null =>
+  waiting?.reason === 'platform-pool-disabled'
+    ? t('stations.stationOpenWork.waitingSinceOnly', {
+        since: startedOf(waiting.since),
+      })
+    : null;
+
 const LAST_CALIBRATION_TITLE = t(
   'stations.stationOpenWork.calibrationEnding.read',
 );
