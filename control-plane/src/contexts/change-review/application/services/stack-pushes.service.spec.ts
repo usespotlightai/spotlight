@@ -413,6 +413,42 @@ describe('StackPushes', () => {
       expect(saved).toEqual([]);
     });
 
+    it('lets the diff of a commit pushed back while its runner reads it be of the newer push, so that the one between is over', async () => {
+      const { pushes, added, diff } = pushing({
+        stacks: [stack('stack_run', ofRun('run_1'))],
+        diffs: [
+          waitingDiff(
+            'diff_1',
+            'b',
+            RunnerPlacement.anywhere(),
+            EARLIER,
+          ).claimedFor(RUNNER, RunnerOffer.none(), NOW),
+          waitingDiff('diff_2', 'c'),
+        ],
+      });
+
+      await pushes.pushed({ ...push('b'), pushedAt: LATER });
+      await pushes.supersedeEarlier(PushDiffId.of('diff_1'));
+
+      expect(added).toEqual([]);
+      expect(diff('diff_1').push.pushedAt).toEqual(LATER);
+      expect(diff('diff_1').beingDiffedBy(RUNNER, NOW)).toBe(true);
+      expect(diff('diff_2').status).toBe('superseded');
+    });
+
+    it('reads the diffs again where one changed as the push came', async () => {
+      const { pushes, diff, saved } = pushing({
+        stacks: [stack('stack_run', ofRun('run_1'))],
+        diffs: [waitingDiff('diff_1', 'b')],
+        conflictsOnSave: 1,
+      });
+
+      await pushes.pushed({ ...push('b'), pushedAt: LATER });
+
+      expect(saved).toHaveLength(1);
+      expect(diff('diff_1').push.pushedAt).toEqual(LATER);
+    });
+
     it('records the push to diff, and says so for the earlier pushes still waiting to be superseded', async () => {
       const { pushes, added, diff } = pushing({
         stacks: [stack('stack_run', ofRun('run_1'))],

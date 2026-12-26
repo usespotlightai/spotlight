@@ -164,7 +164,7 @@ oracleProperty({
     authority:
       "review-comment.aggregate.spec.ts: 'follows edits and deletions made on GitHub', 'never lets its own earlier edit undo a newer one', 'ignores an edit on GitHub older than its own edit that came back' and 'ignores an edit made on GitHub while its own is still pending'. deliver-reviews.service.spec.ts: 'carries an edit and a deletion to the comment on GitHub'.",
     limits:
-      "One comment, at most two edits by Ada and seven steps, each edit a minute after the last: GitHub does not order edits of one second. Every edit that is sent arrives, and GitHub tells of an edit only where the words change, which is the oracle's own assumption. Not an edit on GitHub that Spotlight hears of between its own arriving there and Spotlight noting that, nor two deliveries of one comment with an edit on GitHub between them, as after a failed one. That her first edit stays away is checked where nobody puts words back.",
+      "One comment that nobody deletes, at most two edits by Ada and seven steps, each edit a minute after the last: GitHub does not order edits of one second. Every edit that is sent arrives, and GitHub tells of an edit only where the words change, which is the oracle's own assumption. Not an edit on GitHub that Spotlight hears of between its own arriving there and Spotlight noting that, nor two deliveries of one comment with an edit on GitHub between them, as after a failed one. That her first edit stays away is checked where nobody puts words back.",
   },
   owns: [
     'src/contexts/change-review/domain/aggregates/review-comment.aggregate.ts#ReviewComment.editedOnGitHub',

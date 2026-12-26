@@ -10,6 +10,7 @@ import type {
 import { revisedPushDiff } from '@change-review/application/services/revised-push-diff';
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import {
+  type Push,
   PushDiff,
   type PushSettlement,
 } from '@change-review/domain/aggregates/push-diff.aggregate';
@@ -27,6 +28,7 @@ import {
   latestStackOf,
   pushPlacement,
   pushRedrafts,
+  pushedBefore,
   pushStackOf,
   pushStacking,
   recordsPush,
@@ -108,39 +110,72 @@ export class StackPushes {
       return;
     }
 
+    const id = PushDiffId.of(this.ids.generate());
+    const made = {
+      head,
+      baseTip,
+      pushedBy: Pusher.of(push.pushedBy),
+      pushedAt: push.pushedAt,
+    };
+
+    // A runner can finish an earlier diff of the commit meanwhile, or another server take the same push.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.taken(id, task, pullRequest, made);
+        return;
+      } catch (error) {
+        const waiting = error instanceof PushAlreadyWaitingError;
+
+        if (!waiting && !(error instanceof PushDiffVersionConflictError)) {
+          throw error;
+        }
+        if (attempt >= ATTEMPTS) {
+          if (waiting) {
+            return;
+          }
+          throw error;
+        }
+      }
+    }
+  }
+
+  private async taken(
+    id: PushDiffId,
+    task: ReviewedTask,
+    pullRequest: PullRequestUrl,
+    push: Push,
+  ): Promise<void> {
     const taskStacks = await this.stacks.ofTask(task.id);
     const followed = latestStackOf(task, taskStacks, pullRequest);
+    const now = this.clock.now();
     const next = this.recorded({
-      id: PushDiffId.of(this.ids.generate()),
+      id,
       workspaceId: task.workspaceId,
       taskId: task.id,
       pullRequest,
-      push: {
-        head,
-        baseTip,
-        pushedBy: Pusher.of(push.pushedBy),
-        pushedAt: push.pushedAt,
-      },
+      push,
       placement: pushPlacement(
         followed,
         await this.placementOfRun(followed, taskStacks),
       ),
-      now: this.clock.now(),
+      now,
     });
 
-    if (
-      !next ||
-      !recordsPush(await this.diffs.ofTask(task.id), next, followed)
-    ) {
+    if (!next) {
       return;
     }
 
-    try {
+    const diffs = await this.diffs.ofTask(task.id);
+
+    if (recordsPush(diffs, next, followed)) {
       await this.diffs.add(next);
-    } catch (error) {
-      if (!(error instanceof PushAlreadyWaitingError)) {
-        throw error;
-      }
+      return;
+    }
+
+    const before = pushedBefore(diffs, next, followed);
+
+    if (before) {
+      await this.diffs.save(before.pushedAgain(push, now));
     }
   }
 
