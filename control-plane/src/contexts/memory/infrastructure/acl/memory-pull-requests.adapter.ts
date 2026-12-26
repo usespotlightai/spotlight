@@ -196,16 +196,32 @@ export class MemoryPullRequests implements MemoryPullRequestsPort {
     ).state;
   }
 
-  async closeOpenFrom(
+  async newestFrom(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
-  ): Promise<void> {
+  ): ReturnType<MemoryPullRequestsPort['newestFrom']> {
     const newest = await this.pullRequests.newestFromBranch(
       workspaceId,
       repository,
       branch,
     );
+
+    return (
+      newest && {
+        number: newest.number,
+        url: newest.url.value,
+        state: newest.state,
+      }
+    );
+  }
+
+  async closeOpenFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<void> {
+    const newest = await this.newestFrom(workspaceId, repository, branch);
 
     if (newest?.state === 'open') {
       await this.close(workspaceId, repository, newest.number);

@@ -137,12 +137,38 @@ export class DraftMemoryRetirements implements PendingJobsPort {
     );
   }
 
-  /** The team changed, moved or removed the memory first: opens nothing, and closes what an earlier try opened. */
+  /**
+   * The team changed, moved or removed the memory first: opens nothing. An earlier try may have opened a pull request
+   * and lost its record. It settles as the team settled that one, waits for the team when a person pushed to it, and
+   * closes it otherwise.
+   */
   private async leftAlone(
     retirement: MemoryRetirement,
   ): Promise<MemoryRetirement> {
     const { workspaceId, repository } = retirement;
     const branch = branchOf(retirement);
+    const earlier = await this.pullRequests.newestFrom(
+      workspaceId,
+      repository,
+      branch,
+    );
+
+    if (!earlier) {
+      return retirement.closed(this.clock.now());
+    }
+
+    const { number, state } = earlier;
+    const url = PullRequestUrl.of(earlier.url);
+    const opened = retirement.opened({ number, url });
+
+    if (state !== 'open') {
+      return opened.pullRequestSettled({
+        url,
+        merged: state === 'merged',
+        at: this.clock.now(),
+      });
+    }
+
     const held = await this.pullRequests.heldByAPerson(
       workspaceId,
       repository,
@@ -150,9 +176,11 @@ export class DraftMemoryRetirements implements PendingJobsPort {
       memoryRetirementMark(retirement.id),
     );
 
-    if (!held) {
-      await this.pullRequests.closeOpenFrom(workspaceId, repository, branch);
+    if (held) {
+      return opened;
     }
+
+    await this.pullRequests.close(workspaceId, repository, number);
 
     return retirement.closed(this.clock.now());
   }

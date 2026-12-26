@@ -66,6 +66,15 @@ export interface MemoryPullRequestsPort {
     number: number,
   ): Promise<MemoryPullRequestState>;
 
+  /** The pull request last opened from the branch, open or not: one whose record was lost is found by it. */
+  newestFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<
+    (HostedPullRequest & { readonly state: MemoryPullRequestState }) | null
+  >;
+
   /** Whether a person pushed to the branch: its head commit does not end with the mark Spotlight writes. */
   heldByAPerson(
     workspaceId: WorkspaceId,

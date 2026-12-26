@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 const WORKSPACE = WorkspaceId.of('workspace_1');
 const REVISION = MemoryRevisionId.of('revision_1');
 const URL = 'https://github.com/acme/handbook/pull/4';
+const EARLIER = 'https://github.com/acme/handbook/pull/3';
 const QUIET = partial<LoggerPort>({
   info: () => undefined,
   warn: () => undefined,
@@ -87,6 +88,11 @@ const drafting = (
   } = {
     now: STANDING,
   },
+  /** The pull request an earlier try opened, whose record was lost. */
+  earlier: {
+    readonly state: 'open' | 'merged' | 'closed';
+    readonly pushedTo?: boolean;
+  } | null = null,
 ) => {
   const drafted: string[] = [];
   const asked: unknown[] = [];
@@ -111,9 +117,15 @@ const drafting = (
 
         return outcome;
       },
-      heldByAPerson: async () => false,
-      closeOpenFrom: async (_workspace, _repository, branch) => {
-        closed.push(branch);
+      newestFrom: async (_workspace, _repository, branch) =>
+        earlier && branch === 'spotlight/forget-retireme'
+          ? { number: 3, url: EARLIER, state: earlier.state }
+          : null,
+      heldByAPerson: async (_workspace, _repository, _branch, mark) =>
+        earlier?.pushedTo === true &&
+        mark === 'Spotlight-Memory-Retirement: retirement_1',
+      close: async (_workspace, repository, number) => {
+        closed.push(`${repository.value} ${number}`);
       },
     }),
     { now: () => now, sleep: async () => undefined },
@@ -183,23 +195,63 @@ describe('drafting memory retirement pull requests', () => {
     expect(run.stored.pullRequest).toBeNull();
   });
 
-  it('opens nothing to delete a memory the team rewrote first, and closes what an earlier try opened', async () => {
-    const run = drafting(
-      { kind: 'drafted', number: 4, url: URL },
-      {
-        now: setSaying(
-          'Queues drain oldest first.',
-          MemoryRevisionId.of('revision_2'),
-        ),
+  describe('of a memory the team rewrote first', () => {
+    const rewritten = (earlier: Parameters<typeof drafting>[2] = null) =>
+      drafting(
+        { kind: 'drafted', number: 4, url: URL },
+        {
+          now: setSaying(
+            'Queues drain oldest first.',
+            MemoryRevisionId.of('revision_2'),
+          ),
+        },
+        earlier,
+      );
+
+    it('opens nothing', async () => {
+      const run = rewritten();
+
+      await run.settle();
+
+      expect(run.drafted).toEqual([]);
+      expect(run.closed).toEqual([]);
+      expect(run.stored.stage.kind).toBe('closed');
+      expect(run.stored.pullRequest).toBeNull();
+    });
+
+    it('closes what an earlier try opened and never recorded', async () => {
+      const run = rewritten({ state: 'open' });
+
+      await run.settle();
+
+      expect(run.drafted).toEqual([]);
+      expect(run.closed).toEqual(['acme/handbook 3']);
+      expect(run.stored.stage.kind).toBe('closed');
+      expect(run.stored.pullRequest).toBeNull();
+    });
+
+    it('leaves that open, and waits for the team to settle it, once a person pushed to it', async () => {
+      const run = rewritten({ state: 'open', pushedTo: true });
+
+      await run.settle();
+
+      expect(run.closed).toEqual([]);
+      expect(run.stored.stage.kind).toBe('opened');
+      expect(run.stored.pullRequest?.url.value).toBe(EARLIER);
+    });
+
+    it.each(['merged', 'closed'] as const)(
+      'settles as the team settled that one when it is %s',
+      async (state) => {
+        const run = rewritten({ state });
+
+        await run.settle();
+
+        expect(run.closed).toEqual([]);
+        expect(run.stored.stage.kind).toBe(state);
+        expect(run.stored.pullRequest?.url.value).toBe(EARLIER);
       },
     );
-
-    await run.settle();
-
-    expect(run.drafted).toEqual([]);
-    expect(run.closed).toEqual(['spotlight/forget-retireme']);
-    expect(run.stored.stage.kind).toBe('closed');
-    expect(run.stored.pullRequest).toBeNull();
   });
 
   it('ends with no pull request when the team merged a change of the file that no apply brought in yet', async () => {
