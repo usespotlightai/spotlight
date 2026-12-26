@@ -562,29 +562,28 @@ describe('ConcludeCanaries on a pass', () => {
     expect(merges).toEqual([]);
   });
 
-  it.each([
-    {
-      name: 'tell where it is',
-      over: {
-        statusOf: async () => {
-          throw new Error('GitHub is down');
-        },
+  it('says the merge was refused when GitHub would not merge it', async () => {
+    const { headline } = await said(MERGE, {
+      merged: async () => {
+        throw new Error('the head moved on');
       },
-    },
-    {
-      name: 'merge it',
-      over: {
-        merged: async () => {
-          throw new Error('the head moved on');
-        },
+    });
+
+    expect(headline).toBe(REFUSED);
+  });
+
+  it('says that it did not try to merge when GitHub does not say how the pull request stands', async () => {
+    const { headline, merges } = await said(MERGE, {
+      statusOf: async () => {
+        throw new Error('GitHub is down');
       },
-    },
-  ])(
-    'says the merge was refused when GitHub would not $name',
-    async ({ over }) => {
-      expect((await said(MERGE, over)).headline).toBe(REFUSED);
-    },
-  );
+    });
+
+    expect(headline).toBe(
+      'The canary passed, but Spotlight could not ask GitHub, so it did not try to merge the config pull request: look there first',
+    );
+    expect(merges).toEqual([]);
+  });
 
   const UNTESTED =
     'The canary passed, but its config pull request was merged with a commit the canary did not run';

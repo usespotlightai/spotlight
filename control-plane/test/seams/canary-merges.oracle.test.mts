@@ -130,6 +130,7 @@ type Told =
   | 'a commit merged that did not run'
   | 'Spotlight could not merge it'
   | 'Spotlight could not tell'
+  | 'Spotlight did not try'
   | 'merge it'
   | 'decide on it'
   | 'only that it passed';
@@ -143,6 +144,9 @@ const toldIn = (headline: string): Told => {
   }
   if (headline.includes('could not tell')) {
     return 'Spotlight could not tell';
+  }
+  if (headline.includes('did not try to merge')) {
+    return 'Spotlight did not try';
   }
   if (headline.includes('could not merge')) {
     return 'Spotlight could not merge it';
@@ -319,7 +323,8 @@ const run = async (
           'Spotlight merged it': now.state === 'merged' && now.ran,
           'a commit merged that did not run':
             now.state === 'merged' && !now.ran,
-          'Spotlight could not merge it': open,
+          'Spotlight could not merge it': open && asked,
+          'Spotlight did not try': open && !asked && look?.ran === null,
           'Spotlight could not tell': look === null,
           'merge it': advises,
           'decide on it': advises,
@@ -378,7 +383,7 @@ oracleProperty({
     authority:
       "conclude-canaries.service.ts: 'Only the commit the canary ran merges: a push after the approval stops it.', 'Checked last before the merge, and before any advice to merge: the pass is worth what the live config it was compared with still is.' and 'GitHub can have it closed before Spotlight hears of it.' conclude-canaries.service.spec.ts: 'advises no merge of a pull request that a person closed, also when GitHub cannot be reached'.",
     limits:
-      'One pull request, one pass, and up to two things that happen meanwhile, each just before one call of a port; what follows a second break-off is not disturbed any more. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. Where GitHub does not say how the pull request stands, Spotlight goes by what it heard, and warns of no newer commit; that it could not merge is then said without a try. One that a person merged a moment before Spotlight, with the commit that the canary ran, is told as merged by Spotlight, as the two cannot be told apart. The live change is to a field that the pull request leaves alone. A removal of an unused skill, which merges without a canary, is not here.',
+      'One pull request, one pass, and up to two things that happen meanwhile, each just before one call of a port; what follows a second break-off is not disturbed any more. A change in the last moment, between the check of the live config and the merge on GitHub, is not seen. Where GitHub does not say how the pull request stands, Spotlight goes by what it heard, and warns of no newer commit; where the line merges, it then does not try, and says so. One that a person merged a moment before Spotlight, with the commit that the canary ran, is told as merged by Spotlight, as the two cannot be told apart. The live change is to a field that the pull request leaves alone. A removal of an unused skill, which merges without a canary, is not here.',
   },
   owns: [
     'src/contexts/replays/application/services/conclude-canaries.service.ts#ConcludeCanaries.ended',

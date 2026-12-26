@@ -319,6 +319,17 @@ export class ConcludeCanaries {
 
         const left = open && state !== 'merged' && state !== 'closed';
 
+        // The first look got no answer, so nothing was asked to merge.
+        if (merges && left && !tries) {
+          await notify(
+            'The canary passed, but Spotlight could not ask GitHub, so it did not try to merge the config pull request: look there first',
+            [
+              'If the pull request is still open, merge or close it by hand. If it has a newer commit than the one the canary ran, merge it only if you trust that commit.',
+            ],
+          );
+          return;
+        }
+
         if (merges && left) {
           await notify(
             'The canary passed, but Spotlight could not merge the config pull request',
