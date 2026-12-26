@@ -32,6 +32,9 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { eq } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+const nextStation = alias(station, 'next_station');
 
 const STATION_COLUMNS = {
   stationId: station.id,
@@ -138,7 +141,7 @@ const linesOf = async (
     .from(line)
     .leftJoin(station, eq(station.lineId, line.id))
     .where(eq(line.teamId, teamId.value))
-    .orderBy(line.createdAt, station.position);
+    .orderBy(line.createdAt, line.id, station.position);
 
   const reactions = await db
     .select({
@@ -150,7 +153,7 @@ const linesOf = async (
     .from(lineReaction)
     .innerJoin(line, eq(line.id, lineReaction.lineId))
     .where(eq(line.teamId, teamId.value))
-    .orderBy(lineReaction.happening);
+    .orderBy(lineReaction.happening, lineReaction.fromStationId);
 
   const repositories = await db
     .select({
@@ -184,8 +187,10 @@ const linesOf = async (
     })
     .from(stationRoute)
     .innerJoin(station, eq(station.id, stationRoute.stationId))
+    .innerJoin(nextStation, eq(nextStation.id, stationRoute.toStationId))
     .innerJoin(line, eq(line.id, station.lineId))
-    .where(eq(line.teamId, teamId.value));
+    .where(eq(line.teamId, teamId.value))
+    .orderBy(nextStation.position, nextStation.id);
 
   return group(rows, reactions, repositories, skills, tools, routes);
 };
