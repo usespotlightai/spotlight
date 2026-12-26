@@ -97,6 +97,7 @@ const pullRequests: MemoryPullRequestsPort = {
   },
   closeOpenFrom: async () => {},
   heldByAPerson: async () => pushedByAPerson,
+  newestFrom: async () => null,
 };
 
 const reviewPath = (runId: RunId, of: Task = team.list) =>

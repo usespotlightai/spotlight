@@ -101,6 +101,7 @@ const detailOf = (each: PatternFromCorrectionsResponseDto): PatternDetail => ({
   source: 'corrections',
   pattern: each,
   filingBlock: null,
+  fixLandedAgain: null,
   corrections: [],
 });
 

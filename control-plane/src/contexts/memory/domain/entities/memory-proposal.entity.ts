@@ -5,11 +5,12 @@ import {
   type MemoryProposalState,
 } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
-import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
+import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -76,6 +77,22 @@ export type MemoryProposalStage = StateOf<
     };
   }
 >;
+
+export const MEMORY_PROPOSAL_ENDINGS = [
+  /** Its pull request merged. */
+  'merged',
+  /** The team removed the memory it forgets before Spotlight did. */
+  'removed_by_team',
+  /** The team changed the memory it forgets first, so Spotlight left it as it is. */
+  'changed_by_team',
+  /** A person dismissed it in Spotlight. */
+  'dismissed',
+  /** Its pull request closed without merging. One whose task was deleted is gone soon after, so nobody asks why. */
+  'closed',
+] as const;
+
+/** Why a proposal is settled. */
+export type MemoryProposalEnding = (typeof MEMORY_PROPOSAL_ENDINGS)[number];
 
 export interface Forgetting {
   readonly key: MemoryKey;
@@ -189,6 +206,22 @@ export class MemoryProposal {
     return this.stage.kind === 'proposed';
   }
 
+  /** Its text, repository and paths are those of the file: for one that forgets, what the person saw still stands. */
+  says(file: MemoryFile): boolean {
+    const { teamId, lineId, stationId } = this.scope;
+
+    return (
+      file.body.equals(this.body) &&
+      MemoryScope.of({
+        teamId,
+        lineId,
+        stationId,
+        repository: file.repository,
+        paths: file.paths,
+      }).equals(this.scope)
+    );
+  }
+
   /** Accepted, but no memory set of its team takes it: it waits to be copied by hand, or for a writable folder. */
   get waitsForFolder(): boolean {
     return this.stage.kind === 'accepted' && this.stage.unwritable;
@@ -228,6 +261,44 @@ export class MemoryProposal {
     return this.stage.kind === 'merged' || this.stage.kind === 'closed'
       ? this.stage.at
       : null;
+  }
+
+  /**
+   * Accepted to be forgotten and closed by nobody, in no pull request: the team changed or removed the memory first.
+   * Which of the two is not kept here: the memory stood when this settled, or it did not.
+   */
+  get teamWasFirst(): boolean {
+    const { stage } = this;
+
+    return (
+      stage.kind === 'closed' &&
+      this.forgets !== null &&
+      stage.acceptance !== null &&
+      stage.written === null &&
+      stage.by === null
+    );
+  }
+
+  /** Why it is settled, given whether the memory it forgets still stood at that time. */
+  endingWhen(memoryStood: boolean): MemoryProposalEnding | null {
+    const { stage } = this;
+
+    switch (stage.kind) {
+      case 'merged':
+        return 'merged';
+      case 'closed':
+        if (stage.by) {
+          return 'dismissed';
+        }
+        if (this.teamWasFirst) {
+          return memoryStood ? 'changed_by_team' : 'removed_by_team';
+        }
+        return 'closed';
+      case 'proposed':
+      case 'accepted':
+      case 'opened':
+        return null;
+    }
   }
 
   undecidedIn(runId: RunId): boolean {
