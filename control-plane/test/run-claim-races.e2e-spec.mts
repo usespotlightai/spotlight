@@ -20,10 +20,11 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { oracleProperty } from '@tanstack/oracles';
+import { afterAll, beforeAll } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy } from './support/laws.mjs';
 import { requestedBySpec, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 
@@ -74,13 +75,6 @@ interface Queue {
   readonly taskAlreadyLeased: boolean;
   readonly runners: number;
 }
-
-const queue: fc.Arbitrary<Queue> = fc.record({
-  specRuns: fc.integer({ min: 0, max: 3 }),
-  taskRuns: fc.integer({ min: 0, max: 3 }),
-  taskAlreadyLeased: fc.boolean(),
-  runners: fc.integer({ min: 2, max: 5 }),
-});
 
 const SPEC = {
   command: { executable: 'sh', args: [] },
@@ -194,64 +188,126 @@ const raced = async (input: Queue): Promise<Raced> => {
   };
 };
 
-const RUNS = { numRuns: 60 };
+const queues: readonly Queue[] = [0, 1, 2, 3].flatMap((specRuns) =>
+  [0, 1, 2, 3].flatMap((taskRuns) =>
+    [false, true].flatMap((taskAlreadyLeased) =>
+      [2, 3, 4, 5].map((runners) => ({
+        specRuns,
+        taskRuns,
+        taskAlreadyLeased,
+        runners,
+      })),
+    ),
+  ),
+);
 
-const race = (holds: (result: Raced) => boolean) =>
-  fc.asyncProperty(queue, async (input) => holds(await raced(input)));
+const labelOf = ({
+  specRuns,
+  taskRuns,
+  taskAlreadyLeased,
+  runners,
+}: Queue): string =>
+  `${runners} runners, ${specRuns} runs of their own, ${taskRuns} of one task${taskAlreadyLeased ? ' that has one leased' : ''}`;
 
-describe('runners claiming from one queue at the same moment', () => {
-  it('hands each run to one runner at most', async () => {
-    await fc.assert(
-      race(({ handed }) => {
-        const ids = handed.map((each) => each.run.id.value);
+const TWO_AND_A_TASK = {
+  enumerated: labelOf({
+    specRuns: 2,
+    taskRuns: 2,
+    taskAlreadyLeased: false,
+    runners: 3,
+  }),
+};
 
-        return new Set(ids).size === ids.length;
+const { model, driver, check, calibrations } = judgedBy(raced, [
+  {
+    law: 'each run goes to one runner at most',
+    holds: ({ handed }) => {
+      const ids = handed.map((each) => each.run.id.value);
+
+      return new Set(ids).size === ids.length;
+    },
+    broken: {
+      history: TWO_AND_A_TASK,
+      shows: (outcome) => ({
+        ...outcome,
+        handed: [...outcome.handed, ...outcome.handed.slice(0, 1)],
       }),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('stores the claim of the runner it was handed to', async () => {
-    await fc.assert(
-      race(({ handed, stored: after }) =>
-        handed.every((each) => {
-          const run = after.find((one) => one.id.equals(each.run.id));
-
-          return (
-            run?.state === 'claimed' &&
-            (run.claimedBy?.equals(each.runner) ?? false)
-          );
-        }),
-      ),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('leases one run of a task at a time', async () => {
-    await fc.assert(
-      race(({ queued: setUp, stored: after }) => {
-        const taskRuns = new Set(taskRunsOf(setUp));
+    },
+  },
+  {
+    law: 'the claim is stored of the runner the run was handed to',
+    holds: ({ handed, stored: after }) =>
+      handed.every((each) => {
+        const run = after.find((one) => one.id.equals(each.run.id));
 
         return (
-          after.filter(
-            (run) => taskRuns.has(run.id.value) && run.state === 'claimed',
-          ).length <= 1
+          run?.state === 'claimed' &&
+          (run.claimedBy?.equals(each.runner) ?? false)
         );
       }),
-      RUNS,
-    );
-  }, 120_000);
-
-  it('hands out every run it can while runners are left', async () => {
-    await fc.assert(
-      race(({ input, queued: setUp, handed }) => {
-        const claimable =
-          setUp.specRuns.length +
-          (setUp.taskRuns.length > 0 && !nonEmpty(setUp.leasedTaskRun) ? 1 : 0);
-
-        return handed.length === Math.min(claimable, input.runners);
+    broken: {
+      history: TWO_AND_A_TASK,
+      shows: (outcome) => ({
+        ...outcome,
+        handed: outcome.handed.map((each) => ({
+          ...each,
+          runner: RunnerId.of('runner_other'),
+        })),
       }),
-      RUNS,
-    );
-  }, 120_000);
+    },
+  },
+  {
+    law: 'one run of a task is leased at a time',
+    holds: ({ queued: setUp, stored: after }) => {
+      const taskRuns = new Set(taskRunsOf(setUp));
+
+      return (
+        after.filter(
+          (run) => taskRuns.has(run.id.value) && run.state === 'claimed',
+        ).length <= 1
+      );
+    },
+    broken: {
+      history: TWO_AND_A_TASK,
+      shows: (outcome) => ({
+        ...outcome,
+        stored: [...outcome.stored, ...outcome.stored],
+      }),
+    },
+  },
+  {
+    law: 'every run that can be handed out is, while runners are left',
+    holds: ({ input, queued: setUp, handed }) => {
+      const claimable =
+        setUp.specRuns.length +
+        (setUp.taskRuns.length > 0 && !nonEmpty(setUp.leasedTaskRun) ? 1 : 0);
+
+      return handed.length === Math.min(claimable, input.runners);
+    },
+    broken: {
+      history: TWO_AND_A_TASK,
+      shows: (outcome) => ({ ...outcome, handed: outcome.handed.slice(1) }),
+    },
+  },
+]);
+
+oracleProperty({
+  id: 'run-claim-races',
+  law: {
+    statement:
+      'Runners that claim from one queue at the same moment each get a run of their own, and it is stored as theirs. One run of a task is leased at a time. Every other run that waits is handed out, as long as there are runners.',
+    authority:
+      "The race tests this replaces (#754): 'hands each run to one runner at most', 'stores the claim of the runner it was handed to', 'leases one run of a task at a time', 'hands out every run it can while runners are left'.",
+    limits:
+      'One workspace, one harness, and runners that may take any run. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/contexts/runs/application/services/run-claims.service.ts#RunClaims.next',
+  ],
+  histories: { enumerated: queues },
+  label: labelOf,
+  model,
+  driver,
+  check,
+  calibrations,
 });

@@ -11,6 +11,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { oracleProperty } from '@tanstack/oracles';
 import type { Happened } from '@work/application/contracts/happenings.contract';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
@@ -48,9 +49,10 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzlePullRequestReviewLocks } from '@work/infrastructure/persistence/drizzle/pull-request-review-locks';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy } from './support/laws.mjs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
@@ -408,7 +410,12 @@ interface Race {
   readonly ranOut: boolean;
 }
 
-const raced = async (how: Waiting, each: readonly Action[]): Promise<Race> => {
+interface History {
+  readonly how: Waiting;
+  readonly all: readonly Action[];
+}
+
+const raced = async ({ how, all: each }: History): Promise<Race> => {
   const before = await working(how);
   let ranOut = false;
 
@@ -443,43 +450,81 @@ const runsIn = (
       : [],
   );
 
-const RACES = { numRuns: 60 };
+const MERGED = {
+  name: 'its pull request merges as its run ends',
+  history: {
+    how: 'working',
+    all: [
+      { kind: 'happening', which: 'merged' },
+      { kind: 'run-ends', ending: 'review' },
+    ],
+  },
+} as const;
 
-const race = (holds: (outcome: Race) => boolean) =>
-  fc.asyncProperty(waiting, actions, async (how, each) =>
-    holds(await raced(how, each)),
-  );
-
-describe('writes that race on one task (e2e)', () => {
-  it('lands every happening, whatever else writes the task at the same time', async () => {
-    await fc.assert(
-      race(({ actions: each, settled }) =>
+oracleProperty({
+  id: 'task-reaction-races',
+  law: {
+    statement:
+      'When happenings, moves by a person and the end of a run reach one task at the same moment, every happening lands. Another write is turned away only because the task changed, and the task stays readable. It has one live run at most, the one that it holds. A merge finishes it.',
+    authority:
+      "The race tests this replaces (#754): 'lands every happening, whatever else writes the task at the same time', 'turns away a racing write only as stale, and leaves a task that loads', 'leaves exactly one live run, the one the task holds', 'finishes the task when a merge races other writes'.",
+    limits:
+      'One task with one run, two to five writes. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/contexts/work/application/services/react-to-happenings.service.ts#ReactToHappenings.react',
+    'src/contexts/work/application/services/run-routing.service.ts#RunRouting.routed',
+  ],
+  histories: {
+    arbitrary: fc.record<History>({ how: waiting, all: actions }),
+    // The four tests before it had 60 each. The other 17 are what the oracle runs to check itself.
+    runs: 223,
+    fixedSeeds: [],
+    fixed: [MERGED],
+  },
+  ...judgedBy<History, Race>(raced, [
+    {
+      law: 'every happening lands, whatever else writes the task',
+      holds: ({ actions: each, settled }) =>
         settled.every(
           (result, at) =>
             each[at]?.kind !== 'happening' || result.status === 'fulfilled',
         ),
-      ),
-      RACES,
-    );
-  });
-
-  it('turns away a racing write only as stale, and leaves a task that loads', async () => {
-    await fc.assert(
-      race(
-        ({ settled, after }) =>
-          settled.every(
-            (result) =>
-              result.status === 'fulfilled' ||
-              EXPECTED_REFUSALS.some((type) => result.reason instanceof type),
-          ) && after.notes.every((note, at) => note.position.value === at),
-      ),
-      RACES,
-    );
-  });
-
-  it('leaves exactly one live run, the one the task holds', async () => {
-    await fc.assert(
-      race(({ before, after, events, ranOut }) => {
+      broken: {
+        history: { fixed: MERGED.name },
+        shows: (outcome) => ({
+          ...outcome,
+          settled: outcome.settled.map(() => ({
+            status: 'rejected',
+            reason: new TaskVersionConflictError('task_1'),
+          })),
+        }),
+      },
+    },
+    {
+      law: 'a racing write is turned away only as stale, and the task stays readable',
+      holds: ({ settled, after }) =>
+        settled.every(
+          (result) =>
+            result.status === 'fulfilled' ||
+            EXPECTED_REFUSALS.some((type) => result.reason instanceof type),
+        ) && after.notes.every((note, at) => note.position.value === at),
+      broken: {
+        history: { fixed: MERGED.name },
+        shows: (outcome) => ({
+          ...outcome,
+          settled: [
+            {
+              status: 'rejected',
+              reason: new Error('the task cannot be read'),
+            },
+          ],
+        }),
+      },
+    },
+    {
+      law: 'the task has one live run at most, the one it holds',
+      holds: ({ before, after, events, ranOut }) => {
         const id = before.task.id;
         const assigned = runsIn(events, TaskRunAssigned, id);
         const letGo = [
@@ -496,23 +541,25 @@ describe('writes that race on one task (e2e)', () => {
           live.length === (after.currentRunId ? 1 : 0) &&
           (after.currentRunId === null || live[0] === after.currentRunId.value)
         );
-      }),
-      RACES,
-    );
-  });
-
-  it('finishes the task when a merge races other writes', async () => {
-    await fc.assert(
-      race(
-        ({ actions: each, after }) =>
-          !each.some(
-            (one) => one.kind === 'happening' && one.which === 'merged',
-          ) ||
-          (after.stationId.equals(line.completed.id) &&
-            after.finished &&
-            after.currentRunId === null),
-      ),
-      RACES,
-    );
-  });
+      },
+      broken: {
+        history: { fixed: MERGED.name },
+        shows: (outcome) => ({ ...outcome, events: [], ranOut: false }),
+      },
+    },
+    {
+      law: 'a merge finishes the task',
+      holds: ({ actions: each, after }) =>
+        !each.some(
+          (one) => one.kind === 'happening' && one.which === 'merged',
+        ) ||
+        (after.stationId.equals(line.completed.id) &&
+          after.finished &&
+          after.currentRunId === null),
+      broken: {
+        history: { fixed: MERGED.name },
+        shows: (outcome) => ({ ...outcome, after: outcome.before.task }),
+      },
+    },
+  ]),
 });

@@ -34,10 +34,12 @@ import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { type GeneratedHistories, oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { judgedBy } from './support/laws.mjs';
 import { requestedBySpec, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 
@@ -68,6 +70,11 @@ type Action =
     };
 
 type Requester = 'spec' | 'task';
+
+interface History {
+  readonly by: Requester;
+  readonly all: readonly Action[];
+}
 
 const when = fc.constantFrom<When>('early', 'at expiry', 'late');
 
@@ -216,7 +223,7 @@ const refused = (error: unknown): boolean =>
   error instanceof TranslatedDomainError || error instanceof DomainError;
 
 interface Raced {
-  readonly run: Run;
+  readonly run: Pick<Run, 'state' | 'leaseExpiresAt' | 'hasEnded'>;
   readonly events: readonly DomainEvent[];
   readonly succeeded: readonly Action[];
 }
@@ -226,7 +233,7 @@ const about = (event: DomainEvent, runId: string): boolean =>
   event.runId instanceof RunId &&
   event.runId.value === runId;
 
-const raced = async (by: Requester, all: readonly Action[]): Promise<Raced> => {
+const raced = async ({ by, all }: History): Promise<Raced> => {
   const runId = await claimedRun(by);
   const settled = await Promise.allSettled(
     all.map((each) => performed(runId, each)),
@@ -245,7 +252,11 @@ const raced = async (by: Requester, all: readonly Action[]): Promise<Raced> => {
   }
 
   return {
-    run,
+    run: {
+      state: run.state,
+      leaseExpiresAt: run.leaseExpiresAt,
+      hasEnded: run.hasEnded,
+    },
     events: committed.filter((event) => about(event, runId)),
     succeeded: all.filter((_, at) => settled[at].status === 'fulfilled'),
   };
@@ -253,80 +264,158 @@ const raced = async (by: Requester, all: readonly Action[]): Promise<Raced> => {
 
 const ENDINGS = [RunEnded, RunCancelled, RunExhausted];
 
-const RUNS = { numRuns: 60 };
-
-const race = (holds: (result: Raced) => boolean) =>
-  fc.asyncProperty(requester, actions, async (by, all) =>
-    holds(await raced(by, all)),
-  );
-
 const reported = (succeeded: readonly Action[]): boolean =>
   succeeded.some(
     (each) => each.kind === 'complete' || each.kind === 'time-out',
   );
 
-describe('a claimed run raced by its runner, the lease sweeper and a person', () => {
-  it('holds a lease exactly while it is claimed', async () => {
-    await fc.assert(
-      race(
-        ({ run }) =>
-          (run.leaseExpiresAt !== null) === (run.state === 'claimed'),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+const REPORTED = {
+  name: 'its runner reports it done and renews',
+  history: {
+    by: 'task',
+    all: [
+      { kind: 'complete', failed: false, when: 'early' },
+      { kind: 'renew', by: HOLDER, when: 'early' },
+    ],
+  },
+} as const;
 
-  it('commits its end once, and only when it has ended', async () => {
-    await fc.assert(
-      race(
-        ({ run, events }) =>
-          events.filter((event) =>
-            ENDINGS.some((type) => event instanceof type),
-          ).length === (run.hasEnded ? 1 : 0),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+const STOPPED = {
+  name: 'a person stops it as its lease runs out',
+  history: {
+    by: 'spec',
+    all: [
+      { kind: 'stop', when: 'early' },
+      { kind: 'sweep', when: 'late' },
+    ],
+  },
+} as const;
 
-  it('loses each attempt to the sweeper at most once', async () => {
-    await fc.assert(
-      race(({ events }) => {
-        const lost = events.flatMap((event) =>
-          event instanceof RunLeaseExpired ? [event.attempt.number] : [],
-        );
+const SWEPT = {
+  name: 'two sweeps find its lease run out',
+  history: {
+    by: 'spec',
+    all: [
+      { kind: 'sweep', when: 'late' },
+      { kind: 'sweep', when: 'late' },
+    ],
+  },
+} as const;
 
-        return new Set(lost).size === lost.length;
+const { model, driver, check, calibrations } = judgedBy<History, Raced>(raced, [
+  {
+    law: 'it holds a lease exactly while it is claimed',
+    holds: ({ run }) =>
+      (run.leaseExpiresAt !== null) === (run.state === 'claimed'),
+    broken: {
+      history: { fixed: REPORTED.name },
+      shows: (outcome) => ({
+        ...outcome,
+        run: { ...outcome.run, leaseExpiresAt: CLAIMED_AT },
       }),
-      RUNS,
-    );
-  }, 120_000);
+    },
+  },
+  {
+    law: 'its end is committed once, and only when it has ended',
+    holds: ({ run, events }) =>
+      events.filter((event) => ENDINGS.some((type) => event instanceof type))
+        .length === (run.hasEnded ? 1 : 0),
+    broken: {
+      history: { fixed: REPORTED.name },
+      shows: (outcome) => ({
+        ...outcome,
+        run: { ...outcome.run, hasEnded: true },
+        events: [],
+      }),
+    },
+  },
+  {
+    law: 'it loses each attempt to the sweeper at most once',
+    holds: ({ events }) => {
+      const lost = events.flatMap((event) =>
+        event instanceof RunLeaseExpired ? [event.attempt.number] : [],
+      );
 
-  it('is no longer held by its runner once the runner reports it done', async () => {
-    await fc.assert(
-      race(
-        ({ run, succeeded }) => !reported(succeeded) || run.state !== 'claimed',
-      ),
-      RUNS,
-    );
-  }, 120_000);
+      return new Set(lost).size === lost.length;
+    },
+    broken: {
+      history: { fixed: SWEPT.name },
+      shows: (outcome) => ({
+        ...outcome,
+        events: [...outcome.events, ...outcome.events],
+      }),
+    },
+  },
+  {
+    law: 'its runner no longer holds it once it reported it done',
+    holds: ({ run, succeeded }) =>
+      !reported(succeeded) || run.state !== 'claimed',
+    broken: {
+      history: { fixed: REPORTED.name },
+      shows: (outcome) => ({
+        ...outcome,
+        run: { ...outcome.run, state: 'claimed' },
+        succeeded: [{ kind: 'complete', failed: false, when: 'early' }],
+      }),
+    },
+  },
+  {
+    law: 'it never goes back on the queue after a person stops it',
+    holds: ({ run, succeeded }) =>
+      !succeeded.some((each) => each.kind === 'stop') || run.state !== 'queued',
+    broken: {
+      history: { fixed: STOPPED.name },
+      shows: (outcome) => ({
+        ...outcome,
+        run: { ...outcome.run, state: 'queued' },
+        succeeded: [{ kind: 'stop', when: 'early' }],
+      }),
+    },
+  },
+  {
+    law: 'only the runner that holds the claim renews it',
+    holds: ({ succeeded }) =>
+      succeeded.every((each) => each.kind !== 'renew' || each.by === HOLDER),
+    broken: {
+      history: { fixed: REPORTED.name },
+      shows: (outcome) => ({
+        ...outcome,
+        succeeded: [
+          ...outcome.succeeded,
+          { kind: 'renew', by: OTHER, when: 'early' },
+        ],
+      }),
+    },
+  },
+]);
 
-  it('never goes back on the queue after a person stops it', async () => {
-    await fc.assert(
-      race(
-        ({ run, succeeded }) =>
-          !succeeded.some((each) => each.kind === 'stop') ||
-          run.state !== 'queued',
-      ),
-      RUNS,
-    );
-  }, 120_000);
+const histories: GeneratedHistories<History> = {
+  arbitrary: fc.record({ by: requester, all: actions }),
+  runs: 333,
+  fixedSeeds: [],
+  fixed: [REPORTED, STOPPED, SWEPT],
+};
 
-  it('lets only the runner that holds the claim renew it', async () => {
-    await fc.assert(
-      race(({ succeeded }) =>
-        succeeded.every((each) => each.kind !== 'renew' || each.by === HOLDER),
-      ),
-      RUNS,
-    );
-  }, 120_000);
+oracleProperty({
+  id: 'run-lease-races',
+  law: {
+    statement:
+      'A claimed run that its runner, the lease sweeper and a person all reach at the same moment holds a lease exactly while it is claimed, and commits one end if it ends. It loses an attempt once, leaves its runner once that reports it done, and stays off the queue once a person stopped it. Only the runner that holds it renews it.',
+    authority:
+      "The race tests this replaces (#754): 'holds a lease exactly while it is claimed', 'commits its end once, and only when it has ended', 'loses each attempt to the sweeper at most once', 'is no longer held by its runner once the runner reports it done', 'never goes back on the queue after a person stops it', 'lets only the runner that holds the claim renew it'.",
+    limits:
+      'Two to five writes on one run. Postgres decides who comes first, so a history covers one order per run.',
+  },
+  owns: [
+    'src/contexts/runs/application/commands/handlers/renew-lease.handler.ts#RenewLeaseHandler.execute',
+    'src/contexts/runs/application/commands/handlers/complete-run.handler.ts#CompleteRunHandler.execute',
+    'src/contexts/runs/application/services/run-leases.service.ts#RunLeases.expireLeases',
+    'src/contexts/runs/application/services/runs.service.ts#Runs.requestStop',
+    'src/contexts/runs/application/services/runs.service.ts#Runs.cancel',
+  ],
+  histories,
+  model,
+  driver,
+  check,
+  calibrations,
 });
