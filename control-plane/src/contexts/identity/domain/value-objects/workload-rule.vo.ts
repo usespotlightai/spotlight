@@ -50,12 +50,7 @@ export class WorkloadRule {
   static of(input: RuleInput): WorkloadRule {
     const rule = WorkloadRule.stored(input);
 
-    if (!rule.namesAnOwner) {
-      throw new InvalidOidcTrustError(
-        'subject',
-        'must name one owner in full before any *, as in repo:acme/*, organization:acme:* or https://acme.example/*',
-      );
-    }
+    rule.assertNamesAnOwner();
 
     return rule;
   }
@@ -94,6 +89,15 @@ export class WorkloadRule {
       OWNER_BEFORE_SLASH.test(start) ||
       OWNER_AFTER_PREFIX.test(start)
     );
+  }
+
+  assertNamesAnOwner(): void {
+    if (!this.namesAnOwner) {
+      throw new InvalidOidcTrustError(
+        'subject',
+        'must name one owner in full before any *, as in repo:acme/*, organization:acme:* or https://acme.example/*',
+      );
+    }
   }
 
   get claims(): Readonly<Record<string, string>> {

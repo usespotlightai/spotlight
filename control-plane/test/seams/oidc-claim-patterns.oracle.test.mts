@@ -67,6 +67,7 @@ const AS_SUBJECT: ReadonlyMap<string, 'taken' | 'refused'> = new Map([
   ['organization:ac*', 'refused'],
   ['repository_owner_id:4*', 'refused'],
   ['environment:production:*', 'refused'],
+  ['my_organization:acme:*', 'refused'],
   ['**', 'refused'],
   ['a*', 'refused'],
   ['*a', 'refused'],
@@ -95,11 +96,11 @@ oracleProperty({
   id: 'oidc-claim-patterns',
   law: {
     statement:
-      'A pattern lets in exactly the claims that it spells, where each * stands for any run of characters, none included. A rule lets a workload in only if its subject and every named claim match, it carries each of them, and issuer and audience are those of the rule. A subject with a * must name one owner in full before it. A rule stored before that was asked, and which names none, is read and matches nothing.',
+      'A pattern lets in exactly the claims that it spells, where each * stands for any run of characters, none included. A rule lets a workload in only if its subject and every named claim match, it carries each of them, and issuer and audience are those of the rule. Before a * in its subject, a rule must have a complete name that ends with a /, or one of the three prefixes for an owner with a complete name and a colon. A rule that was stored without either is read and matches nothing.',
     authority:
       "claim-pattern.vo.spec.ts: 'lets * match any run of characters, none included', 'treats every other character as itself'. workload-rule.vo.spec.ts: 'requires every claim it names to be carried and to match', 'rejects a subject that would match every owner its issuer signs for'.",
     limits:
-      'Patterns of up to four characters and claims of up to five, over two characters and *. Which patterns name an owner is written out for the ones in AS_SUBJECT, and the others are not tried as a subject.',
+      'Every pattern of up to four characters and every claim of up to five, over two characters and *, and the longer patterns in AS_SUBJECT with three claims each. Which subjects are taken is written out there, and no other is tried as one. The name before the / need not be an owner: ref:refs/*, environment:prod/*, head_ref:feature/* and https://github.com/* are taken, and so is job_workflow_ref:acme/*, which names the owner of the workflow and not of the caller.',
   },
   owns: [
     'src/contexts/identity/domain/value-objects/claim-pattern.vo.ts#ClaimPattern.matches',

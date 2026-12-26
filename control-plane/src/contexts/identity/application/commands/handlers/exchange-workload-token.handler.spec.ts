@@ -44,6 +44,18 @@ const SPEC = {
 
 const TRUST = OidcTrust.rehydrate({ ...SPEC, version: 0, grantVersion: 0 });
 
+const OWNERLESS = OidcTrust.rehydrate({
+  ...SPEC,
+  workload: WorkloadRule.stored({
+    issuer: ISSUER,
+    audience: 'spotlight',
+    subject: 'https://*',
+    claims: {},
+  }),
+  version: 0,
+  grantVersion: 0,
+});
+
 const CLAIMS: WorkloadClaims = {
   issuer: ISSUER,
   subject: MAIN,
@@ -153,17 +165,7 @@ describe('ExchangeWorkloadTokenHandler', () => {
 
   it('issues nothing through an older trust whose subject names no owner, and logs why', async () => {
     const { exchange, add, warn } = exchanging({
-      trust: OidcTrust.rehydrate({
-        ...SPEC,
-        workload: WorkloadRule.stored({
-          issuer: ISSUER,
-          audience: 'spotlight',
-          subject: 'https://*',
-          claims: {},
-        }),
-        version: 0,
-        grantVersion: 0,
-      }),
+      trust: OWNERLESS,
       claims: { ...CLAIMS, subject: 'https://acme.example/ci' },
     });
 
@@ -173,6 +175,13 @@ describe('ExchangeWorkloadTokenHandler', () => {
       { trustId: 'trust_1', workspaceId: 'ws_1' },
       'OIDC trust github-main issues no tokens, because its subject names no owner before the *.',
     );
+  });
+
+  it('logs nothing about such a trust for a token its issuer did not sign', async () => {
+    const { exchange, warn } = exchanging({ trust: OWNERLESS, claims: null });
+
+    expect(await exchange()).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('logs nothing for a trust that names an owner', async () => {
