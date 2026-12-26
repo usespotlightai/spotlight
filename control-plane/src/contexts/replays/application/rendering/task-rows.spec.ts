@@ -8,6 +8,7 @@ import {
   replayFor,
 } from '@replays/domain/replays.fake-spec';
 import { taskComparisons } from '@replays/domain/services/replay-results';
+import { reasonOf } from '@replays/domain/value-objects/entry-reason';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { describe, expect, it } from 'vitest';
@@ -70,6 +71,26 @@ describe('taskRowsOf', () => {
       }
     }
     expect(rows[0]?.candidate.reason).toMatch(/^The run failed/);
+  });
+
+  it('says that the result of the checks was lost, not that they could not run', () => {
+    const rows = taskRowsOf(
+      taskComparisons(candidate().outcome(), null).map((each) => ({
+        ...each,
+        candidateSuccess: null,
+        candidate: each.candidate.map((entry) => ({
+          ...entry,
+          succeeded: null,
+          reasons: [reasonOf('check-skipped', 'result-lost')],
+        })),
+      })),
+      TITLES,
+    );
+
+    expect(rows[0]?.candidate).toMatchObject({
+      result: 'unscored',
+      reason: 'Spotlight lost the result of the checks.',
+    });
   });
 
   it('says a side did not replay the task, or has not finished', () => {

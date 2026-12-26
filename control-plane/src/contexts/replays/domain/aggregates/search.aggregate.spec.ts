@@ -2803,9 +2803,10 @@ describe('a search asked to fix a problem without a change of its own', () => {
     const asked = search.ask(askOf('pattern-a', 2));
 
     expect(
-      asked.askedAs(
+      asked.earlierAsk(
         UserId.of('user_asking'),
         CandidateName.searched('pattern-a'),
+        null,
       )?.from,
     ).toBe(2);
     expect(() => asked.ask(askOf('pattern-a', 2))).toThrow(
