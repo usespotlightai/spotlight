@@ -167,7 +167,7 @@ export class ConnectionRefresh {
       );
     } catch (error) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
       throw error;
     }
@@ -196,7 +196,7 @@ export class ConnectionRefresh {
       (result.kind === 'moved-token-url' && !over)
     ) {
       await this.saveWithRetry(claimed, refreshToken, (current) =>
-        current.refreshReleased(),
+        current.refreshReleasedBy(claimed),
       );
     }
 
@@ -208,9 +208,18 @@ export class ConnectionRefresh {
     used: AccessToken,
     change: (current: IntegrationConnection) => IntegrationConnection,
   ): Promise<void> {
-    let current: IntegrationConnection | null = claimed;
+    for (let attempt = 1; ; attempt++) {
+      // Read again also the first time. One that was removed and made again counts its versions from the start, so its version alone does not tell it from the one that was claimed.
+      const current = await this.connections.of(
+        claimed.teamId,
+        claimed.integration,
+        claimed.owner,
+      );
 
-    for (let attempt = 1; current; attempt++) {
+      if (!current?.refreshesWith(used)) {
+        return;
+      }
+
       try {
         await this.connections.save(change(current));
         return;
@@ -222,14 +231,6 @@ export class ConnectionRefresh {
           throw error;
         }
       }
-
-      const reloaded = await this.connections.of(
-        claimed.teamId,
-        claimed.integration,
-        claimed.owner,
-      );
-
-      current = reloaded?.refreshesWith(used) ? reloaded : null;
     }
   }
 }

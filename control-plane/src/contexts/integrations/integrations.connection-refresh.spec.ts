@@ -270,6 +270,82 @@ describe('RefreshConnections', () => {
     expect((await storedNow(connections))?.accessToken.value).toBe('xoxb-new');
   });
 
+  it('leaves the renewal to the server that took it over from one that got no answer for longer than its turn', async () => {
+    const { it, connections, refresh, later } = refreshing([nearing()]);
+    const answers: ((error: Error) => void)[] = [];
+    refresh.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          answers.push(reject);
+        }),
+    );
+    const asked = (times: number) =>
+      vi.waitFor(() => {
+        expect(refresh).toHaveBeenCalledTimes(times);
+      });
+
+    const slow = it.refresh();
+    await asked(1);
+    later(0.5);
+    const other = it.refresh();
+    await asked(2);
+    answers.shift()?.(new Error('no answer'));
+    await slow;
+
+    expect((await storedNow(connections))?.refreshClaim).not.toBeNull();
+
+    answers.shift()?.(new Error('no answer'));
+    await other;
+    expect((await storedNow(connections))?.refreshClaim).toBeNull();
+  });
+
+  it('keeps the tokens of a connection that was removed and made again while the old one was refreshed', async () => {
+    const { it, connections, refresh } = refreshing([nearing()]);
+    refresh.mockImplementation(async () => {
+      const old = present(await storedNow(connections));
+      const tokens = (number: number) =>
+        OAuthTokens.of({
+          accessToken: `xoxb-again-${number}`,
+          refreshToken: `xoxe-again-${number}`,
+        });
+      const again = {
+        client: old.client,
+        agreed: goingTo('https://slack.com'),
+      };
+
+      await connections.remove(old);
+      await connections.save(
+        IntegrationConnection.connectFrom({
+          workspaceId: old.workspaceId,
+          teamId: old.teamId,
+          integration: old.integration,
+          owner: old.owner,
+          tokens: tokens(1),
+          at: NOW,
+          ...again,
+        }),
+      );
+      // As many writes as the old one had, so both have the same version.
+      await connections.save(
+        present(await storedNow(connections)).reconnectedWith(
+          tokens(2),
+          again.client,
+          again.agreed,
+          NOW,
+        ),
+      );
+      expect((await storedNow(connections))?.version).toBe(old.version);
+
+      return OAuthTokens.of({ accessToken: 'xoxb-new' });
+    });
+
+    await it.refresh();
+
+    expect((await storedNow(connections))?.accessToken.value).toBe(
+      'xoxb-again-2',
+    );
+  });
+
   it('does not refresh a connection made through another OAuth client, and asks to connect again', async () => {
     const { it, connections, refresh, info } = refreshing([
       nearing({ client: 'c-old' }),

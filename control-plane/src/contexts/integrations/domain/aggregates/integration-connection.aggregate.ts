@@ -258,10 +258,14 @@ export class IntegrationConnection extends EventRecorder {
     });
   }
 
-  refreshReleased(): IntegrationConnection {
-    return this.state.refreshClaim === null
-      ? this
-      : this.with({ refreshClaim: null });
+  // Whoever took longer than its lease has lost it, and gives back nothing of the one that refreshes now.
+  refreshReleasedBy(claimed: IntegrationConnection): IntegrationConnection {
+    const { refreshClaim } = this.state;
+
+    return refreshClaim !== null &&
+      claimed.refreshClaim?.equals(refreshClaim) === true
+      ? this.with({ refreshClaim: null })
+      : this;
   }
 
   // The host that stops a call to this server, as the owner did not agree to it. A token that is over also needs the address that refreshes it.
@@ -297,11 +301,10 @@ export class IntegrationConnection extends EventRecorder {
   }
 
   refreshFailed(at: Date): IntegrationConnection {
-    if (this.state.refreshFailedAt !== null) {
-      return this.refreshReleased();
-    }
-
-    return this.with({ refreshFailedAt: at, refreshClaim: null });
+    return this.with({
+      refreshFailedAt: this.state.refreshFailedAt ?? at,
+      refreshClaim: null,
+    });
   }
 
   equals(other: IntegrationConnection): boolean {

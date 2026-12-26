@@ -306,7 +306,16 @@ describe('IntegrationConnection', () => {
       false,
     );
     expect(claimed.refreshFailed(NOW).isClaimedAt(NOW)).toBe(false);
-    expect(claimed.refreshReleased().isClaimedAt(NOW)).toBe(false);
+    expect(claimed.refreshReleasedBy(claimed).isClaimedAt(NOW)).toBe(false);
+  });
+
+  it('keeps the claim of a later caller when an earlier one gives back its own', () => {
+    const later = new Date(NOW.getTime() + 30_000);
+    const first = rehydrated().claimRefresh(NOW);
+    const second = first.claimRefresh(later);
+
+    expect(second.refreshReleasedBy(first).isClaimedAt(later)).toBe(true);
+    expect(second.refreshReleasedBy(second).isClaimedAt(later)).toBe(false);
   });
 
   it('knows whether the token the service did not accept is still the one it has', () => {
