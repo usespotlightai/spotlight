@@ -1,4 +1,7 @@
-import { answerStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
+import {
+  answerStageOf,
+  isAnswerTaken,
+} from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { describe, expect, it } from 'vitest';
 
@@ -115,5 +118,28 @@ describe('answerStageOf', () => {
         feedback: 'Close.',
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('isAnswerTaken', () => {
+  const refusedBy = (constraint: string, code = '23505') =>
+    Object.assign(new Error('refused'), { cause: { code, constraint } });
+
+  it('knows the index of one answer to a question, before and after its migration', () => {
+    for (const index of [
+      'question_answer_person_question_idx',
+      'question_answer_task_question_idx',
+      'question_answer_person_idx',
+    ]) {
+      expect(isAnswerTaken(refusedBy(index))).toBe(true);
+    }
+  });
+
+  it('is no answer taken when the database refuses something else', () => {
+    expect(isAnswerTaken(refusedBy('question_answer_pkey'))).toBe(false);
+    expect(
+      isAnswerTaken(refusedBy('question_answer_person_idx', '23514')),
+    ).toBe(false);
+    expect(isAnswerTaken(new Error('connection lost'))).toBe(false);
   });
 });

@@ -82,7 +82,8 @@ export class FixProofs {
 
     // A judge does not wait for GitHub: when it does not send the files, the fix counts as not changing the station config.
     const changesConfig =
-      (await this.configs.configFilesOf(found, [pullRequest], true)).length > 0;
+      ((await this.configs.configFilesOf(found, [pullRequest], true)) ?? [])
+        .length > 0;
 
     await this.transaction.inTransaction(async () => {
       const pattern = await this.patterns.fixedIn(taskId);

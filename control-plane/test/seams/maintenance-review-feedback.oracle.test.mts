@@ -230,6 +230,7 @@ const keptOf = async (history: readonly Told[]): Promise<Expected> => {
     { inTransaction: async <T,>(work: () => Promise<T>) => work() },
     partial<LoggerPort>({ info: () => {}, warn: () => {} }),
     { now: () => NOW, sleep: async () => {} },
+    { mergedAt: async () => new Map() },
   );
   const comment = {
     ...ON_IT,
