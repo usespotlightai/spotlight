@@ -9,13 +9,13 @@ import {
   type ReviewCommentState,
 } from '@change-review/domain/lifecycles/review-comment.lifecycle';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
+import { PendingOwnEdits } from '@change-review/domain/value-objects/pending-own-edits.vo';
 import type { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import type { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import type { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -23,14 +23,6 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const MAX_REVIEW_COMMENT = 65_000;
-
-const MAX_PENDING_OWN_EDITS = 5;
-
-// Stands last among the pending edits for words that GitHub never took. No comment can say it, as each is trimmed, so it is never taken for an edit on GitHub.
-const NEVER_SENT = ' ';
-
-const sentOnly = (edits: readonly string[]): readonly string[] =>
-  edits.filter((each) => each !== NEVER_SENT);
 
 // What happened on GitHub to a comment there.
 export type GitHubAction = 'created' | 'edited' | 'deleted';
@@ -97,7 +89,7 @@ export class ReviewComment extends EventRecorder {
     readonly author: ReviewAuthor,
     readonly replyTo: ReviewCommentId | null,
     readonly stage: ReviewCommentStage,
-    readonly pendingOwnEdits: readonly string[],
+    readonly pendingOwnEdits: PendingOwnEdits,
     readonly createdAt: Date,
     readonly editedAt: Date | null,
     // When GitHub last changed it, as far as Spotlight heard.
@@ -133,7 +125,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       null,
       { kind: 'draft' },
-      [],
+      PendingOwnEdits.none(),
       input.now,
       null,
       null,
@@ -172,7 +164,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       input.inReplyTo?.threadRoot ?? null,
       { kind: 'posted', reviewId: null, github: copyOf(input.github) },
-      [],
+      PendingOwnEdits.none(),
       input.at,
       input.heardBy?.action === 'edited' ? input.heardBy.at : null,
       input.changedOnGitHubAt ?? null,
@@ -196,7 +188,7 @@ export class ReviewComment extends EventRecorder {
     author: ReviewAuthor;
     replyTo: ReviewCommentId | null;
     stage: ReviewCommentStage;
-    pendingOwnEdits: readonly string[];
+    pendingOwnEdits: PendingOwnEdits;
     createdAt: Date;
     editedAt: Date | null;
     changedOnGitHubAt: Date | null;
@@ -248,7 +240,7 @@ export class ReviewComment extends EventRecorder {
       input.author,
       to.threadRoot,
       { kind: 'sending', sentBody: body, reviewId: null },
-      [],
+      PendingOwnEdits.none(),
       input.now,
       null,
       null,
@@ -619,10 +611,7 @@ export class ReviewComment extends EventRecorder {
   editSent(body: string): ReviewComment {
     return this.with({
       stage: this.withCopyEditPending(this.editPending && this.body !== body),
-      pendingOwnEdits: [
-        ...sentOnly(this.pendingOwnEdits).filter((each) => each !== body),
-        body,
-      ].slice(-MAX_PENDING_OWN_EDITS),
+      pendingOwnEdits: this.pendingOwnEdits.sending(body),
     });
   }
 
@@ -631,10 +620,7 @@ export class ReviewComment extends EventRecorder {
     return this.editPending
       ? this.with({
           stage: this.withCopyEditPending(false),
-          pendingOwnEdits: [
-            ...sentOnly(this.pendingOwnEdits),
-            NEVER_SENT,
-          ].slice(-MAX_PENDING_OWN_EDITS),
+          pendingOwnEdits: this.pendingOwnEdits.refused(),
         })
       : this;
   }
@@ -661,7 +647,7 @@ export class ReviewComment extends EventRecorder {
 
     if (this.pendingOwnEdits.includes(edited)) {
       const cameBack = this.with({
-        pendingOwnEdits: this.pendingOwnEdits.filter((each) => each !== edited),
+        pendingOwnEdits: this.pendingOwnEdits.cameBack(edited),
         changedOnGitHubAt: heard,
       });
 
@@ -674,7 +660,7 @@ export class ReviewComment extends EventRecorder {
     }
     if (
       this.editPending ||
-      (edited === this.body && !this.pendingOwnEdits.includes(NEVER_SENT))
+      (edited === this.body && !this.pendingOwnEdits.lastRefused)
     ) {
       return heard?.getTime() === this.changedOnGitHubAt?.getTime()
         ? this
@@ -684,7 +670,7 @@ export class ReviewComment extends EventRecorder {
     return this.with({
       ...(edited === this.body ? {} : { body: edited, editedAt: at }),
       changedOnGitHubAt: heard,
-      pendingOwnEdits: sentOnly(this.pendingOwnEdits),
+      pendingOwnEdits: this.pendingOwnEdits.overtaken(),
     });
   }
 
@@ -692,7 +678,7 @@ export class ReviewComment extends EventRecorder {
   private hasLastSaid(body: string, changedOnGitHubAt: Date | null): boolean {
     return (
       !this.editPending &&
-      itemAt(this.pendingOwnEdits, this.pendingOwnEdits.length - 1) === body &&
+      this.pendingOwnEdits.isLast(body) &&
       changedOnGitHubAt !== null &&
       this.changedOnGitHubAt !== null &&
       changedOnGitHubAt.getTime() > this.changedOnGitHubAt.getTime()
@@ -713,7 +699,7 @@ export class ReviewComment extends EventRecorder {
         github: withEditPending(this.copy, false),
         sentBody: null,
       },
-      pendingOwnEdits: [],
+      pendingOwnEdits: PendingOwnEdits.none(),
     });
   }
 
@@ -764,7 +750,7 @@ export class ReviewComment extends EventRecorder {
   private with(change: {
     body?: string;
     stage?: ReviewCommentStage;
-    pendingOwnEdits?: readonly string[];
+    pendingOwnEdits?: PendingOwnEdits;
     editedAt?: Date;
     replyTo?: ReviewCommentId;
     changedOnGitHubAt?: Date | null;

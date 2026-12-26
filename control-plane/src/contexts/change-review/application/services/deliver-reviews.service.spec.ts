@@ -946,7 +946,7 @@ describe('DeliverReviews', () => {
     const stored = delivered.comments.get('comment_1');
     expect(stored?.body).toBe('Second');
     expect(stored?.editPending).toBe(true);
-    expect(stored?.pendingOwnEdits).toEqual(['First']);
+    expect(stored?.pendingOwnEdits.sent).toEqual(['First']);
   });
 
   it('drops a pending edit GitHub would never take', async () => {

@@ -351,7 +351,7 @@ describe('ReviewComment', () => {
       .editedOnGitHub('Second', later);
 
     expect(lateOwnEdit.body).toBe('Second');
-    expect(lateOwnEdit.pendingOwnEdits).toEqual([]);
+    expect(lateOwnEdit.pendingOwnEdits.sent).toEqual([]);
     expect(lateOwnEdit.editedOnGitHub('Someone else’s', later).body).toBe(
       'Someone else’s',
     );
@@ -419,6 +419,28 @@ describe('ReviewComment', () => {
 
     it('keeps its words when the edit sent before it comes back', () => {
       expect(refused().editedOnGitHub('Mine', at(4), at(2)).body).toBe('Newer');
+    });
+
+    it('keeps its words when the first of five edits sent before it comes back', () => {
+      const sixth = ['1', '2', '3', '4', '5']
+        .reduce(
+          (comment, body) => comment.edited(body, ADA, NOW).editSent(body),
+          drafted()
+            .submittedIn(ReviewId.of('review_1'))
+            .postedAs({ id: 42, url: 'https://github.com/c/42' }),
+        )
+        .edited('6', ADA, NOW)
+        .editNotSent();
+
+      expect(sixth.editedOnGitHub('1', at(2), at(1)).body).toBe('6');
+    });
+
+    it('no longer counts as refused once someone else writes its words on GitHub', () => {
+      const same = refused().editedOnGitHub('Newer', at(5), at(5));
+
+      expect(refused().pendingOwnEdits.lastRefused).toBe(true);
+      expect(same.pendingOwnEdits.lastRefused).toBe(false);
+      expect(same.pendingOwnEdits.sent).toEqual(['Mine']);
     });
 
     it('follows what someone else writes on GitHub later, also the refused words', () => {
@@ -597,7 +619,7 @@ describe('ReviewComment on GitHub', () => {
 
     expect(deleted.reviewId?.value).toBe('review_1');
     expect(deleted.sending).toBe(false);
-    expect(deleted.pendingOwnEdits).toEqual([]);
+    expect(deleted.pendingOwnEdits.sent).toEqual([]);
     expect(deleted.editedOnGitHub('Rewritten', NOW)).toBe(deleted);
   });
 
